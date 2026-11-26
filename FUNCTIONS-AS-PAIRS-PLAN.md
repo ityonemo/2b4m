@@ -1,6 +1,36 @@
 # Functions as sets of pairs — the payoff plan
 
-**Status: not started** (`std/pair.b4m` does not exist).
+**Status: not started** (`std/pair.b4m` does not exist), but **upgraded and de-risked
+2026-11-26**: the pair theory can be HETEROGENEOUS, which this plan was not written for and
+which is strictly more useful.
+
+## The heterogeneous upgrade (user, 2026-11-26)
+
+An abstract pair theory over TWO OPAQUE SORTS, instantiated per sort-pair by a `model` — the
+same shape as `ring` → ℚ/ℝ/ℂ. No parameterized sorts needed, and I was wrong to think they
+were: probed and verified, an abstract `aPairIsItsProjections` transfers onto a concrete
+`(Complex, Real)` instance through a model block, strict check.
+
+```2b4m
+sort Left   sort Right   sort Pair
+oper pair(a: Left, b: Right) => Pair
+oper fst(p: Pair) => Left        oper snd(p: Pair) => Right
+// + fstOfPair, sndOfPair, pairExtensionality
+```
+
+Cost per instance: ~15 lines of declarations plus a model block. The corpus is proved once over
+the abstract theory.
+
+**Why this matters more than the homogeneous version.** Step 2 below aliases
+`set.Element = pair.Pair`, so a function ℂ → ℝ becomes a set of `(Complex, Real)` pairs — a
+genuine CROSS-SORT function object. That is what PAINPOINTS #2 says `std` lacks, and what both
+ε–δ limits and Dirichlet characters need (`examples/grh-lean/2b4m/GAPS.md`). The original plan
+modelled pair-sets onto the existing single-sorted `Fn`, which cannot express that.
+
+Note also that `std/real.b4m:9` records a standing decision to carry cross-sort structure by
+carving a predicated subsort plus a guarded model rather than by a homomorphism. That decision
+is about EMBEDDINGS between number systems; it is not an argument against function objects,
+and the two can coexist.
 
 The prerequisites are in place: `std/collection.b4m` handles collections/sets-of-sets, and
 `functionFromGraph` (the tame ι) in `std/function.b4m` handles definite description. What
