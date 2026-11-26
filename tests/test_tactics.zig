@@ -627,6 +627,15 @@ pub fn addTests(
         "tests/cases/sorts/predicated_sort_closure_bad.b4m:29:16: error: cannot discharge the guard premise 'inH(unrefined(h, h))' at this call site\n");
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m" },
         "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m:31:16: error: cannot discharge the guard premise 'inH(wrongRefinement(k, k))' at this call site\n");
+    // PREDICATED SORT — EQUATION positions. A refined sort and its carrier denote the SAME
+    // individuals, so an equation may compare an `H`-sorted term with a `G`-sorted one. The
+    // live case is a refined-RESULT application against a refined BINDER's variable: the
+    // binder desugars to a carrier-sorted variable plus a guard, the application keeps the
+    // refined sort. `finish_eq` compared sorts by IDENTITY and rejected it. The negative keeps
+    // it honest — unrelated sorts differ at the CARRIER and are still rejected.
+    ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_equation.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_equation_bad.b4m" },
+        "tests/cases/sorts/predicated_sort_equation_bad.b4m:16:64: error: expected sort 'H', got 'Other'\n");
     // PREDICATED SORT chain: C = B where inC over B = A where inB — carrierOf walks
     // to the root A, qualifiers accumulate into the CANONICAL conjoined guard, so
     // ∀c: C desugars to ∀c: A; (inC(c) and inB(c)) -> ….

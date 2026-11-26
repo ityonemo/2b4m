@@ -1034,6 +1034,40 @@ it (verified by rebuilding at HEAD).
 downstream of this, because the permutation corpus is full of
 `[using specialize composeApply(compose(h, g), f, x)]`.
 
+## 33i. FIXED — an equation could not mix a refined sort with its carrier
+
+**Fixed in `Elab.finish_eq`** (`src/Engine/ProveTask/Elab.zig`): the two sides' sorts are now
+compared at their CARRIERS, not by identity.
+
+```2b4m
+sort H = G where inH
+oper comb(a: H, b: H) => H     const E: H
+axiom combE: forall h: H; comb(E, h) = h
+// was: expected sort 'H', got 'G'
+```
+
+A refined sort and its carrier denote the SAME individuals — `sort H = G where inH` narrows G
+by a predicate, it is not a separate domain. So the two sides are comparable, and rejecting
+them was wrong.
+
+**Why it shows up only now.** The two halves of the predicated-sort design disagree about which
+sort a term carries:
+
+- a refined BINDER desugars to a CARRIER-sorted variable plus a guard antecedent
+  (`tests/cases/sorts/predicated_sort_binders.b4m`), so `forall f: Fn` gives `f : SelfRelation`;
+- a refined-RESULT application keeps the REFINED sort
+  (`predicated_sort_closure.b4m`), so `comb(E, f) : SelfMap`.
+
+An equation between them therefore mixes the two by construction. Nothing in `std` hit it
+because no file had both a refined-result operation and an equation against a refined binder's
+variable — `std/function.b4m`'s re-root is the first.
+
+Gated by `predicated_sort_equation.b4m` (both operand orders) and
+`predicated_sort_equation_bad.b4m` — unrelated sorts differ at the carrier and stay rejected,
+so comparing carriers is not comparing nothing.
+
+227/227 tests pass; `std --library` 2606 and `aata` 502 unchanged.
+
 ## 34. Measurement hygiene
 
 - **A counting measurement must EXCLUDE what you are about to delete.**

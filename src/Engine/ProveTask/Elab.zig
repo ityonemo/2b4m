@@ -351,7 +351,17 @@ pub fn elaborateExpr(self: *Elab, root: *const ast.Expr) Error!Typed {
             if (lhs.sort == prop_sort) {
                 return self.fail(exprLoc(b.lhs), "'=' compares terms, not propositions", .{});
             }
-            if (rhs.sort != lhs.sort) {
+            // COMPARE CARRIERS, not sort identity. A refined sort and its carrier denote the
+            // same individuals (`sort H = G where inH` narrows G by a predicate; it is not a
+            // separate domain), so an `H`-sorted term and a `G`-sorted one are comparable. The
+            // live case: a refined-RESULT application against a refined BINDER's variable —
+            // the binder desugars to a CARRIER-sorted variable plus a guard antecedent, while
+            // the application keeps the refined sort, so `comb(E, h) = h` mixes the two.
+            // Unrelated sorts still differ at the carrier and are still rejected
+            // (`predicated_sort_equation_bad.b4m`).
+            const lhs_carrier = self.interner.carrierOf(@enumFromInt(@intFromEnum(lhs.sort)));
+            const rhs_carrier = self.interner.carrierOf(@enumFromInt(@intFromEnum(rhs.sort)));
+            if (lhs_carrier != rhs_carrier) {
                 return self.fail(exprLoc(b.rhs), "expected sort '{s}', got '{s}'", .{
                     self.sortName(lhs.sort), self.sortName(rhs.sort),
                 });
