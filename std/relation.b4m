@@ -36,6 +36,8 @@ intheory aUnionRelatesWhatEitherRelates
 intheory anIntersectionRelatesWhatBothRelate
 intheory aDifferenceRelatesWhatTheFirstRelatesAndTheSecondDoesNot
 intheory aComplementRelatesWhatTheRelationDoesNot
+intheory aRelationRelatesExactlyWhatAPredicateAdmits
+intheory theUniversalRelationExists
 
 // -- the relation sort, as a set of pairs ----------------------------------------------------
 sort Relation
@@ -55,6 +57,17 @@ axiom relationDifferenceHolds: forall a, b: Relation; forall p: Pair;
 axiom relationComplementHolds: forall a: Relation; forall p: Pair;
   holds(p, relationComplement(a)) iff (not holds(p, a))
 axiom emptyRelationHolds: forall p: Pair; not holds(p, emptyRelation)
+// COMPREHENSION for relations: the relation of all pairs satisfying a formula exists. This is
+// `std/set.b4m`'s `setFromPredicate` at `Element = Pair` — the same single construction axiom,
+// stated here so the model can discharge it (a schema does not cross a model without an
+// explicit `<-`). Every instance is a ZFC separation instance over `Pair`.
+//
+// It is what gives a FUNCTION from a per-point spec: the graph is the relation of the pairs
+// the spec admits, so `std/function.b4m`'s `functionFromGraph` needs no separate assumption on
+// this carrier.
+axiom relationFromPredicate(spec(Pair)):
+  exists r: Relation; forall p: Pair; holds(p, r) iff spec(p)
+
 axiom relationExtensionality: forall a, b: Relation;
   (forall p: Pair; holds(p, a) -> holds(p, b)) ->
   (forall p: Pair; holds(p, b) -> holds(p, a)) -> a = b
@@ -76,6 +89,7 @@ model RelationIsASetOfPairs {
   set.complementMember <- relationComplementHolds
   set.emptysetMember <- emptyRelationHolds
   set.extensionality <- relationExtensionality
+  set.setFromPredicate <- relationFromPredicate
 }
 
 // -- the surface callers use -----------------------------------------------------------------
@@ -493,4 +507,72 @@ proof
     forall r: Relation; forall a: Left; forall b: Right;
       relates(relationComplement(r), a, b) iff (not relates(r, a, b))
     [by generalize generalize-r]
+qed
+
+// COMPREHENSION AT THE `relates` SURFACE. `relationFromPredicate` is stated over pairs, which
+// is what the set model needs; a caller works in `relates(r, a, b)` terms. This restates it
+// there, so "the relation that relates exactly the a, b with P(a, b)" is one citation.
+//
+// Instantiating at a two-place predicate needs the pair's parts back from the pair, which is
+// `pair.b4m`'s re-indexing schema — hence the `prop(Pair)` shape rather than `spec(Left,
+// Right)`.
+theorem aRelationRelatesExactlyWhatAPredicateAdmits(prop(Pair)):
+  exists r: Relation; forall a: Left; forall b: Right;
+  relates(r, a, b) iff prop(pairOf(a, b))
+proof
+  @comprehension |
+    exists r: Relation; forall p: Pair; holds(p, r) iff prop(p)
+    [using instantiation relationFromPredicate(fun p: Pair => prop(p))]
+  @relates-unfolds |
+    forall r2: Relation; forall a: Left; forall b: Right;
+      relates(r2, a, b) iff holds(pairOf(a, b), r2)
+    [by cite relatesIsMembershipOfThePair]
+  @with-the-relation-r |
+    unpack r: Relation from comprehension {
+      @r-holds-exactly-the-admitted-pairs |
+        forall p: Pair; holds(p, r) iff prop(p)
+        [by hypothesis with-the-relation-r]
+      @generalize-a |
+        fix a: Left {
+          @generalize-b |
+            fix b: Right {
+              @holds-at-the-part-pair |
+                holds(pairOf(a, b), r) iff prop(pairOf(a, b))
+                [using specialize r-holds-exactly-the-admitted-pairs(pairOf(a, b))]
+              @relates-at-a-b |
+                relates(r, a, b) iff holds(pairOf(a, b), r)
+                [using specialize relates-unfolds(r, a, b)]
+              @conclusion-at-b |
+                relates(r, a, b) iff prop(pairOf(a, b))
+                [using tautology holds-at-the-part-pair relates-at-a-b]
+            }
+          @discharge-b |
+            forall b: Right; relates(r, a, b) iff prop(pairOf(a, b))
+            [by generalize generalize-b]
+        }
+      @r-relates-exactly-the-admitted |
+        forall a: Left; forall b: Right; relates(r, a, b) iff prop(pairOf(a, b))
+        [by generalize generalize-a]
+      @conclusion-such-a-relation-exists |
+        exists r2: Relation; forall a: Left; forall b: Right;
+          relates(r2, a, b) iff prop(pairOf(a, b))
+        [by witness(r) r-relates-exactly-the-admitted]
+    }
+  @conclusion |
+    exists r: Relation; forall a: Left; forall b: Right;
+      relates(r, a, b) iff prop(pairOf(a, b))
+    [by unpacked with-the-relation-r]
+qed
+
+// The instantiation that CHECKS the comprehension schema's proof: the relation relating
+// everything to everything. Cheap, and it is the schema's own witness that it fires.
+theorem theUniversalRelationExists:
+  exists r: Relation; forall a: Left; forall b: Right;
+  relates(r, a, b) iff pairOf(a, b) = pairOf(a, b)
+proof
+  @conclusion |
+    exists r: Relation; forall a: Left; forall b: Right;
+      relates(r, a, b) iff pairOf(a, b) = pairOf(a, b)
+    [using instantiation
+      aRelationRelatesExactlyWhatAPredicateAdmits(fun p: Pair => p = p)]
 qed
