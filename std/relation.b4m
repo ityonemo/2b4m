@@ -1,40 +1,496 @@
-// std/relation.b4m — binary relations and equivalence relations over the shared
-// element sort (std/element.b4m).
+// std/relation.b4m — BINARY RELATIONS between two sorts, as sets of pairs.
 //
-// A relation on X is modeled as a binary predicate `related(x, y)` over the
-// shared `Element` sort (the analogue of `member` for sets / `apply` for
-// functions). Its structural properties — reflexive, symmetric, transitive, and
-// being an equivalence relation — are predicates fixed by defining axioms (each
-// an `iff` biconditional), exactly like `injective` / `surjective` in
-// std/function.b4m.
+// A relation IS a set of pairs. Taking that textbook construction literally buys the whole set
+// corpus: `std/set.b4m` is modelled here with `set.Element: Pair`, so union, intersection,
+// complement, extensionality and their 29 theorems arrive as facts about relations without
+// being restated. (The same mechanism `std/collection.b4m` uses to get sets-of-sets with
+// `set.Element: Set`.)
 //
-// Ranging over the SHARED element sort (not a private one) is what lets a theory
-// that shares that sort — e.g. sets in std/set.b4m — compose with relations
-// and REUSE these theorems directly (see std/equivalence.b4m).
+// `Relation` is a SORT, so relations are FIRST-CLASS: a proof can quantify over them and hold
+// two at once. And `Left`/`Right` are the pair theory's parameters, so a relation between two
+// DIFFERENT sorts is ordinary rather than a special case.
 //
-// This is the FOL-tractable layer of relations. What it does NOT model:
-// equivalence CLASSES `[a]` and PARTITIONS (a set X = ⋃[x] of classes) — those
-// need a quotient / sets-of-sets structure, deferred to a later theory. Every
-// theorem here is about the relation itself, membershipwise-free.
+// CALLERS NEVER WRITE A PAIR. `relates(r, a, b)` is defined as membership of `pair(a, b)`, so
+// the pair plumbing is confined to this file's definition and every statement above it reads
+// `relates(r, a, b)`.
+//
+// WHERE THE STRUCTURAL PROPERTIES LIVE. `reflexive`, `symmetric`, `transitive` and
+// `equivalence` cannot be stated here at all — `relates(r, x, x)` needs the two sorts to
+// coincide, and here they are distinct opaque sorts. They live in
+// `std/relation/homogeneous.b4m`, which models this theory onto a single sort.
+//
+// A FUNCTION is a relation that is single-valued and total — `std/function-pairs.b4m`.
+theory pair <<< "std/pair.b4m"
+theory set <<< "std/set.b4m"
 
-theory element <<< "std/element.b4m"
+sort Left = pair.Left
+sort Right = pair.Right
+sort Pair = pair.Pair
+oper pairOf = pair.pair
 
-sort Element = element.Element
-pred related(x: Element, y: Element)
+// What this file proves (verified manifest):
+intheory relatesIsMembershipOfThePair
+intheory aRelationIsDeterminedByWhatItRelates
+intheory nothingIsRelatedByTheEmptyRelation
+intheory aUnionRelatesWhatEitherRelates
+intheory anIntersectionRelatesWhatBothRelate
+intheory aDifferenceRelatesWhatTheFirstRelatesAndTheSecondDoesNot
+intheory aComplementRelatesWhatTheRelationDoesNot
 
-// The relation PROPERTIES are transparent (macro) definitions: each IS its body,
-// so a proof gets the body for free (no `reflexiveDef` cite/unfold). `related`
-// itself stays an opaque `pred` — it is the theory's free parameter, and a model
-// remaps it. (Defines ride along on `related` when a model transfers.)
+// -- the relation sort, as a set of pairs ----------------------------------------------------
+sort Relation
+pred holds(p: Pair, r: Relation)
+const emptyRelation: Relation
+oper relationUnion(a: Relation, b: Relation) => Relation
+oper relationIntersection(a: Relation, b: Relation) => Relation
+oper relationDifference(a: Relation, b: Relation) => Relation
+oper relationComplement(a: Relation) => Relation
 
-// reflexive: x ∼ x for every x.
-define reflexive = forall x: Element; related(x, x)
+axiom relationUnionHolds: forall a, b: Relation; forall p: Pair;
+  holds(p, relationUnion(a, b)) iff (holds(p, a) or holds(p, b))
+axiom relationIntersectionHolds: forall a, b: Relation; forall p: Pair;
+  holds(p, relationIntersection(a, b)) iff (holds(p, a) and holds(p, b))
+axiom relationDifferenceHolds: forall a, b: Relation; forall p: Pair;
+  holds(p, relationDifference(a, b)) iff (holds(p, a) and (not holds(p, b)))
+axiom relationComplementHolds: forall a: Relation; forall p: Pair;
+  holds(p, relationComplement(a)) iff (not holds(p, a))
+axiom emptyRelationHolds: forall p: Pair; not holds(p, emptyRelation)
+axiom relationExtensionality: forall a, b: Relation;
+  (forall p: Pair; holds(p, a) -> holds(p, b)) ->
+  (forall p: Pair; holds(p, b) -> holds(p, a)) -> a = b
 
-// symmetric: x ∼ y implies y ∼ x.
-define symmetric = forall x, y: Element; related(x, y) -> related(y, x)
+// A RELATION IS A SET OF PAIRS: the set corpus transfers, with the element sort as the model's
+// parameter.
+model RelationIsASetOfPairs {
+  set.Element: Pair
+  set.Set: Relation
+  set.member: holds
+  set.emptyset: emptyRelation
+  set.union: relationUnion
+  set.intersection: relationIntersection
+  set.difference: relationDifference
+  set.complement: relationComplement
+  set.unionMember <- relationUnionHolds
+  set.intersectionMember <- relationIntersectionHolds
+  set.differenceMember <- relationDifferenceHolds
+  set.complementMember <- relationComplementHolds
+  set.emptysetMember <- emptyRelationHolds
+  set.extensionality <- relationExtensionality
+}
 
-// transitive: x ∼ y and y ∼ z imply x ∼ z.
-define transitive = forall x, y, z: Element; related(x, y) -> related(y, z) -> related(x, z)
+// -- the surface callers use -----------------------------------------------------------------
 
-// an equivalence relation is reflexive, symmetric, and transitive.
-define equivalence = reflexive and symmetric and transitive
+// `r` relates `a` to `b`. The one place a pair is written; everything above reads this.
+pred relates(r: Relation, a: Left, b: Right):
+  relates(r, a, b) iff holds(pairOf(a, b), r).
+
+theorem relatesIsMembershipOfThePair: forall r: Relation; forall a: Left; forall b: Right;
+  relates(r, a, b) iff holds(pairOf(a, b), r)
+proof
+  @conclusion |
+    forall r: Relation; forall a: Left; forall b: Right;
+      relates(r, a, b) iff holds(pairOf(a, b), r)
+    [by definition relates]
+qed
+
+theorem nothingIsRelatedByTheEmptyRelation: forall a: Left; forall b: Right;
+  not relates(emptyRelation, a, b)
+proof
+  @nothing-is-in-the-empty-relation |
+    forall p: Pair; not holds(p, emptyRelation)
+    [by cite emptyRelationHolds]
+  @relates-unfolds |
+    forall r: Relation; forall a: Left; forall b: Right;
+      relates(r, a, b) iff holds(pairOf(a, b), r)
+    [by cite relatesIsMembershipOfThePair]
+  @generalize-a |
+    fix a: Left {
+      @generalize-b |
+        fix b: Right {
+          @the-pair-is-absent |
+            not holds(pairOf(a, b), emptyRelation)
+            [using specialize nothing-is-in-the-empty-relation(pairOf(a, b))]
+          @relates-at-the-pair |
+            relates(emptyRelation, a, b) iff holds(pairOf(a, b), emptyRelation)
+            [using specialize relates-unfolds(emptyRelation, a, b)]
+          @conclusion-nothing-related |
+            not relates(emptyRelation, a, b)
+            [using tautology relates-at-the-pair the-pair-is-absent]
+        }
+      @discharge-b |
+        forall b: Right; not relates(emptyRelation, a, b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: Left; forall b: Right; not relates(emptyRelation, a, b)
+    [by generalize generalize-a]
+qed
+
+// EXTENSIONALITY IN THE CALLER'S TERMS: two relations relating the same pairs are equal. The
+// pair-level axiom says this about membership; this says it about `relates`, which is what a
+// proof above this layer wants. Needs `aPairIsItsProjections` — a pair in a relation IS the
+// pair of its parts, so quantifying over pairs and over part-pairs agree.
+theorem aRelationIsDeterminedByWhatItRelates: forall r, s: Relation;
+  (forall a: Left; forall b: Right; relates(r, a, b) -> relates(s, a, b)) ->
+  (forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b)) ->
+  r = s
+proof
+  @membership-extensionality |
+    forall a, b: Relation;
+      (forall p: Pair; holds(p, a) -> holds(p, b)) ->
+      (forall p: Pair; holds(p, b) -> holds(p, a)) -> a = b
+    [by cite relationExtensionality]
+  @relates-unfolds |
+    forall r2: Relation; forall a: Left; forall b: Right;
+      relates(r2, a, b) iff holds(pairOf(a, b), r2)
+    [by cite relatesIsMembershipOfThePair]
+  @generalize-r |
+    fix r: Relation {
+      @generalize-s |
+        fix s: Relation {
+          @given-r-inside-s |
+            assume forall a: Left; forall b: Right; relates(r, a, b) -> relates(s, a, b) {
+              @given-s-inside-r |
+                assume forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b) {
+                  @r-inside-s |
+                    forall a: Left; forall b: Right; relates(r, a, b) -> relates(s, a, b)
+                    [by hypothesis given-r-inside-s]
+                  @s-inside-r |
+                    forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b)
+                    [by hypothesis given-s-inside-r]
+                  // FROM `relates` TO MEMBERSHIP. The hypotheses quantify over PARTS; the
+                  // extensionality axiom wants a quantifier over PAIRS. `pair.b4m`'s
+                  // `quantifyingOverPartsIsQuantifyingOverPairs` crosses that boundary in one
+                  // step, so all that remains here is restating each hypothesis as a membership
+                  // fact about `pairOf(a, b)`.
+                  @generalize-a-forward |
+                    fix a: Left {
+                      @generalize-b-forward |
+                        fix b: Right {
+                          @relates-r-at-a-b |
+                            relates(r, a, b) iff holds(pairOf(a, b), r)
+                            [using specialize relates-unfolds(r, a, b)]
+                          @relates-s-at-a-b |
+                            relates(s, a, b) iff holds(pairOf(a, b), s)
+                            [using specialize relates-unfolds(s, a, b)]
+                          @hypothesis-at-a-b |
+                            relates(r, a, b) -> relates(s, a, b)
+                            [using specialize r-inside-s(a, b)]
+                          @conclusion-membership-at-a-b |
+                            holds(pairOf(a, b), r) -> holds(pairOf(a, b), s)
+                            [using tautology hypothesis-at-a-b relates-r-at-a-b relates-s-at-a-b]
+                        }
+                      @discharge-b-forward |
+                        forall b: Right; holds(pairOf(a, b), r) -> holds(pairOf(a, b), s)
+                        [by generalize generalize-b-forward]
+                    }
+                  @r-part-pairs-inside-s |
+                    forall a: Left; forall b: Right;
+                      holds(pairOf(a, b), r) -> holds(pairOf(a, b), s)
+                    [by generalize generalize-a-forward]
+                  @parts-to-pairs-forward |
+                    (forall a: Left; forall b: Right;
+                      holds(pairOf(a, b), r) -> holds(pairOf(a, b), s))
+                      -> (forall p: Pair; holds(p, r) -> holds(p, s))
+                    [using instantiation
+                      pair.quantifyingOverPartsIsQuantifyingOverPairs(
+                      fun p: Pair => holds(p, r) -> holds(p, s))]
+                  @r-pairs-inside-s |
+                    forall p: Pair; holds(p, r) -> holds(p, s)
+                    [using tautology r-part-pairs-inside-s parts-to-pairs-forward]
+                  @generalize-a-backward |
+                    fix a: Left {
+                      @generalize-b-backward |
+                        fix b: Right {
+                          @relates-r-at-a-b-back |
+                            relates(r, a, b) iff holds(pairOf(a, b), r)
+                            [using specialize relates-unfolds(r, a, b)]
+                          @relates-s-at-a-b-back |
+                            relates(s, a, b) iff holds(pairOf(a, b), s)
+                            [using specialize relates-unfolds(s, a, b)]
+                          @hypothesis-at-a-b-back |
+                            relates(s, a, b) -> relates(r, a, b)
+                            [using specialize s-inside-r(a, b)]
+                          @conclusion-membership-at-a-b-back |
+                            holds(pairOf(a, b), s) -> holds(pairOf(a, b), r)
+                            [using tautology hypothesis-at-a-b-back relates-r-at-a-b-back
+                              relates-s-at-a-b-back]
+                        }
+                      @discharge-b-backward |
+                        forall b: Right; holds(pairOf(a, b), s) -> holds(pairOf(a, b), r)
+                        [by generalize generalize-b-backward]
+                    }
+                  @s-part-pairs-inside-r |
+                    forall a: Left; forall b: Right;
+                      holds(pairOf(a, b), s) -> holds(pairOf(a, b), r)
+                    [by generalize generalize-a-backward]
+                  @parts-to-pairs-backward |
+                    (forall a: Left; forall b: Right;
+                      holds(pairOf(a, b), s) -> holds(pairOf(a, b), r))
+                      -> (forall p: Pair; holds(p, s) -> holds(p, r))
+                    [using instantiation
+                      pair.quantifyingOverPartsIsQuantifyingOverPairs(
+                      fun p: Pair => holds(p, s) -> holds(p, r))]
+                  @s-pairs-inside-r |
+                    forall p: Pair; holds(p, s) -> holds(p, r)
+                    [using tautology s-part-pairs-inside-r parts-to-pairs-backward]
+                  @conclusion-relations-agree |
+                    r = s
+                    [using specialize membership-extensionality(r, s) r-pairs-inside-s s-pairs-inside-r]
+                }
+              @second-implies-equal |
+                (forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b)) -> r = s
+                [by discharge given-s-inside-r]
+            }
+          @conclusion-at-r-s |
+            (forall a: Left; forall b: Right; relates(r, a, b) -> relates(s, a, b)) ->
+              (forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b)) ->
+              r = s
+            [by discharge given-r-inside-s]
+        }
+      @discharge-s |
+        forall s: Relation;
+          (forall a: Left; forall b: Right; relates(r, a, b) -> relates(s, a, b)) ->
+          (forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b)) ->
+          r = s
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall r, s: Relation;
+      (forall a: Left; forall b: Right; relates(r, a, b) -> relates(s, a, b)) ->
+      (forall a: Left; forall b: Right; relates(s, a, b) -> relates(r, a, b)) ->
+      r = s
+    [by generalize generalize-r]
+qed
+
+// -- the set operations at the `relates` surface ----------------------------------------------
+//
+// Each of the four combining axioms is stated over `holds` and a PAIR, because that is the form
+// the set model needs. A caller works in `relates(r, a, b)` terms, so each gets a companion
+// theorem at that surface. The proof is the same three moves every time: unfold `relates` on
+// each relation involved, specialize the membership axiom at `pairOf(a, b)`, and let `tautology`
+// close the propositional gap between the two forms.
+
+theorem aUnionRelatesWhatEitherRelates:
+  forall r, s: Relation; forall a: Left; forall b: Right;
+  relates(relationUnion(r, s), a, b) iff (relates(r, a, b) or relates(s, a, b))
+proof
+  @relates-unfolds |
+    forall r2: Relation; forall a: Left; forall b: Right;
+      relates(r2, a, b) iff holds(pairOf(a, b), r2)
+    [by cite relatesIsMembershipOfThePair]
+  @generalize-r |
+    fix r: Relation {
+      @generalize-s |
+        fix s: Relation {
+          @generalize-a |
+            fix a: Left {
+              @generalize-b |
+                fix b: Right {
+                  @the-union-unfolds |
+                    relates(relationUnion(r, s), a, b)
+                      iff holds(pairOf(a, b), relationUnion(r, s))
+                    [using specialize relates-unfolds(relationUnion(r, s), a, b)]
+                  @the-first-relation-unfolds |
+                    relates(r, a, b) iff holds(pairOf(a, b), r)
+                    [using specialize relates-unfolds(r, a, b)]
+                  @the-second-relation-unfolds |
+                    relates(s, a, b) iff holds(pairOf(a, b), s)
+                    [using specialize relates-unfolds(s, a, b)]
+                  @membership-in-the-union |
+                    holds(pairOf(a, b), relationUnion(r, s))
+                      iff (holds(pairOf(a, b), r) or holds(pairOf(a, b), s))
+                    [using specialize relationUnionHolds(r, s, pairOf(a, b))]
+                  @conclusion-at-a-b |
+                    relates(relationUnion(r, s), a, b) iff (relates(r, a, b) or relates(s, a, b))
+                    [using tautology the-union-unfolds the-first-relation-unfolds
+                      the-second-relation-unfolds membership-in-the-union]
+                }
+              @discharge-b |
+                forall b: Right;
+                  relates(relationUnion(r, s), a, b) iff (relates(r, a, b) or relates(s, a, b))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a: Left; forall b: Right;
+              relates(relationUnion(r, s), a, b) iff (relates(r, a, b) or relates(s, a, b))
+            [by generalize generalize-a]
+        }
+      @discharge-s |
+        forall s: Relation; forall a: Left; forall b: Right;
+          relates(relationUnion(r, s), a, b) iff (relates(r, a, b) or relates(s, a, b))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall r, s: Relation; forall a: Left; forall b: Right;
+      relates(relationUnion(r, s), a, b) iff (relates(r, a, b) or relates(s, a, b))
+    [by generalize generalize-r]
+qed
+
+theorem anIntersectionRelatesWhatBothRelate:
+  forall r, s: Relation; forall a: Left; forall b: Right;
+  relates(relationIntersection(r, s), a, b) iff (relates(r, a, b) and relates(s, a, b))
+proof
+  @relates-unfolds |
+    forall r2: Relation; forall a: Left; forall b: Right;
+      relates(r2, a, b) iff holds(pairOf(a, b), r2)
+    [by cite relatesIsMembershipOfThePair]
+  @generalize-r |
+    fix r: Relation {
+      @generalize-s |
+        fix s: Relation {
+          @generalize-a |
+            fix a: Left {
+              @generalize-b |
+                fix b: Right {
+                  @the-intersection-unfolds |
+                    relates(relationIntersection(r, s), a, b)
+                      iff holds(pairOf(a, b), relationIntersection(r, s))
+                    [using specialize relates-unfolds(relationIntersection(r, s), a, b)]
+                  @the-first-relation-unfolds |
+                    relates(r, a, b) iff holds(pairOf(a, b), r)
+                    [using specialize relates-unfolds(r, a, b)]
+                  @the-second-relation-unfolds |
+                    relates(s, a, b) iff holds(pairOf(a, b), s)
+                    [using specialize relates-unfolds(s, a, b)]
+                  @membership-in-the-intersection |
+                    holds(pairOf(a, b), relationIntersection(r, s))
+                      iff (holds(pairOf(a, b), r) and holds(pairOf(a, b), s))
+                    [using specialize relationIntersectionHolds(r, s, pairOf(a, b))]
+                  @conclusion-at-a-b |
+                    relates(relationIntersection(r, s), a, b)
+                      iff (relates(r, a, b) and relates(s, a, b))
+                    [using tautology the-intersection-unfolds the-first-relation-unfolds
+                      the-second-relation-unfolds membership-in-the-intersection]
+                }
+              @discharge-b |
+                forall b: Right;
+                  relates(relationIntersection(r, s), a, b)
+                  iff (relates(r, a, b) and relates(s, a, b))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a: Left; forall b: Right;
+              relates(relationIntersection(r, s), a, b)
+              iff (relates(r, a, b) and relates(s, a, b))
+            [by generalize generalize-a]
+        }
+      @discharge-s |
+        forall s: Relation; forall a: Left; forall b: Right;
+          relates(relationIntersection(r, s), a, b)
+          iff (relates(r, a, b) and relates(s, a, b))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall r, s: Relation; forall a: Left; forall b: Right;
+      relates(relationIntersection(r, s), a, b) iff (relates(r, a, b) and relates(s, a, b))
+    [by generalize generalize-r]
+qed
+
+theorem aDifferenceRelatesWhatTheFirstRelatesAndTheSecondDoesNot:
+  forall r, s: Relation; forall a: Left; forall b: Right;
+  relates(relationDifference(r, s), a, b)
+  iff (relates(r, a, b) and (not relates(s, a, b)))
+proof
+  @relates-unfolds |
+    forall r2: Relation; forall a: Left; forall b: Right;
+      relates(r2, a, b) iff holds(pairOf(a, b), r2)
+    [by cite relatesIsMembershipOfThePair]
+  @generalize-r |
+    fix r: Relation {
+      @generalize-s |
+        fix s: Relation {
+          @generalize-a |
+            fix a: Left {
+              @generalize-b |
+                fix b: Right {
+                  @the-difference-unfolds |
+                    relates(relationDifference(r, s), a, b)
+                      iff holds(pairOf(a, b), relationDifference(r, s))
+                    [using specialize relates-unfolds(relationDifference(r, s), a, b)]
+                  @the-first-relation-unfolds |
+                    relates(r, a, b) iff holds(pairOf(a, b), r)
+                    [using specialize relates-unfolds(r, a, b)]
+                  @the-second-relation-unfolds |
+                    relates(s, a, b) iff holds(pairOf(a, b), s)
+                    [using specialize relates-unfolds(s, a, b)]
+                  @membership-in-the-difference |
+                    holds(pairOf(a, b), relationDifference(r, s))
+                      iff (holds(pairOf(a, b), r) and (not holds(pairOf(a, b), s)))
+                    [using specialize relationDifferenceHolds(r, s, pairOf(a, b))]
+                  @conclusion-at-a-b |
+                    relates(relationDifference(r, s), a, b)
+                      iff (relates(r, a, b) and (not relates(s, a, b)))
+                    [using tautology the-difference-unfolds the-first-relation-unfolds
+                      the-second-relation-unfolds membership-in-the-difference]
+                }
+              @discharge-b |
+                forall b: Right;
+                  relates(relationDifference(r, s), a, b)
+                  iff (relates(r, a, b) and (not relates(s, a, b)))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a: Left; forall b: Right;
+              relates(relationDifference(r, s), a, b)
+              iff (relates(r, a, b) and (not relates(s, a, b)))
+            [by generalize generalize-a]
+        }
+      @discharge-s |
+        forall s: Relation; forall a: Left; forall b: Right;
+          relates(relationDifference(r, s), a, b)
+          iff (relates(r, a, b) and (not relates(s, a, b)))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall r, s: Relation; forall a: Left; forall b: Right;
+      relates(relationDifference(r, s), a, b)
+      iff (relates(r, a, b) and (not relates(s, a, b)))
+    [by generalize generalize-r]
+qed
+
+theorem aComplementRelatesWhatTheRelationDoesNot:
+  forall r: Relation; forall a: Left; forall b: Right;
+  relates(relationComplement(r), a, b) iff (not relates(r, a, b))
+proof
+  @relates-unfolds |
+    forall r2: Relation; forall a: Left; forall b: Right;
+      relates(r2, a, b) iff holds(pairOf(a, b), r2)
+    [by cite relatesIsMembershipOfThePair]
+  @generalize-r |
+    fix r: Relation {
+      @generalize-a |
+        fix a: Left {
+          @generalize-b |
+            fix b: Right {
+              @the-complement-unfolds |
+                relates(relationComplement(r), a, b)
+                  iff holds(pairOf(a, b), relationComplement(r))
+                [using specialize relates-unfolds(relationComplement(r), a, b)]
+              @the-relation-unfolds |
+                relates(r, a, b) iff holds(pairOf(a, b), r)
+                [using specialize relates-unfolds(r, a, b)]
+              @membership-in-the-complement |
+                holds(pairOf(a, b), relationComplement(r))
+                  iff (not holds(pairOf(a, b), r))
+                [using specialize relationComplementHolds(r, pairOf(a, b))]
+              @conclusion-at-a-b |
+                relates(relationComplement(r), a, b) iff (not relates(r, a, b))
+                [using tautology the-complement-unfolds the-relation-unfolds
+                  membership-in-the-complement]
+            }
+          @discharge-b |
+            forall b: Right;
+              relates(relationComplement(r), a, b) iff (not relates(r, a, b))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a: Left; forall b: Right;
+          relates(relationComplement(r), a, b) iff (not relates(r, a, b))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall r: Relation; forall a: Left; forall b: Right;
+      relates(relationComplement(r), a, b) iff (not relates(r, a, b))
+    [by generalize generalize-r]
+qed

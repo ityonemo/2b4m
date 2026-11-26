@@ -1,6 +1,6 @@
 # Functions as sets of pairs — the payoff plan
 
-**Status: steps 1-2 DONE, step 3 next.** `std/pair.b4m` and `std/relation-pairs.b4m` are
+**Status: steps 1-2 DONE, step 3 next.** `std/pair.b4m` and `std/relation.b4m` are
 committed (`d1dc41e`), and the model stratum is **measured, not assumed** — see "What the
 probes settled" below. The pair theory is HETEROGENEOUS, which this plan was not written for
 and which is strictly more useful.
@@ -22,7 +22,7 @@ The plan's §"Risk assessment" called the model stratum find-out-by-trying. It w
    started with an unnecessary refactor of `function.b4m`.
 
 3. **Two models over one source theory coexist.** `set.Element: Pair` (from imported
-   `relation-pairs.b4m`) and a local `set.Element: Left` live in one file with no collision, and
+   `relation.b4m`) and a local `set.Element: Left` live in one file with no collision, and
    one theorem may mention both carriers.
 
 4. **Stacked models are NOT a wall.** I twice claimed PAINPOINTS says chaining doesn't compose.
@@ -42,7 +42,7 @@ A function is not a kind of pair — it is a RELATION that is single-valued and 
 
 ```
 Pair  (std/pair.b4m)                               ✓ committed
-  └─ Relation  (std/relation-pairs.b4m)            ✓ committed, 7 theorems
+  └─ Relation  (std/relation.b4m)            ✓ committed, 7 theorems
        └─ isFunction(r) = single-valued ∧ total    ← std/function-pairs.b4m, NEXT
             └─ model onto std/function.b4m         (guarded; transfers 17 theorems)
 ```
