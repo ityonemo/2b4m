@@ -889,6 +889,33 @@ The fix is additive: accept `import(I)` as a prefix on `specialize`'s fact argum
 through `I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing
 about the specialization changes; only which trust record it carries.
 
+## 33e. A DEFINITION BLOCK cannot have a QUANTIFIED body
+
+A definition block's clause may not introduce its own binders. The body sees only the head's
+parameters, so any `forall`/`exists` inside it fails sort inference:
+
+```2b4m
+sort Thing   sort Other   pred rel(t: Thing, o: Other)
+pred single(t: Thing):
+  single(t) iff (forall o, p: Other; rel(t, o) -> rel(t, p) -> o = p).
+// error: cannot infer the sort of 'o': it fills no argument of a declared symbol in this clause
+```
+
+The sort IS written on the binder; the elaborator does not consult it. Fixture:
+`tests/cases/definition/quantified_body.b4m`.
+
+**It is the definition block, not the formula.** The IDENTICAL formula as a plain declaration
+plus an `iff` axiom checks fine. Isolated with locally declared sorts and no imports, so it is
+neither an alias nor a cross-file issue — my first two hypotheses (alias hides argument sorts;
+imported sort unavailable) were both WRONG, and the qualified-name and local-sort variants
+falsified them.
+
+**Consequence for authoring.** The style guide's "prefer a DEFINITION BLOCK over a declaration
+plus a separately-named axiom" cannot be followed for any predicate whose meaning quantifies —
+`singleValued`, `totalOn`, `injective`-style conditions. Those must stay the long form, which
+also costs the invented name the definition block exists to avoid (`singleValuedMeaning`).
+`std/function-pairs.b4m` hit this on its first two predicates.
+
 ## 34. Measurement hygiene
 
 - **A counting measurement must EXCLUDE what you are about to delete.**

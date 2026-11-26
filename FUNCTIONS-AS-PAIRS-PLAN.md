@@ -23,8 +23,14 @@ The plan's §"Risk assessment" called the model stratum find-out-by-trying. It w
 
 3. **Two models over one source theory coexist.** `set.Element: Pair` (from imported
    `relation-pairs.b4m`) and a local `set.Element: Left` live in one file with no collision, and
-   one theorem may mention both carriers. The PAINPOINTS "no model COMPOSITION" limit is about
-   CHAINING, not this.
+   one theorem may mention both carriers.
+
+4. **Stacked models are NOT a wall.** I twice claimed PAINPOINTS says chaining doesn't compose.
+   It does not say that: `tests/cases/model/composed/composed_ok.b4m` chains `Top` →
+   `middle.Mid` where `middle` models `inner`, and transfers through. The real recorded failure
+   is one SORT-INCOMPATIBLE chain (ℕ→ℤ's cut→ℚ's cut). So the diagonal route — a diagonal `pair`
+   model, composition defined over it, then a model onto `function.b4m`, each crossing ONE
+   boundary — is the supported shape.
 
 What is NOT yet probed: the **guarded** model (`sort Relation where isFunction`), which is
 step 4's actual shape. Probe 1 used an unguarded stand-in sort. Guard relativization at scale
