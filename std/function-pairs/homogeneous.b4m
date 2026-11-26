@@ -1,74 +1,122 @@
-// std/function-pairs/homogeneous.b4m — the SELF-MAP case, where std/function.b4m's corpus
-// transfers onto the pair construction.
+// std/function-pairs/homogeneous.b4m — SELF-MAPS: functions whose domain and codomain are one
+// sort, which is where composition and the inherited `std/function.b4m` corpus live.
 //
-// WHY A SEPARATE FILE, and what the boundary is. `std/function.b4m` is single-sorted by
-// construction: `apply(f: Fn, x: Element) => Element`, and `compose(g, f)` only typechecks
-// because a function's output sort IS its input sort. So its corpus transfers onto a
-// pair-based function ONLY when `Left` and `Right` are the same sort. Probed: with them
-// distinct, the composition the source theory talks about cannot even be WRITTEN at the
-// target — `expected sort 'Left', got 'Relation'`. That is a structural boundary, not a
-// missing mapping.
+// WHY A SEPARATE FILE. `compose(g, f)` only typechecks when a function's output sort IS its
+// input sort, so composition cannot be stated about a heterogeneous function at all. The
+// sameness is not a different KIND of object, though — it is a property of the instance. So
+// this file declares ONE sort, declares the function surface over it, and MODELS the parent
+// onto that with `Left` and `Right` both mapped to the single sort. Same move as
+// `std/relation-pairs/homogeneous.b4m` makes for relations.
 //
-// So the split is:
-//   std/function-pairs.b4m        — HETEROGENEOUS functions (Left -> Right), the new capability
-//   this file                     — the homogeneous specialization, where the old corpus applies
+// WHAT A CALLER GETS WHERE. A genuinely cross-sort function (ℂ → ℝ) uses the parent file and
+// has application, extensionality and the single-valued/total facts, but no composition —
+// composing f : A → B with g : B → C needs a three-sort notion `std/function.b4m` has no
+// concept of. A self-map uses this file and gets composition as well.
 //
-// A caller wanting compose/invertible on a self-map gets them here. A caller wanting a
-// genuinely cross-sort function uses the parent file and does without composition, which is
-// the honest state of affairs: composing f: A -> B with g: B -> C needs a THREE-sort
-// composition the single-sorted theory has no notion of.
+// THE MODEL SPANS THREE SOURCE THEORIES. A transferred proof reaches from `applyPair` through
+// `relates` and `holds` into `std/pair.b4m`'s projections, so the block maps `pair`,
+// `relation` and `function_pairs`. Each missing piece was named by the engine's diagnostic in
+// turn rather than guessed.
+theory pair <<< "std/pair.b4m"
+theory relation <<< "std/relation-pairs.b4m"
 theory function_pairs <<< "std/function-pairs.b4m"
 
-sort Left = function_pairs.Left
-sort Relation = function_pairs.Relation
-pred isFunction = function_pairs.isFunction
-oper applyPair = function_pairs.applyPair
+// -- the single-sorted carrier ----------------------------------------------------------------
+sort Point
+sort SelfPair
+sort SelfRelation
+
+oper selfPair(a: Point, b: Point) => SelfPair
+oper selfFst(p: SelfPair) => Point
+oper selfSnd(p: SelfPair) => Point
+
+axiom selfFstOfPair: forall a, b: Point; selfFst(selfPair(a, b)) = a
+axiom selfSndOfPair: forall a, b: Point; selfSnd(selfPair(a, b)) = b
+axiom selfPairExtensionality: forall p, q: SelfPair;
+  selfFst(p) = selfFst(q) -> selfSnd(p) = selfSnd(q) -> p = q
+
+pred holdsSelf(p: SelfPair, r: SelfRelation)
+axiom selfRelationExtensionality: forall a, b: SelfRelation;
+  (forall p: SelfPair; holdsSelf(p, a) -> holdsSelf(p, b)) ->
+  (forall p: SelfPair; holdsSelf(p, b) -> holdsSelf(p, a)) -> a = b
+
+pred relatesSelf(r: SelfRelation, a: Point, b: Point):
+  relatesSelf(r, a, b) iff holdsSelf(selfPair(a, b), r).
+
+// The function conditions over the carrier, each pairing arm-for-arm with the parent's.
+pred singleValuedSelf(r: SelfRelation)
+axiom singleValuedSelfMeaning: forall r: SelfRelation;
+  singleValuedSelf(r) iff
+  (forall a: Point; forall b, d: Point;
+  relatesSelf(r, a, b) -> relatesSelf(r, a, d) -> b = d)
+
+pred totalOnSelf(r: SelfRelation)
+axiom totalOnSelfMeaning: forall r: SelfRelation;
+  totalOnSelf(r) iff (forall a: Point; exists b: Point; relatesSelf(r, a, b))
+
+pred isFunctionSelf(r: SelfRelation)
+axiom isFunctionSelfMeaning: forall r: SelfRelation;
+  isFunctionSelf(r) iff (singleValuedSelf(r) and totalOnSelf(r))
+
+oper applySelf(r: SelfRelation, a: Point) => Point requires isFunctionSelf(r)
+axiom applySelfRelates: forall r: SelfRelation; forall a: Point;
+  isFunctionSelf(r) -> relatesSelf(r, a, applySelf(r, a))
 
 // What this file proves (verified manifest):
 intheory selfMapsAgreeingEverywhereAreEqual
+intheory aSelfMapRelatesItsApplication
 
-// THE SELF-MAP SORT: a function whose Right sort is its Left sort. Expressed by requiring the
-// pair theory's two sorts to coincide, which a MODEL over std/pair.b4m supplies — the diagonal
-// instance the pair file's header calls out as ordinary.
-sort SelfMap = Relation where isFunction
+model HomogeneousFunction {
+  pair.Left: Point
+  pair.Right: Point
+  pair.Pair: SelfPair
+  pair.pair: selfPair
+  pair.fst: selfFst
+  pair.snd: selfSnd
+  pair.fstOfPair <- selfFstOfPair
+  pair.sndOfPair <- selfSndOfPair
+  pair.pairExtensionality <- selfPairExtensionality
+  relation.Left: Point
+  relation.Right: Point
+  relation.Relation: SelfRelation
+  relation.Pair: SelfPair
+  relation.pairOf: selfPair
+  relation.holds: holdsSelf
+  relation.relates: relatesSelf
+  relation.relates <- relatesSelf
+  relation.relationExtensionality <- selfRelationExtensionality
+  function_pairs.Left: Point
+  function_pairs.Right: Point
+  function_pairs.Relation: SelfRelation
+  function_pairs.relates: relatesSelf
+  function_pairs.singleValued: singleValuedSelf
+  function_pairs.totalOn: totalOnSelf
+  function_pairs.isFunction: isFunctionSelf
+  function_pairs.applyPair: applySelf
+  function_pairs.singleValuedMeaning <- singleValuedSelfMeaning
+  function_pairs.totalOnMeaning <- totalOnSelfMeaning
+  function_pairs.isFunctionMeaning <- isFunctionSelfMeaning
+  function_pairs.applyPairRelates <- applySelfRelates
+}
 
-// Function extensionality over the self-map sort, which is what the model owes
-// std/function.b4m for `funcExtensionality`. The parent file proves the general statement;
-// this restates it at the refined sort, where the `isFunction` guards are discharged by
-// sort membership rather than carried as antecedents.
-theorem selfMapsAgreeingEverywhereAreEqual: forall f, g: SelfMap;
-  (forall a: Left; applyPair(f, a) = applyPair(g, a)) -> f = g
+// THE TRANSFERS, and the evidence the model earns its keep: both arrive over the single-sorted
+// carrier with no restatement of their proofs.
+theorem selfMapsAgreeingEverywhereAreEqual: forall r, s: SelfRelation;
+  isFunctionSelf(r) -> isFunctionSelf(s) ->
+  (forall a: Point; applySelf(r, a) = applySelf(s, a)) -> r = s
 proof
-  @the-general-statement |
-    forall r, s: Relation;
-      isFunction(r) -> isFunction(s) ->
-      (forall a: Left; applyPair(r, a) = applyPair(s, a)) -> r = s
-    [using import(function_pairs) functionsAgreeingEverywhereAreEqual]
-  @generalize-f |
-    fix f: SelfMap {
-      @generalize-g |
-        fix g: SelfMap {
-          @statement-at-f-g |
-            isFunction(f) -> isFunction(g) ->
-              (forall a: Left; applyPair(f, a) = applyPair(g, a)) -> f = g
-            [using specialize the-general-statement(f, g)]
-          @f-is-a-function |
-            isFunction(f)
-            [by predicate generalize-f]
-          @g-is-a-function |
-            isFunction(g)
-            [by predicate generalize-g]
-          @conclusion-at-f-g |
-            (forall a: Left; applyPair(f, a) = applyPair(g, a)) -> f = g
-            [using tautology statement-at-f-g f-is-a-function g-is-a-function]
-        }
-      @discharge-g |
-        forall g: SelfMap;
-          (forall a: Left; applyPair(f, a) = applyPair(g, a)) -> f = g
-        [by generalize generalize-g]
-    }
   @conclusion |
-    forall f, g: SelfMap;
-      (forall a: Left; applyPair(f, a) = applyPair(g, a)) -> f = g
-    [by generalize generalize-f]
+    forall r, s: SelfRelation;
+      isFunctionSelf(r) -> isFunctionSelf(s) ->
+      (forall a: Point; applySelf(r, a) = applySelf(s, a)) -> r = s
+    [using model(HomogeneousFunction) function_pairs.functionsAgreeingEverywhereAreEqual]
+qed
+
+theorem aSelfMapRelatesItsApplication: forall r: SelfRelation; forall a: Point;
+  isFunctionSelf(r) -> relatesSelf(r, a, applySelf(r, a))
+proof
+  @conclusion |
+    forall r: SelfRelation; forall a: Point;
+      isFunctionSelf(r) -> relatesSelf(r, a, applySelf(r, a))
+    [using model(HomogeneousFunction) function_pairs.aFunctionRelatesItsApplication]
 qed

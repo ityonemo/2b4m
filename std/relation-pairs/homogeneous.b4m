@@ -1,0 +1,338 @@
+// std/relation-pairs/homogeneous.b4m — relations on ONE sort, where the structural properties
+// live.
+//
+// WHY A SEPARATE FILE. `reflexive`, `symmetric` and `transitive` cannot even be STATED about a
+// heterogeneous relation: `relates(r, x, x)` needs the two sorts to coincide, and in the
+// abstract parent they are distinct opaque sorts. The sameness is not a different KIND of
+// object, though — it is a property of the instance. So this file declares one sort, declares
+// the relation surface over it, and MODELS the parent onto that, with `Left` and `Right` both
+// mapped to the single sort. The parent's corpus then transfers and the properties become
+// statable. Same move as `std/function-pairs/homogeneous.b4m` makes for functions.
+//
+// WHAT THIS REPLACES. `std/relation.b4m` states the same four properties as `define` macros
+// over a SINGLE GLOBAL `related(x, y)`, so a proof there cannot quantify over relations or hold
+// two at once. Here each property is a PREDICATE OF A RELATION, so "every equivalence relation
+// has property P" and "these two relations are both transitive" are ordinary statements.
+//
+// THE MODEL SPANS TWO SOURCE THEORIES. A transferred relation proof reaches through `relates`
+// to `holds` and on into `std/pair.b4m`'s projections, so the block maps `pair` as well as
+// `relation` — the engine's diagnostics name each missing piece in turn, which is how this
+// surface was found rather than guessed.
+theory pair <<< "std/pair.b4m"
+theory relation <<< "std/relation-pairs.b4m"
+
+// -- the single-sorted carrier ----------------------------------------------------------------
+sort Point
+sort HomPair
+sort HomRelation
+
+oper homPair(a: Point, b: Point) => HomPair
+oper homFst(p: HomPair) => Point
+oper homSnd(p: HomPair) => Point
+
+axiom homFstOfPair: forall a, b: Point; homFst(homPair(a, b)) = a
+axiom homSndOfPair: forall a, b: Point; homSnd(homPair(a, b)) = b
+axiom homPairExtensionality: forall p, q: HomPair;
+  homFst(p) = homFst(q) -> homSnd(p) = homSnd(q) -> p = q
+
+pred holdsHom(p: HomPair, r: HomRelation)
+axiom homRelationExtensionality: forall a, b: HomRelation;
+  (forall p: HomPair; holdsHom(p, a) -> holdsHom(p, b)) ->
+  (forall p: HomPair; holdsHom(p, b) -> holdsHom(p, a)) -> a = b
+
+// The caller surface, defined exactly as the parent defines its own — so the two definition
+// blocks pair arm-for-arm in the model's `<-` discharge.
+pred relatesHom(r: HomRelation, a: Point, b: Point):
+  relatesHom(r, a, b) iff holdsHom(homPair(a, b), r).
+
+// -- the structural properties, each a PREDICATE OF A RELATION --------------------------------
+//
+// These would be definition blocks, but all four quantify and a definition block cannot have a
+// quantified body (PAINPOINTS 33e), so they take the declaration-plus-axiom form.
+
+pred reflexive(r: HomRelation)
+axiom reflexiveMeaning: forall r: HomRelation;
+  reflexive(r) iff (forall x: Point; relatesHom(r, x, x))
+
+pred symmetric(r: HomRelation)
+axiom symmetricMeaning: forall r: HomRelation;
+  symmetric(r) iff
+  (forall x, y: Point; relatesHom(r, x, y) -> relatesHom(r, y, x))
+
+pred transitive(r: HomRelation)
+axiom transitiveMeaning: forall r: HomRelation;
+  transitive(r) iff
+  (forall x, y, z: Point;
+  relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z))
+
+pred equivalence(r: HomRelation)
+axiom equivalenceMeaning: forall r: HomRelation;
+  equivalence(r) iff (reflexive(r) and symmetric(r) and transitive(r))
+
+// What this file proves (verified manifest):
+intheory aHomogeneousRelationIsDeterminedByWhatItRelates
+intheory anEquivalenceIsReflexiveSymmetricAndTransitive
+intheory anEquivalenceRelatesSymmetricPairsBothWays
+intheory anEquivalenceRelatesEveryPointToItself
+intheory anEquivalenceChainsThroughAMiddlePoint
+
+model HomogeneousRelation {
+  pair.Left: Point
+  pair.Right: Point
+  pair.Pair: HomPair
+  pair.pair: homPair
+  pair.fst: homFst
+  pair.snd: homSnd
+  pair.fstOfPair <- homFstOfPair
+  pair.sndOfPair <- homSndOfPair
+  pair.pairExtensionality <- homPairExtensionality
+  relation.Left: Point
+  relation.Right: Point
+  relation.Relation: HomRelation
+  relation.Pair: HomPair
+  relation.pairOf: homPair
+  relation.holds: holdsHom
+  relation.relates: relatesHom
+  relation.relates <- relatesHom
+  relation.relationExtensionality <- homRelationExtensionality
+}
+
+// THE TRANSFER, and the evidence the model earns its keep: the parent's extensionality result
+// arrives over the single-sorted carrier with no restatement.
+theorem aHomogeneousRelationIsDeterminedByWhatItRelates: forall r, s: HomRelation;
+  (forall a: Point; forall b: Point; relatesHom(r, a, b) -> relatesHom(s, a, b)) ->
+  (forall a: Point; forall b: Point; relatesHom(s, a, b) -> relatesHom(r, a, b)) ->
+  r = s
+proof
+  @conclusion |
+    forall r, s: HomRelation;
+      (forall a: Point; forall b: Point; relatesHom(r, a, b) -> relatesHom(s, a, b)) ->
+      (forall a: Point; forall b: Point; relatesHom(s, a, b) -> relatesHom(r, a, b)) ->
+      r = s
+    [using model(HomogeneousRelation) relation.aRelationIsDeterminedByWhatItRelates]
+qed
+
+// -- what an equivalence relation is ----------------------------------------------------------
+
+// The projections, as one citable theorem. `std/relation.b4m` got these for free because its
+// properties were transparent macros; here they need stating once, and in exchange they are
+// facts about a QUANTIFIED relation rather than about one global predicate.
+theorem anEquivalenceIsReflexiveSymmetricAndTransitive: forall r: HomRelation;
+  equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+proof
+  @equivalence-unfolds |
+    forall r: HomRelation;
+      equivalence(r) iff (reflexive(r) and symmetric(r) and transitive(r))
+    [by cite equivalenceMeaning]
+  @generalize-r |
+    fix r: HomRelation {
+      @equivalence-at-r |
+        equivalence(r) iff (reflexive(r) and symmetric(r) and transitive(r))
+        [using specialize equivalence-unfolds(r)]
+      @conclusion-at-r |
+        equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+        [using tautology equivalence-at-r]
+    }
+  @conclusion |
+    forall r: HomRelation;
+      equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+    [by generalize generalize-r]
+qed
+
+// An equivalence relation relates a pair in one direction exactly when it relates it in the
+// other — symmetry stated as the biconditional a caller actually wants.
+theorem anEquivalenceRelatesSymmetricPairsBothWays: forall r: HomRelation; forall x, y: Point;
+  equivalence(r) -> (relatesHom(r, x, y) iff relatesHom(r, y, x))
+proof
+  @projections |
+    forall r: HomRelation;
+      equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+    [by cite anEquivalenceIsReflexiveSymmetricAndTransitive]
+  @symmetric-unfolds |
+    forall r: HomRelation;
+      symmetric(r) iff
+      (forall x2, y2: Point; relatesHom(r, x2, y2) -> relatesHom(r, y2, x2))
+    [by cite symmetricMeaning]
+  @generalize-r |
+    fix r: HomRelation {
+      @generalize-x |
+        fix x: Point {
+          @generalize-y |
+            fix y: Point {
+              @given-an-equivalence |
+                assume equivalence(r) {
+                  @it-is-an-equivalence |
+                    equivalence(r)
+                    [by hypothesis given-an-equivalence]
+                  @projections-at-r |
+                    equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+                    [using specialize projections(r)]
+                  @it-is-symmetric |
+                    symmetric(r)
+                    [using tautology it-is-an-equivalence projections-at-r]
+                  @symmetric-at-r |
+                    symmetric(r) iff
+                      (forall x2, y2: Point; relatesHom(r, x2, y2) -> relatesHom(r, y2, x2))
+                    [using specialize symmetric-unfolds(r)]
+                  @symmetry-everywhere |
+                    forall x2, y2: Point; relatesHom(r, x2, y2) -> relatesHom(r, y2, x2)
+                    [using tautology it-is-symmetric symmetric-at-r]
+                  @forward-direction |
+                    relatesHom(r, x, y) -> relatesHom(r, y, x)
+                    [using specialize symmetry-everywhere(x, y)]
+                  @backward-direction |
+                    relatesHom(r, y, x) -> relatesHom(r, x, y)
+                    [using specialize symmetry-everywhere(y, x)]
+                  @conclusion-both-ways |
+                    relatesHom(r, x, y) iff relatesHom(r, y, x)
+                    [using tautology forward-direction backward-direction]
+                }
+              @conclusion-at-y |
+                equivalence(r) -> (relatesHom(r, x, y) iff relatesHom(r, y, x))
+                [by discharge given-an-equivalence]
+            }
+          @discharge-y |
+            forall y: Point;
+              equivalence(r) -> (relatesHom(r, x, y) iff relatesHom(r, y, x))
+            [by generalize generalize-y]
+        }
+      @discharge-x |
+        forall x, y: Point;
+          equivalence(r) -> (relatesHom(r, x, y) iff relatesHom(r, y, x))
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall r: HomRelation; forall x, y: Point;
+      equivalence(r) -> (relatesHom(r, x, y) iff relatesHom(r, y, x))
+    [by generalize generalize-r]
+qed
+
+// REFLEXIVITY, projected: an equivalence relation relates every point to itself. This is the
+// conjunct that makes an equivalence relation nonempty, and the one an equivalence-class
+// construction needs first (a class contains its own representative).
+theorem anEquivalenceRelatesEveryPointToItself: forall r: HomRelation; forall x: Point;
+  equivalence(r) -> relatesHom(r, x, x)
+proof
+  @projections |
+    forall r: HomRelation;
+      equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+    [by cite anEquivalenceIsReflexiveSymmetricAndTransitive]
+  @reflexive-unfolds |
+    forall r: HomRelation; reflexive(r) iff (forall x2: Point; relatesHom(r, x2, x2))
+    [by cite reflexiveMeaning]
+  @generalize-r |
+    fix r: HomRelation {
+      @generalize-x |
+        fix x: Point {
+          @given-an-equivalence |
+            assume equivalence(r) {
+              @it-is-an-equivalence |
+                equivalence(r)
+                [by hypothesis given-an-equivalence]
+              @projections-at-r |
+                equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+                [using specialize projections(r)]
+              @it-is-reflexive |
+                reflexive(r)
+                [using tautology it-is-an-equivalence projections-at-r]
+              @reflexive-at-r |
+                reflexive(r) iff (forall x2: Point; relatesHom(r, x2, x2))
+                [using specialize reflexive-unfolds(r)]
+              @every-point-relates-to-itself |
+                forall x2: Point; relatesHom(r, x2, x2)
+                [using tautology it-is-reflexive reflexive-at-r]
+              @conclusion-at-this-point |
+                relatesHom(r, x, x)
+                [using specialize every-point-relates-to-itself(x)]
+            }
+          @conclusion-at-x |
+            equivalence(r) -> relatesHom(r, x, x)
+            [by discharge given-an-equivalence]
+        }
+      @discharge-x |
+        forall x: Point; equivalence(r) -> relatesHom(r, x, x)
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall r: HomRelation; forall x: Point;
+      equivalence(r) -> relatesHom(r, x, x)
+    [by generalize generalize-r]
+qed
+
+// TRANSITIVITY, projected: relations chain through a middle point. Stated at three explicit
+// points so a caller can cite it without unfolding the property predicate.
+theorem anEquivalenceChainsThroughAMiddlePoint: forall r: HomRelation; forall x, y, z: Point;
+  equivalence(r) -> relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+proof
+  @projections |
+    forall r: HomRelation;
+      equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+    [by cite anEquivalenceIsReflexiveSymmetricAndTransitive]
+  @transitive-unfolds |
+    forall r: HomRelation;
+      transitive(r) iff
+      (forall x2, y2, z2: Point;
+      relatesHom(r, x2, y2) -> relatesHom(r, y2, z2) -> relatesHom(r, x2, z2))
+    [by cite transitiveMeaning]
+  @generalize-r |
+    fix r: HomRelation {
+      @generalize-x |
+        fix x: Point {
+          @generalize-y |
+            fix y: Point {
+              @generalize-z |
+                fix z: Point {
+                  @given-an-equivalence |
+                    assume equivalence(r) {
+                      @it-is-an-equivalence |
+                        equivalence(r)
+                        [by hypothesis given-an-equivalence]
+                      @projections-at-r |
+                        equivalence(r) -> (reflexive(r) and symmetric(r) and transitive(r))
+                        [using specialize projections(r)]
+                      @it-is-transitive |
+                        transitive(r)
+                        [using tautology it-is-an-equivalence projections-at-r]
+                      @transitive-at-r |
+                        transitive(r) iff
+                          (forall x2, y2, z2: Point;
+                          relatesHom(r, x2, y2) -> relatesHom(r, y2, z2) ->
+                          relatesHom(r, x2, z2))
+                        [using specialize transitive-unfolds(r)]
+                      @chaining-everywhere |
+                        forall x2, y2, z2: Point;
+                          relatesHom(r, x2, y2) -> relatesHom(r, y2, z2) ->
+                          relatesHom(r, x2, z2)
+                        [using tautology it-is-transitive transitive-at-r]
+                      @conclusion-chains-here |
+                        relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+                        [using specialize chaining-everywhere(x, y, z)]
+                    }
+                  @conclusion-at-z |
+                    equivalence(r) ->
+                      relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+                    [by discharge given-an-equivalence]
+                }
+              @discharge-z |
+                forall z: Point;
+                  equivalence(r) ->
+                  relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+                [by generalize generalize-z]
+            }
+          @discharge-y |
+            forall y, z: Point;
+              equivalence(r) ->
+              relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+            [by generalize generalize-y]
+        }
+      @discharge-x |
+        forall x, y, z: Point;
+          equivalence(r) ->
+          relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall r: HomRelation; forall x, y, z: Point;
+      equivalence(r) -> relatesHom(r, x, y) -> relatesHom(r, y, z) -> relatesHom(r, x, z)
+    [by generalize generalize-r]
+qed
