@@ -614,7 +614,19 @@ pub fn addTests(
     // surfaces `inH(op2(x,y))` at each use, so `f(op2(h,h))` composes (the
     // subgroup-closure pattern). Gated by the arg-obligations; equivalent to an
     // explicit closure axiom. Kernel-checked.
+    // Covers the surfacing from BOTH a `by cite` step and a `using specialize` one —
+    // the latter is PAINPOINTS 33h, where `produceSpecialize`'s synthetic schema was
+    // elaborated without the caller's `known` table and so could not see the surfaced
+    // closure fact ("cannot discharge the guard premise 'inH(op2(h, h))'").
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_closure.b4m" });
+    // ... and the two NEGATIVE controls that keep that fix honest: the surfacing applies ONLY
+    // when the argument's own declared result sort carries the very qualifier the parameter
+    // demands. A base-sorted result asserts nothing; a DIFFERENT refinement asserts nothing
+    // about this one. Both must still owe the guard.
+    ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_closure_bad.b4m" },
+        "tests/cases/sorts/predicated_sort_closure_bad.b4m:29:16: error: cannot discharge the guard premise 'inH(unrefined(h, h))' at this call site\n");
+    ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m" },
+        "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m:31:16: error: cannot discharge the guard premise 'inH(wrongRefinement(k, k))' at this call site\n");
     // PREDICATED SORT chain: C = B where inC over B = A where inB — carrierOf walks
     // to the root A, qualifiers accumulate into the CANONICAL conjoined guard, so
     // ∀c: C desugars to ∀c: A; (inC(c) and inB(c)) -> ….

@@ -637,7 +637,19 @@ pub fn collectObligations(self: *Elab, root: TermId, out: *std.ArrayList(TermId)
                         if (!closed) all_closed = false;
                         if (closed and self.interner.isRefined(expected)) {
                             const quals = self.interner.qualifiersOf(self.arena, expected) catch return error.OutOfMemory;
-                            for (quals) |q| try self.appendUnlessLocal(out, f.local, try self.qualifierApp(q, arg));
+                            // A REFINED-RESULT argument already SATISFIES the qualifier by its
+                            // own declaration: `op2(a: H, b: H) => H` asserts `inH(op2(x, y))`,
+                            // which is what `applyResolved` surfaces into `known` during an
+                            // ordinary elaboration. This pass runs with `known` detached (see
+                            // `syntheticObligations`), so without this check the guard is
+                            // collected as an obligation the CALL SITE must discharge — and a
+                            // caller holding only `inH(x)`/`inH(y)` cannot, since what is owed
+                            // is the guard on the COMPOSITE. That was PAINPOINTS 33h: the same
+                            // term checked in a plain step and failed through `specialize`.
+                            for (quals) |q| {
+                                if (self.argSortSatisfies(arg, q)) continue;
+                                try self.appendUnlessLocal(out, f.local, try self.qualifierApp(q, arg));
+                            }
                         }
                     }
                     if (cb.guard != InternPool.no_term and all_closed) {
@@ -663,6 +675,24 @@ pub fn collectObligations(self: *Elab, root: TermId, out: *std.ArrayList(TermId)
             .bvar, .fvar => {},
         }
     }
+}
+
+/// Whether `arg`'s own DECLARED result sort is refined by `qual` — i.e. the qualifier holds of
+/// `arg` by declaration, so nothing is owed. A func/const application reads its symbol's result
+/// sort; anything else (a bvar, fvar or equation) declares nothing and returns false. The
+/// counterpart of the surfacing `applyResolved` does when `known` is attached.
+fn argSortSatisfies(self: *const Elab, arg: TermId, qual: InternPool.Index) bool {
+    const node = self.scratch.get(arg);
+    const sym: InternPool.Index = switch (node) {
+        .app => |ap| @enumFromInt(@intFromEnum(ap.sym)),
+        else => return false,
+    };
+    const result = self.interner.symResult(sym);
+    if (result == InternPool.Index.none) return false;
+    if (!self.interner.isRefined(result)) return false;
+    const quals = self.interner.qualifiersOf(self.arena, result) catch return false;
+    for (quals) |q| if (q == qual) return true;
+    return false;
 }
 
 fn appendUnlessLocal(self: *const Elab, out: *std.ArrayList(TermId), local: []const TermId, p: TermId) Allocator.Error!void {

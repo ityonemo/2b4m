@@ -986,51 +986,53 @@ The standing conclusion either way: **verification is not the bottleneck and wil
 one.** That is why the `--library` sweep can run on every commit. The scarce resource is proof
 AUTHORING.
 
-## 33h. A refined-RESULT closure fact does not reach a `specialize` step
+## 33h. FIXED — a refined-RESULT closure fact did not reach a `specialize` step
 
-**The repro is a 20-line pair, no imports**, in `tests/cases/refined/`:
+**Fixed in `Elab.collectObligations`** (`src/Engine/ProveTask/Elab.zig`): a refined-sort
+ARGUMENT guard is no longer collected when the argument's own declared result sort already
+carries that qualifier. New helper `argSortSatisfies`.
+
+The symptom was a 20-line repro with no imports:
 
 ```2b4m
-sort Base   pred good(x: Base)   sort Good = Base where good
-oper comb(a: Good, b: Good) => Good       oper val(a: Good) => Base
-axiom combVal: forall a, b: Good; val(comb(a, b)) = val(a)
-...
-@r | val(comb(a, b)) = val(a)  [using specialize law(a, b)]
-// error: cannot discharge the guard premise 'good(comb(a, b))' at this call site
+sort H = G where inH
+oper op2(a: H, b: H) => H     oper f(z: H) => G
+@c | f(op2(h, h)) = f(op2(h, h))  [using specialize law(h, h)]
+// was: cannot discharge the guard premise 'inH(op2(h, h))' at this call site
 ```
 
-`comb` is DECLARED `=> Good`, so `good(comb(a, b))` is true by declaration. `Elab.applyResolved`
-(`src/Engine/ProveTask/Elab.zig:795-820`) exists to teach exactly that — "a refined RESULT sort
-SURFACES its closure facts". And it works: the IDENTICAL term in a plain step passes
-(`plain_step_refined_result.b4m`). It is the `specialize` path that loses it.
+`op2` is DECLARED `=> H`, so `inH(op2(h, h))` holds by declaration —
+`tests/cases/sorts/predicated_sort_closure.b4m` has documented that surfacing from the start
+("at each use `op2(x,y)`, `inH(op2(x,y))` is surfaced as an available fact"). It worked from a
+`by cite` step and failed from `using specialize`.
 
-**Root cause.** `produceSpecialize` (`src/Accelerants/Specialize.zig:130`) builds a SYNTHETIC
-SCHEMA and discards the caller's Elab — the function body opens `_ = e;`. The synthetic is
-elaborated on its own, so the caller's `known` table, where `applyResolved` taught
-`good(comb(a, b))`, is unreachable. `dischargeGoal` (`Prove.zig:1369`) then has only three
-sources — `refForKnown`, a MODEL closure (gated on being under a model), and a top-level
-conjunction — and none of them knows a term's declared result sort.
+**Cause.** `Prove.syntheticObligations` elaborates the synthetic's `seen` terms with
+`e.known = null` — deliberately, since that pass computes what the CALL SITE owes rather than
+reading what the proof knows. But `applyResolved`'s surfacing is gated on `known` being
+attached, so with it detached the closure fact was never taught and the guard was collected as
+an obligation. A caller holding only `inH(x)`/`inH(y)` then could not discharge it, because
+what was owed was the guard on the COMPOSITE.
 
-**What is NOT the cause** (each tested and falsified):
+**Four hypotheses tested and falsified first**, each recorded because each looked plausible:
+aliasing/file boundaries (a refined-result oper nests fine across an import); the `pushBinder`
+carrier-flattening in `Specialize.zig` (patched, rebuilt, no change — those are the HEAD's free
+fvars, not the caller's eigenvars); missing argument guards (citing them does not help);
+`std/subgroup.b4m`'s canary (passes, but only covers a plain step).
 
-- Not aliasing or file boundaries — a refined-result oper nests fine across one import.
-- Not the `pushBinder` carrier-flattening at `Specialize.zig:67-70` (binding at `fv.sort`
-  instead of `carrierOf(fv.sort)` changes nothing; those are the HEAD's free fvars, not the
-  caller's `fix` eigenvars). Patched, rebuilt, re-ran the fixtures: identical failures.
-- Not missing argument guards — citing `good(a)` and `good(b)` explicitly does not help,
-  because what is demanded is the guard on the COMPOSITE.
-- `std/subgroup.b4m`'s `canaryClosureComposes` still PASSES and does not cover this: it only
-  feeds a refined-result term to a refined-ARG oper in a plain step, never through `specialize`.
+**Gated three ways, the negatives being what matter:**
 
-**Why it matters.** This blocks re-rooting `std/function.b4m` onto the pairs carrier. With
-`sort Fn = SelfMap` (refined), all 176 errors across 18 files reduce to this one defect — the
-permutation corpus is full of `[using specialize composeApply(compose(h, g), f, x)]`, which is
-precisely the failing shape. The 19-file "migration" would be working around an engine bug.
+- `predicated_sort_closure.b4m` — the same surfacing through `by cite` AND `specialize`.
+- `predicated_sort_closure_bad.b4m` — result sort is the BASE `G`: guard still owed.
+- `predicated_sort_wrong_qualifier_bad.b4m` — result refined by a DIFFERENT predicate:
+  still owed. Satisfying `inK` says nothing about `inH`.
 
-**Fix direction (not attempted).** Either thread the caller's `known` into the synthetic's
-elaboration, or give `dischargeGoal` a fourth source that reads a term's declared result sort
-and emits its closure fact. The second looks cleaner: it is a universal truth about the term,
-needs no caller context, and would also serve `instantiation` and any future accelerant.
+227/227 tests pass; `std --library` 2606 and `aata` 502 unchanged, which is the signal the fix
+admits nothing new in the corpus. The two `examples/openai-wiles/legendrian` failures pre-date
+it (verified by rebuilding at HEAD).
+
+**What it unblocks:** the `std/function.b4m` re-root. All 176 errors across 18 files were
+downstream of this, because the permutation corpus is full of
+`[using specialize composeApply(compose(h, g), f, x)]`.
 
 ## 34. Measurement hygiene
 
