@@ -1068,6 +1068,43 @@ so comparing carriers is not comparing nothing.
 
 227/227 tests pass; `std --library` 2606 and `aata` 502 unchanged.
 
+## 33j. OPEN — a CHAINED refinement's guard does not reach a `specialize` step
+
+The third instance of the refined-sort/`specialize` family, and the one 33h and 33i do NOT fix.
+Fixture: `tests/cases/sorts/predicated_sort_chain_specialize.b4m`, gated as a FAILING case so
+its diagnostic cannot drift while it waits.
+
+```2b4m
+sort B = A where inB      sort C = B where inC      // C carries inC AND inB
+oper deepC(x: C) => C     oper needsB(x: B) => A
+@c | needsB(deepC(c)) = needsB(deepC(c))  [using specialize the-law(c)]
+// error: unproved obligation: 'inB(c)'
+```
+
+**Everything needed is present, and each was verified present, not assumed:**
+
+- `fix c: C` teaches BOTH qualifier atoms — `inC(c)` and `inB(c)` are each derivable with
+  `[by predicate generalize-c]` (probed directly).
+- the SINGLE-refinement version of this exact shape PASSES through `specialize`.
+- the same statement PASSES through `by cite`.
+- `inB(c)` proved as the immediately preceding step AND cited as an explicit premise does not
+  help — the obligation is still reported.
+
+So the fact is known, visible, and handed over, and the obligation is still raised. That makes
+it a VISIBILITY defect in how a synthetic's obligations are matched against the caller's
+`known` table, not a missing-fact one. The two-qualifier case is what exposes it, since one
+qualifier works.
+
+**What I tried and REVERTED** (so it is not re-tried): removing the model gate in
+`settleMisses` so `dischargeGoal` runs in universe space too. It builds and changes nothing
+here — `dischargeGoal` cannot reach the fact either, which is itself evidence the defect is in
+matching rather than in the discharge sources. The gate may still be worth removing on its own
+merits (the sources it draws on are model-free), but it is not this fix.
+
+**Not on the critical path for the function.b4m re-root** — `std` has no chained refinement
+over a refined-result operation. Recorded because the family is now three deep and the next
+one should start from here rather than re-deriving it.
+
 ## 34. Measurement hygiene
 
 - **A counting measurement must EXCLUDE what you are about to delete.**

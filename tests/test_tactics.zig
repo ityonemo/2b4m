@@ -636,6 +636,15 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_equation.b4m" });
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_equation_bad.b4m" },
         "tests/cases/sorts/predicated_sort_equation_bad.b4m:16:64: error: expected sort 'H', got 'Other'\n");
+    // PREDICATED SORT chain through `specialize` — PAINPOINTS 33j, UNFIXED. A third instance
+    // of the refined-sort/`specialize` family (33h, 33i were the other two). The single-
+    // refinement version of this shape passes, `by cite` passes, both qualifier atoms are
+    // derivable from the fix block, and `inB(c)` cited as an explicit premise does not help —
+    // so it is a visibility defect in matching a synthetic's obligations against the caller's
+    // `known`, not a missing fact. Gated as a FAILING case so the diagnostic cannot drift
+    // silently while it waits for a fix.
+    ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_chain_specialize.b4m" },
+        "tests/cases/sorts/predicated_sort_chain_specialize.b4m:42:16: error: unproved obligation: 'inB(c)'\n");
     // PREDICATED SORT chain: C = B where inC over B = A where inB — carrierOf walks
     // to the root A, qualifiers accumulate into the CANONICAL conjoined guard, so
     // ∀c: C desugars to ∀c: A; (inC(c) and inB(c)) -> ….
