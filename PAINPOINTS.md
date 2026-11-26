@@ -949,6 +949,89 @@ checked per TRANSFER, not per declaration, because the real obligation set is on
 elaboration. A model is a claim you draw on, not a contract you pre-pay. The ask is purely a
 better message.
 
+## 33g. Check-time scaling, and why a Lean line-count UNDER-estimates
+
+Measured 2026-11-26: `std --library` is 226k lines / 2605 theorems / **9.8s wall** (40s user —
+parallel across cores). About 23k lines/sec wall, 270 theorems/sec.
+
+**Do not extrapolate a transcription's cost from the SOURCE's line count.** Two corrections,
+the second from the user:
+
+- Cost tracks proof STEP count and which accelerants fire, not source volume. `tautology`
+  builds a truth table (16-atom cap); `arithmetic` runs Cooper QE. An analysis-heavy file
+  leaning on those is far costlier per line than a `rewrite` ladder.
+- **Lean proofs are TERSER than 2b4m proofs** (user). `simp`/`ring`/`linarith`/`omega` and
+  `calc` each stand in for what 2b4m spells as explicit steps, so N lines of Lean expands to
+  several times N lines of 2b4m — not 1:1.
+
+Worked example, to stop the naive version being re-derived: grh-lean is ~300k lines. At the
+measured wall rate that is ~13s IF the transcription were 1:1. It is not; at a 3-5x expansion
+with accelerant-heavy proofs the honest figure is **tens of minutes**, which is where the user
+put it. My first estimate assumed the 1:1 ratio — the one input there was no evidence for.
+
+**The comparison point that matters** (user, 2026-11-26): people check GRH in Lean in about
+**18 hours**. Tens of minutes against 18 hours is two to three orders of magnitude, and it is
+architectural rather than a tuning difference:
+
+- Lean spends its time on proof SEARCH inside elaboration — `simp` rewriting to fixpoint
+  against a large lemma set, `linarith`'s simplex, typeclass resolution, unification.
+- 2b4m checks fully-explicit steps against a small kernel, with no search in the hot path. The
+  accelerants that do search (`arithmetic`'s Cooper QE, `tautology`'s truth table) EMIT
+  CERTIFICATES, so a re-check replays a decision instead of re-deriving it.
+
+That is the whole point of "write the steps, check them cheaply" over "search for the steps
+every build", and it is the strongest quantitative argument for the design.
+
+The standing conclusion either way: **verification is not the bottleneck and will not become
+one.** That is why the `--library` sweep can run on every commit. The scarce resource is proof
+AUTHORING.
+
+## 33h. A refined-RESULT closure fact does not reach a `specialize` step
+
+**The repro is a 20-line pair, no imports**, in `tests/cases/refined/`:
+
+```2b4m
+sort Base   pred good(x: Base)   sort Good = Base where good
+oper comb(a: Good, b: Good) => Good       oper val(a: Good) => Base
+axiom combVal: forall a, b: Good; val(comb(a, b)) = val(a)
+...
+@r | val(comb(a, b)) = val(a)  [using specialize law(a, b)]
+// error: cannot discharge the guard premise 'good(comb(a, b))' at this call site
+```
+
+`comb` is DECLARED `=> Good`, so `good(comb(a, b))` is true by declaration. `Elab.applyResolved`
+(`src/Engine/ProveTask/Elab.zig:795-820`) exists to teach exactly that — "a refined RESULT sort
+SURFACES its closure facts". And it works: the IDENTICAL term in a plain step passes
+(`plain_step_refined_result.b4m`). It is the `specialize` path that loses it.
+
+**Root cause.** `produceSpecialize` (`src/Accelerants/Specialize.zig:130`) builds a SYNTHETIC
+SCHEMA and discards the caller's Elab — the function body opens `_ = e;`. The synthetic is
+elaborated on its own, so the caller's `known` table, where `applyResolved` taught
+`good(comb(a, b))`, is unreachable. `dischargeGoal` (`Prove.zig:1369`) then has only three
+sources — `refForKnown`, a MODEL closure (gated on being under a model), and a top-level
+conjunction — and none of them knows a term's declared result sort.
+
+**What is NOT the cause** (each tested and falsified):
+
+- Not aliasing or file boundaries — a refined-result oper nests fine across one import.
+- Not the `pushBinder` carrier-flattening at `Specialize.zig:67-70` (binding at `fv.sort`
+  instead of `carrierOf(fv.sort)` changes nothing; those are the HEAD's free fvars, not the
+  caller's `fix` eigenvars). Patched, rebuilt, re-ran the fixtures: identical failures.
+- Not missing argument guards — citing `good(a)` and `good(b)` explicitly does not help,
+  because what is demanded is the guard on the COMPOSITE.
+- `std/subgroup.b4m`'s `canaryClosureComposes` still PASSES and does not cover this: it only
+  feeds a refined-result term to a refined-ARG oper in a plain step, never through `specialize`.
+
+**Why it matters.** This blocks re-rooting `std/function.b4m` onto the pairs carrier. With
+`sort Fn = SelfMap` (refined), all 176 errors across 18 files reduce to this one defect — the
+permutation corpus is full of `[using specialize composeApply(compose(h, g), f, x)]`, which is
+precisely the failing shape. The 19-file "migration" would be working around an engine bug.
+
+**Fix direction (not attempted).** Either thread the caller's `known` into the synthetic's
+elaboration, or give `dischargeGoal` a fourth source that reads a term's declared result sort
+and emits its closure fact. The second looks cleaner: it is a universal truth about the term,
+needs no caller context, and would also serve `instantiation` and any future accelerant.
+
 ## 34. Measurement hygiene
 
 - **A counting measurement must EXCLUDE what you are about to delete.**
