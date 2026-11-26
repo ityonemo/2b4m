@@ -1095,11 +1095,35 @@ it a VISIBILITY defect in how a synthetic's obligations are matched against the 
 `known` table, not a missing-fact one. The two-qualifier case is what exposes it, since one
 qualifier works.
 
-**What I tried and REVERTED** (so it is not re-tried): removing the model gate in
-`settleMisses` so `dischargeGoal` runs in universe space too. It builds and changes nothing
-here — `dischargeGoal` cannot reach the fact either, which is itself evidence the defect is in
-matching rather than in the discharge sources. The gate may still be worth removing on its own
-merits (the sources it draws on are model-free), but it is not this fix.
+**DIAGNOSED (2026-11-26), traced with the `guard_trace` flag in `Elab.zig`:**
+
+1. The synthetic schema's instance is proved in a SEPARATE ProveTask with its OWN term pool.
+   Printed the pool pointers: `teachBinder` writes to one, the obligation is raised against
+   another.
+2. `known` is keyed by TermId. The caller teaches `inB(c)` as one id in its pool; the instance
+   owes `inB(c)` as a DIFFERENT id in its own. Same fvar (`name`/`sort` identical), same
+   predicate, different ids — so `Known.lookup` cannot hit. It is not a visibility-by-block
+   problem, as first supposed; it is cross-pool identity.
+3. The instance's `known` holds ONLY result-sort closure facts, never the caller's binder
+   guards — so the guard can only arrive from the caller as an antecedent.
+4. **Why ONE qualifier works:** the single-refinement case produces NO MISS AT ALL — the guard
+   never becomes an obligation. Only the two-qualifier conjunction path raises the atoms
+   individually, which is the asymmetry.
+
+**Two dead ends, both tried and REVERTED — do not retry:**
+
+- Removing the model gate in `settleMisses` so `dischargeGoal` runs in universe space. Builds,
+  changes nothing: `dischargeGoal` cannot reach a fact that is in another pool either. (The
+  gate may still be worth removing on its own merits — its sources are model-free — but it is
+  not this fix.)
+- Extending `argSortSatisfies` (33h's helper) to accept an fvar whose own sort carries the
+  qualifier. **Measured: synthetic fvars carry the FLATTENED CARRIER sort** (`refined=false`),
+  so there is no qualifier information on them to test. This is the obvious next idea and it
+  cannot work.
+
+**The real fix is one of two larger changes:** re-intern the caller's binder guards into the
+instance task's pool so `known` can match them, or make `syntheticObligations` recognise that
+an obligation on a bare fvar IS the caller's binder guard and must not become an antecedent.
 
 **Not on the critical path for the function.b4m re-root** — `std` has no chained refinement
 over a refined-result operation. Recorded because the family is now three deep and the next
