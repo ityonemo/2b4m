@@ -43,6 +43,8 @@ pred nonzero(a: Field):
 
 // What this file proves (verified manifest):
 intheory nonzeroMeaning
+intheory divByItselfIsOne
+intheory divByOneIsItself
 intheory mulOneRight
 intheory mulZeroRight
 intheory mulZeroLeft
@@ -86,6 +88,18 @@ proof
 qed
 
 oper recip(a: Field) => Field requires nonzero(a)
+
+// DIVISION, guarded on the divisor. A real `oper` rather than `define div(a, b) =
+// mul(a, recip(b))`: a `define` is substituted before anything looks at it, so `recip`'s guard
+// would re-raise at EVERY use site, including inside discharged conclusions where nothing can
+// meet it. Measured, not hypothetical — `define abs(z) = sqrt(normSq(z))` put `sqrt`'s
+// obligation on all 84 of its uses (memory `no-totalizing-functions-in-std`). Declaring it owes
+// `nonzero(b)` ONCE, at the application.
+//
+// A model over `field` need not map it: a model maps what it uses, so this is additive and the
+// four existing models (ℚ, ℝ, ℂ, field/order) are unaffected.
+oper div(a: Field, b: Field) => Field requires nonzero(b):
+  div(a, b) = mul(a, recip(b)).
 
 // the ring structure is a commutative ring.
 model RingIsField {
@@ -518,4 +532,91 @@ proof
     forall a, b, c: Field;
       (not (a = ZERO)) -> mul(a, b) = mul(a, c) -> b = c
     [using model(DomainIsField) domain.cancelMulLeft]
+qed
+
+// -- division ------------------------------------------------------------------------------
+
+// a/a = 1. The fact that makes `div` worth naming: it is `fieldInverse` read through the
+// definition, and writing the statement at all owes `nonzero(a)` for the `div` term — which the
+// antecedent supplies, so the guard is the hypothesis rather than an obstacle.
+theorem divByItselfIsOne: forall a: Field; nonzero(a) -> div(a, a) = ONE
+proof
+  @generalize-a |
+    fix a: Field {
+      @given-a-nonzero |
+        assume nonzero(a) {
+          @a-is-nonzero |
+            nonzero(a)
+            [by hypothesis given-a-nonzero]
+          @div-definition |
+            forall x: Field; forall y: Field; div(x, y) = mul(x, recip(y))
+            [by definition div]
+          @div-unfolds |
+            div(a, a) = mul(a, recip(a))
+            [using specialize div-definition(a, a)]
+          @inverse-at-a |
+            mul(a, recip(a)) = ONE
+            [using specialize fieldInverse(a) a-is-nonzero]
+          @conclusion-div-is-one |
+            div(a, a) = ONE
+            [using chain div-unfolds inverse-at-a]
+        }
+      @nonzero-implies-div-is-one |
+        nonzero(a) -> div(a, a) = ONE
+        [by discharge given-a-nonzero]
+    }
+  @conclusion |
+    forall a: Field; nonzero(a) -> div(a, a) = ONE
+    [by generalize generalize-a]
+qed
+
+// a/1 = a. Needs `oneNotZero` to write the `div` term at all, which is why a field's
+// nondegeneracy axiom is load-bearing for notation and not only for content.
+theorem divByOneIsItself: forall a: Field; div(a, ONE) = a
+proof
+  @div-definition |
+    forall x: Field; forall y: Field; div(x, y) = mul(x, recip(y))
+    [by definition div]
+  @one-differs-from-zero |
+    ONE != ZERO
+    [by cite oneNotZero]
+  @nonzero-meaning-at-one |
+    nonzero(ONE) iff (not (ONE = ZERO))
+    [using specialize nonzeroMeaning(ONE)]
+  @one-is-nonzero |
+    nonzero(ONE)
+    [using tautology nonzero-meaning-at-one one-differs-from-zero]
+  @inverse-at-one |
+    mul(ONE, recip(ONE)) = ONE
+    [using specialize fieldInverse(ONE) one-is-nonzero]
+  @one-times-recip-one |
+    mul(ONE, recip(ONE)) = recip(ONE)
+    [using specialize mulOneLeft(recip(ONE))]
+  @recip-one-is-one |
+    recip(ONE) = ONE
+    [using chain one-times-recip-one-flipped inverse-at-one]
+  @one-times-recip-one-flipped |
+    recip(ONE) = mul(ONE, recip(ONE))
+    [by symmetry one-times-recip-one]
+  @generalize-a |
+    fix a: Field {
+      @div-unfolds |
+        div(a, ONE) = mul(a, recip(ONE))
+        [using specialize div-definition(a, ONE)]
+      @mul-by-recip-one |
+        mul(a, recip(ONE)) = mul(a, ONE)
+        [by rewrite recip-one-is-one mul-a-one-reflexive]
+      @mul-a-one-reflexive |
+        mul(a, ONE) = mul(a, ONE)
+        [by reflexivity]
+      @a-times-one |
+        mul(a, ONE) = a
+        [using specialize mulOneRight(a)]
+      @conclusion-div-by-one |
+        div(a, ONE) = a
+        [using chain div-unfolds mul-by-recip-one a-times-one]
+    }
+  @conclusion |
+    forall a: Field; div(a, ONE) = a
+    [by generalize generalize-a]
 qed
