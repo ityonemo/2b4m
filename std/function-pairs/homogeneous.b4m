@@ -78,6 +78,22 @@ const identitySelf: SelfRelation
 axiom identitySelfRelates: forall a, b: Point;
   relatesSelf(identitySelf, a, b) iff a = b
 
+// -- the converse, and invertibility ----------------------------------------------------------
+//
+// The converse swaps each pair. UNGUARDED: every relation has one, function or not — which is
+// the advantage of building on relations. `std/function.b4m` must guard `inverse` by
+// `invertible` because it has no object to name otherwise.
+oper converseSelf(r: SelfRelation) => SelfRelation
+axiom converseSelfRelates: forall r: SelfRelation; forall a, b: Point;
+  relatesSelf(converseSelf(r), a, b) iff relatesSelf(r, b, a)
+
+// INVERTIBLE is then direct: the converse is itself a function. `std/function.b4m` states this
+// as `exists g; compose(g, f) = id and compose(f, g) = id` — an existential a proof must
+// discharge by constructing a witness. Here it is a property of one object.
+pred invertibleSelf(r: SelfRelation)
+axiom invertibleSelfMeaning: forall r: SelfRelation;
+  invertibleSelf(r) iff (isFunctionSelf(r) and isFunctionSelf(converseSelf(r)))
+
 // What this file proves (verified manifest):
 intheory selfMapsAgreeingEverywhereAreEqual
 intheory aSelfMapRelatesItsApplication
@@ -87,6 +103,8 @@ intheory theIdentityIsAFunction
 intheory theIdentityAppliesAsItself
 intheory composeAppliesInTurn
 intheory composeAppliesOverTheRefinedSort
+intheory theConverseOfTheConverseIsTheRelation
+intheory theConverseUndoesTheRelationOnTheLeft
 
 // THE REFINED SORT: only the single-valued, total relations. Membership IS the function
 // guard, so statements over it need no `isFunctionSelf(...)` antecedent — which is the shape
@@ -808,4 +826,273 @@ proof
     forall s, r: SelfMap; forall a: Point;
       applySelf(composeSelf(s, r), a) = applySelf(s, applySelf(r, a))
     [by generalize generalize-s]
+qed
+
+// Sanity: the converse is an involution. Cheap, and it exercises the axiom.
+theorem theConverseOfTheConverseIsTheRelation: forall r: SelfRelation; forall a, b: Point;
+  relatesSelf(converseSelf(converseSelf(r)), a, b) iff relatesSelf(r, a, b)
+proof
+  @converse-unfolds |
+    forall r2: SelfRelation; forall a2, b2: Point;
+      relatesSelf(converseSelf(r2), a2, b2) iff relatesSelf(r2, b2, a2)
+    [by cite converseSelfRelates]
+  @generalize-r |
+    fix r: SelfRelation {
+      @generalize-a |
+        fix a: Point {
+          @generalize-b |
+            fix b: Point {
+              @outer-converse |
+                relatesSelf(converseSelf(converseSelf(r)), a, b)
+                  iff relatesSelf(converseSelf(r), b, a)
+                [using specialize converse-unfolds(converseSelf(r), a, b)]
+              @inner-converse |
+                relatesSelf(converseSelf(r), b, a) iff relatesSelf(r, a, b)
+                [using specialize converse-unfolds(r, b, a)]
+              @conclusion-at-b |
+                relatesSelf(converseSelf(converseSelf(r)), a, b) iff relatesSelf(r, a, b)
+                [using tautology outer-converse inner-converse]
+            }
+          @discharge-b |
+            forall b: Point;
+              relatesSelf(converseSelf(converseSelf(r)), a, b) iff relatesSelf(r, a, b)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Point;
+          relatesSelf(converseSelf(converseSelf(r)), a, b) iff relatesSelf(r, a, b)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall r: SelfRelation; forall a, b: Point;
+      relatesSelf(converseSelf(converseSelf(r)), a, b) iff relatesSelf(r, a, b)
+    [by generalize generalize-r]
+qed
+
+// THE CONVERSE UNDOES THE RELATION. `std/function.b4m` has this as `axiom inverseLeft`. Here it
+// is a theorem: the composite relates a to c exactly when some b has a~b and b~c in the
+// converse, i.e. c~b in the relation — and single-valuedness on both sides collapses that to
+// a = c.
+theorem theConverseUndoesTheRelationOnTheLeft: forall r: SelfRelation; forall a, c: Point;
+  invertibleSelf(r) ->
+  (relatesSelf(composeSelf(converseSelf(r), r), a, c) iff relatesSelf(identitySelf, a, c))
+proof
+  @compose-unfolds |
+    forall s2, r2: SelfRelation; forall a2, c2: Point;
+      relatesSelf(composeSelf(s2, r2), a2, c2)
+      iff (exists b: Point; relatesSelf(r2, a2, b) and relatesSelf(s2, b, c2))
+    [by cite composeSelfRelates]
+  @converse-unfolds |
+    forall r2: SelfRelation; forall a2, b2: Point;
+      relatesSelf(converseSelf(r2), a2, b2) iff relatesSelf(r2, b2, a2)
+    [by cite converseSelfRelates]
+  @identity-unfolds |
+    forall a2, b2: Point; relatesSelf(identitySelf, a2, b2) iff a2 = b2
+    [by cite identitySelfRelates]
+  @invertible-unfolds |
+    forall r2: SelfRelation;
+      invertibleSelf(r2) iff (isFunctionSelf(r2) and isFunctionSelf(converseSelf(r2)))
+    [by cite invertibleSelfMeaning]
+  @is-function-unfolds |
+    forall r2: SelfRelation;
+      isFunctionSelf(r2) iff (singleValuedSelf(r2) and totalOnSelf(r2))
+    [by cite isFunctionSelfMeaning]
+  @single-valued-unfolds |
+    forall r2: SelfRelation;
+      singleValuedSelf(r2) iff
+      (forall a2: Point; forall b, d: Point;
+      relatesSelf(r2, a2, b) -> relatesSelf(r2, a2, d) -> b = d)
+    [by cite singleValuedSelfMeaning]
+  @total-unfolds |
+    forall r2: SelfRelation;
+      totalOnSelf(r2) iff (forall a2: Point; exists b: Point; relatesSelf(r2, a2, b))
+    [by cite totalOnSelfMeaning]
+  @generalize-r |
+    fix r: SelfRelation {
+      @generalize-a |
+        fix a: Point {
+          @generalize-c |
+            fix c: Point {
+              @given-invertible |
+                assume invertibleSelf(r) {
+                  @it-is-invertible |
+                    invertibleSelf(r)
+                    [by hypothesis given-invertible]
+                  @invertible-at-r |
+                    invertibleSelf(r) iff
+                      (isFunctionSelf(r) and isFunctionSelf(converseSelf(r)))
+                    [using specialize invertible-unfolds(r)]
+                  @r-is-a-function |
+                    isFunctionSelf(r)
+                    [using tautology it-is-invertible invertible-at-r]
+                  @converse-is-a-function |
+                    isFunctionSelf(converseSelf(r))
+                    [using tautology it-is-invertible invertible-at-r]
+                  @r-function-parts |
+                    isFunctionSelf(r) iff (singleValuedSelf(r) and totalOnSelf(r))
+                    [using specialize is-function-unfolds(r)]
+                  @r-is-total |
+                    totalOnSelf(r)
+                    [using tautology r-is-a-function r-function-parts]
+                  @r-total-meaning |
+                    totalOnSelf(r) iff
+                      (forall a2: Point; exists b: Point; relatesSelf(r, a2, b))
+                    [using specialize total-unfolds(r)]
+                  @r-reaches-everywhere |
+                    forall a2: Point; exists b: Point; relatesSelf(r, a2, b)
+                    [using tautology r-is-total r-total-meaning]
+                  @converse-function-parts |
+                    isFunctionSelf(converseSelf(r)) iff
+                      (singleValuedSelf(converseSelf(r)) and totalOnSelf(converseSelf(r)))
+                    [using specialize is-function-unfolds(converseSelf(r))]
+                  @converse-is-single-valued |
+                    singleValuedSelf(converseSelf(r))
+                    [using tautology converse-is-a-function converse-function-parts]
+                  @converse-single-valued-meaning |
+                    singleValuedSelf(converseSelf(r)) iff
+                      (forall a2: Point; forall b, d: Point;
+                      relatesSelf(converseSelf(r), a2, b)
+                      -> relatesSelf(converseSelf(r), a2, d) -> b = d)
+                    [using specialize single-valued-unfolds(converseSelf(r))]
+                  @converse-pins-its-value |
+                    forall a2: Point; forall b, d: Point;
+                      relatesSelf(converseSelf(r), a2, b)
+                      -> relatesSelf(converseSelf(r), a2, d) -> b = d
+                    [using tautology converse-is-single-valued converse-single-valued-meaning]
+                  @composite-at-a-c |
+                    relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                      iff (exists b: Point;
+                      relatesSelf(r, a, b) and relatesSelf(converseSelf(r), b, c))
+                    [using specialize compose-unfolds(converseSelf(r), r, a, c)]
+                  @identity-at-a-c |
+                    relatesSelf(identitySelf, a, c) iff a = c
+                    [using specialize identity-unfolds(a, c)]
+                  // FORWARD: a middle point b has a~b in r and b~c in the converse, i.e.
+                  // c~b in r. The converse is single-valued at b, so a = c.
+                  @given-composite |
+                    assume relatesSelf(composeSelf(converseSelf(r), r), a, c) {
+                      @composite-holds |
+                        relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                        [by hypothesis given-composite]
+                      @a-middle-exists |
+                        exists b: Point;
+                          relatesSelf(r, a, b) and relatesSelf(converseSelf(r), b, c)
+                        [using tautology composite-holds composite-at-a-c]
+                      @with-middle-b |
+                        unpack b: Point from a-middle-exists {
+                          @the-legs |
+                            relatesSelf(r, a, b) and relatesSelf(converseSelf(r), b, c)
+                            [by hypothesis with-middle-b]
+                          @r-reaches-b |
+                            relatesSelf(r, a, b)
+                            [by and_lhs the-legs]
+                          @converse-reaches-c |
+                            relatesSelf(converseSelf(r), b, c)
+                            [by and_rhs the-legs]
+                          @converse-reaches-a |
+                            relatesSelf(converseSelf(r), b, a)
+                              iff relatesSelf(r, a, b)
+                            [using specialize converse-unfolds(r, b, a)]
+                          @converse-also-reaches-a |
+                            relatesSelf(converseSelf(r), b, a)
+                            [using tautology r-reaches-b converse-reaches-a]
+                          @converse-pins-at-b |
+                            relatesSelf(converseSelf(r), b, a)
+                              -> relatesSelf(converseSelf(r), b, c) -> a = c
+                            [using specialize converse-pins-its-value(b, a, c)]
+                          @conclusion-a-is-c |
+                            a = c
+                            [using tautology converse-also-reaches-a converse-reaches-c
+                              converse-pins-at-b]
+                        }
+                      @a-is-c-outer |
+                        a = c
+                        [by unpacked with-middle-b]
+                      @conclusion-identity-holds |
+                        relatesSelf(identitySelf, a, c)
+                        [using tautology a-is-c-outer identity-at-a-c]
+                    }
+                  @composite-implies-identity |
+                    relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                      -> relatesSelf(identitySelf, a, c)
+                    [by discharge given-composite]
+                  // BACKWARD: a = c, and r reaches some b from a, so that b witnesses the
+                  // composite.
+                  @given-identity |
+                    assume relatesSelf(identitySelf, a, c) {
+                      @identity-holds |
+                        relatesSelf(identitySelf, a, c)
+                        [by hypothesis given-identity]
+                      @a-is-c |
+                        a = c
+                        [using tautology identity-holds identity-at-a-c]
+                      @r-reaches-from-a |
+                        exists b: Point; relatesSelf(r, a, b)
+                        [using specialize r-reaches-everywhere(a)]
+                      @with-image-b |
+                        unpack b: Point from r-reaches-from-a {
+                          @r-reaches-b-here |
+                            relatesSelf(r, a, b)
+                            [by hypothesis with-image-b]
+                          @converse-from-b-to-a |
+                            relatesSelf(converseSelf(r), b, a)
+                              iff relatesSelf(r, a, b)
+                            [using specialize converse-unfolds(r, b, a)]
+                          @converse-reaches-a-here |
+                            relatesSelf(converseSelf(r), b, a)
+                            [using tautology r-reaches-b-here converse-from-b-to-a]
+                          @converse-reaches-c-here |
+                            relatesSelf(converseSelf(r), b, c)
+                            [by rewrite a-is-c converse-reaches-a-here]
+                          @both-legs-here |
+                            relatesSelf(r, a, b) and relatesSelf(converseSelf(r), b, c)
+                            [by both r-reaches-b-here converse-reaches-c-here]
+                          @conclusion-middle-witnesses |
+                            exists b2: Point;
+                              relatesSelf(r, a, b2) and relatesSelf(converseSelf(r), b2, c)
+                            [by witness(b) both-legs-here]
+                        }
+                      @a-middle-witnesses |
+                        exists b2: Point;
+                          relatesSelf(r, a, b2) and relatesSelf(converseSelf(r), b2, c)
+                        [by unpacked with-image-b]
+                      @conclusion-composite-holds |
+                        relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                        [using tautology a-middle-witnesses composite-at-a-c]
+                    }
+                  @identity-implies-composite |
+                    relatesSelf(identitySelf, a, c)
+                      -> relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                    [by discharge given-identity]
+                  @conclusion-both-ways |
+                    relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                      iff relatesSelf(identitySelf, a, c)
+                    [using tautology composite-implies-identity identity-implies-composite]
+                }
+              @conclusion-at-c |
+                invertibleSelf(r) ->
+                  (relatesSelf(composeSelf(converseSelf(r), r), a, c)
+                  iff relatesSelf(identitySelf, a, c))
+                [by discharge given-invertible]
+            }
+          @discharge-c |
+            forall c: Point;
+              invertibleSelf(r) ->
+              (relatesSelf(composeSelf(converseSelf(r), r), a, c)
+              iff relatesSelf(identitySelf, a, c))
+            [by generalize generalize-c]
+        }
+      @discharge-a |
+        forall a, c: Point;
+          invertibleSelf(r) ->
+          (relatesSelf(composeSelf(converseSelf(r), r), a, c)
+          iff relatesSelf(identitySelf, a, c))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall r: SelfRelation; forall a, c: Point;
+      invertibleSelf(r) ->
+      (relatesSelf(composeSelf(converseSelf(r), r), a, c)
+      iff relatesSelf(identitySelf, a, c))
+    [by generalize generalize-r]
 qed
