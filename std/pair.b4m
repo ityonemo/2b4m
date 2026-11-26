@@ -1,0 +1,172 @@
+// std/pair.b4m — ORDERED PAIRS over two sorts, abstractly.
+//
+// `Left` and `Right` are opaque, so a `model` instantiates this at any concrete pair of sorts
+// and the corpus below transfers. That is the `ring` → ℚ/ℝ/ℂ shape, and it is how 2b4m gets
+// HETEROGENEOUS pairs without parameterized sorts: the two sorts are the theory's parameters,
+// supplied by the model rather than by the sort system.
+//
+// The DIAGONAL case (`Left` and `Right` mapped to one sort) is an ordinary instance, so nothing
+// here is specific to the heterogeneous use.
+//
+// WHY IT MATTERS. `std/function.b4m` is single-sorted — `apply(f: Fn, x: Element) => Element` —
+// so a map between two different sorts is not an `Fn`, and the whole invertible/compose corpus
+// is unavailable to it (PAINPOINTS #2). A function as a SET OF PAIRS over `(Domain, Codomain)`
+// is the textbook construction and does not have that limitation. This file is step 1 of
+// FUNCTIONS-AS-PAIRS-PLAN.md.
+//
+// SETS of pairs come from modelling `std/set.b4m` with `set.Element: Pair`, exactly as
+// `std/collection.b4m` already models it with `set.Element: Set` to get sets-of-sets. The
+// element sort being a model parameter is what makes that work.
+
+sort Left
+sort Right
+sort Pair
+
+oper pair(a: Left, b: Right) => Pair
+oper fst(p: Pair) => Left
+oper snd(p: Pair) => Right
+
+// What this file proves (verified manifest):
+intheory aPairIsItsProjections
+intheory pairsAreEqualWhenTheirPartsAre
+intheory theFirstPartDeterminesNothingAlone
+
+// -- the pair axioms --------------------------------------------------------------------------
+//
+// The projections invert the constructor, and a pair is determined by its parts. Three axioms,
+// which is the whole content: ordered pairs have no structure beyond this.
+axiom fstOfPair: forall a: Left; forall b: Right; fst(pair(a, b)) = a
+axiom sndOfPair: forall a: Left; forall b: Right; snd(pair(a, b)) = b
+axiom pairExtensionality: forall p, q: Pair;
+  fst(p) = fst(q) -> snd(p) = snd(q) -> p = q
+
+// -- what follows -----------------------------------------------------------------------------
+
+// Every pair is the pair of its own projections — the SURJECTIVITY of `pair`, which says the
+// three axioms leave no room for a pair that is not built from its parts.
+theorem aPairIsItsProjections: forall p: Pair; pair(fst(p), snd(p)) = p
+proof
+  @first-projection |
+    forall a: Left; forall b: Right; fst(pair(a, b)) = a
+    [by cite fstOfPair]
+  @second-projection |
+    forall a: Left; forall b: Right; snd(pair(a, b)) = b
+    [by cite sndOfPair]
+  @determined-by-parts |
+    forall p, q: Pair; fst(p) = fst(q) -> snd(p) = snd(q) -> p = q
+    [by cite pairExtensionality]
+  @generalize-p |
+    fix p: Pair {
+      @first-part-of-the-rebuilt-pair |
+        fst(pair(fst(p), snd(p))) = fst(p)
+        [using specialize first-projection(fst(p), snd(p))]
+      @second-part-of-the-rebuilt-pair |
+        snd(pair(fst(p), snd(p))) = snd(p)
+        [using specialize second-projection(fst(p), snd(p))]
+      @conclusion-rebuilt-is-the-original |
+        pair(fst(p), snd(p)) = p
+        [using specialize determined-by-parts(pair(fst(p), snd(p)), p)
+          first-part-of-the-rebuilt-pair second-part-of-the-rebuilt-pair]
+    }
+  @conclusion |
+    forall p: Pair; pair(fst(p), snd(p)) = p
+    [by generalize generalize-p]
+qed
+
+// The converse direction of extensionality, which is the form a proof usually wants: equal
+// parts give equal pairs.
+theorem pairsAreEqualWhenTheirPartsAre: forall a, c: Left; forall b, d: Right;
+  a = c -> b = d -> pair(a, b) = pair(c, d)
+proof
+  @generalize-a |
+    fix a: Left {
+      @generalize-c |
+        fix c: Left {
+          @generalize-b |
+            fix b: Right {
+              @generalize-d |
+                fix d: Right {
+                  @given-first-parts-agree |
+                    assume a = c {
+                      @given-second-parts-agree |
+                        assume b = d {
+                          @first-parts-agree |
+                            a = c
+                            [by hypothesis given-first-parts-agree]
+                          @second-parts-agree |
+                            b = d
+                            [by hypothesis given-second-parts-agree]
+                          @pair-is-itself |
+                            pair(a, b) = pair(a, b)
+                            [by reflexivity]
+                          @first-part-replaced |
+                            pair(a, b) = pair(c, b)
+                            [by rewrite first-parts-agree pair-is-itself]
+                          @conclusion-both-replaced |
+                            pair(a, b) = pair(c, d)
+                            [by rewrite second-parts-agree first-part-replaced]
+                        }
+                      @second-implies-equal |
+                        b = d -> pair(a, b) = pair(c, d)
+                        [by discharge given-second-parts-agree]
+                    }
+                  @conclusion-at-a-c-b-d |
+                    a = c -> b = d -> pair(a, b) = pair(c, d)
+                    [by discharge given-first-parts-agree]
+                }
+              @discharge-d |
+                forall d: Right; a = c -> b = d -> pair(a, b) = pair(c, d)
+                [by generalize generalize-d]
+            }
+          @discharge-b |
+            forall b, d: Right; a = c -> b = d -> pair(a, b) = pair(c, d)
+            [by generalize generalize-b]
+        }
+      @discharge-c |
+        forall c: Left; forall b, d: Right; a = c -> b = d -> pair(a, b) = pair(c, d)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall a, c: Left; forall b, d: Right; a = c -> b = d -> pair(a, b) = pair(c, d)
+    [by generalize generalize-a]
+qed
+
+// The first part alone does NOT determine the pair — stated as the contrapositive a consumer
+// can cite: differing second parts give differing pairs. Worth having because it is the fact
+// that makes a pair-set a FUNCTION only under a single-valuedness guard.
+theorem theFirstPartDeterminesNothingAlone: forall a: Left; forall b, d: Right;
+  (not (pair(a, b) = pair(a, d))) -> (not (b = d))
+proof
+  @equal-parts-give-equal-pairs |
+    forall a2, c2: Left; forall b2, d2: Right;
+      a2 = c2 -> b2 = d2 -> pair(a2, b2) = pair(c2, d2)
+    [by cite pairsAreEqualWhenTheirPartsAre]
+  @generalize-a |
+    fix a: Left {
+      @first-part-is-itself |
+        a = a
+        [by reflexivity]
+      @generalize-b |
+        fix b: Right {
+          @generalize-d |
+            fix d: Right {
+              @same-second-part-gives-same-pair |
+                b = d -> pair(a, b) = pair(a, d)
+                [using specialize equal-parts-give-equal-pairs(a, a, b, d) first-part-is-itself]
+              @conclusion-at-a-b-d |
+                (not (pair(a, b) = pair(a, d))) -> (not (b = d))
+                [using tautology same-second-part-gives-same-pair]
+            }
+          @discharge-d |
+            forall d: Right; (not (pair(a, b) = pair(a, d))) -> (not (b = d))
+            [by generalize generalize-d]
+        }
+      @discharge-b |
+        forall b, d: Right; (not (pair(a, b) = pair(a, d))) -> (not (b = d))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: Left; forall b, d: Right;
+      (not (pair(a, b) = pair(a, d))) -> (not (b = d))
+    [by generalize generalize-a]
+qed
