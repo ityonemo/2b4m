@@ -1,8 +1,45 @@
 # Functions as sets of pairs — the payoff plan
 
-**Status: not started** (`std/pair.b4m` does not exist), but **upgraded and de-risked
-2026-11-26**: the pair theory can be HETEROGENEOUS, which this plan was not written for and
-which is strictly more useful.
+**Status: steps 1-2 DONE, step 3 next.** `std/pair.b4m` and `std/relation-pairs.b4m` are
+committed (`d1dc41e`), and the model stratum is **measured, not assumed** — see "What the
+probes settled" below. The pair theory is HETEROGENEOUS, which this plan was not written for
+and which is strictly more useful.
+
+## What the probes settled (2026-11-26) — both named risks are GONE
+
+The plan's §"Risk assessment" called the model stratum find-out-by-trying. It was tried:
+
+1. **A function theorem TRANSFERS onto a pair carrier.** `model { function.Element: Pair,
+   function.Fn: PairFn, … }` carried `function/invertible.b4m`'s `composeAssoc` across in one
+   `[using model(M) function_invertible.composeAssoc]` step. `--axioms` reported it resting on
+   the TARGET's axioms, and deleting one `<-` obligation failed with a sort-mismatch error —
+   so the transfer is real, not vacuous.
+
+2. **`std/function.b4m`'s header was WRONG about aliasing.** It claimed `sort Element =
+   element.Element` pinned the sort against modelling, and that a second domain needed the file
+   re-parameterized. False — an alias is identity-by-origin, which does not constrain what a
+   model re-interprets. The header is corrected. Had it been believed, this step would have
+   started with an unnecessary refactor of `function.b4m`.
+
+3. **Two models over one source theory coexist.** `set.Element: Pair` (from imported
+   `relation-pairs.b4m`) and a local `set.Element: Left` live in one file with no collision, and
+   one theorem may mention both carriers. The PAINPOINTS "no model COMPOSITION" limit is about
+   CHAINING, not this.
+
+What is NOT yet probed: the **guarded** model (`sort Relation where isFunction`), which is
+step 4's actual shape. Probe 1 used an unguarded stand-in sort. Guard relativization at scale
+remains the one open question.
+
+## The layering (corrected)
+
+A function is not a kind of pair — it is a RELATION that is single-valued and total:
+
+```
+Pair  (std/pair.b4m)                               ✓ committed
+  └─ Relation  (std/relation-pairs.b4m)            ✓ committed, 7 theorems
+       └─ isFunction(r) = single-valued ∧ total    ← std/function-pairs.b4m, NEXT
+            └─ model onto std/function.b4m         (guarded; transfers 17 theorems)
+```
 
 ## The heterogeneous upgrade (user, 2026-11-26)
 
