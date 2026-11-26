@@ -870,6 +870,25 @@ theorem argument, which the no-match message points at.
 latter printing its source-space arguments too. Reporting one side would mislead, which is what
 the plan warned about and is now visible rather than theoretical.
 
+## 33d. `specialize` cannot compose with `import(I)` — the trust seam's biggest hole
+
+`[using import(I) thm]` is documented (`GUIDE.md:1795-1813`) as the file-boundary **trust
+seam** and "the PREFERRED way to cite an imported theorem"; a qualified `[by cite lib.thm]` is
+explicitly described there as "a re-checked obligation with no accelerant seam".
+
+But `specialize` takes no `import(...)` form. `[using specialize import(pair) fstOfPair(a, b)]`
+is a parse error (`expected ']', got '('`), so an imported `forall` theorem needed at concrete
+arguments must be written `[using specialize pair.fstOfPair(a, b)]` — off the seam.
+
+**Measured, 2026-11-26:** 1678 `using specialize` steps name a QUALIFIED (cross-file) fact,
+against 439 total uses of `using import(`. So ~79% of cross-file citation in the corpus bypasses
+the seam, and it bypasses it for the one reason the seam most wants to cover — the step is
+mechanical, so a future `--fast` could trust it as a unit but will instead re-check all 1678.
+
+The fix is additive: accept `import(I)` as a prefix on `specialize`'s fact argument, resolving
+through `I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing
+about the specialization changes; only which trust record it carries.
+
 ## 34. Measurement hygiene
 
 - **A counting measurement must EXCLUDE what you are about to delete.**
