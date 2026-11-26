@@ -1,0 +1,144 @@
+// std/real/abs.b4m — ABSOLUTE VALUE on ℝ.
+//
+// Unlike `sqrt` in this directory, `abs` needs NO adjoined axioms: ℝ's order decides the sign,
+// so the two arms define it outright and the symbol is eliminable. `--axioms` reports a
+// DEFINITION rather than an assumption, and the block owes nothing — its arms' conditions are
+// literal complements, so `consistency:` discharges by the propositional route (no vacuity
+// schema, no axioms) and `totality:` autodetects.
+//
+// It is TOTAL, correctly: every real has an absolute value, so there is nothing to guard. The
+// no-totalizing rule forbids inventing a value where the mathematics has none; it does not
+// forbid a function that is genuinely defined everywhere.
+//
+// WHY IT IS HERE. The ε–N condition that any limit notion needs is stated with `abs`, and `std`
+// had none — found while scoping the Lean GRH statements
+// (`examples/grh-lean/2b4m/GAPS.md`). ℂ's `modulus` is the analogous operation one layer up and
+// is built from `sqrt`; on ℝ the order suffices.
+theory real <<< "std/real.b4m"
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper neg = real.neg
+pred less_than = real.less_than
+
+// What this file proves (verified manifest):
+intheory absOfANonnegativeIsItself
+intheory absIsNonnegative
+intheory absOfZeroIsZero
+intheory absOfANegativeIsItsNegation
+
+oper abs(a: Real) => Real:
+  abs(a) = a when not less_than(a, ZERO);
+  abs(a) = neg(a) when less_than(a, ZERO).
+  consistency: _
+
+// The two arms, each read back as a theorem so a consumer cites a name rather than a clause
+// index and the guard condition is explicit in the statement.
+theorem absOfANonnegativeIsItself: forall a: Real;
+  (not less_than(a, ZERO)) -> abs(a) = a
+proof
+  @conclusion |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [by definition(0) abs]
+qed
+
+theorem absOfANegativeIsItsNegation: forall a: Real;
+  less_than(a, ZERO) -> abs(a) = neg(a)
+proof
+  @conclusion |
+    forall a: Real; less_than(a, ZERO) -> abs(a) = neg(a)
+    [by definition(1) abs]
+qed
+
+// |0| = 0. Needs the irreflexivity of `<` to know ZERO is not negative.
+theorem absOfZeroIsZero: abs(ZERO) = ZERO
+proof
+  @nothing-is-below-itself |
+    forall a: Real; not less_than(a, a)
+    [using import(real) lessThanIrreflexive]
+  @zero-is-not-negative |
+    not less_than(ZERO, ZERO)
+    [using specialize nothing-is-below-itself(ZERO)]
+  @nonnegative-arm |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [by cite absOfANonnegativeIsItself]
+  @conclusion |
+    abs(ZERO) = ZERO
+    [using specialize nonnegative-arm(ZERO) zero-is-not-negative]
+qed
+
+// |a| >= 0, the property every use of `abs` in an ε–N condition relies on. The negative arm
+// needs that negating a negative gives a positive, which is ℝ's order interacting with its
+// additive inverse.
+theorem absIsNonnegative: forall a: Real; not less_than(abs(a), ZERO)
+proof
+  @nonnegative-arm |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [by cite absOfANonnegativeIsItself]
+  @negative-arm |
+    forall a: Real; less_than(a, ZERO) -> abs(a) = neg(a)
+    [by cite absOfANegativeIsItsNegation]
+  @negation-flips |
+    forall a: Real; less_than(a, ZERO) -> less_than(ZERO, neg(a))
+    [using import(real) negOfNegativeIsPositive]
+  @nothing-is-below-itself |
+    forall a: Real; not less_than(a, a)
+    [using import(real) lessThanIrreflexive]
+  // Asymmetry is not one of ℝ's order axioms; it follows from transitivity plus
+  // irreflexivity, and is derived here at the instance the proof needs.
+  @below-is-transitive |
+    forall a, b, c: Real; less_than(a, b) -> less_than(b, c) -> less_than(a, c)
+    [using import(real) lessThanTransitive]
+  @generalize-a |
+    fix a: Real {
+      @a-is-negative-or-not |
+        less_than(a, ZERO) or (not less_than(a, ZERO))
+        [using tautology]
+      // The two arms are handled separately because `tautology` reads `abs(a)` as an atom
+      // unrelated to `a` or `neg(a)`: it cannot substitute an equation into another atom, so
+      // each arm REWRITES `abs(a)` to its value before concluding.
+      @when-negative |
+        assume less_than(a, ZERO) {
+          @a-below-zero |
+            less_than(a, ZERO)
+            [by hypothesis when-negative]
+          @abs-is-the-negation |
+            abs(a) = neg(a)
+            [using specialize negative-arm(a) a-below-zero]
+          @zero-below-the-negation |
+            less_than(ZERO, neg(a))
+            [using specialize negation-flips(a) a-below-zero]
+          @zero-not-below-zero |
+            not less_than(ZERO, ZERO)
+            [using specialize nothing-is-below-itself(ZERO)]
+          @transitive-through-the-negation |
+            less_than(ZERO, neg(a)) -> less_than(neg(a), ZERO) -> less_than(ZERO, ZERO)
+            [using specialize below-is-transitive(ZERO, neg(a), ZERO)]
+          @negation-not-below-zero |
+            not less_than(neg(a), ZERO)
+            [using tautology zero-below-the-negation zero-not-below-zero
+              transitive-through-the-negation]
+          @conclusion-when-negative |
+            not less_than(abs(a), ZERO)
+            [by rewrite abs-is-the-negation negation-not-below-zero]
+        }
+      @when-nonnegative |
+        assume not less_than(a, ZERO) {
+          @a-not-below-zero |
+            not less_than(a, ZERO)
+            [by hypothesis when-nonnegative]
+          @abs-is-itself |
+            abs(a) = a
+            [using specialize nonnegative-arm(a) a-not-below-zero]
+          @conclusion-when-nonnegative |
+            not less_than(abs(a), ZERO)
+            [by rewrite abs-is-itself a-not-below-zero]
+        }
+      @conclusion-nonneg-at-a |
+        not less_than(abs(a), ZERO)
+        [by common_conclusion a-is-negative-or-not when-negative when-nonnegative]
+    }
+  @conclusion |
+    forall a: Real; not less_than(abs(a), ZERO)
+    [by generalize generalize-a]
+qed
