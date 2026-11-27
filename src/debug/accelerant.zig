@@ -81,13 +81,24 @@ pub fn accelerant(
     const loaded = try root.loadProject(io, arena, &.{.{ .path = path }}, read_ctx, read_fn, .custom, .{}, std_root);
     const files = try arena.dupe(diagnostics.FileSrc, loaded.files);
     files[@intFromEnum(loaded.root_file)].path = path;
-    if (loaded.sink.list.items.len > 0) return renderDiagnostics(arena, files, loaded.sink);
+    // DIAGNOSTICS DO NOT SUPPRESS THE REPRINT. A FAILING step is exactly when you most want to
+    // read what was generated — the producer already ran and recorded its decl, so the
+    // synthetic exists even though the check rejected it. Print the diagnostics AND the
+    // synthetic, and keep `ok = false` so the exit status still reports failure. Only when no
+    // synthetic was recorded for the selected step do the diagnostics stand alone (the step
+    // never reached a producer — a parse error, an unknown name, a selector that missed).
+    const had_diagnostics = loaded.sink.list.items.len > 0;
 
-    // a clean `arithmetic … fallback(<thm>)` step was proved by CITING that manual theorem
-    // (the certifier chain declined; a fallback that turns out unnecessary is a hard error
-    // above) — there is no accelerant certificate to reprint. Say so, and name it.
-    if (fallbackAt(file, target_offset)) |fb|
-        return fail(arena, "proof by fallback: this `arithmetic` step is discharged by the manual theorem '{s}' (the certifiers declined), so there is no accelerant synthetic to reprint", .{source[fb.start..fb.end]});
+    // a CLEAN `arithmetic … fallback(<thm>)` step was proved by CITING that manual theorem
+    // (the certifier chain declined) — there is no accelerant certificate to reprint. Say so,
+    // and name it. Only when the check is CLEAN: a fallback that turns out unnecessary is a
+    // hard error, and reporting "proved by fallback" for a step the checker rejected would
+    // describe a proof that does not exist. With diagnostics present they are the answer, and
+    // the reprint below adds the synthetic when one was recorded.
+    if (!had_diagnostics) {
+        if (fallbackAt(file, target_offset)) |fb|
+            return fail(arena, "proof by fallback: this `arithmetic` step is discharged by the manual theorem '{s}' (the certifiers declined), so there is no accelerant synthetic to reprint", .{source[fb.start..fb.end]});
+    }
 
     // the SPACE to read: compose the named models in order, or the universe with no flag.
     const space = switch (try resolveTower(arena, loaded, models)) {
@@ -95,10 +106,23 @@ pub fn accelerant(
         .err => |msg| return .{ .text = msg, .ok = false },
     };
 
-    const decl = loaded.context.syntheticAt(loaded.root_file, target_offset, space) orelse
+    const decl = loaded.context.syntheticAt(loaded.root_file, target_offset, space) orelse {
+        // nothing generated for this step: the diagnostics ARE the answer.
+        if (had_diagnostics) return renderDiagnostics(arena, files, loaded.sink);
         return missingSpace(arena, loaded, file, source, target_offset, models);
+    };
     const text = try renderDecl(arena, loaded.interner, source, decl);
-    return .{ .text = text, .ok = true };
+    if (!had_diagnostics) return .{ .text = text, .ok = true };
+
+    const diags = try renderDiagnostics(arena, files, loaded.sink);
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.print(
+        \\{s}
+        \\// THE STEP ABOVE FAILED. The synthetic below is what the producer generated and the
+        \\// pipeline rejected — read it to see what was actually checked.
+        \\{s}
+    , .{ diags.text, text }) catch return error.OutOfMemory;
+    return .{ .text = try out.toOwnedSlice(), .ok = false };
 }
 
 // --- token text ------------------------------------------------------------------------

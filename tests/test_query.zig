@@ -399,6 +399,34 @@ pub fn addTests(
     // found the schema step and reprinted.
     ctx.okSilent(&.{ "debug", "accelerant", "tests/cases/schema/schema_accelerant_polynomial.b4m", "polySchema", "poly-step" });
 
+    // A FAILING step still reprints its synthetic. That is exactly when a reader most needs
+    // it — the producer already ran and recorded the decl, so withholding it on account of a
+    // diagnostic hides the one thing being asked for. Exit stays nonzero. (Diagnostics alone
+    // only when NO synthetic was recorded: the step never reached a producer.)
+    // The 33j fixture is the natural case, and reading this output is what located the defect.
+    ctx.fail(&.{ "debug", "accelerant", "tests/cases/cli/debug_accelerant_failing.b4m", "wrongClaim", "conclusion" },
+        \\tests/cases/cli/debug_accelerant_failing.b4m:19:4: error: step claims 'f(A) = B' but instantiate derives 'f(A) = A'
+        \\
+        \\// THE STEP ABOVE FAILED. The synthetic below is what the producer generated and the
+        \\// pipeline rejected — read it to see what was actually checked.
+        \\theorem specialize(p1: T): (forall b1: T; f(b1) = b1) -> f(p1) = p1
+        \\proof
+        \\  @assume-ant0 |
+        \\    assume forall b1: T; f(b1) = b1 {
+        \\    @the-head-law |
+        \\      forall b1: T; f(b1) = b1
+        \\      [by hypothesis assume-ant0]
+        \\    @elim0 |
+        \\      f(p1) = p1
+        \\      [by apply_at(p1) the-head-law]
+        \\    }
+        \\  @conclusion |
+        \\    (forall b1: T; f(b1) = b1) -> f(p1) = p1
+        \\    [by discharge assume-ant0]
+        \\qed
+        \\
+    );
+
     // `debug accelerant` on an `arithmetic … fallback(<thm>)` step (certifiers
     // DECLINED, so the manual theorem is the proof): there is no synthetic to
     // reprint — say so and NAME the fallback, not the generic "no accelerant here".
