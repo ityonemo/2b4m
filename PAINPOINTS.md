@@ -66,7 +66,7 @@ sort `Q`" and have the sort and its axioms come into being.
 Same shape, same cause: **`Seq` is re-postulated per carrier** (33 files declare a Seq-like
 sort or an `at`), and **`disequalityIsSymmetric` exists in four files**, once per sort, with
 no home. Measurement in `drafts/algebra-layering/README.md` (54 axioms below the abstract
-layer) and entry 33b.
+layer) and entry 17d.
 
 **What would have saved the time on the ℚ[x] instance:** a `--library` check that a declared
 `oper` with no axiom mentioning it is flagged. `qmulP` was mapped but LAWLESS, and nothing
@@ -522,6 +522,94 @@ whose body mentions the defined predicate negatively.
 The whole fixture directory as one sweep: pathological fixtures, 6.8 GB RSS, >8 min. Use
 test_sweeps' curated directories.
 
+## 17b. `specialize` cannot compose with `import(I)` — the trust seam's biggest hole
+
+`[using import(I) thm]` is documented (`GUIDE.md:1795-1813`) as the file-boundary **trust
+seam** and "the PREFERRED way to cite an imported theorem"; a qualified `[by cite lib.thm]` is
+explicitly described there as "a re-checked obligation with no accelerant seam".
+
+But `specialize` takes no `import(...)` form. `[using specialize import(pair) fstOfPair(a, b)]`
+is a parse error (`expected ']', got '('`), so an imported `forall` theorem needed at concrete
+arguments must be written `[using specialize pair.fstOfPair(a, b)]` — off the seam.
+
+**Measured, 2026-11-26:** 1678 `using specialize` steps name a QUALIFIED (cross-file) fact,
+against 439 total uses of `using import(`. So ~79% of cross-file citation in the corpus bypasses
+the seam, and it bypasses it for the one reason the seam most wants to cover — the step is
+mechanical, so a future `--fast` could trust it as a unit but will instead re-check all 1678.
+
+The fix is additive: accept `import(I)` as a prefix on `specialize`'s fact argument, resolving
+through `I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing
+about the specialization changes; only which trust record it carries.
+
+## 17c. A missing guard discharge reports as a generic CLAIM MISMATCH
+
+Guarded models work (parens for a const, `-|` for a func; `std/real/units.b4m` is the
+production example). What is poor is the error when a discharge is ABSENT:
+
+```
+model_guarded_source.b4m:26:4: error: ThingModel@opUnitAtUnit: step claims
+  'combine(ZED, ZED) = ZED' but apply_at derives 'good(ZED) -> combine(ZED, ZED) = ZED'
+```
+
+Accurate, and almost unactionable. Three things are wrong with it as a diagnostic:
+
+- **It does not say `good` is a REFINEMENT GUARD** of the model's target sort. It reads as an
+  ordinary claim mismatch — a broken proof — rather than an incomplete model block.
+- **It does not name the fix.** The two forms are `source.UNIT: ZED(goodZed)` for a const and
+  `source.op: combine -| goodCombine` for a func, and which one applies is known at the
+  failure site: the undischarged antecedent's argument is the mapped entity.
+- **It is reported in the SOURCE theory's file** (`model_guarded_source.b4m:26`), which the
+  author may not have written, with the model name only as a bare prefix. The edit belongs in
+  the model block in the author's own file.
+
+Compare the two messages that are already good — the unmapped symbol
+(`Elab.zig:563`) and the undischarged axiom (`Prove.zig:1652`) both name the entity, both
+sorts, and the exact syntax to add. This case should match them.
+
+Fixture: `tests/cases/model/guarded/model_guarded_noclose.b4m` (whose header comment claims a
+"clean error" that is no longer clean — the message it quotes is not the one emitted).
+
+**Not a soundness issue, and the laziness is by design** (user, 2026-11-26): obligations are
+checked per TRANSFER, not per declaration, because the real obligation set is only knowable at
+elaboration. A model is a claim you draw on, not a contract you pre-pay. The ask is purely a
+better message.
+
+## 17d. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
+
+`check --axioms <file> <theorem>` is the right tool for "is this proof generic?" — what a proof
+CITES settles it, where the statement's vocabulary does not. A statement over `qcoeff` and
+`rational.mul` looks ℚ-specific and may rest on nothing but ring axioms. That much works.
+
+**But it cannot tell a MODEL TRANSFER from a local proof.** A transfer still rests on the
+target's axioms, so an already-transferred theorem reports the target's own CONSTRUCTION
+axioms. `theIntegerProductsLeadingCoefficient` listed ℤ's `addSuccLeft`, `addPrevLeft`,
+`intCases`, `nonnegInduction` — which reads exactly like an induction over ℤ's constructors and
+is in fact the transferred proof's transitive closure. Three of four "duplications" surveyed
+this way were already one-line transfers. **The direct check is `grep "using model"` inside the
+proof body**, and it takes one command.
+
+**And it cannot see UNPORTED SCAFFOLDING beneath a proof.** `negationPreservesTheDegree` read as
+generic and was — but porting it meant first porting a 75-line helper the axiom list never
+mentioned. Survey the dependency chain, not just the axiom list.
+
+**Two further survey hazards, both measured:**
+
+- **A survey goes stale from your OWN work.** An agent surveying six dependencies ported one
+  mid-run, then reported its original count and wrongly concluded a three-deep chain blocked it,
+  when five of six were by then in place. Re-check immediately before acting.
+- **And from an unchecked candidate file.** Another missed that two generic lemmas already lived
+  in `std/ring/polynomial/leading.b4m`, because its grep covered `polynomial.b4m` and
+  `monomial.b4m` only. Grep the whole layer, not the file you expect.
+
+**The process rule this all serves:** before inducting over a polynomial recursion, check
+whether the fact belongs one layer down — one `--axioms` call plus a grep of the layer below.
+And **when adding a directional lemma, add both directions**: a layer gets built to satisfy one
+consumer, that consumer's proofs happen to be left-handed, and the right forms are never
+written, invisible until something blocks. Five such gaps surfaced in one refactor
+(`std/ring.b4m` had no `neg(ZERO) = ZERO`, hence no nonzero-negation fact; `negationOfZeroIsZero`
+was never re-exported into `ring/polynomial.b4m`; `leading.b4m` aliased `degreeAtMost` but not
+`degreeAtMostMeaning`).
+
 ---
 
 # PART 3 — TACTIC AND LANGUAGE BOUNDARIES
@@ -675,6 +763,33 @@ the proof being moved.
   `h^-1 n h`, which is the axiom at `g = h^-1`, so reaching his form needs an
   `invInvolution` rewrite.
 
+## 23b. A DEFINITION BLOCK cannot have a QUANTIFIED body
+
+A definition block's clause may not introduce its own binders. The body sees only the head's
+parameters, so any `forall`/`exists` inside it fails sort inference:
+
+```2b4m
+sort Thing   sort Other   pred rel(t: Thing, o: Other)
+pred single(t: Thing):
+  single(t) iff (forall o, p: Other; rel(t, o) -> rel(t, p) -> o = p).
+// error: cannot infer the sort of 'o': it fills no argument of a declared symbol in this clause
+```
+
+The sort IS written on the binder; the elaborator does not consult it. Fixture:
+`tests/cases/definition/quantified_body.b4m`.
+
+**It is the definition block, not the formula.** The IDENTICAL formula as a plain declaration
+plus an `iff` axiom checks fine. Isolated with locally declared sorts and no imports, so it is
+neither an alias nor a cross-file issue — my first two hypotheses (alias hides argument sorts;
+imported sort unavailable) were both WRONG, and the qualified-name and local-sort variants
+falsified them.
+
+**Consequence for authoring.** The style guide's "prefer a DEFINITION BLOCK over a declaration
+plus a separately-named axiom" cannot be followed for any predicate whose meaning quantifies —
+`singleValued`, `totalOn`, `injective`-style conditions. Those must stay the long form, which
+also costs the invented name the definition block exists to avoid (`singleValuedMeaning`).
+`std/function-pairs.b4m` hit this on its first two predicates.
+
 ---
 
 # PART 4 — WHAT WORKED (process, kept because it was learned expensively)
@@ -801,43 +916,18 @@ inconsistent.**
 aata rule allows a divergent proof structure, noted in a `>` aside. The divergence gets
 WRITTEN DOWN with its reason, not silently substituted.
 
-## 33b. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
+## 34. Measurement hygiene
 
-`check --axioms <file> <theorem>` is the right tool for "is this proof generic?" — what a proof
-CITES settles it, where the statement's vocabulary does not. A statement over `qcoeff` and
-`rational.mul` looks ℚ-specific and may rest on nothing but ring axioms. That much works.
+- **A counting measurement must EXCLUDE what you are about to delete.**
+- **Before strengthening what feeds a proof, grep what the proof CONSUMES.**
+- **Probe whether an accelerant already does it** before writing a helper.
+- **Verify computationally first**, then look for the statement that drops the structure.
+- **A generator should be demand-driven**, and precompute its table before branching. (I
+  started a Python emitter four times and deleted it three.)
+- **Cite a theorem by CONTENT, not by a derived number** — PreTeXt auto-numbers, so counting
+  blocks in the XML is unreliable.
 
-**But it cannot tell a MODEL TRANSFER from a local proof.** A transfer still rests on the
-target's axioms, so an already-transferred theorem reports the target's own CONSTRUCTION
-axioms. `theIntegerProductsLeadingCoefficient` listed ℤ's `addSuccLeft`, `addPrevLeft`,
-`intCases`, `nonnegInduction` — which reads exactly like an induction over ℤ's constructors and
-is in fact the transferred proof's transitive closure. Three of four "duplications" surveyed
-this way were already one-line transfers. **The direct check is `grep "using model"` inside the
-proof body**, and it takes one command.
-
-**And it cannot see UNPORTED SCAFFOLDING beneath a proof.** `negationPreservesTheDegree` read as
-generic and was — but porting it meant first porting a 75-line helper the axiom list never
-mentioned. Survey the dependency chain, not just the axiom list.
-
-**Two further survey hazards, both measured:**
-
-- **A survey goes stale from your OWN work.** An agent surveying six dependencies ported one
-  mid-run, then reported its original count and wrongly concluded a three-deep chain blocked it,
-  when five of six were by then in place. Re-check immediately before acting.
-- **And from an unchecked candidate file.** Another missed that two generic lemmas already lived
-  in `std/ring/polynomial/leading.b4m`, because its grep covered `polynomial.b4m` and
-  `monomial.b4m` only. Grep the whole layer, not the file you expect.
-
-**The process rule this all serves:** before inducting over a polynomial recursion, check
-whether the fact belongs one layer down — one `--axioms` call plus a grep of the layer below.
-And **when adding a directional lemma, add both directions**: a layer gets built to satisfy one
-consumer, that consumer's proofs happen to be left-handed, and the right forms are never
-written, invisible until something blocks. Five such gaps surfaced in one refactor
-(`std/ring.b4m` had no `neg(ZERO) = ZERO`, hence no nonzero-negation fact; `negationOfZeroIsZero`
-was never re-exported into `ring/polynomial.b4m`; `leading.b4m` aliased `degreeAtMost` but not
-`degreeAtMostMeaning`).
-
-## 33c. A `Schema{hash}` is decoded by RE-RUNNING, not by recomputing the hash
+## 34b. A `Schema{hash}` is decoded by RE-RUNNING, not by recomputing the hash
 
 `2b4m query instance <file> <hash> [theorem]` decodes a schema-instance hash from a log, and
 `--trace-facts` expands the preimage inline beneath the hash in the run that minted it. Built
@@ -870,86 +960,7 @@ theorem argument, which the no-match message points at.
 latter printing its source-space arguments too. Reporting one side would mislead, which is what
 the plan warned about and is now visible rather than theoretical.
 
-## 33d. `specialize` cannot compose with `import(I)` — the trust seam's biggest hole
-
-`[using import(I) thm]` is documented (`GUIDE.md:1795-1813`) as the file-boundary **trust
-seam** and "the PREFERRED way to cite an imported theorem"; a qualified `[by cite lib.thm]` is
-explicitly described there as "a re-checked obligation with no accelerant seam".
-
-But `specialize` takes no `import(...)` form. `[using specialize import(pair) fstOfPair(a, b)]`
-is a parse error (`expected ']', got '('`), so an imported `forall` theorem needed at concrete
-arguments must be written `[using specialize pair.fstOfPair(a, b)]` — off the seam.
-
-**Measured, 2026-11-26:** 1678 `using specialize` steps name a QUALIFIED (cross-file) fact,
-against 439 total uses of `using import(`. So ~79% of cross-file citation in the corpus bypasses
-the seam, and it bypasses it for the one reason the seam most wants to cover — the step is
-mechanical, so a future `--fast` could trust it as a unit but will instead re-check all 1678.
-
-The fix is additive: accept `import(I)` as a prefix on `specialize`'s fact argument, resolving
-through `I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing
-about the specialization changes; only which trust record it carries.
-
-## 33e. A DEFINITION BLOCK cannot have a QUANTIFIED body
-
-A definition block's clause may not introduce its own binders. The body sees only the head's
-parameters, so any `forall`/`exists` inside it fails sort inference:
-
-```2b4m
-sort Thing   sort Other   pred rel(t: Thing, o: Other)
-pred single(t: Thing):
-  single(t) iff (forall o, p: Other; rel(t, o) -> rel(t, p) -> o = p).
-// error: cannot infer the sort of 'o': it fills no argument of a declared symbol in this clause
-```
-
-The sort IS written on the binder; the elaborator does not consult it. Fixture:
-`tests/cases/definition/quantified_body.b4m`.
-
-**It is the definition block, not the formula.** The IDENTICAL formula as a plain declaration
-plus an `iff` axiom checks fine. Isolated with locally declared sorts and no imports, so it is
-neither an alias nor a cross-file issue — my first two hypotheses (alias hides argument sorts;
-imported sort unavailable) were both WRONG, and the qualified-name and local-sort variants
-falsified them.
-
-**Consequence for authoring.** The style guide's "prefer a DEFINITION BLOCK over a declaration
-plus a separately-named axiom" cannot be followed for any predicate whose meaning quantifies —
-`singleValued`, `totalOn`, `injective`-style conditions. Those must stay the long form, which
-also costs the invented name the definition block exists to avoid (`singleValuedMeaning`).
-`std/function-pairs.b4m` hit this on its first two predicates.
-
-## 33f. A missing guard discharge reports as a generic CLAIM MISMATCH
-
-Guarded models work (parens for a const, `-|` for a func; `std/real/units.b4m` is the
-production example). What is poor is the error when a discharge is ABSENT:
-
-```
-model_guarded_source.b4m:26:4: error: ThingModel@opUnitAtUnit: step claims
-  'combine(ZED, ZED) = ZED' but apply_at derives 'good(ZED) -> combine(ZED, ZED) = ZED'
-```
-
-Accurate, and almost unactionable. Three things are wrong with it as a diagnostic:
-
-- **It does not say `good` is a REFINEMENT GUARD** of the model's target sort. It reads as an
-  ordinary claim mismatch — a broken proof — rather than an incomplete model block.
-- **It does not name the fix.** The two forms are `source.UNIT: ZED(goodZed)` for a const and
-  `source.op: combine -| goodCombine` for a func, and which one applies is known at the
-  failure site: the undischarged antecedent's argument is the mapped entity.
-- **It is reported in the SOURCE theory's file** (`model_guarded_source.b4m:26`), which the
-  author may not have written, with the model name only as a bare prefix. The edit belongs in
-  the model block in the author's own file.
-
-Compare the two messages that are already good — the unmapped symbol
-(`Elab.zig:563`) and the undischarged axiom (`Prove.zig:1652`) both name the entity, both
-sorts, and the exact syntax to add. This case should match them.
-
-Fixture: `tests/cases/model/guarded/model_guarded_noclose.b4m` (whose header comment claims a
-"clean error" that is no longer clean — the message it quotes is not the one emitted).
-
-**Not a soundness issue, and the laziness is by design** (user, 2026-11-26): obligations are
-checked per TRANSFER, not per declaration, because the real obligation set is only knowable at
-elaboration. A model is a claim you draw on, not a contract you pre-pay. The ask is purely a
-better message.
-
-## 33g. Check-time scaling, and why a Lean line-count UNDER-estimates
+## 34c. Check-time scaling, and why a Lean line-count UNDER-estimates
 
 Measured 2026-11-26: `std --library` is 226k lines / 2605 theorems / **9.8s wall** (40s user —
 parallel across cores). About 23k lines/sec wall, 270 theorems/sec.
@@ -986,169 +997,41 @@ The standing conclusion either way: **verification is not the bottleneck and wil
 one.** That is why the `--library` sweep can run on every commit. The scarce resource is proof
 AUTHORING.
 
-## 33h. FIXED — a refined-RESULT closure fact did not reach a `specialize` step
-
-**Fixed in `Elab.collectObligations`** (`src/Engine/ProveTask/Elab.zig`): a refined-sort
-ARGUMENT guard is no longer collected when the argument's own declared result sort already
-carries that qualifier. New helper `argSortSatisfies`.
-
-The symptom was a 20-line repro with no imports:
-
-```2b4m
-sort H = G where inH
-oper op2(a: H, b: H) => H     oper f(z: H) => G
-@c | f(op2(h, h)) = f(op2(h, h))  [using specialize law(h, h)]
-// was: cannot discharge the guard premise 'inH(op2(h, h))' at this call site
-```
-
-`op2` is DECLARED `=> H`, so `inH(op2(h, h))` holds by declaration —
-`tests/cases/sorts/predicated_sort_closure.b4m` has documented that surfacing from the start
-("at each use `op2(x,y)`, `inH(op2(x,y))` is surfaced as an available fact"). It worked from a
-`by cite` step and failed from `using specialize`.
-
-**Cause.** `Prove.syntheticObligations` elaborates the synthetic's `seen` terms with
-`e.known = null` — deliberately, since that pass computes what the CALL SITE owes rather than
-reading what the proof knows. But `applyResolved`'s surfacing is gated on `known` being
-attached, so with it detached the closure fact was never taught and the guard was collected as
-an obligation. A caller holding only `inH(x)`/`inH(y)` then could not discharge it, because
-what was owed was the guard on the COMPOSITE.
-
-**Four hypotheses tested and falsified first**, each recorded because each looked plausible:
-aliasing/file boundaries (a refined-result oper nests fine across an import); the `pushBinder`
-carrier-flattening in `Specialize.zig` (patched, rebuilt, no change — those are the HEAD's free
-fvars, not the caller's eigenvars); missing argument guards (citing them does not help);
-`std/subgroup.b4m`'s canary (passes, but only covers a plain step).
-
-**Gated three ways, the negatives being what matter:**
-
-- `predicated_sort_closure.b4m` — the same surfacing through `by cite` AND `specialize`.
-- `predicated_sort_closure_bad.b4m` — result sort is the BASE `G`: guard still owed.
-- `predicated_sort_wrong_qualifier_bad.b4m` — result refined by a DIFFERENT predicate:
-  still owed. Satisfying `inK` says nothing about `inH`.
-
-227/227 tests pass; `std --library` 2606 and `aata` 502 unchanged, which is the signal the fix
-admits nothing new in the corpus. The two `examples/openai-wiles/legendrian` failures pre-date
-it (verified by rebuilding at HEAD).
-
-**What it unblocks:** the `std/function.b4m` re-root. All 176 errors across 18 files were
-downstream of this, because the permutation corpus is full of
-`[using specialize composeApply(compose(h, g), f, x)]`.
-
-## 33i. FIXED — an equation could not mix a refined sort with its carrier
-
-**Fixed in `Elab.finish_eq`** (`src/Engine/ProveTask/Elab.zig`): the two sides' sorts are now
-compared at their CARRIERS, not by identity.
-
-```2b4m
-sort H = G where inH
-oper comb(a: H, b: H) => H     const E: H
-axiom combE: forall h: H; comb(E, h) = h
-// was: expected sort 'H', got 'G'
-```
-
-A refined sort and its carrier denote the SAME individuals — `sort H = G where inH` narrows G
-by a predicate, it is not a separate domain. So the two sides are comparable, and rejecting
-them was wrong.
-
-**Why it shows up only now.** The two halves of the predicated-sort design disagree about which
-sort a term carries:
-
-- a refined BINDER desugars to a CARRIER-sorted variable plus a guard antecedent
-  (`tests/cases/sorts/predicated_sort_binders.b4m`), so `forall f: Fn` gives `f : SelfRelation`;
-- a refined-RESULT application keeps the REFINED sort
-  (`predicated_sort_closure.b4m`), so `comb(E, f) : SelfMap`.
-
-An equation between them therefore mixes the two by construction. Nothing in `std` hit it
-because no file had both a refined-result operation and an equation against a refined binder's
-variable — `std/function.b4m`'s re-root is the first.
-
-Gated by `predicated_sort_equation.b4m` (both operand orders) and
-`predicated_sort_equation_bad.b4m` — unrelated sorts differ at the carrier and stay rejected,
-so comparing carriers is not comparing nothing.
-
-227/227 tests pass; `std --library` 2606 and `aata` 502 unchanged.
-
-## 33j. FIXED — a chained refinement's canonical guard was in the WRONG ORDER
-
-**Fixed in `InternPool.qualifiersOf`**: a chained refined sort's qualifiers now come back in
-DEPENDENCY order — the root's first, the leaf's last (a level's own qualifiers keep their
-declared order, so intersection sorts like `inH and inK` are untouched).
-
-```2b4m
-sort B = A where inB      pred inC(b: B)      sort C = B where inC
-@c | needsB(deepC(c)) = needsB(deepC(c))  [using specialize the-law(c)]
-// was: unproved obligation: 'inB(c)'
-```
-
-**The cause, in one line.** `inC`'s PARAMETER is the refined `B`, so the atom `inC(x)` is only
-well-formed given `inB(x)`. The canonical guard for `C` was `inC(x) and inB(x)` — child first,
-the walk's accumulation order — and an `and` teaches its left conjunct to its right, never the
-reverse (a documented, unit-tested choice). So the left conjunct owed exactly what the right
-one would have supplied. Proof: change `pred inC(b: B)` to `pred inC(a: A)` and the whole
-fixture passed, unchanged otherwise.
-
-**Why every earlier observation fit a wrong diagnosis.** Each was a TRUE measurement one step
-downstream of the real cause:
-
-- *one qualifier works* — no inner predicate with a refined parameter, so nothing to owe.
-- *`by cite` works* — the variable is BOUND by the `forall`; `requireKnown` exempts a
-  proposition about a formula's own binder, regardless of guard order.
-- *a prior step / explicit premise does not help* — the obligation fires inside the schema
-  INSTANCE, re-elaborating the synthetic's own `inC(c) and inB(c)` with `c` FREE, before
-  anything in that task has taught `inB(c)`.
-- *cross-pool TermIds*, *the instance's known table*, *"the synthetic's structure"* — all
-  real, all consequences. The synthetic was correct the whole time (read it with the
-  failing-step reprint, `cd73211`): param at the carrier, guard raised as an antecedent ahead
-  of the conclusion that needs it.
-
-Three sessions and six reverted patches went into those downstream sites. The lesson is the
-one `--axioms` already teaches about theorems: **a measurement tells you WHERE something is
-true, not WHY** — every probe should have been followed by "what single declaration would make
-this go away?", which is the question that found it in one line.
-
-**Why this fix and not "make `and` teach both ways".** That alternative changes a documented
-asymmetry (`le(shift(a), a) and inH(a)` is ASSERTED to owe `inH(a)` in Elab's unit tests) and
-still would not fix `paramGuards`, which emits qualifiers as separate `->` antecedents — the
-same inversion, and `->` can only ever teach forward. Dependency order fixes both paths and is
-what the shape should have been: a child's qualifier presupposes the parent's.
-
-**Blast radius, measured.** One chained refinement in the corpus (`SymPerm = Perm where
-hasFiniteSupport`); it dodged the bug only because `hasFiniteSupport` takes the root carrier
-`Fn`. Every chain walk already went through `qualifiersOf` (no bypasses — checked), the kernel
-reads a `fix`'s STORED guard rather than recomputing, so the flip is consistent everywhere.
-Hand-written chained guards updated to the canonical order: `std/permutation/symmetric.b4m`
-(4), `tests/cases/sorts/predicated_sort_chain.b4m`, `tests/cases/model/guarded/
-model_guarded_refined_base.b4m` (4). `std --library` 2606, `aata` 502, `examples` 18/18 —
-all identical before and after (the `examples` baseline was taken with the SAME openai-wiles
-files on both binaries; a bare worktree hides that submodule and reports 3).
-
-**Gated three ways:** the Elab unit test checks the SHAPE `conjoinQuals` builds over a free
-fvar (a bound variable would hide a wrong order behind the exemption, so inspect the term);
-the InternPool unit test asserts the order; the behavioural fixture
-`predicated_sort_chain_specialize.b4m` flipped from a failing gate to passing. The existing
-asymmetry test and the 33h negative controls are unchanged.
-
-**One process gotcha paid for along the way:** `zig build test` builds the test exe in
-`.zig-cache` but does NOT reinstall `./2b4m`. A corpus gate run right after it checks with the
-OLD binary — which here produced a mismatch in the opposite direction from the unit tests and
-cost a detour. `zig build` first, then gate.
-
-## 34. Measurement hygiene
-
-- **A counting measurement must EXCLUDE what you are about to delete.**
-- **Before strengthening what feeds a proof, grep what the proof CONSUMES.**
-- **Probe whether an accelerant already does it** before writing a helper.
-- **Verify computationally first**, then look for the statement that drops the structure.
-- **A generator should be demand-driven**, and precompute its table before branching. (I
-  started a Python emitter four times and deleted it three.)
-- **Cite a theorem by CONTENT, not by a derived number** — PreTeXt auto-numbers, so counting
-  blocks in the XML is unreliable.
-
 ---
 
 # RESOLVED AND REMOVED (ledger)
 
 One line each, so nobody re-derives them. Chapter of origin in brackets.
+
+**Died in the 2026-11-26/27 refined-sort sweep** — one family: the two halves of predicated
+sorts disagreed about which sort a term carries. A refined BINDER desugars to a carrier-sorted
+variable plus a guard antecedent; a refined RESULT keeps the refined sort. Nothing in 2606
+theorems combined both until `std/function.b4m`'s re-root, so all three were FALSE REJECTIONS —
+the engine refusing valid proofs, never admitting invalid ones. Each is gated by a passing
+fixture AND a negative control, in `tests/cases/sorts/`.
+
+- **A refined-RESULT argument re-owed its own closure guard through `specialize`** — FIXED
+  (`5def6ea`): `Elab.collectObligations` skips a refined-sort argument guard when the
+  argument's own declared result sort carries that qualifier (`argSortSatisfies`). The cause
+  was `syntheticObligations` detaching `known` — correct for computing what the CALL SITE owes,
+  but the same flag gates `applyResolved`'s closure surfacing, so a fact true BY DECLARATION
+  became a debt no caller could pay (what was owed was the guard on the COMPOSITE). Negatives:
+  a base-sorted result and a DIFFERENT qualifier both still owe.
+- **An equation could not mix a refined sort with its carrier** — FIXED (`025f166`):
+  `Elab.finish_eq` compares CARRIERS, not sort identity. `sort H = G where inH` narrows G by a
+  predicate rather than naming a separate domain, so an `H`-sorted term and a `G`-sorted one
+  are comparable. Negative: unrelated sorts differ at the carrier and stay rejected.
+- **A chained refinement's canonical guard was in the WRONG ORDER** — FIXED (`e72e876`):
+  `InternPool.qualifiersOf` returns DEPENDENCY order (root's qualifiers first; a level's own
+  keep their declared order, so intersections are untouched). A child's qualifier may take the
+  REFINED PARENT as its parameter (`pred inC(b: B)`), so `inC(x)` presupposes `inB(x)` — and
+  `and` teaches left-to-right only, so child-first owed at its own left conjunct. Found by
+  changing ONE declaration (`pred inC(a: A)`) and watching the fixture pass. Six earlier
+  patches had each measured something true one step DOWNSTREAM (cross-pool TermIds, the
+  instance's `known` table, the synthetic's shape — which was correct throughout). **The
+  lesson, which is entry 34's in sharper form: a measurement tells you WHERE something is
+  true, not WHY.** The question that found it — "what single declaration would make this go
+  away?" — should have been the first probe, not the seventh.
 
 **Died in the 2026-11-17 consolidation probe:**
 

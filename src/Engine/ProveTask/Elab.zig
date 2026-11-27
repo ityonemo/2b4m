@@ -654,8 +654,8 @@ pub fn collectObligations(self: *Elab, root: TermId, out: *std.ArrayList(TermId)
                             // `syntheticObligations`), so without this check the guard is
                             // collected as an obligation the CALL SITE must discharge — and a
                             // caller holding only `inH(x)`/`inH(y)` cannot, since what is owed
-                            // is the guard on the COMPOSITE. That was PAINPOINTS 33h: the same
-                            // term checked in a plain step and failed through `specialize`.
+                            // is the guard on the COMPOSITE. Before this the same term
+                            // checked in a plain step and failed through `specialize`.
                             for (quals) |q| {
                                 if (self.argSortSatisfies(arg, q)) continue;
                                 try self.appendUnlessLocal(out, f.local, try self.qualifierApp(q, arg));
@@ -1621,9 +1621,9 @@ test "elab: a CHAINED refinement's canonical guard is in DEPENDENCY order, so it
     // `inH2(x)` owes `inH(x)` by itself. The canonical guard for `H2` must therefore list
     // `inH` FIRST: `and` teaches a left conjunct to its right (asserted by the asymmetry test
     // above), so parent-first makes `inH2(x)` well-formed with nothing else known. Child-first
-    // (`inH2(x) and inH(x)`) raises `inH(x)` as an obligation at the left conjunct, which is
-    // PAINPOINTS 33j: through a `specialize`, the instance re-elaborates that guard with the
-    // variable FREE and nothing taught, and fails on a guard the formula itself asserts.
+    // (`inH2(x) and inH(x)`) raises `inH(x)` as an obligation at the left conjunct: through a
+    // `specialize`, the instance re-elaborates that guard with the variable FREE and nothing
+    // taught, and fails on a guard the formula itself asserts.
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();

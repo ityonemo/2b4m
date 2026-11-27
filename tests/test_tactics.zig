@@ -615,7 +615,7 @@ pub fn addTests(
     // subgroup-closure pattern). Gated by the arg-obligations; equivalent to an
     // explicit closure axiom. Kernel-checked.
     // Covers the surfacing from BOTH a `by cite` step and a `using specialize` one —
-    // the latter is PAINPOINTS 33h, where `produceSpecialize`'s synthetic schema was
+    // the latter regressed once, where `produceSpecialize`'s synthetic schema was
     // elaborated without the caller's `known` table and so could not see the surfaced
     // closure fact ("cannot discharge the guard premise 'inH(op2(h, h))'").
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_closure.b4m" });
@@ -626,7 +626,7 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_closure_bad.b4m" },
         "tests/cases/sorts/predicated_sort_closure_bad.b4m:29:16: error: cannot discharge the guard premise 'inH(unrefined(h, h))' at this call site\n");
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m" },
-        "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m:31:16: error: cannot discharge the guard premise 'inH(wrongRefinement(k, k))' at this call site\n");
+        "tests/cases/sorts/predicated_sort_wrong_qualifier_bad.b4m:32:16: error: cannot discharge the guard premise 'inH(wrongRefinement(k, k))' at this call site\n");
     // PREDICATED SORT — EQUATION positions. A refined sort and its carrier denote the SAME
     // individuals, so an equation may compare an `H`-sorted term with a `G`-sorted one. The
     // live case is a refined-RESULT application against a refined BINDER's variable: the
@@ -636,7 +636,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_equation.b4m" });
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_equation_bad.b4m" },
         "tests/cases/sorts/predicated_sort_equation_bad.b4m:16:64: error: expected sort 'H', got 'Other'\n");
-    // PREDICATED SORT chain through `specialize` (PAINPOINTS 33j). The inner qualifier takes
+    // PREDICATED SORT chain through `specialize`. The inner qualifier takes
     // the REFINED parent as its parameter (`pred inC(b: B)`), so `inC(c)` owes `inB(c)` by
     // itself; the canonical guard must list the parent first or the instance — which
     // re-elaborates that guard with `c` FREE and nothing taught — fails on a guard the formula

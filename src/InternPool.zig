@@ -755,7 +755,7 @@ pub fn carrierOf(self: *const InternPool, sort: Index) Index {
 /// `inC(x)` is well-formed only given `inB(x)`. An `and` teaches its left conjunct to its right,
 /// so `inB(x) and inC(x)` is well-formed on its own terms and `inC(x) and inB(x)` is not — the
 /// latter owes `inB(x)` at the left conjunct, which a schema instance re-elaborating that guard
-/// with `x` free and nothing taught could never discharge (PAINPOINTS 33j).
+/// with `x` free and nothing taught could never discharge.
 pub fn qualifiersOf(self: *const InternPool, arena: std.mem.Allocator, sort: Index) std.mem.Allocator.Error![]const Index {
     var levels: std.ArrayList([]const Index) = .empty;
     var cur = sort;
@@ -1285,7 +1285,7 @@ test "refinement queries: carrierOf/qualifiersOf/isRefined walk the chain" {
     // qualifiers accumulate in DEPENDENCY order along the chain — the root's first. A child's
     // qualifier may take the refined parent as its parameter (`pred inC(b: B)`), so `inC(x)`
     // presupposes `inB(x)`; listing the parent first makes the conjoined guard well-formed
-    // left to right, which is the direction `and` teaches (PAINPOINTS 33j).
+    // left to right, which is the direction `and` teaches.
     try std.testing.expectEqualSlices(Index, &.{}, try pool.qualifiersOf(arena, a));
     try std.testing.expectEqualSlices(Index, &.{ in_b, in_c }, try pool.qualifiersOf(arena, c));
 

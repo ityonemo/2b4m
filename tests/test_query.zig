@@ -132,7 +132,7 @@ pub fn addTests(
     // `query instance <file> <hash>` — decode a `Schema{hash}` back into the instantiation it
     // names. ONE schema instantiated at TWO arguments gets two distinct hashes; each must
     // recover the argument actually written. That is the whole claim of the subcommand, and it
-    // is the test PAINPOINTS 33c asks for.
+    // is the test the hash-decode design asks for.
     //
     // The fixture's hashes are STABLE across runs (verified): a declared schema's hash covers
     // only its arguments, where an accelerant-minted name also covers the prover's hygienic
@@ -403,7 +403,8 @@ pub fn addTests(
     // it — the producer already ran and recorded the decl, so withholding it on account of a
     // diagnostic hides the one thing being asked for. Exit stays nonzero. (Diagnostics alone
     // only when NO synthetic was recorded: the step never reached a producer.)
-    // The 33j fixture is the natural case, and reading this output is what located the defect.
+    // A chained-refinement `specialize` was the case this was built for: reading its output
+    // is what located that defect.
     ctx.fail(&.{ "debug", "accelerant", "tests/cases/cli/debug_accelerant_failing.b4m", "wrongClaim", "conclusion" },
         \\tests/cases/cli/debug_accelerant_failing.b4m:19:4: error: step claims 'f(A) = B' but instantiate derives 'f(A) = A'
         \\
