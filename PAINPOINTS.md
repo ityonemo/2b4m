@@ -1121,9 +1121,41 @@ qualifier works.
   so there is no qualifier information on them to test. This is the obvious next idea and it
   cannot work.
 
-**The real fix is one of two larger changes:** re-intern the caller's binder guards into the
-instance task's pool so `known` can match them, or make `syntheticObligations` recognise that
-an obligation on a bare fvar IS the caller's binder guard and must not become an antecedent.
+**NARROWED FURTHER (2026-11-27).** The synthetic is CORRECT — printed its antecedents:
+
+```
+ant0 = forall c: A; (inC(c) and inB(c)) -> needsB(deepC(c)) = needsB(deepC(c))
+ant1 = inC(p1) and inB(p1)          <-- the conjoined guard, properly an antecedent
+```
+
+So the guard IS raised as an antecedent for the call site to discharge. And the miss is NOT in
+the caller: `guard_trace` reports `schema_args=true`, meaning it fires inside the SCHEMA
+INSTANCE's own proof while elaborating the body at the substituted args. `withGuardPremises`
+is never reached — verified by tracing it, no output.
+
+So the instance's proof owes `inB(c)` at a step inside itself, and the `assume` that
+`wrapObligations`/`buildSpecializeProof` built around `ant1` is not teaching it there. The
+defect is in the instance proof's own structure, NOT in cross-task plumbing as the earlier
+diagnosis said — that part was wrong, though the cross-pool observation stands and explains
+why no caller-side teaching could ever have helped.
+
+**Three more dead ends, tried and REVERTED — do not retry:**
+
+- `freeFvarParams` ungated from `underModel()`, with the written refinement recovered from
+  `Walk.BinderInfo.refined` via `findIdentByFvar`. Builds; no effect. `free_fvars` is EMPTY
+  here because the head formula `forall c: C; …` is CLOSED — nothing to abstract.
+- `collectArgFvars` skipping a bare-fvar value arg. Deliberate and documented ("its param
+  already carries the guard"); not the gap.
+- `common.paramGuardsFor` wired into `produceSpecialize` for the abstracted eigenvars
+  (`paramGuards`' plain-slice twin, exported for it). Correct in principle and matches what
+  the reorder path does, but a no-op here for the same reason: `free_fvars=0`, and the ARG
+  param's sort is already the flattened carrier (`refined=false`) because `forall c: C`
+  desugars to `forall c: A; (inC(c) and inB(c)) -> …` BEFORE `openNextForall` sees it.
+
+**Where to start next:** dump the generated `specialize{hash}` schema's proof steps and find
+which step owes `inB(c)` with no enclosing `assume` teaching it. `2b4m debug accelerant`
+currently reports only the error, so making it print the synthetic even on failure is probably
+the first move.
 
 **Not on the critical path for the function.b4m re-root** — `std` has no chained refinement
 over a refined-result operation. Recorded because the family is now three deep and the next
