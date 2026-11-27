@@ -1152,10 +1152,46 @@ why no caller-side teaching could ever have helped.
   param's sort is already the flattened carrier (`refined=false`) because `forall c: C`
   desugars to `forall c: A; (inC(c) and inB(c)) -> …` BEFORE `openNextForall` sees it.
 
-**Where to start next:** dump the generated `specialize{hash}` schema's proof steps and find
-which step owes `inB(c)` with no enclosing `assume` teaching it. `2b4m debug accelerant`
-currently reports only the error, so making it print the synthetic even on failure is probably
-the first move.
+**THE SYNTHETIC IS CORRECT** — `2b4m debug accelerant` now prints it on a failing step
+(`cd73211`, the tooling this needed), and it reads:
+
+```
+theorem specialize(p1: A): (forall b1: A; (inC(b1) and inB(b1)) -> needsB(deepC(b1)) = …)
+                        -> (inC(p1) and inB(p1)) -> needsB(deepC(p1)) = needsB(deepC(p1))
+```
+
+Param at the carrier, guard raised as an antecedent BEFORE the conclusion needing it. So the
+synthesizer is not the defect, and "repair the synthetic theorem synthesizer" is the wrong
+frame.
+
+**WHERE THE OBLIGATION IS RAISED** (instrumented `requireKnown` / `emitArgObligations`):
+inside the INSTANCE's elaboration of the synthetic body at `p1 := c`, from
+`emitArgObligations` with `nquals=1` (`needsB`'s `B` param) on a bare FVAR argument. At that
+moment `scope` is empty and `schema_args` is set — `c` is a free constant there, with no
+binder, so the "proposition about a bound element" exemption cannot apply and the obligation
+is LEGITIMATE. It is the caller's to discharge.
+
+**WHY THE CALLER NEVER DISCHARGES IT.** `settleMisses` runs on the INSTANCE's `Prove`, whose
+`known` table holds 13 entries ALL at `block=0` (result-sort closures). The caller's table —
+12 entries, with both binder atoms at `block=1` from its `fix c: C` — is a different object.
+So `refForKnown` and `dischargeGoal` are searching the wrong table, and `withGuardPremises`
+(which would synthesize in the CALLER's context) is never reached.
+
+**Three MORE dead ends this round, all reverted — do not retry:**
+
+- Reordering `finish_quant` to build binder guards before `shrinkRetainingCapacity`.
+  `conjoinQuals` only BUILDS terms; it raises no obligation, so there is nothing to reorder.
+- A new `Elab.bound_eigen` list retaining every eigenvar the formula bound, consulted by
+  `requireKnown` alongside live scope. Builds; no effect — measured `bound_eigen=0` at the
+  miss, because this Elab bound nothing: `c` arrived through `schema_args`.
+- Ungating `dischargeGoal` in `settleMisses` for universe space (retried now that the
+  obligation was known to be the caller's). Still no effect, for the reason above: it searches
+  the instance's table.
+
+**The fix must bridge the two Proves** — either settle a schema instance's residual
+obligations in the CALLER's `settleMisses` (where the `fix` guard is visible), or hand the
+instance the caller's guard facts re-interned into its pool. That is an engine-architecture
+change, not a patch; six reverted attempts across three sessions say so.
 
 **Not on the critical path for the function.b4m re-root** — `std` has no chained refinement
 over a refined-result operation. Recorded because the family is now three deep and the next
