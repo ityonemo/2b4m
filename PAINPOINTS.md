@@ -1068,134 +1068,70 @@ so comparing carriers is not comparing nothing.
 
 227/227 tests pass; `std --library` 2606 and `aata` 502 unchanged.
 
-## 33j. OPEN — a CHAINED refinement's guard does not reach a `specialize` step
+## 33j. FIXED — a chained refinement's canonical guard was in the WRONG ORDER
 
-The third instance of the refined-sort/`specialize` family, and the one 33h and 33i do NOT fix.
-Fixture: `tests/cases/sorts/predicated_sort_chain_specialize.b4m`, gated as a FAILING case so
-its diagnostic cannot drift while it waits.
+**Fixed in `InternPool.qualifiersOf`**: a chained refined sort's qualifiers now come back in
+DEPENDENCY order — the root's first, the leaf's last (a level's own qualifiers keep their
+declared order, so intersection sorts like `inH and inK` are untouched).
 
 ```2b4m
-sort B = A where inB      sort C = B where inC      // C carries inC AND inB
-oper deepC(x: C) => C     oper needsB(x: B) => A
+sort B = A where inB      pred inC(b: B)      sort C = B where inC
 @c | needsB(deepC(c)) = needsB(deepC(c))  [using specialize the-law(c)]
-// error: unproved obligation: 'inB(c)'
+// was: unproved obligation: 'inB(c)'
 ```
 
-**Everything needed is present, and each was verified present, not assumed:**
+**The cause, in one line.** `inC`'s PARAMETER is the refined `B`, so the atom `inC(x)` is only
+well-formed given `inB(x)`. The canonical guard for `C` was `inC(x) and inB(x)` — child first,
+the walk's accumulation order — and an `and` teaches its left conjunct to its right, never the
+reverse (a documented, unit-tested choice). So the left conjunct owed exactly what the right
+one would have supplied. Proof: change `pred inC(b: B)` to `pred inC(a: A)` and the whole
+fixture passed, unchanged otherwise.
 
-- `fix c: C` teaches BOTH qualifier atoms — `inC(c)` and `inB(c)` are each derivable with
-  `[by predicate generalize-c]` (probed directly).
-- the SINGLE-refinement version of this exact shape PASSES through `specialize`.
-- the same statement PASSES through `by cite`.
-- `inB(c)` proved as the immediately preceding step AND cited as an explicit premise does not
-  help — the obligation is still reported.
+**Why every earlier observation fit a wrong diagnosis.** Each was a TRUE measurement one step
+downstream of the real cause:
 
-So the fact is known, visible, and handed over, and the obligation is still raised. That makes
-it a VISIBILITY defect in how a synthetic's obligations are matched against the caller's
-`known` table, not a missing-fact one. The two-qualifier case is what exposes it, since one
-qualifier works.
+- *one qualifier works* — no inner predicate with a refined parameter, so nothing to owe.
+- *`by cite` works* — the variable is BOUND by the `forall`; `requireKnown` exempts a
+  proposition about a formula's own binder, regardless of guard order.
+- *a prior step / explicit premise does not help* — the obligation fires inside the schema
+  INSTANCE, re-elaborating the synthetic's own `inC(c) and inB(c)` with `c` FREE, before
+  anything in that task has taught `inB(c)`.
+- *cross-pool TermIds*, *the instance's known table*, *"the synthetic's structure"* — all
+  real, all consequences. The synthetic was correct the whole time (read it with the
+  failing-step reprint, `cd73211`): param at the carrier, guard raised as an antecedent ahead
+  of the conclusion that needs it.
 
-**DIAGNOSED (2026-11-26), traced with the `guard_trace` flag in `Elab.zig`:**
+Three sessions and six reverted patches went into those downstream sites. The lesson is the
+one `--axioms` already teaches about theorems: **a measurement tells you WHERE something is
+true, not WHY** — every probe should have been followed by "what single declaration would make
+this go away?", which is the question that found it in one line.
 
-1. The synthetic schema's instance is proved in a SEPARATE ProveTask with its OWN term pool.
-   Printed the pool pointers: `teachBinder` writes to one, the obligation is raised against
-   another.
-2. `known` is keyed by TermId. The caller teaches `inB(c)` as one id in its pool; the instance
-   owes `inB(c)` as a DIFFERENT id in its own. Same fvar (`name`/`sort` identical), same
-   predicate, different ids — so `Known.lookup` cannot hit. It is not a visibility-by-block
-   problem, as first supposed; it is cross-pool identity.
-3. The instance's `known` holds ONLY result-sort closure facts, never the caller's binder
-   guards — so the guard can only arrive from the caller as an antecedent.
-4. **Why ONE qualifier works:** the single-refinement case produces NO MISS AT ALL — the guard
-   never becomes an obligation. Only the two-qualifier conjunction path raises the atoms
-   individually, which is the asymmetry.
+**Why this fix and not "make `and` teach both ways".** That alternative changes a documented
+asymmetry (`le(shift(a), a) and inH(a)` is ASSERTED to owe `inH(a)` in Elab's unit tests) and
+still would not fix `paramGuards`, which emits qualifiers as separate `->` antecedents — the
+same inversion, and `->` can only ever teach forward. Dependency order fixes both paths and is
+what the shape should have been: a child's qualifier presupposes the parent's.
 
-**Two dead ends, both tried and REVERTED — do not retry:**
+**Blast radius, measured.** One chained refinement in the corpus (`SymPerm = Perm where
+hasFiniteSupport`); it dodged the bug only because `hasFiniteSupport` takes the root carrier
+`Fn`. Every chain walk already went through `qualifiersOf` (no bypasses — checked), the kernel
+reads a `fix`'s STORED guard rather than recomputing, so the flip is consistent everywhere.
+Hand-written chained guards updated to the canonical order: `std/permutation/symmetric.b4m`
+(4), `tests/cases/sorts/predicated_sort_chain.b4m`, `tests/cases/model/guarded/
+model_guarded_refined_base.b4m` (4). `std --library` 2606, `aata` 502, `examples` 18/18 —
+all identical before and after (the `examples` baseline was taken with the SAME openai-wiles
+files on both binaries; a bare worktree hides that submodule and reports 3).
 
-- Removing the model gate in `settleMisses` so `dischargeGoal` runs in universe space. Builds,
-  changes nothing: `dischargeGoal` cannot reach a fact that is in another pool either. (The
-  gate may still be worth removing on its own merits — its sources are model-free — but it is
-  not this fix.)
-- Extending `argSortSatisfies` (33h's helper) to accept an fvar whose own sort carries the
-  qualifier. **Measured: synthetic fvars carry the FLATTENED CARRIER sort** (`refined=false`),
-  so there is no qualifier information on them to test. This is the obvious next idea and it
-  cannot work.
+**Gated three ways:** the Elab unit test checks the SHAPE `conjoinQuals` builds over a free
+fvar (a bound variable would hide a wrong order behind the exemption, so inspect the term);
+the InternPool unit test asserts the order; the behavioural fixture
+`predicated_sort_chain_specialize.b4m` flipped from a failing gate to passing. The existing
+asymmetry test and the 33h negative controls are unchanged.
 
-**NARROWED FURTHER (2026-11-27).** The synthetic is CORRECT — printed its antecedents:
-
-```
-ant0 = forall c: A; (inC(c) and inB(c)) -> needsB(deepC(c)) = needsB(deepC(c))
-ant1 = inC(p1) and inB(p1)          <-- the conjoined guard, properly an antecedent
-```
-
-So the guard IS raised as an antecedent for the call site to discharge. And the miss is NOT in
-the caller: `guard_trace` reports `schema_args=true`, meaning it fires inside the SCHEMA
-INSTANCE's own proof while elaborating the body at the substituted args. `withGuardPremises`
-is never reached — verified by tracing it, no output.
-
-So the instance's proof owes `inB(c)` at a step inside itself, and the `assume` that
-`wrapObligations`/`buildSpecializeProof` built around `ant1` is not teaching it there. The
-defect is in the instance proof's own structure, NOT in cross-task plumbing as the earlier
-diagnosis said — that part was wrong, though the cross-pool observation stands and explains
-why no caller-side teaching could ever have helped.
-
-**Three more dead ends, tried and REVERTED — do not retry:**
-
-- `freeFvarParams` ungated from `underModel()`, with the written refinement recovered from
-  `Walk.BinderInfo.refined` via `findIdentByFvar`. Builds; no effect. `free_fvars` is EMPTY
-  here because the head formula `forall c: C; …` is CLOSED — nothing to abstract.
-- `collectArgFvars` skipping a bare-fvar value arg. Deliberate and documented ("its param
-  already carries the guard"); not the gap.
-- `common.paramGuardsFor` wired into `produceSpecialize` for the abstracted eigenvars
-  (`paramGuards`' plain-slice twin, exported for it). Correct in principle and matches what
-  the reorder path does, but a no-op here for the same reason: `free_fvars=0`, and the ARG
-  param's sort is already the flattened carrier (`refined=false`) because `forall c: C`
-  desugars to `forall c: A; (inC(c) and inB(c)) -> …` BEFORE `openNextForall` sees it.
-
-**THE SYNTHETIC IS CORRECT** — `2b4m debug accelerant` now prints it on a failing step
-(`cd73211`, the tooling this needed), and it reads:
-
-```
-theorem specialize(p1: A): (forall b1: A; (inC(b1) and inB(b1)) -> needsB(deepC(b1)) = …)
-                        -> (inC(p1) and inB(p1)) -> needsB(deepC(p1)) = needsB(deepC(p1))
-```
-
-Param at the carrier, guard raised as an antecedent BEFORE the conclusion needing it. So the
-synthesizer is not the defect, and "repair the synthetic theorem synthesizer" is the wrong
-frame.
-
-**WHERE THE OBLIGATION IS RAISED** (instrumented `requireKnown` / `emitArgObligations`):
-inside the INSTANCE's elaboration of the synthetic body at `p1 := c`, from
-`emitArgObligations` with `nquals=1` (`needsB`'s `B` param) on a bare FVAR argument. At that
-moment `scope` is empty and `schema_args` is set — `c` is a free constant there, with no
-binder, so the "proposition about a bound element" exemption cannot apply and the obligation
-is LEGITIMATE. It is the caller's to discharge.
-
-**WHY THE CALLER NEVER DISCHARGES IT.** `settleMisses` runs on the INSTANCE's `Prove`, whose
-`known` table holds 13 entries ALL at `block=0` (result-sort closures). The caller's table —
-12 entries, with both binder atoms at `block=1` from its `fix c: C` — is a different object.
-So `refForKnown` and `dischargeGoal` are searching the wrong table, and `withGuardPremises`
-(which would synthesize in the CALLER's context) is never reached.
-
-**Three MORE dead ends this round, all reverted — do not retry:**
-
-- Reordering `finish_quant` to build binder guards before `shrinkRetainingCapacity`.
-  `conjoinQuals` only BUILDS terms; it raises no obligation, so there is nothing to reorder.
-- A new `Elab.bound_eigen` list retaining every eigenvar the formula bound, consulted by
-  `requireKnown` alongside live scope. Builds; no effect — measured `bound_eigen=0` at the
-  miss, because this Elab bound nothing: `c` arrived through `schema_args`.
-- Ungating `dischargeGoal` in `settleMisses` for universe space (retried now that the
-  obligation was known to be the caller's). Still no effect, for the reason above: it searches
-  the instance's table.
-
-**The fix must bridge the two Proves** — either settle a schema instance's residual
-obligations in the CALLER's `settleMisses` (where the `fix` guard is visible), or hand the
-instance the caller's guard facts re-interned into its pool. That is an engine-architecture
-change, not a patch; six reverted attempts across three sessions say so.
-
-**Not on the critical path for the function.b4m re-root** — `std` has no chained refinement
-over a refined-result operation. Recorded because the family is now three deep and the next
-one should start from here rather than re-deriving it.
+**One process gotcha paid for along the way:** `zig build test` builds the test exe in
+`.zig-cache` but does NOT reinstall `./2b4m`. A corpus gate run right after it checks with the
+OLD binary — which here produced a mismatch in the opposite direction from the unit tests and
+cost a detour. `zig build` first, then gate.
 
 ## 34. Measurement hygiene
 

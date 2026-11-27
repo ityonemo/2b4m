@@ -1259,6 +1259,11 @@ const World = struct {
     h_sort: InternPool.Index = undefined,
     shift_f: InternPool.Index = undefined,
     mk_f: InternPool.Index = undefined,
+    /// A CHAINED refinement whose inner qualifier takes the REFINED parent as its parameter:
+    /// `pred inH2(h: H)`, `sort H2 = H where inH2`. `inH2(x)` is only well-formed given
+    /// `inH(x)`, so the canonical guard for `H2` must list `inH` FIRST — the dependency order.
+    inh2_p: InternPool.Index = undefined,
+    h2_sort: InternPool.Index = undefined,
 
     fn init(arena: Allocator) !*World {
         const w = try arena.create(World);
@@ -1378,6 +1383,23 @@ const World = struct {
             .param_names = &.{},
             .name = mk_name,
             .loc = 0,
+        } });
+        // the chain: inH2 over H (a refined PARAMETER), H2 = H where inH2.
+        const inh2_sig = try interner.intern(.{ .sig = .{ .result = .none, .result_refined = .none, .args = &h1 } });
+        const inh2_name = try interner.internString("inH2");
+        w.inh2_p = try idents.publish(w.io, .{ .namespace = w.ns, .name = inh2_name }, .{ .pred = .{
+            .sig = inh2_sig,
+            .guard = InternPool.no_term,
+            .param_names = &.{},
+            .name = inh2_name,
+            .loc = 0,
+        } });
+        const h2_name = try interner.internString("H2");
+        const h2_quals = try arena.dupe(InternPool.Index, &.{w.inh2_p});
+        w.h2_sort = try idents.publish(w.io, .{ .namespace = w.ns, .name = h2_name }, .{ .sort = .{
+            .name = h2_name,
+            .loc = 0,
+            .refinement = .{ .parent = w.h_sort, .qualifiers = h2_quals },
         } });
         return w;
     }
@@ -1592,6 +1614,46 @@ test "elab: an antecedent teaches its consequent only; a left conjunct its right
     // `or` teaches nothing.
     _ = try w.checkWith(k, "inH(a) or le(shift(a), a)");
     try testing.expectEqual(@as(usize, 4), w.diagnosticCount());
+}
+
+test "elab: a CHAINED refinement's canonical guard is in DEPENDENCY order, so its atoms are well-formed on their own" {
+    // `pred inH2(h: H)` — the inner qualifier's PARAMETER is the refined parent, so the atom
+    // `inH2(x)` owes `inH(x)` by itself. The canonical guard for `H2` must therefore list
+    // `inH` FIRST: `and` teaches a left conjunct to its right (asserted by the asymmetry test
+    // above), so parent-first makes `inH2(x)` well-formed with nothing else known. Child-first
+    // (`inH2(x) and inH(x)`) raises `inH(x)` as an obligation at the left conjunct, which is
+    // PAINPOINTS 33j: through a `specialize`, the instance re-elaborates that guard with the
+    // variable FREE and nothing taught, and fails on a guard the formula itself asserts.
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const w = try World.init(arena);
+    const k = try w.known();
+    // THE SHAPE. `conjoinQuals` is what every quantifier/fix/transfer desugars a refined binder
+    // through; over a chain it must put the PARENT's qualifier on the LEFT. (A bound variable
+    // would hide a wrong order here — `requireKnown` exempts a proposition about a formula's
+    // own binder — so inspect the term rather than elaborate a quantifier over it.)
+    const rig = try w.elabOf("le(a, a)");
+    const quals = try w.interner.qualifiersOf(arena, w.h2_sort);
+    const fv = try w.interner.internString("x#probe");
+    const nat_sort: SortId = @enumFromInt(@intFromEnum(w.nat));
+    const guard = (try rig.elab.conjoinQuals(quals, fv, nat_sort)).?;
+    const gnode = w.scratch.get(guard);
+    try testing.expect(gnode == .bin and gnode.bin.op == .and_op);
+    const left = w.scratch.get(gnode.bin.lhs);
+    const right = w.scratch.get(gnode.bin.rhs);
+    try testing.expect(left == .pred and right == .pred);
+    try testing.expectEqual(w.inh_p, @as(InternPool.Index, @enumFromInt(@intFromEnum(left.pred.sym))));
+    try testing.expectEqual(w.inh2_p, @as(InternPool.Index, @enumFromInt(@intFromEnum(right.pred.sym))));
+    // THE CONSEQUENCE. That guard written out in dependency order owes nothing, with the
+    // variable a FREE constant and nothing known — the situation a schema instance is in.
+    _ = try w.checkWith(k, "inH(a) and inH2(a)");
+    try testing.expectEqual(@as(usize, 0), w.diagnosticCount());
+    // written DEPENDENT-FIRST it is still not self-justifying — `inH2(a)` owes `inH(a)` before
+    // the right conjunct is reached. Consistent with the asymmetry test: this is the user's
+    // ordering, not the canonical one, and it stays rejected.
+    _ = try w.checkWith(k, "inH2(a) and inH(a)");
+    try testing.expectEqual(@as(usize, 1), w.diagnosticCount());
 }
 
 test "elab: a refined RESULT sort teaches the application its closure fact, proof-wide" {

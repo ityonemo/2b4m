@@ -747,12 +747,27 @@ pub fn carrierOf(self: *const InternPool, sort: Index) Index {
 
 /// The guard qualifiers accumulated along a sort's refinement chain (empty for a root
 /// sort), innermost-refinement first. Mirrors env.qualifiersOf. Arena-allocated result.
+/// The qualifiers of a (possibly chained) refined sort, in DEPENDENCY ORDER: the root's first,
+/// the leaf's last; a level's own qualifiers keep their declared order. This is the order the
+/// canonical conjoined guard is built in everywhere (statement desugar, `fix`, model
+/// relativization, accelerant param guards), and it matters: a child's qualifier may take the
+/// REFINED PARENT as its parameter (`pred inC(b: B)` for `C = B where inB`), so the atom
+/// `inC(x)` is well-formed only given `inB(x)`. An `and` teaches its left conjunct to its right,
+/// so `inB(x) and inC(x)` is well-formed on its own terms and `inC(x) and inB(x)` is not — the
+/// latter owes `inB(x)` at the left conjunct, which a schema instance re-elaborating that guard
+/// with `x` free and nothing taught could never discharge (PAINPOINTS 33j).
 pub fn qualifiersOf(self: *const InternPool, arena: std.mem.Allocator, sort: Index) std.mem.Allocator.Error![]const Index {
-    var acc: std.ArrayList(Index) = .empty;
+    var levels: std.ArrayList([]const Index) = .empty;
     var cur = sort;
     while (self.keyOf(cur).sort.refinement) |r| {
-        try acc.appendSlice(arena, r.qualifiers);
+        try levels.append(arena, r.qualifiers);
         cur = r.parent;
+    }
+    var acc: std.ArrayList(Index) = .empty;
+    var i = levels.items.len;
+    while (i > 0) {
+        i -= 1;
+        try acc.appendSlice(arena, levels.items[i]);
     }
     return acc.toOwnedSlice(arena);
 }
@@ -1267,9 +1282,12 @@ test "refinement queries: carrierOf/qualifiersOf/isRefined walk the chain" {
     try std.testing.expectEqual(a, pool.carrierOf(b));
     try std.testing.expectEqual(a, pool.carrierOf(c));
 
-    // qualifiers accumulate innermost-first along the chain.
+    // qualifiers accumulate in DEPENDENCY order along the chain — the root's first. A child's
+    // qualifier may take the refined parent as its parameter (`pred inC(b: B)`), so `inC(x)`
+    // presupposes `inB(x)`; listing the parent first makes the conjoined guard well-formed
+    // left to right, which is the direction `and` teaches (PAINPOINTS 33j).
     try std.testing.expectEqualSlices(Index, &.{}, try pool.qualifiersOf(arena, a));
-    try std.testing.expectEqualSlices(Index, &.{ in_c, in_b }, try pool.qualifiersOf(arena, c));
+    try std.testing.expectEqualSlices(Index, &.{ in_b, in_c }, try pool.qualifiersOf(arena, c));
 
     // symResult reads a func's signature result sort.
     const sig = try pool.intern(.{ .sig = .{ .result = a, .result_refined = .none, .args = &.{a} } });
