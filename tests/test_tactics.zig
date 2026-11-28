@@ -638,6 +638,21 @@ pub fn addTests(
     // carrier-level, but `sortOfTerm` read a func's declared result sort raw — the one place
     // that invariant did not hold — so `forall y: G` could not be eliminated at `mkH(x): H`.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_apply_at_refined.b4m" });
+    // A REFINED-BINDER equation is usable as a `simplify` rewrite RULE. Its equation sits
+    // behind guard antecedents (`∀s: Rel; isFn(s) -> …`), the same shape a model transfer's
+    // relativization produces — the rule-shape walk skipped those only under a model, so the
+    // universe case reported "not an equation". The guards are not dropped: the negative twin
+    // is a conditional equation whose condition is unprovable, and the kernel still rejects it
+    // naming the real obligation.
+    ctx.okSilent(&.{ "check", "tests/cases/sorts/simplify_guarded_rule.b4m" });
+    // The REMAINING half, gated as failing so its diagnostic cannot drift: the pattern now
+    // MATCHES a refined-RESULT argument (termSort lowers to the carrier), but
+    // `EqCert.emitInstance` claims the guard-stripped opened form while the kernel's `apply_at`
+    // derives the unstripped one. Each leaked guard needs discharging INLINE as it is opened.
+    ctx.fail(&.{ "check", "tests/cases/sorts/simplify_refined_result_arg.b4m" },
+        "tests/cases/sorts/simplify_refined_result_arg.b4m:33:16: error: step claims 'forall b1: Rel; isFn(b1) -> forall b2: Pt; app(cmp(tr(i, j), b1), b2) = app(tr(i, j), app(b1, b2))' but apply_at derives 'isFn(tr(i, j)) -> forall b1: Rel; isFn(b1) -> forall b2: Pt; app(cmp(tr(i, j), b1), b2) = app(tr(i, j), app(b1, b2))'\n");
+    ctx.fail(&.{ "check", "tests/cases/sorts/simplify_guarded_rule_bad.b4m" },
+        "tests/cases/sorts/simplify_guarded_rule_bad.b4m:15:12: error: step claims 'f(a) = g(a)' but apply_at derives 'bad(a) -> f(a) = g(a)'\n");
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_equation_bad.b4m" },
         "tests/cases/sorts/predicated_sort_equation_bad.b4m:16:64: error: expected sort 'H', got 'Other'\n");
     // PREDICATED SORT chain through `specialize`. The inner qualifier takes

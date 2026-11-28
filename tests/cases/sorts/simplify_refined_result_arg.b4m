@@ -1,0 +1,39 @@
+// EXPECTED TO FAIL — the REMAINING half of the refined-binder `simplify` gap.
+//
+// Two of the three obstacles are fixed. The rule-shape walk now skips a guard antecedent to
+// reach the equation in the universe, not only under a model; and `rewrite.termSort` lowers an
+// app's result sort to the CARRIER, so a refined-RESULT argument (`tr(i, j) => Map` with
+// `Map = Rel where isFn`, the corpus's `transposition(i, j) => Fn`) matches a rule binder that
+// a refined binder's desugar put at `Rel`. The pattern MATCHES now; before, this failed with
+// "normal forms differ" on a rule that applies.
+//
+// What remains is the DISCHARGE. `EqCert.emitInstance` opens the rule one binder at a time and
+// strips the guard each opening leaks, claiming the stripped form. The kernel's `apply_at`
+// derives the UNSTRIPPED form, so the claim mismatches. Under a model the instance ProveTask
+// discharged the leaked guard and the stripped claim matched; in the universe nothing does.
+//
+// Claiming the raw form instead does not work either — probed: the NEXT `apply_at` cannot open
+// an implication. So each leaked guard must be discharged INLINE as it is opened, by modus
+// ponens against the step that proves it, which is the piece not yet built.
+sort Pt
+sort Rel
+pred isFn(r: Rel)
+sort Map = Rel where isFn
+oper cmp(s: Map, r: Map) => Map
+oper app(f: Map, x: Pt) => Pt
+oper tr(u: Pt, v: Pt) => Map
+axiom cmpApp: forall s, r: Map; forall x: Pt; app(cmp(s, r), x) = app(s, app(r, x))
+intheory refinedResultArgs
+theorem refinedResultArgs: forall i, j: Pt;
+  app(cmp(tr(i, j), tr(i, j)), i) = app(tr(i, j), app(tr(i, j), i))
+proof
+  @generalize-i |
+    fix i: Pt { @generalize-j | fix j: Pt {
+      @c | app(cmp(tr(i, j), tr(i, j)), i) = app(tr(i, j), app(tr(i, j), i))
+        [using simplify cmpApp] }
+      @dj | forall j: Pt; app(cmp(tr(i, j), tr(i, j)), i) = app(tr(i, j), app(tr(i, j), i))
+        [by generalize generalize-j] }
+  @conclusion | forall i, j: Pt;
+      app(cmp(tr(i, j), tr(i, j)), i) = app(tr(i, j), app(tr(i, j), i))
+    [by generalize generalize-i]
+qed

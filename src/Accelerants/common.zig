@@ -618,11 +618,17 @@ pub fn prepareRule(site: *Site, w: *const Walk, ref: lexer.Token) Error!Prepared
         formula = got.formula;
         cite = .{ .global = .{ .head = ref, .is_axiom = got.is_axiom } };
     }
-    // orient: peel `forall` binders as fresh pattern fvars, require an equation body. Under a
-    // model TRANSFER the cited lemma is RELATIVIZED — `∀a; inH(a) -> ∀b; … -> lhs=rhs` — with
-    // guard `->`s interleaved with the binders; SKIP them here to reach the equation (they are
-    // discharged where the lemma is applied: emitInstance cites + forall_elims the lemma, and the
-    // instance ProveTask runs under the model so the apply_at discharge machinery strips them).
+    // orient: peel `forall` binders as fresh pattern fvars, require an equation body. A cited
+    // lemma may carry GUARD ANTECEDENTS interleaved with its binders — `∀a; inH(a) -> ∀b; … ->
+    // lhs=rhs` — from either of two sources, which produce the identical shape:
+    //   - a model TRANSFER relativizing the lemma (where this was first needed), or
+    //   - a REFINED BINDER in the universe: `∀s, r: Map; … = …` desugars to exactly that.
+    // SKIP them here to reach the equation. They are NOT dropped: `EqCert.emitInstance` emits
+    // an `apply_at` claiming the guard-stripped opened form, and the kernel REQUIRES that
+    // claim, so a guard nothing can discharge still fails (`simplify_guarded_rule_bad.b4m`
+    // is that case — a conditional equation whose condition is unprovable). Gating the skip on
+    // `site.model` made the universe case report "not an equation" instead, which told the
+    // author nothing about the real obligation.
     var binders: std.ArrayList(rewrite.Binder) = .empty;
     var body = formula;
     while (true) {
@@ -634,8 +640,9 @@ pub fn prepareRule(site: *Site, w: *const Walk, ref: lexer.Token) Error!Prepared
             try binders.append(site.ctx.arena, .{ .fvar = fresh, .sort = node.quant.sort });
             continue;
         }
-        // a relativization guard `inH(v) -> …` (transfer only): skip to the consequent.
-        if (node == .bin and node.bin.op == .implies and site.model != InternPool.Index.none and site.model != .universe) {
+        // a guard antecedent `inH(v) -> …`: skip to the consequent. (`emitInstance` strips the
+        // same antecedents unconditionally when it applies the rule, so the two agree.)
+        if (node == .bin and node.bin.op == .implies) {
             body = node.bin.rhs;
             continue;
         }

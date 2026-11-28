@@ -305,13 +305,23 @@ fn binderIndex(rule: Rule, name: StrId) ?usize {
     return null;
 }
 
-/// A term's sort, for the binder sort-check. An app/pred's sort is its symbol's result sort
-/// (via `InternPool.symResult`); a `term.SymId` is the same integer as its InternPool
-/// `Index`. Non-term structure never matches a term-sorted binder (returns `.prop`).
+/// A term's sort, for the binder sort-check — AT THE CARRIER. An app/pred's sort is its
+/// symbol's result sort (via `InternPool.symResult`), lowered to the carrier; a `term.SymId`
+/// is the same integer as its InternPool `Index`. Non-term structure never matches a
+/// term-sorted binder (returns `.prop`).
+///
+/// The lowering matters because a func may DECLARE a refined result (`tr(u, v): Map` for
+/// `Map = Rel where isFn`, the subgroup-closure pattern) while a rule's own binders arrive at
+/// the carrier — a refined binder desugars to `∀s: Rel; isFn(s) -> …`. Reading the result raw
+/// compared `Map` against `Rel` and the pattern did not match, so `simplify` reported "normal
+/// forms differ" for a rule that applies. Kernel terms are carrier-level by invariant (fvars
+/// mint at carriers, signatures check carriers); `Kernel.sortOfTerm` had the same defect.
+/// This narrows nothing: the refinement is an obligation the ELABORATOR raises at the call
+/// site, never a matching rule.
 fn termSort(pool: *const term.Pool, interner: *const InternPool, t: TermId) SortId {
     return switch (pool.get(t)) {
         .fvar => |v| v.sort,
-        .app => |a| @enumFromInt(@intFromEnum(interner.symResult(@enumFromInt(@intFromEnum(a.sym))))),
+        .app => |a| @enumFromInt(@intFromEnum(interner.carrierOf(interner.symResult(@enumFromInt(@intFromEnum(a.sym)))))),
         else => .prop, // non-term: never matches a term-sorted binder
     };
 }

@@ -787,7 +787,32 @@ a `SelfMap`-valued term — so the two framings trade one failure class for anot
 - the `apply_at` carrier fix below. It is a REAL fix (its own entry) and removed the 22 sort
   mismatches, but the equation-vs-implication count was unchanged.
 
-**THE FIX, LOCATED** (2026-11-27). `common.zig:637-641`, the rule-shape walk shared by
+**TWO OF THREE OBSTACLES FIXED** (2026-11-27, `common.zig` ungate + `rewrite.termSort`
+carrier lowering). The re-root's 46 "not an equation" errors are gone; the error class moved
+to the third obstacle below, which is gated as a failing fixture
+(`tests/cases/sorts/simplify_refined_result_arg.b4m`). Re-measured: 45 of 86 are now that.
+
+**THE THIRD OBSTACLE — the DISCHARGE, not yet built.** `EqCert.emitInstance` opens the rule
+one binder at a time and STRIPS the guard each opening leaks, claiming the stripped form. The
+kernel's `apply_at` derives the UNSTRIPPED form, so the claim mismatches. Under a model the
+instance ProveTask discharged the leaked guard and the stripped claim matched; in the universe
+nothing does.
+
+Claiming the raw form instead does NOT work — probed: the next `apply_at` cannot open an
+implication. So each leaked guard must be discharged INLINE as it is opened, by modus ponens
+against the step proving it. That is the remaining work, and it is a real change to the cert
+builder rather than a gate removal.
+
+**ALSO ALWAYS AVAILABLE, and worth remembering** (user, 2026-11-27): `simplify` is a `using`
+clause, so its synthetic can be UNROLLED BY HAND. `2b4m debug accelerant <file> <thm> <step>`
+prints the generated theorem even when the step fails, and that output is a complete proof
+whose guard antecedents the author can then supply explicitly. So a blocked `simplify` is never
+a hard stop — it is a paste-and-patch, at the cost of the step count the accelerant was hiding.
+(Measured earlier the same day: a naive `specialize`+`rewrite` rewrite does NOT work, because
+the law's own binders are refined and each argument owes its closure fact. Unrolling the
+SYNTHETIC is the route that does, because it already carries those guards as antecedents.)
+
+**THE ORIGINAL DIAGNOSIS, kept for the record** (2026-11-27). `common.zig:637-641`, the rule-shape walk shared by
 `simplify`/`rewrite`/`chain`, ALREADY skips a relativization guard to reach the equation —
 but only under a model:
 
