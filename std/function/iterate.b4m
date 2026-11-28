@@ -5,8 +5,12 @@
 // the ones every argument about orbits leans on — the successor can be applied first or
 // last, and iterating m+n times is iterating n times then m.
 //
-// (The two clauses are axioms rather than a definition block: a block's clause variable
-// takes the first parameter's sort — see PAINPOINTS.md.)
+// GUARDED, per the no-totalization rule: iterating a non-function has no defensible value —
+// `iterate(f, succ(n), x)` IS `apply(f, …)`, and `apply` is guarded — so `isFunction(f)` is
+// owed where an iterate is written rather than invented here.
+//
+// (The two clauses are axioms rather than a definition block: a block's clause variable takes
+// the first parameter's sort, and these recurse on the SECOND.)
 
 theory function <<< "std/function/homogeneous.b4m"
 theory element <<< "std/element.b4m"
@@ -15,6 +19,7 @@ theory peano <<< "std/peano.b4m"
 sort Element = element.Element
 sort Fn = function.Fn
 oper apply = function.apply
+pred isFunction = function.isFunction
 define injective(f) = function.injective(f)
 
 sort Nat = peano.Nat
@@ -25,10 +30,11 @@ fact induction = peano.induction
 fact addZeroLeft = peano.addZeroLeft
 fact addSuccLeft = peano.addSuccLeft
 
-oper iterate(f: Fn, n: Nat, x: Element) => Element
-axiom iterateZero: forall f: Fn; forall x: Element; iterate(f, ZERO, x) = x
+oper iterate(f: Fn, n: Nat, x: Element) => Element requires isFunction(f)
+axiom iterateZero: forall f: Fn; forall x: Element;
+  isFunction(f) -> iterate(f, ZERO, x) = x
 axiom iterateSucc: forall f: Fn; forall n: Nat; forall x: Element;
-  iterate(f, succ(n), x) = apply(f, iterate(f, n, x))
+  isFunction(f) -> iterate(f, succ(n), x) = apply(f, iterate(f, n, x))
 
 // What this file proves (verified manifest):
 intheory iterateOnce
@@ -37,102 +43,130 @@ intheory iterateAdd
 intheory iterateIsInjective
 
 // One iterate is one application.
-theorem iterateOnce: forall f: Fn; forall x: Element; iterate(f, succ(ZERO), x) = apply(f, x)
+theorem iterateOnce: forall f: Fn; forall x: Element;
+  isFunction(f) -> iterate(f, succ(ZERO), x) = apply(f, x)
 proof
   @generalize-f |
     fix f: Fn {
       @generalize-x |
         fix x: Element {
-          @one-unfolds |
-            iterate(f, succ(ZERO), x) = apply(f, iterate(f, ZERO, x))
-            [using specialize iterateSucc(f, ZERO, x)]
-          @zero-is-the-point |
-            iterate(f, ZERO, x) = x
-            [using specialize iterateZero(f, x)]
-          @conclusion-once |
-            iterate(f, succ(ZERO), x) = apply(f, x)
-            [by rewrite zero-is-the-point one-unfolds]
+          @given-a-function |
+            assume isFunction(f) {
+              @f-is-a-function |
+                isFunction(f)
+                [by hypothesis given-a-function]
+              @one-unfolds |
+                iterate(f, succ(ZERO), x) = apply(f, iterate(f, ZERO, x))
+                [using specialize iterateSucc(f, ZERO, x) f-is-a-function]
+              @zero-is-the-point |
+                iterate(f, ZERO, x) = x
+                [using specialize iterateZero(f, x) f-is-a-function]
+              @conclusion-once |
+                iterate(f, succ(ZERO), x) = apply(f, x)
+                [by rewrite zero-is-the-point one-unfolds]
+            }
+          @conclusion-at-x |
+            isFunction(f) -> iterate(f, succ(ZERO), x) = apply(f, x)
+            [by discharge given-a-function]
         }
       @discharge-x |
-        forall x: Element; iterate(f, succ(ZERO), x) = apply(f, x)
+        forall x: Element; isFunction(f) -> iterate(f, succ(ZERO), x) = apply(f, x)
         [by generalize generalize-x]
     }
   @conclusion |
-    forall f: Fn; forall x: Element; iterate(f, succ(ZERO), x) = apply(f, x)
+    forall f: Fn; forall x: Element;
+      isFunction(f) -> iterate(f, succ(ZERO), x) = apply(f, x)
     [by generalize generalize-f]
 qed
 
 // The successor can be applied FIRST as well as last: f^(n+1)(x) = f^n(f(x)). Induction on n.
-theorem iterateSuccInside: forall f: Fn; forall x: Element; forall n: Nat;
-  iterate(f, succ(n), x) = iterate(f, n, apply(f, x))
+theorem iterateSuccInside: forall f: Fn; forall x: Element;
+  isFunction(f) -> (forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x)))
 proof
   @generalize-f |
     fix f: Fn {
       @generalize-x |
         fix x: Element {
-          @one-is-the-application |
-            iterate(f, succ(ZERO), x) = apply(f, x)
-            [using specialize iterateOnce(f, x)]
-          @zero-inside-is-the-application |
-            iterate(f, ZERO, apply(f, x)) = apply(f, x)
-            [using specialize iterateZero(f, apply(f, x))]
-          @application-is-zero-inside |
-            apply(f, x) = iterate(f, ZERO, apply(f, x))
-            [by symmetry zero-inside-is-the-application]
-          @base-case |
-            iterate(f, succ(ZERO), x) = iterate(f, ZERO, apply(f, x))
-            [using chain one-is-the-application application-is-zero-inside]
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume iterate(f, succ(k), x) = iterate(f, k, apply(f, x)) {
-                  @inductive-hypothesis |
-                    iterate(f, succ(k), x) = iterate(f, k, apply(f, x))
-                    [by hypothesis given-inductive-hypothesis]
-                  @outer-unfolds |
-                    iterate(f, succ(succ(k)), x) = apply(f, iterate(f, succ(k), x))
-                    [using specialize iterateSucc(f, succ(k), x)]
-                  @outer-through-hypothesis |
-                    iterate(f, succ(succ(k)), x) = apply(f, iterate(f, k, apply(f, x)))
-                    [by rewrite inductive-hypothesis outer-unfolds]
-                  @inner-unfolds |
-                    iterate(f, succ(k), apply(f, x)) = apply(f, iterate(f, k, apply(f, x)))
-                    [using specialize iterateSucc(f, k, apply(f, x))]
-                  @inner-unfolds-flipped |
-                    apply(f, iterate(f, k, apply(f, x))) = iterate(f, succ(k), apply(f, x))
-                    [by symmetry inner-unfolds]
-                  @conclusion-successor |
-                    iterate(f, succ(succ(k)), x) = iterate(f, succ(k), apply(f, x))
-                    [using chain outer-through-hypothesis inner-unfolds-flipped]
+          @given-a-function |
+            assume isFunction(f) {
+              @f-is-a-function |
+                isFunction(f)
+                [by hypothesis given-a-function]
+              @one-is-the-application |
+                iterate(f, succ(ZERO), x) = apply(f, x)
+                [using specialize iterateOnce(f, x) f-is-a-function]
+              @zero-inside-is-the-application |
+                iterate(f, ZERO, apply(f, x)) = apply(f, x)
+                [using specialize iterateZero(f, apply(f, x)) f-is-a-function]
+              @application-is-zero-inside |
+                apply(f, x) = iterate(f, ZERO, apply(f, x))
+                [by symmetry zero-inside-is-the-application]
+              @base-case |
+                iterate(f, succ(ZERO), x) = iterate(f, ZERO, apply(f, x))
+                [using chain one-is-the-application application-is-zero-inside]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume iterate(f, succ(k), x) = iterate(f, k, apply(f, x)) {
+                      @inductive-hypothesis |
+                        iterate(f, succ(k), x) = iterate(f, k, apply(f, x))
+                        [by hypothesis given-inductive-hypothesis]
+                      @outer-unfolds |
+                        iterate(f, succ(succ(k)), x) = apply(f, iterate(f, succ(k), x))
+                        [using specialize iterateSucc(f, succ(k), x) f-is-a-function]
+                      @outer-through-hypothesis |
+                        iterate(f, succ(succ(k)), x) = apply(f, iterate(f, k, apply(f, x)))
+                        [by rewrite inductive-hypothesis outer-unfolds]
+                      @inner-unfolds |
+                        iterate(f, succ(k), apply(f, x)) = apply(f, iterate(f, k, apply(f, x)))
+                        [using specialize iterateSucc(f, k, apply(f, x)) f-is-a-function]
+                      @inner-unfolds-flipped |
+                        apply(f, iterate(f, k, apply(f, x))) = iterate(f, succ(k), apply(f, x))
+                        [by symmetry inner-unfolds]
+                      @conclusion-successor |
+                        iterate(f, succ(succ(k)), x) = iterate(f, succ(k), apply(f, x))
+                        [using chain outer-through-hypothesis inner-unfolds-flipped]
+                    }
+                  @induction-step-at-k |
+                    iterate(f, succ(k), x) = iterate(f, k, apply(f, x)) -> iterate(f, succ(succ(k)), x) = iterate(f, succ(k), apply(f, x))
+                    [by discharge given-inductive-hypothesis]
                 }
-              @induction-step-at-k |
-                iterate(f, succ(k), x) = iterate(f, k, apply(f, x)) -> iterate(f, succ(succ(k)), x) = iterate(f, succ(k), apply(f, x))
-                [by discharge given-inductive-hypothesis]
+              @induction-step-for-all-k |
+                forall k: Nat; iterate(f, succ(k), x) = iterate(f, k, apply(f, x)) -> iterate(f, succ(succ(k)), x) = iterate(f, succ(k), apply(f, x))
+                [by generalize induction-step]
+              @conclusion-for-all-n |
+                forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x))
+                [using instantiation induction((fun k: Nat => iterate(f, succ(k), x) = iterate(f, k, apply(f, x)))) base-case induction-step-for-all-k]
             }
-          @induction-step-for-all-k |
-            forall k: Nat; iterate(f, succ(k), x) = iterate(f, k, apply(f, x)) -> iterate(f, succ(succ(k)), x) = iterate(f, succ(k), apply(f, x))
-            [by generalize induction-step]
-          @conclusion-for-all-n |
-            forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x))
-            [using instantiation induction((fun k: Nat => iterate(f, succ(k), x) = iterate(f, k, apply(f, x)))) base-case induction-step-for-all-k]
+          @conclusion-at-x |
+            isFunction(f) -> (forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x)))
+            [by discharge given-a-function]
         }
       @discharge-x |
-        forall x: Element; forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x))
+        forall x: Element;
+          isFunction(f) -> (forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x)))
         [by generalize generalize-x]
     }
   @conclusion |
-    forall f: Fn; forall x: Element; forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x))
+    forall f: Fn; forall x: Element;
+      isFunction(f) -> (forall n: Nat; iterate(f, succ(n), x) = iterate(f, n, apply(f, x)))
     [by generalize generalize-f]
 qed
 
 // Iterating m+n times is iterating n times, then m: f^(m+n)(x) = f^m(f^n(x)). Induction on m.
-theorem iterateAdd: forall f: Fn; forall x: Element; forall n: Nat; forall m: Nat;
-  iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x))
+theorem iterateAdd: forall f: Fn; forall x: Element;
+  isFunction(f) ->
+  (forall n: Nat; forall m: Nat; iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x)))
 proof
   @generalize-f |
     fix f: Fn {
       @generalize-x |
         fix x: Element {
+          @given-a-function |
+            assume isFunction(f) {
+          @f-is-a-function |
+            isFunction(f)
+            [by hypothesis given-a-function]
           @generalize-n |
             fix n: Nat {
               @zero-plus-n |
@@ -140,7 +174,7 @@ proof
                 [using specialize addZeroLeft(n)]
               @zero-iterates-of-the-n-th |
                 iterate(f, ZERO, iterate(f, n, x)) = iterate(f, n, x)
-                [using specialize iterateZero(f, iterate(f, n, x))]
+                [using specialize iterateZero(f, iterate(f, n, x)) f-is-a-function]
               @n-th-is-zero-iterates-of-it |
                 iterate(f, n, x) = iterate(f, ZERO, iterate(f, n, x))
                 [by symmetry zero-iterates-of-the-n-th]
@@ -159,13 +193,13 @@ proof
                         [using specialize addSuccLeft(k, n)]
                       @sum-iterate-unfolds |
                         iterate(f, succ(add(k, n)), x) = apply(f, iterate(f, add(k, n), x))
-                        [using specialize iterateSucc(f, add(k, n), x)]
+                        [using specialize iterateSucc(f, add(k, n), x) f-is-a-function]
                       @sum-iterate-through-hypothesis |
                         iterate(f, succ(add(k, n)), x) = apply(f, iterate(f, k, iterate(f, n, x)))
                         [by rewrite inductive-hypothesis sum-iterate-unfolds]
                       @outer-unfolds |
                         iterate(f, succ(k), iterate(f, n, x)) = apply(f, iterate(f, k, iterate(f, n, x)))
-                        [using specialize iterateSucc(f, k, iterate(f, n, x))]
+                        [using specialize iterateSucc(f, k, iterate(f, n, x)) f-is-a-function]
                       @outer-unfolds-flipped |
                         apply(f, iterate(f, k, iterate(f, n, x))) = iterate(f, succ(k), iterate(f, n, x))
                         [by symmetry outer-unfolds]
@@ -190,28 +224,49 @@ proof
           @discharge-n |
             forall n: Nat; forall m: Nat; iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x))
             [by generalize generalize-n]
+            }
+          @conclusion-at-x |
+            isFunction(f) ->
+            (forall n: Nat; forall m: Nat;
+            iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x)))
+            [by discharge given-a-function]
         }
       @discharge-x |
-        forall x: Element; forall n: Nat; forall m: Nat; iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x))
+        forall x: Element;
+          isFunction(f) ->
+          (forall n: Nat; forall m: Nat;
+          iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x)))
         [by generalize generalize-x]
     }
   @conclusion |
-    forall f: Fn; forall x: Element; forall n: Nat; forall m: Nat; iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x))
+    forall f: Fn; forall x: Element;
+      isFunction(f) ->
+      (forall n: Nat; forall m: Nat;
+      iterate(f, add(m, n), x) = iterate(f, m, iterate(f, n, x)))
     [by generalize generalize-f]
 qed
 
 // Iterates of a one-to-one map are one-to-one: f^n(u) = f^n(v) forces u = v. Induction on n,
 // peeling the outer application each step (the successor applied FIRST, then injectivity).
-theorem iterateIsInjective: forall f: Fn; injective(f) -> forall n: Nat; forall u: Element; forall v: Element;
-  iterate(f, n, u) = iterate(f, n, v) -> u = v
+theorem iterateIsInjective: forall f: Fn;
+  (isFunction(f) and injective(f)) ->
+  (forall n: Nat; forall u: Element; forall v: Element;
+  iterate(f, n, u) = iterate(f, n, v) -> u = v)
 proof
   @generalize-f |
     fix f: Fn {
-      @given-injective |
-        assume injective(f) {
+      @given-an-injective-function |
+        assume (isFunction(f) and injective(f)) {
+          @f-is-an-injective-function |
+            isFunction(f)
+            and (forall a: Element; forall b: Element; apply(f, a) = apply(f, b) -> a = b)
+            [by hypothesis given-an-injective-function]
+          @f-is-a-function |
+            isFunction(f)
+            [by and_lhs f-is-an-injective-function]
           @injective |
             forall a: Element; forall b: Element; apply(f, a) = apply(f, b) -> a = b
-            [by hypothesis given-injective]
+            [by and_rhs f-is-an-injective-function]
           // base case: zero iterates are the points themselves
           @base-case-proof |
             fix u: Element {
@@ -224,10 +279,10 @@ proof
                         [by hypothesis given-equal-base]
                       @u-is-its-zeroth |
                         iterate(f, ZERO, u) = u
-                        [using specialize iterateZero(f, u)]
+                        [using specialize iterateZero(f, u) f-is-a-function]
                       @v-is-its-zeroth |
                         iterate(f, ZERO, v) = v
-                        [using specialize iterateZero(f, v)]
+                        [using specialize iterateZero(f, v) f-is-a-function]
                       @u-is-v-zeroth |
                         u = iterate(f, ZERO, v)
                         [by rewrite u-is-its-zeroth zero-iterates-equal]
@@ -263,12 +318,20 @@ proof
                               @successor-iterates-equal |
                                 iterate(f, succ(k), u) = iterate(f, succ(k), v)
                                 [by hypothesis given-equal]
+                              @successor-inside-at-u |
+                                forall n: Nat;
+                                  iterate(f, succ(n), u) = iterate(f, n, apply(f, u))
+                                [using specialize iterateSuccInside(f, u) f-is-a-function]
                               @u-successor-inside |
                                 iterate(f, succ(k), u) = iterate(f, k, apply(f, u))
-                                [using specialize iterateSuccInside(f, u, k)]
+                                [using specialize successor-inside-at-u(k)]
+                              @successor-inside-at-v |
+                                forall n: Nat;
+                                  iterate(f, succ(n), v) = iterate(f, n, apply(f, v))
+                                [using specialize iterateSuccInside(f, v) f-is-a-function]
                               @v-successor-inside |
                                 iterate(f, succ(k), v) = iterate(f, k, apply(f, v))
-                                [using specialize iterateSuccInside(f, v, k)]
+                                [using specialize successor-inside-at-v(k)]
                               @images-iterates-equal-left |
                                 iterate(f, k, apply(f, u)) = iterate(f, succ(k), v)
                                 [by rewrite u-successor-inside successor-iterates-equal]
@@ -306,10 +369,15 @@ proof
             [using instantiation induction((fun k: Nat => forall u: Element; forall v: Element; iterate(f, k, u) = iterate(f, k, v) -> u = v)) base-case induction-step-for-all-k]
         }
       @conclusion-injective-implication |
-        injective(f) -> forall n: Nat; forall u: Element; forall v: Element; iterate(f, n, u) = iterate(f, n, v) -> u = v
-        [by discharge given-injective]
+        (isFunction(f) and injective(f)) ->
+        (forall n: Nat; forall u: Element; forall v: Element;
+        iterate(f, n, u) = iterate(f, n, v) -> u = v)
+        [by discharge given-an-injective-function]
     }
   @conclusion |
-    forall f: Fn; injective(f) -> forall n: Nat; forall u: Element; forall v: Element; iterate(f, n, u) = iterate(f, n, v) -> u = v
+    forall f: Fn;
+      (isFunction(f) and injective(f)) ->
+      (forall n: Nat; forall u: Element; forall v: Element;
+      iterate(f, n, u) = iterate(f, n, v) -> u = v)
     [by generalize generalize-f]
 qed
