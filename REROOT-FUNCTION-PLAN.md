@@ -84,14 +84,53 @@ hypotheses to every consumer, so the count RISES through the middle and only fal
 The usual "gate green at each commit" discipline cannot apply. The pre-commit hook refuses a
 red `std` — correctly — so the whole conversion lands as one branch.
 
+## The target layout (user, 2026-11-28)
+
+`function` is the GENERIC two-sorted theory; the single-sorted case is a PARALLEL construction
+beside it. This mirrors `relation`, which is already laid out that way:
+
+```
+std/relation.b4m              Left, Right, Relation, relates     (generic)
+std/relation/homogeneous.b4m  Point, HomRelation, relatesHom      (parallel)
+
+std/function.b4m              Left, Right, isFunction, applyPair  (generic)
+std/function/homogeneous.b4m  Fn, apply, compose, identityFn, …   (parallel)
+```
+
+So `std/function-pairs.b4m` becomes `std/function.b4m`, and
+`std/function-pairs/homogeneous.b4m` becomes `std/function/homogeneous.b4m`. The name
+`function-pairs` disappears — the construction is not a variant of functions, it IS functions.
+
+**`std/function-pairs/self-map.b4m` is deleted.** It was the `model` adapter mapping the opaque
+`Fn` theory onto the carrier; with `Fn` aliasing the carrier directly there is nothing to
+adapt. Nothing cites its three theorems — checked.
+
+**The merge this requires.** Today's single-sorted `function.b4m` carries vocabulary the
+carrier lacks and the 34 importers use: `invertibleDef`, `inverse`, `injective`/`surjective`,
+`functionFromGraph`, and the re-exported `InvFn`. These fold into
+`std/function/homogeneous.b4m`, so that one file is the whole single-sorted surface.
+
+**Importer impact: 29 files take `sort Fn = function.Fn` and 34 use
+`function.apply`/`compose`/`identityFn`.** Each re-points at `function/homogeneous.b4m`. That
+is mechanical (a namespace rename, no proof changes) but it is 34 files, and it is ON TOP OF
+the ~194 statement conversions — so it belongs in the same branch, done first, since every
+conversion afterwards references the final names.
+
 ## Order of work
 
-1. `std/function.b4m` + the carrier (in the diff below).
-2. `std/function/invertible.b4m` — 12 theorems, settles the idiom. `composeAssoc` done.
-3. `std/set/self-map.b4m`, `std/set/finite.b4m`.
-4. the permutation family, `std/permutation.b4m` first (it declares `Perm`).
-5. `aata/` last — transliterations follow Judson, so check each against the book's own
+1. **The rename first**, since everything after it references the final names: move
+   `function-pairs.b4m` -> `function.b4m`, `function-pairs/homogeneous.b4m` ->
+   `function/homogeneous.b4m`, delete `self-map.b4m`, fold the single-sorted vocabulary into
+   `homogeneous.b4m`, re-point the 34 importers.
+2. the carrier + `std/function.b4m` re-root (in the diff below).
+3. `std/function/invertible.b4m` — 12 theorems, settles the idiom.
+4. `std/set/self-map.b4m`, `std/set/finite.b4m`.
+5. the permutation family, `std/permutation.b4m` first (it declares `Perm`).
+6. `aata/` last — transliterations follow Judson, so check each against the book's own
    hypotheses rather than adding ours.
+
+Leaves-first within each step: a widely-cited theorem's conversion raises the error count
+(`composeAssoc` and `funcExtensionality` are cited 154 times between them), a leaf's lowers it.
 
 ## Queued separately: a comment-hygiene pass over `std/`
 
