@@ -1,15 +1,11 @@
 // std/function.b4m — FUNCTIONS as single-valued, total relations.
 //
 // A function is not a kind of pair: it is a RELATION that relates each left value to exactly
-// one right value. So this file sits on std/relation.b4m, adds the two conditions, and
-// models std/function.b4m onto the result — which carries that theory's corpus down onto a
-// CROSS-SORT function object.
+// one right value. So this file sits on std/relation.b4m and adds the two conditions.
 //
-// WHY THAT MATTERS. std/function.b4m is single-sorted: `apply(f: Fn, x: Element) => Element`,
-// with `Element` aliased to the shared element sort. A map between two DIFFERENT sorts is
-// therefore not an `Fn`, and the compose/invertible corpus is unavailable to it
-// (PAINPOINTS #2). Here `Left` and `Right` are the pair theory's parameters, so a function
-// from ℂ to ℝ is ordinary.
+// WHY TWO SORTS. A single-sorted function theory cannot type a map between DIFFERENT sorts, so
+// its compose/invertible corpus is unavailable to one. Here `Left` and `Right` are the pair
+// theory's parameters, so a function from ℂ to ℝ is ordinary.
 //
 // THE TWO CONDITIONS, kept separate on purpose:
 //   singleValued(r) — relates each `a` to AT MOST one `b` (what makes application well-defined)
@@ -18,8 +14,16 @@
 // for different reasons — uniqueness from the first, existence from the second — and because a
 // partial function (single-valued, not total) is a thing callers will eventually want.
 //
-// NO TOTALIZATION. `applyPair` is guarded `requires isFunction(r)`, so every application owes
-// the obligation at the call site. There is no junk value for applying a non-function.
+// NO TOTALIZATION, AND THE GUARD IS A DOMAIN GUARD. `applyPair` is guarded
+// `requires singleValued(r) and definedAt(r, a)` — not `isFunction(r)`, which asks the wrong
+// question. `isFunction` asks whether the caller handed over the right KIND of object, which is
+// a sort question wearing a proof obligation; `definedAt` asks real mathematics, whether this
+// perfectly good function is defined at this point, the same class as `div(a, b)` owing
+// `b != ZERO`.
+//
+// The two halves split cleanly: single-valuedness makes the value unambiguous and belongs to
+// the relation, while definedness is per-point and belongs to the call. A PARTIAL function has
+// the first without the second, which is the case this shape exists to admit.
 //
 
 theory relation <<< "std/relation.b4m"
@@ -34,7 +38,7 @@ intheory applyPairIsTheRelatedValue
 intheory aFunctionRelatesItsApplication
 intheory theApplicationIsTheOnlyRelatedValue
 intheory functionsAgreeingEverywhereAreEqual
-intheory aFunctionRelatesSomethingToEveryLeftValue
+intheory aFunctionIsDefinedAtEveryLeftValue
 
 // -- single-valued, total, and their conjunction ----------------------------------------------
 
@@ -48,10 +52,19 @@ axiom singleValuedMeaning: forall r: Relation;
   singleValued(r) iff
   (forall a: Left; forall b, d: Right; relates(r, a, b) -> relates(r, a, d) -> b = d)
 
-// At least one right value per left value.
+// DEFINED AT A POINT: the relation reaches something from `a`. This is the honest guard on
+// application — `apply(f, a)` has no value when `f` is defined nowhere near `a`, exactly as
+// `div(a, b)` has none at `b = 0`. Definitional, from the graph.
+pred definedAt(r: Relation, a: Left)
+axiom definedAtMeaning: forall r: Relation; forall a: Left;
+  definedAt(r, a) iff (exists b: Right; relates(r, a, b))
+
+// At least one right value per left value: defined EVERYWHERE, the universal closure of
+// `definedAt`. A partial function is single-valued without being total, which is why these
+// are two predicates and not one.
 pred totalOn(r: Relation)
 axiom totalOnMeaning: forall r: Relation;
-  totalOn(r) iff (forall a: Left; exists b: Right; relates(r, a, b))
+  totalOn(r) iff (forall a: Left; definedAt(r, a))
 
 // A FUNCTION: exactly one right value per left value.
 pred isFunction(r: Relation)
@@ -82,14 +95,20 @@ axiom invertibleMeaning: forall r: Relation;
 
 // -- application ------------------------------------------------------------------------------
 //
-// GUARDED, per the no-totalization rule: applying a non-function has no defensible value, so
-// the obligation is owed at every call site rather than invented here.
-oper applyPair(r: Relation, a: Left) => Right requires isFunction(r)
+// GUARDED BY WHERE IT IS DEFINED, which is the defensible guard rather than `isFunction(r)`.
+// Those two ask different questions: `isFunction` asks whether the caller handed over the right
+// KIND of object — a sort question wearing a proof obligation — while `definedAt` asks real
+// mathematics, whether this perfectly good function is defined at this point. The second is the
+// same class as `div(a, b)` owing `b != ZERO`.
+//
+// `singleValued` is the other half and is NOT a per-site obligation: it is what makes the value
+// well-defined at all, so it belongs to the relation rather than to the call.
+oper applyPair(r: Relation, a: Left) => Right
+  requires singleValued(r) and definedAt(r, a)
 
-// The defining law: the value IS the one the relation relates. Everything below follows from
-// this plus the two conditions.
+// The defining law: the value IS the one the relation relates.
 axiom applyPairRelates: forall r: Relation; forall a: Left;
-  isFunction(r) -> relates(r, a, applyPair(r, a))
+  (singleValued(r) and definedAt(r, a)) -> relates(r, a, applyPair(r, a))
 
 // -- what application means -------------------------------------------------------------------
 
@@ -97,37 +116,31 @@ axiom applyPairRelates: forall r: Relation; forall a: Left;
 // relates `a` to `b`. This is the bridge every caller wants — it turns a `relates` fact into an
 // equation and back.
 theorem applyPairIsTheRelatedValue: forall r: Relation; forall a: Left; forall b: Right;
-  isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
+  (singleValued(r) and definedAt(r, a)) -> (relates(r, a, b) iff applyPair(r, a) = b)
 proof
   @application-is-related |
     forall r: Relation; forall a: Left;
-      isFunction(r) -> relates(r, a, applyPair(r, a))
-    [by cite applyPairRelates]
+      (singleValued(r) and definedAt(r, a)) -> relates(r, a, applyPair(r, a))
+    [by cite aFunctionRelatesItsApplication]
   @single-valued-unfolds |
     forall r: Relation;
       singleValued(r) iff
       (forall a: Left; forall b, d: Right; relates(r, a, b) -> relates(r, a, d) -> b = d)
     [by cite singleValuedMeaning]
-  @is-function-unfolds |
-    forall r: Relation; isFunction(r) iff (singleValued(r) and totalOn(r))
-    [by cite isFunctionMeaning]
   @generalize-r |
     fix r: Relation {
       @generalize-a |
         fix a: Left {
           @generalize-b |
             fix b: Right {
-              @given-a-function |
-                assume isFunction(r) {
-                  @it-is-a-function |
-                    isFunction(r)
-                    [by hypothesis given-a-function]
-                  @is-function-at-r |
-                    isFunction(r) iff (singleValued(r) and totalOn(r))
-                    [using specialize is-function-unfolds(r)]
+              @given-well-posed |
+                assume (singleValued(r) and definedAt(r, a)) {
+                  @the-application-is-well-posed |
+                    singleValued(r) and definedAt(r, a)
+                    [by hypothesis given-well-posed]
                   @it-is-single-valued |
                     singleValued(r)
-                    [using tautology it-is-a-function is-function-at-r]
+                    [by and_lhs the-application-is-well-posed]
                   @single-valued-at-r |
                     singleValued(r) iff
                       (forall a2: Left; forall b2, d: Right;
@@ -139,7 +152,8 @@ proof
                     [using tautology it-is-single-valued single-valued-at-r]
                   @relates-its-application |
                     relates(r, a, applyPair(r, a))
-                    [using specialize application-is-related(r, a) it-is-a-function]
+                    [using specialize application-is-related(r, a)
+                      the-application-is-well-posed]
                   // FORWARD: if the relation relates a to b, then b agrees with the
                   // application, because single-valuedness admits only one related value.
                   @uniqueness-at-a-b |
@@ -180,42 +194,49 @@ proof
                       application-is-b-implies-related]
                 }
               @conclusion-at-b |
-                isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
-                [by discharge given-a-function]
+                (singleValued(r) and definedAt(r, a)) -> (relates(r, a, b) iff applyPair(r, a) = b)
+                [by discharge given-well-posed]
             }
           @discharge-b |
             forall b: Right;
-              isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
+              (singleValued(r) and definedAt(r, a)) -> (relates(r, a, b) iff applyPair(r, a) = b)
             [by generalize generalize-b]
         }
       @discharge-a |
         forall a: Left; forall b: Right;
-          isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
+          (singleValued(r) and definedAt(r, a)) -> (relates(r, a, b) iff applyPair(r, a) = b)
         [by generalize generalize-a]
     }
   @conclusion |
     forall r: Relation; forall a: Left; forall b: Right;
-      isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
+      (singleValued(r) and definedAt(r, a)) -> (relates(r, a, b) iff applyPair(r, a) = b)
     [by generalize generalize-r]
 qed
 
-// The forward half, named for citing: a function relates every left value to its application.
+// The forward half, named for citing: where application is well-posed, the relation relates the
+// left value to it.
+//
+// STATED IN THE GUARD'S OWN TERMS, and it has to be: the conclusion of a discharged implication
+// is elaborated in the PARENT block, outside the `assume` that would prove the guard — so
+// `isFunction(r) -> relates(r, a, applyPair(r, a))` cannot be stated at all without the guard
+// already in the antecedent. A caller holding `isFunction` gets the two halves from
+// `aFunctionIsDefinedAtEveryLeftValue` and `isFunctionMeaning`.
 theorem aFunctionRelatesItsApplication: forall r: Relation; forall a: Left;
-  isFunction(r) -> relates(r, a, applyPair(r, a))
+  (singleValued(r) and definedAt(r, a)) -> relates(r, a, applyPair(r, a))
 proof
   @conclusion |
     forall r: Relation; forall a: Left;
-      isFunction(r) -> relates(r, a, applyPair(r, a))
+      (singleValued(r) and definedAt(r, a)) -> relates(r, a, applyPair(r, a))
     [by cite applyPairRelates]
 qed
 
 // The backward half: nothing else is related. Stated as an equation so it chains with rewrite.
 theorem theApplicationIsTheOnlyRelatedValue: forall r: Relation; forall a: Left; forall b: Right;
-  isFunction(r) -> relates(r, a, b) -> applyPair(r, a) = b
+  (singleValued(r) and definedAt(r, a)) -> relates(r, a, b) -> applyPair(r, a) = b
 proof
   @both-ways |
     forall r: Relation; forall a: Left; forall b: Right;
-      isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
+      (singleValued(r) and definedAt(r, a)) -> (relates(r, a, b) iff applyPair(r, a) = b)
     [by cite applyPairIsTheRelatedValue]
   @generalize-r |
     fix r: Relation {
@@ -223,26 +244,35 @@ proof
         fix a: Left {
           @generalize-b |
             fix b: Right {
-              @both-ways-at-r-a-b |
-                isFunction(r) -> (relates(r, a, b) iff applyPair(r, a) = b)
-                [using specialize both-ways(r, a, b)]
+              @given-well-posed |
+                assume (singleValued(r) and definedAt(r, a)) {
+                  @the-application-is-well-posed |
+                    singleValued(r) and definedAt(r, a)
+                    [by hypothesis given-well-posed]
+                  @both-ways-at-r-a-b |
+                    relates(r, a, b) iff applyPair(r, a) = b
+                    [using specialize both-ways(r, a, b) the-application-is-well-posed]
+                  @conclusion-related-is-the-application |
+                    relates(r, a, b) -> applyPair(r, a) = b
+                    [using tautology both-ways-at-r-a-b]
+                }
               @conclusion-at-b |
-                isFunction(r) -> relates(r, a, b) -> applyPair(r, a) = b
-                [using tautology both-ways-at-r-a-b]
+                (singleValued(r) and definedAt(r, a)) -> relates(r, a, b) -> applyPair(r, a) = b
+                [by discharge given-well-posed]
             }
           @discharge-b |
             forall b: Right;
-              isFunction(r) -> relates(r, a, b) -> applyPair(r, a) = b
+              (singleValued(r) and definedAt(r, a)) -> relates(r, a, b) -> applyPair(r, a) = b
             [by generalize generalize-b]
         }
       @discharge-a |
         forall a: Left; forall b: Right;
-          isFunction(r) -> relates(r, a, b) -> applyPair(r, a) = b
+          (singleValued(r) and definedAt(r, a)) -> relates(r, a, b) -> applyPair(r, a) = b
         [by generalize generalize-a]
     }
   @conclusion |
     forall r: Relation; forall a: Left; forall b: Right;
-      isFunction(r) -> relates(r, a, b) -> applyPair(r, a) = b
+      (singleValued(r) and definedAt(r, a)) -> relates(r, a, b) -> applyPair(r, a) = b
     [by generalize generalize-r]
 qed
 
@@ -261,8 +291,15 @@ proof
     [using import(relation) aRelationIsDeterminedByWhatItRelates]
   @both-ways |
     forall r2: Relation; forall a: Left; forall b: Right;
-      isFunction(r2) -> (relates(r2, a, b) iff applyPair(r2, a) = b)
+      (singleValued(r2) and definedAt(r2, a))
+      -> (relates(r2, a, b) iff applyPair(r2, a) = b)
     [by cite applyPairIsTheRelatedValue]
+  @defined-everywhere |
+    forall r2: Relation; forall a: Left; isFunction(r2) -> definedAt(r2, a)
+    [by cite aFunctionIsDefinedAtEveryLeftValue]
+  @function-means |
+    forall r2: Relation; isFunction(r2) iff (singleValued(r2) and totalOn(r2))
+    [by cite isFunctionMeaning]
   @generalize-r |
     fix r: Relation {
       @generalize-s |
@@ -279,6 +316,26 @@ proof
                       @s-is-a-function |
                         isFunction(s)
                         [by hypothesis given-s-is-a-function]
+                      @r-function-means |
+                        isFunction(r) iff (singleValued(r) and totalOn(r))
+                        [using specialize function-means(r)]
+                      @s-function-means |
+                        isFunction(s) iff (singleValued(s) and totalOn(s))
+                        [using specialize function-means(s)]
+                      @r-is-single-valued-and-total |
+                        singleValued(r) and totalOn(r)
+                        [using tautology r-is-a-function
+                          r-function-means]
+                      @r-is-single-valued |
+                        singleValued(r)
+                        [by and_lhs r-is-single-valued-and-total]
+                      @s-is-single-valued-and-total |
+                        singleValued(s) and totalOn(s)
+                        [using tautology s-is-a-function
+                          s-function-means]
+                      @s-is-single-valued |
+                        singleValued(s)
+                        [by and_lhs s-is-single-valued-and-total]
                       @they-agree |
                         forall a: Left; applyPair(r, a) = applyPair(s, a)
                         [by hypothesis given-they-agree]
@@ -287,14 +344,26 @@ proof
                       // hypothesis, then turn it back into a `relates` fact about s.
                       @generalize-a-forward |
                         fix a: Left {
+                          @r-is-defined-at-a |
+                            definedAt(r, a)
+                            [using specialize defined-everywhere(r, a) r-is-a-function]
+                          @s-is-defined-at-a |
+                            definedAt(s, a)
+                            [using specialize defined-everywhere(s, a) s-is-a-function]
                           @generalize-b-forward |
                             fix b: Right {
+                              @r-is-well-posed-at-a |
+                                singleValued(r) and definedAt(r, a)
+                                [by both r-is-single-valued r-is-defined-at-a]
+                              @s-is-well-posed-at-a |
+                                singleValued(s) and definedAt(s, a)
+                                [by both s-is-single-valued s-is-defined-at-a]
                               @r-both-ways |
                                 relates(r, a, b) iff applyPair(r, a) = b
-                                [using specialize both-ways(r, a, b) r-is-a-function]
+                                [using specialize both-ways(r, a, b) r-is-well-posed-at-a]
                               @s-both-ways |
                                 relates(s, a, b) iff applyPair(s, a) = b
-                                [using specialize both-ways(s, a, b) s-is-a-function]
+                                [using specialize both-ways(s, a, b) s-is-well-posed-at-a]
                               @they-agree-at-a |
                                 applyPair(r, a) = applyPair(s, a)
                                 [using specialize they-agree(a)]
@@ -326,14 +395,26 @@ proof
                         [by generalize generalize-a-forward]
                       @generalize-a-backward |
                         fix a: Left {
+                          @r-is-defined-at-a |
+                            definedAt(r, a)
+                            [using specialize defined-everywhere(r, a) r-is-a-function]
+                          @s-is-defined-at-a |
+                            definedAt(s, a)
+                            [using specialize defined-everywhere(s, a) s-is-a-function]
                           @generalize-b-backward |
                             fix b: Right {
+                              @r-is-well-posed-at-a-back |
+                                singleValued(r) and definedAt(r, a)
+                                [by both r-is-single-valued r-is-defined-at-a]
+                              @s-is-well-posed-at-a-back |
+                                singleValued(s) and definedAt(s, a)
+                                [by both s-is-single-valued s-is-defined-at-a]
                               @r-both-ways-back |
                                 relates(r, a, b) iff applyPair(r, a) = b
-                                [using specialize both-ways(r, a, b) r-is-a-function]
+                                [using specialize both-ways(r, a, b) r-is-well-posed-at-a-back]
                               @s-both-ways-back |
                                 relates(s, a, b) iff applyPair(s, a) = b
-                                [using specialize both-ways(s, a, b) s-is-a-function]
+                                [using specialize both-ways(s, a, b) s-is-well-posed-at-a-back]
                               @they-agree-at-a-back |
                                 applyPair(r, a) = applyPair(s, a)
                                 [using specialize they-agree(a)]
@@ -397,19 +478,23 @@ proof
     [by generalize generalize-r]
 qed
 
-// TOTALITY IS WHAT MAKES APPLICATION DEFINED. The theorems above all rest on single-valuedness
-// (uniqueness of the value); this is the other half — every left value HAS a related value, so
-// `applyPair` is not merely unambiguous but actually defined everywhere. Without it
-// `isFunction` would admit partial maps and `applyPairRelates` would be unsatisfiable at a
-// left value the relation misses.
-theorem aFunctionRelatesSomethingToEveryLeftValue: forall r: Relation; forall a: Left;
-  isFunction(r) -> exists b: Right; relates(r, a, b)
+// A FUNCTION IS DEFINED EVERYWHERE — the bridge every caller needs, and the reason the
+// per-site guard is cheap for the maps the corpus actually has. `apply` owes `definedAt(r, a)`,
+// and for a total map that discharges from this one fact rather than being re-argued at each
+// application.
+//
+// The two halves of `isFunction` do different work here: single-valuedness makes the value
+// unambiguous, totality makes it exist. A PARTIAL function has the first without the second,
+// and then `definedAt` is a real obligation rather than a formality — which is the case this
+// shape exists to admit.
+theorem aFunctionIsDefinedAtEveryLeftValue: forall r: Relation; forall a: Left;
+  isFunction(r) -> definedAt(r, a)
 proof
   @is-function-unfolds |
     forall r: Relation; isFunction(r) iff (singleValued(r) and totalOn(r))
     [by cite isFunctionMeaning]
   @total-on-unfolds |
-    forall r: Relation; totalOn(r) iff (forall a: Left; exists b: Right; relates(r, a, b))
+    forall r: Relation; totalOn(r) iff (forall a: Left; definedAt(r, a))
     [by cite totalOnMeaning]
   @generalize-r |
     fix r: Relation {
@@ -427,25 +512,25 @@ proof
                 totalOn(r)
                 [using tautology it-is-a-function is-function-at-r]
               @total-on-at-r |
-                totalOn(r) iff (forall a2: Left; exists b: Right; relates(r, a2, b))
+                totalOn(r) iff (forall a2: Left; definedAt(r, a2))
                 [using specialize total-on-unfolds(r)]
-              @every-left-value-is-related |
-                forall a2: Left; exists b: Right; relates(r, a2, b)
+              @it-is-defined-everywhere |
+                forall a2: Left; definedAt(r, a2)
                 [using tautology it-is-total total-on-at-r]
-              @conclusion-something-is-related |
-                exists b: Right; relates(r, a, b)
-                [using specialize every-left-value-is-related(a)]
+              @conclusion-defined-at-a |
+                definedAt(r, a)
+                [using specialize it-is-defined-everywhere(a)]
             }
           @conclusion-at-a |
-            isFunction(r) -> exists b: Right; relates(r, a, b)
+            isFunction(r) -> definedAt(r, a)
             [by discharge given-a-function]
         }
       @discharge-a |
-        forall a: Left; isFunction(r) -> exists b: Right; relates(r, a, b)
+        forall a: Left; isFunction(r) -> definedAt(r, a)
         [by generalize generalize-a]
     }
   @conclusion |
     forall r: Relation; forall a: Left;
-      isFunction(r) -> exists b: Right; relates(r, a, b)
+      isFunction(r) -> definedAt(r, a)
     [by generalize generalize-r]
 qed
