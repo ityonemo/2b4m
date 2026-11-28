@@ -63,17 +63,26 @@ axiom singleValuedSelfMeaning: forall r: Fn;
   (forall a: Point; forall b, d: Point;
   relates(r, a, b) -> relates(r, a, d) -> b = d)
 
+// DEFINED AT A POINT, pairing with the parent's: the graph reaches something from `a`.
+pred definedAt(r: Fn, a: Point)
+axiom definedAtSelfMeaning: forall r: Fn; forall a: Point;
+  definedAt(r, a) iff (exists b: Point; relates(r, a, b))
+
 pred totalOn(r: Fn)
 axiom totalOnSelfMeaning: forall r: Fn;
-  totalOn(r) iff (forall a: Point; exists b: Point; relates(r, a, b))
+  totalOn(r) iff (forall a: Point; definedAt(r, a))
 
 pred isFunction(r: Fn)
 axiom isFunctionSelfMeaning: forall r: Fn;
   isFunction(r) iff (singleValued(r) and totalOn(r))
 
-oper apply(r: Fn, a: Point) => Point requires isFunction(r)
+// GUARDED on the unrefined carrier, by the POINTWISE guard the parent uses: single-valuedness
+// makes the value unambiguous and belongs to the relation, definedness is per-point and belongs
+// to the call. On `SelfMap` both come free from membership, which is why application there is
+// total.
+oper apply(r: Fn, a: Point) => Point requires singleValued(r) and definedAt(r, a)
 axiom applySelfRelates: forall r: Fn; forall a: Point;
-  isFunction(r) -> relates(r, a, apply(r, a))
+  (singleValued(r) and definedAt(r, a)) -> relates(r, a, apply(r, a))
 
 // -- composition and the identity -------------------------------------------------------------
 //
@@ -108,6 +117,7 @@ axiom invertibleSelfMeaning: forall r: Fn;
   invertible(r) iff (isFunction(r) and isFunction(converse(r)))
 
 // What this file proves (verified manifest):
+intheory aFunctionIsWellPosedEverywhere
 intheory selfMapsAgreeingEverywhereAreEqual
 // injective (one-to-one): f(a) = f(b) implies a = b. Transparent (macro), so a proof gets the
 // body for free.
@@ -121,7 +131,6 @@ intheory composeRelatesThroughTheMiddlePoint
 intheory composeOfFunctionsIsAFunction
 intheory theIdentityIsAFunction
 intheory theIdentityAppliesAsItself
-intheory composeAppliesInTurn
 intheory composeAppliesOverTheRefinedSort
 intheory theConverseOfTheConverseIsTheRelation
 intheory theConverseUndoesTheRelationOnTheLeft
@@ -138,22 +147,79 @@ intheory composeIdentityRight
 intheory anInvertibleRelationIsAFunction
 intheory functionFromGraph
 
+// A FUNCTION IS WELL-POSED AT EVERY POINT — the bridge from `isFunction(r)` to `apply`'s
+// pointwise guard. Every proof that applies a function needs this, so it is stated once here
+// rather than re-derived per theorem: single-valuedness comes straight from the conjunction,
+// definedness from totality read at the point.
+theorem aFunctionIsWellPosedEverywhere: forall r: Fn; forall a: Point;
+  isFunction(r) -> (singleValued(r) and definedAt(r, a))
+proof
+  @is-function-unfolds |
+    forall r: Fn; isFunction(r) iff (singleValued(r) and totalOn(r))
+    [by cite isFunctionSelfMeaning]
+  @total-unfolds |
+    forall r: Fn; totalOn(r) iff (forall a: Point; definedAt(r, a))
+    [by cite totalOnSelfMeaning]
+  @generalize-r |
+    fix r: Fn {
+      @is-function-at-r |
+        isFunction(r) iff (singleValued(r) and totalOn(r))
+        [using specialize is-function-unfolds(r)]
+      @total-at-r |
+        totalOn(r) iff (forall a: Point; definedAt(r, a))
+        [using specialize total-unfolds(r)]
+      @generalize-a |
+        fix a: Point {
+          @given-a-function |
+            assume isFunction(r) {
+              @it-is-a-function |
+                isFunction(r)
+                [by hypothesis given-a-function]
+              @it-is-single-valued |
+                singleValued(r)
+                [using tautology it-is-a-function is-function-at-r]
+              @it-is-total |
+                totalOn(r)
+                [using tautology it-is-a-function is-function-at-r]
+              @it-is-defined-everywhere |
+                forall a2: Point; definedAt(r, a2)
+                [using tautology it-is-total total-at-r]
+              @it-is-defined-at-a |
+                definedAt(r, a)
+                [using specialize it-is-defined-everywhere(a)]
+              @conclusion-well-posed |
+                singleValued(r) and definedAt(r, a)
+                [by both it-is-single-valued it-is-defined-at-a]
+            }
+          @conclusion-at-a |
+            isFunction(r) -> (singleValued(r) and definedAt(r, a))
+            [by discharge given-a-function]
+        }
+      @discharge-a |
+        forall a: Point; isFunction(r) -> (singleValued(r) and definedAt(r, a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall r: Fn; forall a: Point;
+      isFunction(r) -> (singleValued(r) and definedAt(r, a))
+    [by generalize generalize-r]
+qed
+
 // THE REFINED SORT: only the single-valued, total relations. Membership IS the function
 // guard, so statements over it need no `isFunction(...)` antecedent — which is the shape
 // `std/function.b4m`'s axioms have, and therefore what its model requires.
 sort SelfMap = Fn where isFunction
 
-// APPLICATION, TOTAL on the refined sort. `apply` is guarded — correctly, since applying a
-// non-function has no value. But on `SelfMap` the guard is FREE: membership IS
-// `isFunction`, so there is nothing to discharge and nothing is totalized. That is what
-// is the symbol a single-sorted caller applies.
-// THE POINTWISE LAWS over the carrier. Bare-ish equations: the guard rides as an ANTECEDENT
-// rather than on the binders, because a refined binder relativizes the whole body and
-// `simplify`/`rewrite` then reject the rule as an implication.
+// APPLICATION IS TOTAL ON `SelfMap`, and that is the point of the refined sort: membership IS
+// being a function, so there is nothing to discharge at a call site and nothing is totalized.
+// `apply` keeps its `isFunction` guard on the unrefined `Fn` for the partial case, where a
+// relation is single-valued without being defined everywhere.
+//
 // THE POINTWISE LAWS are `composeAppliesInTurn` and `theIdentityAppliesAsItself` below —
-// PROVED, not postulated. `std/function.b4m` re-exports them directly rather than restating
-// them as axioms over the carrier, which is the whole point of building functions out of
-// relations: its `composeApply`/`identityApply` stop being assumptions.
+// PROVED, not postulated, which is the whole point of building functions out of relations: a
+// single-sorted function theory's `composeApply`/`identityApply` stop being assumptions. They
+// carry the guard as an ANTECEDENT rather than on the binders, because a refined binder
+// relativizes the whole body and `simplify`/`rewrite` then reject the rule as an implication.
 
 model HomogeneousFunction {
   pair.Left: Point
@@ -182,9 +248,16 @@ model HomogeneousFunction {
   function_generic.singleValued: singleValued
   function_generic.totalOn: totalOn
   function_generic.isFunction: isFunction
+  function_generic.definedAt: definedAt
+  function_generic.isFunctionOn: isFunction
+  function_generic.Fn: SelfMap
+  function_generic.apply: apply
   function_generic.applyPair: apply
   function_generic.singleValuedMeaning <- singleValuedSelfMeaning
   function_generic.totalOnMeaning <- totalOnSelfMeaning
+  function_generic.definedAtMeaning <- definedAtSelfMeaning
+  function_generic.isFunctionOnMeaning <- isFunctionSelfMeaning
+  function_generic.applyRelates <- applySelfRelates
   function_generic.isFunctionMeaning <- isFunctionSelfMeaning
   function_generic.applyPairRelates <- applySelfRelates
 }
@@ -203,18 +276,19 @@ proof
 qed
 
 theorem aSelfMapRelatesItsApplication: forall r: Fn; forall a: Point;
-  isFunction(r) -> relates(r, a, apply(r, a))
+  (singleValued(r) and definedAt(r, a)) -> relates(r, a, apply(r, a))
 proof
   @conclusion |
     forall r: Fn; forall a: Point;
-      isFunction(r) -> relates(r, a, apply(r, a))
+      (singleValued(r) and definedAt(r, a)) -> relates(r, a, apply(r, a))
     [using model(HomogeneousFunction) function_generic.aFunctionRelatesItsApplication]
 qed
 
 // COMPOSE-APPLY, as a THEOREM. `std/function.b4m` has this as `axiom composeApply`; here it
 // follows from the relational definition plus each factor being a function.
 theorem composeRelatesThroughTheMiddlePoint: forall s, r: Fn; forall a: Point;
-  isFunction(r) -> isFunction(s) ->
+  (singleValued(r) and definedAt(r, a)) ->
+  (singleValued(s) and definedAt(s, apply(r, a))) ->
   relates(compose(s, r), a, apply(s, apply(r, a)))
 proof
   @compose-unfolds |
@@ -224,7 +298,7 @@ proof
     [by cite composeSelfRelates]
   @application-is-related |
     forall r2: Fn; forall a2: Point;
-      isFunction(r2) -> relates(r2, a2, apply(r2, a2))
+      (singleValued(r2) and definedAt(r2, a2)) -> relates(r2, a2, apply(r2, a2))
     [by cite aSelfMapRelatesItsApplication]
   @generalize-s |
     fix s: Fn {
@@ -233,21 +307,22 @@ proof
           @generalize-a |
             fix a: Point {
               @given-r-is-a-function |
-                assume isFunction(r) {
+                assume (singleValued(r) and definedAt(r, a)) {
                   @given-s-is-a-function |
-                    assume isFunction(s) {
-                      @r-is-a-function |
-                        isFunction(r)
+                    assume (singleValued(s) and definedAt(s, apply(r, a))) {
+                      @r-is-well-posed-at-a |
+                        singleValued(r) and definedAt(r, a)
                         [by hypothesis given-r-is-a-function]
-                      @s-is-a-function |
-                        isFunction(s)
-                        [by hypothesis given-s-is-a-function]
                       @r-relates-a-to-its-value |
                         relates(r, a, apply(r, a))
-                        [using specialize application-is-related(r, a) r-is-a-function]
+                        [using specialize application-is-related(r, a) r-is-well-posed-at-a]
+                      @s-is-well-posed-at-that-value |
+                        singleValued(s) and definedAt(s, apply(r, a))
+                        [by hypothesis given-s-is-a-function]
                       @s-relates-that-value-onward |
                         relates(s, apply(r, a), apply(s, apply(r, a)))
-                        [using specialize application-is-related(s, apply(r, a)) s-is-a-function]
+                        [using specialize application-is-related(s, apply(r, a))
+                          s-is-well-posed-at-that-value]
                       @the-middle-point-witnesses |
                         relates(r, a, apply(r, a))
                           and relates(s, apply(r, a), apply(s, apply(r, a)))
@@ -268,30 +343,34 @@ proof
                         [using tautology some-middle-point-exists compose-at-a]
                     }
                   @s-function-gives-it |
-                    isFunction(s) ->
+                    (singleValued(s) and definedAt(s, apply(r, a))) ->
                       relates(compose(s, r), a, apply(s, apply(r, a)))
                     [by discharge given-s-is-a-function]
                 }
               @conclusion-at-a |
-                isFunction(r) -> isFunction(s) ->
+                (singleValued(r) and definedAt(r, a)) ->
+                  (singleValued(s) and definedAt(s, apply(r, a))) ->
                   relates(compose(s, r), a, apply(s, apply(r, a)))
                 [by discharge given-r-is-a-function]
             }
           @discharge-a |
             forall a: Point;
-              isFunction(r) -> isFunction(s) ->
+              (singleValued(r) and definedAt(r, a)) ->
+              (singleValued(s) and definedAt(s, apply(r, a))) ->
               relates(compose(s, r), a, apply(s, apply(r, a)))
             [by generalize generalize-a]
         }
       @discharge-r |
         forall r: Fn; forall a: Point;
-          isFunction(r) -> isFunction(s) ->
+          (singleValued(r) and definedAt(r, a)) ->
+          (singleValued(s) and definedAt(s, apply(r, a))) ->
           relates(compose(s, r), a, apply(s, apply(r, a)))
         [by generalize generalize-r]
     }
   @conclusion |
     forall s, r: Fn; forall a: Point;
-      isFunction(r) -> isFunction(s) ->
+      (singleValued(r) and definedAt(r, a)) ->
+      (singleValued(s) and definedAt(s, apply(r, a))) ->
       relates(compose(s, r), a, apply(s, apply(r, a)))
     [by generalize generalize-s]
 qed
@@ -301,6 +380,10 @@ qed
 theorem composeOfFunctionsIsAFunction: forall s, r: Fn;
   isFunction(r) -> isFunction(s) -> isFunction(compose(s, r))
 proof
+  @defined-at-unfolds |
+    forall r2: Fn; forall a2: Point;
+      definedAt(r2, a2) iff (exists b: Point; relates(r2, a2, b))
+    [by cite definedAtSelfMeaning]
   @compose-unfolds |
     forall s2, r2: Fn; forall a2, c: Point;
       relates(compose(s2, r2), a2, c)
@@ -318,12 +401,16 @@ proof
     [by cite singleValuedSelfMeaning]
   @total-unfolds |
     forall r2: Fn;
-      totalOn(r2) iff (forall a2: Point; exists b: Point; relates(r2, a2, b))
+      totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @application-is-related |
     forall r2: Fn; forall a2: Point;
-      isFunction(r2) -> relates(r2, a2, apply(r2, a2))
+      (singleValued(r2) and definedAt(r2, a2)) -> relates(r2, a2, apply(r2, a2))
     [by cite aSelfMapRelatesItsApplication]
+  @well-posed-everywhere |
+    forall r2: Fn; forall a2: Point;
+      isFunction(r2) -> (singleValued(r2) and definedAt(r2, a2))
+    [by cite aFunctionIsWellPosedEverywhere]
   @generalize-s |
     fix s: Fn {
       @generalize-r |
@@ -493,13 +580,19 @@ proof
                   // TOTAL: r supplies a middle point, s carries it onward.
                   @composite-is-total |
                     fix a: Point {
+                      @r-is-well-posed-at-a |
+                        singleValued(r) and definedAt(r, a)
+                        [using specialize well-posed-everywhere(r, a) r-is-a-function]
                       @r-reaches-its-value |
                         relates(r, a, apply(r, a))
-                        [using specialize application-is-related(r, a) r-is-a-function]
+                        [using specialize application-is-related(r, a) r-is-well-posed-at-a]
+                      @s-is-well-posed-at-that-value |
+                        singleValued(s) and definedAt(s, apply(r, a))
+                        [using specialize well-posed-everywhere(s, apply(r, a)) s-is-a-function]
                       @s-carries-onward |
                         relates(s, apply(r, a), apply(s, apply(r, a)))
                         [using specialize application-is-related(s, apply(r, a))
-                          s-is-a-function]
+                          s-is-well-posed-at-that-value]
                       @both-legs |
                         relates(r, a, apply(r, a))
                           and relates(s, apply(r, a), apply(s, apply(r, a)))
@@ -519,16 +612,23 @@ proof
                       @composite-reaches |
                         relates(compose(s, r), a, apply(s, apply(r, a)))
                         [using tautology a-middle-exists composite-at-a]
-                      @conclusion-total-at-a |
+                      @something-is-related-to-a |
                         exists b2: Point; relates(compose(s, r), a, b2)
                         [by witness(apply(s, apply(r, a))) composite-reaches]
+                      @defined-at-a-unfolds |
+                        definedAt(compose(s, r), a) iff
+                          (exists b2: Point; relates(compose(s, r), a, b2))
+                        [using specialize defined-at-unfolds(compose(s, r), a)]
+                      @conclusion-total-at-a |
+                        definedAt(compose(s, r), a)
+                        [using tautology something-is-related-to-a defined-at-a-unfolds]
                     }
                   @composite-total-everywhere |
-                    forall a: Point; exists b2: Point; relates(compose(s, r), a, b2)
+                    forall a: Point; definedAt(compose(s, r), a)
                     [by generalize composite-is-total]
                   @composite-total-meaning |
                     totalOn(compose(s, r)) iff
-                      (forall a2: Point; exists b: Point; relates(compose(s, r), a2, b))
+                      (forall a2: Point; definedAt(compose(s, r), a2))
                     [using specialize total-unfolds(compose(s, r))]
                   @composite-is-total-pred |
                     totalOn(compose(s, r))
@@ -565,6 +665,10 @@ qed
 // to itself.
 theorem theIdentityIsAFunction: isFunction(identityFn)
 proof
+  @defined-at-unfolds |
+    forall r: Fn; forall a: Point;
+      definedAt(r, a) iff (exists b: Point; relates(r, a, b))
+    [by cite definedAtSelfMeaning]
   @identity-unfolds |
     forall a, b: Point; relates(identityFn, a, b) iff a = b
     [by cite identitySelfRelates]
@@ -580,7 +684,7 @@ proof
     [by cite singleValuedSelfMeaning]
   @total-unfolds |
     forall r: Fn;
-      totalOn(r) iff (forall a: Point; exists b: Point; relates(r, a, b))
+      totalOn(r) iff (forall a: Point; definedAt(r, a))
     [by cite totalOnSelfMeaning]
   @identity-is-single-valued |
     fix a: Point {
@@ -661,16 +765,22 @@ proof
       @identity-relates-a-to-a |
         relates(identityFn, a, a)
         [using tautology a-is-itself identity-at-a-a]
-      @conclusion-total-at-a |
+      @something-is-related-to-a |
         exists b: Point; relates(identityFn, a, b)
         [by witness(a) identity-relates-a-to-a]
+      @defined-at-a-meaning |
+        definedAt(identityFn, a) iff (exists b: Point; relates(identityFn, a, b))
+        [using specialize defined-at-unfolds(identityFn, a)]
+      @conclusion-total-at-a |
+        definedAt(identityFn, a)
+        [using tautology something-is-related-to-a defined-at-a-meaning]
     }
   @identity-total-everywhere |
-    forall a: Point; exists b: Point; relates(identityFn, a, b)
+    forall a: Point; definedAt(identityFn, a)
     [by generalize identity-is-total]
   @identity-total-meaning |
     totalOn(identityFn) iff
-      (forall a: Point; exists b: Point; relates(identityFn, a, b))
+      (forall a: Point; definedAt(identityFn, a))
     [using specialize total-unfolds(identityFn)]
   @identity-is-total-pred |
     totalOn(identityFn)
@@ -696,13 +806,21 @@ proof
     [by cite theIdentityIsAFunction]
   @application-is-related |
     forall r: Fn; forall a: Point;
-      isFunction(r) -> relates(r, a, apply(r, a))
+      (singleValued(r) and definedAt(r, a)) -> relates(r, a, apply(r, a))
     [by cite aSelfMapRelatesItsApplication]
+  @well-posed-everywhere |
+    forall r: Fn; forall a: Point;
+      isFunction(r) -> (singleValued(r) and definedAt(r, a))
+    [by cite aFunctionIsWellPosedEverywhere]
   @generalize-a |
     fix a: Point {
+      @the-identity-is-well-posed-at-a |
+        singleValued(identityFn) and definedAt(identityFn, a)
+        [using specialize well-posed-everywhere(identityFn, a) the-identity-is-a-function]
       @identity-relates-a-to-its-value |
         relates(identityFn, a, apply(identityFn, a))
-        [using specialize application-is-related(identityFn, a) the-identity-is-a-function]
+        [using specialize application-is-related(identityFn, a)
+          the-identity-is-well-posed-at-a]
       @identity-at-that-value |
         relates(identityFn, a, apply(identityFn, a))
           iff a = apply(identityFn, a)
@@ -725,14 +843,19 @@ qed
 // The composite's own `isFunction` rides in the conclusion rather than being left
 // implicit: `apply` is guarded, so the equation cannot even be STATED outside the
 // `assume` without it (the std guide's discharged-conclusion rule).
-theorem composeAppliesInTurn: forall s, r: Fn; forall a: Point;
+lemma composeAppliesInTurn: forall s, r: Fn; forall a: Point;
   isFunction(r) -> isFunction(s) ->
   (isFunction(compose(s, r))
   and apply(compose(s, r), a) = apply(s, apply(r, a)))
 proof
+  @well-posed-everywhere |
+    forall r2: Fn; forall a2: Point;
+      isFunction(r2) -> (singleValued(r2) and definedAt(r2, a2))
+    [by cite aFunctionIsWellPosedEverywhere]
   @composite-relates-through |
     forall s2, r2: Fn; forall a2: Point;
-      isFunction(r2) -> isFunction(s2) ->
+      (singleValued(r2) and definedAt(r2, a2)) ->
+      (singleValued(s2) and definedAt(s2, apply(r2, a2))) ->
       relates(compose(s2, r2), a2, apply(s2, apply(r2, a2)))
     [by cite composeRelatesThroughTheMiddlePoint]
   @the-composite-is-a-function |
@@ -741,7 +864,7 @@ proof
     [by cite composeOfFunctionsIsAFunction]
   @only-the-application-is-related |
     forall r2: Fn; forall a2: Point; forall b: Point;
-      isFunction(r2) -> relates(r2, a2, b) -> apply(r2, a2) = b
+      (singleValued(r2) and definedAt(r2, a2)) -> relates(r2, a2, b) -> apply(r2, a2) = b
     [using model(HomogeneousFunction) function_generic.theApplicationIsTheOnlyRelatedValue]
   @generalize-s |
     fix s: Fn {
@@ -759,20 +882,30 @@ proof
                       @s-is-a-function |
                         isFunction(s)
                         [by hypothesis given-s-is-a-function]
+                      @r-is-well-posed-at-a |
+                        singleValued(r) and definedAt(r, a)
+                        [using specialize well-posed-everywhere(r, a) r-is-a-function]
+                      @s-is-well-posed-at-that-value |
+                        singleValued(s) and definedAt(s, apply(r, a))
+                        [using specialize well-posed-everywhere(s, apply(r, a)) s-is-a-function]
                       @the-composite-relates |
                         relates(compose(s, r), a, apply(s, apply(r, a)))
                         [using specialize composite-relates-through(s, r, a)
-                          r-is-a-function s-is-a-function]
+                          r-is-well-posed-at-a s-is-well-posed-at-that-value]
                       @the-composite-is-a-function-here |
                         isFunction(compose(s, r))
                         [using specialize the-composite-is-a-function(s, r)
                           r-is-a-function s-is-a-function]
+                      @the-composite-is-well-posed-at-a |
+                        singleValued(compose(s, r)) and definedAt(compose(s, r), a)
+                        [using specialize well-posed-everywhere(compose(s, r), a)
+                          the-composite-is-a-function-here]
                       @applications-agree |
                         apply(compose(s, r), a) = apply(s, apply(r, a))
                         [using specialize
                           only-the-application-is-related(compose(s, r), a,
                           apply(s, apply(r, a)))
-                          the-composite-is-a-function-here the-composite-relates]
+                          the-composite-is-well-posed-at-a the-composite-relates]
                       @conclusion-guard-and-equation |
                         isFunction(compose(s, r))
                           and apply(compose(s, r), a) = apply(s, apply(r, a))
@@ -819,6 +952,9 @@ proof
   @the-guarded-form |
     forall s2, r2: Fn; forall a2: Point;
       isFunction(r2) -> isFunction(s2) ->
+      (singleValued(r2) and definedAt(r2, a2)) ->
+      (singleValued(s2) and definedAt(s2, apply(r2, a2))) ->
+      (singleValued(compose(s2, r2)) and definedAt(compose(s2, r2), a2)) ->
       (isFunction(compose(s2, r2))
       and apply(compose(s2, r2), a2) = apply(s2, apply(r2, a2)))
     [by cite composeAppliesInTurn]
@@ -922,6 +1058,10 @@ theorem theConverseUndoesTheRelationOnTheLeft: forall r: Fn; forall a, c: Point;
   invertible(r) ->
   (relates(compose(converse(r), r), a, c) iff relates(identityFn, a, c))
 proof
+  @defined-at-unfolds |
+    forall r2: Fn; forall a2: Point;
+      definedAt(r2, a2) iff (exists b: Point; relates(r2, a2, b))
+    [by cite definedAtSelfMeaning]
   @compose-unfolds |
     forall s2, r2: Fn; forall a2, c2: Point;
       relates(compose(s2, r2), a2, c2)
@@ -950,7 +1090,7 @@ proof
     [by cite singleValuedSelfMeaning]
   @total-unfolds |
     forall r2: Fn;
-      totalOn(r2) iff (forall a2: Point; exists b: Point; relates(r2, a2, b))
+      totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @generalize-r |
     fix r: Fn {
@@ -981,10 +1121,10 @@ proof
                     [using tautology r-is-a-function r-function-parts]
                   @r-total-meaning |
                     totalOn(r) iff
-                      (forall a2: Point; exists b: Point; relates(r, a2, b))
+                      (forall a2: Point; definedAt(r, a2))
                     [using specialize total-unfolds(r)]
-                  @r-reaches-everywhere |
-                    forall a2: Point; exists b: Point; relates(r, a2, b)
+                  @r-is-defined-everywhere |
+                    forall a2: Point; definedAt(r, a2)
                     [using tautology r-is-total r-total-meaning]
                   @converse-function-parts |
                     isFunction(converse(r)) iff
@@ -1071,9 +1211,15 @@ proof
                       @a-is-c |
                         a = c
                         [using tautology identity-holds identity-at-a-c]
+                      @r-is-defined-at-a |
+                        definedAt(r, a)
+                        [using specialize r-is-defined-everywhere(a)]
+                      @defined-at-a-unfolds |
+                        definedAt(r, a) iff (exists b: Point; relates(r, a, b))
+                        [using specialize defined-at-unfolds(r, a)]
                       @r-reaches-from-a |
                         exists b: Point; relates(r, a, b)
-                        [using specialize r-reaches-everywhere(a)]
+                        [using tautology r-is-defined-at-a defined-at-a-unfolds]
                       @with-image-b |
                         unpack b: Point from r-reaches-from-a {
                           @r-reaches-b-here |
@@ -1148,6 +1294,10 @@ theorem theConverseUndoesTheRelationOnTheRight: forall r: Fn; forall a, c: Point
   invertible(r) ->
   (relates(compose(r, converse(r)), a, c) iff relates(identityFn, a, c))
 proof
+  @defined-at-unfolds |
+    forall r2: Fn; forall a2: Point;
+      definedAt(r2, a2) iff (exists b: Point; relates(r2, a2, b))
+    [by cite definedAtSelfMeaning]
   @compose-unfolds |
     forall s2, r2: Fn; forall a2, c2: Point;
       relates(compose(s2, r2), a2, c2)
@@ -1176,7 +1326,7 @@ proof
     [by cite singleValuedSelfMeaning]
   @total-unfolds |
     forall r2: Fn;
-      totalOn(r2) iff (forall a2: Point; exists b: Point; relates(r2, a2, b))
+      totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @generalize-r |
     fix r: Fn {
@@ -1207,11 +1357,10 @@ proof
                     [using tautology converse-is-a-function converse-function-parts]
                   @converse-total-meaning |
                     totalOn(converse(r)) iff
-                      (forall a2: Point; exists b: Point;
-                      relates(converse(r), a2, b))
+                      (forall a2: Point; definedAt(converse(r), a2))
                     [using specialize total-unfolds(converse(r))]
-                  @converse-reaches-everywhere |
-                    forall a2: Point; exists b: Point; relates(converse(r), a2, b)
+                  @converse-is-defined-everywhere |
+                    forall a2: Point; definedAt(converse(r), a2)
                     [using tautology converse-is-total converse-total-meaning]
                   @converse-function-parts |
                     isFunction(converse(r)) iff
@@ -1293,9 +1442,17 @@ proof
                       @a-is-c |
                         a = c
                         [using tautology identity-holds identity-at-a-c]
+                      @the-converse-is-defined-at-a |
+                        definedAt(converse(r), a)
+                        [using specialize converse-is-defined-everywhere(a)]
+                      @converse-defined-at-a-unfolds |
+                        definedAt(converse(r), a)
+                        iff (exists b: Point; relates(converse(r), a, b))
+                        [using specialize defined-at-unfolds(converse(r), a)]
                       @the-converse-reaches-from-a |
                         exists b: Point; relates(converse(r), a, b)
-                        [using specialize converse-reaches-everywhere(a)]
+                        [using tautology the-converse-is-defined-at-a
+                          converse-defined-at-a-unfolds]
                       @with-image-b |
                         unpack b: Point from the-converse-reaches-from-a {
                           @converse-reaches-b-here |
@@ -1630,6 +1787,10 @@ qed
 lemma aLeftIdentityCompositeMakesTheRightFactorTotal: forall s, r: Fn;
   compose(s, r) = identityFn -> totalOn(r)
 proof
+  @defined-at-unfolds |
+    forall r2: Fn; forall a2: Point;
+      definedAt(r2, a2) iff (exists b: Point; relates(r2, a2, b))
+    [by cite definedAtSelfMeaning]
   @compose-unfolds |
     forall s2, r2: Fn; forall a2, c2: Point;
       relates(compose(s2, r2), a2, c2)
@@ -1639,7 +1800,7 @@ proof
     forall a2, b2: Point; relates(identityFn, a2, b2) iff a2 = b2
     [by cite identitySelfRelates]
   @total-unfolds |
-    forall r2: Fn; totalOn(r2) iff (forall a2: Point; exists b2: Point; relates(r2, a2, b2))
+    forall r2: Fn; totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @generalize-s |
     fix s: Fn {
@@ -1679,23 +1840,29 @@ proof
                       @r-reaches-b |
                         relates(r, a, b)
                         [by and_lhs r-reaches-b-and-s-returns]
-                      @conclusion-something-is-related |
+                      @something-is-related |
                         exists b2: Point; relates(r, a, b2)
                         [by witness(b) r-reaches-b]
                     }
-                  @conclusion-at-a |
+                  @something-is-related-to-a |
                     exists b2: Point; relates(r, a, b2)
                     [by unpacked with-middle-point-b]
+                  @defined-at-a-unfolds |
+                    definedAt(r, a) iff (exists b2: Point; relates(r, a, b2))
+                    [using specialize defined-at-unfolds(r, a)]
+                  @conclusion-at-a |
+                    definedAt(r, a)
+                    [using tautology something-is-related-to-a defined-at-a-unfolds]
                 }
-              @something-is-related-to-every-point |
-                forall a: Point; exists b2: Point; relates(r, a, b2)
+              @r-is-defined-everywhere |
+                forall a: Point; definedAt(r, a)
                 [by generalize every-point-is-reached]
               @total-at-r |
-                totalOn(r) iff (forall a2: Point; exists b2: Point; relates(r, a2, b2))
+                totalOn(r) iff (forall a2: Point; definedAt(r, a2))
                 [using specialize total-unfolds(r)]
               @conclusion-r-is-total |
                 totalOn(r)
-                [using tautology something-is-related-to-every-point total-at-r]
+                [using tautology r-is-defined-everywhere total-at-r]
             }
           @discharge-the-composite |
             compose(s, r) = identityFn -> totalOn(r)
@@ -1717,6 +1884,10 @@ qed
 lemma aTwoSidedPairMakesTheRightFactorSingleValued: forall s, r: Fn;
   compose(s, r) = identityFn -> compose(r, s) = identityFn -> singleValued(r)
 proof
+  @defined-at-unfolds |
+    forall r2: Fn; forall a2: Point;
+      definedAt(r2, a2) iff (exists b: Point; relates(r2, a2, b))
+    [by cite definedAtSelfMeaning]
   @compose-unfolds |
     forall s2, r2: Fn; forall a2, c2: Point;
       relates(compose(s2, r2), a2, c2)
@@ -1732,7 +1903,7 @@ proof
       relates(r2, a2, b2) -> relates(r2, a2, d2) -> b2 = d2)
     [by cite singleValuedSelfMeaning]
   @total-unfolds |
-    forall r2: Fn; totalOn(r2) iff (forall a2: Point; exists b2: Point; relates(r2, a2, b2))
+    forall r2: Fn; totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @right-factor-is-total |
     forall s2, r2: Fn; compose(s2, r2) = identityFn -> totalOn(r2)
@@ -1757,10 +1928,10 @@ proof
                     [using specialize right-factor-is-total(r, s)
                       the-right-composite-is-the-identity]
                   @total-at-s |
-                    totalOn(s) iff (forall a2: Point; exists b2: Point; relates(s, a2, b2))
+                    totalOn(s) iff (forall a2: Point; definedAt(s, a2))
                     [using specialize total-unfolds(s)]
-                  @s-relates-something-to-every-point |
-                    forall a2: Point; exists b2: Point; relates(s, a2, b2)
+                  @s-is-defined-everywhere |
+                    forall a2: Point; definedAt(s, a2)
                     [using tautology s-is-total total-at-s]
                   // THE RETURN LAW: whenever r relates a to b, s sends b back to a.
                   @s-returns |
@@ -1772,9 +1943,15 @@ proof
                               @r-relates-a-to-b |
                                 relates(r, a, b)
                                 [by hypothesis given-r-relates]
+                              @s-is-defined-at-b |
+                                definedAt(s, b)
+                                [using specialize s-is-defined-everywhere(b)]
+                              @s-defined-at-b-unfolds |
+                                definedAt(s, b) iff (exists b2: Point; relates(s, b, b2))
+                                [using specialize defined-at-unfolds(s, b)]
                               @s-reaches-something-from-b |
                                 exists b2: Point; relates(s, b, b2)
-                                [using specialize s-relates-something-to-every-point(b)]
+                                [using tautology s-is-defined-at-b s-defined-at-b-unfolds]
                               @with-image-y |
                                 unpack y: Point from s-reaches-something-from-b {
                                   @s-relates-b-to-y |
@@ -1933,6 +2110,10 @@ qed
 lemma aTwoSidedInverseIsTheConverse: forall s, r: Fn;
   compose(s, r) = identityFn -> compose(r, s) = identityFn -> converse(r) = s
 proof
+  @defined-at-unfolds |
+    forall r2: Fn; forall a2: Point;
+      definedAt(r2, a2) iff (exists b: Point; relates(r2, a2, b))
+    [by cite definedAtSelfMeaning]
   @converse-unfolds |
     forall r2: Fn; forall a2, b2: Point;
       relates(converse(r2), a2, b2) iff relates(r2, b2, a2)
@@ -1947,7 +2128,7 @@ proof
     forall s2, r2: Fn; compose(s2, r2) = identityFn -> totalOn(r2)
     [by cite aLeftIdentityCompositeMakesTheRightFactorTotal]
   @total-unfolds |
-    forall r2: Fn; totalOn(r2) iff (forall a2: Point; exists b2: Point; relates(r2, a2, b2))
+    forall r2: Fn; totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @compose-unfolds |
     forall s2, r2: Fn; forall a2, c2: Point;
@@ -1979,20 +2160,20 @@ proof
                     [using specialize right-factor-is-total(r, s)
                       the-right-composite-is-the-identity]
                   @total-at-s |
-                    totalOn(s) iff (forall a2: Point; exists b2: Point; relates(s, a2, b2))
+                    totalOn(s) iff (forall a2: Point; definedAt(s, a2))
                     [using specialize total-unfolds(s)]
-                  @s-relates-something-to-every-point |
-                    forall a2: Point; exists b2: Point; relates(s, a2, b2)
+                  @s-is-defined-everywhere |
+                    forall a2: Point; definedAt(s, a2)
                     [using tautology s-is-total total-at-s]
                   @r-is-total |
                     totalOn(r)
                     [using specialize right-factor-is-total(s, r)
                       the-left-composite-is-the-identity]
                   @total-at-r |
-                    totalOn(r) iff (forall a2: Point; exists b2: Point; relates(r, a2, b2))
+                    totalOn(r) iff (forall a2: Point; definedAt(r, a2))
                     [using specialize total-unfolds(r)]
-                  @r-relates-something-to-every-point |
-                    forall a2: Point; exists b2: Point; relates(r, a2, b2)
+                  @r-is-defined-everywhere |
+                    forall a2: Point; definedAt(r, a2)
                     [using tautology r-is-total total-at-r]
                   // FORWARD: converse(r) relates b to a, i.e. r relates a to b, so s returns.
                   @forward |
@@ -2010,9 +2191,15 @@ proof
                               @r-relates-a-to-b |
                                 relates(r, a, b)
                                 [using tautology converse-relates-b-to-a converse-at-b-a]
+                              @s-is-defined-at-b |
+                                definedAt(s, b)
+                                [using specialize s-is-defined-everywhere(b)]
+                              @s-defined-at-b-unfolds |
+                                definedAt(s, b) iff (exists b2: Point; relates(s, b, b2))
+                                [using specialize defined-at-unfolds(s, b)]
                               @s-reaches-something-from-b |
                                 exists b2: Point; relates(s, b, b2)
-                                [using specialize s-relates-something-to-every-point(b)]
+                                [using tautology s-is-defined-at-b s-defined-at-b-unfolds]
                               @with-image-y |
                                 unpack y: Point from s-reaches-something-from-b {
                                   @s-relates-b-to-y |
@@ -2077,9 +2264,15 @@ proof
                               @s-relates-b-to-a |
                                 relates(s, b, a)
                                 [by hypothesis given-s-relates]
+                              @r-is-defined-at-a |
+                                definedAt(r, a)
+                                [using specialize r-is-defined-everywhere(a)]
+                              @r-defined-at-a-unfolds |
+                                definedAt(r, a) iff (exists b2: Point; relates(r, a, b2))
+                                [using specialize defined-at-unfolds(r, a)]
                               @r-reaches-something-from-a |
                                 exists b2: Point; relates(r, a, b2)
-                                [using specialize r-relates-something-to-every-point(a)]
+                                [using tautology r-is-defined-at-a r-defined-at-a-unfolds]
                               @with-image-y |
                                 unpack y: Point from r-reaches-something-from-a {
                                   @r-relates-a-to-y |
@@ -2886,7 +3079,7 @@ proof
     forall a2, b2: Point; snd(pairOf(a2, b2)) = b2
     [by cite selfSndOfPair]
   @total-unfolds |
-    forall r2: Fn; totalOn(r2) iff (forall a2: Point; exists b2: Point; relates(r2, a2, b2))
+    forall r2: Fn; totalOn(r2) iff (forall a2: Point; definedAt(r2, a2))
     [by cite totalOnSelfMeaning]
   @single-valued-unfolds |
     forall r2: Fn;
@@ -2981,7 +3174,7 @@ proof
             forall a: Point; exists b2: Point; relates(r, a, b2)
             [by generalize total]
           @total-at-r |
-            totalOn(r) iff (forall a2: Point; exists b2: Point; relates(r, a2, b2))
+            totalOn(r) iff (forall a2: Point; definedAt(r, a2))
             [using specialize total-unfolds(r)]
           @the-graph-is-total |
             totalOn(r)
