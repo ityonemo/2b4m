@@ -800,8 +800,30 @@ nothing does.
 
 Claiming the raw form instead does NOT work — probed: the next `apply_at` cannot open an
 implication. So each leaked guard must be discharged INLINE as it is opened, by modus ponens
-against the step proving it. That is the remaining work, and it is a real change to the cert
-builder rather than a gate removal.
+against a step proving it.
+
+**THE TARGET SHAPE IS VERIFIED** (hand-written and checked, 2026-11-27): the closure fact
+arrives as an ANTECEDENT of the synthetic, and each opening is an `apply_at` / `modus_ponens`
+PAIR rather than a strip:
+
+```2b4m
+theorem handCert: forall i, j: Pt;
+  isFn(tr(i, j)) -> app(cmp(tr(i,j), tr(i,j)), i) = app(tr(i,j), app(tr(i,j), i))
+…
+@e1 | isFn(tr(i,j)) -> forall b1: Rel; …   [by apply_at(tr(i, j)) law]
+@m1 | forall b1: Rel; …                     [by modus_ponens e1 g]
+```
+
+So the work is two-sided and both halves are located:
+- `EqCert.emitInstance` emits `apply_at` + `modus_ponens` per leaked guard instead of
+  stripping (it has `b.interner`, so it can see which witnesses carry a refined result sort);
+- `common.buildSimplify` adds those WITNESS guards to the list it already passes to
+  `paramGuards`/`wrapParamGuards`, so `withGuardPremises` discharges them at the call site —
+  the same route the abstracted-param guards already take.
+
+**Why the kernel is NOT the place:** no justification rule asserts a predicate from a term's
+declared sort, and adding one would put a refinement typing rule inside the trusted core. The
+20 rules stay as they are; the closure fact is an obligation the ELABORATOR supplies.
 
 **ALSO ALWAYS AVAILABLE, and worth remembering** (user, 2026-11-27): `simplify` is a `using`
 clause, so its synthetic can be UNROLLED BY HAND. `2b4m debug accelerant <file> <thm> <step>`
