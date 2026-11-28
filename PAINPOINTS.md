@@ -830,136 +830,45 @@ guard by modus ponens against a synthetic antecedent, which `withGuardPremises` 
 the call site. Both negative controls still reject and now name the undischargeable guard
 rather than a claim mismatch. `witness_guards = null` keeps the legacy strip for the model path.
 
-## 23d. A refined-RESULT closure fact is TAUGHT at the root but has no CITABLE justification
+## 23d. RESOLVED — an operation whose closure must be CITED returns the UNREFINED sort
 
-The last obstacle to a refined-binder pointwise law, and a genuine design question rather than
-a gap to close mechanically. Gated as a failing fixture
-(`tests/cases/sorts/simplify_refined_result_arg.b4m`).
+Not an engine gap. The system should not invent axioms, and it does not have to: the shape was
+wrong, not the machinery.
 
-`Elab.applyResolved` teaches a refined-RESULT application's closure fact — `isFn(tr(i, j))`
-for `tr(u, v) => Map` — into `known` at BLOCK 0 with `step = null`, correctly: it is a
-universal truth about that term, so it is known proof-wide. But `Prove.refForKnown` can only
-turn a block-level fact into a step when the block is an `assume`, `fix` or `unpack`, each of
-which has a HYPOTHESIS to restate. For `.root` it returns null:
+**The problem.** `oper tr(u, v) => Map` (a REFINED result, `Map = Rel where isFn`) makes
+`isFn(tr(i, j))` true BY DECLARATION. `Elab.applyResolved` teaches it into `known` at block 0
+so an obligation can be satisfied by LOOKUP during elaboration. But `dischargeGoal` must
+produce an actual proof STEP, every step needs a `kernel.Justification`, and no rule asserts a
+predicate from a term's declared sort — probed: `theorem t: forall i, j; isFn(tr(i, j))` is
+unprovable. So the fact is known and UNCITABLE, and a guard antecedent mentioning it cannot be
+discharged.
 
-```zig
-.root => return null,
+**The resolution, measured.** Declare the operation at the UNREFINED sort and state its closure
+as an ordinary fact:
+
+```2b4m
+oper tr(u: Pt, v: Pt) => Rel                    // not => Map
+axiom trIsFn: forall u, v: Pt; isFn(tr(u, v))   // or a THEOREM, where it is provable
+…
+@tr-is-fn | isFn(tr(i, j))  [using specialize trIsFn(i, j)]
+@c | app(cmp(tr(i,j), tr(i,j)), i) = …  [using simplify cmpApp]   // discharges from the step
 ```
 
-So the fact is KNOWN and UNCITABLE. An obligation satisfied by lookup during elaboration
-cannot be satisfied by `dischargeGoal`, which must produce an actual proof step. Confirmed
-independent of the cert work: a plain `[using specialize law(tr(i, j))]` fails the same way.
+Checked end to end: `dischargeGoal` finds the proved STEP and the rewrite goes through. No new
+axiom is invented by the system — the author states what they are claiming, which is the point.
 
-**The three options, none free:**
+**The rule this gives:** a refined RESULT sort is for terms whose closure is only ever needed
+for TYPING (`subCombine(a: Sub, b: Sub) => Sub` feeding another `Sub` parameter — the
+`predicated_sort_closure.b4m` case, which works). When the closure fact must be CITED — fed to
+a guard, a rewrite rule's binder, an accelerant — the operation returns the unrefined sort and
+the fact is stated. `std/set/finite.b4m`'s `swap(u, v) => Fn` is already the second shape:
+`Fn` is unrefined and `std/permutation/*` proves `invertible(swap(…))` where it needs it.
 
-- a KERNEL RULE deriving `inH(t)` from `t`'s declared result sort. Smallest proof-wise, worst
-  architecturally — it makes refinement a trusted typing rule inside the core, which the
-  20-rule discipline exists to prevent.
-- SURFACE the closure fact as a real axiom per refined-result symbol, so there is something to
-  cite. Honest and kernel-free, but it inflates `--axioms` with facts that are true by
-  declaration, and `--library` would demand each be exercised.
-- EXTEND `refForKnown` to synthesize a root-level fact from the refinement itself, which needs
-  a justification the kernel accepts — i.e. option 1 in disguise unless the elaborator can
-  emit the fact as a premise the call site discharges, the way witness guards now work.
-
-**OPTION 3 WAS ATTEMPTED AND COLLAPSES INTO OPTION 1** (2026-11-27). Traced the whole path:
-
-- `collectObligations` with `known` detached ALREADY skips the guard, because `argSortSatisfies`
-  (the 33h helper) sees that `tr`'s declared result sort carries the qualifier. So the
-  obligation is correctly not raised there — the synthetic's statement is right.
-- `debug accelerant` confirms the statement carries `isFn(tr(p1, p2)) ->` twice, once per
-  opened witness. Also right: two witnesses, two guards.
-- The failure is purely `withGuardPremises` → `dischargeGoal`, which must produce an actual
-  PROOF STEP for each antecedent. Every step needs a `kernel.Justification`.
-- And a sort-asserted closure fact is NOT PROVABLE BY ANY EXISTING RULE. Probed directly:
-  `theorem canProveClosure: forall i, j: Pt; isFn(tr(i, j))` fails — `tautology` cannot see it,
-  and nothing else applies.
-
-So "hand the fact outward as a premise" has nowhere to hand it: the caller cannot prove it
-either. Reaching for `refForKnown` to synthesize a root-level fact needs a justification the
-kernel accepts, which IS option 1 — a kernel rule deriving `inH(t)` from `t`'s declared result
-sort — just arrived at indirectly.
-
-**So the real choice is between option 1 and option 2**, and it is a soundness-surface
-decision, not a plumbing one:
-
-- **Option 1** makes refinement a typing rule in the trusted core. The 20-rule discipline
-  exists to keep exactly this out, but the rule would be narrow and decidable: read a symbol's
-  declared result sort, check the qualifier is among its refinement's.
-- **Option 2** surfaces the closure fact as a real axiom per refined-result symbol. Kernel
-  untouched and the fact becomes ordinary and citable, at the cost of `--axioms` listing facts
-  that are true by declaration, and `--library` demanding each be exercised. Note the corpus
-  precedent: `std/subgroup.b4m`'s `subCombine(a: Sub, b: Sub) => Sub` is described in-file as
-  "asserts: Sub is closed under this op", so the assertion is ALREADY the declaration's
-  meaning — option 2 only makes it writable.
-
-Option 2 is the one that does not touch the kernel, and the existing `subCombine` comment
-suggests the corpus already reads a refined result sort as an assertion. Still the user's call.
-
-**ALSO ALWAYS AVAILABLE, and worth remembering** (user, 2026-11-27): `simplify` is a `using`
-clause, so its synthetic can be UNROLLED BY HAND. `2b4m debug accelerant <file> <thm> <step>`
-prints the generated theorem even when the step fails, and that output is a complete proof
-whose guard antecedents the author can then supply explicitly. So a blocked `simplify` is never
-a hard stop — it is a paste-and-patch, at the cost of the step count the accelerant was hiding.
-(Measured earlier the same day: a naive `specialize`+`rewrite` rewrite does NOT work, because
-the law's own binders are refined and each argument owes its closure fact. Unrolling the
-SYNTHETIC is the route that does, because it already carries those guards as antecedents.)
-
-**THE ORIGINAL DIAGNOSIS, kept for the record** (2026-11-27). `common.zig:637-641`, the rule-shape walk shared by
-`simplify`/`rewrite`/`chain`, ALREADY skips a relativization guard to reach the equation —
-but only under a model:
-
-```zig
-// a relativization guard `inH(v) -> …` (transfer only): skip to the consequent.
-if (node == .bin and node.bin.op == .implies and site.model != InternPool.Index.none and
-    site.model != .universe) { body = node.bin.rhs; continue; }
-```
-
-A refined binder injects that same antecedent in UNIVERSE space, where the gate excludes it,
-so the rule is rejected as "not an equation". Same model-gating shape as the `settleMisses`
-discharge path: a mechanism written for transfers, applied to a condition that is not
-transfer-specific.
-
-**This is the user's own 2026-11-03 ruling**, which the memory records as *"all of the
-accelerants should be able to reconfigure theorem statement as `guard(...) -> <actual
-statement>` and reconfigure as an invocation that can cite the previous guard"* — with the
-explicit instruction NOT to fix `simplify` in isolation. So the work is: ungate the skip, and
-carry each skipped antecedent as an obligation the call site discharges through
-`withGuardPremises`, which is already the shared accelerant path. `buildSimplify` calls
-`paramGuards` today, so the relativize-and-cite half exists; what is missing is recognising a
-BINDER's guard as skippable outside a model.
-
-**The safety boundary is already settled and this stays inside it**
-([[accelerant-guard-relativization]], [[fast-strict-invariant-and-rummage-rule]]): the only
-thing an accelerant may go digging for is a GUARD — a well-formedness side condition with one
-possible answer, so a tactic searching for it cannot change what the proof proves. Logical
-inputs stay NAMED. Skipping a guard antecedent to find the equation is in-bounds; hunting for
-a missing rewrite is not, and stays an error.
-
-**Note the scope honestly:** `std` has no second consumer of this pattern yet, so it would be
-designed for one caller. Against that, the gate is already there and already does the right
-thing one space over — this is removing an unjustified condition, not inventing a mechanism.
-
-**THE INTERIM WORKAROUND DOES NOT EXIST — measured, 2026-11-27.** Hand-unrolling `simplify`
-into `specialize` + `rewrite` was the obvious stopgap and it fails on every one of the 84
-broken sites, for a reason worth knowing:
-
-- the law's own binders are refined, so `specialize law(f, g, x)` needs `isFn(f)` and `isFn(g)`
-  at the ARGUMENTS;
-- every argument in the corpus is a refined-RESULT term (`transposition(i, j) => Fn`), so each
-  owes its closure fact;
-- that obligation is raised inside the schema INSTANCE and cannot be discharged from the
-  caller — the instance/caller split. Proving `isFn(cmp(s, r))` as the immediately preceding
-  step does NOT help, verified directly.
-
-Counted: 48 of the 84 are FLAT (one `compose`) and 36 are NESTED (`compose(compose(...))`,
-up to four deep in one step). Both shapes fail, and the flat one fails first — so there is no
-subset to pick off. `std/permutation/alternating-identities.b4m`'s own header states the
-strategy the accelerant exists for: *"UNFOLD WITH THE ACCELERANT, not a helper"*, because the
-right-hand sides run to twelve factors.
-
-So this is not a case where the corpus can be written around the gap while the engine waits.
-The ungate above is the work.
+**What this means for the `function.b4m` re-root:** `Fn` should alias the UNREFINED
+`SelfRelation`, not the refined `SelfMap`. That was the framing measured at 169 errors against
+the refined one's 212 — and the 130 obligations that made it look worse were mostly the three
+engine defects since fixed (`5def6ea`, `025f166`, `e72e876`, `b6f634a`, `1c906e0`, `e49b001`).
+Worth re-measuring before choosing again.
 
 ## 23b. A DEFINITION BLOCK cannot have a QUANTIFIED body
 
