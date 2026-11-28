@@ -135,6 +135,8 @@ intheory invertibleDef
 intheory composeIsAssociative
 intheory composeIdentityLeft
 intheory composeIdentityRight
+intheory anInvertibleRelationIsAFunction
+intheory functionFromGraph
 
 // THE REFINED SORT: only the single-valued, total relations. Membership IS the function
 // guard, so statements over it need no `isFunction(...)` antecedent — which is the shape
@@ -2831,4 +2833,298 @@ proof
   @conclusion |
     forall f: Fn; compose(f, identityFn) = f
     [by generalize generalize-f]
+qed
+
+// AN INVERTIBLE RELATION IS A FUNCTION — the left half of what `invertible` means, pulled out
+// as its own fact because it is what every caller over `Perm` (= `Fn where invertible`) needs
+// to write `apply`. The guard on `apply` is the no-totalization rule; this is the one step that
+// discharges it wherever invertibility is already in hand.
+theorem anInvertibleRelationIsAFunction: forall f: Fn; invertible(f) -> isFunction(f)
+proof
+  @invertible-unfolds |
+    forall r2: Fn; invertible(r2) iff (isFunction(r2) and isFunction(converse(r2)))
+    [by cite invertibleSelfMeaning]
+  @generalize-f |
+    fix f: Fn {
+      @invertible-at-f |
+        invertible(f) iff (isFunction(f) and isFunction(converse(f)))
+        [using specialize invertible-unfolds(f)]
+      @conclusion-at-f |
+        invertible(f) -> isFunction(f)
+        [using tautology invertible-at-f]
+    }
+  @conclusion |
+    forall f: Fn; invertible(f) -> isFunction(f)
+    [by generalize generalize-f]
+qed
+
+// ── building a function FROM A SPEC ───────────────────────────────────────────
+//
+// `std/function.b4m` assumed this as `axiom functionFromGraph`: a spec that picks exactly one
+// value per argument is realized by a function. Here it is a THEOREM, because the relation
+// layer already discloses comprehension — the graph is just the relation of the pairs the spec
+// admits, and the spec's own totality and uniqueness are exactly `totalOn` and `singleValued`.
+//
+// The conclusion carries `isFunction(g)` as well as the spec, which it must: `apply` is guarded,
+// so a caller that got only the spec could not write `apply(g, y)` to use it.
+theorem functionFromGraph(spec(Point, Point)):
+  (forall y: Point; exists x: Point;
+  spec(y, x) and (forall x2: Point; spec(y, x2) -> x = x2))
+  -> (exists g: Fn; isFunction(g) and (forall y: Point; spec(y, apply(g, y))))
+proof
+  @comprehension |
+    exists r: Fn; forall p: Pair; holds(p, r) iff spec(fst(p), snd(p))
+    [using instantiation selfRelationFromPredicate(fun p: Pair => spec(fst(p), snd(p)))]
+  @relates-is-membership |
+    forall r2: Fn; forall a2, b2: Point;
+      relates(r2, a2, b2) iff holds(pairOf(a2, b2), r2)
+    [by definition relates]
+  @first-projection |
+    forall a2, b2: Point; fst(pairOf(a2, b2)) = a2
+    [by cite selfFstOfPair]
+  @second-projection |
+    forall a2, b2: Point; snd(pairOf(a2, b2)) = b2
+    [by cite selfSndOfPair]
+  @total-unfolds |
+    forall r2: Fn; totalOn(r2) iff (forall a2: Point; exists b2: Point; relates(r2, a2, b2))
+    [by cite totalOnSelfMeaning]
+  @single-valued-unfolds |
+    forall r2: Fn;
+      singleValued(r2) iff
+      (forall a2: Point; forall b2, d2: Point;
+      relates(r2, a2, b2) -> relates(r2, a2, d2) -> b2 = d2)
+    [by cite singleValuedSelfMeaning]
+  @is-function-unfolds |
+    forall r2: Fn; isFunction(r2) iff (singleValued(r2) and totalOn(r2))
+    [by cite isFunctionSelfMeaning]
+  @application-is-the-related-value |
+    forall r2: Fn; forall a2: Point; forall b2: Point;
+      isFunction(r2) -> (relates(r2, a2, b2) iff apply(r2, a2) = b2)
+    [using model(HomogeneousFunction) function_generic.applyPairIsTheRelatedValue]
+  @given-the-spec-picks-one-value |
+    assume (forall y: Point; exists x: Point;
+      spec(y, x) and (forall x2: Point; spec(y, x2) -> x = x2)) {
+      @the-spec-picks-one-value |
+        forall y: Point; exists x: Point;
+          spec(y, x) and (forall x2: Point; spec(y, x2) -> x = x2)
+        [by hypothesis given-the-spec-picks-one-value]
+      @with-graph-r |
+        unpack r: Fn from comprehension {
+          @r-holds-exactly-the-spec |
+            forall p: Pair; holds(p, r) iff spec(fst(p), snd(p))
+            [by hypothesis with-graph-r]
+          // THE BRIDGE: `relates(r, a, b)` is `spec(a, b)`, through membership and the two
+          // projections.
+          @relates-is-the-spec |
+            fix a: Point {
+              @generalize-b |
+                fix b: Point {
+                  @relates-at-a-b |
+                    relates(r, a, b) iff holds(pairOf(a, b), r)
+                    [using specialize relates-is-membership(r, a, b)]
+                  @holds-at-the-pair |
+                    holds(pairOf(a, b), r) iff spec(fst(pairOf(a, b)), snd(pairOf(a, b)))
+                    [using specialize r-holds-exactly-the-spec(pairOf(a, b))]
+                  @the-first-part-is-a |
+                    fst(pairOf(a, b)) = a
+                    [using specialize first-projection(a, b)]
+                  @the-second-part-is-b |
+                    snd(pairOf(a, b)) = b
+                    [using specialize second-projection(a, b)]
+                  @holds-at-the-first-part |
+                    holds(pairOf(a, b), r) iff spec(a, snd(pairOf(a, b)))
+                    [by rewrite the-first-part-is-a holds-at-the-pair]
+                  @holds-is-the-spec |
+                    holds(pairOf(a, b), r) iff spec(a, b)
+                    [by rewrite the-second-part-is-b holds-at-the-first-part]
+                  @conclusion-at-b |
+                    relates(r, a, b) iff spec(a, b)
+                    [using tautology relates-at-a-b holds-is-the-spec]
+                }
+              @discharge-b |
+                forall b: Point; relates(r, a, b) iff spec(a, b)
+                [by generalize generalize-b]
+            }
+          @the-graph-relates-exactly-the-spec |
+            forall a, b: Point; relates(r, a, b) iff spec(a, b)
+            [by generalize relates-is-the-spec]
+          // TOTAL: the spec's existence clause.
+          @total |
+            fix a: Point {
+              @the-spec-is-met-at-a |
+                exists x: Point;
+                  spec(a, x) and (forall x2: Point; spec(a, x2) -> x = x2)
+                [using specialize the-spec-picks-one-value(a)]
+              @with-value-v |
+                unpack v: Point from the-spec-is-met-at-a {
+                  @v-meets-the-spec-uniquely |
+                    spec(a, v) and (forall x2: Point; spec(a, x2) -> v = x2)
+                    [by hypothesis with-value-v]
+                  @v-meets-the-spec |
+                    spec(a, v)
+                    [by and_lhs v-meets-the-spec-uniquely]
+                  @relates-at-a-v |
+                    relates(r, a, v) iff spec(a, v)
+                    [using specialize the-graph-relates-exactly-the-spec(a, v)]
+                  @the-graph-relates-a-to-v |
+                    relates(r, a, v)
+                    [using tautology v-meets-the-spec relates-at-a-v]
+                  @conclusion-something-is-related |
+                    exists b2: Point; relates(r, a, b2)
+                    [by witness(v) the-graph-relates-a-to-v]
+                }
+              @conclusion-at-a |
+                exists b2: Point; relates(r, a, b2)
+                [by unpacked with-value-v]
+            }
+          @the-graph-relates-something-to-every-point |
+            forall a: Point; exists b2: Point; relates(r, a, b2)
+            [by generalize total]
+          @total-at-r |
+            totalOn(r) iff (forall a2: Point; exists b2: Point; relates(r, a2, b2))
+            [using specialize total-unfolds(r)]
+          @the-graph-is-total |
+            totalOn(r)
+            [using tautology the-graph-relates-something-to-every-point total-at-r]
+          // SINGLE-VALUED: the spec's uniqueness clause, applied to both candidates.
+          @single-valued |
+            fix a: Point {
+              @generalize-b |
+                fix b: Point {
+                  @generalize-d |
+                    fix d: Point {
+                      @given-first |
+                        assume relates(r, a, b) {
+                          @the-graph-relates-a-to-b |
+                            relates(r, a, b)
+                            [by hypothesis given-first]
+                          @given-second |
+                            assume relates(r, a, d) {
+                              @the-graph-relates-a-to-d |
+                                relates(r, a, d)
+                                [by hypothesis given-second]
+                              @relates-at-a-b |
+                                relates(r, a, b) iff spec(a, b)
+                                [using specialize
+                                  the-graph-relates-exactly-the-spec(a, b)]
+                              @relates-at-a-d |
+                                relates(r, a, d) iff spec(a, d)
+                                [using specialize
+                                  the-graph-relates-exactly-the-spec(a, d)]
+                              @b-meets-the-spec |
+                                spec(a, b)
+                                [using tautology the-graph-relates-a-to-b relates-at-a-b]
+                              @d-meets-the-spec |
+                                spec(a, d)
+                                [using tautology the-graph-relates-a-to-d relates-at-a-d]
+                              @the-spec-is-met-at-a |
+                                exists x: Point;
+                                  spec(a, x)
+                                  and (forall x2: Point; spec(a, x2) -> x = x2)
+                                [using specialize the-spec-picks-one-value(a)]
+                              @with-the-unique-value |
+                                unpack v: Point from the-spec-is-met-at-a {
+                                  @v-meets-the-spec-uniquely |
+                                    spec(a, v)
+                                    and (forall x2: Point; spec(a, x2) -> v = x2)
+                                    [by hypothesis with-the-unique-value]
+                                  @every-candidate-is-v |
+                                    forall x2: Point; spec(a, x2) -> v = x2
+                                    [by and_rhs v-meets-the-spec-uniquely]
+                                  @v-is-b |
+                                    v = b
+                                    [using specialize every-candidate-is-v(b)
+                                      b-meets-the-spec]
+                                  @v-is-d |
+                                    v = d
+                                    [using specialize every-candidate-is-v(d)
+                                      d-meets-the-spec]
+                                  @b-is-v |
+                                    b = v
+                                    [by symmetry v-is-b]
+                                  @conclusion-b-is-d |
+                                    b = d
+                                    [by rewrite b-is-v v-is-d]
+                                }
+                              @conclusion-both-are-the-unique-value |
+                                b = d
+                                [by unpacked with-the-unique-value]
+                            }
+                          @conclusion-second-implies-equal |
+                            relates(r, a, d) -> b = d
+                            [by discharge given-second]
+                        }
+                      @conclusion-at-d |
+                        relates(r, a, b) -> relates(r, a, d) -> b = d
+                        [by discharge given-first]
+                    }
+                  @discharge-d |
+                    forall d: Point; relates(r, a, b) -> relates(r, a, d) -> b = d
+                    [by generalize generalize-d]
+                }
+              @discharge-b |
+                forall b, d: Point; relates(r, a, b) -> relates(r, a, d) -> b = d
+                [by generalize generalize-b]
+            }
+          @the-graph-relates-nothing-twice |
+            forall a: Point; forall b, d: Point;
+              relates(r, a, b) -> relates(r, a, d) -> b = d
+            [by generalize single-valued]
+          @single-valued-at-r |
+            singleValued(r) iff
+              (forall a2: Point; forall b2, d2: Point;
+              relates(r, a2, b2) -> relates(r, a2, d2) -> b2 = d2)
+            [using specialize single-valued-unfolds(r)]
+          @the-graph-is-single-valued |
+            singleValued(r)
+            [using tautology the-graph-relates-nothing-twice single-valued-at-r]
+          @is-function-at-r |
+            isFunction(r) iff (singleValued(r) and totalOn(r))
+            [using specialize is-function-unfolds(r)]
+          @the-graph-is-a-function |
+            isFunction(r)
+            [using tautology the-graph-is-single-valued the-graph-is-total is-function-at-r]
+          // AND ITS APPLICATION MEETS THE SPEC: the application is the related value, and
+          // being related IS meeting the spec.
+          @application-meets-the-spec |
+            fix y: Point {
+              @application-at-y |
+                isFunction(r) -> (relates(r, y, apply(r, y)) iff apply(r, y) = apply(r, y))
+                [using specialize
+                  application-is-the-related-value(r, y, apply(r, y))]
+              @the-application-equals-itself |
+                apply(r, y) = apply(r, y)
+                [by reflexivity]
+              @the-graph-relates-y-to-its-application |
+                relates(r, y, apply(r, y))
+                [using tautology the-graph-is-a-function application-at-y
+                  the-application-equals-itself]
+              @relates-at-y-and-its-application |
+                relates(r, y, apply(r, y)) iff spec(y, apply(r, y))
+                [using specialize
+                  the-graph-relates-exactly-the-spec(y, apply(r, y))]
+              @conclusion-at-y |
+                spec(y, apply(r, y))
+                [using tautology the-graph-relates-y-to-its-application
+                  relates-at-y-and-its-application]
+            }
+          @the-application-meets-the-spec-everywhere |
+            forall y: Point; spec(y, apply(r, y))
+            [by generalize application-meets-the-spec]
+          @the-graph-works |
+            isFunction(r) and (forall y: Point; spec(y, apply(r, y)))
+            [by both the-graph-is-a-function the-application-meets-the-spec-everywhere]
+          @conclusion-a-function-exists |
+            exists g: Fn; isFunction(g) and (forall y: Point; spec(y, apply(g, y)))
+            [by witness(r) the-graph-works]
+        }
+      @conclusion-the-graph-is-a-function |
+        exists g: Fn; isFunction(g) and (forall y: Point; spec(y, apply(g, y)))
+        [by unpacked with-graph-r]
+    }
+  @conclusion |
+    (forall y: Point; exists x: Point;
+    spec(y, x) and (forall x2: Point; spec(y, x2) -> x = x2))
+    -> (exists g: Fn; isFunction(g) and (forall y: Point; spec(y, apply(g, y))))
+    [by discharge given-the-spec-picks-one-value]
 qed
