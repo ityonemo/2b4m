@@ -896,9 +896,33 @@ closure fact, or a `fix` guard — which is ordinary authoring, not a blocker.
 membership (that is what refined sorts are for), but then the pointwise laws cannot be stated
 as bare equations, which is 23c. The two framings trade relativization against rule shape.
 
-**What this means:** the re-root is reachable but it is a ~169-site authoring job across ~10
-files, not a re-alias. Worth doing deliberately, file by file, with `std --library` green at
-each step — not as one sweep.
+**THE 169 UNDERSTATE IT — measured by attempting the smallest file.** The errors are where a
+proof STEP owes a guard; the real work is that each affected THEOREM's STATEMENT changes. With
+`Fn` unrefined, `theorem composeIdentityLeft: forall f: Fn; compose(identityFn, f) = f`
+quantifies over non-functions, where its `apply`-based proof has no content — so the statement
+becomes `forall f: Fn; isFunction(f) -> …` and the proof gains an `assume`/`discharge` nesting
+plus a closure derivation for every composite it writes. Converting ONE such theorem touched
+its statement, its binder structure and three steps.
+
+Counted across the ten affected files: **194 theorem statements quantify over a bare `Fn` or
+`Perm`**, out of 530 theorems total. That is the actual scope — not 169 step repairs but ~194
+statement-and-proof conversions, each of which must also be checked for whether the
+unrestricted claim is still TRUE (relational composition is associative for all relations, so
+`composeAssoc` needs no hypothesis; `composeIdentityLeft` via `apply` does).
+
+**One design error found and worth keeping:** my first attempt declared `composeMap`/
+`identityMap` as a SECOND pair of symbols beside the relational `composeSelf`/`identitySelf`,
+never tied to them — so nothing could prove associativity, because the symbol with the
+relational characterisation was not the one `Fn` aliased. Aliasing `compose` directly to
+`composeSelf` fixed that and made every remaining obligation a COMPOSITE closure fact, which
+`composeOfFunctionsIsAFunction` discharges. Uniformly dischargeable, just numerous.
+
+**What this means:** the re-root is sound and reachable, and it is a ~194-theorem conversion —
+a project, not a session. The right shape is one file at a time with `std --library` green at
+each commit, starting from `std/function/invertible.b4m` (12 theorems) to settle the idiom, then
+`std/set/finite.b4m` and the permutation family. Every statement that gains an `isFunction`
+hypothesis is a claim the corpus was previously making WITHOUT it, which is the soundness
+argument for doing it at all.
 
 ## 23b. A DEFINITION BLOCK cannot have a QUANTIFIED body
 
