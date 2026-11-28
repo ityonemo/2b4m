@@ -93,21 +93,47 @@ red `std` — correctly — so the whole conversion lands as one branch.
 5. `aata/` last — transliterations follow Judson, so check each against the book's own
    hypotheses rather than adding ours.
 
-## Queued separately: strip Judson references from `std/`
+## Queued separately: a comment-hygiene pass over `std/`
+
+Two defects, one job, both the same rule: **a comment says what the code means, not where it
+came from.** Do them together, after the re-root — bundling a comment sweep into a
+~194-theorem conversion makes both unreviewable.
+
+### (a) History-narrating comments — 27 sites across 13 files
+
+A comment that records its own revision history instead of describing the code:
+
+- `std/function.b4m:26` — "This comment used to claim that aliasing `Element` made it unusable
+  as a model parameter… That is WRONG, and measured so" followed by the evidence.
+- `std/function.b4m:81` — "Before this the symbol was TOTAL with only its axioms guarded, and
+  the comment here defended…"
+- `std/rational/polynomial.b4m:545` — "CORRECTION (2026-10-31): this conjunct previously read"
+- `std/rational/integer-order.b4m:1010` — "UPDATE 2026-11-01: this no longer blocks anything"
+- `std/ring/polynomial.b4m:1469` — "Two routes were measured and rejected before this one"
+
+The repair keeps the FACT and drops the narrative. `function.b4m:26` should state "an alias is
+identity-by-origin, so a `model` may still map this sort" — the reader needs the rule, not the
+story of a corrected belief. Where the rejected alternative is genuinely load-bearing (it stops
+someone re-attempting a dead end) it belongs in PAINPOINTS, which is the file for history.
+
+Search: `used to (claim|say|read|be)`, `This comment`, `Before this`, `no longer (an|a)`,
+`That was WRONG`, `CORRECTION (`, `UPDATE <date>`, `previously read`,
+`were measured and rejected`.
+
+### (b) Judson references — 427 occurrences
 
 **User ruling 2026-11-28:** `std` must not reference Judson — it is reusable infrastructure,
 and pointing at a textbook makes the library's own vocabulary depend on a source it does not
 import. (`aata/` is the transliteration and keeps its references; that is what it is for.)
 
-Measured: **603 occurrences of `Judson`/`AATA`** across 20+ `std` files, all in COMMENTS —
+All in COMMENTS —
 `std/permutation.b4m:296` ("This is Judson's 'disjoint cycles commute'"),
 `std/permutation.b4m:676` ("the first of Judson's four rewrite identities"), and so on. They
 explain a `std` theorem by naming its textbook counterpart rather than stating the
 mathematics. The repair is to say what the theorem means on its own terms, not to delete the
 sentence — a comment that only pointed elsewhere was carrying real information badly.
 
-Deliberately NOT bundled with the re-root: that diff is already ~194 theorem statements, and
-mixing a comment sweep into it would make both unreviewable.
+
 
 ## The current diff
 
