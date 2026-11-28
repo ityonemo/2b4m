@@ -14,16 +14,26 @@
 // for different reasons — uniqueness from the first, existence from the second — and because a
 // partial function (single-valued, not total) is a thing callers will eventually want.
 //
-// NO TOTALIZATION, AND THE GUARD IS A DOMAIN GUARD. `applyPair` is guarded
-// `requires singleValued(r) and definedAt(r, a)` — not `isFunction(r)`, which asks the wrong
-// question. `isFunction` asks whether the caller handed over the right KIND of object, which is
-// a sort question wearing a proof obligation; `definedAt` asks real mathematics, whether this
-// perfectly good function is defined at this point, the same class as `div(a, b)` owing
-// `b != ZERO`.
+// A FUNCTION IS TOTAL ON ITS PREIMAGE, and that is what makes `apply` total. Partiality is not
+// a property a function has; it is an artifact of describing a function over a set LARGER than
+// where it is defined. `recip` is not a partial function on ℝ — it is a total function on
+// ℝ∖{0}, and only looked partial because of the sort it was typed over.
 //
-// The two halves split cleanly: single-valuedness makes the value unambiguous and belongs to
-// the relation, while definedness is per-point and belongs to the call. A PARTIAL function has
-// the first without the second, which is the case this shape exists to admit.
+// So the domain comes from the SORT. `Fn = Relation where isFunctionOn` is the relations that
+// are functions on all of `Left`; membership IS being a function, so `apply(f, a)` has a value
+// at every `a` and there is no argument at which it means nothing. The no-totalization rule is
+// satisfied by construction rather than by a guard: no junk value exists because no junk
+// argument is writable.
+//
+// A function carries BOTH sorts, so `f : Left -> Right` and `f'' : Left -> Right''` with the same
+// graph are different objects — which is what keeps `surjective` meaningful. NARROWING the
+// codomain gives a DIFFERENT function, whose domain is the preimage of the new codomain.
+//
+// WHERE A NARROWING'S CLOSURE MUST BE CITED, the operation returns the UNREFINED sort and
+// states the closure as an ordinary axiom. Refined results are for TYPING only: a citable
+// closure the author did not write would be an axiom nobody can see, which `--axioms` would
+// then misreport. `applyPair` below keeps the pointwise guard for the PARTIAL case, where the
+// relation is single-valued without being defined everywhere.
 //
 
 theory relation <<< "std/relation.b4m"
@@ -34,6 +44,9 @@ sort Relation = relation.Relation
 pred relates = relation.relates
 
 // What this file proves (verified manifest):
+intheory aFunctionIsSingleValued
+intheory aFunctionIsDefinedEverywhere
+intheory applyIsTheRelatedValue
 intheory applyPairIsTheRelatedValue
 intheory aFunctionRelatesItsApplication
 intheory theApplicationIsTheOnlyRelatedValue
@@ -83,7 +96,7 @@ axiom isFunctionMeaning: forall r: Relation;
 pred injective(r: Relation)
 axiom injectiveMeaning: forall r: Relation;
   injective(r) iff
-    (forall a, c: Left; forall b: Right; relates(r, a, b) -> relates(r, c, b) -> a = c)
+  (forall a, c: Left; forall b: Right; relates(r, a, b) -> relates(r, c, b) -> a = c)
 
 pred surjective(r: Relation)
 axiom surjectiveMeaning: forall r: Relation;
@@ -93,7 +106,174 @@ pred invertible(r: Relation)
 axiom invertibleMeaning: forall r: Relation;
   invertible(r) iff (isFunction(r) and injective(r) and surjective(r))
 
-// -- application ------------------------------------------------------------------------------
+// -- the FUNCTION sort, and TOTAL application -------------------------------------------------
+//
+// A relation is a function FROM `Left` exactly when `Left` lies inside its domain: single-valued,
+// and defined at every point. That second conjunct is the "total on its preimage" condition
+// stated for this carrier.
+pred isFunctionOn(r: Relation)
+axiom isFunctionOnMeaning: forall r: Relation;
+  isFunctionOn(r) iff (singleValued(r) and (forall a: Left; definedAt(r, a)))
+
+// THE FUNCTION SORT. Membership IS being a function, so `apply` below needs no guard: the sort
+// answers the question the old `isFunction(r)` guard was asking at every call site.
+sort Fn = Relation where isFunctionOn
+
+// The two halves, recovered from the sort's guard. Every proof over `Fn` starts from one of
+// these, so they are stated once rather than re-derived per theorem.
+theorem aFunctionIsSingleValued: forall f: Fn; singleValued(f)
+proof
+  @function-unfolds |
+    forall r: Relation;
+      isFunctionOn(r) iff (singleValued(r) and (forall a: Left; definedAt(r, a)))
+    [by cite isFunctionOnMeaning]
+  @generalize-f |
+    fix f: Fn {
+      @f-is-a-function |
+        isFunctionOn(f)
+        [by predicate generalize-f]
+      @function-at-f |
+        isFunctionOn(f) iff (singleValued(f) and (forall a: Left; definedAt(f, a)))
+        [using specialize function-unfolds(f)]
+      @conclusion-at-f |
+        singleValued(f)
+        [using tautology f-is-a-function function-at-f]
+    }
+  @conclusion |
+    forall f: Fn; singleValued(f)
+    [by generalize generalize-f]
+qed
+
+theorem aFunctionIsDefinedEverywhere: forall f: Fn; forall a: Left; definedAt(f, a)
+proof
+  @function-unfolds |
+    forall r: Relation;
+      isFunctionOn(r) iff (singleValued(r) and (forall a: Left; definedAt(r, a)))
+    [by cite isFunctionOnMeaning]
+  @generalize-f |
+    fix f: Fn {
+      @f-is-a-function |
+        isFunctionOn(f)
+        [by predicate generalize-f]
+      @function-at-f |
+        isFunctionOn(f) iff (singleValued(f) and (forall a: Left; definedAt(f, a)))
+        [using specialize function-unfolds(f)]
+      @defined-everywhere |
+        forall a: Left; definedAt(f, a)
+        [using tautology f-is-a-function function-at-f]
+      @generalize-a |
+        fix a: Left {
+          @conclusion-at-a |
+            definedAt(f, a)
+            [using specialize defined-everywhere(a)]
+        }
+      @discharge-a |
+        forall a: Left; definedAt(f, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a: Left; definedAt(f, a)
+    [by generalize generalize-f]
+qed
+
+// APPLICATION, TOTAL. No guard, because `f: Fn` is a function on all of `Left`.
+oper apply(f: Fn, a: Left) => Right
+axiom applyRelates: forall f: Fn; forall a: Left; relates(f, a, apply(f, a))
+
+// APPLICATION IS THE RELATED VALUE, both ways — the bridge that turns a `relates` fact into an
+// equation and back. NO ANTECEDENT: being a function is carried by the sort, which is the whole
+// ergonomic payoff of putting the domain there.
+theorem applyIsTheRelatedValue: forall f: Fn; forall a: Left; forall b: Right;
+  relates(f, a, b) iff apply(f, a) = b
+proof
+  @application-is-related |
+    forall f: Fn; forall a: Left; relates(f, a, apply(f, a))
+    [by cite applyRelates]
+  @single-valued |
+    forall f: Fn; singleValued(f)
+    [by cite aFunctionIsSingleValued]
+  @single-valued-unfolds |
+    forall r: Relation;
+      singleValued(r) iff
+      (forall a: Left; forall b, d: Right; relates(r, a, b) -> relates(r, a, d) -> b = d)
+    [by cite singleValuedMeaning]
+  @generalize-f |
+    fix f: Fn {
+      @f-is-single-valued |
+        singleValued(f)
+        [using specialize single-valued(f)]
+      @single-valued-at-f |
+        singleValued(f) iff
+          (forall a2: Left; forall b2, d: Right;
+          relates(f, a2, b2) -> relates(f, a2, d) -> b2 = d)
+        [using specialize single-valued-unfolds(f)]
+      @at-most-one-related-value |
+        forall a2: Left; forall b2, d: Right;
+          relates(f, a2, b2) -> relates(f, a2, d) -> b2 = d
+        [using tautology f-is-single-valued single-valued-at-f]
+      @generalize-a |
+        fix a: Left {
+          @f-relates-its-application |
+            relates(f, a, apply(f, a))
+            [using specialize application-is-related(f, a)]
+          @generalize-b |
+            fix b: Right {
+              // FORWARD: single-valuedness admits only one related value.
+              @uniqueness-at-a-b |
+                relates(f, a, b) -> relates(f, a, apply(f, a)) -> b = apply(f, a)
+                [using specialize at-most-one-related-value(a, b, apply(f, a))]
+              @given-related |
+                assume relates(f, a, b) {
+                  @it-relates |
+                    relates(f, a, b)
+                    [by hypothesis given-related]
+                  @b-is-the-application |
+                    b = apply(f, a)
+                    [using tautology it-relates f-relates-its-application uniqueness-at-a-b]
+                  @conclusion-application-is-b |
+                    apply(f, a) = b
+                    [by symmetry b-is-the-application]
+                }
+              @related-implies-application-is-b |
+                relates(f, a, b) -> apply(f, a) = b
+                [by discharge given-related]
+              // BACKWARD: rewrite the defining law.
+              @given-application-is-b |
+                assume apply(f, a) = b {
+                  @the-application-is-b |
+                    apply(f, a) = b
+                    [by hypothesis given-application-is-b]
+                  @conclusion-relates-b |
+                    relates(f, a, b)
+                    [by rewrite the-application-is-b f-relates-its-application]
+                }
+              @application-is-b-implies-related |
+                apply(f, a) = b -> relates(f, a, b)
+                [by discharge given-application-is-b]
+              @conclusion-at-b |
+                relates(f, a, b) iff apply(f, a) = b
+                [using tautology related-implies-application-is-b
+                  application-is-b-implies-related]
+            }
+          @discharge-b |
+            forall b: Right; relates(f, a, b) iff apply(f, a) = b
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a: Left; forall b: Right; relates(f, a, b) iff apply(f, a) = b
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a: Left; forall b: Right;
+      relates(f, a, b) iff apply(f, a) = b
+    [by generalize generalize-f]
+qed
+
+// -- partial application ----------------------------------------------------------------------
+//
+// `applyPair` keeps the POINTWISE guard, for the case `Fn` cannot express: a relation that is
+// single-valued without being defined everywhere on `Left`. There the obligation is real
+// mathematics — whether this function is defined at this point — and is owed per site.
 //
 // GUARDED BY WHERE IT IS DEFINED, which is the defensible guard rather than `isFunction(r)`.
 // Those two ask different questions: `isFunction` asks whether the caller handed over the right
