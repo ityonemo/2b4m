@@ -825,6 +825,47 @@ So the work is two-sided and both halves are located:
 declared sort, and adding one would put a refinement typing rule inside the trusted core. The
 20 rules stay as they are; the closure fact is an obligation the ELABORATOR supplies.
 
+**DONE** (`e49b001`): the cert now claims what the kernel derives and discharges each leaked
+guard by modus ponens against a synthetic antecedent, which `withGuardPremises` discharges at
+the call site. Both negative controls still reject and now name the undischargeable guard
+rather than a claim mismatch. `witness_guards = null` keeps the legacy strip for the model path.
+
+## 23d. A refined-RESULT closure fact is TAUGHT at the root but has no CITABLE justification
+
+The last obstacle to a refined-binder pointwise law, and a genuine design question rather than
+a gap to close mechanically. Gated as a failing fixture
+(`tests/cases/sorts/simplify_refined_result_arg.b4m`).
+
+`Elab.applyResolved` teaches a refined-RESULT application's closure fact — `isFn(tr(i, j))`
+for `tr(u, v) => Map` — into `known` at BLOCK 0 with `step = null`, correctly: it is a
+universal truth about that term, so it is known proof-wide. But `Prove.refForKnown` can only
+turn a block-level fact into a step when the block is an `assume`, `fix` or `unpack`, each of
+which has a HYPOTHESIS to restate. For `.root` it returns null:
+
+```zig
+.root => return null,
+```
+
+So the fact is KNOWN and UNCITABLE. An obligation satisfied by lookup during elaboration
+cannot be satisfied by `dischargeGoal`, which must produce an actual proof step. Confirmed
+independent of the cert work: a plain `[using specialize law(tr(i, j))]` fails the same way.
+
+**The three options, none free:**
+
+- a KERNEL RULE deriving `inH(t)` from `t`'s declared result sort. Smallest proof-wise, worst
+  architecturally — it makes refinement a trusted typing rule inside the core, which the
+  20-rule discipline exists to prevent.
+- SURFACE the closure fact as a real axiom per refined-result symbol, so there is something to
+  cite. Honest and kernel-free, but it inflates `--axioms` with facts that are true by
+  declaration, and `--library` would demand each be exercised.
+- EXTEND `refForKnown` to synthesize a root-level fact from the refinement itself, which needs
+  a justification the kernel accepts — i.e. option 1 in disguise unless the elaborator can
+  emit the fact as a premise the call site discharges, the way witness guards now work.
+
+The third looks closest to the grain of the existing design, since it reuses the
+relativize-and-cite route that `23c` just established. Not attempted: it needs a decision about
+where a declaration-true fact lives in the proof object, which is the user's call.
+
 **ALSO ALWAYS AVAILABLE, and worth remembering** (user, 2026-11-27): `simplify` is a `using`
 clause, so its synthetic can be UNROLLED BY HAND. `2b4m debug accelerant <file> <thm> <step>`
 prints the generated theorem even when the step fails, and that output is a complete proof
