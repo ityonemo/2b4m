@@ -870,6 +870,36 @@ the refined one's 212 — and the 130 obligations that made it look worse were m
 engine defects since fixed (`5def6ea`, `025f166`, `e72e876`, `b6f634a`, `1c906e0`, `e49b001`).
 Worth re-measuring before choosing again.
 
+## 23e. The re-root's REAL cost is relativization, and a total `apply` is not a way out
+
+Measured 2026-11-27, with `Fn` aliased to the UNREFINED `SelfRelation` per 23d and all six
+engine fixes in place.
+
+| `applyMap` | errors | verdict |
+|---|---|---|
+| guarded `requires isFunctionSelf(f)` | **169** | sound; every one is `isFunctionSelf(…)` owed on a bound variable or composite |
+| total | **1** (`--library` wanting 4 closure axioms exercised) | **UNSOUND — do not use** |
+
+The total variant is not an option, and the reason is worth stating because the 1-vs-169 gap
+is otherwise tempting. `std/function.b4m`'s `apply` has always been total, legitimately: `Fn`
+was OPAQUE, so every `Fn` WAS a function and there was no junk case. Alias `Fn` to the carrier
+and a non-function relation becomes writable, so a total `apply` invents a value where the
+mathematics has none. Probed directly — `forall r: SelfRelation; applyMap(r, a) = applyMap(r, a)`
+checks clean, which is exactly the junk term the no-totalization rule exists to forbid.
+
+So the honest choice is the 169, and they are not engine defects: they are the relativization
+a guarded operation genuinely owes. `std/set/finite.b4m` (45) and `std/permutation/dihedral.b4m`
+(26) carry the most. Each is an `isFunctionSelf` the proof must supply — from a binder, a
+closure fact, or a `fix` guard — which is ordinary authoring, not a blocker.
+
+**Why the refined `SelfMap` framing is not the escape either:** it absorbs the guard into sort
+membership (that is what refined sorts are for), but then the pointwise laws cannot be stated
+as bare equations, which is 23c. The two framings trade relativization against rule shape.
+
+**What this means:** the re-root is reachable but it is a ~169-site authoring job across ~10
+files, not a re-alias. Worth doing deliberately, file by file, with `std --library` green at
+each step — not as one sweep.
+
 ## 23b. A DEFINITION BLOCK cannot have a QUANTIFIED body
 
 A definition block's clause may not introduce its own binders. The body sees only the head's
