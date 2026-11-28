@@ -862,9 +862,39 @@ independent of the cert work: a plain `[using specialize law(tr(i, j))]` fails t
   a justification the kernel accepts — i.e. option 1 in disguise unless the elaborator can
   emit the fact as a premise the call site discharges, the way witness guards now work.
 
-The third looks closest to the grain of the existing design, since it reuses the
-relativize-and-cite route that `23c` just established. Not attempted: it needs a decision about
-where a declaration-true fact lives in the proof object, which is the user's call.
+**OPTION 3 WAS ATTEMPTED AND COLLAPSES INTO OPTION 1** (2026-11-27). Traced the whole path:
+
+- `collectObligations` with `known` detached ALREADY skips the guard, because `argSortSatisfies`
+  (the 33h helper) sees that `tr`'s declared result sort carries the qualifier. So the
+  obligation is correctly not raised there — the synthetic's statement is right.
+- `debug accelerant` confirms the statement carries `isFn(tr(p1, p2)) ->` twice, once per
+  opened witness. Also right: two witnesses, two guards.
+- The failure is purely `withGuardPremises` → `dischargeGoal`, which must produce an actual
+  PROOF STEP for each antecedent. Every step needs a `kernel.Justification`.
+- And a sort-asserted closure fact is NOT PROVABLE BY ANY EXISTING RULE. Probed directly:
+  `theorem canProveClosure: forall i, j: Pt; isFn(tr(i, j))` fails — `tautology` cannot see it,
+  and nothing else applies.
+
+So "hand the fact outward as a premise" has nowhere to hand it: the caller cannot prove it
+either. Reaching for `refForKnown` to synthesize a root-level fact needs a justification the
+kernel accepts, which IS option 1 — a kernel rule deriving `inH(t)` from `t`'s declared result
+sort — just arrived at indirectly.
+
+**So the real choice is between option 1 and option 2**, and it is a soundness-surface
+decision, not a plumbing one:
+
+- **Option 1** makes refinement a typing rule in the trusted core. The 20-rule discipline
+  exists to keep exactly this out, but the rule would be narrow and decidable: read a symbol's
+  declared result sort, check the qualifier is among its refinement's.
+- **Option 2** surfaces the closure fact as a real axiom per refined-result symbol. Kernel
+  untouched and the fact becomes ordinary and citable, at the cost of `--axioms` listing facts
+  that are true by declaration, and `--library` demanding each be exercised. Note the corpus
+  precedent: `std/subgroup.b4m`'s `subCombine(a: Sub, b: Sub) => Sub` is described in-file as
+  "asserts: Sub is closed under this op", so the assertion is ALREADY the declaration's
+  meaning — option 2 only makes it writable.
+
+Option 2 is the one that does not touch the kernel, and the existing `subCombine` comment
+suggests the corpus already reads a refined result sort as an assertion. Still the user's call.
 
 **ALSO ALWAYS AVAILABLE, and worth remembering** (user, 2026-11-27): `simplify` is a `using`
 clause, so its synthetic can be UNROLLED BY HAND. `2b4m debug accelerant <file> <thm> <step>`
