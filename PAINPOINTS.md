@@ -787,11 +787,61 @@ a `SelfMap`-valued term — so the two framings trade one failure class for anot
 - the `apply_at` carrier fix below. It is a REAL fix (its own entry) and removed the 22 sort
   mismatches, but the equation-vs-implication count was unchanged.
 
-**The shape of a real fix** is one of: let `simplify`/`rewrite` accept a guarded equation and
-carry its antecedents as obligations (the accelerant-guard-relativization design already does
-this for other words); or give a refined binder a form that does NOT inject an antecedent when
-the body is an equation. Not attempted — both are engine design, and the corpus has no second
-consumer yet.
+**THE FIX, LOCATED** (2026-11-27). `common.zig:637-641`, the rule-shape walk shared by
+`simplify`/`rewrite`/`chain`, ALREADY skips a relativization guard to reach the equation —
+but only under a model:
+
+```zig
+// a relativization guard `inH(v) -> …` (transfer only): skip to the consequent.
+if (node == .bin and node.bin.op == .implies and site.model != InternPool.Index.none and
+    site.model != .universe) { body = node.bin.rhs; continue; }
+```
+
+A refined binder injects that same antecedent in UNIVERSE space, where the gate excludes it,
+so the rule is rejected as "not an equation". Same model-gating shape as the `settleMisses`
+discharge path: a mechanism written for transfers, applied to a condition that is not
+transfer-specific.
+
+**This is the user's own 2026-11-03 ruling**, which the memory records as *"all of the
+accelerants should be able to reconfigure theorem statement as `guard(...) -> <actual
+statement>` and reconfigure as an invocation that can cite the previous guard"* — with the
+explicit instruction NOT to fix `simplify` in isolation. So the work is: ungate the skip, and
+carry each skipped antecedent as an obligation the call site discharges through
+`withGuardPremises`, which is already the shared accelerant path. `buildSimplify` calls
+`paramGuards` today, so the relativize-and-cite half exists; what is missing is recognising a
+BINDER's guard as skippable outside a model.
+
+**The safety boundary is already settled and this stays inside it**
+([[accelerant-guard-relativization]], [[fast-strict-invariant-and-rummage-rule]]): the only
+thing an accelerant may go digging for is a GUARD — a well-formedness side condition with one
+possible answer, so a tactic searching for it cannot change what the proof proves. Logical
+inputs stay NAMED. Skipping a guard antecedent to find the equation is in-bounds; hunting for
+a missing rewrite is not, and stays an error.
+
+**Note the scope honestly:** `std` has no second consumer of this pattern yet, so it would be
+designed for one caller. Against that, the gate is already there and already does the right
+thing one space over — this is removing an unjustified condition, not inventing a mechanism.
+
+**THE INTERIM WORKAROUND DOES NOT EXIST — measured, 2026-11-27.** Hand-unrolling `simplify`
+into `specialize` + `rewrite` was the obvious stopgap and it fails on every one of the 84
+broken sites, for a reason worth knowing:
+
+- the law's own binders are refined, so `specialize law(f, g, x)` needs `isFn(f)` and `isFn(g)`
+  at the ARGUMENTS;
+- every argument in the corpus is a refined-RESULT term (`transposition(i, j) => Fn`), so each
+  owes its closure fact;
+- that obligation is raised inside the schema INSTANCE and cannot be discharged from the
+  caller — the instance/caller split. Proving `isFn(cmp(s, r))` as the immediately preceding
+  step does NOT help, verified directly.
+
+Counted: 48 of the 84 are FLAT (one `compose`) and 36 are NESTED (`compose(compose(...))`,
+up to four deep in one step). Both shapes fail, and the flat one fails first — so there is no
+subset to pick off. `std/permutation/alternating-identities.b4m`'s own header states the
+strategy the accelerant exists for: *"UNFOLD WITH THE ACCELERANT, not a helper"*, because the
+right-hand sides run to twelve factors.
+
+So this is not a case where the corpus can be written around the gap while the engine waits.
+The ungate above is the work.
 
 ## 23b. A DEFINITION BLOCK cannot have a QUANTIFIED body
 
