@@ -750,6 +750,21 @@ pub fn buildSimplify(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, e
     }
 
     // Build the equation-cert AST proving `s = t` into a fresh step list.
+    //
+    // WITNESS GUARDS. Opening a guarded rule at a witness leaks its guard, which the cert
+    // discharges by modus ponens against an ANTECEDENT of the synthetic (it cannot prove one:
+    // no justification rule asserts a predicate from a term's declared sort). The labels must
+    // exist before emitting, and which guards appear is only known after — so pre-mint a pool
+    // of labels, let `emitInstance` consume them positionally, and wrap exactly the ones it
+    // used. The pool is sized generously; an exhausted pool would be a bug, not an author
+    // error, so `emitInstance` reports OOM rather than emitting an unjustified step.
+    var witness_guards: std.ArrayList(TermId) = .empty;
+    const guard_labels = try site.ctx.arena.alloc(StrId, 64);
+    // LAZY: a label is minted only when `emitInstance` reaches that slot, so a cert with no
+    // witness guard — the overwhelming majority — burns no counter and its step numbers are
+    // unchanged. Eagerly minting all 64 shifted every `simplify-N` label in the corpus and
+    // churned the `debug accelerant` goldens for no behavioural reason.
+    for (guard_labels) |*gl| gl.* = StrId.none;
     var cert: EqCert = .{
         .b = &b,
         .pool = site.pool,
@@ -757,6 +772,8 @@ pub fn buildSimplify(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, e
         .cites = cites,
         .fresh_ctx = site,
         .freshFn = eqCertFresh,
+        .witness_guards = &witness_guards,
+        .witness_labels = guard_labels,
     };
     var body_steps: std.ArrayList(ast.Step) = .empty;
     _ = try cert.emitJoin(&body_steps, s, t, rs, rt);
@@ -791,8 +808,15 @@ pub fn buildSimplify(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, e
     // bare fvar. So the guard becomes an OUTERMOST antecedent of the synthetic's statement
     // and `withGuardPremises` discharges it at the call site, where the original binder's
     // guard really is in scope. Empty outside a guarded model, so the universe is unaffected.
+    // WITNESS GUARDS, innermost: each becomes `assume <guard> { <hypothesis> … } discharge`,
+    // so the cert's `modus_ponens` has a proven step to cite and the guard becomes an
+    // antecedent the CALL SITE discharges. Inside the eigen `fix` blocks, because a guard
+    // mentions the witness, which mentions those eigenvariables.
+    steps = try wrapWitnessGuards(site, &b, witness_guards.items, guard_labels, inner_prop, steps);
+    const witness_prop = try impliesChain(site, inner_prop, witness_guards.items);
+
     const guards = try paramGuards(site, w, e, abs);
-    const eigen_prop = try closeOverEigen(site, inner_prop, eigen);
+    const eigen_prop = try closeOverEigen(site, witness_prop, eigen);
     steps = try wrapParamGuards(site, &b, guards, eigen_prop, steps);
 
     // the schema body proposition = the guard-prefixed ∀-generalized `inner_prop`.
@@ -956,6 +980,54 @@ pub fn wrapSimplifyPremises(site: *Site, b: *Accelerants.Builder, cites_in: []co
 /// restate — nothing inside the body needs to NAME it; it only has to be assumed so the
 /// relativized lemma's leaked guard is discharged from the assumption (source 2c). See
 /// `paramGuards` for why the synthetic owes these at all.
+/// Wrap `body_steps` in one `assume <guard>` block per WITNESS GUARD, innermost-last, each
+/// restating the guard by hypothesis under the label `EqCert.emitInstance` cited for it, and
+/// concluding with `discharge` so the guard becomes an antecedent of `inner`. The call site
+/// discharges those antecedents through `withGuardPremises`, where the witness's own closure
+/// fact is in scope — the same route an abstracted param's guard takes.
+fn wrapWitnessGuards(
+    site: *Site,
+    b: *Accelerants.Builder,
+    guards: []const TermId,
+    labels: []const StrId,
+    inner: TermId,
+    body_steps: []const ast.Step,
+) Error![]const ast.Step {
+    if (guards.len == 0) return body_steps;
+    var steps = body_steps;
+    var prop = inner;
+    var i: usize = guards.len;
+    while (i > 0) {
+        i -= 1;
+        const blk_label = try site.freshNamed("assume-witness-guard");
+        // the hypothesis restatement the cert's modus_ponens refs, under the PRE-MINTED label.
+        const hyp = try b.claimStep(
+            labels[i],
+            try b.termExpr(guards[i]),
+            .by,
+            try site.internStr("hypothesis"),
+            &.{},
+            try b.oneRef(blk_label),
+        );
+        const inner_steps = try site.ctx.arena.alloc(ast.Step, steps.len + 1);
+        inner_steps[0] = hyp;
+        @memcpy(inner_steps[1..], steps);
+        var lvl: std.ArrayList(ast.Step) = .empty;
+        try lvl.append(site.ctx.arena, try b.assumeTerm(blk_label, guards[i], inner_steps));
+        prop = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = guards[i], .rhs = prop } });
+        try lvl.append(site.ctx.arena, try b.claimStep(
+            if (i == 0) try b.intern("conclusion") else try site.freshNamed("export-witness-guard"),
+            try b.termExpr(prop),
+            .by,
+            try site.internStr("discharge"),
+            &.{},
+            try b.oneRef(blk_label),
+        ));
+        steps = try lvl.toOwnedSlice(site.ctx.arena);
+    }
+    return steps;
+}
+
 fn wrapParamGuards(site: *Site, b: *Accelerants.Builder, guards: []const TermId, inner: TermId, body_steps: []const ast.Step) Error![]const ast.Step {
     if (guards.len == 0) return body_steps;
     var steps = body_steps;

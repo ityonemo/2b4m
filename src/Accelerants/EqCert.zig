@@ -49,6 +49,18 @@ cites: []const RuleCite,
 /// fresh-label callback: `ctx` is the tactic's `*Site`; returns an interned unique label.
 fresh_ctx: *anyopaque,
 freshFn: *const fn (ctx: *anyopaque, prefix: []const u8) anyerror!StrId,
+/// WITNESS GUARDS. Opening a guarded rule at a witness LEAKS the guard (`isH(w) -> …`), which
+/// is what the kernel's `apply_at` actually derives. The cert cannot PROVE such a guard — no
+/// justification rule asserts a predicate from a term's declared sort, and putting one in the
+/// kernel would make refinement a trusted typing rule — so it must arrive as an antecedent the
+/// CALL SITE discharges, exactly as an abstracted param's guard does.
+///
+/// `emitInstance` appends each leaked guard here and emits `apply_at` + `modus_ponens` against
+/// the hypothesis label the caller installed for it. Null = the legacy STRIP behaviour, kept
+/// for the model-transfer path where the instance ProveTask discharges the leak itself.
+witness_guards: ?*std.ArrayList(TermId) = null,
+/// `witness_guards[i]`'s hypothesis label inside the synthetic (set by the caller's wrapper).
+witness_labels: []const StrId = &.{},
 
 const EqCert = @This();
 pub const Error = error{OutOfMemory};
@@ -100,22 +112,55 @@ fn emitInstance(self: *EqCert, block: *std.ArrayList(ast.Step), ri: usize, bindi
             break;
         }
         const q = self.pool.get(cur_formula).quant;
-        var opened = try self.pool.open(q.body, val);
-        // strip any guard(s) leaked immediately after opening (before the equation / next binder).
-        while (true) {
-            const n = self.pool.get(opened);
-            if (n == .bin and n.bin.op == .implies) {
-                opened = n.bin.rhs;
-                continue;
+        const opened_raw = try self.pool.open(q.body, val);
+
+        // THE APPLY_AT claims what the kernel derives: the opened form WITH any guard the
+        // opening leaked. (Legacy strip mode claims the stripped form instead — see
+        // `witness_guards`.)
+        var opened = opened_raw;
+        if (self.witness_guards == null) {
+            while (true) {
+                const n = self.pool.get(opened);
+                if (n == .bin and n.bin.op == .implies) {
+                    opened = n.bin.rhs;
+                    continue;
+                }
+                break;
             }
-            break;
         }
         const lbl = try self.fresh("simplify");
         const arg1 = try self.b.arena.alloc(*const ast.Expr, 1);
         arg1[0] = try self.b.termExpr(val);
         try block.append(self.b.arena, try self.b.claimStep(lbl, try self.b.termExpr(opened), .by, apply_at, arg1, try self.oneRef(cur_label)));
-        cur_formula = opened;
         cur_label = lbl;
+
+        // THEN DISCHARGE each leaked guard by modus ponens against the antecedent the caller
+        // installed. The guard is recorded so the caller can make it an antecedent in the
+        // first place; its hypothesis label is read back positionally.
+        if (self.witness_guards) |wg| {
+            while (true) {
+                const n = self.pool.get(opened);
+                if (n != .bin or n.bin.op != .implies) break;
+                const gi = wg.items.len;
+                try wg.append(self.b.arena, n.bin.lhs);
+                if (gi >= self.witness_labels.len) return error.OutOfMemory;
+                // mint on first use: see the `guard_labels` comment in `buildSimplify`.
+                if (self.witness_labels[gi] == StrId.none) {
+                    const mutable: []StrId = @constCast(self.witness_labels);
+                    mutable[gi] = self.freshFn(self.fresh_ctx, "witness-guard") catch return error.OutOfMemory;
+                }
+                const hyp = self.witness_labels[gi];
+                const mp = self.b.interner.internString("modus_ponens") catch return error.OutOfMemory;
+                const refs = try self.b.arena.alloc(Token, 2);
+                refs[0] = self.b.tok(cur_label);
+                refs[1] = self.b.tok(hyp);
+                const mlbl = try self.fresh("simplify");
+                try block.append(self.b.arena, try self.b.claimStep(mlbl, try self.b.termExpr(n.bin.rhs), .by, mp, &.{}, refs));
+                opened = n.bin.rhs;
+                cur_label = mlbl;
+            }
+        }
+        cur_formula = opened;
     }
     return cur_label;
 }

@@ -645,14 +645,19 @@ pub fn addTests(
     // is a conditional equation whose condition is unprovable, and the kernel still rejects it
     // naming the real obligation.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/simplify_guarded_rule.b4m" });
+    // ... and the control that keeps the witness-guard discharge honest: a BARE carrier
+    // constant has no sort asserting its qualifier, so the rewrite stays rejected. If this
+    // ever passes, `simplify` is inventing a guard rather than discharging one.
+    ctx.fail(&.{ "check", "tests/cases/sorts/simplify_bare_witness_bad.b4m" },
+        "tests/cases/sorts/simplify_bare_witness_bad.b4m:20:57: error: cannot discharge the guard premise 'isFn(k)' at this call site\n");
     // The REMAINING half, gated as failing so its diagnostic cannot drift: the pattern now
     // MATCHES a refined-RESULT argument (termSort lowers to the carrier), but
     // `EqCert.emitInstance` claims the guard-stripped opened form while the kernel's `apply_at`
     // derives the unstripped one. Each leaked guard needs discharging INLINE as it is opened.
     ctx.fail(&.{ "check", "tests/cases/sorts/simplify_refined_result_arg.b4m" },
-        "tests/cases/sorts/simplify_refined_result_arg.b4m:33:16: error: step claims 'forall b1: Rel; isFn(b1) -> forall b2: Pt; app(cmp(tr(i, j), b1), b2) = app(tr(i, j), app(b1, b2))' but apply_at derives 'isFn(tr(i, j)) -> forall b1: Rel; isFn(b1) -> forall b2: Pt; app(cmp(tr(i, j), b1), b2) = app(tr(i, j), app(b1, b2))'\n");
+        "tests/cases/sorts/simplify_refined_result_arg.b4m:33:16: error: cannot discharge the guard premise 'isFn(tr(i, j))' at this call site\n");
     ctx.fail(&.{ "check", "tests/cases/sorts/simplify_guarded_rule_bad.b4m" },
-        "tests/cases/sorts/simplify_guarded_rule_bad.b4m:15:12: error: step claims 'f(a) = g(a)' but apply_at derives 'bad(a) -> f(a) = g(a)'\n");
+        "tests/cases/sorts/simplify_guarded_rule_bad.b4m:15:12: error: cannot discharge the guard premise 'bad(a)' at this call site\n");
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_equation_bad.b4m" },
         "tests/cases/sorts/predicated_sort_equation_bad.b4m:16:64: error: expected sort 'H', got 'Other'\n");
     // PREDICATED SORT chain through `specialize`. The inner qualifier takes
