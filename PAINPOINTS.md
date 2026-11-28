@@ -917,6 +917,34 @@ relational characterisation was not the one `Fn` aliased. Aliasing `compose` dir
 `composeSelf` fixed that and made every remaining obligation a COMPOSITE closure fact, which
 `composeOfFunctionsIsAFunction` discharges. Uniformly dischargeable, just numerous.
 
+**ATTEMPTED, AND THE IDIOM IS SETTLED** (2026-11-27). Work parked at
+`drafts/reroot-function-wip.patch` — the carrier surface, `std/function.b4m` re-rooted, and
+`composeAssoc` converted as the reference case. Not on `main`: the pre-commit hook correctly
+refuses a red `std`, and it should stay refusing.
+
+What the reference conversion settled, each learned by getting it wrong first:
+
+- hypotheses go on the STATEMENT, and must be threaded through every outer `generalize` —
+  three restatements for a three-binder theorem, not just the conclusion.
+- every composite the proof writes needs its own closure derivation, INCLUDING the triple
+  composites `funcExtensionality` applies `apply` to (`compose(compose(h, g), f)`), which is
+  easy to miss because they appear only in the extensionality cite.
+- premises go in the CARRIER's antecedent order. `composeOfFunctionsIsAFunction` is stated
+  `isFunctionSelf(r) -> isFunctionSelf(s) -> …` — r before s — so a cite at `(h, g)` passes
+  `g`'s guard first. Getting this backwards reads as a premise mismatch, not an order error.
+- `applyMap` collapses into `applySelf`: once `Fn` is the unrefined carrier the two
+  declarations are identical, and `applyMap` existed only to be unguarded on the refined sort.
+
+Cost of the reference case: **67 lines for one theorem.**
+
+**AND IT COMPOUNDS, which the 169 did not show.** Guarding `composeAssoc` pushed the branch
+total 169 → 177: each converted theorem hands its hypotheses to every consumer. Measured
+**154 citation sites** of `composeAssoc`/`composeIdentityLeft`/`composeIdentityRight`/
+`funcExtensionality` across **27 files**, on top of the 194 statement conversions. So the error
+count RISES through the middle of the project and only falls at the end — which means the
+usual "keep the gate green at each commit" discipline cannot apply, and the whole conversion
+has to land as one branch.
+
 **What this means:** the re-root is sound and reachable, and it is a ~194-theorem conversion —
 a project, not a session. The right shape is one file at a time with `std --library` green at
 each commit, starting from `std/function/invertible.b4m` (12 theorems) to settle the idiom, then
