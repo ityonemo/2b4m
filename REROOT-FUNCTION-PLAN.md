@@ -71,6 +71,22 @@ red `std` — correctly — so the whole conversion lands as one branch.
 5. `aata/` last — transliterations follow Judson, so check each against the book's own
    hypotheses rather than adding ours.
 
+## Queued separately: strip Judson references from `std/`
+
+**User ruling 2026-11-28:** `std` must not reference Judson — it is reusable infrastructure,
+and pointing at a textbook makes the library's own vocabulary depend on a source it does not
+import. (`aata/` is the transliteration and keeps its references; that is what it is for.)
+
+Measured: **603 occurrences of `Judson`/`AATA`** across 20+ `std` files, all in COMMENTS —
+`std/permutation.b4m:296` ("This is Judson's 'disjoint cycles commute'"),
+`std/permutation.b4m:676` ("the first of Judson's four rewrite identities"), and so on. They
+explain a `std` theorem by naming its textbook counterpart rather than stating the
+mathematics. The repair is to say what the theorem means on its own terms, not to delete the
+sentence — a comment that only pointed elsewhere was carrying real information badly.
+
+Deliberately NOT bundled with the re-root: that diff is already ~194 theorem statements, and
+mixing a comment sweep into it would make both unreviewable.
+
 ## The starting diff
 
 ```diff
