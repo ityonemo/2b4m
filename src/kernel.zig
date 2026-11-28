@@ -342,7 +342,14 @@ pub const Kernel = struct {
         // whole subtree via the stack.
         const root_sort: SortId = switch (self.pool.get(id)) {
             .fvar => |v| v.sort,
-            .app => |ap| @enumFromInt(@intFromEnum(self.interner.symResult(@enumFromInt(@intFromEnum(ap.sym))))),
+            // AT THE CARRIER. Kernel terms are carrier-level by invariant — fvars mint at
+            // carriers and signatures check carriers — but a func/const may DECLARE a refined
+            // result (`mk(nat): pos` for `pos = nat where d`, the subgroup-closure pattern).
+            // Reading that raw made this the one place the invariant did not hold, so a binder
+            // over the carrier could not be eliminated at such a term even though its values
+            // ARE carrier values. This narrows nothing: the refinement is an obligation the
+            // ELABORATOR raises at the call site, never a kernel typing rule.
+            .app => |ap| @enumFromInt(@intFromEnum(self.interner.carrierOf(self.interner.symResult(@enumFromInt(@intFromEnum(ap.sym)))))),
             .bvar => return self.fail(loc, "internal: term argument has a loose bound variable", .{}),
             else => return self.fail(loc, "expected a term, got the proposition '{s}'", .{try self.render(id)}),
         };
@@ -778,6 +785,8 @@ const Rig = struct {
     nat: SortId,
     d: term.SymId, // pred d(nat)
     p: term.SymId, // pred p
+    pos: SortId, // sort pos = nat where d — a REFINED sort over nat
+    mk: term.SymId, // func mk(nat): pos — a refined RESULT sort
 
     fn kernel(self: *Rig, arena: Allocator) Kernel {
         return .{
@@ -821,6 +830,21 @@ fn buildRig(arena: Allocator) !Rig {
         .name = try interner.internString("p"),
         .loc = 0,
     });
+    // a REFINED sort over nat, and a func whose declared RESULT is that refined sort.
+    const pos_quals = try arena.dupe(InternPool.Index, &.{d_ix});
+    const pos_ix = try interner.mintSort(.{
+        .name = try interner.internString("pos"),
+        .loc = 0,
+        .refinement = .{ .parent = nat_ix, .qualifiers = pos_quals },
+    });
+    const mk_sig = try interner.intern(.{ .sig = .{ .result = pos_ix, .result_refined = .none, .args = &nat_args } });
+    const mk_ix = try interner.mintFunc(.{
+        .sig = mk_sig,
+        .guard = InternPool.no_term,
+        .param_names = &.{},
+        .name = try interner.internString("mk"),
+        .loc = 0,
+    });
     return .{
         .interner = interner,
         .pool = pool,
@@ -828,6 +852,8 @@ fn buildRig(arena: Allocator) !Rig {
         .nat = @enumFromInt(@intFromEnum(nat_ix)),
         .d = @enumFromInt(@intFromEnum(d_ix)),
         .p = @enumFromInt(@intFromEnum(p_ix)),
+        .pos = @enumFromInt(@intFromEnum(pos_ix)),
+        .mk = @enumFromInt(@intFromEnum(mk_ix)),
     };
 }
 
@@ -838,6 +864,45 @@ fn expectRejected(rig: *Rig, arena: Allocator, proof: Proof, goal: TermId, msg_p
     try testing.expectEqual(1, rig.sink.list.items.len);
     const msg = rig.sink.list.items[0].message;
     try testing.expect(std.mem.startsWith(u8, msg, msg_prefix));
+}
+
+test "apply_at: a REFINED-result witness eliminates a CARRIER binder" {
+    // `mk(x): pos` where `pos = nat where d`. Kernel terms are carrier-level (fvars mint at
+    // carriers, sigs check carriers), so a `forall y: nat` may be eliminated at `mk(x)` — the
+    // values of `pos` ARE values of `nat`. `sortOfTerm` returned a func's declared result sort
+    // RAW, which is the one place that did not honour that invariant, so the elimination was
+    // rejected "expected sort 'nat', got 'pos'".
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var rig = try buildRig(arena);
+
+    const y_name = try rig.interner.internString("y");
+    const x_name = try rig.interner.internString("x");
+    const x = try rig.pool.add(.{ .fvar = .{ .name = x_name, .sort = rig.nat } });
+    const witness = try rig.pool.addApp(.app, rig.mk, &.{x}); // mk(x) : pos
+    // law: forall y: nat; d(y)
+    const dy = try rig.pool.addApp(.pred, rig.d, &.{try rig.pool.add(.{ .fvar = .{ .name = y_name, .sort = rig.nat } })});
+    const law = try rig.pool.add(.{ .quant = .{
+        .q = .forall,
+        .sort = rig.nat,
+        .hint = y_name,
+        .body = try rig.pool.close(dy, y_name),
+    } });
+    const law_stmt = try rig.mintAxiom("law", law);
+    const goal = try rig.pool.addApp(.pred, rig.d, &.{witness}); // d(mk(x))
+
+    const s0 = try rig.interner.internString("s0");
+    const s1 = try rig.interner.internString("s1");
+    const blocks = [_]Block{.{ .parent = null, .label = s0, .kind = .root, .first_step = 0, .last_step = 2 }};
+    const steps = [_]Step{
+        .{ .formula = law, .just = .{ .cite_ref = .{ .stmt = law_stmt, .loc = 0 } }, .block = @enumFromInt(0), .label = s0, .loc = 0 },
+        .{ .formula = goal, .just = .{ .apply_at = .{ .step = .{ .id = @enumFromInt(0), .loc = 0 }, .with = witness, .with_loc = 0 } }, .block = @enumFromInt(0), .label = s1, .loc = 0 },
+    };
+    var k = rig.kernel(arena);
+    const ok = try k.check(.{ .steps = &steps, .blocks = &blocks }, goal, 0);
+    try testing.expect(ok);
+    try testing.expectEqual(@as(usize, 0), rig.sink.list.items.len);
 }
 
 test "forged proof: eigenvariable leak is rejected" {

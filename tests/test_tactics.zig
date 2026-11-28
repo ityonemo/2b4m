@@ -634,6 +634,10 @@ pub fn addTests(
     // refined sort. `finish_eq` compared sorts by IDENTITY and rejected it. The negative keeps
     // it honest — unrelated sorts differ at the CARRIER and are still rejected.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_equation.b4m" });
+    // ... and a REFINED-RESULT term as an `apply_at`/`specialize` WITNESS. Kernel terms are
+    // carrier-level, but `sortOfTerm` read a func's declared result sort raw — the one place
+    // that invariant did not hold — so `forall y: G` could not be eliminated at `mkH(x): H`.
+    ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_apply_at_refined.b4m" });
     ctx.fail(&.{ "check", "tests/cases/sorts/predicated_sort_equation_bad.b4m" },
         "tests/cases/sorts/predicated_sort_equation_bad.b4m:16:64: error: expected sort 'H', got 'Other'\n");
     // PREDICATED SORT chain through `specialize`. The inner qualifier takes

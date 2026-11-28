@@ -763,6 +763,36 @@ the proof being moved.
   `h^-1 n h`, which is the axiom at `g = h^-1`, so reaching his form needs an
   `invInvolution` rewrite.
 
+## 23c. A REFINED BINDER and a REFINED RESULT cannot both be used in one law
+
+The blocker for making `std/function-pairs` canonical. Two documented, individually correct
+rules collide:
+
+- a refined BINDER desugars to a carrier-sorted variable plus a guard ANTECEDENT
+  (`tests/cases/sorts/predicated_sort_binders.b4m`), so `forall s, r: SelfMap; … = …`
+  elaborates to `isFunctionSelf(s) -> isFunctionSelf(r) -> … = …`;
+- `simplify` and `rewrite` require an EQUATION, and reject that implication
+  ("'composeApply' is not an equation").
+
+Measured on the re-root (`sort Fn = function_hom.SelfMap`): **46 of 86 errors** are that, across
+13 files, almost all in `std/permutation/*`. Stating the laws over the CARRIER instead removes
+them and produces 45 `simplify: normal forms differ` in exchange — the rule no longer applies to
+a `SelfMap`-valued term — so the two framings trade one failure class for another.
+
+**What does NOT fix it** (each tried, in a throwaway worktree, and discarded):
+
+- carrier-sorted binders on the pointwise laws — the trade above.
+- a second `SelfMap`-valued composition symbol beside the relation-valued one — errors then
+  appear in BOTH sort directions, since the two symbols need relating.
+- the `apply_at` carrier fix below. It is a REAL fix (its own entry) and removed the 22 sort
+  mismatches, but the equation-vs-implication count was unchanged.
+
+**The shape of a real fix** is one of: let `simplify`/`rewrite` accept a guarded equation and
+carry its antecedents as obligations (the accelerant-guard-relativization design already does
+this for other words); or give a refined binder a form that does NOT inject an antecedent when
+the body is an equation. Not attempted — both are engine design, and the corpus has no second
+consumer yet.
+
 ## 23b. A DEFINITION BLOCK cannot have a QUANTIFIED body
 
 A definition block's clause may not introduce its own binders. The body sees only the head's
