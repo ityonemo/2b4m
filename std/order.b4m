@@ -53,6 +53,12 @@ intheory notLessOrEqualImpliesLessThan
 intheory lessOrEqualAntisymmetric
 intheory unequalAreComparable
 intheory lessOrEqualAndUnequalIsLessThan
+intheory maxArmsAgree
+intheory minArmsAgree
+intheory maxIsAtLeastTheLeft
+intheory maxIsAtLeastTheRight
+intheory minIsAtMostTheLeft
+intheory minIsAtMostTheRight
 
 // -- what the strict order gives the non-strict one -------------------------------------------
 
@@ -785,5 +791,358 @@ proof
     }
   @conclusion |
     forall a, b, c: Ordered; less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+    [by generalize generalize-a]
+qed
+
+// -- MAX and MIN ------------------------------------------------------------------------------
+//
+// Definable from the order alone, so they live here and every sort modelling this theory gets
+// them. TOTAL and correctly so: every pair has a greater and a lesser, and the two arms cover
+// all cases because the order is total.
+//
+// THE ARMS OVERLAP, deliberately. `max(a, b)` reads `b` when `a <= b` and `a` when `b <= a`,
+// and both conditions hold exactly when `a = b` — where the two arms return the same value, so
+// `consistency:` is a real obligation and `maxArmsAgree` below discharges it.
+//
+// Both blocks list the `a <= b` arm FIRST so each one's synthesized obligation is
+// `lessOrEqualTotal` verbatim: the coverage statement is the arms' conditions disjoined IN
+// ARM ORDER, so the order is load-bearing and one shared theorem serves both.
+oper max(a: Ordered, b: Ordered) => Ordered:
+  max(a, b) = b when less_or_equal(a, b);
+  max(a, b) = a when less_or_equal(b, a).
+  consistency: maxArmsAgree
+  totality: lessOrEqualTotal
+
+oper min(a: Ordered, b: Ordered) => Ordered:
+  min(a, b) = a when less_or_equal(a, b);
+  min(a, b) = b when less_or_equal(b, a).
+  consistency: minArmsAgree
+  totality: lessOrEqualTotal
+
+// The overlap obligations: where both arms' conditions hold, they return the same value.
+theorem maxArmsAgree: forall a, b: Ordered;
+  (less_or_equal(a, b) and less_or_equal(b, a)) -> b = a
+proof
+  @antisymmetric |
+    forall x, y: Ordered; less_or_equal(x, y) -> less_or_equal(y, x) -> x = y
+    [by cite lessOrEqualAntisymmetric]
+  @generalize-a |
+    fix a: Ordered {
+      @generalize-b |
+        fix b: Ordered {
+          @antisymmetric-at-b-a |
+            less_or_equal(b, a) -> less_or_equal(a, b) -> b = a
+            [using specialize antisymmetric(b, a)]
+          @conclusion-at-b |
+            (less_or_equal(a, b) and less_or_equal(b, a)) -> b = a
+            [using tautology antisymmetric-at-b-a]
+        }
+      @discharge-b |
+        forall b: Ordered; (less_or_equal(a, b) and less_or_equal(b, a)) -> b = a
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ordered; (less_or_equal(a, b) and less_or_equal(b, a)) -> b = a
+    [by generalize generalize-a]
+qed
+
+theorem minArmsAgree: forall a, b: Ordered;
+  (less_or_equal(a, b) and less_or_equal(b, a)) -> a = b
+proof
+  @antisymmetric |
+    forall x, y: Ordered; less_or_equal(x, y) -> less_or_equal(y, x) -> x = y
+    [by cite lessOrEqualAntisymmetric]
+  @generalize-a |
+    fix a: Ordered {
+      @generalize-b |
+        fix b: Ordered {
+          @antisymmetric-at-a-b |
+            less_or_equal(a, b) -> less_or_equal(b, a) -> a = b
+            [using specialize antisymmetric(a, b)]
+          @conclusion-at-b |
+            (less_or_equal(a, b) and less_or_equal(b, a)) -> a = b
+            [using tautology antisymmetric-at-a-b]
+        }
+      @discharge-b |
+        forall b: Ordered; (less_or_equal(a, b) and less_or_equal(b, a)) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ordered; (less_or_equal(a, b) and less_or_equal(b, a)) -> a = b
+    [by generalize generalize-a]
+qed
+
+// THE DEFINING BOUNDS. These are what a consumer actually uses: `max(a, b)` is at or above
+// both arguments, `min(a, b)` at or below both. The ε–N pattern needs exactly this — an index
+// past two thresholds is `max` of them.
+theorem maxIsAtLeastTheLeft: forall a, b: Ordered; less_or_equal(a, max(a, b))
+proof
+  @max-is-left |
+    forall x, y: Ordered; less_or_equal(y, x) -> max(x, y) = x
+    [by definition(1) max]
+  @max-is-right |
+    forall x, y: Ordered; less_or_equal(x, y) -> max(x, y) = y
+    [by definition(0) max]
+  @total |
+    forall x, y: Ordered; less_or_equal(x, y) or less_or_equal(y, x)
+    [by cite lessOrEqualTotal]
+  @reflexive |
+    forall x: Ordered; less_or_equal(x, x)
+    [by cite lessOrEqualRefl]
+  @generalize-a |
+    fix a: Ordered {
+      @generalize-b |
+        fix b: Ordered {
+          @one-way-or-other |
+            less_or_equal(a, b) or less_or_equal(b, a)
+            [using specialize total(a, b)]
+          @conclusion-at-b |
+            less_or_equal(a, max(a, b))
+            case one-way-or-other {
+              @when-a-below |
+                assume less_or_equal(a, b) {
+                  @a-at-most-b |
+                    less_or_equal(a, b)
+                    [by hypothesis when-a-below]
+                  @max-is-b |
+                    max(a, b) = b
+                    [using specialize max-is-right(a, b) a-at-most-b]
+                  @b-is-max |
+                    b = max(a, b)
+                    [by symmetry max-is-b]
+                  @conclusion-a-below |
+                    less_or_equal(a, max(a, b))
+                    [by rewrite b-is-max a-at-most-b]
+                }
+              @when-b-below |
+                assume less_or_equal(b, a) {
+                  @b-at-most-a |
+                    less_or_equal(b, a)
+                    [by hypothesis when-b-below]
+                  @max-is-a |
+                    max(a, b) = a
+                    [using specialize max-is-left(a, b) b-at-most-a]
+                  @a-at-most-a |
+                    less_or_equal(a, a)
+                    [using specialize reflexive(a)]
+                  @a-is-max |
+                    a = max(a, b)
+                    [by symmetry max-is-a]
+                  @conclusion-b-below |
+                    less_or_equal(a, max(a, b))
+                    [by rewrite a-is-max a-at-most-a]
+                }
+            }
+        }
+      @discharge-b |
+        forall b: Ordered; less_or_equal(a, max(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ordered; less_or_equal(a, max(a, b))
+    [by generalize generalize-a]
+qed
+
+theorem maxIsAtLeastTheRight: forall a, b: Ordered; less_or_equal(b, max(a, b))
+proof
+  @max-is-left |
+    forall x, y: Ordered; less_or_equal(y, x) -> max(x, y) = x
+    [by definition(1) max]
+  @max-is-right |
+    forall x, y: Ordered; less_or_equal(x, y) -> max(x, y) = y
+    [by definition(0) max]
+  @total |
+    forall x, y: Ordered; less_or_equal(x, y) or less_or_equal(y, x)
+    [by cite lessOrEqualTotal]
+  @reflexive |
+    forall x: Ordered; less_or_equal(x, x)
+    [by cite lessOrEqualRefl]
+  @generalize-a |
+    fix a: Ordered {
+      @generalize-b |
+        fix b: Ordered {
+          @one-way-or-other |
+            less_or_equal(a, b) or less_or_equal(b, a)
+            [using specialize total(a, b)]
+          @conclusion-at-b |
+            less_or_equal(b, max(a, b))
+            case one-way-or-other {
+              @when-a-below |
+                assume less_or_equal(a, b) {
+                  @a-at-most-b |
+                    less_or_equal(a, b)
+                    [by hypothesis when-a-below]
+                  @max-is-b |
+                    max(a, b) = b
+                    [using specialize max-is-right(a, b) a-at-most-b]
+                  @b-at-most-b |
+                    less_or_equal(b, b)
+                    [using specialize reflexive(b)]
+                  @b-is-max |
+                    b = max(a, b)
+                    [by symmetry max-is-b]
+                  @conclusion-a-below |
+                    less_or_equal(b, max(a, b))
+                    [by rewrite b-is-max b-at-most-b]
+                }
+              @when-b-below |
+                assume less_or_equal(b, a) {
+                  @b-at-most-a |
+                    less_or_equal(b, a)
+                    [by hypothesis when-b-below]
+                  @max-is-a |
+                    max(a, b) = a
+                    [using specialize max-is-left(a, b) b-at-most-a]
+                  @a-is-max |
+                    a = max(a, b)
+                    [by symmetry max-is-a]
+                  @conclusion-b-below |
+                    less_or_equal(b, max(a, b))
+                    [by rewrite a-is-max b-at-most-a]
+                }
+            }
+        }
+      @discharge-b |
+        forall b: Ordered; less_or_equal(b, max(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ordered; less_or_equal(b, max(a, b))
+    [by generalize generalize-a]
+qed
+
+theorem minIsAtMostTheLeft: forall a, b: Ordered; less_or_equal(min(a, b), a)
+proof
+  @min-is-left |
+    forall x, y: Ordered; less_or_equal(x, y) -> min(x, y) = x
+    [by definition(0) min]
+  @min-is-right |
+    forall x, y: Ordered; less_or_equal(y, x) -> min(x, y) = y
+    [by definition(1) min]
+  @total |
+    forall x, y: Ordered; less_or_equal(x, y) or less_or_equal(y, x)
+    [by cite lessOrEqualTotal]
+  @reflexive |
+    forall x: Ordered; less_or_equal(x, x)
+    [by cite lessOrEqualRefl]
+  @generalize-a |
+    fix a: Ordered {
+      @generalize-b |
+        fix b: Ordered {
+          @one-way-or-other |
+            less_or_equal(a, b) or less_or_equal(b, a)
+            [using specialize total(a, b)]
+          @conclusion-at-b |
+            less_or_equal(min(a, b), a)
+            case one-way-or-other {
+              @when-a-below |
+                assume less_or_equal(a, b) {
+                  @a-at-most-b |
+                    less_or_equal(a, b)
+                    [by hypothesis when-a-below]
+                  @min-is-a |
+                    min(a, b) = a
+                    [using specialize min-is-left(a, b) a-at-most-b]
+                  @a-at-most-a |
+                    less_or_equal(a, a)
+                    [using specialize reflexive(a)]
+                  @a-is-min |
+                    a = min(a, b)
+                    [by symmetry min-is-a]
+                  @conclusion-a-below |
+                    less_or_equal(min(a, b), a)
+                    [by rewrite a-is-min a-at-most-a]
+                }
+              @when-b-below |
+                assume less_or_equal(b, a) {
+                  @b-at-most-a |
+                    less_or_equal(b, a)
+                    [by hypothesis when-b-below]
+                  @min-is-b |
+                    min(a, b) = b
+                    [using specialize min-is-right(a, b) b-at-most-a]
+                  @b-is-min |
+                    b = min(a, b)
+                    [by symmetry min-is-b]
+                  @conclusion-b-below |
+                    less_or_equal(min(a, b), a)
+                    [by rewrite b-is-min b-at-most-a]
+                }
+            }
+        }
+      @discharge-b |
+        forall b: Ordered; less_or_equal(min(a, b), a)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ordered; less_or_equal(min(a, b), a)
+    [by generalize generalize-a]
+qed
+
+theorem minIsAtMostTheRight: forall a, b: Ordered; less_or_equal(min(a, b), b)
+proof
+  @min-is-left |
+    forall x, y: Ordered; less_or_equal(x, y) -> min(x, y) = x
+    [by definition(0) min]
+  @min-is-right |
+    forall x, y: Ordered; less_or_equal(y, x) -> min(x, y) = y
+    [by definition(1) min]
+  @total |
+    forall x, y: Ordered; less_or_equal(x, y) or less_or_equal(y, x)
+    [by cite lessOrEqualTotal]
+  @reflexive |
+    forall x: Ordered; less_or_equal(x, x)
+    [by cite lessOrEqualRefl]
+  @generalize-a |
+    fix a: Ordered {
+      @generalize-b |
+        fix b: Ordered {
+          @one-way-or-other |
+            less_or_equal(a, b) or less_or_equal(b, a)
+            [using specialize total(a, b)]
+          @conclusion-at-b |
+            less_or_equal(min(a, b), b)
+            case one-way-or-other {
+              @when-a-below |
+                assume less_or_equal(a, b) {
+                  @a-at-most-b |
+                    less_or_equal(a, b)
+                    [by hypothesis when-a-below]
+                  @min-is-a |
+                    min(a, b) = a
+                    [using specialize min-is-left(a, b) a-at-most-b]
+                  @a-is-min |
+                    a = min(a, b)
+                    [by symmetry min-is-a]
+                  @conclusion-a-below |
+                    less_or_equal(min(a, b), b)
+                    [by rewrite a-is-min a-at-most-b]
+                }
+              @when-b-below |
+                assume less_or_equal(b, a) {
+                  @b-at-most-a |
+                    less_or_equal(b, a)
+                    [by hypothesis when-b-below]
+                  @min-is-b |
+                    min(a, b) = b
+                    [using specialize min-is-right(a, b) b-at-most-a]
+                  @b-at-most-b |
+                    less_or_equal(b, b)
+                    [using specialize reflexive(b)]
+                  @b-is-min |
+                    b = min(a, b)
+                    [by symmetry min-is-b]
+                  @conclusion-b-below |
+                    less_or_equal(min(a, b), b)
+                    [by rewrite b-is-min b-at-most-b]
+                }
+            }
+        }
+      @discharge-b |
+        forall b: Ordered; less_or_equal(min(a, b), b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ordered; less_or_equal(min(a, b), b)
     [by generalize generalize-a]
 qed

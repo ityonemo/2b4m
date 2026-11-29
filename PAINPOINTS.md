@@ -212,6 +212,33 @@ polynomial's coefficients", and the probe answered `add(r, s)`.
 **Generalizes:** any std predicate with a conjunct nothing has consumed carries this risk.
 Worth a sweep.
 
+## 11b. A definition's `consistency:` entry was not validated — CLOSED
+
+Found 2026-11-29 while building `max`/`min` on `std/order.b4m`: a two-arm definition whose
+conditions OVERLAP owes a consistency proof, and the entry naming an unrelated theorem
+(`consistency: lessOrEqualRefl`, about nothing but reflexivity) checked green.
+
+**Closed the same day.** `--library` now synthesizes the obligation and compares it against the
+named theorem's statement, failing with both sides printed. Verified by re-running the original
+symptom, which is now rejected:
+
+```
+- max — 'lessOrEqualRefl' does not state the obligation for clauses 0 and 1
+    it states:  forall a: Ordered; less_than(a, a) or a = a
+    wanted:     forall a: Ordered; forall b: Ordered; ((less_than(a, b) or a = b) and …) -> b = a
+```
+
+`totality:` and `termination:` get the same treatment. **The obligation is the arms' conditions
+taken IN ARM ORDER**, so a shared coverage theorem only serves two blocks whose arms are listed
+in the same order — which is why `max` and `min` both put the `a <= b` arm first.
+
+**The matcher runs after the engine drains**, so it holds no `Engine.Handle` and cannot rack a
+demand. It therefore once elaborated raw AST, and a statement written with a `define` died as
+`unknown identifier` under `--library` while the plain check passed. `Expand` is the only reader
+of the define registry, so the matcher now runs the expansion pre-pass handle-free
+(`Expand.expandStatedFormula`); an impossible demand reports "uncomparable" rather than
+inventing a verdict. Regression: `tests/cases/definition/library-define-stated/`.
+
 ## 12. An UNINSTANTIATED SCHEMA reports "0 theorems proven" and exits 0
 
 A schema's body is checked at its instantiations, so a schema no instance exercises is as
