@@ -47,6 +47,10 @@ pred relates = relation.relates
 intheory aFunctionIsSingleValued
 intheory aFunctionIsDefinedEverywhere
 intheory applyIsTheRelatedValue
+intheory anInvertibleRelationIsAnInjectiveSurjectiveFunction
+intheory anInjectiveRelationSeparatesLeftValues
+intheory aSurjectiveRelationReachesEveryRightValue
+intheory beingDefinedAtAPointIsReachingSomethingFromIt
 intheory applyPairIsTheRelatedValue
 intheory aFunctionRelatesItsApplication
 intheory theApplicationIsTheOnlyRelatedValue
@@ -115,6 +119,17 @@ axiom invertibleMeaning: forall r: Relation;
 // answers the question the old `isFunction(r)` guard was asking at every call site.
 sort Fn = Relation where isFunction
 
+// APPLICATION, TOTAL. No guard, because `f: Fn` is a function on all of `Left`.
+oper apply(f: Fn, a: Left) => Right
+axiom applyRelates: forall f: Fn; forall a: Left; relates(f, a, apply(f, a))
+
+oper applyPair(r: Relation, a: Left) => Right
+  requires singleValued(r) and definedAt(r, a)
+
+// The defining law: the value IS the one the relation relates.
+axiom applyPairRelates: forall r: Relation; forall a: Left;
+  (singleValued(r) and definedAt(r, a)) -> relates(r, a, applyPair(r, a))
+
 // The two halves, recovered from the sort's guard. Every proof over `Fn` starts from one of
 // these, so they are stated once rather than re-derived per theorem.
 theorem aFunctionIsSingleValued: forall f: Fn; singleValued(f)
@@ -178,10 +193,6 @@ proof
     forall f: Fn; forall a: Left; definedAt(f, a)
     [by generalize generalize-f]
 qed
-
-// APPLICATION, TOTAL. No guard, because `f: Fn` is a function on all of `Left`.
-oper apply(f: Fn, a: Left) => Right
-axiom applyRelates: forall f: Fn; forall a: Left; relates(f, a, apply(f, a))
 
 // APPLICATION IS THE RELATED VALUE, both ways — the bridge that turns a `relates` fact into an
 // equation and back. NO ANTECEDENT: being a function is carried by the sort, which is the whole
@@ -286,13 +297,6 @@ qed
 //
 // `singleValued` is the other half and is NOT a per-site obligation: it is what makes the value
 // well-defined at all, so it belongs to the relation rather than to the call.
-oper applyPair(r: Relation, a: Left) => Right
-  requires singleValued(r) and definedAt(r, a)
-
-// The defining law: the value IS the one the relation relates.
-axiom applyPairRelates: forall r: Relation; forall a: Left;
-  (singleValued(r) and definedAt(r, a)) -> relates(r, a, applyPair(r, a))
-
 // -- what application means -------------------------------------------------------------------
 
 // APPLICATION IS THE RELATED VALUE, both ways: `b` is the application exactly when the relation
@@ -716,4 +720,147 @@ proof
     forall r: Relation; forall a: Left;
       isFunction(r) -> definedAt(r, a)
     [by generalize generalize-r]
+qed
+
+// -- what the cross-sort properties mean ------------------------------------------------------
+
+// INVERTIBILITY UNPACKS to its three parts. Thin, but it is what a caller holding
+// `invertible(r)` needs in order to use any one of them, and it exercises the three defining
+// axioms that would otherwise sit unexercised in the library.
+theorem anInvertibleRelationIsAnInjectiveSurjectiveFunction: forall r: Relation;
+  invertible(r) -> (isFunction(r) and injective(r) and surjective(r))
+proof
+  @invertible-unfolds |
+    forall r2: Relation;
+      invertible(r2) iff (isFunction(r2) and injective(r2) and surjective(r2))
+    [by cite invertibleMeaning]
+  @generalize-r |
+    fix r: Relation {
+      @invertible-at-r |
+        invertible(r) iff (isFunction(r) and injective(r) and surjective(r))
+        [using specialize invertible-unfolds(r)]
+      @conclusion-at-r |
+        invertible(r) -> (isFunction(r) and injective(r) and surjective(r))
+        [using tautology invertible-at-r]
+    }
+  @conclusion |
+    forall r: Relation;
+      invertible(r) -> (isFunction(r) and injective(r) and surjective(r))
+    [by generalize generalize-r]
+qed
+
+// AN INJECTIVE RELATION SEPARATES ITS LEFT VALUES — `injective` read as the inference a caller
+// makes with it: two left values sharing a right value coincide.
+theorem anInjectiveRelationSeparatesLeftValues: forall r: Relation;
+  forall a, c: Left; forall b: Right;
+  injective(r) -> relates(r, a, b) -> relates(r, c, b) -> a = c
+proof
+  @injective-unfolds |
+    forall r2: Relation;
+      injective(r2) iff
+      (forall a2, c2: Left; forall b2: Right;
+      relates(r2, a2, b2) -> relates(r2, c2, b2) -> a2 = c2)
+    [by cite injectiveMeaning]
+  @generalize-r |
+    fix r: Relation {
+      @injective-at-r |
+        injective(r) iff
+          (forall a2, c2: Left; forall b2: Right;
+          relates(r, a2, b2) -> relates(r, c2, b2) -> a2 = c2)
+        [using specialize injective-unfolds(r)]
+      @generalize-a |
+        fix a: Left {
+          @generalize-c |
+            fix c: Left {
+              @generalize-b |
+                fix b: Right {
+                  @given-injective |
+                    assume injective(r) {
+                      @it-is-injective |
+                        injective(r)
+                        [by hypothesis given-injective]
+                      @separates-everywhere |
+                        forall a2, c2: Left; forall b2: Right;
+                          relates(r, a2, b2) -> relates(r, c2, b2) -> a2 = c2
+                        [using tautology it-is-injective injective-at-r]
+                      @conclusion-at-a-c-b |
+                        relates(r, a, b) -> relates(r, c, b) -> a = c
+                        [using specialize separates-everywhere(a, c, b)]
+                    }
+                  @conclusion-at-b |
+                    injective(r) -> relates(r, a, b) -> relates(r, c, b) -> a = c
+                    [by discharge given-injective]
+                }
+              @discharge-b |
+                forall b: Right;
+                  injective(r) -> relates(r, a, b) -> relates(r, c, b) -> a = c
+                [by generalize generalize-b]
+            }
+          @discharge-c |
+            forall c: Left; forall b: Right;
+              injective(r) -> relates(r, a, b) -> relates(r, c, b) -> a = c
+            [by generalize generalize-c]
+        }
+      @discharge-a |
+        forall a, c: Left; forall b: Right;
+          injective(r) -> relates(r, a, b) -> relates(r, c, b) -> a = c
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall r: Relation; forall a, c: Left; forall b: Right;
+      injective(r) -> relates(r, a, b) -> relates(r, c, b) -> a = c
+    [by generalize generalize-r]
+qed
+
+// A SURJECTIVE RELATION REACHES EVERY RIGHT VALUE.
+theorem aSurjectiveRelationReachesEveryRightValue: forall r: Relation; forall b: Right;
+  surjective(r) -> exists a: Left; relates(r, a, b)
+proof
+  @surjective-unfolds |
+    forall r2: Relation;
+      surjective(r2) iff (forall b2: Right; exists a2: Left; relates(r2, a2, b2))
+    [by cite surjectiveMeaning]
+  @generalize-r |
+    fix r: Relation {
+      @surjective-at-r |
+        surjective(r) iff (forall b2: Right; exists a2: Left; relates(r, a2, b2))
+        [using specialize surjective-unfolds(r)]
+      @generalize-b |
+        fix b: Right {
+          @given-surjective |
+            assume surjective(r) {
+              @it-is-surjective |
+                surjective(r)
+                [by hypothesis given-surjective]
+              @reaches-everything |
+                forall b2: Right; exists a2: Left; relates(r, a2, b2)
+                [using tautology it-is-surjective surjective-at-r]
+              @conclusion-at-b |
+                exists a: Left; relates(r, a, b)
+                [using specialize reaches-everything(b)]
+            }
+          @conclusion-surjective-implies |
+            surjective(r) -> exists a: Left; relates(r, a, b)
+            [by discharge given-surjective]
+        }
+      @discharge-b |
+        forall b: Right; surjective(r) -> exists a: Left; relates(r, a, b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall r: Relation; forall b: Right;
+      surjective(r) -> exists a: Left; relates(r, a, b)
+    [by generalize generalize-r]
+qed
+
+// BEING DEFINED AT A POINT IS REACHING SOMETHING FROM IT — `definedAt` unfolded, which is what
+// a caller establishing `applyPair`'s guard from a graph fact needs. `definedAt` itself is
+// load-bearing as that guard; this is the one step that connects it to the existential.
+theorem beingDefinedAtAPointIsReachingSomethingFromIt: forall r: Relation; forall a: Left;
+  definedAt(r, a) iff (exists b: Right; relates(r, a, b))
+proof
+  @conclusion |
+    forall r: Relation; forall a: Left;
+      definedAt(r, a) iff (exists b: Right; relates(r, a, b))
+    [by cite definedAtMeaning]
 qed
