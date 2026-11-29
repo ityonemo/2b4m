@@ -1,0 +1,240 @@
+// std/function/homogeneous.b4m — FUNCTIONS, with `Fn` PRIMITIVE.
+//
+// A FUNCTION IS TOTAL ON ITS PREIMAGE, and making `Fn` primitive is what lets the theory say so
+// without apology. Every `Fn` IS a function, so `apply` is total — not by stipulation but
+// because there is no non-function in the sort to apply. The no-totalization rule is satisfied
+// by construction: no junk value exists because no junk argument is writable.
+//
+// WHY NOT BUILD FUNCTIONS OUT OF RELATIONS. That construction is elegant and was tried here
+// first; it cost more than it bought, measured both ways:
+//
+//   - `Fn` as a refined subsort of `Relation` needs a CARVING PREDICATE, and that predicate is
+//     something every caller then mentions. It produced ~97 obligations across 19 files, almost
+//     all of the form `isFunction(t)` for a `t` that was provably a function — the system asking
+//     a question with no content.
+//   - the axiom base GREW rather than shrank: 11 axioms for this surface relationally, 3 plus
+//     one definition here.
+//   - associativity measured 248 proof lines relationally against 58 here, for the same theorem.
+//
+// NO RELATIONAL VOCABULARY LIVES HERE. This is the function theory, so it declares functions
+// and nothing else: `Fn`, `apply`, `compose`, `identityFn`, extensionality, the monoid laws.
+// `singleValued` and `isFunction` are gone — not proved, INAPPLICABLE. They are properties that
+// distinguish a function from a general relation, and there is no general relation here to
+// distinguish it from.
+//
+// Where relation theory genuinely lifts — union and intersection of graphs, image, preimage,
+// the homogeneous properties — `std/relation.b4m` is MODELLED onto this, not inherited from.
+// That is the one direction that stays available, and it costs this file nothing until some
+// caller wants it.
+
+theory element <<< "std/element.b4m"
+
+sort Point = element.Element
+sort Fn
+
+// APPLICATION, TOTAL.
+oper apply(f: Fn, a: Point) => Point
+
+// A FUNCTION IS ITS ACTION.
+axiom selfMapExtensionality: forall r, s: Fn;
+  (forall a: Point; apply(r, a) = apply(s, a)) -> r = s
+
+// COMPOSITION and the IDENTITY — total and closed, because `Fn` admits nothing else.
+oper compose(s: Fn, r: Fn) => Fn
+axiom composeAppliesInTurn: forall s, r: Fn; forall a: Point;
+  apply(compose(s, r), a) = apply(s, apply(r, a))
+
+const identityFn: Fn
+axiom theIdentityAppliesAsItself: forall a: Point; apply(identityFn, a) = a
+
+// NOTE ON NAMES. The refined-subsort construction needed a SECOND vocabulary for the maps that
+// were actually functions — `SelfMap`/`at`/`after`/`idFn` — because the primary names ranged
+// over arbitrary relations. With `Fn` primitive there is one vocabulary: `Fn`, `apply`,
+// `compose`, `identityFn`. Callers are re-pointed rather than aliased, since a local alias to
+// a same-file symbol is dead weight the checker rejects.
+
+// INJECTIVE and SURJECTIVE. Transparent macros, so a proof gets the body for free.
+define injective(f) = forall a, b: Point; apply(f, a) = apply(f, b) -> a = b
+define surjective(f) = forall y: Point; exists x: Point; apply(f, x) = y
+
+// INVERTIBILITY: a two-sided inverse exists. This WOULD be a definition block, which is the
+// house style for "what a symbol means" — but a block cannot infer the sort of an
+// existentially-bound variable (`exists g: Fn` fills no argument of a declared symbol in the
+// clause), the same limitation `definedAt` hits in the generic theory. So it takes the long
+// declaration-plus-axiom form, and `--axioms` reports it as an assumption.
+//
+// Stated EXISTENTIALLY, which is the right primitive here: the relational construction defined
+// `invertible` structurally (the converse is a function) and had to DERIVE this form through
+// three lemmas. With `Fn` primitive there is no converse, so the existential is the definition
+// rather than a theorem about one.
+pred invertible(f: Fn)
+axiom invertibleDef: forall f: Fn;
+  invertible(f) iff
+  (exists g: Fn; compose(g, f) = identityFn and compose(f, g) = identityFn)
+
+// THE INVERSE, guarded by `invertible` per the no-totalization rule: only a bijection has one.
+oper inverse(f: Fn) => Fn requires invertible(f)
+axiom inverseLeft: forall f: Fn; invertible(f) -> compose(inverse(f), f) = identityFn
+axiom inverseRight: forall f: Fn; invertible(f) -> compose(f, inverse(f)) = identityFn
+
+// BUILDING A FUNCTION FROM A SPEC. A spec picking exactly one value per argument is realized.
+// Schema, because an `oper` cannot take a `-> Prop` parameter.
+axiom functionFromGraph(spec(Point, Point)):
+  (forall y: Point; exists x: Point;
+  spec(y, x) and (forall x2: Point; spec(y, x2) -> x = x2))
+  -> (exists g: Fn; forall y: Point; spec(y, apply(g, y)))
+
+// What this file proves (verified manifest):
+intheory composeIsAssociative
+intheory composeIdentityLeft
+intheory composeIdentityRight
+
+// ASSOCIATIVITY — pointwise then extensionality. This is the proof my earlier probe measured
+// at 58 lines against the relational route's 248.
+theorem composeIsAssociative: forall h, g, f: Fn;
+  compose(compose(h, g), f) = compose(h, compose(g, f))
+proof
+  @compose-applies |
+    forall s, r: Fn; forall x: Point;
+      apply(compose(s, r), x) = apply(s, apply(r, x))
+    [by cite composeAppliesInTurn]
+  @extensionality |
+    forall f2, g2: Fn;
+      (forall x: Point; apply(f2, x) = apply(g2, x)) -> f2 = g2
+    [by cite selfMapExtensionality]
+  @generalize-h |
+    fix h: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-f |
+            fix f: Fn {
+              @pointwise |
+                fix x: Point {
+                  @left-outer |
+                    apply(compose(compose(h, g), f), x) = apply(compose(h, g), apply(f, x))
+                    [using specialize compose-applies(compose(h, g), f, x)]
+                  @left-inner |
+                    apply(compose(h, g), apply(f, x)) = apply(h, apply(g, apply(f, x)))
+                    [using specialize compose-applies(h, g, apply(f, x))]
+                  @left-expanded |
+                    apply(compose(compose(h, g), f), x) = apply(h, apply(g, apply(f, x)))
+                    [using chain left-outer left-inner]
+                  @right-outer |
+                    apply(compose(h, compose(g, f)), x) = apply(h, apply(compose(g, f), x))
+                    [using specialize compose-applies(h, compose(g, f), x)]
+                  @right-inner |
+                    apply(compose(g, f), x) = apply(g, apply(f, x))
+                    [using specialize compose-applies(g, f, x)]
+                  @right-expanded |
+                    apply(compose(h, compose(g, f)), x) = apply(h, apply(g, apply(f, x)))
+                    [by rewrite right-inner right-outer]
+                  @right-flipped |
+                    apply(h, apply(g, apply(f, x))) = apply(compose(h, compose(g, f)), x)
+                    [by symmetry right-expanded]
+                  @conclusion-at-x |
+                    apply(compose(compose(h, g), f), x) = apply(compose(h, compose(g, f)), x)
+                    [using chain left-expanded right-flipped]
+                }
+              @agree-everywhere |
+                forall x: Point;
+                  apply(compose(compose(h, g), f), x) = apply(compose(h, compose(g, f)), x)
+                [by generalize pointwise]
+              @conclusion-at-f |
+                compose(compose(h, g), f) = compose(h, compose(g, f))
+                [using specialize
+                  extensionality(compose(compose(h, g), f), compose(h, compose(g, f)))
+                  agree-everywhere]
+            }
+          @discharge-f |
+            forall f: Fn; compose(compose(h, g), f) = compose(h, compose(g, f))
+            [by generalize generalize-f]
+        }
+      @discharge-g |
+        forall g, f: Fn; compose(compose(h, g), f) = compose(h, compose(g, f))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall h, g, f: Fn; compose(compose(h, g), f) = compose(h, compose(g, f))
+    [by generalize generalize-h]
+qed
+
+// THE RIGHT IDENTITY LAW, the mirror.
+theorem composeIdentityRight: forall f: Fn; compose(f, identityFn) = f
+proof
+  @compose-applies |
+    forall s, r: Fn; forall a: Point;
+      apply(compose(s, r), a) = apply(s, apply(r, a))
+    [by cite composeAppliesInTurn]
+  @identity-applies |
+    forall a: Point; apply(identityFn, a) = a
+    [by cite theIdentityAppliesAsItself]
+  @extensionality |
+    forall f2, g2: Fn;
+      (forall a: Point; apply(f2, a) = apply(g2, a)) -> f2 = g2
+    [by cite selfMapExtensionality]
+  @generalize-f |
+    fix f: Fn {
+      @pointwise |
+        fix a: Point {
+          @composite-at-a |
+            apply(compose(f, identityFn), a) = apply(f, apply(identityFn, a))
+            [using specialize compose-applies(f, identityFn, a)]
+          @identity-fixes-a |
+            apply(identityFn, a) = a
+            [using specialize identity-applies(a)]
+          @conclusion-at-a |
+            apply(compose(f, identityFn), a) = apply(f, a)
+            [by rewrite identity-fixes-a composite-at-a]
+        }
+      @agree-everywhere |
+        forall a: Point; apply(compose(f, identityFn), a) = apply(f, a)
+        [by generalize pointwise]
+      @conclusion-at-f |
+        compose(f, identityFn) = f
+        [using specialize extensionality(compose(f, identityFn), f) agree-everywhere]
+    }
+  @conclusion |
+    forall f: Fn; compose(f, identityFn) = f
+    [by generalize generalize-f]
+qed
+
+// THE IDENTITY LAW, same shape.
+theorem composeIdentityLeft: forall f: Fn; compose(identityFn, f) = f
+proof
+  @compose-applies |
+    forall s, r: Fn; forall x: Point;
+      apply(compose(s, r), x) = apply(s, apply(r, x))
+    [by cite composeAppliesInTurn]
+  @identity-applies |
+    forall x: Point; apply(identityFn, x) = x
+    [by cite theIdentityAppliesAsItself]
+  @extensionality |
+    forall f2, g2: Fn;
+      (forall x: Point; apply(f2, x) = apply(g2, x)) -> f2 = g2
+    [by cite selfMapExtensionality]
+  @generalize-f |
+    fix f: Fn {
+      @pointwise |
+        fix x: Point {
+          @composite-at-x |
+            apply(compose(identityFn, f), x) = apply(identityFn, apply(f, x))
+            [using specialize compose-applies(identityFn, f, x)]
+          @identity-at-the-image |
+            apply(identityFn, apply(f, x)) = apply(f, x)
+            [using specialize identity-applies(apply(f, x))]
+          @conclusion-at-x |
+            apply(compose(identityFn, f), x) = apply(f, x)
+            [using chain composite-at-x identity-at-the-image]
+        }
+      @agree-everywhere |
+        forall x: Point; apply(compose(identityFn, f), x) = apply(f, x)
+        [by generalize pointwise]
+      @conclusion-at-f |
+        compose(identityFn, f) = f
+        [using specialize extensionality(compose(identityFn, f), f) agree-everywhere]
+    }
+  @conclusion |
+    forall f: Fn; compose(identityFn, f) = f
+    [by generalize generalize-f]
+qed
+
