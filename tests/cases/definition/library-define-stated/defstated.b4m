@@ -1,0 +1,74 @@
+// A `consistency:`/`totality:` theorem whose STATEMENT is written with a `define`.
+//
+// THE REGRESSION. The `--library` obligation matcher elaborates the named theorem's stated
+// formula and the synthesized obligation and compares them. It once elaborated the raw AST,
+// but Elab never meets a `define` — the expansion PRE-PASS is the only reader of the define
+// registry — so a statement mentioning one died as `unknown identifier`, under `--library`
+// only. The plain check passed, because proving goes through the pre-pass.
+//
+// `atMost` here mirrors `std/order.b4m`'s `less_or_equal`, which is where this
+// was found: `max`/`min` state their coverage obligation with it.
+theory peano_order <<< "std/peano/order.b4m"
+
+intheory pickConsistent
+intheory pickCovers
+intheory pickLow
+intheory pickHigh
+
+define atMost(a, b) = peano_order.less_than(a, b) or a = b
+
+oper pick(a: peano_order.Nat, b: peano_order.Nat) => peano_order.Nat:
+  pick(a, b) = b when atMost(a, b);
+  pick(a, b) = a when atMost(b, a).
+  consistency: pickConsistent
+  totality: pickCovers
+
+// Both sides of the comparison mention the define: the synthesized obligation takes the arms'
+// conditions AS WRITTEN, and this statement writes them the same way.
+theorem pickConsistent: forall a, b: peano_order.Nat;
+  (atMost(a, b) and atMost(b, a)) -> b = a
+proof
+  @antisymmetric |
+    forall x, y: peano_order.Nat; atMost(x, y) -> atMost(y, x) -> x = y
+    [using import(peano_order) lessOrEqualAntisymmetric]
+  @generalize-a |
+    fix a: peano_order.Nat {
+      @generalize-b |
+        fix b: peano_order.Nat {
+          @antisymmetric-at-b-a |
+            atMost(b, a) -> atMost(a, b) -> b = a
+            [using specialize antisymmetric(b, a)]
+          @conclusion-at-b |
+            (atMost(a, b) and atMost(b, a)) -> b = a
+            [using tautology antisymmetric-at-b-a]
+        }
+      @discharge-b |
+        forall b: peano_order.Nat; (atMost(a, b) and atMost(b, a)) -> b = a
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: peano_order.Nat; (atMost(a, b) and atMost(b, a)) -> b = a
+    [by generalize generalize-a]
+qed
+
+theorem pickCovers: forall a, b: peano_order.Nat; atMost(a, b) or atMost(b, a)
+proof
+  @conclusion |
+    forall a, b: peano_order.Nat; atMost(a, b) or atMost(b, a)
+    [using import(peano_order) lessOrEqualTotal]
+qed
+
+// cite both clauses so the definition is USED (--library's other rule)
+theorem pickLow: forall a, b: peano_order.Nat; atMost(a, b) -> pick(a, b) = b
+proof
+  @conclusion |
+    forall a, b: peano_order.Nat; atMost(a, b) -> pick(a, b) = b
+    [by definition(0) pick]
+qed
+
+theorem pickHigh: forall a, b: peano_order.Nat; atMost(b, a) -> pick(a, b) = a
+proof
+  @conclusion |
+    forall a, b: peano_order.Nat; atMost(b, a) -> pick(a, b) = a
+    [by definition(1) pick]
+qed

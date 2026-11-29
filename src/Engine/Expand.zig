@@ -87,7 +87,10 @@ const Scoped = struct { name: StrId, fresh: StrId };
 
 const Expander = struct {
     ctx: *Context,
-    h: *Engine.Handle,
+    /// null in a REPORTING pass (`expandStatedFormula`): the project is fully checked, so no
+    /// demand can be outstanding — and if one somehow were, there is no queue left to rack it
+    /// on, so the pass reports `suspended` and the caller treats the formula as uncomparable.
+    h: ?*Engine.Handle,
     arena: Allocator,
     /// the ROOT file (the consumer's decl) and its dense id
     file: Index,
@@ -101,6 +104,8 @@ const Expander = struct {
     blocker: ?Engine.TaskIndex = null,
     /// a misuse was diagnosed (no result this run)
     failed: bool = false,
+    /// a demand arose with no handle to rack it on (reporting pass) — report `suspended`
+    stalled: bool = false,
 
     fn root(self: *const Expander) Env {
         return .{ .file = self.file, .fid = self.fid, .params = &.{}, .def = null, .parent = null, .symbolize = self.opts.symbolize_root, .loc = null };
@@ -129,7 +134,11 @@ const Expander = struct {
         if (tok.qualifier == Index.none) return .{ .file = env.file, .fid = env.fid };
         const ns = try self.ctx.interner.namespace(.universe, env.file);
         const state = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = ns, .name = tok.qualifier }) orelse {
-            self.blocker = try self.h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = env.file, .name = tok.qualifier, .loc = tok.start, .loc_file = env.file }));
+            const h = self.h orelse {
+                self.stall();
+                return null;
+            };
+            self.blocker = try h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = env.file, .name = tok.qualifier, .loc = tok.start, .loc_file = env.file }));
             return null;
         };
         const imp = switch (state) {
@@ -146,9 +155,20 @@ const Expander = struct {
                 return null; // not a namespace — the elaborator diagnoses
             },
         };
-        switch (try self.ctx.demandParse(self.h, target_file)) {
+        const parse_state: Context.ParseState = if (self.h) |ph|
+            try self.ctx.demandParse(ph, target_file)
+        else if (self.ctx.fileOf(target_file)) |tfid|
+            // no handle: an unparsed target cannot be served, there is no queue left (see `h`)
+            self.ctx.parse_state.get(@intFromEnum(tfid))
+        else
+            .unparsed;
+        switch (parse_state) {
             .parsed => {},
             .parsing => |t| {
+                if (self.h == null) {
+                    self.stall();
+                    return null;
+                }
                 self.blocker = t;
                 return null;
             },
@@ -264,7 +284,11 @@ const Expander = struct {
         const target = (try self.targetOf(env, tok)) orelse return null;
         const ns = try self.ctx.interner.namespace(.universe, target.file);
         const state = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = ns, .name = tok.name }) orelse {
-            self.blocker = try self.h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = target.file, .name = tok.name, .loc = env.loc orelse tok.start, .loc_file = self.file }));
+            const h = self.h orelse {
+                self.stall();
+                return null;
+            };
+            self.blocker = try h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = target.file, .name = tok.name, .loc = env.loc orelse tok.start, .loc_file = self.file }));
             self.trace("demand IDENT '{s}' in file#{d} -> task#{d}", .{ self.text(tok.name), @intFromEnum(target.fid), @intFromEnum(self.blocker.?) });
             return null;
         };
@@ -776,10 +800,18 @@ const Expander = struct {
         try blocks.append(a, .{ .steps = arm.steps, .scope_mark = self.locals.items.len, .finish = .{ .arm = .{ .label = arm.label, .assumption = assumption } } });
     }
 
+    /// A demand we cannot serve because there is no handle (a reporting pass). Records the
+    /// stall so `finish` yields `suspended`; the caller then returns null the way an unserved
+    /// demand does.
+    fn stall(self: *Expander) void {
+        self.stalled = true;
+    }
+
     /// Yield for the caller: suspend on the last blocker, or report a diagnosed misuse.
     fn finish(self: *Expander) Verdict {
+        if (self.stalled) return .suspended;
         if (self.blocker) |b| {
-            self.h.suspendOn(b);
+            (self.h orelse unreachable).suspendOn(b);
             return .suspended;
         }
         if (self.failed) return .failed;
@@ -796,7 +828,7 @@ pub fn Outcome(comptime T: type) type {
     return union(enum) { ready: T, suspended, failed };
 }
 
-fn init(ctx: *Context, h: *Engine.Handle, file: Index, opts: Options) Allocator.Error!?Expander {
+fn init(ctx: *Context, h: ?*Engine.Handle, file: Index, opts: Options) Allocator.Error!?Expander {
     const fid = ctx.fileOf(file) orelse return null;
     return .{ .ctx = ctx, .h = h, .arena = ctx.arena, .file = file, .fid = fid, .opts = opts };
 }
@@ -810,6 +842,23 @@ pub fn expandFormula(ctx: *Context, h: *Engine.Handle, file: Index, e: *const as
         .ready => .{ .ready = out },
         .suspended => .suspended,
         .failed => .failed,
+    };
+}
+
+/// Expand a stated formula for a REPORTING pass — the `--library` gap collectors, which run
+/// after the engine has drained and so hold no handle. Everything they read is already parsed
+/// and resolved, so no demand can arise; null means one did anyway (or a misuse was diagnosed),
+/// and the caller treats the formula as uncomparable rather than inventing a verdict.
+///
+/// Without this a `define` in the statement reaches the elaborator unexpanded and dies as an
+/// `unknown identifier` — the define registry is read HERE, never by Elab.
+pub fn expandStatedFormula(ctx: *Context, file: Index, e: *const ast.Expr, opts: Options) Allocator.Error!?*const ast.Expr {
+    var x = (try init(ctx, null, file, opts)) orelse return e;
+    const env = x.root();
+    const out = try x.expandExpr(e, &env);
+    return switch (x.finish()) {
+        .ready => out,
+        .suspended, .failed => null,
     };
 }
 

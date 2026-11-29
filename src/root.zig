@@ -27,6 +27,7 @@ pub const Elab = @import("Engine/ProveTask/Elab.zig");
 pub const Prove = @import("Engine/ProveTask/Prove.zig");
 pub const Schema = @import("Engine/ProveTask/Schema.zig");
 pub const Delaborate = @import("Engine/ProveTask/Delaborate.zig");
+pub const Expand = @import("Engine/Expand.zig");
 pub const Accelerants = @import("Accelerants.zig");
 pub const smt = @import("Accelerants/smt.zig");
 pub const rewrite = @import("Accelerants/rewrite.zig");
@@ -867,14 +868,22 @@ fn statementMatches(
     const fact = ast.factOf(decl) orelse return null; // an alias states nothing of its own
     if (fact.params != null) return null; // a schema's statement is not a ground formula
 
-    const source = ctx.files.get(@intFromEnum(fid)).source;
+    const file = ctx.files.get(@intFromEnum(fid));
+    const source = file.source;
     var scratch: term.Pool = .init(arena, ctx.gpa);
     var walk: Walk = Walk.init(arena, ctx.interner, source, ctx.sink);
     var fresh: u32 = 0;
     var e = Elab.init(arena, ctx.io, ctx, ctx.interner, &ctx.idents, &scratch, ctx.sink, source, &walk, ns, &fresh);
 
-    const stated = e.elaborateExpr(fact.formula) catch return null;
-    const wanted = e.elaborateExpr(obligation) catch return null;
+    // EXPAND FIRST. Elab never meets a `define` — the expansion pre-pass is the only reader of
+    // the define registry — so a statement mentioning one (`less_or_equal(a, b)` on an order
+    // theory) would otherwise die here as an `unknown identifier`.
+    const fidx = try ctx.fileIndex(file.path);
+    const stated_ast = (try Expand.expandStatedFormula(ctx, fidx, fact.formula, .{})) orelse return null;
+    const wanted_ast = (try Expand.expandStatedFormula(ctx, fidx, obligation, .{})) orelse return null;
+
+    const stated = e.elaborateExpr(stated_ast) catch return null;
+    const wanted = e.elaborateExpr(wanted_ast) catch return null;
     if (scratch.alphaEq(stated.id, wanted.id)) return null;
     return .{
         .stated = print.render(arena, &scratch, ctx.interner, stated.id) catch return null,

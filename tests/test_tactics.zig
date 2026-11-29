@@ -140,6 +140,12 @@ pub fn addTests(
     // the synthesized obligation, discharged by one `definition_consistency` step.
     ctx.okSilent(&.{ "check", "--library", "tests/cases/definition/library-ok" });
 
+    // The obligation matcher runs AFTER the engine drains, so it holds no Engine.Handle and
+    // once elaborated raw AST — which Elab cannot read a `define` out of. A `consistency:`/
+    // `totality:` theorem stating its obligation with a define therefore died as
+    // `unknown identifier` under `--library` while the plain check passed.
+    ctx.okSilent(&.{ "check", "--library", "tests/cases/definition/library-define-stated" });
+
     // a named theorem that RESOLVES and is TRUE but states something else settles nothing.
     // Both sides are shown, because the author never wrote the obligation.
     ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency-mismatch" }, "error: 1 definition block(s) with an unsettled `consistency:` declaration:\n  - nrep  (tests/cases/definition/library-consistency-mismatch/wrong.b4m:23) — 'wrongStatement' does not state the obligation for clauses 0 and 1\n      it states:  ZERO = ZERO\n      wanted:     forall a: Nat; forall arg2: Nat; forall n: Nat; (arg2 = ZERO and arg2 = succ(n)) -> a = succ(a)\n");
