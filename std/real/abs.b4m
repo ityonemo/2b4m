@@ -1,26 +1,23 @@
-// std/real/abs.b4m — ABSOLUTE VALUE on ℝ.
+// std/real/abs.b4m — ABSOLUTE VALUE on ℝ, transferred from the ordered ring.
 //
-// Unlike `sqrt` in this directory, `abs` needs NO adjoined axioms: ℝ's order decides the sign,
-// so the two arms define it outright and the symbol is eliminable. `--axioms` reports a
-// DEFINITION rather than an assumption, and the block owes nothing — its arms' conditions are
-// literal complements, so `consistency:` discharges by the propositional route (no vacuity
-// schema, no axioms) and `totality:` autodetects.
+// `abs` and its facts are proved once in `std/ring/order.b4m`, because that is all they need:
+// the triangle inequality rests on four additive and four order axioms, with no `mul` and no
+// inverses anywhere. This file names them at ℝ so a consumer can cite them locally — a fact the
+// ordered ring proves but ℝ never NAMES cannot be cited from outside, even with the
+// transferring model in scope.
 //
-// It is TOTAL, correctly: every real has an absolute value, so there is nothing to guard. The
-// no-totalizing rule forbids inventing a value where the mathematics has none; it does not
-// forbid a function that is genuinely defined everywhere.
-//
-// WHY IT IS HERE. The ε–N condition that any limit notion needs is stated with `abs`, and `std`
-// had none — found while scoping the Lean GRH statements
-// (`examples/grh-lean/2b4m/GAPS.md`). ℂ's `modulus` is the analogous operation one layer up and
-// is built from `sqrt`; on ℝ the order suffices.
+// ℂ's `modulus` is the analogous operation one layer up and is built from `sqrt`; on ℝ the order
+// suffices.
 theory real <<< "std/real.b4m"
+theory ring <<< "std/ring.b4m"
+theory ring_order <<< "std/ring/order.b4m"
 
 sort Real = real.Real
 const ZERO = real.ZERO
 oper add = real.add
 oper neg = real.neg
 pred less_than = real.less_than
+
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 
 // What this file proves (verified manifest):
@@ -32,19 +29,50 @@ intheory aValueIsAtMostItsAbsoluteValue
 intheory aNegationIsAtMostTheAbsoluteValue
 intheory triangleInequality
 
+// ℝ's own `abs`, same two arms. It is DECLARED here rather than aliased because the model maps
+// it (a source symbol arrives over the source sort), and the arms are what the model discharges
+// the ordered ring's own definition against.
 oper abs(a: Real) => Real:
   abs(a) = a when not less_than(a, ZERO);
   abs(a) = neg(a) when less_than(a, ZERO).
   consistency: _
 
-// The two arms, each read back as a theorem so a consumer cites a name rather than a clause
-// index and the guard condition is explicit in the statement.
+// ℝ's ordered-ring model, extended with `abs` so the facts below transfer at `Real`.
+model RealAbs {
+  ring_order.OrderedRing: Real
+  ring.Ring: Real
+  ring.ZERO: ZERO
+  ring.add: add
+  ring.neg: neg
+  ring.mul: real.mul
+  ring.ONE: real.ONE
+  ring.addIsAssociative <- real.addIsAssociative
+  ring.addZeroLeft <- real.addZeroLeft
+  ring.addNegLeft <- real.addNegLeft
+  ring.addIsCommutative <- real.addIsCommutative
+  ring.mulIsAssociative <- real.mulIsAssociative
+  ring.mulAddDistribLeft <- real.mulAddDistribLeft
+  ring.mulAddDistribRight <- real.mulAddDistribRight
+  ring_order.ZERO: ZERO
+  ring_order.add: add
+  ring_order.neg: neg
+  ring_order.less_than: less_than
+  ring_order.abs: abs
+  ring_order.abs <- abs
+  ring_order.lessThanIrreflexive <- real.lessThanIrreflexive
+  ring_order.lessThanTransitive <- real.lessThanTransitive
+  ring_order.lessThanTrichotomy <- real.lessThanTrichotomy
+  ring_order.lessThanAddRight <- real.lessThanAddRight
+  ring_order.lessThanAddCancel <- real.lessThanAddCancel
+  ring_order.positiveProduct <- real.positiveProduct
+}
+
 theorem absOfANonnegativeIsItself: forall a: Real;
   (not less_than(a, ZERO)) -> abs(a) = a
 proof
   @conclusion |
     forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
-    [by definition(0) abs]
+    [using model(RealAbs) ring_order.absOfANonnegativeIsItself]
 qed
 
 theorem absOfANegativeIsItsNegation: forall a: Real;
@@ -52,375 +80,41 @@ theorem absOfANegativeIsItsNegation: forall a: Real;
 proof
   @conclusion |
     forall a: Real; less_than(a, ZERO) -> abs(a) = neg(a)
-    [by definition(1) abs]
+    [using model(RealAbs) ring_order.absOfANegativeIsItsNegation]
 qed
 
-// |0| = 0. Needs the irreflexivity of `<` to know ZERO is not negative.
 theorem absOfZeroIsZero: abs(ZERO) = ZERO
 proof
-  @nothing-is-below-itself |
-    forall a: Real; not less_than(a, a)
-    [using import(real) lessThanIrreflexive]
-  @zero-is-not-negative |
-    not less_than(ZERO, ZERO)
-    [using specialize nothing-is-below-itself(ZERO)]
-  @nonnegative-arm |
-    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
-    [by cite absOfANonnegativeIsItself]
   @conclusion |
     abs(ZERO) = ZERO
-    [using specialize nonnegative-arm(ZERO) zero-is-not-negative]
+    [using model(RealAbs) ring_order.absOfZeroIsZero]
 qed
 
-// |a| >= 0, the property every use of `abs` in an ε–N condition relies on. The negative arm
-// needs that negating a negative gives a positive, which is ℝ's order interacting with its
-// additive inverse.
 theorem absIsNonnegative: forall a: Real; not less_than(abs(a), ZERO)
 proof
-  @nonnegative-arm |
-    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
-    [by cite absOfANonnegativeIsItself]
-  @negation-flips |
-    forall a: Real; less_than(a, ZERO) -> less_than(ZERO, neg(a))
-    [using import(real) negOfNegativeIsPositive]
-  @nothing-is-below-itself |
-    forall a: Real; not less_than(a, a)
-    [using import(real) lessThanIrreflexive]
-  // Asymmetry is not one of ℝ's order axioms; it follows from transitivity plus
-  // irreflexivity, and is derived here at the instance the proof needs.
-  @below-is-transitive |
-    forall a, b, c: Real; less_than(a, b) -> less_than(b, c) -> less_than(a, c)
-    [using import(real) lessThanTransitive]
-  @generalize-a |
-    fix a: Real {
-      @a-is-negative-or-not |
-        less_than(a, ZERO) or (not less_than(a, ZERO))
-        [using tautology]
-      // The two arms are handled separately because `tautology` reads `abs(a)` as an atom
-      // unrelated to `a` or `neg(a)`: it cannot substitute an equation into another atom, so
-      // each arm REWRITES `abs(a)` to its value before concluding.
-      @when-negative |
-        assume less_than(a, ZERO) {
-          @a-below-zero |
-            less_than(a, ZERO)
-            [by hypothesis when-negative]
-          @abs-is-the-negation |
-            abs(a) = neg(a)
-            [using specialize absOfANegativeIsItsNegation(a) a-below-zero]
-          @zero-below-the-negation |
-            less_than(ZERO, neg(a))
-            [using specialize negation-flips(a) a-below-zero]
-          @zero-not-below-zero |
-            not less_than(ZERO, ZERO)
-            [using specialize nothing-is-below-itself(ZERO)]
-          @transitive-through-the-negation |
-            less_than(ZERO, neg(a)) -> less_than(neg(a), ZERO) -> less_than(ZERO, ZERO)
-            [using specialize below-is-transitive(ZERO, neg(a), ZERO)]
-          @negation-not-below-zero |
-            not less_than(neg(a), ZERO)
-            [using tautology zero-below-the-negation zero-not-below-zero
-              transitive-through-the-negation]
-          @conclusion-when-negative |
-            not less_than(abs(a), ZERO)
-            [by rewrite abs-is-the-negation negation-not-below-zero]
-        }
-      @when-nonnegative |
-        assume not less_than(a, ZERO) {
-          @a-not-below-zero |
-            not less_than(a, ZERO)
-            [by hypothesis when-nonnegative]
-          @abs-is-itself |
-            abs(a) = a
-            [using specialize nonnegative-arm(a) a-not-below-zero]
-          @conclusion-when-nonnegative |
-            not less_than(abs(a), ZERO)
-            [by rewrite abs-is-itself a-not-below-zero]
-        }
-      @conclusion-nonneg-at-a |
-        not less_than(abs(a), ZERO)
-        [by common_conclusion a-is-negative-or-not when-negative when-nonnegative]
-    }
   @conclusion |
     forall a: Real; not less_than(abs(a), ZERO)
-    [by generalize generalize-a]
+    [using model(RealAbs) ring_order.absIsNonnegative]
 qed
 
-// -- the bounds that make |·| an absolute value ------------------------------------------------
-
-// a <= |a|, for every real. On the nonnegative arm this is equality; on the negative arm `a` is
-// below ZERO and `|a|` is not, so `a` is strictly below. Both halves of the triangle inequality
-// rest on this and on its companion below.
 theorem aValueIsAtMostItsAbsoluteValue: forall a: Real; less_or_equal(a, abs(a))
 proof
-  @nonnegative-arm |
-    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
-    [by cite absOfANonnegativeIsItself]
-  @abs-is-nonnegative |
-    forall a: Real; not less_than(abs(a), ZERO)
-    [by cite absIsNonnegative]
-  @not-below-means-at-most |
-    forall a, b: Real; (not less_than(a, b)) -> less_or_equal(b, a)
-    [using import(real) notLessThanImpliesLessOrEqual]
-  @below-then-at-most |
-    forall a, b, c: Real; less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
-    [using import(real) lessThanThenLessOrEqual]
-  @generalize-a |
-    fix a: Real {
-      @a-is-negative-or-not |
-        less_than(a, ZERO) or (not less_than(a, ZERO))
-        [using tautology]
-      @bound-either-way |
-        less_or_equal(a, abs(a))
-        case a-is-negative-or-not {
-          @when-negative |
-            assume less_than(a, ZERO) {
-              @a-below-zero |
-                less_than(a, ZERO)
-                [by hypothesis when-negative]
-              @abs-not-below-zero |
-                not less_than(abs(a), ZERO)
-                [using specialize abs-is-nonnegative(a)]
-              @zero-at-most-abs |
-                less_or_equal(ZERO, abs(a))
-                [using specialize not-below-means-at-most(abs(a), ZERO)
-                  abs-not-below-zero]
-              @a-strictly-below-abs |
-                less_than(a, abs(a))
-                [using specialize below-then-at-most(a, ZERO, abs(a))
-                  a-below-zero zero-at-most-abs]
-              @conclusion-negative-arm |
-                less_or_equal(a, abs(a))
-                [by either_lhs a-strictly-below-abs]
-            }
-          @when-nonnegative |
-            assume not less_than(a, ZERO) {
-              @a-not-below-zero |
-                not less_than(a, ZERO)
-                [by hypothesis when-nonnegative]
-              @abs-is-a |
-                abs(a) = a
-                [using specialize nonnegative-arm(a) a-not-below-zero]
-              @a-equals-abs |
-                a = abs(a)
-                [by symmetry abs-is-a]
-              @conclusion-nonnegative-arm |
-                less_or_equal(a, abs(a))
-                [by either_rhs a-equals-abs]
-            }
-        }
-    }
   @conclusion |
     forall a: Real; less_or_equal(a, abs(a))
-    [by generalize generalize-a]
+    [using model(RealAbs) ring_order.aValueIsAtMostItsAbsoluteValue]
 qed
 
-// -a <= |a|, the companion bound. On the NEGATIVE arm this is equality (`|a| = -a`); on the
-// nonnegative arm `-a` is at most ZERO, which is at most `|a| = a`.
 theorem aNegationIsAtMostTheAbsoluteValue: forall a: Real; less_or_equal(neg(a), abs(a))
 proof
-  @nonnegative-arm |
-    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
-    [by cite absOfANonnegativeIsItself]
-  @negative-arm |
-    forall a: Real; less_than(a, ZERO) -> abs(a) = neg(a)
-    [by cite absOfANegativeIsItsNegation]
-  @neg-of-nonneg-is-nonpos |
-    forall x: Real; less_than(ZERO, x) -> less_than(neg(x), ZERO)
-    [using import(real) negOfPositiveIsNegative]
-  @not-below-means-at-most |
-    forall a, b: Real; (not less_than(a, b)) -> less_or_equal(b, a)
-    [using import(real) notLessThanImpliesLessOrEqual]
-  @at-most-is-transitive |
-    forall a, b, c: Real; less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)
-    [using import(real) lessOrEqualTransitive]
-  @below-to-at-most |
-    forall a, b: Real; less_than(a, b) -> less_or_equal(a, b)
-    [using import(real) lessThanToLessOrEqual]
-  @neg-zero-is-zero |
-    neg(ZERO) = ZERO
-    [using import(real) negZero]
-  @generalize-a |
-    fix a: Real {
-      @a-is-negative-or-not |
-        less_than(a, ZERO) or (not less_than(a, ZERO))
-        [using tautology]
-      @bound-either-way |
-        less_or_equal(neg(a), abs(a))
-        case a-is-negative-or-not {
-          @when-negative |
-            assume less_than(a, ZERO) {
-              @a-below-zero |
-                less_than(a, ZERO)
-                [by hypothesis when-negative]
-              @abs-is-neg-a |
-                abs(a) = neg(a)
-                [using specialize negative-arm(a) a-below-zero]
-              @neg-a-equals-abs |
-                neg(a) = abs(a)
-                [by symmetry abs-is-neg-a]
-              @conclusion-negative-arm |
-                less_or_equal(neg(a), abs(a))
-                [by either_rhs neg-a-equals-abs]
-            }
-          @when-nonnegative |
-            assume not less_than(a, ZERO) {
-              @a-not-below-zero |
-                not less_than(a, ZERO)
-                [by hypothesis when-nonnegative]
-              @abs-is-a |
-                abs(a) = a
-                [using specialize nonnegative-arm(a) a-not-below-zero]
-              @zero-at-most-a |
-                less_or_equal(ZERO, a)
-                [using specialize not-below-means-at-most(a, ZERO) a-not-below-zero]
-              // `-a <= 0`: either `a` is strictly positive, making `-a` strictly negative, or
-              // `a` IS zero, making `-a` zero too.
-              @a-positive-or-zero |
-                less_than(ZERO, a) or ZERO = a
-                [using tautology zero-at-most-a]
-              @neg-a-at-most-zero |
-                less_or_equal(neg(a), ZERO)
-                case a-positive-or-zero {
-                  @when-positive |
-                    assume less_than(ZERO, a) {
-                      @zero-below-a |
-                        less_than(ZERO, a)
-                        [by hypothesis when-positive]
-                      @neg-a-below-zero |
-                        less_than(neg(a), ZERO)
-                        [using specialize neg-of-nonneg-is-nonpos(a) zero-below-a]
-                      @conclusion-positive |
-                        less_or_equal(neg(a), ZERO)
-                        [using specialize below-to-at-most(neg(a), ZERO) neg-a-below-zero]
-                    }
-                  @when-zero |
-                    assume ZERO = a {
-                      @zero-is-a |
-                        ZERO = a
-                        [by hypothesis when-zero]
-                      @a-is-zero |
-                        a = ZERO
-                        [by symmetry zero-is-a]
-                      @neg-a-is-zero |
-                        neg(a) = ZERO
-                        [by rewrite a-is-zero neg-zero-is-zero]
-                      @conclusion-zero |
-                        less_or_equal(neg(a), ZERO)
-                        [by either_rhs neg-a-is-zero]
-                    }
-                }
-              @zero-at-most-abs |
-                less_or_equal(ZERO, abs(a))
-                [by rewrite abs-is-a zero-at-most-a]
-              @conclusion-nonnegative-arm |
-                less_or_equal(neg(a), abs(a))
-                [using specialize at-most-is-transitive(neg(a), ZERO, abs(a))
-                  neg-a-at-most-zero zero-at-most-abs]
-            }
-        }
-    }
   @conclusion |
     forall a: Real; less_or_equal(neg(a), abs(a))
-    [by generalize generalize-a]
+    [using model(RealAbs) ring_order.aNegationIsAtMostTheAbsoluteValue]
 qed
 
-// THE TRIANGLE INEQUALITY: |a + b| <= |a| + |b|.
-//
-// The argument is the standard one, and it needs no case split on the SIGNS of `a` and `b` —
-// only on the sign of their sum. Both `a + b` and `-(a + b)` are bounded by `|a| + |b|`:
-//   a + b    <= |a| + |b|   by adding the two bounds `a <= |a|` and `b <= |b|`
-//   -(a + b) <= |a| + |b|   the same, from `-a <= |a|` and `-b <= |b|`, since
-//                           `-(a + b) = -a + -b`
-// and `|a + b|` IS one of those two, by the definition's two arms. So each arm closes by
-// rewriting `|a + b|` to its value and citing the matching bound.
 theorem triangleInequality: forall a, b: Real;
   less_or_equal(abs(add(a, b)), add(abs(a), abs(b)))
 proof
-  @nonnegative-arm |
-    forall x: Real; (not less_than(x, ZERO)) -> abs(x) = x
-    [by cite absOfANonnegativeIsItself]
-  @negative-arm |
-    forall x: Real; less_than(x, ZERO) -> abs(x) = neg(x)
-    [by cite absOfANegativeIsItsNegation]
-  @value-bound |
-    forall x: Real; less_or_equal(x, abs(x))
-    [by cite aValueIsAtMostItsAbsoluteValue]
-  @negation-bound |
-    forall x: Real; less_or_equal(neg(x), abs(x))
-    [by cite aNegationIsAtMostTheAbsoluteValue]
-  @at-most-adds |
-    forall x, y, z, w: Real;
-      less_or_equal(x, y) -> less_or_equal(z, w) -> less_or_equal(add(x, z), add(y, w))
-    [using import(real) lessOrEqualAddBoth]
-  @negation-of-a-sum |
-    forall x, y: Real; neg(add(x, y)) = add(neg(x), neg(y))
-    [using import(real) negAdd]
-  @generalize-a |
-    fix a: Real {
-      @generalize-b |
-        fix b: Real {
-          @a-bounded |
-            less_or_equal(a, abs(a))
-            [using specialize value-bound(a)]
-          @b-bounded |
-            less_or_equal(b, abs(b))
-            [using specialize value-bound(b)]
-          @sum-bounded |
-            less_or_equal(add(a, b), add(abs(a), abs(b)))
-            [using specialize at-most-adds(a, abs(a), b, abs(b)) a-bounded b-bounded]
-          @neg-a-bounded |
-            less_or_equal(neg(a), abs(a))
-            [using specialize negation-bound(a)]
-          @neg-b-bounded |
-            less_or_equal(neg(b), abs(b))
-            [using specialize negation-bound(b)]
-          @neg-sum-as-sum-of-negs |
-            less_or_equal(add(neg(a), neg(b)), add(abs(a), abs(b)))
-            [using specialize at-most-adds(neg(a), abs(a), neg(b), abs(b))
-              neg-a-bounded neg-b-bounded]
-          @neg-sum-expands |
-            neg(add(a, b)) = add(neg(a), neg(b))
-            [using specialize negation-of-a-sum(a, b)]
-          @neg-sum-bounded |
-            less_or_equal(neg(add(a, b)), add(abs(a), abs(b)))
-            [by rewrite neg-sum-expands neg-sum-as-sum-of-negs]
-          @sum-is-negative-or-not |
-            less_than(add(a, b), ZERO) or (not less_than(add(a, b), ZERO))
-            [using tautology]
-          @conclusion-at-b |
-            less_or_equal(abs(add(a, b)), add(abs(a), abs(b)))
-            case sum-is-negative-or-not {
-              @when-sum-negative |
-                assume less_than(add(a, b), ZERO) {
-                  @sum-below-zero |
-                    less_than(add(a, b), ZERO)
-                    [by hypothesis when-sum-negative]
-                  @abs-sum-is-neg-sum |
-                    abs(add(a, b)) = neg(add(a, b))
-                    [using specialize negative-arm(add(a, b)) sum-below-zero]
-                  @conclusion-negative |
-                    less_or_equal(abs(add(a, b)), add(abs(a), abs(b)))
-                    [by rewrite abs-sum-is-neg-sum neg-sum-bounded]
-                }
-              @when-sum-nonnegative |
-                assume not less_than(add(a, b), ZERO) {
-                  @sum-not-below-zero |
-                    not less_than(add(a, b), ZERO)
-                    [by hypothesis when-sum-nonnegative]
-                  @abs-sum-is-sum |
-                    abs(add(a, b)) = add(a, b)
-                    [using specialize nonnegative-arm(add(a, b)) sum-not-below-zero]
-                  @conclusion-nonnegative |
-                    less_or_equal(abs(add(a, b)), add(abs(a), abs(b)))
-                    [by rewrite abs-sum-is-sum sum-bounded]
-                }
-            }
-        }
-      @discharge-b |
-        forall b: Real; less_or_equal(abs(add(a, b)), add(abs(a), abs(b)))
-        [by generalize generalize-b]
-    }
   @conclusion |
     forall a, b: Real; less_or_equal(abs(add(a, b)), add(abs(a), abs(b)))
-    [by generalize generalize-a]
+    [using model(RealAbs) ring_order.triangleInequality]
 qed
