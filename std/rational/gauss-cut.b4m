@@ -7,8 +7,7 @@
 //     sort IntPolyCut = QPoly where hasIntegerCoefficients
 //     model IntegerPolynomialsOnTheCut { intpoly.IntPoly: IntPolyCut; intpoly.Int: Integer }
 //
-// and that is UNFINISHED WORK, not a language wall. An earlier note here claimed the engine
-// could not compose nested models; that was wrong — `std` composes models in 40 places, and
+// and that is UNFINISHED WORK, not a language wall: `std` composes models in 40 places, and
 // the sort mapping above is accepted when probed. What the probe then hits is an
 // INCOMPLETE DISCHARGE: each symbol the transferred proof reaches has to be mapped, revealed
 // one at a time by a sort error in whichever source file it lands in. Finishing it is
@@ -22,7 +21,8 @@
 //
 // `std/integer/polynomial.b4m` builds ℤ[x] as its own sort `IntPoly`. That makes "f is
 // irreducible over ℚ" inexpressible about an `IntPoly`: the two polynomial sorts have no
-// embedding between them, and AATA Theorem 17.15's conclusion is exactly such a statement.
+// embedding between them, and a statement about irreducibility over ℚ is exactly such a
+// statement.
 //
 // Here ℤ[x] is instead CUT OUT of ℚ[x] by `hasIntegerCoefficients`. Then a ℤ[x] polynomial IS
 // a ℚ[x] polynomial, "no factorization in ℤ[x]" and "irreducible over ℚ" are statements about
@@ -677,18 +677,12 @@ qed
 // Eisenstein's modulus, as a ℚ-cut element. Keeping it on the cut rather than reusing
 // `mod_n.N` is what avoids mixing an `Int` modulus with ℚ-cut operands in one divisibility
 // statement — the link to ℤ_N[x] then runs through `qcls`'s laws alone.
-// THERE IS ONLY ONE MODULUS. An earlier version of this file carried a separate cut-side
-// modulus `QN` with its own congruence axiom, and stated the reduction argument's hypotheses
-// as `dividesIntegrally(QN, …)`. That was a real defect: `QN` and `mod_n.N` were independent
-// constants, so the reduction theorem's `is_prime(mod_n.N)` hypothesis constrained one number
-// while its conclusion spoke of another. Every step type-checked, which is why it survived a
-// strict check and a `--axioms` run — both congruence axioms sat in the base, and that was
-// the tell I failed to read.
-//
-// The fix is to have no second modulus at all. "The modulus divides a" is expressed as
-// "a reduces to zero", which is what it means, and `mod_n.N` is then the only modulus in
-// play — so `is_prime(mod_n.N)` constrains exactly the thing the conclusions are about.
-// One fewer axiom and one fewer constant than the broken version.
+// THERE IS ONLY ONE MODULUS. "The modulus divides a" is expressed as "a reduces to zero",
+// which is what it means, and `mod_n.N` is then the only modulus in play — so
+// `is_prime(mod_n.N)` constrains exactly the thing the conclusions are about. A separate
+// cut-side modulus with its own congruence axiom would be an independent constant unrelated
+// to `mod_n.N`, so a hypothesis naming one and a conclusion naming the other would silently
+// talk past each other despite both type-checking.
 
 // `qcls` is the cut's reduction modulo `mod_n.N`, landing in the EXISTING ℤ_N[x]'s
 // coefficient ring. TWO axioms, the homomorphism laws. No congruence axiom — congruence is
@@ -701,7 +695,7 @@ qed
 // AXIOMS instead, which is how the rest of `std/` handles a partial operation — `qcls` is
 // total on ℚ and simply uninteresting off the cut.
 oper qcls(a: Q) => Zn
-// "The modulus divides a" — a reduces to zero. This is the cut-side divisibility notion the
+// The modulus divides a, i.e. a reduces to zero. This is the cut-side divisibility notion the
 // reduction argument uses throughout, and it is a DEFINITION rather than an axiom, so it
 // cannot drift from what `qcls` actually does.
 define reducesToZero(a) = (qcls(a) = mod_n.ZERO)
@@ -742,11 +736,11 @@ proof
 qed
 
 // -- REDUCTION OF A CUT POLYNOMIAL ---------------------------------------------------------
-// Judson's "let α₁'(x) be the polynomial in ℤ_p[x] obtained by reducing the coefficients of
-// α₁(x) modulo p" — from the cut this time, into the same ℤ_N[x].
+// `qreduce` sends a cut polynomial α(x) to the polynomial in ℤ_p[x] obtained by reducing each
+// of α's coefficients modulo p — from the cut this time, into the same ℤ_N[x].
 oper qreduce(p: QPoly) => ZnPoly
-// A polynomial with a coefficient the modulus misses reduces to something nonzero — Judson's
-// "there exists a coefficient a_i such that p ∤ a_i" giving α₁'(x) ≠ 0.
+// A polynomial with a coefficient the modulus misses reduces to something nonzero: if some
+// coefficient a_i is not divisible by p, the reduction α'(x) is nonzero.
 theorem aSurvivingCoefficientSurvivesReduction: forall p: QPoly; forall i: Nat;
   hasIntegerCoefficients(p) ->
   (not reducesToZero(qpoly.qcoeff(p, i))) ->
@@ -825,11 +819,10 @@ proof
 qed
 
 // -- REDUCTION COMMUTES WITH MULTIPLICATION ------------------------------------------------
-// Judson writes $\alpha_1'(x)\beta_1'(x)$ where he means $(\alpha_1\beta_1)'(x)$, which is
-// only legitimate because reduction commutes with multiplication. He leaves that to the
-// reader; it is proved here by induction on the convolution index, since the two convolution
-// recursions are the same recursion and `qcls` is an additive and multiplicative homomorphism
-// termwise.
+// Writing α'(x)β'(x) for (α·β)'(x) is only legitimate because reduction commutes with
+// multiplication. Proved here by induction on the convolution index, since the two
+// convolution recursions are the same recursion and `qcls` is an additive and multiplicative
+// homomorphism termwise.
 theorem qreduceCommutesWithTheConvolution: forall p, q: QPoly;
   forall i, k: Nat;
   hasIntegerCoefficients(p) -> hasIntegerCoefficients(q) ->
@@ -1350,7 +1343,7 @@ proof
     [by generalize generalize-p]
 qed
 
-// Reduction is multiplicative: Judson's α₁'β₁' = (α₁β₁)'.
+// Reduction is multiplicative: α'·β' = (α·β)'.
 theorem qreduceIsMultiplicative: forall p, q: QPoly;
   hasIntegerCoefficients(p) -> hasIntegerCoefficients(q) ->
   mod_n_poly.zmulP(qreduce(p), qreduce(q)) =
@@ -1550,8 +1543,8 @@ qed
 // The engine of both Gauss's d ≠ 1 case and Eisenstein's Criterion, now stated about
 // polynomials in ℚ[x] rather than in a separate ℤ[x] sort.
 //
-// Judson: reduce both factors modulo the prime. The product reduces to zero, because the
-// modulus divides every coefficient of the product. But ℤ_N[x] is an integral domain and
+// The argument: reduce both factors modulo the prime. The product reduces to zero, because
+// the modulus divides every coefficient of the product. But ℤ_N[x] is an integral domain and
 // neither factor reduced to zero. Contradiction.
 //
 // `modNPolynomialsHaveNoZeroDivisors` is cited DIRECTLY — it is a fact about ℤ_N[x] with no ℚ
@@ -1566,8 +1559,8 @@ qed
 // That is the sanctioned pattern here rather than a shortcut: the ℤ_n-via-models spike
 // settled that ℤ_n needs no indexed sorts, and quantifying over the modulus would require
 // ℤ_p over the ℚ-cut — the one ℤ_n composition that is architecturally parked
-// (`scratch-needswork/q-z6.b4m` still reaches the wall). Judson's own "for all n" is always
-// "fix n and reason", which is exactly this.
+// (`scratch-needswork/q-z6.b4m` still reaches the wall). A universal "for all n" claim is
+// always proved this way — fix n and reason — which is exactly what this theorem does.
 theorem theModulusCannotDivideEveryProductCoefficient: forall f, g: QPoly;
   forall i, j: Nat;
   mod_n_poly.is_prime(mod_n.N) ->
@@ -1726,15 +1719,16 @@ proof
 qed
 
 // -- EISENSTEIN'S SIGN ARGUMENT, AT THE MODULUS --------------------------------------------
-// Judson's `p | a_0` with `p² ∤ a_0` is what produces "p misses a coefficient of one factor".
+// `p | a_0` together with `p² ∤ a_0` produces "p misses a coefficient of one factor".
 // `std/rational/integer-product.b4m` proves that for a parameterised prime via Bézout; here it
 // is restated for the MODULUS, which is the form the reduction argument above consumes.
 //
 // Restating rather than citing is what lets the two halves compose: the parameterised version
 // speaks in `dividesIntegrally(p, ·)`, the reduction argument in `reducesToZero`, and there is
-// no sound bridge between them (an earlier attempt at one is what introduced the two-modulus
-// defect). Nothing is lost by restating at the modulus, because the modulus is an arbitrary
-// positive constant — see the note on the reduction theorem.
+// no sound bridge between them — bridging the two would require a second modulus distinct
+// from `mod_n.N`, which is exactly the duplication this file avoids (see the note on the
+// reduction theorem above). Nothing is lost by restating at the modulus, because the modulus
+// is an arbitrary positive constant — see the note on the reduction theorem.
 //
 // At the modulus the argument is also SHORTER: `reducesToZero` is `qcls(·) = ZERO`, so
 // "N divides a product" is a vanishing class product, and ℤ_N having no zero divisors
@@ -1824,10 +1818,10 @@ qed
 // modulus does not divide BOTH constant factors, at least one survives.
 //
 // This is pure propositional restructuring — no integrality and no `N²` term is needed, which
-// is why there is still only one modulus. Judson phrases the hypothesis as `p² ∤ a_0`; what
-// the proof consumes is "not both", and deriving one from the other would need `N²` as a cut
-// element, reintroducing exactly the second-modulus problem. So the hypothesis is stated in
-// the form that is used, and the `p²` phrasing stays in the prose where it belongs.
+// is why there is still only one modulus. The underlying hypothesis is usually phrased as
+// `p² ∤ a_0`; what the proof consumes is "not both", and deriving one from the other would
+// need `N²` as a cut element, which would reintroduce a second modulus. So the hypothesis is
+// stated directly in the form the proof uses.
 theorem theModulusMissesAFactorWhenItMissesTheSquare: forall b, c: Q;
   (not (reducesToZero(b) and reducesToZero(c))) ->
   ((not reducesToZero(b)) or (not reducesToZero(c)))
@@ -2969,10 +2963,11 @@ proof
 qed
 
 // -- EISENSTEIN'S CRITERION, ON THE CUT ----------------------------------------------------
-// AATA Theorem 17.15, as the DEGREE argument it is. A previous version of this theorem
-// concluded "not every coefficient of f is divisible by N" — which under Eisenstein's own
-// hypotheses follows from `N ∤ a_n` alone and refutes nothing. The contradiction needs the
-// degree bookkeeping, and that is what this states.
+// Eisenstein's Criterion, as the DEGREE argument it is: if f = g·h factors with the two
+// factors' degree bounds summing to BELOW the degree n at which the modulus first fails to
+// divide f's coefficient, that is impossible. The contradiction needs degree bookkeeping —
+// merely "not every coefficient of f is divisible by N" follows from the hypotheses alone and
+// refutes nothing — so the theorem states the sharper degree-sum conclusion.
 //
 // Given `f = g·h` with the two degree bounds summing BELOW n:
 //   - below n, `N | a_i` by hypothesis;

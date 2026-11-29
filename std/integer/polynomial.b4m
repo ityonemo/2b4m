@@ -1,7 +1,7 @@
 // std/integer/polynomial.b4m — ℤ[x], AND REDUCTION OF COEFFICIENTS MODULO N.
 //
-// Gauss's Lemma (AATA §17.3) factors a monic ℤ[x] polynomial through ℚ[x], then — when the
-// denominator does not come out to 1 — reduces the coefficients modulo a prime and derives a
+// Gauss's Lemma factors a monic ℤ[x] polynomial through ℚ[x], then — when the denominator
+// does not come out to 1 — reduces the coefficients modulo a prime and derives a
 // contradiction in ℤ_p[x]. This file is that ℤ[x], and the reduction map into
 // `std/integer/mod-n-polynomial.b4m`'s ℤ_p[x].
 //
@@ -154,15 +154,16 @@ model IntegerPolynomials {
 }
 
 // -- reduction of coefficients modulo N ----------------------------------------------------
-// `reduce(f)` applies `cls` to every coefficient. Judson's "let α₁'(x) be the polynomial in
-// ℤ_p[x] obtained by reducing the coefficients of α₁(x) modulo p".
+// `reduce(f)` applies `cls` to every coefficient: the polynomial in ℤ_p[x] obtained by
+// reducing every coefficient of f modulo the prime N.
 oper reduce(p: IntPoly) => ZnPoly:
   mod_n_poly.zcoeff(reduce(p), i) = mod_n.cls(icoeff(p, i)).
   existence: aReduceExists,
   uniqueness: iPolyExtensionality
 
-// A polynomial with a coefficient the modulus misses reduces to something nonzero — which is
-// how Judson's "there exists a coefficient a_i such that p ∤ a_i" gives α₁'(x) ≠ 0.
+// A polynomial with a coefficient the modulus misses reduces to something nonzero: if N does
+// not divide icoeff(p, i), that coefficient's class survives reduction, so reduce(p) is
+// nonzero at index i.
 theorem aSurvivingCoefficientSurvivesReduction: forall p: IntPoly; forall i: Nat;
   (not divides(N, icoeff(p, i))) -> (not (reduce(p) = mod_n_poly.ZZEROP))
 proof
@@ -267,16 +268,12 @@ proof
 qed
 
 // -- reduction is a ring homomorphism ------------------------------------------------------
-// Judson writes "let α₁'(x) and β₁'(x) be the polynomials in ℤ_p[x] obtained by reducing the
-// coefficients of α₁(x) and β₁(x) modulo p", then uses α₁'·β₁' where he means (α₁·β₁)'. That
-// step is only legitimate because `reduce` commutes with multiplication, which he leaves to
-// the reader. It does, and this is the proof: the two convolution recursions are the same
-// recursion, and `cls` is an add- and mul-homomorphism at every step, so induct on the
-// convolution's second index.
+// reduce(p)·reduce(q) = reduce(p·q): reduction commutes with multiplication, because the two
+// convolution recursions are the same recursion and `cls` is an add- and mul-homomorphism at
+// every step, so induct on the convolution's second index.
 
 // Strategy: induction on the LENGTH, with the BASE index quantified inside the hypothesis so
-// the step can fire it one higher — the reindexed recursion moves the base, where the old one
-// kept it fixed and moved a subtraction.
+// the step can fire it one higher.
 theorem reduceCommutesWithTheConvolution: forall p, q: IntPoly; forall m, j: Nat;
   mod_n_poly.zconvolution(reduce(p), reduce(q), j, m) =
   mod_n.cls(iconvolution(p, q, j, m))
@@ -511,7 +508,7 @@ proof
 qed
 
 // reduce(p·q) = reduce(p)·reduce(q): the convolution result read off through `mulPolyCoeff`
-// on both sides, then extensionality. This is the step Judson's α₁'·β₁' silently assumes.
+// on both sides, then extensionality.
 theorem reduceIsMultiplicative: forall p, q: IntPoly;
   mod_n_poly.zmulP(reduce(p), reduce(q)) = reduce(imulP(p, q))
 proof
@@ -564,9 +561,8 @@ proof
     [by generalize generalize-p]
 qed
 
-// A polynomial all of whose coefficients the modulus divides reduces to the zero polynomial.
-// This is Judson's "since p | d, α₁'(x) β₁'(x) = 0 in ℤ_p[x]": every coefficient of
-// d·p(x) = c α₁(x) β₁(x) carries the factor d, so each one dies under reduction.
+// A polynomial all of whose coefficients the modulus divides reduces to the zero polynomial:
+// every coefficient of f carries the divisor as a factor, so each one dies under reduction.
 theorem aPolynomialTheModulusDividesReducesToZero: forall f: IntPoly;
   (forall i: Nat; divides(N, icoeff(f, i))) -> reduce(f) = mod_n_poly.ZZEROP
 proof
@@ -620,14 +616,13 @@ proof
 qed
 
 // -- GAUSS'S LEMMA: the d ≠ 1 case is impossible -------------------------------------------
-// Judson's closing paragraph, which is the whole substance of the lemma. Suppose the
-// denominator does not come out to 1. Then some prime N divides it, and because α₁'s
-// coefficients are relatively prime (and likewise β₁'s) there is a coefficient of each that
-// N misses. Reduce both modulo N: the product α₁'β₁' is zero, because N divides every
-// coefficient of α₁β₁ (that is what N | d buys). But ℤ_N[x] is an integral domain and
-// neither factor reduced to zero. Contradiction — so d = 1.
+// Suppose the denominator does not come out to 1. Then some prime N divides it, and because
+// f's coefficients are relatively prime (and likewise g's) there is a coefficient of each
+// that N misses. Reduce both modulo N: the product reduces to zero, because N divides every
+// coefficient of f·g (that is what N | d buys). But ℤ_N[x] is an integral domain and neither
+// factor reduced to zero. Contradiction — so d = 1.
 //
-// The hypotheses are exactly Judson's three: N is prime, N misses a coefficient of each
+// The hypotheses are exactly the three needed: N is prime, N misses a coefficient of each
 // factor, and N divides every coefficient of the product. The conclusion is the absurdity.
 theorem theDenominatorCannotExceedOne: forall f, g: IntPoly; forall i, j: Nat;
   is_prime(N) ->
@@ -746,8 +741,8 @@ proof
 qed
 
 // -- EISENSTEIN'S CRITERION, THE CORE STEP -------------------------------------------------
-// AATA Theorem 17.15. Judson: "If p | a_i for i = 0, …, n-1, but p ∤ a_n and p² ∤ a_0, then
-// f(x) is irreducible over ℚ."
+// Eisenstein's criterion: if a prime p divides every coefficient a_i for i below n, but
+// p does not divide a_n and p² does not divide a_0, then f(x) is irreducible over ℚ.
 //
 // Gauss's Lemma reduces irreducibility over ℚ to irreducibility over ℤ, so what has to be
 // ruled out is `f = g·h` in ℤ[x] with both factors of degree below n. This is where
@@ -770,9 +765,8 @@ qed
 //
 // This wrapper restates `theIntegerProductVanishesAboveTheDegreeSum` with the degree bounds
 // pulled OUT of the index quantifier, which is the order the Eisenstein proof reads: it fixes
-// the two factors once, then walks every index above the sum. The name still says
-// "convolution" for continuity with the citing proof, but both now conclude about the
-// COEFFICIENT — reindexing removed the convolution's own appearance here.
+// the two factors once, then walks every index above the sum, concluding about the
+// COEFFICIENT directly.
 theorem theConvolutionVanishesAboveTheSum: forall p, q: IntPoly;
   forall m, n: Nat;
   idegreeAtMost(p, m) -> idegreeAtMost(q, n) ->
@@ -868,8 +862,8 @@ proof
     [by generalize generalize-p]
 qed
 
-// Moved to `std/peano/order.b4m` — it is a pure `Nat` order fact with nothing polynomial in
-// it, and the ℚ[x] Eisenstein argument needs the same lemma.
+// A pure `Nat` order fact with nothing polynomial in it, so it lives in `std/peano/order.b4m`;
+// aliased here since the ℚ[x] Eisenstein argument needs the same lemma.
 fact theBoundIsBelowAnythingNotBelowIt = peano_order.theBoundIsBelowAnythingNotBelowIt
 
 // Stated as the positive fact rather than an absurdity: under Eisenstein's divisibility

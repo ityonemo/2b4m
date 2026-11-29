@@ -1,8 +1,8 @@
 // std/rational/polynomial.b4m — ℚ[x], WITH INTEGER COEFFICIENTS NAMEABLE.
 //
-// Judson's §17.3 Lemma 17.12 needs one polynomial seen over ℚ *and* over ℤ: it rewrites a
-// rational-coefficient p(x) as (r/s) times an integer-coefficient polynomial. That needs a
-// polynomial sort whose coefficients are ℚ, where `isInteger` can pick out the integer ones.
+// Rewriting a rational-coefficient p(x) as (r/s) times an integer-coefficient polynomial needs
+// one polynomial seen over ℚ *and* over ℤ at once. That needs a polynomial sort whose
+// coefficients are ℚ, where `isInteger` can pick out the integer ones.
 //
 // HOW THIS RELATES TO std/field/polynomial.b4m. That file's F[x] is over an opaque field, so
 // it cannot say "this coefficient is an integer" — ℚ's `isInteger` has no counterpart in an
@@ -100,11 +100,10 @@ axiom qDegreeBoundsTheCoefficients: forall p: QPoly;
 // The same partial sum grown at the BASE rather than the top. `ring_poly` needs it to prove
 // `polyMulIsCommutative` — the reversed product's partial sum IS this segment — and a model
 // must map every symbol the transferred proof mentions, so ℚ[x] declares it too.
-// Binders DECLARED `(j, m)` to match the clauses. They used to read `(i, k)` while the clauses
-// wrote `(j, m)` — legal shadowing, but a trap for the `tailConvolution` migration: the
-// termination check reads base patterns by SLOT and cannot tell a renamed variable from a
-// constant, so a mismatch makes the generated predicate's base branch reflexive and lets the
-// obligation be discharged vacuously. The parser now rejects the mismatch outright.
+// Binders DECLARED `(j, m)` to match the clauses: the termination check reads base patterns by
+// SLOT, so the declared parameter names must agree with the clauses' own, or a mismatch makes
+// the generated predicate's base branch reflexive and lets the obligation be discharged
+// vacuously. The parser rejects such a mismatch outright.
 // The recursion descends by `prev` on the FIRST index rather than matching `succ` on the
 // left, which the l-value rule requires of a recursive definition — every l-value argument
 // must be a parameter or a closed term, so the descent has to be readable on the RIGHT.
@@ -319,8 +318,8 @@ model RationalPolynomials {
 // -- integer coefficients -----------------------------------------------------------------
 
 // `hasIntegerCoefficientsUpTo(p, n)` — every coefficient below n is an integer. Bounded
-// because Lemma 17.12 works with a polynomial of some stated degree; `isInteger` is ℚ's own
-// subring predicate, so no embedding function is involved.
+// because the decomposition this supports works with a polynomial of some stated degree;
+// `isInteger` is ℚ's own subring predicate, so no embedding function is involved.
 pred hasIntegerCoefficientsUpTo(p: QPoly, n: Nat)
 // The zero polynomial has integer coefficients: every one of them is ℚ's NAT_ZERO, which is an
 // integer. The first fact a consumer needs, and a check that the layer is wired up.
@@ -386,9 +385,9 @@ qed
 
 // -- integer representations of coefficients ------------------------------------------------
 
-// Every coefficient of a ℚ[x] polynomial is a ratio of integers — the first line of Judson's
-// Lemma 17.12, "suppose p(x) = b_0/c_0 + … + b_n/c_n x^n, where the b_i's and c_i's are
-// integers". It is ℚ's fraction axiom read at a coefficient.
+// Every coefficient of a ℚ[x] polynomial is a ratio of integers — equivalently, p(x) can be
+// written as b_0/c_0 + … + b_n/c_n x^n with every b_i and c_i an integer. It is ℚ's fraction
+// axiom read at a coefficient.
 theorem everyCoefficientIsARatioOfIntegers: forall p: QPoly; forall i: Nat;
   exists b, c: Q;
   isInteger(b) and isInteger(c) and rational.nonzero(c) and
@@ -421,11 +420,11 @@ qed
 
 // -- divisibility and coprimality ON THE CUT ------------------------------------------------
 //
-// Judson's §17.3 Lemma 17.12 speaks of integers dividing each other and of a family of
-// coefficients being relatively prime. Both are expressible DIRECTLY over ℚ's integer cut:
-// the cut inherits ℚ's own multiplication, so "d divides n" is an existential over the cut
-// and needs none of std/integer/divides.b4m transferred across. (rational.b4m's header makes
-// the same point — "there is NO new arithmetic here".)
+// Integers dividing each other, and a family of coefficients being relatively prime, are both
+// expressible DIRECTLY over ℚ's integer cut: the cut inherits ℚ's own multiplication, so "d
+// divides n" is an existential over the cut and needs none of std/integer/divides.b4m
+// transferred across. (rational.b4m's header makes the same point — "there is NO new
+// arithmetic here".)
 
 // `d` divides `n` within the integers of ℚ: some integer quotient.
 define dividesOnTheCut(d, n) =
@@ -433,8 +432,8 @@ define dividesOnTheCut(d, n) =
 
 // A family of coefficients is RELATIVELY PRIME when every integer dividing all of them
 // divides ONE — i.e. is a unit. Stated as a QUANTIFICATION over common divisors rather than
-// as a constructed gcd, which is both faithful to "the a_i's are relatively prime" and free
-// of any fold: no sequence sort, no gcd function, nothing totalized.
+// as a constructed gcd, which captures "relatively prime" directly and is free of any fold:
+// no sequence sort, no gcd function, nothing totalized.
 define coefficientsAreRelativelyPrimeUpTo(p, n) =
   forall e: Q;
   isInteger(e) ->
@@ -508,45 +507,30 @@ proof
     [by generalize generalize-n]
 qed
 
-// -- Lemma 17.12 -----------------------------------------------------------------------------
+// -- CLEARING DENOMINATORS: A RATIONAL POLYNOMIAL AS A SCALED INTEGER ONE --------------------
 //
-// "Let p(x) ∈ ℚ[x]. Then p(x) = (r/s)(a_0 + a_1 x + ⋯ + a_n x^n), where r, s, a_0, …, a_n are
-// integers, the a_i's are relatively prime, and r and s are relatively prime."
+// Any p(x) ∈ ℚ[x] can be written p(x) = (r/s)(a_0 + a_1 x + ⋯ + a_n x^n), where r, s, a_0, …,
+// a_n are integers, the a_i's are relatively prime, and r and s are relatively prime.
 //
 // The scaling by r/s is multiplication by the constant monomial carrying r·s⁻¹, the same way
 // std/field/poly-units.b4m treats constants. `s` must be nonzero for the reciprocal to mean
-// anything, which his `r/s` presupposes.
+// anything, which `r/s` presupposes.
 //
-// EXISTENCE IS NOT PROVED HERE. His construction clears denominators by the product
-// c_0 ⋯ c_n over the coefficient index range, divides through by the gcd of the resulting
-// numerators, and reduces the leading fraction to lowest terms.
+// EXISTENCE IS NOT PROVED HERE. A construction clears denominators by the product c_0 ⋯ c_n
+// over the coefficient index range, divides through by the gcd of the resulting numerators,
+// and reduces the leading fraction to lowest terms. (That existence IS proved further below,
+// at `theIntegerDecompositionExists` in `std/rational/integer-product.b4m`.)
 //
-// An earlier version of this note said the PRODUCT over the index range "has no relational
-// substitute" and that std's folds could not express it. That was WRONG, and measured so:
-// `std/integer/product.b4m` has `productUpTo` with a real corpus (`everyEntryDividesProduct`,
-// `memberDividesProduct`, `primeFactorExists`), and `std/sequence.b4m` instantiates at ℚ
-// cleanly — `sequence.Value: Q` is UNGUARDED, so a ℚ-valued fold and `foldOneCombinesIdentity`
-// transfer with no cut composition (probed 2026-10-30).
+// What stating it here needs beyond the decomposition's parts being expressible — all of
+// which `aScaledIntegerPolynomialIsRational` below confirms composes — is narrower than it
+// looks: `std/integer/product.b4m`'s ℤ-SPECIFIC theorems — the divisibility facts a
+// denominator-clearing construction needs — are stated over ℤ's own sorts, so reaching them at
+// ℚ needs them re-proved or model-mapped onto the `isInteger` cut, and their proofs are
+// nonneg-ℤ inductions. The gcd half already has its relational form in
+// `std/integer/family-gcd.b4m`.
 //
-// What is actually missing is narrower: `product.b4m`'s ℤ-SPECIFIC theorems — the divisibility
-// ones Judson's denominator-clearing needs — are stated over ℤ's own sorts, so reaching them
-// at ℚ needs them re-proved or model-mapped onto the `isInteger` cut, and their proofs are
-// nonneg-ℤ inductions. That is a real job but a bounded one, and it is the ONLY thing standing
-// between here and Lemma 17.12's existence half. The gcd half already has its relational
-// form in `std/integer/family-gcd.b4m`.
-//
-// So the lemma is STATED here, honestly, with its existence left open. What is proved is
-// everything the statement rests on: the decomposition's parts are all expressible, and
-// `aScaledIntegerPolynomialIsRational` below confirms the shape composes.
-// `r` and `s` are relatively prime — Judson's "and $r$ and $s$ are relatively prime", read
-// the same way `coefficientsAreRelativelyPrimeUpTo` reads a family: every integer dividing
-// BOTH divides ONE.
-//
-// CORRECTION (2026-10-31): this conjunct previously read
-// `coefficientsAreRelativelyPrimeUpTo(qaddP(qmonomial(r, 0), qmonomial(s, 0)), n)`, which is
-// WRONG. Both monomials sit at index ZERO, so that polynomial's only nonzero coefficient is
-// `r + s` — the condition was about the single number `r + s`, not about `r` and `s` being
-// coprime. It type-checked, and would have gone on doing so indefinitely.
+// `r` and `s` are relatively prime, read the same way `coefficientsAreRelativelyPrimeUpTo`
+// reads a family: every integer dividing BOTH divides ONE.
 define arePairwiseRelativelyPrime(a, b) =
   forall e: Q;
   isInteger(e) ->
@@ -715,7 +699,7 @@ proof
 qed
 
 // -- NEGATION PRESERVES THE DEGREE --------------------------------------------------------
-// Judson's monic normalization takes a(x) = -α₁(x) when the leading coefficient is -1. For
+// Normalizing a factor with leading coefficient -1 to a monic one takes a(x) = -α₁(x). For
 // that to be the right degree-preserving move, negation must not change the degree — true
 // because negation is coefficientwise and only NAT_ZERO negates to NAT_ZERO.
 
@@ -784,9 +768,9 @@ proof
 qed
 
 // -- THE NEGATION'S LEADING COEFFICIENT ---------------------------------------------------
-// Judson's second case: a_m = -1, so a(x) = -α₁(x) is the monic factor. The degrees agree
-// (negation is coefficientwise, so `qdegreeAtMost` transfers and the leading index is the
-// same), and the leading coefficient flips sign — turning -1 into 1.
+// The case where the leading coefficient is -1: a(x) = -α₁(x) is the monic factor. The degrees
+// agree (negation is coefficientwise, so `qdegreeAtMost` transfers and the leading index is
+// the same), and the leading coefficient flips sign — turning -1 into 1.
 
 // At a shared degree bound, the negation's coefficient at that index is the negation of the
 // original's. Stated at an arbitrary index, which is all the monic step needs.
@@ -867,8 +851,7 @@ proof
     [using model(RationalPolynomialsOverARing) ring_poly.negationPreservesTheDegree]
 qed
 
-// -- JUDSON'S MONIC NORMALIZATION ---------------------------------------------------------
-// "In the second case a(x) = -α₁(x) and b(x) = -β₁(x) are the correct monic polynomials."
+// -- MONIC NORMALIZATION ------------------------------------------------------------------
 // With the degree preserved and the leading coefficient flipped, a polynomial whose leading
 // coefficient is -1 negates to a MONIC one of the same degree. That, with the c = 1 /
 // a_m = b_n = 1 case being immediate, is the whole of Gauss's monic bookkeeping.
@@ -928,9 +911,9 @@ proof
 qed
 
 // -- SCALING BY A CONSTANT ------------------------------------------------------------------
-// Multiplying by the constant monomial `c` scales every coefficient by `c`. Lemma 17.12's
-// conclusion is exactly such a scaling (`p = (r/s)·q`), so this is the law that makes the
-// statement checkable against coefficients.
+// Multiplying by the constant monomial `c` scales every coefficient by `c`. The
+// rational-to-integer decomposition's conclusion is exactly such a scaling (`p = (r/s)·q`), so
+// this is the law that makes the statement checkable against coefficients.
 //
 // The convolution at a constant left factor collapses: `monomial(c, 0)` has coefficient `c`
 // at index ZERO and ZERO above, so every term of the convolution past the first vanishes.
@@ -1076,9 +1059,9 @@ proof
 qed
 
 // -- EVALUATION ----------------------------------------------------------------------------
-// Corollary 17.14 (the Rational Root Theorem) is about a ZERO of a polynomial, so ℚ[x] needs
-// evaluation. F[x] has the whole layer; these are its symbols at ℚ, declared here so the
-// `RationalPolynomials` model can map them and F[x]'s evaluation corpus can travel.
+// The Rational Root Theorem is about a ZERO of a polynomial, so ℚ[x] needs evaluation. F[x]
+// has the whole layer; these are its symbols at ℚ, declared here so the `RationalPolynomials`
+// model can map them and F[x]'s evaluation corpus can travel.
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left: the
 // l-value rule requires a recursive definition to keep patterns off its left side, so the
 // descent is readable on the RIGHT where the termination check can see it. `prev` is
@@ -1100,8 +1083,8 @@ oper qevalUpTo(p: QPoly, a: Q, k: peano.Nat) => Q:
   rational.mul(qcoeff(p, peano.prev(k)), qpower(a, peano.prev(k)))) when k != peano.ZERO.
   termination(peano): _, {qevalUpToIsGrounded, qevalUpToGrounded}
 
-// Judson's `p(a)`: the sum over every index up to AND INCLUDING the degree, which is what
-// the `succ` bound buys.
+// p(a): the sum over every index up to AND INCLUDING the degree, which is what the `succ`
+// bound buys.
 define qevaluate(p, a) = qevalUpTo(p, a, peano.succ(qdegree(p)))
 
 pred qIsZeroOf(a: Q, p: QPoly)
@@ -1116,10 +1099,9 @@ qed
 
 // At the polynomial level: negating the first factor negates the product.
 // -- NEGATION PULLS OUT OF A PRODUCT --------------------------------------------------------
-// Judson's d = 1 branch writes p(x) = (-a1(x))(-b1(x)), so the two negations must cancel. The
-// step that makes it work is that negation pulls out of ONE factor. TRANSFERRED: the generic
-// R[x] proof inducts on the convolution's length, which ℚ[x] once restated locally — 190
-// lines that the reindexed convolution made redundant.
+// Gauss's d = 1 branch writes p(x) = (-a1(x))(-b1(x)), so the two negations must cancel. The
+// step that makes it work is that negation pulls out of ONE factor. TRANSFERRED from the
+// generic R[x] proof, which inducts on the convolution's length.
 theorem theNegationPullsOutOfTheProduct: forall p, q: QPoly;
   qmulP(qnegP(p), q) = qnegP(qmulP(p, q))
 proof
@@ -1128,9 +1110,9 @@ proof
     [using model(RationalPolynomialsOverARing) ring_poly.negationPullsOutOfTheProduct]
 qed
 
-// Judson's `p(x) = (-α₁(x))(-β₁(x))`: both negations cancel. Pull the first out, commute to
-// pull the second out, then `negP(negP(_))` is the identity — which follows coefficientwise
-// from ℚ's own `negNeg`.
+// `p(x) = (-α₁(x))(-β₁(x))`: both negations cancel. Pull the first out, commute to pull the
+// second out, then `negP(negP(_))` is the identity — which follows coefficientwise from ℚ's
+// own `negNeg`.
 theorem theTwoNegationsCancelInAProduct: forall p, q: QPoly;
   qmulP(qnegP(p), qnegP(q)) = qmulP(p, q)
 proof
@@ -1140,8 +1122,8 @@ proof
 qed
 
 // -- CLEARING DENOMINATORS FROM AN EVALUATION -----------------------------------------------
-// Corollary 17.14's whole move is "multiply p(r/s) = 0 through by s^n". Done with the bound
-// as the induction variable, the cleared sum has its own recursion and no subtraction
+// The Rational Root Theorem's whole move is "multiply p(r/s) = 0 through by s^n". Done with
+// the bound as the induction variable, the cleared sum has its own recursion and no subtraction
 // anywhere — `sum_{i<k} a_i r^i s^(k-i)` grows at the top as
 // `S(k+1) = s·(S(k) + a_k·r^k)`, since the new term's s-exponent is exactly 1.
 //
@@ -2386,16 +2368,15 @@ proof
 qed
 
 // -- THE TRIPLE-PRODUCT HELPERS, FOR THE ASSOCIATIVITY TRANSFER ----------------------------
-// `std/field/polynomial-associativity.b4m` proves `polyMulIsAssociative` by re-proving
-// Judson's double-sum exchange at the concrete triple family, and it inducts on five helper
-// funcs of its own. A transfer RE-CHECKS the source proof, so ℚ[x] must declare each of them
-// with its defining clauses, exactly as it already does for `qtailConvolution` and `qsegment`.
+// `std/field/polynomial-associativity.b4m` proves `polyMulIsAssociative` by a double-sum
+// exchange at the concrete triple family, and it inducts on five helper funcs of its own. A
+// transfer RE-CHECKS the source proof, so ℚ[x] must declare each of them with its defining
+// clauses, exactly as it already does for `qtailConvolution` and `qsegment`.
 //
 // That file uses nothing field-specific — `--axioms` on `polyMulIsAssociative` shows six
-// `std/field.b4m` axioms and every one is a RING axiom — so the development would sit more
-// honestly in `std/ring/polynomial*.b4m`. Moving it is queue item 5's territory; declaring the
-// helpers here is the cheap route to the same result, and it is the route the corpus already
-// takes for the convolution helpers.
+// `std/field.b4m` axioms and every one is a RING axiom. Declaring the helpers here, rather
+// than relocating that development to `std/ring/polynomial*.b4m`, is the cheap route to the
+// same result, and it is the route the corpus already takes for the convolution helpers.
 // The index arithmetic, NAMED rather than subtracted — the ring proof carries a term's three
 // exponents and computes the cofactor index with these, so nothing here writes
 // `sub(sub(i,j),k)` and nothing owes a subtraction guard.
@@ -2412,9 +2393,8 @@ oper qtheCofactorIndex(i: Nat, j: Nat, k: Nat) => Nat:
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
 // l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
-// Every index that used to be written bare (the clause variable denoted the PREDECESSOR when
-// the arm matched `peano.succ(n)`) is now `peano.prev(n)`, since the PARAMETER is what `peano.succ(n)`
-// used to be: the recursive call, `qcoeff(q, ·)` and `qmonus(g, ·)` all take it.
+// Every index that denotes the PREDECESSOR is written `peano.prev(n)`: the recursive call,
+// `qcoeff(q, ·)` and `qmonus(g, ·)` all take it, since the PARAMETER itself is the successor.
 // `qmonus` is total, so it owes nothing beyond `peano.prev`'s own guard, which the arm's
 // condition discharges.
 oper qcappedRun(q: QPoly, r: QPoly, g: Nat, n: Nat) => Q:
@@ -2636,9 +2616,9 @@ qed
 
 // Hence the degree bound itself transfers, unfolding `qdegreeAtMost` on both sides.
 //
-// This is the converse direction a factorization argument needs: Lemma 17.12 hands back a
-// primitive part with INTEGER COEFFICIENTS UP TO A BOUND but no degree bound of its own, and
-// the bound has to be recovered from the scaling equation.
+// This is the converse direction a factorization argument needs: the rational-to-integer
+// decomposition hands back a primitive part with INTEGER COEFFICIENTS UP TO A BOUND but no
+// degree bound of its own, and the bound has to be recovered from the scaling equation.
 theorem aNonzeroScalingReflectsTheDegreeBound: forall q: QPoly; forall c: Q; forall n: Nat;
   (not (c = ZERO)) ->
   qdegreeAtMost(qmulP(qmonomial(c, NAT_ZERO), q), n) ->
