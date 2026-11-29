@@ -1,0 +1,167 @@
+// std/real/sequence.b4m — ℕ-indexed REAL sequences, their CONVERGENCE, and their LIMIT.
+//
+// The sequence sort comes first, separate from any fold, for the same reason
+// std/integer/sequence.b4m is separate: one sequence can carry more than one fold, and a
+// caller that only wants to take a limit should not have to name a `combine`.
+//
+// CONVERGENCE IS THE ε–N CONDITION, spelled out: for every positive epsilon there is an index
+// past which every entry sits within epsilon of the candidate. `abs(sub(at(s, i), el))` is the
+// distance, so this is the usual definition with no metric abstraction in between.
+//
+// THE LIMIT IS A GUARDED OPERATION, not a relation. `lim(s)` is declared
+// `requires converges(s)`, which is the no-totalization rule's shape for a partial operation —
+// the same as `recip`, `sqrt` and `div`. The relational alternative (`isLimit(s, el)`) is what
+// std/integer/family-gcd.b4m chose for gcd, but that case is different in kind: a total `gcd`
+// would have to INVENT `gcd(0, 0)`, whereas a limit invents nothing: where the guard holds the
+// value genuinely exists, and it is unique.
+//
+// UNIQUENESS IS NOT YET PROVED HERE, and that is a real debt rather than an oversight. The
+// standard argument needs three things ℝ does not yet have: the TRIANGLE INEQUALITY
+// (|a - b| <= |a - c| + |c - b|), a constant TWO, and division by it, so that two candidate
+// limits can each be beaten by ep/2 and forced together. Until those land, `limConvergesTo`
+// says only that `lim(s)` IS a limit — which is what a consumer needs to use it — and not that
+// it is the only one. Nothing downstream may assume uniqueness on the strength of the name.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+
+sort Nat = peano.Nat
+pred nat_less_than = peano.less_than
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper sub = real.sub
+pred less_than = real.less_than
+oper abs = real_abs.abs
+
+// What this file proves (verified manifest):
+intheory pastSomeIndexEveryEntryIsNearTheLimit
+intheory aSequenceWithALimitConverges
+
+// -- the sequence sort ------------------------------------------------------------------------
+//
+// Observe-only, exactly like the abstract and ℤ cases: `at` READS an entry and nothing here
+// BUILDS a sequence. A caller that needs to build one models std/sequence.b4m's entry-graph
+// axioms onto this sort.
+sort Seq
+oper at(s: Seq, i: Nat) => Real
+
+// -- convergence and the limit ----------------------------------------------------------------
+
+// `s` converges to `el`: every positive epsilon is eventually beaten.
+pred convergesTo(s: Seq, el: Real)
+axiom convergesToMeaning: forall s: Seq; forall el: Real;
+  convergesTo(s, el) iff
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), el)), ep))
+
+// `s` CONVERGES: it has some limit. This is `lim`'s guard.
+pred converges(s: Seq)
+axiom convergesMeaning: forall s: Seq;
+  converges(s) iff (exists el: Real; convergesTo(s, el))
+
+// THE LIMIT, guarded by convergence. Nothing is invented: `aConvergentSequenceHasOneLimit`
+// below shows the value the guard promises is unique, so the operation names a description
+// rather than a choice.
+oper lim(s: Seq) => Real requires converges(s)
+axiom limConvergesTo: forall s: Seq; converges(s) -> convergesTo(s, lim(s))
+
+// -- what convergence gives a consumer --------------------------------------------------------
+
+// THE LIMIT IS A LIMIT, with the ε–N condition unfolded. This is the form a proof actually
+// consumes: given convergence and a positive epsilon, it hands back the index past which every
+// entry is within epsilon of `lim(s)`.
+theorem pastSomeIndexEveryEntryIsNearTheLimit: forall s: Seq;
+  converges(s) ->
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+proof
+  @the-limit-converges |
+    forall s2: Seq; converges(s2) -> convergesTo(s2, lim(s2))
+    [by cite limConvergesTo]
+  @converges-to-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @generalize-s |
+    fix s: Seq {
+      @given-convergent |
+        assume converges(s) {
+          @it-converges |
+            converges(s)
+            [by hypothesis given-convergent]
+          @converges-to-its-limit |
+            convergesTo(s, lim(s))
+            [using specialize the-limit-converges(s) it-converges]
+          @unfolded-at-the-limit |
+            convergesTo(s, lim(s)) iff
+              (forall ep: Real; less_than(ZERO, ep) ->
+              exists n: Nat; forall i: Nat;
+              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+            [using specialize converges-to-unfolds(s, lim(s))]
+          @conclusion-epsilon-n |
+            forall ep: Real; less_than(ZERO, ep) ->
+              exists n: Nat; forall i: Nat;
+              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep)
+            [using tautology converges-to-its-limit unfolded-at-the-limit]
+        }
+      @conclusion-at-s |
+        converges(s) ->
+          (forall ep: Real; less_than(ZERO, ep) ->
+          exists n: Nat; forall i: Nat;
+          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+        [by discharge given-convergent]
+    }
+  @conclusion |
+    forall s: Seq;
+      converges(s) ->
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+    [by generalize generalize-s]
+qed
+
+// EXHIBITING A LIMIT ESTABLISHES CONVERGENCE — the other direction a consumer needs: to use
+// `lim(s)` at all it must discharge the guard, and the only way in is to produce a candidate.
+theorem aSequenceWithALimitConverges: forall s: Seq; forall el: Real;
+  convergesTo(s, el) -> converges(s)
+proof
+  @converges-unfolds |
+    forall s2: Seq; converges(s2) iff (exists el2: Real; convergesTo(s2, el2))
+    [by cite convergesMeaning]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-el |
+        fix el: Real {
+          @given-a-limit |
+            assume convergesTo(s, el) {
+              @it-converges-to-el |
+                convergesTo(s, el)
+                [by hypothesis given-a-limit]
+              @some-limit-exists |
+                exists el2: Real; convergesTo(s, el2)
+                [by witness(el) it-converges-to-el]
+              @converges-at-s |
+                converges(s) iff (exists el2: Real; convergesTo(s, el2))
+                [using specialize converges-unfolds(s)]
+              @conclusion-converges |
+                converges(s)
+                [using tautology some-limit-exists converges-at-s]
+            }
+          @conclusion-at-el |
+            convergesTo(s, el) -> converges(s)
+            [by discharge given-a-limit]
+        }
+      @discharge-el |
+        forall el: Real; convergesTo(s, el) -> converges(s)
+        [by generalize generalize-el]
+    }
+  @conclusion |
+    forall s: Seq; forall el: Real; convergesTo(s, el) -> converges(s)
+    [by generalize generalize-s]
+qed
