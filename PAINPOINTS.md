@@ -11,6 +11,13 @@ one line per removed entry so nobody re-derives it.
 **Every entry below was re-probed 2026-11-17** against the current corpus; the probe is
 named where it is not obvious. Four entries died in that pass and moved to the ledger.
 
+**Re-probed again 2026-11-29** after the `Fn`-primitive re-root: entry 2 (the single-sorted
+function theory) died and moved to the ledger. Entries are NOT renumbered — the numbers are
+stable identifiers for the ledger, and nothing outside this file should cite them (user ruling:
+"these numbers are not relevant, and should never have been referenced in the corpus in the
+first place"). Two `std/` comments that did cite them were rewritten to describe the thing
+instead.
+
 ---
 
 # PART 1 — STRUCTURAL GAPS
@@ -39,19 +46,6 @@ blocker is RECURSION OVER GROUPS — Sylow I recurs at C(x) and G/N.
 language. A claim of "unstatable" requires a FAILED PROBE, not a search — and the probe is
 usually to write the 5–10 lines that declare the structure and ask what is missing.
 DECLARE, THEN MODEL: a fresh sort plus three axioms plus one `model` block inherits a corpus.
-
-## 2. `std/function.b4m` is SINGLE-SORTED, so a map between two sorts is not an `Fn`
-
-`oper apply(f: Fn, x: Element) => Element` — a function's source and target are the SAME
-sort. An isomorphism's differ by construction, so the whole `Fn` layer (`invertible`,
-`inverse`, `compose`, `funcExtensionality`, `functionFromGraph`) is unavailable to it.
-
-`isomorphism.b4m` declares φ and ψ as primitive and states bijectivity as two round-trip
-axioms, deriving injectivity and surjectivity. ~20 lines, but EVERY cross-sort map in std
-re-derives them: there is no reusable "bijection between two sorts".
-
-**What would fix it:** a two-sorted function theory (`Map` with `dom`/`cod` as parameters),
-of which today's `Fn` is the diagonal case. Not attempted.
 
 ## 3. The convolution layer is restated FIVE times
 
@@ -1191,6 +1185,20 @@ AUTHORING.
 # RESOLVED AND REMOVED (ledger)
 
 One line each, so nobody re-derives them. Chapter of origin in brackets.
+
+**Died in the 2026-11-29 `Fn`-primitive re-root** — `std/function.b4m` is now a TWO-SORTED
+theory over `std/relation.b4m`'s `Left`/`Right` parameters, and `std/function/homogeneous.b4m`
+is the parallel single-sorted construction with `Fn` PRIMITIVE.
+
+- **`std/function.b4m` was SINGLE-SORTED, so a cross-sort map was not an `Fn`** [ch1] — FIXED.
+  `Left`/`Right` are the pair theory's parameters, so a map between two different sorts is
+  ordinary, and `injective`/`surjective`/`invertible` are reusable over it (probed: a caller
+  gets all three from `anInvertibleRelationIsAnInjectiveSurjectiveFunction` with no
+  re-derivation). The painpoint asked for "a two-sorted function theory of which today's `Fn`
+  is the diagonal case"; that is exactly the shape built. What it did NOT anticipate: the
+  single-sorted side is better served by a PRIMITIVE `Fn` than by the diagonal of the generic
+  one — a refined subsort of `Relation` needs a carving predicate, and that predicate lands in
+  every caller's face (~196 obligations across 19 files before the inversion).
 
 **Died in the 2026-11-26/27 refined-sort sweep** — one family: the two halves of predicated
 sorts disagreed about which sort a term carries. A refined BINDER desugars to a carrier-sorted
