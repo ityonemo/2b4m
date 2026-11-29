@@ -38,6 +38,8 @@ oper sub = real.sub
 oper div = real.div
 pred less_than = real.less_than
 oper abs = real_abs.abs
+oper maxUpTo = sequence.maxUpTo
+oper rmax = real.max
 
 sort Seq = sequence.Seq
 oper at = sequence.at
@@ -51,6 +53,7 @@ intheory aSequenceWithALimitConverges
 intheory aConvergentSequenceHasOneLimit
 intheory aPointwiseSumConvergesToTheSum
 intheory twoConvergentSequencesHaveAConvergentSum
+intheory everyEntryUpToIsAtMostTheRunningMaximum
 
 // -- convergence and the limit ----------------------------------------------------------------
 
@@ -680,7 +683,7 @@ qed
 theorem twoConvergentSequencesHaveAConvergentSum: forall s, t: Seq; forall a, b: Real;
   convergesTo(s, a) -> convergesTo(t, b) ->
   (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-   and convergesTo(u, add(a, b)))
+  and convergesTo(u, add(a, b)))
 proof
   @sum-exists |
     forall s2, t2: Seq;
@@ -737,40 +740,245 @@ proof
                       @conclusion-t |
                         convergesTo(t, b) ->
                           (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-                           and convergesTo(u, add(a, b)))
+                          and convergesTo(u, add(a, b)))
                         [by discharge given-t]
                     }
                   @conclusion-at-b |
                     convergesTo(s, a) -> convergesTo(t, b) ->
                       (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-                       and convergesTo(u, add(a, b)))
+                      and convergesTo(u, add(a, b)))
                     [by discharge given-s]
                 }
               @discharge-b |
                 forall b: Real;
                   convergesTo(s, a) -> convergesTo(t, b) ->
                   (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-                   and convergesTo(u, add(a, b)))
+                  and convergesTo(u, add(a, b)))
                 [by generalize generalize-b]
             }
           @discharge-a |
             forall a, b: Real;
               convergesTo(s, a) -> convergesTo(t, b) ->
               (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-               and convergesTo(u, add(a, b)))
+              and convergesTo(u, add(a, b)))
             [by generalize generalize-a]
         }
       @discharge-t |
         forall t: Seq; forall a, b: Real;
           convergesTo(s, a) -> convergesTo(t, b) ->
           (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-           and convergesTo(u, add(a, b)))
+          and convergesTo(u, add(a, b)))
         [by generalize generalize-t]
     }
   @conclusion |
     forall s, t: Seq; forall a, b: Real;
       convergesTo(s, a) -> convergesTo(t, b) ->
       (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
-       and convergesTo(u, add(a, b)))
+      and convergesTo(u, add(a, b)))
+    [by generalize generalize-s]
+qed
+
+// -- the running maximum bounds a finite initial segment --------------------------------------
+
+// EVERY ENTRY AT OR BELOW k IS AT MOST maxUpTo(s, k). This is what makes the fold useful: it
+// turns "finitely many entries below the threshold" into a single real number dominating them,
+// which is the half of boundedness that the ε–N condition does not give.
+//
+// Induction on k. At ZERO the only index at or below it is ZERO itself, and the fold IS that
+// entry (reflexivity). At succ(k) the fold is max(previous, new entry): a new index is the new
+// entry (the right bound), and an earlier index is handled by the hypothesis composed with the
+// previous fold being at most the new one (the left bound).
+theorem everyEntryUpToIsAtMostTheRunningMaximum: forall s: Seq; forall k: Nat; forall i: Nat;
+  nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k))
+proof
+  @starts-at-the-first |
+    forall s2: Seq; maxUpTo(s2, peano.ZERO) = at(s2, peano.ZERO)
+    [using import(sequence) theRunningMaximumStartsAtTheFirstEntry]
+  @absorbs-the-next |
+    forall s2: Seq; forall k2: Nat;
+      maxUpTo(s2, peano.succ(k2)) = rmax(maxUpTo(s2, k2), at(s2, peano.succ(k2)))
+    [using import(sequence) theRunningMaximumAbsorbsTheNextEntry]
+  @max-left |
+    forall x, y: Real; less_or_equal(x, rmax(x, y))
+    [using import(real) maxIsAtLeastTheLeft]
+  @max-right |
+    forall x, y: Real; less_or_equal(y, rmax(x, y))
+    [using import(real) maxIsAtLeastTheRight]
+  @real-reflexive |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @real-transitive |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  // `i <= ZERO` splits into `i < ZERO` (impossible) or `i = ZERO`
+  @nat-le-splits |
+    forall m, n: Nat; nat_less_or_equal(m, n) -> (nat_less_than(m, n) or m = n)
+    [using import(peano_order) lessOrEqualSplit]
+  @nothing-below-zero |
+    forall n: Nat; not nat_less_than(n, peano.ZERO)
+    [using import(peano_order) notLessThanZero]
+  // `i < succ(k)` splits into `i < k` or `i = k`
+  @below-succ-splits |
+    forall m, k2: Nat; nat_less_than(m, peano.succ(k2)) -> (nat_less_than(m, k2) or m = k2)
+    [using import(peano_order) lessThanSuccSplit]
+  @lt-gives-le |
+    forall m, n: Nat; nat_less_than(m, n) -> nat_less_or_equal(m, n)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @nat-reflexive |
+    forall n: Nat; nat_less_or_equal(n, n)
+    [using import(peano_order) lessOrEqualRefl]
+  @generalize-s |
+    fix s: Seq {
+      // BASE CASE: the only index at or below ZERO is ZERO, and the fold IS that entry.
+      @generalize-i-base |
+        fix i: Nat {
+          @given-at-most-zero |
+            assume nat_less_or_equal(i, peano.ZERO) {
+              @i-at-most-zero |
+                nat_less_or_equal(i, peano.ZERO)
+                [by hypothesis given-at-most-zero]
+              @i-below-or-is-zero |
+                nat_less_than(i, peano.ZERO) or i = peano.ZERO
+                [using specialize nat-le-splits(i, peano.ZERO) i-at-most-zero]
+              @not-below-zero |
+                not nat_less_than(i, peano.ZERO)
+                [using specialize nothing-below-zero(i)]
+              @i-is-zero |
+                i = peano.ZERO
+                [using tautology i-below-or-is-zero not-below-zero]
+              @fold-at-zero |
+                maxUpTo(s, peano.ZERO) = at(s, peano.ZERO)
+                [using specialize starts-at-the-first(s)]
+              @entry-at-zero-reflexive |
+                less_or_equal(at(s, peano.ZERO), at(s, peano.ZERO))
+                [using specialize real-reflexive(at(s, peano.ZERO))]
+              @entry-at-most-fold-at-zero |
+                less_or_equal(at(s, peano.ZERO), maxUpTo(s, peano.ZERO))
+                [by rewrite fold-at-zero entry-at-zero-reflexive]
+              @conclusion-base-at-i |
+                less_or_equal(at(s, i), maxUpTo(s, peano.ZERO))
+                [by rewrite i-is-zero entry-at-most-fold-at-zero]
+            }
+          @conclusion-at-i-base |
+            nat_less_or_equal(i, peano.ZERO) -> less_or_equal(at(s, i), maxUpTo(s, peano.ZERO))
+            [by discharge given-at-most-zero]
+        }
+      @base-case |
+        forall i: Nat; nat_less_or_equal(i, peano.ZERO) -> less_or_equal(at(s, i), maxUpTo(s, peano.ZERO))
+        [by generalize generalize-i-base]
+      // INDUCTION STEP: the fold at succ(k) is max(fold at k, new entry). A new index IS the
+      // new entry; an earlier index rides the hypothesis up through the previous fold.
+      @generalize-k |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume forall i: Nat; nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k)) {
+              @inductive-hypothesis |
+                forall i: Nat; nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k))
+                [by hypothesis given-inductive-hypothesis]
+              @fold-absorbs |
+                maxUpTo(s, peano.succ(k)) = rmax(maxUpTo(s, k), at(s, peano.succ(k)))
+                [using specialize absorbs-the-next(s, k)]
+              @previous-fold-at-most-new |
+                less_or_equal(maxUpTo(s, k), rmax(maxUpTo(s, k), at(s, peano.succ(k))))
+                [using specialize max-left(maxUpTo(s, k), at(s, peano.succ(k)))]
+              @new-entry-at-most-new-fold |
+                less_or_equal(at(s, peano.succ(k)), rmax(maxUpTo(s, k), at(s, peano.succ(k))))
+                [using specialize max-right(maxUpTo(s, k), at(s, peano.succ(k)))]
+              @generalize-i-step |
+                fix i: Nat {
+                  @given-at-most-succ |
+                    assume nat_less_or_equal(i, peano.succ(k)) {
+                      @i-at-most-succ |
+                        nat_less_or_equal(i, peano.succ(k))
+                        [by hypothesis given-at-most-succ]
+                      @i-below-succ-or-is-succ |
+                        nat_less_than(i, peano.succ(k)) or i = peano.succ(k)
+                        [using specialize nat-le-splits(i, peano.succ(k)) i-at-most-succ]
+                      @conclusion-step-at-i |
+                        less_or_equal(at(s, i), maxUpTo(s, peano.succ(k)))
+                        case i-below-succ-or-is-succ {
+                          @when-below-succ |
+                            assume nat_less_than(i, peano.succ(k)) {
+                              @i-below-succ |
+                                nat_less_than(i, peano.succ(k))
+                                [by hypothesis when-below-succ]
+                              @i-below-k-or-is-k |
+                                nat_less_than(i, k) or i = k
+                                [using specialize below-succ-splits(i, k) i-below-succ]
+                              @i-at-most-k |
+                                nat_less_or_equal(i, k)
+                                case i-below-k-or-is-k {
+                                  @when-strictly-below |
+                                    assume nat_less_than(i, k) {
+                                      @strictly-below |
+                                        nat_less_than(i, k)
+                                        [by hypothesis when-strictly-below]
+                                      @conclusion-weaken |
+                                        nat_less_or_equal(i, k)
+                                        [using specialize lt-gives-le(i, k) strictly-below]
+                                    }
+                                  @when-equal-k |
+                                    assume i = k {
+                                      @i-is-k |
+                                        i = k
+                                        [by hypothesis when-equal-k]
+                                      @k-reflexive |
+                                        nat_less_or_equal(k, k)
+                                        [using specialize nat-reflexive(k)]
+                                      @conclusion-equal |
+                                        nat_less_or_equal(i, k)
+                                        [by rewrite i-is-k k-reflexive]
+                                    }
+                                }
+                              @entry-at-most-previous-fold |
+                                less_or_equal(at(s, i), maxUpTo(s, k))
+                                [using specialize inductive-hypothesis(i) i-at-most-k]
+                              @entry-at-most-new-fold |
+                                less_or_equal(at(s, i), rmax(maxUpTo(s, k), at(s, peano.succ(k))))
+                                [using specialize real-transitive(at(s, i), maxUpTo(s, k), rmax(maxUpTo(s, k), at(s, peano.succ(k)))) entry-at-most-previous-fold previous-fold-at-most-new]
+                              @conclusion-below-arm |
+                                less_or_equal(at(s, i), maxUpTo(s, peano.succ(k)))
+                                [by rewrite fold-absorbs entry-at-most-new-fold]
+                            }
+                          @when-is-succ |
+                            assume i = peano.succ(k) {
+                              @i-is-succ |
+                                i = peano.succ(k)
+                                [by hypothesis when-is-succ]
+                              @new-entry-at-most-new-fold-again |
+                                less_or_equal(at(s, peano.succ(k)), maxUpTo(s, peano.succ(k)))
+                                [by rewrite fold-absorbs new-entry-at-most-new-fold]
+                              @conclusion-succ-arm |
+                                less_or_equal(at(s, i), maxUpTo(s, peano.succ(k)))
+                                [by rewrite i-is-succ new-entry-at-most-new-fold-again]
+                            }
+                        }
+                    }
+                  @conclusion-at-i-step |
+                    nat_less_or_equal(i, peano.succ(k)) -> less_or_equal(at(s, i), maxUpTo(s, peano.succ(k)))
+                    [by discharge given-at-most-succ]
+                }
+              @all-i-at-succ |
+                forall i: Nat; nat_less_or_equal(i, peano.succ(k)) -> less_or_equal(at(s, i), maxUpTo(s, peano.succ(k)))
+                [by generalize generalize-i-step]
+            }
+          @conclusion-step-at-k |
+            (forall i: Nat; nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k))) ->
+              (forall i: Nat; nat_less_or_equal(i, peano.succ(k)) -> less_or_equal(at(s, i), maxUpTo(s, peano.succ(k))))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          (forall i: Nat; nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k))) ->
+          (forall i: Nat; nat_less_or_equal(i, peano.succ(k)) -> less_or_equal(at(s, i), maxUpTo(s, peano.succ(k))))
+        [by generalize generalize-k]
+      @all-k |
+        forall k: Nat; forall i: Nat;
+          nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k))
+        [using instantiation peano.induction((fun k: Nat => forall i: Nat; nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k)))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall s: Seq; forall k: Nat; forall i: Nat;
+      nat_less_or_equal(i, k) -> less_or_equal(at(s, i), maxUpTo(s, k))
     [by generalize generalize-s]
 qed
