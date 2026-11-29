@@ -49,6 +49,8 @@ define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 intheory pastSomeIndexEveryEntryIsNearTheLimit
 intheory aSequenceWithALimitConverges
 intheory aConvergentSequenceHasOneLimit
+intheory aPointwiseSumConvergesToTheSum
+intheory twoConvergentSequencesHaveAConvergentSum
 
 // -- convergence and the limit ----------------------------------------------------------------
 
@@ -380,5 +382,395 @@ proof
     }
   @conclusion |
     forall s: Seq; forall l1, l2: Real; convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+    [by generalize generalize-s]
+qed
+
+// -- limit algebra ----------------------------------------------------------------------------
+
+// THE SUM RULE, stated over the pointwise WITNESS rather than a `sum` operation: the sequence
+// sort is observe-only, so `u` arrives as "some sequence whose entries are the sums" and this
+// says such a `u` converges to the sum of the limits. A consumer unpacks
+// `sequence.pointwiseSumExists` and applies this.
+//
+// THE ε/2 SHAPE. Each sequence is driven within ε/2 of its own limit past its own threshold;
+// `max` fuses the two thresholds, and the regrouped difference
+// (x+y) - (a+b) = (x-a) + (y-b) lets the triangle inequality split the error in two.
+theorem aPointwiseSumConvergesToTheSum: forall s, t, u: Seq; forall a, b: Real;
+  (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+  convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @two-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-make-whole |
+    forall ep: Real; add(div(ep, TWO), div(ep, TWO)) = ep
+    [using import(real) twoHalvesMakeAWhole]
+  @add-both |
+    forall x, y, c, d: Real; less_than(x, y) -> less_than(c, d) -> less_than(add(x, c), add(y, d))
+    [using import(real) lessThanAddBoth]
+  @triangle |
+    forall x, y: Real; less_or_equal(abs(add(x, y)), add(abs(x), abs(y)))
+    [using import(real_abs) triangleInequality]
+  @le-then-lt |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @max-left |
+    forall m, n: Nat; nat_less_or_equal(m, nat_max(m, n))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-right |
+    forall m, n: Nat; nat_less_or_equal(n, nat_max(m, n))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  // `m <= max(m,n)` composed with `max(m,n) < i` gives `m < i`. ℕ calls the mixed
+  // transitivity `atMostThenBelowIsBelow`.
+  @at-most-then-below |
+    forall m, n, k: Nat; nat_less_or_equal(m, n) -> nat_less_than(n, k) -> nat_less_than(m, k)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @regroups |
+    forall x, y, c, d: Real; sub(add(x, y), add(c, d)) = add(sub(x, c), sub(y, d))
+    [using polynomial_quantified(real)]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-u |
+            fix u: Seq {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-b |
+                    fix b: Real {
+                      @given-pointwise |
+                        assume forall i: Nat; at(u, i) = add(at(s, i), at(t, i)) {
+                          @given-s-converges |
+                            assume convergesTo(s, a) {
+                              @given-t-converges |
+                                assume convergesTo(t, b) {
+                                  @entries-are-sums |
+                                    forall i: Nat; at(u, i) = add(at(s, i), at(t, i))
+                                    [by hypothesis given-pointwise]
+                                  @s-converges |
+                                    convergesTo(s, a)
+                                    [by hypothesis given-s-converges]
+                                  @t-converges |
+                                    convergesTo(t, b)
+                                    [by hypothesis given-t-converges]
+                                  @s-unfolds |
+                                    convergesTo(s, a) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep))
+                                    [using specialize converges-unfolds(s, a)]
+                                  @t-unfolds |
+                                    convergesTo(t, b) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(t, i), b)), ep))
+                                    [using specialize converges-unfolds(t, b)]
+                                  @u-unfolds |
+                                    convergesTo(u, add(a, b)) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), add(a, b))), ep))
+                                    [using specialize converges-unfolds(u, add(a, b))]
+                                  @s-epsilon-n |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                    [using tautology s-converges s-unfolds]
+                                  @t-epsilon-n |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(t, i), b)), ep)
+                                    [using tautology t-converges t-unfolds]
+                                  @generalize-ep |
+                                    fix ep: Real {
+                                      @given-ep-positive |
+                                        assume less_than(ZERO, ep) {
+                                          @ep-positive |
+                                            less_than(ZERO, ep)
+                                            [by hypothesis given-ep-positive]
+                                          @half-ep-positive |
+                                            less_than(ZERO, div(ep, TWO))
+                                            [using specialize half-positive(ep) ep-positive]
+                                          @s-threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), div(ep, TWO))
+                                            [using specialize s-epsilon-n(div(ep, TWO)) half-ep-positive]
+                                          @t-threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(t, i), b)), div(ep, TWO))
+                                            [using specialize t-epsilon-n(div(ep, TWO)) half-ep-positive]
+                                          @with-s-threshold-n1 |
+                                            unpack n1: Nat from s-threshold-exists {
+                                              @past-n1 |
+                                                forall i: Nat;
+                                                  nat_less_than(n1, i) -> less_than(abs(sub(at(s, i), a)), div(ep, TWO))
+                                                [by hypothesis with-s-threshold-n1]
+                                              @with-t-threshold-n2 |
+                                                unpack n2: Nat from t-threshold-exists {
+                                                  @past-n2 |
+                                                    forall i: Nat;
+                                                      nat_less_than(n2, i) -> less_than(abs(sub(at(t, i), b)), div(ep, TWO))
+                                                    [by hypothesis with-t-threshold-n2]
+                                                  // max(n1, n2) is the threshold for the SUM
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @given-past-max |
+                                                        assume nat_less_than(nat_max(n1, n2), i) {
+                                                          @past-max |
+                                                            nat_less_than(nat_max(n1, n2), i)
+                                                            [by hypothesis given-past-max]
+                                                          @n1-at-most-max |
+                                                            nat_less_or_equal(n1, nat_max(n1, n2))
+                                                            [using specialize max-left(n1, n2)]
+                                                          @n2-at-most-max |
+                                                            nat_less_or_equal(n2, nat_max(n1, n2))
+                                                            [using specialize max-right(n1, n2)]
+                                                          @past-n1-at-i |
+                                                            nat_less_than(n1, i)
+                                                            [using specialize at-most-then-below(n1, nat_max(n1, n2), i) n1-at-most-max past-max]
+                                                          @past-n2-at-i |
+                                                            nat_less_than(n2, i)
+                                                            [using specialize at-most-then-below(n2, nat_max(n1, n2), i) n2-at-most-max past-max]
+                                                          @s-near |
+                                                            less_than(abs(sub(at(s, i), a)), div(ep, TWO))
+                                                            [using specialize past-n1(i) past-n1-at-i]
+                                                          @t-near |
+                                                            less_than(abs(sub(at(t, i), b)), div(ep, TWO))
+                                                            [using specialize past-n2(i) past-n2-at-i]
+                                                          // the two errors beat the two halves
+                                                          @errors-below-halves |
+                                                            less_than(add(abs(sub(at(s, i), a)), abs(sub(at(t, i), b))),
+                                                              add(div(ep, TWO), div(ep, TWO)))
+                                                            [using specialize add-both(abs(sub(at(s, i), a)), div(ep, TWO), abs(sub(at(t, i), b)), div(ep, TWO)) s-near t-near]
+                                                          @halves-are-ep |
+                                                            add(div(ep, TWO), div(ep, TWO)) = ep
+                                                            [using specialize halves-make-whole(ep)]
+                                                          @errors-below-ep |
+                                                            less_than(add(abs(sub(at(s, i), a)), abs(sub(at(t, i), b))), ep)
+                                                            [by rewrite halves-are-ep errors-below-halves]
+                                                          // the sum's error regroups into the two errors
+                                                          @u-at-i |
+                                                            at(u, i) = add(at(s, i), at(t, i))
+                                                            [using specialize entries-are-sums(i)]
+                                                          // `rewrite` needs a reflexivity seed: the goal is not yet an
+                                                          // equation ABOUT the term being rewritten
+                                                          @reflexivity-seed |
+                                                            sub(at(u, i), add(a, b)) = sub(at(u, i), add(a, b))
+                                                            [by reflexivity]
+                                                          @u-error-is-the-sum-error |
+                                                            sub(at(u, i), add(a, b)) = sub(add(at(s, i), at(t, i)), add(a, b))
+                                                            [by rewrite u-at-i reflexivity-seed]
+                                                          @regrouped |
+                                                            sub(add(at(s, i), at(t, i)), add(a, b)) = add(sub(at(s, i), a), sub(at(t, i), b))
+                                                            [using specialize regroups(at(s, i), at(t, i), a, b)]
+                                                          @u-error-regrouped |
+                                                            sub(at(u, i), add(a, b)) = add(sub(at(s, i), a), sub(at(t, i), b))
+                                                            [by rewrite regrouped u-error-is-the-sum-error]
+                                                          @triangle-at-the-errors |
+                                                            less_or_equal(abs(add(sub(at(s, i), a), sub(at(t, i), b))),
+                                                              add(abs(sub(at(s, i), a)), abs(sub(at(t, i), b))))
+                                                            [using specialize triangle(sub(at(s, i), a), sub(at(t, i), b))]
+                                                          @u-error-at-most-the-errors |
+                                                            less_or_equal(abs(sub(at(u, i), add(a, b))),
+                                                              add(abs(sub(at(s, i), a)), abs(sub(at(t, i), b))))
+                                                            [by rewrite u-error-regrouped triangle-at-the-errors]
+                                                          @conclusion-near-at-i |
+                                                            less_than(abs(sub(at(u, i), add(a, b))), ep)
+                                                            [using specialize le-then-lt(abs(sub(at(u, i), add(a, b))), add(abs(sub(at(s, i), a)), abs(sub(at(t, i), b))), ep) u-error-at-most-the-errors errors-below-ep]
+                                                        }
+                                                      @conclusion-at-i |
+                                                        nat_less_than(nat_max(n1, n2), i) -> less_than(abs(sub(at(u, i), add(a, b))), ep)
+                                                        [by discharge given-past-max]
+                                                    }
+                                                  @all-past-the-max |
+                                                    forall i: Nat;
+                                                      nat_less_than(nat_max(n1, n2), i) -> less_than(abs(sub(at(u, i), add(a, b))), ep)
+                                                    [by generalize generalize-i]
+                                                  @conclusion-threshold-exists-inner |
+                                                    exists n: Nat; forall i: Nat;
+                                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), add(a, b))), ep)
+                                                    [by witness(nat_max(n1, n2)) all-past-the-max]
+                                                }
+                                              @conclusion-with-n1 |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) -> less_than(abs(sub(at(u, i), add(a, b))), ep)
+                                                [by unpacked with-t-threshold-n2]
+                                            }
+                                          @threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(u, i), add(a, b))), ep)
+                                            [by unpacked with-s-threshold-n1]
+                                        }
+                                      @conclusion-at-ep |
+                                        less_than(ZERO, ep) ->
+                                          (exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) -> less_than(abs(sub(at(u, i), add(a, b))), ep))
+                                        [by discharge given-ep-positive]
+                                    }
+                                  @the-epsilon-n-condition |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      (exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), add(a, b))), ep))
+                                    [by generalize generalize-ep]
+                                  @conclusion-u-converges |
+                                    convergesTo(u, add(a, b))
+                                    [using tautology the-epsilon-n-condition u-unfolds]
+                                }
+                              @conclusion-t |
+                                convergesTo(t, b) -> convergesTo(u, add(a, b))
+                                [by discharge given-t-converges]
+                            }
+                          @conclusion-s |
+                            convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                            [by discharge given-s-converges]
+                        }
+                      @conclusion-at-b |
+                        (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+                          convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                        [by discharge given-pointwise]
+                    }
+                  @discharge-b |
+                    forall b: Real;
+                      (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+                      convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Real;
+                  (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+                  convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                [by generalize generalize-a]
+            }
+          @discharge-u |
+            forall u: Seq; forall a, b: Real;
+              (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+              convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+            [by generalize generalize-u]
+        }
+      @discharge-t |
+        forall t, u: Seq; forall a, b: Real;
+          (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+          convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, u: Seq; forall a, b: Real;
+      (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+      convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+    [by generalize generalize-s]
+qed
+
+// THE CONSUMER FORM: two convergent sequences HAVE a pointwise sum, and it converges to the sum
+// of the limits. This does the unpacking `aPointwiseSumConvergesToTheSum` leaves to its caller,
+// so a consumer never names the existence axiom.
+//
+// The existential is the honest shape here: the sequence sort is observe-only and has no
+// extensionality axiom, so "the" pointwise sum is not a term one can write — only a sequence
+// whose entries are the sums, which is what this exhibits.
+theorem twoConvergentSequencesHaveAConvergentSum: forall s, t: Seq; forall a, b: Real;
+  convergesTo(s, a) -> convergesTo(t, b) ->
+  (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+   and convergesTo(u, add(a, b)))
+proof
+  @sum-exists |
+    forall s2, t2: Seq;
+      exists u: Seq; forall i: Nat; at(u, i) = add(at(s2, i), at(t2, i))
+    [using import(sequence) pointwiseSumExists]
+  @the-sum-rule |
+    forall s2, t2, u2: Seq; forall a2, b2: Real;
+      (forall i: Nat; at(u2, i) = add(at(s2, i), at(t2, i))) ->
+      convergesTo(s2, a2) -> convergesTo(t2, b2) -> convergesTo(u2, add(a2, b2))
+    [by cite aPointwiseSumConvergesToTheSum]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-s |
+                    assume convergesTo(s, a) {
+                      @given-t |
+                        assume convergesTo(t, b) {
+                          @s-converges |
+                            convergesTo(s, a)
+                            [by hypothesis given-s]
+                          @t-converges |
+                            convergesTo(t, b)
+                            [by hypothesis given-t]
+                          @a-sum-exists |
+                            exists u: Seq; forall i: Nat; at(u, i) = add(at(s, i), at(t, i))
+                            [using specialize sum-exists(s, t)]
+                          @with-the-sum-u |
+                            unpack u: Seq from a-sum-exists {
+                              @entries-are-sums |
+                                forall i: Nat; at(u, i) = add(at(s, i), at(t, i))
+                                [by hypothesis with-the-sum-u]
+                              @u-converges |
+                                convergesTo(u, add(a, b))
+                                [using specialize the-sum-rule(s, t, u, a, b) entries-are-sums s-converges t-converges]
+                              @both-halves |
+                                (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+                                  and convergesTo(u, add(a, b))
+                                [by both entries-are-sums u-converges]
+                              @conclusion-witnessed |
+                                exists u2: Seq; (forall i: Nat; at(u2, i) = add(at(s, i), at(t, i)))
+                                  and convergesTo(u2, add(a, b))
+                                [by witness(u) both-halves]
+                            }
+                          @conclusion-sum-converges |
+                            exists u2: Seq; (forall i: Nat; at(u2, i) = add(at(s, i), at(t, i)))
+                              and convergesTo(u2, add(a, b))
+                            [by unpacked with-the-sum-u]
+                        }
+                      @conclusion-t |
+                        convergesTo(t, b) ->
+                          (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+                           and convergesTo(u, add(a, b)))
+                        [by discharge given-t]
+                    }
+                  @conclusion-at-b |
+                    convergesTo(s, a) -> convergesTo(t, b) ->
+                      (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+                       and convergesTo(u, add(a, b)))
+                    [by discharge given-s]
+                }
+              @discharge-b |
+                forall b: Real;
+                  convergesTo(s, a) -> convergesTo(t, b) ->
+                  (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+                   and convergesTo(u, add(a, b)))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              convergesTo(s, a) -> convergesTo(t, b) ->
+              (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+               and convergesTo(u, add(a, b)))
+            [by generalize generalize-a]
+        }
+      @discharge-t |
+        forall t: Seq; forall a, b: Real;
+          convergesTo(s, a) -> convergesTo(t, b) ->
+          (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+           and convergesTo(u, add(a, b)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; forall a, b: Real;
+      convergesTo(s, a) -> convergesTo(t, b) ->
+      (exists u: Seq; (forall i: Nat; at(u, i) = add(at(s, i), at(t, i)))
+       and convergesTo(u, add(a, b)))
     [by generalize generalize-s]
 qed
