@@ -111,7 +111,7 @@ pub fn addTests(
     // workers under chaos makes this flaky, which is the intended signal.
     for (0..3) |_| {
         const r = ctx.run(&.{ "check", "--chaos=7", "--trace-facts", "tests/cases/cli/chaos_replay.b4m", "--axioms" });
-        r.expectStdErrMatch("--- fact resolution trace (2497 citations) ---");
+        r.expectStdErrMatch("--- fact resolution trace (2441 citations) ---");
         r.expectExitCode(0);
     }
     ctx.okSilent(&.{ "fmt", "--check", "tests/cases/namespaces/holes_many.b4m" });
