@@ -16,6 +16,8 @@ sort Real = real.Real
 const ZERO = real.ZERO
 oper add = real.add
 oper neg = real.neg
+oper sub = real.sub
+
 pred less_than = real.less_than
 
 define less_or_equal(a, b) = real.less_or_equal(a, b)
@@ -29,6 +31,9 @@ intheory aValueIsAtMostItsAbsoluteValue
 intheory aNegationIsAtMostTheAbsoluteValue
 intheory triangleInequality
 intheory absIsSymmetric
+intheory absIsPositiveOnNonzero
+intheory triangleInequalityThroughAMidpoint
+intheory absOfADifferenceIsSymmetric
 
 // ℝ's own `abs`, same two arms. It is DECLARED here rather than aliased because the model maps
 // it (a source symbol arrives over the source sort), and the arms are what the model discharges
@@ -125,4 +130,95 @@ proof
   @conclusion |
     forall a: Real; abs(neg(a)) = abs(a)
     [using model(RealAbs) ring_order.absIsSymmetric]
+qed
+
+theorem absIsPositiveOnNonzero: forall a: Real; a != ZERO -> less_than(ZERO, abs(a))
+proof
+  @conclusion |
+    forall a: Real; a != ZERO -> less_than(ZERO, abs(a))
+    [using model(RealAbs) ring_order.absIsPositiveOnNonzero]
+qed
+
+// THE TRIANGLE INEQUALITY IN THE FORM AN ε ARGUMENT USES IT: a distance is at most the sum of
+// the two legs through any midpoint. The additive form above is the content; this is it rewritten
+// over `sub`, which is where every convergence proof meets it — two candidate limits are
+// compared through a sequence entry.
+theorem triangleInequalityThroughAMidpoint: forall a, b, c: Real;
+  less_or_equal(abs(sub(a, c)), add(abs(sub(a, b)), abs(sub(b, c))))
+proof
+  @additive-form |
+    forall x, y: Real; less_or_equal(abs(add(x, y)), add(abs(x), abs(y)))
+    [by cite triangleInequality]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-c |
+            fix c: Real {
+              // the two legs sum to the whole difference: (a-b) + (b-c) = a-c
+              @legs-sum-to-the-whole |
+                add(sub(a, b), sub(b, c)) = sub(a, c)
+                [using polynomial(real)]
+              @at-the-legs |
+                less_or_equal(abs(add(sub(a, b), sub(b, c))), add(abs(sub(a, b)), abs(sub(b, c))))
+                [using specialize additive-form(sub(a, b), sub(b, c))]
+              @conclusion-at-c |
+                less_or_equal(abs(sub(a, c)), add(abs(sub(a, b)), abs(sub(b, c))))
+                [by rewrite legs-sum-to-the-whole at-the-legs]
+            }
+          @discharge-c |
+            forall c: Real; less_or_equal(abs(sub(a, c)), add(abs(sub(a, b)), abs(sub(b, c))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Real; less_or_equal(abs(sub(a, c)), add(abs(sub(a, b)), abs(sub(b, c))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Real; less_or_equal(abs(sub(a, c)), add(abs(sub(a, b)), abs(sub(b, c))))
+    [by generalize generalize-a]
+qed
+
+// A DISTANCE DOES NOT CARE WHICH END YOU START FROM. `absIsSymmetric` says `|neg(a)| = |a|`;
+// this is the same fact in the form a convergence proof needs, where one bound arrives as
+// `|s_i - l|` and the triangle inequality wants `|l - s_i|`.
+//
+// The flip itself is ring algebra, but `polynomial` needs `add`/`mul` at a root — a bare
+// `neg(...) = sub(...)` is refused as having "no add/mul structure" — so it is stated with a
+// `ZERO +` on the right and absorbed in the next step.
+theorem absOfADifferenceIsSymmetric: forall a, b: Real; abs(sub(a, b)) = abs(sub(b, a))
+proof
+  @abs-symmetric |
+    forall x: Real; abs(neg(x)) = abs(x)
+    [by cite absIsSymmetric]
+  @add-zero-left |
+    forall p: Real; add(ZERO, p) = p
+    [using import(real) addZeroLeft]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @flip-with-an-add |
+            sub(a, b) = add(ZERO, neg(sub(b, a)))
+            [using polynomial(real)]
+          @zero-absorbs |
+            add(ZERO, neg(sub(b, a))) = neg(sub(b, a))
+            [using specialize add-zero-left(neg(sub(b, a)))]
+          @the-flip-is-a-negation |
+            sub(a, b) = neg(sub(b, a))
+            [by rewrite zero-absorbs flip-with-an-add]
+          @abs-of-the-negation |
+            abs(neg(sub(b, a))) = abs(sub(b, a))
+            [using specialize abs-symmetric(sub(b, a))]
+          @conclusion-at-b |
+            abs(sub(a, b)) = abs(sub(b, a))
+            [by rewrite the-flip-is-a-negation abs-of-the-negation]
+        }
+      @discharge-b |
+        forall b: Real; abs(sub(a, b)) = abs(sub(b, a))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; abs(sub(a, b)) = abs(sub(b, a))
+    [by generalize generalize-a]
 qed

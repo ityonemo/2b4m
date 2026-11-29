@@ -1,0 +1,384 @@
+// std/real/limit.b4m — CONVERGENCE and the LIMIT of a real sequence: the first calculus in std.
+//
+// CONVERGENCE IS THE ε–N CONDITION, spelled out: for every positive epsilon there is an index
+// past which every entry sits within epsilon of the candidate. `abs(sub(at(s, i), el))` is the
+// distance, so this is the usual definition with no metric abstraction in between.
+//
+// THE LIMIT IS A GUARDED OPERATION, not a relation. `lim(s)` is declared
+// `requires converges(s)`, which is the no-totalization rule's shape for a partial operation —
+// the same as `recip`, `sqrt` and `div`. The relational alternative (`isLimit(s, el)`) is what
+// std/integer/family-gcd.b4m chose for gcd, but that case is different in kind: a total `gcd`
+// would have to INVENT `gcd(0, 0)`, whereas a limit invents nothing: where the guard holds the
+// value genuinely exists, and it is unique.
+//
+// UNIQUENESS IS PROVED, so `lim` names a description rather than a choice.
+// `aConvergentSequenceHasOneLimit` shows two limits of one sequence coincide, by the standard
+// argument: if they differed the distance between them would be positive, so each could be
+// beaten by half of it past some index, and the triangle inequality through a single entry past
+// BOTH indices would force that distance strictly below itself.
+//
+// It rests on four things ℝ has to have for any ε argument, and now does: the TRIANGLE
+// INEQUALITY through a midpoint, a constant TWO with halving, `absIsPositiveOnNonzero` (a
+// nonzero difference has room to halve), and `max` on ℕ to fuse two thresholds into one index.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+
+sort Nat = peano.Nat
+pred nat_less_than = peano.less_than
+oper nat_max = peano_order.max
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper div = real.div
+pred less_than = real.less_than
+oper abs = real_abs.abs
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+
+define less_or_equal(a, b) = real.less_or_equal(a, b)
+define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
+
+// What this file proves (verified manifest):
+intheory pastSomeIndexEveryEntryIsNearTheLimit
+intheory aSequenceWithALimitConverges
+intheory aConvergentSequenceHasOneLimit
+
+// -- convergence and the limit ----------------------------------------------------------------
+
+// `s` converges to `el`: every positive epsilon is eventually beaten.
+pred convergesTo(s: Seq, el: Real)
+axiom convergesToMeaning: forall s: Seq; forall el: Real;
+  convergesTo(s, el) iff
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), el)), ep))
+
+// `s` CONVERGES: it has some limit. This is `lim`'s guard.
+pred converges(s: Seq)
+axiom convergesMeaning: forall s: Seq;
+  converges(s) iff (exists el: Real; convergesTo(s, el))
+
+// THE LIMIT, guarded by convergence. Nothing is invented: `aConvergentSequenceHasOneLimit`
+// below shows the value the guard promises is unique, so the operation names a description
+// rather than a choice.
+oper lim(s: Seq) => Real requires converges(s)
+axiom limConvergesTo: forall s: Seq; converges(s) -> convergesTo(s, lim(s))
+
+// -- what convergence gives a consumer --------------------------------------------------------
+
+// THE LIMIT IS A LIMIT, with the ε–N condition unfolded. This is the form a proof actually
+// consumes: given convergence and a positive epsilon, it hands back the index past which every
+// entry is within epsilon of `lim(s)`.
+theorem pastSomeIndexEveryEntryIsNearTheLimit: forall s: Seq;
+  converges(s) ->
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+proof
+  @the-limit-converges |
+    forall s2: Seq; converges(s2) -> convergesTo(s2, lim(s2))
+    [by cite limConvergesTo]
+  @converges-to-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @generalize-s |
+    fix s: Seq {
+      @given-convergent |
+        assume converges(s) {
+          @it-converges |
+            converges(s)
+            [by hypothesis given-convergent]
+          @converges-to-its-limit |
+            convergesTo(s, lim(s))
+            [using specialize the-limit-converges(s) it-converges]
+          @unfolded-at-the-limit |
+            convergesTo(s, lim(s)) iff
+              (forall ep: Real; less_than(ZERO, ep) ->
+              exists n: Nat; forall i: Nat;
+              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+            [using specialize converges-to-unfolds(s, lim(s))]
+          @conclusion-epsilon-n |
+            forall ep: Real; less_than(ZERO, ep) ->
+              exists n: Nat; forall i: Nat;
+              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep)
+            [using tautology converges-to-its-limit unfolded-at-the-limit]
+        }
+      @conclusion-at-s |
+        converges(s) ->
+          (forall ep: Real; less_than(ZERO, ep) ->
+          exists n: Nat; forall i: Nat;
+          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+        [by discharge given-convergent]
+    }
+  @conclusion |
+    forall s: Seq;
+      converges(s) ->
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), lim(s))), ep))
+    [by generalize generalize-s]
+qed
+
+// EXHIBITING A LIMIT ESTABLISHES CONVERGENCE — the other direction a consumer needs: to use
+// `lim(s)` at all it must discharge the guard, and the only way in is to produce a candidate.
+theorem aSequenceWithALimitConverges: forall s: Seq; forall el: Real;
+  convergesTo(s, el) -> converges(s)
+proof
+  @converges-unfolds |
+    forall s2: Seq; converges(s2) iff (exists el2: Real; convergesTo(s2, el2))
+    [by cite convergesMeaning]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-el |
+        fix el: Real {
+          @given-a-limit |
+            assume convergesTo(s, el) {
+              @it-converges-to-el |
+                convergesTo(s, el)
+                [by hypothesis given-a-limit]
+              @some-limit-exists |
+                exists el2: Real; convergesTo(s, el2)
+                [by witness(el) it-converges-to-el]
+              @converges-at-s |
+                converges(s) iff (exists el2: Real; convergesTo(s, el2))
+                [using specialize converges-unfolds(s)]
+              @conclusion-converges |
+                converges(s)
+                [using tautology some-limit-exists converges-at-s]
+            }
+          @conclusion-at-el |
+            convergesTo(s, el) -> converges(s)
+            [by discharge given-a-limit]
+        }
+      @discharge-el |
+        forall el: Real; convergesTo(s, el) -> converges(s)
+        [by generalize generalize-el]
+    }
+  @conclusion |
+    forall s: Seq; forall el: Real; convergesTo(s, el) -> converges(s)
+    [by generalize generalize-s]
+qed
+
+// SUPPOSE TWO LIMITS AND DERIVE A CONTRADICTION. If L1 != L2 the distance d = |L1 - L2| is
+// positive, so d/2 is too. Past both thresholds one entry sits within d/2 of EACH limit, and
+// the triangle inequality through that entry gives d < d/2 + d/2 = d — impossible.
+theorem aConvergentSequenceHasOneLimit: forall s: Seq; forall l1, l2: Real;
+  convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @unequal-nonzero-difference |
+    forall a, b: Real; a != b -> sub(a, b) != ZERO
+    [using import(real) unequalHaveANonzeroDifference]
+  @abs-positive |
+    forall a: Real; a != ZERO -> less_than(ZERO, abs(a))
+    [using import(real_abs) absIsPositiveOnNonzero]
+  @two-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-make-whole |
+    forall ep: Real; add(div(ep, TWO), div(ep, TWO)) = ep
+    [using import(real) twoHalvesMakeAWhole]
+  @add-both |
+    forall a, b, c, d: Real; less_than(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+    [using import(real) lessThanAddBoth]
+  @triangle |
+    forall a, b, c: Real; less_or_equal(abs(sub(a, c)), add(abs(sub(a, b)), abs(sub(b, c))))
+    [using import(real_abs) triangleInequalityThroughAMidpoint]
+  @abs-of-a-difference-is-symmetric |
+    forall a, b: Real; abs(sub(a, b)) = abs(sub(b, a))
+    [using import(real_abs) absOfADifferenceIsSymmetric]
+  @le-then-lt |
+    forall a, b, c: Real; less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @irreflexive |
+    forall a: Real; not less_than(a, a)
+    [using import(real) lessThanIrreflexive]
+  @max-left |
+    forall a, b: Nat; nat_less_or_equal(a, nat_max(a, b))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-right |
+    forall a, b: Nat; nat_less_or_equal(b, nat_max(a, b))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  @le-to-lt-succ |
+    forall a, b: Nat; nat_less_or_equal(a, b) -> nat_less_than(a, peano.succ(b))
+    [using import(peano_order) lessOrEqualToLessThanSucc]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-l1 |
+        fix l1: Real {
+          @generalize-l2 |
+            fix l2: Real {
+              @given-first |
+                assume convergesTo(s, l1) {
+                  @given-second |
+                    assume convergesTo(s, l2) {
+                      @first-converges |
+                        convergesTo(s, l1)
+                        [by hypothesis given-first]
+                      @second-converges |
+                        convergesTo(s, l2)
+                        [by hypothesis given-second]
+                      @converges-unfolds-first |
+                        convergesTo(s, l1) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), l1)), ep))
+                        [using specialize converges-unfolds(s, l1)]
+                      @converges-unfolds-second |
+                        convergesTo(s, l2) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), l2)), ep))
+                        [using specialize converges-unfolds(s, l2)]
+                      // the contradiction branch: assume they DIFFER
+                      @given-distinct |
+                        assume l1 != l2 {
+                          @they-differ |
+                            l1 != l2
+                            [by hypothesis given-distinct]
+                          // the distance is nonzero, hence positive, hence halvable
+                          @difference-nonzero |
+                            sub(l1, l2) != ZERO
+                            [using specialize unequal-nonzero-difference(l1, l2) they-differ]
+                          @distance-positive |
+                            less_than(ZERO, abs(sub(l1, l2)))
+                            [using specialize abs-positive(sub(l1, l2)) difference-nonzero]
+                          @half-distance-positive |
+                            less_than(ZERO, div(abs(sub(l1, l2)), TWO))
+                            [using specialize half-positive(abs(sub(l1, l2))) distance-positive]
+                          // each limit is approached within half the distance
+                          @first-epsilon-n |
+                            forall ep: Real; less_than(ZERO, ep) ->
+                              exists n: Nat; forall i: Nat;
+                              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), l1)), ep)
+                            [using tautology first-converges converges-unfolds-first]
+                          @second-epsilon-n |
+                            forall ep: Real; less_than(ZERO, ep) ->
+                              exists n: Nat; forall i: Nat;
+                              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), l2)), ep)
+                            [using tautology second-converges converges-unfolds-second]
+                          @first-threshold-exists |
+                            exists n: Nat; forall i: Nat;
+                              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), l1)), div(abs(sub(l1, l2)), TWO))
+                            [using specialize first-epsilon-n(div(abs(sub(l1, l2)), TWO)) half-distance-positive]
+                          @second-threshold-exists |
+                            exists n: Nat; forall i: Nat;
+                              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), l2)), div(abs(sub(l1, l2)), TWO))
+                            [using specialize second-epsilon-n(div(abs(sub(l1, l2)), TWO)) half-distance-positive]
+                          @with-first-threshold-n1 |
+                            unpack n1: Nat from first-threshold-exists {
+                              @past-n1 |
+                                forall i: Nat;
+                                  nat_less_than(n1, i) -> less_than(abs(sub(at(s, i), l1)), div(abs(sub(l1, l2)), TWO))
+                                [by hypothesis with-first-threshold-n1]
+                              @with-second-threshold-n2 |
+                                unpack n2: Nat from second-threshold-exists {
+                                  @past-n2 |
+                                    forall i: Nat;
+                                      nat_less_than(n2, i) -> less_than(abs(sub(at(s, i), l2)), div(abs(sub(l1, l2)), TWO))
+                                    [by hypothesis with-second-threshold-n2]
+                                  // one index past BOTH thresholds
+                                  @n1-at-most-max |
+                                    nat_less_or_equal(n1, nat_max(n1, n2))
+                                    [using specialize max-left(n1, n2)]
+                                  @n2-at-most-max |
+                                    nat_less_or_equal(n2, nat_max(n1, n2))
+                                    [using specialize max-right(n1, n2)]
+                                  @n1-below-index |
+                                    nat_less_than(n1, peano.succ(nat_max(n1, n2)))
+                                    [using specialize le-to-lt-succ(n1, nat_max(n1, n2)) n1-at-most-max]
+                                  @n2-below-index |
+                                    nat_less_than(n2, peano.succ(nat_max(n1, n2)))
+                                    [using specialize le-to-lt-succ(n2, nat_max(n1, n2)) n2-at-most-max]
+                                  @near-first |
+                                    less_than(abs(sub(at(s, peano.succ(nat_max(n1, n2))), l1)), div(abs(sub(l1, l2)), TWO))
+                                    [using specialize past-n1(peano.succ(nat_max(n1, n2))) n1-below-index]
+                                  @near-second |
+                                    less_than(abs(sub(at(s, peano.succ(nat_max(n1, n2))), l2)), div(abs(sub(l1, l2)), TWO))
+                                    [using specialize past-n2(peano.succ(nat_max(n1, n2))) n2-below-index]
+                                  // reorient the first leg: |s_i - l1| = |l1 - s_i|
+                                  @first-leg-flips |
+                                    abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))) = abs(sub(at(s, peano.succ(nat_max(n1, n2))), l1))
+                                    [using specialize abs-of-a-difference-is-symmetric(l1, at(s, peano.succ(nat_max(n1, n2))))]
+                                  @near-first-reoriented |
+                                    less_than(abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))), div(abs(sub(l1, l2)), TWO))
+                                    [by rewrite first-leg-flips near-first]
+                                  // the two legs beat the two halves
+                                  @legs-below-halves |
+                                    less_than(add(abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))), abs(sub(at(s, peano.succ(nat_max(n1, n2))), l2))),
+                                      add(div(abs(sub(l1, l2)), TWO), div(abs(sub(l1, l2)), TWO)))
+                                    [using specialize add-both(abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))), div(abs(sub(l1, l2)), TWO), abs(sub(at(s, peano.succ(nat_max(n1, n2))), l2)), div(abs(sub(l1, l2)), TWO)) near-first-reoriented near-second]
+                                  @halves-are-the-whole |
+                                    add(div(abs(sub(l1, l2)), TWO), div(abs(sub(l1, l2)), TWO)) = abs(sub(l1, l2))
+                                    [using specialize halves-make-whole(abs(sub(l1, l2)))]
+                                  @legs-below-the-distance |
+                                    less_than(add(abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))), abs(sub(at(s, peano.succ(nat_max(n1, n2))), l2))),
+                                      abs(sub(l1, l2)))
+                                    [by rewrite halves-are-the-whole legs-below-halves]
+                                  // and the triangle inequality says the distance is at most the legs
+                                  @distance-at-most-legs |
+                                    less_or_equal(abs(sub(l1, l2)),
+                                      add(abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))), abs(sub(at(s, peano.succ(nat_max(n1, n2))), l2))))
+                                    [using specialize triangle(l1, at(s, peano.succ(nat_max(n1, n2))), l2)]
+                                  @conclusion-strictly-below-itself |
+                                    less_than(abs(sub(l1, l2)), abs(sub(l1, l2)))
+                                    [using specialize le-then-lt(abs(sub(l1, l2)), add(abs(sub(l1, at(s, peano.succ(nat_max(n1, n2))))), abs(sub(at(s, peano.succ(nat_max(n1, n2))), l2))), abs(sub(l1, l2))) distance-at-most-legs legs-below-the-distance]
+                                }
+                              @conclusion-with-n1 |
+                                less_than(abs(sub(l1, l2)), abs(sub(l1, l2)))
+                                [by unpacked with-second-threshold-n2]
+                            }
+                          @contradiction-from-thresholds |
+                            less_than(abs(sub(l1, l2)), abs(sub(l1, l2)))
+                            [by unpacked with-first-threshold-n1]
+                          @nothing-is-below-itself |
+                            not less_than(abs(sub(l1, l2)), abs(sub(l1, l2)))
+                            [using specialize irreflexive(abs(sub(l1, l2)))]
+                        }
+                      @they-cannot-differ |
+                        not (l1 != l2)
+                        [by contradiction given-distinct contradiction-from-thresholds nothing-is-below-itself]
+                      @conclusion-equal |
+                        l1 = l2
+                        [using tautology they-cannot-differ]
+                    }
+                  @conclusion-second |
+                    convergesTo(s, l2) -> l1 = l2
+                    [by discharge given-second]
+                }
+              @conclusion-at-l2 |
+                convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+                [by discharge given-first]
+            }
+          @discharge-l2 |
+            forall l2: Real; convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+            [by generalize generalize-l2]
+        }
+      @discharge-l1 |
+        forall l1, l2: Real; convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+        [by generalize generalize-l1]
+    }
+  @conclusion |
+    forall s: Seq; forall l1, l2: Real; convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+    [by generalize generalize-s]
+qed
