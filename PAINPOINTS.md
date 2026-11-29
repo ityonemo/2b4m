@@ -692,6 +692,34 @@ Not scoped. The open questions are whether the tactic's canonical expansion can 
 source theory and transfer, or must run in the target; and how it interacts with the `--fast`
 trust boundary, where `model` already drops the per-axiom obligation-coverage check.
 
+**IT ALSO ASSUMES COMMUTATIVE MULTIPLICATION, with no way to ask for less (user, 2026-11-29).**
+`pushTriple` (`src/Accelerants/polycanon.zig:386`) pushes the assoc/comm/swap triple for BOTH
+`add` and `mul` unconditionally, so `mulIsCommutative` must resolve by bare name or the step
+fails with `cites 'mulIsCommutative', which is not in scope here`. That is correct behaviour —
+sorting a monomial's factors is exactly what needs commutativity — but it means the tactic is
+unusable over a ring that does not assume it. Hit while building `std/ring/order.b4m`, where
+`std/ring.b4m` is deliberately a general (possibly non-commutative) ring.
+
+**SUGGESTION: a "don't assume commutativity" option**, either as a flag on `polynomial` or as a
+separate tactic word. The non-commutative normal form is the standard one for a free algebra
+`R⟨x₁…xₙ⟩`: distribute, keep each monomial's factor ORDER fixed (monomials are words, not
+multisets), sort the SUM by a word order, collect like words. Same algorithm minus the
+sort-the-factors step, equally decidable, and strictly sound — anything it proves is also true
+commutatively.
+
+Worth knowing before scoping it: its useful range is NARROWER than the commutative tactic's,
+because the headline nonlinear identities are not theorems without commutativity.
+`(a+b)² = a² + 2ab + b²` is false in general — it is `a² + ab + ba + b²`, and the middle terms
+do not collect. So the option would mostly earn its keep on distributivity and
+inverse bookkeeping, which is linear in each variable.
+
+In the instance that prompted this, the two failing steps did not need polynomial reasoning at
+all — `(b + (-a))·c = b·c + -(a·c)` is right-distributivity plus `mulNegLeft`, and
+`(bc + -(ac)) + ac = bc` is additive cancellation — so reaching for the tactic was the mistake
+and the diagnostic caught it. The option is still worth having for matrix or group rings, where
+`AB != BA` is load-bearing and the bookkeeping gets deep enough that hand steps stop being
+reasonable.
+
 **AND IT BITES WHEN MOVING A PROOF DOWN A LAYER, measured 2026-11-25.** Porting
 `theNegationIsTheMinusOneScaling` from ℚ[x] to the ring layer: ℚ[x] closed `(-1)·x = -x` with
 one `[using polynomial(rational)]` step, and there is no `polynomial(ring)` over an abstract
