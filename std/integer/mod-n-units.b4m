@@ -1,0 +1,592 @@
+// std/integer/mod-n-units.b4m — a class is a UNIT exactly when its representative is COPRIME
+// to the modulus.
+//
+// `std/integer/mod-n.b4m` carries `isUnit` as an opaque predicate pinned by
+// `isUnitCharacterization` — the two-sided-inverse form, which says what a unit IS but gives no
+// way to DECIDE one from an integer. This file supplies the arithmetic criterion:
+//
+//     isUnit(cls(k))  iff  gcd(k, N) = 1
+//
+// Both directions run through BÉZOUT, which `std/integer/divides.b4m` already proves, so
+// nothing here is new number theory — it is the translation between ℤ's gcd and ℤ/N's units.
+// Forward: a unit gives `cls(k)·cls(r) = 1`, hence `N | kr − 1`, hence `kr + N(−j) = 1`, and
+// then any common divisor of k and N divides 1. Backward: `gcdIsCombination` gives the
+// coefficients, and `N | kr − 1` makes `cls(kr) = cls(1)`.
+//
+// WHAT IT IS FOR. A Dirichlet character is a map on the units, and a character's L-series is a
+// sum over all of ℤ with χ extended by ZERO off the units. That extension needs to decide
+// unit-hood from an integer, which is exactly this criterion.
+theory integer <<< "std/integer.b4m"
+theory int_divides <<< "std/integer/divides.b4m"
+theory mod_n <<< "std/integer/mod-n.b4m"
+
+// ℤ owns the bare names: every statement below is an arithmetic criterion, and the ℤ/N side
+// contributes only `cls`, `mul`, `ONE` and `isUnit`.
+sort Int = integer.Int
+const ZERO = integer.ZERO
+const ONE = integer.ONE
+oper add = integer.add
+oper mul = integer.mul
+oper neg = integer.neg
+oper sub = integer.sub
+oper gcd = int_divides.gcd
+oper mod = int_divides.mod
+pred less_than = int_divides.less_than
+pred is_nonneg = integer.nonneg
+define divides(d, k) = exists j: Int; k = mul(d, j)
+
+sort Zn = mod_n.Zn
+const N = mod_n.N
+const ZN_ONE = mod_n.ONE
+oper cls = mod_n.cls
+oper zn_mul = mod_n.mul
+pred isUnit = mod_n.isUnit
+
+// What this file proves (verified manifest):
+intheory theModulusOfZeroIsZero
+intheory gcdWithZeroOnTheLeftIsTheModulus
+intheory aBezoutCombinationForcesGcdOne
+intheory gcdOneYieldsABezoutCombination
+intheory aBezoutCombinationMakesAUnit
+intheory aUnitYieldsABezoutCombination
+intheory aClassIsAUnitExactlyWhenItsRepresentativeIsCoprimeToTheModulus
+
+// -- the k = 0 edge, where `gcdIsCombination` does not reach -----------------------------------
+
+// mod(0, n) = 0: the division algorithm at quotient 0 and remainder 0.
+theorem theModulusOfZeroIsZero: forall n: Int; less_than(ZERO, n) -> mod(ZERO, n) = ZERO
+proof
+  @generalize-n |
+    fix n: Int {
+      @given-n-positive |
+        assume less_than(ZERO, n) {
+          @n-is-positive |
+            less_than(ZERO, n)
+            [by hypothesis given-n-positive]
+          @zero-is-nonneg |
+            is_nonneg(ZERO)
+            [using import(integer) nonnegZero]
+          @the-division-identity |
+            add(mul(n, ZERO), ZERO) = ZERO
+            [using polynomial(integer)]
+          @conclusion-the-modulus-is-zero |
+            mod(ZERO, n) = ZERO
+            [using specialize int_divides.modIntro(n, ZERO, ZERO, ZERO) n-is-positive n-is-positive zero-is-nonneg the-division-identity]
+        }
+      @conclusion-for-positive-n |
+        less_than(ZERO, n) -> mod(ZERO, n) = ZERO
+        [by discharge given-n-positive]
+    }
+  @conclusion |
+    forall n: Int; less_than(ZERO, n) -> mod(ZERO, n) = ZERO
+    [by generalize generalize-n]
+qed
+
+// gcd(0, n) = n for n > 0: one Euclidean step lands on gcd(n, 0).
+theorem gcdWithZeroOnTheLeftIsTheModulus: forall n: Int; less_than(ZERO, n) -> gcd(ZERO, n) = n
+proof
+  @generalize-n |
+    fix n: Int {
+      @given-n-positive |
+        assume less_than(ZERO, n) {
+          @n-is-positive |
+            less_than(ZERO, n)
+            [by hypothesis given-n-positive]
+          @the-euclidean-step |
+            gcd(ZERO, n) = gcd(n, mod(ZERO, n))
+            [using specialize int_divides.gcdStep(n, ZERO) n-is-positive]
+          @the-modulus-is-zero |
+            mod(ZERO, n) = ZERO
+            [using specialize theModulusOfZeroIsZero(n) n-is-positive]
+          @the-step-lands-on-zero |
+            gcd(ZERO, n) = gcd(n, ZERO)
+            [by rewrite the-modulus-is-zero the-euclidean-step]
+          @gcd-at-zero |
+            gcd(n, ZERO) = n
+            [using specialize int_divides.gcdZero(n)]
+          @conclusion-gcd-with-zero-is-n |
+            gcd(ZERO, n) = n
+            [using chain the-step-lands-on-zero gcd-at-zero]
+        }
+      @conclusion-for-positive-n |
+        less_than(ZERO, n) -> gcd(ZERO, n) = n
+        [by discharge given-n-positive]
+    }
+  @conclusion |
+    forall n: Int; less_than(ZERO, n) -> gcd(ZERO, n) = n
+    [by generalize generalize-n]
+qed
+
+// -- gcd = 1 and a Bézout combination are the same thing ---------------------------------------
+
+// A combination forces coprimality: any common divisor of k and n divides kr + ns = 1, so it is
+// a unit, and `unitDivisorsImplyGcdOne` turns that into gcd(k, n) = 1.
+theorem aBezoutCombinationForcesGcdOne: forall k, n, r, s: Int; less_than(ZERO, n) ->
+  add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+proof
+  @generalize-k |
+    fix k: Int {
+      @generalize-n |
+        fix n: Int {
+          @generalize-r |
+            fix r: Int {
+              @generalize-s |
+                fix s: Int {
+                  @given-n-positive |
+                    assume less_than(ZERO, n) {
+                      @n-is-positive |
+                        less_than(ZERO, n)
+                        [by hypothesis given-n-positive]
+                      @given-bezout |
+                        assume add(mul(k, r), mul(n, s)) = ONE {
+                          @bezout |
+                            add(mul(k, r), mul(n, s)) = ONE
+                            [by hypothesis given-bezout]
+                          @every-common-divisor-is-a-unit |
+                            forall e: Int; divides(e, k) -> divides(e, n) -> (e = ONE or e = neg(ONE))
+                            [by generalize common-divisors-are-units]
+                          @common-divisors-are-units |
+                            fix e: Int {
+                              @given-e-divides-k |
+                                assume divides(e, k) {
+                                  @given-e-divides-n |
+                                    assume divides(e, n) {
+                                      @e-divides-k |
+                                        divides(e, k)
+                                        [by hypothesis given-e-divides-k]
+                                      @e-divides-n |
+                                        divides(e, n)
+                                        [by hypothesis given-e-divides-n]
+                                      @e-divides-k-times-r |
+                                        divides(e, mul(k, r))
+                                        [using specialize int_divides.dividesMul(e, k, r) e-divides-k]
+                                      @e-divides-n-times-s |
+                                        divides(e, mul(n, s))
+                                        [using specialize int_divides.dividesMul(e, n, s) e-divides-n]
+                                      @e-divides-the-sum |
+                                        divides(e, add(mul(k, r), mul(n, s)))
+                                        [using specialize int_divides.dividesAdd(e, mul(k, r), mul(n, s)) e-divides-k-times-r e-divides-n-times-s]
+                                      @e-divides-one |
+                                        divides(e, ONE)
+                                        [by rewrite bezout e-divides-the-sum]
+                                      @conclusion-e-is-a-unit |
+                                        e = ONE or e = neg(ONE)
+                                        [using specialize int_divides.dividesOneImpliesUnit(e) e-divides-one]
+                                    }
+                                  @conclusion-dividing-n-makes-e-a-unit |
+                                    divides(e, n) -> (e = ONE or e = neg(ONE))
+                                    [by discharge given-e-divides-n]
+                                }
+                              @conclusion-a-common-divisor-is-a-unit |
+                                divides(e, k) -> divides(e, n) -> (e = ONE or e = neg(ONE))
+                                [by discharge given-e-divides-k]
+                            }
+                          @conclusion-gcd-is-one |
+                            gcd(k, n) = ONE
+                            [using specialize int_divides.unitDivisorsImplyGcdOne(k, n) n-is-positive every-common-divisor-is-a-unit]
+                        }
+                      @conclusion-bezout-forces-gcd-one |
+                        add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+                        [by discharge given-bezout]
+                    }
+                  @conclusion-for-positive-n |
+                    less_than(ZERO, n) -> add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+                    [by discharge given-n-positive]
+                }
+              @discharge-s |
+                forall s: Int; less_than(ZERO, n) -> add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+                [by generalize generalize-s]
+            }
+          @discharge-r |
+            forall r, s: Int; less_than(ZERO, n) -> add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+            [by generalize generalize-r]
+        }
+      @discharge-n |
+        forall n, r, s: Int; less_than(ZERO, n) -> add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall k, n, r, s: Int; less_than(ZERO, n) -> add(mul(k, r), mul(n, s)) = ONE -> gcd(k, n) = ONE
+    [by generalize generalize-k]
+qed
+
+// The converse. For k != 0 this is `gcdIsCombination`; for k = 0 the gcd IS n, so n = 1 and
+// 0·0 + 1·1 = 1 serves — the case `gcdIsCombination`'s `a != ZERO` guard excludes.
+theorem gcdOneYieldsABezoutCombination: forall k, n: Int; less_than(ZERO, n) ->
+  gcd(k, n) = ONE -> exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+proof
+  @generalize-k |
+    fix k: Int {
+      @generalize-n |
+        fix n: Int {
+          @given-n-positive |
+            assume less_than(ZERO, n) {
+              @n-is-positive |
+                less_than(ZERO, n)
+                [by hypothesis given-n-positive]
+              @given-gcd-one |
+                assume gcd(k, n) = ONE {
+                  @the-gcd-is-one |
+                    gcd(k, n) = ONE
+                    [by hypothesis given-gcd-one]
+                  @k-is-zero-or-not |
+                    k = ZERO or k != ZERO
+                    [using tautology]
+                  @conclusion-a-combination-exists |
+                    exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+                    [by common_conclusion k-is-zero-or-not when-k-is-zero when-k-is-nonzero]
+                  @when-k-is-zero |
+                    assume k = ZERO {
+                      @k-vanishes |
+                        k = ZERO
+                        [by hypothesis when-k-is-zero]
+                      @gcd-with-zero-is-n |
+                        gcd(ZERO, n) = n
+                        [using specialize gcdWithZeroOnTheLeftIsTheModulus(n) n-is-positive]
+                      @the-gcd-at-zero-is-one |
+                        gcd(ZERO, n) = ONE
+                        [by rewrite k-vanishes the-gcd-is-one]
+                      @n-is-one |
+                        n = ONE
+                        [using chain gcd-with-zero-is-n the-gcd-at-zero-is-one]
+                      @the-combination-at-one |
+                        add(mul(ZERO, ZERO), mul(ONE, ONE)) = ONE
+                        [using polynomial(integer)]
+                      @the-combination-at-k |
+                        add(mul(k, ZERO), mul(ONE, ONE)) = ONE
+                        [by rewrite k-vanishes the-combination-at-one]
+                      @the-combination-at-k-and-n |
+                        add(mul(k, ZERO), mul(n, ONE)) = ONE
+                        [by rewrite n-is-one the-combination-at-k]
+                      @an-inner-combination-exists |
+                        exists s: Int; add(mul(k, ZERO), mul(n, s)) = ONE
+                        [by witness(ONE) the-combination-at-k-and-n]
+                      @conclusion-when-k-is-zero |
+                        exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+                        [by witness(ZERO) an-inner-combination-exists]
+                    }
+                  @when-k-is-nonzero |
+                    assume k != ZERO {
+                      @k-is-nonzero |
+                        k != ZERO
+                        [by hypothesis when-k-is-nonzero]
+                      @the-gcd-is-a-combination |
+                        exists r: Int; exists s: Int; gcd(k, n) = add(mul(k, r), mul(n, s))
+                        [using specialize int_divides.gcdIsCombination(k, n) k-is-nonzero n-is-positive]
+                      @with-coefficient-r |
+                        unpack r: Int from the-gcd-is-a-combination {
+                          @an-inner-combination-exists |
+                            exists s: Int; gcd(k, n) = add(mul(k, r), mul(n, s))
+                            [by hypothesis with-coefficient-r]
+                          @with-coefficient-s |
+                            unpack s: Int from an-inner-combination-exists {
+                              @the-gcd-is-this-combination |
+                                gcd(k, n) = add(mul(k, r), mul(n, s))
+                                [by hypothesis with-coefficient-s]
+                              @the-combination-is-one |
+                                add(mul(k, r), mul(n, s)) = ONE
+                                [using chain the-gcd-is-this-combination the-gcd-is-one]
+                              @a-combination-at-r-exists |
+                                exists s2: Int; add(mul(k, r), mul(n, s2)) = ONE
+                                [by witness(s) the-combination-is-one]
+                              @conclusion-with-s |
+                                exists r2, s2: Int; add(mul(k, r2), mul(n, s2)) = ONE
+                                [by witness(r) a-combination-at-r-exists]
+                            }
+                          @conclusion-with-r |
+                            exists r2, s2: Int; add(mul(k, r2), mul(n, s2)) = ONE
+                            [by unpacked with-coefficient-s]
+                        }
+                      @conclusion-when-k-is-nonzero |
+                        exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+                        [by unpacked with-coefficient-r]
+                    }
+                }
+              @conclusion-gcd-one-yields-a-combination |
+                gcd(k, n) = ONE -> exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+                [by discharge given-gcd-one]
+            }
+          @conclusion-for-positive-n |
+            less_than(ZERO, n) -> gcd(k, n) = ONE -> exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+            [by discharge given-n-positive]
+        }
+      @discharge-n |
+        forall n: Int; less_than(ZERO, n) -> gcd(k, n) = ONE -> exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall k, n: Int; less_than(ZERO, n) -> gcd(k, n) = ONE -> exists r, s: Int; add(mul(k, r), mul(n, s)) = ONE
+    [by generalize generalize-k]
+qed
+
+// -- a Bézout combination and unit-hood are the same thing -------------------------------------
+
+// A combination makes the class a unit: cls(k)·cls(r) = cls(kr) = cls(1), since kr − 1 = N(−s).
+theorem aBezoutCombinationMakesAUnit: forall k, r, s: Int;
+  add(mul(k, r), mul(N, s)) = ONE -> isUnit(cls(k))
+proof
+  @generalize-k |
+    fix k: Int {
+      @generalize-r |
+        fix r: Int {
+          @generalize-s |
+            fix s: Int {
+              @given-bezout |
+                assume add(mul(k, r), mul(N, s)) = ONE {
+                  @bezout |
+                    add(mul(k, r), mul(N, s)) = ONE
+                    [by hypothesis given-bezout]
+                  // kr − 1 = kr − (kr + Ns) = N(−s)
+                  @difference-rewritten |
+                    sub(mul(k, r), add(mul(k, r), mul(N, s))) = mul(N, neg(s))
+                    [using polynomial(integer)]
+                  @difference-is-a-multiple |
+                    sub(mul(k, r), ONE) = mul(N, neg(s))
+                    [by rewrite bezout difference-rewritten]
+                  @n-divides-the-difference |
+                    divides(N, sub(mul(k, r), ONE))
+                    [by witness(neg(s)) difference-is-a-multiple]
+                  @the-congruence-criterion |
+                    cls(mul(k, r)) = cls(ONE) iff divides(N, sub(mul(k, r), ONE))
+                    [using specialize mod_n.clsCongruent(mul(k, r), ONE)]
+                  @classes-agree |
+                    cls(mul(k, r)) = cls(ONE)
+                    [using tautology the-congruence-criterion n-divides-the-difference]
+                  @product-of-classes |
+                    zn_mul(cls(k), cls(r)) = cls(mul(k, r))
+                    [using specialize mod_n.mulHom(k, r)]
+                  @one-is-the-class-of-one |
+                    ZN_ONE = cls(ONE)
+                    [using import(mod_n) oneIsClsOne]
+                  @product-is-one |
+                    zn_mul(cls(k), cls(r)) = ZN_ONE
+                    [using chain product-of-classes classes-agree one-is-the-class-of-one]
+                  // rk = kr, so the reversed product is one too — `isUnitCharacterization`
+                  // asks for a TWO-SIDED inverse.
+                  @the-reversed-product |
+                    zn_mul(cls(r), cls(k)) = cls(mul(r, k))
+                    [using specialize mod_n.mulHom(r, k)]
+                  @the-factors-commute |
+                    mul(r, k) = mul(k, r)
+                    [using polynomial(integer)]
+                  @classes-agree-reversed |
+                    cls(mul(r, k)) = cls(ONE)
+                    [by rewrite the-factors-commute classes-agree]
+                  @the-other-product-is-one |
+                    zn_mul(cls(r), cls(k)) = ZN_ONE
+                    [using chain the-reversed-product classes-agree-reversed one-is-the-class-of-one]
+                  @the-unit-criterion |
+                    isUnit(cls(k)) iff (exists y: Zn; zn_mul(cls(k), y) = ZN_ONE and zn_mul(y, cls(k)) = ZN_ONE)
+                    [using specialize mod_n.isUnitCharacterization(cls(k))]
+                  @both-products-are-one |
+                    zn_mul(cls(k), cls(r)) = ZN_ONE and zn_mul(cls(r), cls(k)) = ZN_ONE
+                    [by both product-is-one the-other-product-is-one]
+                  @an-inverse-exists |
+                    exists y: Zn; zn_mul(cls(k), y) = ZN_ONE and zn_mul(y, cls(k)) = ZN_ONE
+                    [by witness(cls(r)) both-products-are-one]
+                  @conclusion-is-a-unit |
+                    isUnit(cls(k))
+                    [using tautology the-unit-criterion an-inverse-exists]
+                }
+              @conclusion-bezout-makes-a-unit |
+                add(mul(k, r), mul(N, s)) = ONE -> isUnit(cls(k))
+                [by discharge given-bezout]
+            }
+          @discharge-s |
+            forall s: Int; add(mul(k, r), mul(N, s)) = ONE -> isUnit(cls(k))
+            [by generalize generalize-s]
+        }
+      @discharge-r |
+        forall r, s: Int; add(mul(k, r), mul(N, s)) = ONE -> isUnit(cls(k))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall k, r, s: Int; add(mul(k, r), mul(N, s)) = ONE -> isUnit(cls(k))
+    [by generalize generalize-k]
+qed
+
+// The converse: a unit class has an inverse, whose representative r gives N | kr − 1, so
+// kr − 1 = Nj and kr + N(−j) = 1.
+theorem aUnitYieldsABezoutCombination: forall k: Int; isUnit(cls(k)) ->
+  exists r, s: Int; add(mul(k, r), mul(N, s)) = ONE
+proof
+  @generalize-k |
+    fix k: Int {
+      @given-a-unit |
+        assume isUnit(cls(k)) {
+          @the-class-is-a-unit |
+            isUnit(cls(k))
+            [by hypothesis given-a-unit]
+          @the-unit-criterion |
+            isUnit(cls(k)) iff (exists y: Zn; zn_mul(cls(k), y) = ZN_ONE and zn_mul(y, cls(k)) = ZN_ONE)
+            [using specialize mod_n.isUnitCharacterization(cls(k))]
+          @an-inverse-exists |
+            exists y: Zn; zn_mul(cls(k), y) = ZN_ONE and zn_mul(y, cls(k)) = ZN_ONE
+            [using tautology the-unit-criterion the-class-is-a-unit]
+          @with-inverse-y |
+            unpack y: Zn from an-inverse-exists {
+              @inverse-pair |
+                zn_mul(cls(k), y) = ZN_ONE and zn_mul(y, cls(k)) = ZN_ONE
+                [by hypothesis with-inverse-y]
+              @the-product-is-one |
+                zn_mul(cls(k), y) = ZN_ONE
+                [by and_lhs inverse-pair]
+              @a-representative-exists |
+                exists r: Int; y = cls(r)
+                [using specialize mod_n.clsSurjective(y)]
+              @with-representative-r |
+                unpack r: Int from a-representative-exists {
+                  @y-is-a-class |
+                    y = cls(r)
+                    [by hypothesis with-representative-r]
+                  @the-product-of-classes-is-one |
+                    zn_mul(cls(k), cls(r)) = ZN_ONE
+                    [by rewrite y-is-a-class the-product-is-one]
+                  @product-of-classes |
+                    zn_mul(cls(k), cls(r)) = cls(mul(k, r))
+                    [using specialize mod_n.mulHom(k, r)]
+                  @one-is-the-class-of-one |
+                    ZN_ONE = cls(ONE)
+                    [using import(mod_n) oneIsClsOne]
+                  @classes-agree |
+                    cls(mul(k, r)) = cls(ONE)
+                    [using chain product-of-classes the-product-of-classes-is-one one-is-the-class-of-one]
+                  @the-congruence-criterion |
+                    cls(mul(k, r)) = cls(ONE) iff divides(N, sub(mul(k, r), ONE))
+                    [using specialize mod_n.clsCongruent(mul(k, r), ONE)]
+                  @n-divides-the-difference |
+                    divides(N, sub(mul(k, r), ONE))
+                    [using tautology the-congruence-criterion classes-agree]
+                  @with-cofactor-j |
+                    unpack j: Int from n-divides-the-difference {
+                      @the-difference-is-a-multiple |
+                        sub(mul(k, r), ONE) = mul(N, j)
+                        [by hypothesis with-cofactor-j]
+                      @rearranged |
+                        add(mul(k, r), mul(N, neg(j))) = add(ONE, sub(sub(mul(k, r), ONE), mul(N, j)))
+                        [using polynomial(integer)]
+                      @the-correction-vanishes |
+                        add(mul(k, r), mul(N, neg(j))) = add(ONE, sub(mul(N, j), mul(N, j)))
+                        [by rewrite the-difference-is-a-multiple rearranged]
+                      @the-sum-simplifies |
+                        add(ONE, sub(mul(N, j), mul(N, j))) = ONE
+                        [using polynomial(integer)]
+                      @bezout-holds |
+                        add(mul(k, r), mul(N, neg(j))) = ONE
+                        [using chain the-correction-vanishes the-sum-simplifies]
+                      @an-inner-combination-exists |
+                        exists s: Int; add(mul(k, r), mul(N, s)) = ONE
+                        [by witness(neg(j)) bezout-holds]
+                      @conclusion-a-combination-exists |
+                        exists r2, s: Int; add(mul(k, r2), mul(N, s)) = ONE
+                        [by witness(r) an-inner-combination-exists]
+                    }
+                  @conclusion-from-the-cofactor |
+                    exists r2, s: Int; add(mul(k, r2), mul(N, s)) = ONE
+                    [by unpacked with-cofactor-j]
+                }
+              @conclusion-from-the-representative |
+                exists r2, s: Int; add(mul(k, r2), mul(N, s)) = ONE
+                [by unpacked with-representative-r]
+            }
+          @conclusion-a-combination-exists |
+            exists r2, s: Int; add(mul(k, r2), mul(N, s)) = ONE
+            [by unpacked with-inverse-y]
+        }
+      @conclusion-a-unit-yields-a-combination |
+        isUnit(cls(k)) -> exists r, s: Int; add(mul(k, r), mul(N, s)) = ONE
+        [by discharge given-a-unit]
+    }
+  @conclusion |
+    forall k: Int; isUnit(cls(k)) -> exists r, s: Int; add(mul(k, r), mul(N, s)) = ONE
+    [by generalize generalize-k]
+qed
+
+// -- THE BRIDGE -------------------------------------------------------------------------------
+
+// isUnit(cls(k)) iff gcd(k, N) = 1. Both directions compose the two Bézout links above; N > 0
+// comes from `mod_n.nPositive`, so this is unconditional.
+theorem aClassIsAUnitExactlyWhenItsRepresentativeIsCoprimeToTheModulus: forall k: Int;
+  isUnit(cls(k)) iff gcd(k, N) = ONE
+proof
+  @the-modulus-is-positive |
+    less_than(ZERO, N)
+    [using import(mod_n) nPositive]
+  @generalize-k |
+    fix k: Int {
+      // forward: unit -> a combination -> coprime
+      @given-a-unit |
+        assume isUnit(cls(k)) {
+          @the-class-is-a-unit |
+            isUnit(cls(k))
+            [by hypothesis given-a-unit]
+          @a-combination-exists |
+            exists r, s: Int; add(mul(k, r), mul(N, s)) = ONE
+            [using specialize aUnitYieldsABezoutCombination(k) the-class-is-a-unit]
+          @with-coefficient-r |
+            unpack r: Int from a-combination-exists {
+              @an-inner-combination-exists |
+                exists s: Int; add(mul(k, r), mul(N, s)) = ONE
+                [by hypothesis with-coefficient-r]
+              @with-coefficient-s |
+                unpack s: Int from an-inner-combination-exists {
+                  @the-combination |
+                    add(mul(k, r), mul(N, s)) = ONE
+                    [by hypothesis with-coefficient-s]
+                  @conclusion-coprime-with-s |
+                    gcd(k, N) = ONE
+                    [using specialize aBezoutCombinationForcesGcdOne(k, N, r, s) the-modulus-is-positive the-combination]
+                }
+              @conclusion-coprime-with-r |
+                gcd(k, N) = ONE
+                [by unpacked with-coefficient-s]
+            }
+          @conclusion-a-unit-is-coprime |
+            gcd(k, N) = ONE
+            [by unpacked with-coefficient-r]
+        }
+      @a-unit-implies-coprime |
+        isUnit(cls(k)) -> gcd(k, N) = ONE
+        [by discharge given-a-unit]
+      // backward: coprime -> a combination -> unit
+      @given-coprime |
+        assume gcd(k, N) = ONE {
+          @the-gcd-is-one |
+            gcd(k, N) = ONE
+            [by hypothesis given-coprime]
+          @a-combination-exists |
+            exists r, s: Int; add(mul(k, r), mul(N, s)) = ONE
+            [using specialize gcdOneYieldsABezoutCombination(k, N) the-modulus-is-positive the-gcd-is-one]
+          @with-coefficient-r |
+            unpack r: Int from a-combination-exists {
+              @an-inner-combination-exists |
+                exists s: Int; add(mul(k, r), mul(N, s)) = ONE
+                [by hypothesis with-coefficient-r]
+              @with-coefficient-s |
+                unpack s: Int from an-inner-combination-exists {
+                  @the-combination |
+                    add(mul(k, r), mul(N, s)) = ONE
+                    [by hypothesis with-coefficient-s]
+                  @conclusion-a-unit-with-s |
+                    isUnit(cls(k))
+                    [using specialize aBezoutCombinationMakesAUnit(k, r, s) the-combination]
+                }
+              @conclusion-a-unit-with-r |
+                isUnit(cls(k))
+                [by unpacked with-coefficient-s]
+            }
+          @conclusion-coprime-makes-a-unit |
+            isUnit(cls(k))
+            [by unpacked with-coefficient-r]
+        }
+      @coprime-implies-a-unit |
+        gcd(k, N) = ONE -> isUnit(cls(k))
+        [by discharge given-coprime]
+      @conclusion-the-criterion-at-k |
+        isUnit(cls(k)) iff gcd(k, N) = ONE
+        [by make_equivalence a-unit-implies-coprime coprime-implies-a-unit]
+    }
+  @conclusion |
+    forall k: Int; isUnit(cls(k)) iff gcd(k, N) = ONE
+    [by generalize generalize-k]
+qed
