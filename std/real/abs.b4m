@@ -18,6 +18,8 @@ oper add = real.add
 oper neg = real.neg
 oper sub = real.sub
 oper mul = real.mul
+oper div = real.div
+pred nonzero = real.nonzero
 
 pred less_than = real.less_than
 
@@ -36,6 +38,7 @@ intheory absIsPositiveOnNonzero
 intheory triangleInequalityThroughAMidpoint
 intheory absOfADifferenceIsSymmetric
 intheory absOfAProduct
+intheory aBoundedFactorScalesTheError
 
 // ℝ's own `abs`, same two arms. It is DECLARED here rather than aliased because the model maps
 // it (a source symbol arrives over the source sort), and the arms are what the model discharges
@@ -232,4 +235,154 @@ proof
   @conclusion |
     forall a, b: Real; abs(mul(a, b)) = mul(abs(a), abs(b))
     [using model(RealAbs) ring_order.absOfAProduct]
+qed
+
+// A BOUNDED FACTOR SCALES THE ERROR: |x| < m and |y| < e/m give |x*y| < e — the ep/m move every
+// product argument makes, packaged so a caller never sees the orientation work.
+//
+// WHERE THE STRICTNESS COMES FROM. Pair the strict hypothesis |y| < e/m with the POSITIVE
+// multiplier m, not with |x| (which may be zero):
+//   |y| < e/m  times m > 0   gives  |y|*m < (e/m)*m = e      (strict)
+//   |x| <= m   times |y| >= 0 gives |x|*|y| <= m*|y| = |y|*m  (non-strict)
+// and `absOfAProduct` turns |x*y| into |x|*|y| at the start. Only the right-sided multiplicative
+// order facts exist, so every scaling multiplies on the right and commutativity reorients.
+theorem aBoundedFactorScalesTheError: forall x, y, m, e: Real;
+  nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) ->
+  less_than(abs(x), m) -> less_than(abs(y), div(e, m)) ->
+  less_than(abs(mul(x, y)), e)
+proof
+  @abs-of-a-product |
+    forall p, q: Real; abs(mul(p, q)) = mul(abs(p), abs(q))
+    [by cite absOfAProduct]
+  @abs-nonneg |
+    forall p: Real; not less_than(abs(p), ZERO)
+    [by cite absIsNonnegative]
+  @not-below-gives-at-least |
+    forall p, q: Real; (not less_than(p, q)) -> less_or_equal(q, p)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @scale-strict |
+    forall p, q, r: Real; less_than(p, q) -> less_than(ZERO, r) -> less_than(mul(p, r), mul(q, r))
+    [using import(real) lessThanMulPositiveRight]
+  @scale-nonstrict |
+    forall p, q, r: Real; less_or_equal(p, q) -> less_or_equal(ZERO, r) -> less_or_equal(mul(p, r), mul(q, r))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @lt-gives-le |
+    forall p, q: Real; less_than(p, q) -> less_or_equal(p, q)
+    [using import(real) lessThanToLessOrEqual]
+  @le-then-lt |
+    forall p, q, r: Real; less_or_equal(p, q) -> less_than(q, r) -> less_than(p, r)
+    [using import(real) lessOrEqualThenLessThan]
+  @quotient-cancels |
+    forall ee, mm: Real; nonzero(mm) -> mul(div(ee, mm), mm) = ee
+    [using import(real) aQuotientTimesItsDivisorIsTheDividend]
+  @mul-commutes |
+    forall p, q: Real; mul(p, q) = mul(q, p)
+    [using import(real) mulIsCommutative]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-m |
+            fix m: Real {
+              @generalize-e |
+                fix e: Real {
+                  @given-all |
+                    assume nonzero(m) {
+                      @given-m-positive |
+                        assume less_than(ZERO, m) {
+                          @given-e-positive |
+                            assume less_than(ZERO, e) {
+                              @given-x-bounded |
+                                assume less_than(abs(x), m) {
+                                  @given-y-small |
+                                    assume less_than(abs(y), div(e, m)) {
+                                      @m-nonzero |
+                                        nonzero(m)
+                                        [by hypothesis given-all]
+                                      @m-positive |
+                                        less_than(ZERO, m)
+                                        [by hypothesis given-m-positive]
+                                      @x-bounded |
+                                        less_than(abs(x), m)
+                                        [by hypothesis given-x-bounded]
+                                      @y-small |
+                                        less_than(abs(y), div(e, m))
+                                        [by hypothesis given-y-small]
+                                      @abs-y-nonneg-raw |
+                                        not less_than(abs(y), ZERO)
+                                        [using specialize abs-nonneg(y)]
+                                      @abs-y-nonneg |
+                                        less_or_equal(ZERO, abs(y))
+                                        [using specialize not-below-gives-at-least(abs(y), ZERO) abs-y-nonneg-raw]
+                                      @x-at-most-m |
+                                        less_or_equal(abs(x), m)
+                                        [using specialize lt-gives-le(abs(x), m) x-bounded]
+                                      // |y|*m < (e/m)*m = e, STRICTLY
+                                      @y-scaled-strictly |
+                                        less_than(mul(abs(y), m), mul(div(e, m), m))
+                                        [using specialize scale-strict(abs(y), div(e, m), m) y-small m-positive]
+                                      @quotient-times-m-is-e |
+                                        mul(div(e, m), m) = e
+                                        [using specialize quotient-cancels(e, m) m-nonzero]
+                                      @y-times-m-below-e |
+                                        less_than(mul(abs(y), m), e)
+                                        [by rewrite quotient-times-m-is-e y-scaled-strictly]
+                                      // |x|*|y| <= m*|y| = |y|*m
+                                      @x-times-y-at-most-m-times-y |
+                                        less_or_equal(mul(abs(x), abs(y)), mul(m, abs(y)))
+                                        [using specialize scale-nonstrict(abs(x), m, abs(y)) x-at-most-m abs-y-nonneg]
+                                      @m-times-y-commutes |
+                                        mul(m, abs(y)) = mul(abs(y), m)
+                                        [using specialize mul-commutes(m, abs(y))]
+                                      @x-times-y-at-most-y-times-m |
+                                        less_or_equal(mul(abs(x), abs(y)), mul(abs(y), m))
+                                        [by rewrite m-times-y-commutes x-times-y-at-most-m-times-y]
+                                      @abs-product-below-e |
+                                        less_than(mul(abs(x), abs(y)), e)
+                                        [using specialize le-then-lt(mul(abs(x), abs(y)), mul(abs(y), m), e) x-times-y-at-most-y-times-m y-times-m-below-e]
+                                      @product-is-the-abs-product |
+                                        abs(mul(x, y)) = mul(abs(x), abs(y))
+                                        [using specialize abs-of-a-product(x, y)]
+                                      @conclusion-scaled |
+                                        less_than(abs(mul(x, y)), e)
+                                        [by rewrite product-is-the-abs-product abs-product-below-e]
+                                    }
+                                  @conclusion-y |
+                                    less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+                                    [by discharge given-y-small]
+                                }
+                              @conclusion-x |
+                                less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+                                [by discharge given-x-bounded]
+                            }
+                          @conclusion-e |
+                            less_than(ZERO, e) -> less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+                            [by discharge given-e-positive]
+                        }
+                      @conclusion-mpos |
+                        less_than(ZERO, m) -> less_than(ZERO, e) -> less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+                        [by discharge given-m-positive]
+                    }
+                  @conclusion-at-e |
+                    nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) -> less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+                    [by discharge given-all]
+                }
+              @discharge-e |
+                forall e: Real; nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) -> less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+                [by generalize generalize-e]
+            }
+          @discharge-m |
+            forall m, e: Real; nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) -> less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+            [by generalize generalize-m]
+        }
+      @discharge-y |
+        forall y, m, e: Real; nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) -> less_than(abs(x), m) -> less_than(abs(y), div(e, m)) -> less_than(abs(mul(x, y)), e)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, m, e: Real;
+      nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) ->
+      less_than(abs(x), m) -> less_than(abs(y), div(e, m)) ->
+      less_than(abs(mul(x, y)), e)
+    [by generalize generalize-x]
 qed
