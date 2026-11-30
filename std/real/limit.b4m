@@ -43,6 +43,8 @@ oper absMaxUpTo = sequence.absMaxUpTo
 oper rmax = real.max
 oper mul = real.mul
 oper neg = real.neg
+sort IndexMap = sequence.IndexMap
+oper indexAt = sequence.indexAt
 pred nonzero = real.nonzero
 const ONE = real.ONE
 
@@ -64,6 +66,10 @@ intheory aLimitRespectsALowerBound
 intheory theSqueezeTheorem
 intheory aBoundedSequenceHasALeastUpperBound
 intheory aBoundedMonotoneSequenceConverges
+intheory aConvergentSequenceIsCauchy
+intheory aStrictlyIncreasingMapIsAtLeastTheIdentity
+intheory aSubsequenceOfAConvergentSequenceHasTheSameLimit
+intheory aConvergentSequenceHasConvergentSubsequences
 intheory aPointwiseSumConvergesToTheSum
 intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
@@ -93,6 +99,17 @@ axiom convergesMeaning: forall s: Seq;
 // rather than a choice.
 oper lim(s: Seq) => Real requires converges(s)
 axiom limConvergesTo: forall s: Seq; converges(s) -> convergesTo(s, lim(s))
+
+// CAUCHY: every pair of late-enough entries is close to EACH OTHER, with no limit mentioned.
+// That is the point of the notion — a condition on the sequence alone, checkable without knowing
+// where it goes. Declared here with the other definitional axioms because `--library` requires a
+// file's header to declare everything it assumes before any of it is used.
+pred isCauchy(s: Seq)
+axiom theMeaningOfCauchy: forall s: Seq;
+  isCauchy(s) iff
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists n: Nat; forall i, j: Nat;
+  nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep))
 
 // -- what convergence gives a consumer --------------------------------------------------------
 
@@ -3222,5 +3239,566 @@ proof
       (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j))) ->
       (forall i: Nat; less_or_equal(at(s, i), c)) ->
       (exists el: Real; convergesTo(s, el))
+    [by generalize generalize-s]
+qed
+
+// -- Cauchy sequences -------------------------------------------------------------------------
+
+// A CONVERGENT SEQUENCE IS CAUCHY — the easy direction, and the only one provable here.
+// Both entries sit within ep/2 of the limit, so the triangle inequality through the limit puts
+// them within ep of each other.
+//
+// THE CONVERSE (every Cauchy sequence converges — ℝ's completeness in sequential form) is NOT
+// proved. It needs the Bolzano–Weierstrass route: a Cauchy sequence is bounded, so it has a
+// convergent SUBSEQUENCE, and a Cauchy sequence with a convergent subsequence converges. The
+// middle step needs subsequences, which need an index map — see the subsequence section.
+theorem aConvergentSequenceIsCauchy: forall s: Seq; forall a: Real;
+  convergesTo(s, a) -> isCauchy(s)
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall e2: Real;
+      convergesTo(s2, e2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), e2)), ep))
+    [by cite convergesToMeaning]
+  @cauchy-unfolds |
+    forall s2: Seq;
+      isCauchy(s2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i, j: Nat;
+      nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s2, i), at(s2, j))), ep))
+    [by cite theMeaningOfCauchy]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-make-whole |
+    forall ep: Real; add(div(ep, TWO), div(ep, TWO)) = ep
+    [using import(real) twoHalvesMakeAWhole]
+  @add-both |
+    forall x, y, c, d: Real; less_than(x, y) -> less_than(c, d) -> less_than(add(x, c), add(y, d))
+    [using import(real) lessThanAddBoth]
+  @triangle-midpoint |
+    forall x, y, z: Real; less_or_equal(abs(sub(x, z)), add(abs(sub(x, y)), abs(sub(y, z))))
+    [using import(real_abs) triangleInequalityThroughAMidpoint]
+  @diff-symmetric |
+    forall x, y: Real; abs(sub(x, y)) = abs(sub(y, x))
+    [using import(real_abs) absOfADifferenceIsSymmetric]
+  @le-then-lt |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-a |
+        fix a: Real {
+          @given-converges |
+            assume convergesTo(s, a) {
+              @s-converges |
+                convergesTo(s, a)
+                [by hypothesis given-converges]
+              @s-unfolds |
+                convergesTo(s, a) iff
+                  (forall ep: Real; less_than(ZERO, ep) ->
+                  exists n: Nat; forall i: Nat;
+                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep))
+                [using specialize converges-unfolds(s, a)]
+              @s-epsilon-n |
+                forall ep: Real; less_than(ZERO, ep) ->
+                  exists n: Nat; forall i: Nat;
+                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                [using tautology s-converges s-unfolds]
+              @cauchy-at-s |
+                isCauchy(s) iff
+                  (forall ep: Real; less_than(ZERO, ep) ->
+                  exists n: Nat; forall i, j: Nat;
+                  nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep))
+                [using specialize cauchy-unfolds(s)]
+              @generalize-ep |
+                fix ep: Real {
+                  @given-ep-positive |
+                    assume less_than(ZERO, ep) {
+                      @ep-positive |
+                        less_than(ZERO, ep)
+                        [by hypothesis given-ep-positive]
+                      @half-ep-positive |
+                        less_than(ZERO, div(ep, TWO))
+                        [using specialize half-positive(ep) ep-positive]
+                      @threshold-exists |
+                        exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), div(ep, TWO))
+                        [using specialize s-epsilon-n(div(ep, TWO)) half-ep-positive]
+                      @with-threshold |
+                        unpack n0: Nat from threshold-exists {
+                          @past-n0 |
+                            forall i: Nat;
+                              nat_less_than(n0, i) -> less_than(abs(sub(at(s, i), a)), div(ep, TWO))
+                            [by hypothesis with-threshold]
+                          @generalize-i |
+                            fix i: Nat {
+                              @generalize-j |
+                                fix j: Nat {
+                                  @given-i-past |
+                                    assume nat_less_than(n0, i) {
+                                      @given-j-past |
+                                        assume nat_less_than(n0, j) {
+                                          @i-past |
+                                            nat_less_than(n0, i)
+                                            [by hypothesis given-i-past]
+                                          @j-past |
+                                            nat_less_than(n0, j)
+                                            [by hypothesis given-j-past]
+                                          @i-near |
+                                            less_than(abs(sub(at(s, i), a)), div(ep, TWO))
+                                            [using specialize past-n0(i) i-past]
+                                          @j-near-flipped |
+                                            less_than(abs(sub(at(s, j), a)), div(ep, TWO))
+                                            [using specialize past-n0(j) j-past]
+                                          // the triangle inequality THROUGH THE LIMIT
+                                          @through-the-limit |
+                                            less_or_equal(abs(sub(at(s, i), at(s, j))),
+                                              add(abs(sub(at(s, i), a)), abs(sub(a, at(s, j)))))
+                                            [using specialize triangle-midpoint(at(s, i), a, at(s, j))]
+                                          @second-leg-flips |
+                                            abs(sub(a, at(s, j))) = abs(sub(at(s, j), a))
+                                            [using specialize diff-symmetric(a, at(s, j))]
+                                          @through-the-limit-oriented |
+                                            less_or_equal(abs(sub(at(s, i), at(s, j))),
+                                              add(abs(sub(at(s, i), a)), abs(sub(at(s, j), a))))
+                                            [by rewrite second-leg-flips through-the-limit]
+                                          @legs-below-halves |
+                                            less_than(add(abs(sub(at(s, i), a)), abs(sub(at(s, j), a))),
+                                              add(div(ep, TWO), div(ep, TWO)))
+                                            [using specialize add-both(abs(sub(at(s, i), a)), div(ep, TWO), abs(sub(at(s, j), a)), div(ep, TWO)) i-near j-near-flipped]
+                                          @halves-are-ep |
+                                            add(div(ep, TWO), div(ep, TWO)) = ep
+                                            [using specialize halves-make-whole(ep)]
+                                          @legs-below-ep |
+                                            less_than(add(abs(sub(at(s, i), a)), abs(sub(at(s, j), a))), ep)
+                                            [by rewrite halves-are-ep legs-below-halves]
+                                          @conclusion-close |
+                                            less_than(abs(sub(at(s, i), at(s, j))), ep)
+                                            [using specialize le-then-lt(abs(sub(at(s, i), at(s, j))), add(abs(sub(at(s, i), a)), abs(sub(at(s, j), a))), ep) through-the-limit-oriented legs-below-ep]
+                                        }
+                                      @conclusion-j |
+                                        nat_less_than(n0, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep)
+                                        [by discharge given-j-past]
+                                    }
+                                  @conclusion-at-j |
+                                    nat_less_than(n0, i) -> nat_less_than(n0, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep)
+                                    [by discharge given-i-past]
+                                }
+                              @all-j |
+                                forall j: Nat;
+                                  nat_less_than(n0, i) -> nat_less_than(n0, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep)
+                                [by generalize generalize-j]
+                            }
+                          @all-pairs |
+                            forall i, j: Nat;
+                              nat_less_than(n0, i) -> nat_less_than(n0, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep)
+                            [by generalize generalize-i]
+                          @conclusion-threshold-inner |
+                            exists n: Nat; forall i, j: Nat;
+                              nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep)
+                            [by witness(n0) all-pairs]
+                        }
+                      @cauchy-threshold |
+                        exists n: Nat; forall i, j: Nat;
+                          nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep)
+                        [by unpacked with-threshold]
+                    }
+                  @conclusion-at-ep |
+                    less_than(ZERO, ep) ->
+                      (exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep))
+                    [by discharge given-ep-positive]
+                }
+              @the-cauchy-condition |
+                forall ep: Real; less_than(ZERO, ep) ->
+                  (exists n: Nat; forall i, j: Nat;
+                  nat_less_than(n, i) -> nat_less_than(n, j) -> less_than(abs(sub(at(s, i), at(s, j))), ep))
+                [by generalize generalize-ep]
+              @conclusion-is-cauchy |
+                isCauchy(s)
+                [using tautology the-cauchy-condition cauchy-at-s]
+            }
+          @conclusion-at-a |
+            convergesTo(s, a) -> isCauchy(s)
+            [by discharge given-converges]
+        }
+      @discharge-a |
+        forall a: Real; convergesTo(s, a) -> isCauchy(s)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: Seq; forall a: Real; convergesTo(s, a) -> isCauchy(s)
+    [by generalize generalize-s]
+qed
+
+// -- subsequences -----------------------------------------------------------------------------
+
+// A STRICTLY INCREASING INDEX MAP OUTRUNS THE IDENTITY: `n <= g(n)`. This is what makes a
+// subsequence's threshold work — past index `n` in the SUBSEQUENCE means past index `n` in the
+// original, because `g` has got at least that far.
+//
+// Induction on n. At ZERO it is `0 <= g(0)`, which holds of everything. At succ(n): the
+// hypothesis gives `n <= g(n)`, and strict increase gives `g(n) < g(succ n)`, so
+// `n < g(succ n)`, i.e. `succ n <= g(succ n)`.
+theorem aStrictlyIncreasingMapIsAtLeastTheIdentity: forall g: IndexMap;
+  (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+  (forall n: Nat; nat_less_or_equal(n, indexAt(g, n)))
+proof
+  @zero-is-least |
+    forall k: Nat; nat_less_or_equal(peano.ZERO, k)
+    [using import(peano_order) zeroIsAtMostAnything]
+  // `k < m` gives `succ k < succ m`, hence `succ k <= m`
+  @succ-preserves |
+    forall m, k: Nat; nat_less_than(m, k) -> nat_less_than(peano.succ(m), peano.succ(k))
+    [using import(peano_order) succPreservesOrder]
+  @below-succ-gives-at-most |
+    forall m, k: Nat; nat_less_than(m, peano.succ(k)) -> nat_less_or_equal(m, k)
+    [using import(peano_order) lessThanSuccToLessOrEqual]
+  @self-below-succ |
+    forall k: Nat; nat_less_than(k, peano.succ(k))
+    [using import(peano_order) lessThanSelf]
+  @at-most-then-below |
+    forall m, k, l: Nat; nat_less_or_equal(m, k) -> nat_less_than(k, l) -> nat_less_than(m, l)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @generalize-g |
+    fix g: IndexMap {
+      @given-increasing |
+        assume forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)) {
+          @increasing |
+            forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+            [by hypothesis given-increasing]
+          @base-case |
+            nat_less_or_equal(peano.ZERO, indexAt(g, peano.ZERO))
+            [using specialize zero-is-least(indexAt(g, peano.ZERO))]
+          @generalize-k |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume nat_less_or_equal(k, indexAt(g, k)) {
+                  @inductive-hypothesis |
+                    nat_less_or_equal(k, indexAt(g, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  @k-below-succ-k |
+                    nat_less_than(k, peano.succ(k))
+                    [using specialize self-below-succ(k)]
+                  @image-increases |
+                    nat_less_than(indexAt(g, k), indexAt(g, peano.succ(k)))
+                    [using specialize increasing(k, peano.succ(k)) k-below-succ-k]
+                  @k-below-image-of-succ |
+                    nat_less_than(k, indexAt(g, peano.succ(k)))
+                    [using specialize at-most-then-below(k, indexAt(g, k), indexAt(g, peano.succ(k))) inductive-hypothesis image-increases]
+                  @succ-k-below-succ-image |
+                    nat_less_than(peano.succ(k), peano.succ(indexAt(g, peano.succ(k))))
+                    [using specialize succ-preserves(k, indexAt(g, peano.succ(k))) k-below-image-of-succ]
+                  @conclusion-step |
+                    nat_less_or_equal(peano.succ(k), indexAt(g, peano.succ(k)))
+                    [using specialize below-succ-gives-at-most(peano.succ(k), indexAt(g, peano.succ(k))) succ-k-below-succ-image]
+                }
+              @conclusion-at-k |
+                nat_less_or_equal(k, indexAt(g, k)) -> nat_less_or_equal(peano.succ(k), indexAt(g, peano.succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              nat_less_or_equal(k, indexAt(g, k)) -> nat_less_or_equal(peano.succ(k), indexAt(g, peano.succ(k)))
+            [by generalize generalize-k]
+          @conclusion-all-n |
+            forall n: Nat; nat_less_or_equal(n, indexAt(g, n))
+            [using instantiation peano.induction((fun n: Nat => nat_less_or_equal(n, indexAt(g, n)))) base-case induction-step-for-all-k]
+        }
+      @conclusion-at-g |
+        (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+          (forall n: Nat; nat_less_or_equal(n, indexAt(g, n)))
+        [by discharge given-increasing]
+    }
+  @conclusion |
+    forall g: IndexMap;
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+      (forall n: Nat; nat_less_or_equal(n, indexAt(g, n)))
+    [by generalize generalize-g]
+qed
+
+// A SUBSEQUENCE INHERITS THE LIMIT. If `s -> a` and `g` is strictly increasing, then `s∘g -> a`.
+//
+// THE THRESHOLD TRANSFERS DIRECTLY. Past index `n` in the subsequence means `n < i`, hence
+// `n < i <= g(i)` by `aStrictlyIncreasingMapIsAtLeastTheIdentity` — so `g(i)` is past `n` in the
+// ORIGINAL and the original's bound applies. No new ε work.
+theorem aSubsequenceOfAConvergentSequenceHasTheSameLimit: forall s, u: Seq; forall g: IndexMap; forall a: Real;
+  (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) ->
+  (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+  convergesTo(s, a) -> convergesTo(u, a)
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall e2: Real;
+      convergesTo(s2, e2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), e2)), ep))
+    [by cite convergesToMeaning]
+  @map-outruns-identity |
+    forall g2: IndexMap;
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g2, i), indexAt(g2, j))) ->
+      (forall n: Nat; nat_less_or_equal(n, indexAt(g2, n)))
+    [by cite aStrictlyIncreasingMapIsAtLeastTheIdentity]
+  @below-then-at-most |
+    forall m, k, l: Nat; nat_less_than(m, k) -> nat_less_or_equal(k, l) -> nat_less_than(m, l)
+    [using import(peano_order) lessThanThenLessOrEqual]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-u |
+        fix u: Seq {
+          @generalize-g |
+            fix g: IndexMap {
+              @generalize-a |
+                fix a: Real {
+                  @given-pointwise |
+                    assume forall i: Nat; at(u, i) = at(s, indexAt(g, i)) {
+                      @given-increasing |
+                        assume forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)) {
+                          @given-converges |
+                            assume convergesTo(s, a) {
+                              @entries-are-selected |
+                                forall i: Nat; at(u, i) = at(s, indexAt(g, i))
+                                [by hypothesis given-pointwise]
+                              @increasing |
+                                forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+                                [by hypothesis given-increasing]
+                              @s-converges |
+                                convergesTo(s, a)
+                                [by hypothesis given-converges]
+                              @outruns |
+                                forall n: Nat; nat_less_or_equal(n, indexAt(g, n))
+                                [using specialize map-outruns-identity(g) increasing]
+                              @s-unfolds |
+                                convergesTo(s, a) iff
+                                  (forall ep: Real; less_than(ZERO, ep) ->
+                                  exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep))
+                                [using specialize converges-unfolds(s, a)]
+                              @u-unfolds |
+                                convergesTo(u, a) iff
+                                  (forall ep: Real; less_than(ZERO, ep) ->
+                                  exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(u, i), a)), ep))
+                                [using specialize converges-unfolds(u, a)]
+                              @s-epsilon-n |
+                                forall ep: Real; less_than(ZERO, ep) ->
+                                  exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                [using tautology s-converges s-unfolds]
+                              @generalize-ep |
+                                fix ep: Real {
+                                  @given-ep-positive |
+                                    assume less_than(ZERO, ep) {
+                                      @ep-positive |
+                                        less_than(ZERO, ep)
+                                        [by hypothesis given-ep-positive]
+                                      @threshold-exists |
+                                        exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                        [using specialize s-epsilon-n(ep) ep-positive]
+                                      @with-threshold |
+                                        unpack n0: Nat from threshold-exists {
+                                          @past-n0 |
+                                            forall i: Nat;
+                                              nat_less_than(n0, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                            [by hypothesis with-threshold]
+                                          @generalize-i |
+                                            fix i: Nat {
+                                              @given-past |
+                                                assume nat_less_than(n0, i) {
+                                                  @past |
+                                                    nat_less_than(n0, i)
+                                                    [by hypothesis given-past]
+                                                  // n0 < i <= g(i), so g(i) is past n0 too
+                                                  @i-at-most-image |
+                                                    nat_less_or_equal(i, indexAt(g, i))
+                                                    [using specialize outruns(i)]
+                                                  @image-past-n0 |
+                                                    nat_less_than(n0, indexAt(g, i))
+                                                    [using specialize below-then-at-most(n0, i, indexAt(g, i)) past i-at-most-image]
+                                                  @selected-entry-near |
+                                                    less_than(abs(sub(at(s, indexAt(g, i)), a)), ep)
+                                                    [using specialize past-n0(indexAt(g, i)) image-past-n0]
+                                                  @u-at-i |
+                                                    at(u, i) = at(s, indexAt(g, i))
+                                                    [using specialize entries-are-selected(i)]
+                                                  @seed |
+                                                    abs(sub(at(u, i), a)) = abs(sub(at(u, i), a))
+                                                    [by reflexivity]
+                                                  @error-is-the-selected-error |
+                                                    abs(sub(at(u, i), a)) = abs(sub(at(s, indexAt(g, i)), a))
+                                                    [by rewrite u-at-i seed]
+                                                  @conclusion-near-at-i |
+                                                    less_than(abs(sub(at(u, i), a)), ep)
+                                                    [by rewrite error-is-the-selected-error selected-entry-near]
+                                                }
+                                              @conclusion-at-i |
+                                                nat_less_than(n0, i) -> less_than(abs(sub(at(u, i), a)), ep)
+                                                [by discharge given-past]
+                                            }
+                                          @all-past |
+                                            forall i: Nat;
+                                              nat_less_than(n0, i) -> less_than(abs(sub(at(u, i), a)), ep)
+                                            [by generalize generalize-i]
+                                          @conclusion-threshold-inner |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(u, i), a)), ep)
+                                            [by witness(n0) all-past]
+                                        }
+                                      @u-threshold |
+                                        exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) -> less_than(abs(sub(at(u, i), a)), ep)
+                                        [by unpacked with-threshold]
+                                    }
+                                  @conclusion-at-ep |
+                                    less_than(ZERO, ep) ->
+                                      (exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), a)), ep))
+                                    [by discharge given-ep-positive]
+                                }
+                              @the-epsilon-n-condition |
+                                forall ep: Real; less_than(ZERO, ep) ->
+                                  (exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(u, i), a)), ep))
+                                [by generalize generalize-ep]
+                              @conclusion-u-converges |
+                                convergesTo(u, a)
+                                [using tautology the-epsilon-n-condition u-unfolds]
+                            }
+                          @conclusion-converges |
+                            convergesTo(s, a) -> convergesTo(u, a)
+                            [by discharge given-converges]
+                        }
+                      @conclusion-increasing |
+                        (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+                          convergesTo(s, a) -> convergesTo(u, a)
+                        [by discharge given-increasing]
+                    }
+                  @conclusion-at-a |
+                    (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) ->
+                      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+                      convergesTo(s, a) -> convergesTo(u, a)
+                    [by discharge given-pointwise]
+                }
+              @discharge-a |
+                forall a: Real;
+                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) ->
+                  (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+                  convergesTo(s, a) -> convergesTo(u, a)
+                [by generalize generalize-a]
+            }
+          @discharge-g |
+            forall g: IndexMap; forall a: Real;
+              (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) ->
+              (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+              convergesTo(s, a) -> convergesTo(u, a)
+            [by generalize generalize-g]
+        }
+      @discharge-u |
+        forall u: Seq; forall g: IndexMap; forall a: Real;
+          (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) ->
+          (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+          convergesTo(s, a) -> convergesTo(u, a)
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall s, u: Seq; forall g: IndexMap; forall a: Real;
+      (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) ->
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+      convergesTo(s, a) -> convergesTo(u, a)
+    [by generalize generalize-s]
+qed
+
+// THE CONSUMER FORM, unpacking the builder: a convergent sequence HAS a subsequence along any
+// strictly increasing index map, and it converges to the same limit.
+theorem aConvergentSequenceHasConvergentSubsequences: forall s: Seq; forall g: IndexMap; forall a: Real;
+  (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+  convergesTo(s, a) ->
+  (exists u: Seq; (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a))
+proof
+  @subsequence-exists |
+    forall s2: Seq; forall g2: IndexMap;
+      exists u: Seq; forall i: Nat; at(u, i) = at(s2, indexAt(g2, i))
+    [using import(sequence) aSubsequenceExists]
+  @the-subsequence-rule |
+    forall s2, u2: Seq; forall g2: IndexMap; forall a2: Real;
+      (forall i: Nat; at(u2, i) = at(s2, indexAt(g2, i))) ->
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g2, i), indexAt(g2, j))) ->
+      convergesTo(s2, a2) -> convergesTo(u2, a2)
+    [by cite aSubsequenceOfAConvergentSequenceHasTheSameLimit]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-g |
+        fix g: IndexMap {
+          @generalize-a |
+            fix a: Real {
+              @given-increasing |
+                assume forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)) {
+                  @given-converges |
+                    assume convergesTo(s, a) {
+                      @increasing |
+                        forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+                        [by hypothesis given-increasing]
+                      @s-converges |
+                        convergesTo(s, a)
+                        [by hypothesis given-converges]
+                      @a-subsequence-exists |
+                        exists u: Seq; forall i: Nat; at(u, i) = at(s, indexAt(g, i))
+                        [using specialize subsequence-exists(s, g)]
+                      @with-the-subsequence |
+                        unpack u: Seq from a-subsequence-exists {
+                          @entries-are-selected |
+                            forall i: Nat; at(u, i) = at(s, indexAt(g, i))
+                            [by hypothesis with-the-subsequence]
+                          @u-converges |
+                            convergesTo(u, a)
+                            [using specialize the-subsequence-rule(s, u, g, a) entries-are-selected increasing s-converges]
+                          @both-halves |
+                            (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a)
+                            [by both entries-are-selected u-converges]
+                          @conclusion-witnessed |
+                            exists u2: Seq; (forall i: Nat; at(u2, i) = at(s, indexAt(g, i))) and convergesTo(u2, a)
+                            [by witness(u) both-halves]
+                        }
+                      @conclusion-subsequence-converges |
+                        exists u2: Seq; (forall i: Nat; at(u2, i) = at(s, indexAt(g, i))) and convergesTo(u2, a)
+                        [by unpacked with-the-subsequence]
+                    }
+                  @conclusion-converges |
+                    convergesTo(s, a) ->
+                      (exists u: Seq; (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a))
+                    [by discharge given-converges]
+                }
+              @conclusion-at-a |
+                (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+                  convergesTo(s, a) ->
+                  (exists u: Seq; (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a))
+                [by discharge given-increasing]
+            }
+          @discharge-a |
+            forall a: Real;
+              (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+              convergesTo(s, a) ->
+              (exists u: Seq; (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a))
+            [by generalize generalize-a]
+        }
+      @discharge-g |
+        forall g: IndexMap; forall a: Real;
+          (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+          convergesTo(s, a) ->
+          (exists u: Seq; (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall s: Seq; forall g: IndexMap; forall a: Real;
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+      convergesTo(s, a) ->
+      (exists u: Seq; (forall i: Nat; at(u, i) = at(s, indexAt(g, i))) and convergesTo(u, a))
     [by generalize generalize-s]
 qed
