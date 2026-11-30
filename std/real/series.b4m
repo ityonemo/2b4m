@@ -1,0 +1,478 @@
+// std/real/series.b4m — INFINITE SUMS: a series is the LIMIT OF ITS PARTIAL SUMS.
+//
+// That is the whole definition, and it is why this file is thin: `sumUpTo` gives the partial
+// sums, `std/real/limit.b4m` gives convergence, and a series is the two composed. Everything the
+// limit layer proves about sequences applies here through the partial-sum sequence — uniqueness
+// of the total, the algebra, the order facts — rather than being re-proved for series.
+//
+// `summableTo(s, total)` is RELATIONAL and `sum(s)` is a GUARDED operation, the same pairing as
+// `convergesTo`/`lim`. A divergent series has no total, so a total `sum` would have to invent
+// one: that is the no-totalization rule, and `requires summable(s)` is its shape.
+//
+// THE PARTIAL-SUM FOLD LIVES HERE, not in `std/real/sequence.b4m`: that file is the sort and its
+// builders with no fold, so one sequence can carry several. `sumUpTo` is the abstract `foldUpTo`
+// at `combine = add`, `IDENTITY = ZERO`.
+//
+// WHAT IS NOT HERE. No convergence TESTS (comparison, ratio, integral) and no absolute
+// convergence. Those need inequalities between series, which need the order layer lifted through
+// partial sums — real work, and better designed against a consumer than invented now. The
+// GEOMETRIC series in particular wants `pow` on ℝ, which `std/real/units-power.b4m` has but this
+// file does not import.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory function_sequence <<< "std/function/sequence.b4m"
+theory limit <<< "std/real/limit.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+const ZERO = real.ZERO
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+pred convergesTo = limit.convergesTo
+
+define less_or_equal(a, b) = real.less_or_equal(a, b)
+define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
+
+// -- partial sums -----------------------------------------------------------------------------
+//
+// `sumUpTo(s, k)` is the sum of the first k entries — indices 0 .. k-1, so `sumUpTo(s, ZERO)` is
+// the EMPTY sum. It seeds at an IDENTITY because addition has one; the `max` folds start at the
+// first entry instead, since ℝ has no −∞.
+//
+// Half-open (k entries, not through index k) is the abstract `foldUpTo`'s convention, and the one
+// that makes `sumUpTo(s, succ k) = sumUpTo(s, k) + at(s, k)` read as "append the next term".
+oper sumUpTo(s: Seq, k: Nat) => Real
+axiom theEmptySumIsZero: forall s: Seq;
+  sumUpTo(s, peano.ZERO) = real.ZERO
+axiom aPartialSumAppendsTheNextTerm: forall s: Seq; forall k: Nat;
+  sumUpTo(s, peano.succ(k)) = real.add(sumUpTo(s, k), at(s, k))
+
+// What this file proves (verified manifest):
+intheory aSeriesWithATotalIsSummable
+intheory theTotalIsTheValueSummedTo
+intheory aSummableSeriesHasOneTotal
+intheory theEmptySumIsTheFirstPartialSum
+intheory thePartialSumSequenceExists
+intheory eachPartialSumAddsOneTerm
+
+// -- summability and the total ----------------------------------------------------------------
+
+// `s` SUMS TO `total`: its partial-sum sequence converges there.
+pred summableTo(s: Seq, total: Real)
+axiom theMeaningOfSummableTo: forall s: Seq; forall total: Real;
+  summableTo(s, total) iff
+  (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, total))
+
+// `s` is SUMMABLE: it has some total. This is `sum`'s guard.
+pred summable(s: Seq)
+axiom theMeaningOfSummable: forall s: Seq;
+  summable(s) iff (exists total: Real; summableTo(s, total))
+
+// THE TOTAL, guarded by summability. Nothing is invented: `aSummableSeriesHasOneTotal` below
+// shows the value the guard promises is unique, so this names a description rather than a choice.
+oper sum(s: Seq) => Real requires summable(s)
+axiom theTotalIsSummedTo: forall s: Seq; summable(s) -> summableTo(s, sum(s))
+
+// The abstract fold at `combine = add`, `IDENTITY = ZERO` — so the fold corpus transfers and the
+// two axioms above are its recursion rather than fresh assumptions.
+model ARealSumIsAFold {
+  function_sequence.Nat: Nat
+  function_sequence.ZERO: peano.ZERO
+  function_sequence.succ: peano.succ
+  function_sequence.Value: Real
+  function_sequence.Seq: Seq
+  function_sequence.at: at
+  function_sequence.IDENTITY: real.ZERO
+  function_sequence.combine: real.add
+  function_sequence.foldUpTo: sumUpTo
+  function_sequence.foldZero <- theEmptySumIsZero
+  function_sequence.foldSucc <- aPartialSumAppendsTheNextTerm
+}
+
+// -- what a consumer needs --------------------------------------------------------------------
+
+// THE EMPTY SUM IS ZERO, at the first index of the partial-sum sequence. Stated here because a
+// consumer reasoning about a partial-sum sequence wants its base case without reaching past
+// this file for the fold's own axiom.
+theorem theEmptySumIsTheFirstPartialSum: forall s, p: Seq;
+  (forall k: Nat; at(p, k) = sumUpTo(s, k)) -> at(p, peano.ZERO) = ZERO
+proof
+  @empty-sum |
+    forall s2: Seq; sumUpTo(s2, peano.ZERO) = ZERO
+    [by cite theEmptySumIsZero]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-p |
+        fix p: Seq {
+          @given-partial-sums |
+            assume forall k: Nat; at(p, k) = sumUpTo(s, k) {
+              @entries-are-partial-sums |
+                forall k: Nat; at(p, k) = sumUpTo(s, k)
+                [by hypothesis given-partial-sums]
+              @first-entry |
+                at(p, peano.ZERO) = sumUpTo(s, peano.ZERO)
+                [using specialize entries-are-partial-sums(peano.ZERO)]
+              @the-empty-sum |
+                sumUpTo(s, peano.ZERO) = ZERO
+                [using specialize empty-sum(s)]
+              @conclusion-first-is-zero |
+                at(p, peano.ZERO) = ZERO
+                [by rewrite the-empty-sum first-entry]
+            }
+          @conclusion-at-p |
+            (forall k: Nat; at(p, k) = sumUpTo(s, k)) -> at(p, peano.ZERO) = ZERO
+            [by discharge given-partial-sums]
+        }
+      @discharge-p |
+        forall p: Seq;
+          (forall k: Nat; at(p, k) = sumUpTo(s, k)) -> at(p, peano.ZERO) = ZERO
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall s, p: Seq;
+      (forall k: Nat; at(p, k) = sumUpTo(s, k)) -> at(p, peano.ZERO) = ZERO
+    [by generalize generalize-s]
+qed
+
+// EXHIBITING A TOTAL ESTABLISHES SUMMABILITY — the other direction a consumer needs, since
+// discharging `sum`'s guard is the only way to write `sum(s)` at all.
+theorem aSeriesWithATotalIsSummable: forall s: Seq; forall total: Real;
+  summableTo(s, total) -> summable(s)
+proof
+  @summable-unfolds |
+    forall s2: Seq; summable(s2) iff (exists t2: Real; summableTo(s2, t2))
+    [by cite theMeaningOfSummable]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-total |
+        fix total: Real {
+          @given-sums-to |
+            assume summableTo(s, total) {
+              @sums-to-total |
+                summableTo(s, total)
+                [by hypothesis given-sums-to]
+              @some-total-exists |
+                exists t2: Real; summableTo(s, t2)
+                [by witness(total) sums-to-total]
+              @summable-at-s |
+                summable(s) iff (exists t2: Real; summableTo(s, t2))
+                [using specialize summable-unfolds(s)]
+              @conclusion-summable |
+                summable(s)
+                [using tautology some-total-exists summable-at-s]
+            }
+          @conclusion-at-total |
+            summableTo(s, total) -> summable(s)
+            [by discharge given-sums-to]
+        }
+      @discharge-total |
+        forall total: Real; summableTo(s, total) -> summable(s)
+        [by generalize generalize-total]
+    }
+  @conclusion |
+    forall s: Seq; forall total: Real; summableTo(s, total) -> summable(s)
+    [by generalize generalize-s]
+qed
+
+// THE PARTIAL-SUM SEQUENCE as a `Seq`, so a series is a statement about an ordinary sequence and
+// the whole limit layer applies to it. Derived, like the pointwise builders: the spec
+// `\k v. v = sumUpTo(s, k)` picks exactly one value per index.
+theorem thePartialSumSequenceExists: forall s: Seq;
+  exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-k |
+        fix k: Nat {
+          @value-is-itself |
+            sumUpTo(s, k) = sumUpTo(s, k)
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = sumUpTo(s, k) {
+                  @matches |
+                    v2 = sumUpTo(s, k)
+                    [by hypothesis given-matches]
+                  @conclusion-same |
+                    sumUpTo(s, k) = v2
+                    [by symmetry matches]
+                }
+              @conclusion-at-v2 |
+                v2 = sumUpTo(s, k) -> sumUpTo(s, k) = v2
+                [by discharge given-matches]
+            }
+          @only-one |
+            forall v2: Real; v2 = sumUpTo(s, k) -> sumUpTo(s, k) = v2
+            [by generalize generalize-v2]
+          @both |
+            sumUpTo(s, k) = sumUpTo(s, k) and (forall v2: Real; v2 = sumUpTo(s, k) -> sumUpTo(s, k) = v2)
+            [by both value-is-itself only-one]
+          @conclusion-witness-at-k |
+            exists v: Real; v = sumUpTo(s, k) and (forall v2: Real; v2 = sumUpTo(s, k) -> v = v2)
+            [by witness(sumUpTo(s, k)) both]
+        }
+      @spec-is-single-valued |
+        forall k: Nat; exists v: Real; v = sumUpTo(s, k)
+          and (forall v2: Real; v2 = sumUpTo(s, k) -> v = v2)
+        [by generalize generalize-k]
+      @conclusion-at-s |
+        exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+        [using instantiation sequence.sequenceFromSpec((fun k: Nat, v: Real => v = sumUpTo(s, k))) spec-is-single-valued]
+    }
+  @conclusion |
+    forall s: Seq; exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+    [by generalize generalize-s]
+qed
+
+// A SUMMABLE SERIES HAS ONE TOTAL. Both totals are limits of partial-sum sequences, and two such
+// sequences agree entry-for-entry — each entry IS `sumUpTo(s, k)` — so `aSequenceIsItsEntries`
+// makes them the same sequence, whose limit is unique.
+theorem aSummableSeriesHasOneTotal: forall s: Seq; forall t1, t2: Real;
+  summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+proof
+  @summable-to-unfolds |
+    forall s2: Seq; forall t: Real;
+      summableTo(s2, t) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s2, k)) and convergesTo(p, t))
+    [by cite theMeaningOfSummableTo]
+  @limits-are-unique |
+    forall p: Seq; forall l1, l2: Real;
+      convergesTo(p, l1) -> convergesTo(p, l2) -> l1 = l2
+    [using import(limit) aConvergentSequenceHasOneLimit]
+  @sequences-are-their-entries |
+    forall p, q: Seq; (forall k: Nat; at(p, k) = at(q, k)) iff p = q
+    [using import(sequence) aSequenceIsItsEntries]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t1 |
+        fix t1: Real {
+          @generalize-t2 |
+            fix t2: Real {
+              @given-first |
+                assume summableTo(s, t1) {
+                  @given-second |
+                    assume summableTo(s, t2) {
+                      @sums-to-t1 |
+                        summableTo(s, t1)
+                        [by hypothesis given-first]
+                      @sums-to-t2 |
+                        summableTo(s, t2)
+                        [by hypothesis given-second]
+                      @first-unfolds |
+                        summableTo(s, t1) iff
+                          (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t1))
+                        [using specialize summable-to-unfolds(s, t1)]
+                      @second-unfolds |
+                        summableTo(s, t2) iff
+                          (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t2))
+                        [using specialize summable-to-unfolds(s, t2)]
+                      @first-witness-exists |
+                        exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t1)
+                        [using tautology sums-to-t1 first-unfolds]
+                      @second-witness-exists |
+                        exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t2)
+                        [using tautology sums-to-t2 second-unfolds]
+                      @with-first-witness |
+                        unpack p1: Seq from first-witness-exists {
+                          @first-facts |
+                            (forall k: Nat; at(p1, k) = sumUpTo(s, k)) and convergesTo(p1, t1)
+                            [by hypothesis with-first-witness]
+                          @p1-is-partial-sums |
+                            forall k: Nat; at(p1, k) = sumUpTo(s, k)
+                            [by and_lhs first-facts]
+                          @p1-converges |
+                            convergesTo(p1, t1)
+                            [by and_rhs first-facts]
+                          @with-second-witness |
+                            unpack p2: Seq from second-witness-exists {
+                              @second-facts |
+                                (forall k: Nat; at(p2, k) = sumUpTo(s, k)) and convergesTo(p2, t2)
+                                [by hypothesis with-second-witness]
+                              @p2-is-partial-sums |
+                                forall k: Nat; at(p2, k) = sumUpTo(s, k)
+                                [by and_lhs second-facts]
+                              @p2-converges |
+                                convergesTo(p2, t2)
+                                [by and_rhs second-facts]
+                              @generalize-k |
+                                fix k: Nat {
+                                  @p1-at-k |
+                                    at(p1, k) = sumUpTo(s, k)
+                                    [using specialize p1-is-partial-sums(k)]
+                                  @p2-at-k |
+                                    at(p2, k) = sumUpTo(s, k)
+                                    [using specialize p2-is-partial-sums(k)]
+                                  @sum-is-p2-at-k |
+                                    sumUpTo(s, k) = at(p2, k)
+                                    [by symmetry p2-at-k]
+                                  @conclusion-entries-agree |
+                                    at(p1, k) = at(p2, k)
+                                    [by rewrite sum-is-p2-at-k p1-at-k]
+                                }
+                              @entries-agree |
+                                forall k: Nat; at(p1, k) = at(p2, k)
+                                [by generalize generalize-k]
+                              @extensional-at-p1-p2 |
+                                (forall k: Nat; at(p1, k) = at(p2, k)) iff p1 = p2
+                                [using specialize sequences-are-their-entries(p1, p2)]
+                              @they-are-the-same |
+                                p1 = p2
+                                [using tautology entries-agree extensional-at-p1-p2]
+                              @p1-converges-to-t2 |
+                                convergesTo(p1, t2)
+                                [by rewrite they-are-the-same p2-converges]
+                              @conclusion-totals-agree-inner |
+                                t1 = t2
+                                [using specialize limits-are-unique(p1, t1, t2) p1-converges p1-converges-to-t2]
+                            }
+                          @conclusion-totals-agree-outer |
+                            t1 = t2
+                            [by unpacked with-second-witness]
+                        }
+                      @conclusion-totals-agree |
+                        t1 = t2
+                        [by unpacked with-first-witness]
+                    }
+                  @conclusion-second |
+                    summableTo(s, t2) -> t1 = t2
+                    [by discharge given-second]
+                }
+              @conclusion-at-t2 |
+                summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+                [by discharge given-first]
+            }
+          @discharge-t2 |
+            forall t2: Real; summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+            [by generalize generalize-t2]
+        }
+      @discharge-t1 |
+        forall t1, t2: Real; summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+        [by generalize generalize-t1]
+    }
+  @conclusion |
+    forall s: Seq; forall t1, t2: Real;
+      summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [by generalize generalize-s]
+qed
+
+// THE BRIDGE FROM `summableTo` TO `sum`: exhibit any total and `sum(s)` IS it. Uniqueness
+// licenses this, exactly as `theLimitIsTheValueConvergedTo` needs limit uniqueness.
+//
+// `summable(s)` LEADS the antecedents because `sum(s)` appears in the conclusion and owes its
+// guard there — a conclusion is elaborated outside any `assume`.
+theorem theTotalIsTheValueSummedTo: forall s: Seq; forall total: Real;
+  summable(s) -> summableTo(s, total) -> sum(s) = total
+proof
+  @the-total-sums-to |
+    forall s2: Seq; summable(s2) -> summableTo(s2, sum(s2))
+    [by cite theTotalIsSummedTo]
+  @at-most-one-total |
+    forall s2: Seq; forall t1, t2: Real;
+      summableTo(s2, t1) -> summableTo(s2, t2) -> t1 = t2
+    [by cite aSummableSeriesHasOneTotal]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-total |
+        fix total: Real {
+          @given-summable |
+            assume summable(s) {
+              @given-sums-to |
+                assume summableTo(s, total) {
+                  @it-is-summable |
+                    summable(s)
+                    [by hypothesis given-summable]
+                  @sums-to-total |
+                    summableTo(s, total)
+                    [by hypothesis given-sums-to]
+                  @sums-to-its-total |
+                    summableTo(s, sum(s))
+                    [using specialize the-total-sums-to(s) it-is-summable]
+                  @conclusion-total-is-it |
+                    sum(s) = total
+                    [using specialize at-most-one-total(s, sum(s), total) sums-to-its-total sums-to-total]
+                }
+              @conclusion-inner |
+                summableTo(s, total) -> sum(s) = total
+                [by discharge given-sums-to]
+            }
+          @conclusion-at-total |
+            summable(s) -> summableTo(s, total) -> sum(s) = total
+            [by discharge given-summable]
+        }
+      @discharge-total |
+        forall total: Real; summable(s) -> summableTo(s, total) -> sum(s) = total
+        [by generalize generalize-total]
+    }
+  @conclusion |
+    forall s: Seq; forall total: Real;
+      summable(s) -> summableTo(s, total) -> sum(s) = total
+    [by generalize generalize-s]
+qed
+
+// CONSECUTIVE PARTIAL SUMS DIFFER BY ONE TERM, read off the partial-sum SEQUENCE rather than the
+// fold — the form an induction over a series consumes.
+theorem eachPartialSumAddsOneTerm: forall s, p: Seq; forall k: Nat;
+  (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+  at(p, peano.succ(k)) = real.add(at(p, k), at(s, k))
+proof
+  @appends |
+    forall s2: Seq; forall k2: Nat;
+      sumUpTo(s2, peano.succ(k2)) = real.add(sumUpTo(s2, k2), at(s2, k2))
+    [by cite aPartialSumAppendsTheNextTerm]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-p |
+        fix p: Seq {
+          @generalize-k |
+            fix k: Nat {
+              @given-partial-sums |
+                assume forall j: Nat; at(p, j) = sumUpTo(s, j) {
+                  @entries-are-partial-sums |
+                    forall j: Nat; at(p, j) = sumUpTo(s, j)
+                    [by hypothesis given-partial-sums]
+                  @at-succ |
+                    at(p, peano.succ(k)) = sumUpTo(s, peano.succ(k))
+                    [using specialize entries-are-partial-sums(peano.succ(k))]
+                  @at-k |
+                    at(p, k) = sumUpTo(s, k)
+                    [using specialize entries-are-partial-sums(k)]
+                  @fold-step |
+                    sumUpTo(s, peano.succ(k)) = real.add(sumUpTo(s, k), at(s, k))
+                    [using specialize appends(s, k)]
+                  @succ-is-the-sum |
+                    at(p, peano.succ(k)) = real.add(sumUpTo(s, k), at(s, k))
+                    [by rewrite fold-step at-succ]
+                  @sum-at-k-is-the-entry |
+                    sumUpTo(s, k) = at(p, k)
+                    [by symmetry at-k]
+                  @conclusion-adds-one-term |
+                    at(p, peano.succ(k)) = real.add(at(p, k), at(s, k))
+                    [by rewrite sum-at-k-is-the-entry succ-is-the-sum]
+                }
+              @conclusion-at-k |
+                (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+                  at(p, peano.succ(k)) = real.add(at(p, k), at(s, k))
+                [by discharge given-partial-sums]
+            }
+          @discharge-k |
+            forall k: Nat;
+              (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+              at(p, peano.succ(k)) = real.add(at(p, k), at(s, k))
+            [by generalize generalize-k]
+        }
+      @discharge-p |
+        forall p: Seq; forall k: Nat;
+          (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+          at(p, peano.succ(k)) = real.add(at(p, k), at(s, k))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall s, p: Seq; forall k: Nat;
+      (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+      at(p, peano.succ(k)) = real.add(at(p, k), at(s, k))
+    [by generalize generalize-s]
+qed
