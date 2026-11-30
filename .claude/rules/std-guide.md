@@ -13,7 +13,7 @@ what is specific to `std/`.
 
 ## NO TOTALIZATION — the hard rule
 
-**A `std` operation that invents a value where the mathematics has none is forbidden.**
+**A `std` `oper` that invents a value where the mathematics has none is forbidden.**
 Declare the guard on the DECLARATION, with `requires`, so every application owes the
 obligation at the call site:
 
@@ -24,6 +24,12 @@ oper sqrt(x: Real) => Real requires less_or_equal(ZERO, x)
 oper inverse(f: Fn) => Fn requires invertible(f)
 ```
 
+THE RULE IS ABOUT `oper`s, and that scope is the point rather than a loophole: `requires` is
+an `oper`'s mechanism, so this is where a guard can be attached and therefore where the rule
+bites. A theory that puts the obligation somewhere else — in a primitive SORT, or by stating
+the thing as a RELATION — is making an architectural choice under the rule, not evading it;
+both routes appear below.
+
 **Why it is a safety property and not a style preference** (user, 2026-11-03): this software
 may be used to verify software. Take pitot averages, let the sample count be zero, and a
 TOTAL reciprocal divides by it — the proof discharges, the junk value propagates, and the
@@ -32,18 +38,30 @@ operation turns "prove the count is nonzero" into an obligation where the divisi
 
 **The guarded-AXIOM dodge is the same violation.** A total `oper recip` plus
 `axiom fieldInverse: a != ZERO -> mul(a, recip(a)) = ONE` makes `recip(ZERO)` unusable in a
-proof but still WRITABLE in a statement, so a term can still mean nothing. `std/field.b4m`
-and `std/function.b4m` both used to state this in their own words as a defence; neither
-header does now, and if you find one that still does, it is stale. **And there are no
+proof but still WRITABLE in a statement, so a term can still mean nothing. **And there are no
 "documented partial" exemptions** — a local alias to an unguarded operation is totalization
 wearing a comment.
 
-**What is NOT a violation.** An operation total and correct on its whole domain:
-`sub` on ℤ, `prev` on ℤ/ℚ/ℝ, and `gcd` — where `gcd(0, 0) = 0` is the mainstream convention
-under the order-theoretic definition (greatest in the DIVISIBILITY order), agreed by
-Bourbaki/Lang/Dummit–Foote, Knuth TAOCP §4.5.2, and every CAS. The line: `sub(0,5)` and
-`recip(0)` have no defensible value, so asserting one is junk; `gcd(0,0)` has one the
-literature agrees on.
+**PUTTING THE OBLIGATION IN THE SORT.** A primitive sort has no `requires` to carry, so a
+theory can satisfy the rule by construction instead. `std/function.b4m` does this: `Fn` is
+primitive and 2b4m's "from" sort is always an inverse image, so `apply` is total at every
+argument with nothing invented. The obligation moves to whoever defines the `Fn`, who may have
+to spell a complicated sort — that is the cost, and its header states it.
+
+**THE TEST: does mathematics already have a universally accepted value there?** If it does,
+the total operation is admissible — `0! = 1`, `gcd(0, 0) = 0`. If it does not, asserting one
+is junk: `sub(0, 5)` on ℕ and `recip(0)` have no defensible value, so a total `sub` or `recip`
+invents mathematics rather than recording it.
+
+"Universally accepted" means the literature agrees, not that a value is convenient or that
+one source picks it. `gcd(0, 0) = 0` qualifies because the standard definition is
+ORDER-THEORETIC — greatest in the DIVISIBILITY order — under which it needs no special case,
+and Bourbaki/Lang/Dummit–Foote, Knuth (TAOCP §4.5.2, explicitly), Concrete Mathematics and
+every CAS agree. `0! = 1` qualifies because the empty product is 1 everywhere. When in doubt,
+JUDGE it against sources rather than assuming — that judgement is what settled `gcd`.
+
+An operation total and correct on its whole domain is likewise fine and needs no test:
+`sub` on ℤ, `prev` on ℤ/ℚ/ℝ.
 
 **Two traps, both paid for:**
 
