@@ -7,6 +7,7 @@
 // CONVERGENCE AND THE LIMIT live in std/real/sequence/limit.b4m. This file is vocabulary; that one is
 // where the ε–N theory and everything resting on it belongs.
 theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory function_sequence <<< "std/function/sequence.b4m"
@@ -25,6 +26,7 @@ intheory pointwiseSumExists
 intheory pointwiseProductExists
 intheory pointwiseNegationExists
 intheory aSubsequenceExists
+intheory theShiftIndexMapExists
 intheory aSequenceIsItsEntries
 
 sort Seq
@@ -94,6 +96,14 @@ axiom theRunningMagnitudeAbsorbsTheNextEntry: forall s: Seq; forall k: Nat;
 // sort locally is the same call `max`/`min` and the pointwise builders made.
 sort IndexMap
 oper indexAt(g: IndexMap, n: Nat) => Nat
+
+// BUILDING AN INDEX MAP, the ℕ→ℕ analogue of `sequenceFromSpec`: a spec picking exactly one
+// index per index is realized. A SHIFT is the first consumer — `n |-> succ(n)` is strictly
+// increasing, so a shifted sequence is a SUBSEQUENCE and inherits the limit.
+axiom indexMapFromSpec(spec(Nat, Nat)):
+  (forall n: Nat; exists m: Nat;
+  spec(n, m) and (forall m2: Nat; spec(n, m2) -> m = m2))
+  -> (exists g: IndexMap; forall n: Nat; spec(n, indexAt(g, n)))
 
 // THE SUBSEQUENCE s∘g, pointwise, as an existence axiom like the other builders.
 
@@ -331,4 +341,115 @@ proof
   @conclusion |
     forall s, t: Seq; (forall i: Nat; at(s, i) = at(t, i)) iff s = t
     [using model(ARealSequenceIsASequence) function_sequence.sequencesAgreeingEverywhereAreEqual]
+qed
+
+// THE SHIFT MAP EXISTS and is strictly increasing. A shifted sequence is therefore a
+// SUBSEQUENCE, which is what lets a fixed-point argument on a limit work: `s` and its shift have
+// the same limit.
+theorem theShiftIndexMapExists:
+  exists g: IndexMap;
+  (forall n: Nat; indexAt(g, n) = peano.succ(n))
+  and (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j)))
+proof
+  @succ-preserves |
+    forall a, b: Nat; peano.less_than(a, b) -> peano.less_than(peano.succ(a), peano.succ(b))
+    [using import(peano_order) succPreservesOrder]
+  @generalize-n |
+    fix n: Nat {
+      @value-is-itself |
+        peano.succ(n) = peano.succ(n)
+        [by reflexivity]
+      @generalize-m2 |
+        fix m2: Nat {
+          @given-matches |
+            assume m2 = peano.succ(n) {
+              @matches |
+                m2 = peano.succ(n)
+                [by hypothesis given-matches]
+              @conclusion-same |
+                peano.succ(n) = m2
+                [by symmetry matches]
+            }
+          @conclusion-at-m2 |
+            m2 = peano.succ(n) -> peano.succ(n) = m2
+            [by discharge given-matches]
+        }
+      @only-one |
+        forall m2: Nat; m2 = peano.succ(n) -> peano.succ(n) = m2
+        [by generalize generalize-m2]
+      @both-halves |
+        peano.succ(n) = peano.succ(n) and (forall m2: Nat; m2 = peano.succ(n) -> peano.succ(n) = m2)
+        [by both value-is-itself only-one]
+      @conclusion-witness-at-n |
+        exists m: Nat; m = peano.succ(n) and (forall m2: Nat; m2 = peano.succ(n) -> m = m2)
+        [by witness(peano.succ(n)) both-halves]
+    }
+  @spec-is-single-valued |
+    forall n: Nat; exists m: Nat; m = peano.succ(n) and (forall m2: Nat; m2 = peano.succ(n) -> m = m2)
+    [by generalize generalize-n]
+  @a-map-exists |
+    exists g: IndexMap; forall n: Nat; indexAt(g, n) = peano.succ(n)
+    [using instantiation indexMapFromSpec((fun n: Nat, m: Nat => m = peano.succ(n))) spec-is-single-valued]
+  @with-the-map |
+    unpack g: IndexMap from a-map-exists {
+      @is-succ |
+        forall n: Nat; indexAt(g, n) = peano.succ(n)
+        [by hypothesis with-the-map]
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-below |
+                assume peano.less_than(i, j) {
+                  @below |
+                    peano.less_than(i, j)
+                    [by hypothesis given-below]
+                  @succs-ordered |
+                    peano.less_than(peano.succ(i), peano.succ(j))
+                    [using specialize succ-preserves(i, j) below]
+                  @g-at-i |
+                    indexAt(g, i) = peano.succ(i)
+                    [using specialize is-succ(i)]
+                  @g-at-j |
+                    indexAt(g, j) = peano.succ(j)
+                    [using specialize is-succ(j)]
+                  @succ-i-is-g |
+                    peano.succ(i) = indexAt(g, i)
+                    [by symmetry g-at-i]
+                  @succ-j-is-g |
+                    peano.succ(j) = indexAt(g, j)
+                    [by symmetry g-at-j]
+                  @half |
+                    peano.less_than(indexAt(g, i), peano.succ(j))
+                    [by rewrite succ-i-is-g succs-ordered]
+                  @conclusion-ordered |
+                    peano.less_than(indexAt(g, i), indexAt(g, j))
+                    [by rewrite succ-j-is-g half]
+                }
+              @conclusion-at-j |
+                peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j))
+                [by discharge given-below]
+            }
+          @all-j |
+            forall j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j))
+            [by generalize generalize-j]
+        }
+      @increasing |
+        forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j))
+        [by generalize generalize-i]
+      @both-props |
+        (forall n: Nat; indexAt(g, n) = peano.succ(n))
+          and (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j)))
+        [by both is-succ increasing]
+      @conclusion-witnessed |
+        exists g2: IndexMap;
+          (forall n: Nat; indexAt(g2, n) = peano.succ(n))
+          and (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g2, i), indexAt(g2, j)))
+        [by witness(g) both-props]
+    }
+  @conclusion |
+    exists g: IndexMap;
+      (forall n: Nat; indexAt(g, n) = peano.succ(n))
+      and (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j)))
+    [by unpacked with-the-map]
 qed
