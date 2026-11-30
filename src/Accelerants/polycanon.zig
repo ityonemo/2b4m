@@ -716,7 +716,16 @@ pub fn readPolyOps(site: *Site, eq_goal: TermId) Error!?Ops {
     var have_add = false;
     var have_mul = false;
     try collectPolyOps(site, eq_goal, &found, &have_add, &have_mul);
-    if (!have_add and !have_mul) return null;
+    // `sub` EXPANDS to `add(x, neg(y))`, so a goal built from it has additive structure even with
+    // no literal `add` written anywhere — `sub(sub(m, ep), m) = neg(ep)` is ring algebra this
+    // canonicalizer handles. `completePolyOps` already supplies the missing `add` symbol from the
+    // theory for exactly this case (its `need_add` fires on `ops.sub != null`), so counting `sub`
+    // here is what makes the gate agree with the completion that follows it.
+    //
+    // `neg` ALONE does not count: `neg(e) = neg(k)` has nothing additive to canonicalize — it is
+    // congruence, not ring algebra — and admitting it would have the tactic engage where it can
+    // only fail.
+    if (!have_add and !have_mul and found.sub == null) return null;
     return found;
 }
 
@@ -809,7 +818,9 @@ test "readPolyOps: a mul-only goal reads mul, leaves add absent; a goal with nei
     const ops = (try readPolyOps(rig.site, goal)).?;
     try testing.expectEqual(rig.mul, ops.mul.?);
     try testing.expect(ops.add == null);
-    // neg(e) = neg(k): no ring operator at all → not a polynomial goal.
+    // neg(e) = neg(k): nothing ADDITIVE to canonicalize → not a polynomial goal. `neg` alone does
+    // not admit, where `sub` does (it expands to `add(x, neg(y))`, and `completePolyOps` supplies
+    // the `add` symbol for it) — the testrig has no `sub`, so that half is covered by the corpus.
     const bare = try rig.eq(try rig.a1(rig.neg, e), try rig.a1(rig.neg, k));
     try testing.expect((try readPolyOps(rig.site, bare)) == null);
 }

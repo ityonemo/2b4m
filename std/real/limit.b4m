@@ -62,6 +62,8 @@ intheory aConvergentSequenceHasAConvergentNegation
 intheory aLimitRespectsAnUpperBound
 intheory aLimitRespectsALowerBound
 intheory theSqueezeTheorem
+intheory aBoundedSequenceHasALeastUpperBound
+intheory aBoundedMonotoneSequenceConverges
 intheory aPointwiseSumConvergesToTheSum
 intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
@@ -1250,9 +1252,6 @@ proof
   @nat-le-splits |
     forall m, n: Nat; nat_less_or_equal(m, n) -> (nat_less_than(m, n) or m = n)
     [using import(peano_order) lessOrEqualSplit]
-  @add-zero-left |
-    forall x: Real; add(ZERO, x) = x
-    [using import(real) addZeroLeft]
   @nat-reflexive |
     forall m: Nat; nat_less_or_equal(m, m)
     [using import(peano_order) lessOrEqualRefl]
@@ -1349,26 +1348,12 @@ proof
                                       @entry-magnitude-splits |
                                         less_or_equal(abs(sub(at(s, i), ZERO)), add(abs(sub(at(s, i), a)), abs(sub(a, ZERO))))
                                         [using specialize triangle-midpoint(at(s, i), a, ZERO)]
-                                      // `polynomial` needs add/mul at a root, so each is stated
-                                      // with a `ZERO +` and absorbed next step
-                                      @entry-minus-zero-padded |
-                                        sub(at(s, i), ZERO) = add(ZERO, at(s, i))
-                                        [using polynomial(real)]
-                                      @zero-absorbs-entry |
-                                        add(ZERO, at(s, i)) = at(s, i)
-                                        [using specialize add-zero-left(at(s, i))]
                                       @entry-minus-zero |
                                         sub(at(s, i), ZERO) = at(s, i)
-                                        [by rewrite zero-absorbs-entry entry-minus-zero-padded]
-                                      @a-minus-zero-padded |
-                                        sub(a, ZERO) = add(ZERO, a)
                                         [using polynomial(real)]
-                                      @zero-absorbs-a |
-                                        add(ZERO, a) = a
-                                        [using specialize add-zero-left(a)]
                                       @a-minus-zero |
                                         sub(a, ZERO) = a
-                                        [by rewrite zero-absorbs-a a-minus-zero-padded]
+                                        [using polynomial(real)]
                                       // apply the two cleanups IN SEQUENCE: each rewrite must
                                       // target the result of the previous one
                                       @magnitude-splits-cleanly |
@@ -2832,4 +2817,410 @@ proof
       (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
       convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
     [by generalize generalize-lo]
+qed
+
+// -- monotone convergence ---------------------------------------------------------------------
+
+// THE ENTRIES OF A BOUNDED SEQUENCE HAVE A LEAST UPPER BOUND. ℝ's completeness axiom takes the
+// set as a PREDICATE, and "is an entry of s" is writable as one — `exists i; x = at(s, i)` —
+// with `s` free in the lambda, which the instantiation accepts.
+//
+// Nonemptiness is witnessed by the entry at ZERO; the bound `c` serves as the upper bound the
+// axiom asks for.
+theorem aBoundedSequenceHasALeastUpperBound: forall s: Seq; forall c: Real;
+  (forall i: Nat; less_or_equal(at(s, i), c)) ->
+  (exists m: Real;
+  (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+  and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b)))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-c |
+        fix c: Real {
+          @given-bounded |
+            assume forall i: Nat; less_or_equal(at(s, i), c) {
+              @entries-bounded |
+                forall i: Nat; less_or_equal(at(s, i), c)
+                [by hypothesis given-bounded]
+              @zero-is-an-index |
+                at(s, peano.ZERO) = at(s, peano.ZERO)
+                [by reflexivity]
+              @zero-entry-is-an-entry |
+                exists i: Nat; at(s, peano.ZERO) = at(s, i)
+                [by witness(peano.ZERO) zero-is-an-index]
+              @nonempty |
+                exists x: Real; (exists i: Nat; x = at(s, i))
+                [by witness(at(s, peano.ZERO)) zero-entry-is-an-entry]
+              @generalize-x |
+                fix x: Real {
+                  @given-is-an-entry |
+                    assume exists i: Nat; x = at(s, i) {
+                      @is-an-entry |
+                        exists i: Nat; x = at(s, i)
+                        [by hypothesis given-is-an-entry]
+                      @with-the-index |
+                        unpack j: Nat from is-an-entry {
+                          @x-is-entry-j |
+                            x = at(s, j)
+                            [by hypothesis with-the-index]
+                          @entry-j-bounded |
+                            less_or_equal(at(s, j), c)
+                            [using specialize entries-bounded(j)]
+                          @conclusion-x-bounded-inner |
+                            less_or_equal(x, c)
+                            [by rewrite x-is-entry-j entry-j-bounded]
+                        }
+                      @conclusion-x-bounded |
+                        less_or_equal(x, c)
+                        [by unpacked with-the-index]
+                    }
+                  @conclusion-at-x |
+                    (exists i: Nat; x = at(s, i)) -> less_or_equal(x, c)
+                    [by discharge given-is-an-entry]
+                }
+              @all-members-bounded |
+                forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, c)
+                [by generalize generalize-x]
+              @bounded-above |
+                exists m: Real; forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m)
+                [by witness(c) all-members-bounded]
+              @conclusion-sup-exists |
+                exists m: Real;
+                  (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+                  and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b))
+                [using instantiation real.completeness((fun x: Real => exists i: Nat; x = at(s, i))) nonempty bounded-above]
+            }
+          @conclusion-at-c |
+            (forall i: Nat; less_or_equal(at(s, i), c)) ->
+              (exists m: Real;
+              (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+              and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b)))
+            [by discharge given-bounded]
+        }
+      @discharge-c |
+        forall c: Real;
+          (forall i: Nat; less_or_equal(at(s, i), c)) ->
+          (exists m: Real;
+          (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+          and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b)))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall s: Seq; forall c: Real;
+      (forall i: Nat; less_or_equal(at(s, i), c)) ->
+      (exists m: Real;
+      (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+      and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b)))
+    [by generalize generalize-s]
+qed
+
+// MONOTONE CONVERGENCE: a NONDECREASING sequence bounded above converges, and its limit is the
+// supremum of its entries. This is the one limit theorem that genuinely needs ℝ's COMPLETENESS
+// — every other result in this file rests only on the field and order axioms.
+//
+// THE ARGUMENT. Let `m` be the least upper bound of the entries. For positive ep, `m - ep` is
+// NOT an upper bound (else `m` would not be least), so some entry `s_j` exceeds it. Monotonicity
+// carries that forward: for `i > j`, `m - ep < s_j <= s_i <= m`, so `|s_i - m| < ep`. The
+// threshold is `j` itself.
+theorem aBoundedMonotoneSequenceConverges: forall s: Seq; forall c: Real;
+  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j))) ->
+  (forall i: Nat; less_or_equal(at(s, i), c)) ->
+  (exists el: Real; convergesTo(s, el))
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall e2: Real;
+      convergesTo(s2, e2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), e2)), ep))
+    [by cite convergesToMeaning]
+  @lub-exists |
+    forall s2: Seq; forall c2: Real;
+      (forall i: Nat; less_or_equal(at(s2, i), c2)) ->
+      (exists m: Real;
+      (forall x: Real; (exists i: Nat; x = at(s2, i)) -> less_or_equal(x, m))
+      and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s2, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b)))
+    [by cite aBoundedSequenceHasALeastUpperBound]
+  @abs-bound-two-sided |
+    forall x, c2, ep: Real;
+      less_than(abs(sub(x, c2)), ep) iff (less_than(sub(x, c2), ep) and less_than(neg(ep), sub(x, c2)))
+    [using import(real_abs) anAbsoluteBoundIsTwoSided]
+  @lt-sub-right |
+    forall x, y, cc: Real; less_than(x, y) -> less_than(sub(x, cc), sub(y, cc))
+    [using import(real) lessThanSubRight]
+  @le-then-lt |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @lt-then-le |
+    forall x, y, z: Real; less_than(x, y) -> less_or_equal(y, z) -> less_than(x, z)
+    [using import(real) lessThanThenLessOrEqual]
+  @lt-gives-le |
+    forall m, n: Nat; nat_less_than(m, n) -> nat_less_or_equal(m, n)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @subtract-positive-decreases |
+    forall x, ep: Real; less_than(ZERO, ep) -> less_than(sub(x, ep), x)
+    [using import(real) subtractingAPositiveDecreases]
+  @diff-iff-at-most |
+    forall x, y: Real; less_or_equal(sub(x, y), ZERO) iff less_or_equal(x, y)
+    [using import(real) aNonpositiveDifferenceMeansAtMost]
+  @not-lt-gives-le |
+    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @irreflexive-here |
+    forall x: Real; not less_than(x, x)
+    [using import(real) lessThanIrreflexive]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-c |
+        fix c: Real {
+          @given-monotone |
+            assume forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j)) {
+              @given-bounded |
+                assume forall i: Nat; less_or_equal(at(s, i), c) {
+                  @monotone |
+                    forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j))
+                    [by hypothesis given-monotone]
+                  @entries-bounded |
+                    forall i: Nat; less_or_equal(at(s, i), c)
+                    [by hypothesis given-bounded]
+                  @the-lub-exists |
+                    exists m: Real;
+                      (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+                      and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b))
+                    [using specialize lub-exists(s, c) entries-bounded]
+                  @with-the-lub |
+                    unpack m: Real from the-lub-exists {
+                      @lub-facts |
+                        (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m))
+                          and (forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b))
+                        [by hypothesis with-the-lub]
+                      @m-bounds-entries |
+                        forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, m)
+                        [by and_lhs lub-facts]
+                      @m-is-least |
+                        forall b: Real; (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, b)) -> less_or_equal(m, b)
+                        [by and_rhs lub-facts]
+                      @m-unfolds |
+                        convergesTo(s, m) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), m)), ep))
+                        [using specialize converges-unfolds(s, m)]
+                      // every entry is at most m, since each IS a member of the set
+                      @generalize-k |
+                        fix k: Nat {
+                          @entry-k-is-a-member |
+                            at(s, k) = at(s, k)
+                            [by reflexivity]
+                          @entry-k-in-the-set |
+                            exists i: Nat; at(s, k) = at(s, i)
+                            [by witness(k) entry-k-is-a-member]
+                          @conclusion-entry-k-at-most-m |
+                            less_or_equal(at(s, k), m)
+                            [using specialize m-bounds-entries(at(s, k)) entry-k-in-the-set]
+                        }
+                      @entries-at-most-m |
+                        forall k: Nat; less_or_equal(at(s, k), m)
+                        [by generalize generalize-k]
+                      @generalize-ep |
+                        fix ep: Real {
+                          @given-ep-positive |
+                            assume less_than(ZERO, ep) {
+                              @ep-positive |
+                                less_than(ZERO, ep)
+                                [by hypothesis given-ep-positive]
+                              // m - ep is NOT an upper bound, else m would not be least
+                              @given-it-bounds |
+                                assume forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, sub(m, ep)) {
+                                  @it-bounds |
+                                    forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, sub(m, ep))
+                                    [by hypothesis given-it-bounds]
+                                  @m-at-most-m-minus-ep |
+                                    less_or_equal(m, sub(m, ep))
+                                    [using specialize m-is-least(sub(m, ep)) it-bounds]
+                                  // but m - ep < m because ep > 0
+                                  @m-minus-ep-below-m |
+                                    less_than(sub(m, ep), m)
+                                    [using specialize subtract-positive-decreases(m, ep) ep-positive]
+                                  @m-below-m |
+                                    less_than(m, m)
+                                    [using specialize le-then-lt(m, sub(m, ep), m) m-at-most-m-minus-ep m-minus-ep-below-m]
+                                  @m-not-below-m |
+                                    not less_than(m, m)
+                                    [using specialize irreflexive-here(m)]
+                                }
+                              @not-an-upper-bound |
+                                not (forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, sub(m, ep)))
+                                [by contradiction given-it-bounds m-below-m m-not-below-m]
+                              // PUSH THE NEGATION PAST THE QUANTIFIER. `tautology` is
+                              // propositional — it sees `forall …` as one atom — so this
+                              // classical step is done by hand: assume no entry exceeds, derive
+                              // that m - ep DOES bound, contradict, and double-negate.
+                              @given-none-exceeds |
+                                assume not (exists j: Nat; less_than(sub(m, ep), at(s, j))) {
+                                  @none-exceeds |
+                                    not (exists j: Nat; less_than(sub(m, ep), at(s, j)))
+                                    [by hypothesis given-none-exceeds]
+                                  @generalize-x |
+                                    fix x: Real {
+                                      @given-x-is-an-entry |
+                                        assume exists i: Nat; x = at(s, i) {
+                                          @x-is-an-entry |
+                                            exists i: Nat; x = at(s, i)
+                                            [by hypothesis given-x-is-an-entry]
+                                          @with-x-index |
+                                            unpack k2: Nat from x-is-an-entry {
+                                              @x-is-entry-k2 |
+                                                x = at(s, k2)
+                                                [by hypothesis with-x-index]
+                                              @given-x-exceeds |
+                                                assume less_than(sub(m, ep), x) {
+                                                  @x-exceeds |
+                                                    less_than(sub(m, ep), x)
+                                                    [by hypothesis given-x-exceeds]
+                                                  @entry-k2-exceeds |
+                                                    less_than(sub(m, ep), at(s, k2))
+                                                    [by rewrite x-is-entry-k2 x-exceeds]
+                                                  @someone-exceeds |
+                                                    exists j: Nat; less_than(sub(m, ep), at(s, j))
+                                                    [by witness(k2) entry-k2-exceeds]
+                                                }
+                                              @x-does-not-exceed |
+                                                not less_than(sub(m, ep), x)
+                                                [by contradiction given-x-exceeds someone-exceeds none-exceeds]
+                                              @conclusion-x-bounded-inner |
+                                                less_or_equal(x, sub(m, ep))
+                                                [using specialize not-lt-gives-le(sub(m, ep), x) x-does-not-exceed]
+                                            }
+                                          @conclusion-x-bounded |
+                                            less_or_equal(x, sub(m, ep))
+                                            [by unpacked with-x-index]
+                                        }
+                                      @conclusion-at-x |
+                                        (exists i: Nat; x = at(s, i)) -> less_or_equal(x, sub(m, ep))
+                                        [by discharge given-x-is-an-entry]
+                                    }
+                                  @it-does-bound |
+                                    forall x: Real; (exists i: Nat; x = at(s, i)) -> less_or_equal(x, sub(m, ep))
+                                    [by generalize generalize-x]
+                                }
+                              @not-none-exceeds |
+                                not (not (exists j: Nat; less_than(sub(m, ep), at(s, j))))
+                                [by contradiction given-none-exceeds it-does-bound not-an-upper-bound]
+                              @some-entry-exceeds |
+                                exists j: Nat; less_than(sub(m, ep), at(s, j))
+                                [by double_negation not-none-exceeds]
+                              @with-the-exceeding-index |
+                                unpack j: Nat from some-entry-exceeds {
+                                  @entry-j-exceeds |
+                                    less_than(sub(m, ep), at(s, j))
+                                    [by hypothesis with-the-exceeding-index]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @given-past-j |
+                                        assume nat_less_than(j, i) {
+                                          @past-j |
+                                            nat_less_than(j, i)
+                                            [by hypothesis given-past-j]
+                                          @j-at-most-i |
+                                            nat_less_or_equal(j, i)
+                                            [using specialize lt-gives-le(j, i) past-j]
+                                          @entry-j-at-most-entry-i |
+                                            less_or_equal(at(s, j), at(s, i))
+                                            [using specialize monotone(j, i) j-at-most-i]
+                                          @entry-i-exceeds |
+                                            less_than(sub(m, ep), at(s, i))
+                                            [using specialize lt-then-le(sub(m, ep), at(s, j), at(s, i)) entry-j-exceeds entry-j-at-most-entry-i]
+                                          @entry-i-at-most-m |
+                                            less_or_equal(at(s, i), m)
+                                            [using specialize entries-at-most-m(i)]
+                                          @diff-iff-at-i |
+                                            less_or_equal(sub(at(s, i), m), ZERO) iff less_or_equal(at(s, i), m)
+                                            [using specialize diff-iff-at-most(at(s, i), m)]
+                                          // both sides of the two-sided bound, on the difference
+                                          // UPPER: s_i <= m gives s_i - m <= 0 < ep
+                                          @diff-at-most-zero |
+                                            less_or_equal(sub(at(s, i), m), ZERO)
+                                            [using tautology entry-i-at-most-m diff-iff-at-i]
+                                          @upper-half |
+                                            less_than(sub(at(s, i), m), ep)
+                                            [using specialize le-then-lt(sub(at(s, i), m), ZERO, ep) diff-at-most-zero ep-positive]
+                                          // LOWER: m - ep < s_i, subtract m from both sides
+                                          @shifted-lower |
+                                            less_than(sub(sub(m, ep), m), sub(at(s, i), m))
+                                            [using specialize lt-sub-right(sub(m, ep), at(s, i), m) entry-i-exceeds]
+                                          @left-is-neg-ep |
+                                            sub(sub(m, ep), m) = neg(ep)
+                                            [using polynomial(real)]
+                                          @lower-half |
+                                            less_than(neg(ep), sub(at(s, i), m))
+                                            [by rewrite left-is-neg-ep shifted-lower]
+                                          @two-sided-at-i |
+                                            less_than(abs(sub(at(s, i), m)), ep) iff
+                                              (less_than(sub(at(s, i), m), ep) and less_than(neg(ep), sub(at(s, i), m)))
+                                            [using specialize abs-bound-two-sided(at(s, i), m, ep)]
+                                          @conclusion-near-at-i |
+                                            less_than(abs(sub(at(s, i), m)), ep)
+                                            [using tautology upper-half lower-half two-sided-at-i]
+                                        }
+                                      @conclusion-at-i |
+                                        nat_less_than(j, i) -> less_than(abs(sub(at(s, i), m)), ep)
+                                        [by discharge given-past-j]
+                                    }
+                                  @all-past-j |
+                                    forall i: Nat; nat_less_than(j, i) -> less_than(abs(sub(at(s, i), m)), ep)
+                                    [by generalize generalize-i]
+                                  @conclusion-threshold-inner |
+                                    exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), m)), ep)
+                                    [by witness(j) all-past-j]
+                                }
+                              @threshold-exists |
+                                exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), m)), ep)
+                                [by unpacked with-the-exceeding-index]
+                            }
+                          @conclusion-at-ep |
+                            less_than(ZERO, ep) ->
+                              (exists n: Nat; forall i: Nat;
+                              nat_less_than(n, i) -> less_than(abs(sub(at(s, i), m)), ep))
+                            [by discharge given-ep-positive]
+                        }
+                      @the-epsilon-n-condition |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          (exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), m)), ep))
+                        [by generalize generalize-ep]
+                      @conclusion-converges-to-m |
+                        convergesTo(s, m)
+                        [using tautology the-epsilon-n-condition m-unfolds]
+                      @conclusion-some-limit |
+                        exists el: Real; convergesTo(s, el)
+                        [by witness(m) conclusion-converges-to-m]
+                    }
+                  @conclusion-limit-exists |
+                    exists el: Real; convergesTo(s, el)
+                    [by unpacked with-the-lub]
+                }
+              @conclusion-bounded |
+                (forall i: Nat; less_or_equal(at(s, i), c)) -> (exists el: Real; convergesTo(s, el))
+                [by discharge given-bounded]
+            }
+          @conclusion-at-c |
+            (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j))) ->
+              (forall i: Nat; less_or_equal(at(s, i), c)) -> (exists el: Real; convergesTo(s, el))
+            [by discharge given-monotone]
+        }
+      @discharge-c |
+        forall c: Real;
+          (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j))) ->
+          (forall i: Nat; less_or_equal(at(s, i), c)) -> (exists el: Real; convergesTo(s, el))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall s: Seq; forall c: Real;
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(s, i), at(s, j))) ->
+      (forall i: Nat; less_or_equal(at(s, i), c)) ->
+      (exists el: Real; convergesTo(s, el))
+    [by generalize generalize-s]
 qed
