@@ -1,0 +1,210 @@
+// std/theories/dirichlet/character.b4m — a DIRICHLET CHARACTER mod N.
+//
+// A Dirichlet character mod N is a group homomorphism χ : (ℤ/N)ˣ → ℂˣ. Both ends already exist
+// in the object layer — `std/integer/mod-n.b4m` proves the units of ℤ/N form a group
+// (`UnitsGroup`), `std/complex/units.b4m` proves ℂ∖{0} forms a group (`ComplexUnitsGroup`) —
+// so the whole content of this file is ONE axiom, multiplicativity, plus the model that lets
+// `std/group/homomorphism.b4m`'s corpus speak about it.
+//
+// ONE CHARACTER IS FIXED, as `std/group/homomorphism.b4m` fixes one `phi`: `chi` is an `oper`,
+// not a value of a `Character` sort. A homomorphism's content is a map, and a model maps
+// SYMBOLS, so a two-argument `evaluate(chi, u)` has the wrong arity to interpret `phi`. A
+// consumer wanting several characters at once declares several `oper`s and models this file
+// once per character.
+//
+// THE MODULUS IS ABSTRACT. `mod_n.N` is a `const Int` left unpinned, so this theory is about a
+// character at an arbitrary modulus; a concrete character group comes from modelling a value
+// for `N`.
+//
+// `chi` IS GUARDED BY `isUnit`, which is what makes it a character on the units rather than on
+// all of ℤ/N. The L-series needs the extension by zero off the units, which is a different
+// symbol and belongs with the L-series: it rests on `isUnit(cls(k)) iff gcd(k, N) = 1`, a
+// bridge `std/integer/mod-n.b4m` does not yet carry.
+theory mod_n <<< "std/integer/mod-n.b4m"
+theory complex_units <<< "std/complex/units.b4m"
+theory homomorphism <<< "std/group/homomorphism.b4m"
+
+// ℂ owns the bare names here: a character's VALUES are complex, and the file's subject is the
+// map into them. The domain ℤ/N visits under `zn_`/`ZN_`.
+sort Complex = complex_units.Complex
+sort CStar = complex_units.CStar
+const ONE = complex_units.ONE
+oper mul = complex_units.mul
+oper recip = complex_units.recip
+pred nonzero = complex_units.nonzero
+
+sort Zn = mod_n.Zn
+sort Units = mod_n.Units
+const ZN_ONE = mod_n.ONE
+oper zn_mul = mod_n.mul
+oper zn_inverse = mod_n.unitInverse
+pred isUnit = mod_n.isUnit
+
+// What this file proves (verified manifest):
+intheory aCharacterIsNeverZero
+intheory aCharacterSendsTheUnitToOne
+intheory aCharacterSendsAnInverseToTheReciprocal
+intheory theKernelOfACharacterHasTheUnit
+intheory theKernelOfACharacterIsClosedUnderMultiplication
+intheory theKernelOfACharacterIsClosedUnderInverses
+intheory theKernelOfACharacterIsNormal
+intheory aCharacterWithATrivialKernelIsInjective
+
+// -- the character ----------------------------------------------------------------------------
+
+// A character's values are nonzero, so its codomain is ℂˣ rather than ℂ. The declaration says
+// `Complex` because `chi` is total on the units of ℤ/N and nothing carves ℂˣ at a declaration;
+// `aCharacterIsNonvanishing` is what pins the value into ℂˣ, and it is the fact the group model
+// nominates for the codomain guard.
+oper chi(u: Zn) => Complex requires isUnit(u)
+
+// MULTIPLICATIVITY — the whole definition. χ(uv) = χ(u)χ(v).
+axiom aCharacterIsMultiplicative: forall u, v: Units; chi(zn_mul(u, v)) = mul(chi(u), chi(v))
+
+// A character never vanishes. This is part of the definition rather than a consequence: a map
+// into ℂ satisfying multiplicativity alone could be identically zero, and that is not a
+// character — a character lands in the GROUP ℂˣ.
+axiom aCharacterIsNonvanishing: forall u: Units; nonzero(chi(u))
+
+// ker χ = { u : χ(u) = 1 }. An OPAQUE predicate with a named defining axiom rather than a
+// definition block, because the model discharges `homomorphism.definitionOfKernelMembership` BY
+// NAME and a definition block's clause has none.
+pred inKernelOfCharacter(u: Zn)
+axiom definitionOfKernelOfCharacter: forall u: Units; inKernelOfCharacter(u) iff chi(u) = ONE
+
+// The nonvanishing axiom under a bare name the model's codomain-closure nomination can take.
+theorem aCharacterIsNeverZero: forall u: Units; nonzero(chi(u))
+proof
+  @conclusion |
+    forall u: Units; nonzero(chi(u))
+    [by cite aCharacterIsNonvanishing]
+qed
+
+// -- the character AS A HOMOMORPHISM ----------------------------------------------------------
+
+// Both ends are GUARDED models — (ℤ/N)ˣ is `Zn where isUnit` and ℂˣ is `Complex where nonzero`
+// — so each symbol map nominates its membership discharger, and `chi` nominates the
+// nonvanishing fact as its codomain closure.
+model ACharacterIsAHomomorphism {
+  homomorphism.G: Units
+  homomorphism.EG: ZN_ONE(mod_n.oneIsUnit)
+  homomorphism.opG: zn_mul -| mod_n.unitsClosedMul
+  homomorphism.invG: zn_inverse -| mod_n.unitInverseIsUnit
+  homomorphism.opGAssoc <- mod_n.unitsAssoc
+  homomorphism.opGIdentityLeft <- mod_n.unitsIdentityLeft
+  homomorphism.opGInverseLeft <- mod_n.unitInverseLeft
+  homomorphism.H: CStar
+  homomorphism.EH: ONE(complex_units.oneIsNonzero)
+  homomorphism.opH: mul -| complex_units.productOfNonzeroIsNonzero
+  homomorphism.invH: recip -| complex_units.recipOfNonzeroIsNonzero
+  homomorphism.opHAssoc <- complex_units.unitsAssoc
+  homomorphism.opHIdentityLeft <- complex_units.unitsIdentityLeft
+  homomorphism.opHInverseLeft <- complex_units.unitsInverseLeft
+  homomorphism.phi: chi -| aCharacterIsNeverZero
+  homomorphism.phiPreservesOp <- aCharacterIsMultiplicative
+}
+
+// -- what the model buys ----------------------------------------------------------------------
+
+// χ(1) = 1. Not an axiom: it follows from multiplicativity by cancellation in ℂˣ, which is what
+// the homomorphism theory proves and the model transfers.
+theorem aCharacterSendsTheUnitToOne: chi(ZN_ONE) = ONE
+proof
+  @one-is-a-unit |
+    isUnit(ZN_ONE)
+    [using import(mod_n) oneIsUnit]
+  @conclusion |
+    chi(ZN_ONE) = ONE
+    [using model(ACharacterIsAHomomorphism) homomorphism.phiPreservesIdentity]
+qed
+
+// χ(u⁻¹) = χ(u)⁻¹.
+theorem aCharacterSendsAnInverseToTheReciprocal: forall u: Units;
+  chi(zn_inverse(u)) = recip(chi(u))
+proof
+  @conclusion |
+    forall u: Units; chi(zn_inverse(u)) = recip(chi(u))
+    [using model(ACharacterIsAHomomorphism) homomorphism.phiPreservesInverses]
+qed
+
+// -- the kernel -------------------------------------------------------------------------------
+//
+// The homomorphism theory's `inKernel` is an opaque predicate pinned by its defining axiom, so
+// it maps like any other symbol and its four structural theorems transfer. A character's kernel
+// being a normal subgroup of (ℤ/N)ˣ is what makes χ factor through a quotient — the fact a
+// conductor argument runs on.
+
+theorem theKernelOfACharacterHasTheUnit: inKernelOfCharacter(ZN_ONE)
+proof
+  @one-is-a-unit |
+    isUnit(ZN_ONE)
+    [using import(mod_n) oneIsUnit]
+  @what-the-kernel-means |
+    inKernelOfCharacter(ZN_ONE) iff chi(ZN_ONE) = ONE
+    [using specialize definitionOfKernelOfCharacter(ZN_ONE)]
+  @the-character-sends-the-unit-to-one |
+    chi(ZN_ONE) = ONE
+    [by cite aCharacterSendsTheUnitToOne]
+  @conclusion |
+    inKernelOfCharacter(ZN_ONE)
+    [using tautology what-the-kernel-means the-character-sends-the-unit-to-one]
+qed
+
+model TheKernelOfACharacter {
+  homomorphism.G: Units
+  homomorphism.EG: ZN_ONE(mod_n.oneIsUnit)
+  homomorphism.opG: zn_mul -| mod_n.unitsClosedMul
+  homomorphism.invG: zn_inverse -| mod_n.unitInverseIsUnit
+  homomorphism.opGAssoc <- mod_n.unitsAssoc
+  homomorphism.opGIdentityLeft <- mod_n.unitsIdentityLeft
+  homomorphism.opGInverseLeft <- mod_n.unitInverseLeft
+  homomorphism.H: CStar
+  homomorphism.EH: ONE(complex_units.oneIsNonzero)
+  homomorphism.opH: mul -| complex_units.productOfNonzeroIsNonzero
+  homomorphism.invH: recip -| complex_units.recipOfNonzeroIsNonzero
+  homomorphism.opHAssoc <- complex_units.unitsAssoc
+  homomorphism.opHIdentityLeft <- complex_units.unitsIdentityLeft
+  homomorphism.opHInverseLeft <- complex_units.unitsInverseLeft
+  homomorphism.phi: chi -| aCharacterIsNeverZero
+  homomorphism.phiPreservesOp <- aCharacterIsMultiplicative
+  homomorphism.inKernel: inKernelOfCharacter
+  homomorphism.definitionOfKernelMembership <- definitionOfKernelOfCharacter
+}
+
+theorem theKernelOfACharacterIsClosedUnderMultiplication: forall u, v: Units;
+  inKernelOfCharacter(u) -> inKernelOfCharacter(v) -> inKernelOfCharacter(zn_mul(u, v))
+proof
+  @conclusion |
+    forall u, v: Units;
+      inKernelOfCharacter(u) -> inKernelOfCharacter(v) -> inKernelOfCharacter(zn_mul(u, v))
+    [using model(TheKernelOfACharacter) homomorphism.theKernelIsClosedUnderTheOperation]
+qed
+
+theorem theKernelOfACharacterIsClosedUnderInverses: forall u: Units;
+  inKernelOfCharacter(u) -> inKernelOfCharacter(zn_inverse(u))
+proof
+  @conclusion |
+    forall u: Units; inKernelOfCharacter(u) -> inKernelOfCharacter(zn_inverse(u))
+    [using model(TheKernelOfACharacter) homomorphism.theKernelIsClosedUnderInverses]
+qed
+
+theorem theKernelOfACharacterIsNormal: forall u, v: Units;
+  inKernelOfCharacter(v) -> inKernelOfCharacter(zn_mul(zn_mul(u, v), zn_inverse(u)))
+proof
+  @conclusion |
+    forall u, v: Units;
+      inKernelOfCharacter(v) -> inKernelOfCharacter(zn_mul(zn_mul(u, v), zn_inverse(u)))
+    [using model(TheKernelOfACharacter) homomorphism.theKernelIsNormal]
+qed
+
+// A character is determined on the units by its kernel being trivial: χ separates residues
+// exactly when nothing but 1 maps to 1.
+theorem aCharacterWithATrivialKernelIsInjective:
+  (forall u: Units; inKernelOfCharacter(u) -> u = ZN_ONE) ->
+  forall u, v: Units; chi(u) = chi(v) -> u = v
+proof
+  @conclusion |
+    (forall u: Units; inKernelOfCharacter(u) -> u = ZN_ONE) ->
+      forall u, v: Units; chi(u) = chi(v) -> u = v
+    [using model(TheKernelOfACharacter) homomorphism.aTrivialKernelMakesPhiInjective]
+qed
