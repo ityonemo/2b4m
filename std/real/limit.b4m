@@ -42,6 +42,7 @@ oper maxUpTo = sequence.maxUpTo
 oper absMaxUpTo = sequence.absMaxUpTo
 oper rmax = real.max
 oper mul = real.mul
+oper neg = real.neg
 pred nonzero = real.nonzero
 const ONE = real.ONE
 
@@ -55,6 +56,9 @@ define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 intheory pastSomeIndexEveryEntryIsNearTheLimit
 intheory aSequenceWithALimitConverges
 intheory aConvergentSequenceHasOneLimit
+intheory theLimitIsTheValueConvergedTo
+intheory aPointwiseNegationConvergesToTheNegation
+intheory aConvergentSequenceHasAConvergentNegation
 intheory aPointwiseSumConvergesToTheSum
 intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
@@ -1980,5 +1984,282 @@ proof
       convergesTo(s, a) -> convergesTo(t, b) ->
       (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
       and convergesTo(u, mul(a, b)))
+    [by generalize generalize-s]
+qed
+
+// -- `lim` identified ------------------------------------------------------------------------
+
+// THE BRIDGE FROM `convergesTo` TO `lim`, which is what makes `lim` usable in an equation:
+// exhibit any limit and `lim(s)` IS it. Uniqueness is exactly what licenses this — before it was
+// proved, `lim(s)` was one limit among possibly many.
+//
+// `converges(s)` LEADS the antecedents because `lim(s)` appears in the conclusion and owes its
+// guard there — the conclusion is elaborated outside any `assume`, so the guard cannot come from
+// one. `pastSomeIndexEveryEntryIsNearTheLimit` is shaped the same way for the same reason.
+//
+// Every algebraic consequence follows by rewriting: the sum rule gives `convergesTo(u, a + b)`,
+// and this turns it into `lim(u) = a + b`.
+theorem theLimitIsTheValueConvergedTo: forall s: Seq; forall el: Real;
+  converges(s) -> convergesTo(s, el) -> lim(s) = el
+proof
+  @the-limit-is-a-limit |
+    forall s2: Seq; converges(s2) -> convergesTo(s2, lim(s2))
+    [by cite limConvergesTo]
+  @at-most-one-limit |
+    forall s2: Seq; forall l1, l2: Real;
+      convergesTo(s2, l1) -> convergesTo(s2, l2) -> l1 = l2
+    [by cite aConvergentSequenceHasOneLimit]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-el |
+        fix el: Real {
+          @given-converges |
+            assume converges(s) {
+              @given-converges-to |
+                assume convergesTo(s, el) {
+                  @it-converges |
+                    converges(s)
+                    [by hypothesis given-converges]
+                  @converges-to-el |
+                    convergesTo(s, el)
+                    [by hypothesis given-converges-to]
+                  @converges-to-its-lim |
+                    convergesTo(s, lim(s))
+                    [using specialize the-limit-is-a-limit(s) it-converges]
+                  @conclusion-lim-is-el |
+                    lim(s) = el
+                    [using specialize at-most-one-limit(s, lim(s), el) converges-to-its-lim converges-to-el]
+                }
+              @conclusion-inner |
+                convergesTo(s, el) -> lim(s) = el
+                [by discharge given-converges-to]
+            }
+          @conclusion-at-el |
+            converges(s) -> convergesTo(s, el) -> lim(s) = el
+            [by discharge given-converges]
+        }
+      @discharge-el |
+        forall el: Real; converges(s) -> convergesTo(s, el) -> lim(s) = el
+        [by generalize generalize-el]
+    }
+  @conclusion |
+    forall s: Seq; forall el: Real; converges(s) -> convergesTo(s, el) -> lim(s) = el
+    [by generalize generalize-s]
+qed
+
+// -- negation ---------------------------------------------------------------------------------
+
+// THE NEGATION RULE, which needs no new ε work at all: the error at each index is literally
+// unchanged (`theNegatedDifferenceIsTheSameSize`), so `s`'s own threshold serves. That makes
+// this the cheapest of the algebra rules despite negation being a product in disguise.
+theorem aPointwiseNegationConvergesToTheNegation: forall s, u: Seq; forall a: Real;
+  (forall i: Nat; at(u, i) = neg(at(s, i))) ->
+  convergesTo(s, a) -> convergesTo(u, neg(a))
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @negated-error-unchanged |
+    forall x, c: Real; abs(sub(neg(x), neg(c))) = abs(sub(x, c))
+    [using import(real_abs) theNegatedDifferenceIsTheSameSize]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-u |
+        fix u: Seq {
+          @generalize-a |
+            fix a: Real {
+              @given-pointwise |
+                assume forall i: Nat; at(u, i) = neg(at(s, i)) {
+                  @given-s |
+                    assume convergesTo(s, a) {
+                      @entries-are-negations |
+                        forall i: Nat; at(u, i) = neg(at(s, i))
+                        [by hypothesis given-pointwise]
+                      @s-converges |
+                        convergesTo(s, a)
+                        [by hypothesis given-s]
+                      @s-unfolds |
+                        convergesTo(s, a) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep))
+                        [using specialize converges-unfolds(s, a)]
+                      @u-unfolds |
+                        convergesTo(u, neg(a)) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(u, i), neg(a))), ep))
+                        [using specialize converges-unfolds(u, neg(a))]
+                      @s-epsilon-n |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                        [using tautology s-converges s-unfolds]
+                      @generalize-ep |
+                        fix ep: Real {
+                          @given-ep-positive |
+                            assume less_than(ZERO, ep) {
+                              @ep-positive |
+                                less_than(ZERO, ep)
+                                [by hypothesis given-ep-positive]
+                              @s-threshold-exists |
+                                exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                [using specialize s-epsilon-n(ep) ep-positive]
+                              @with-s-threshold |
+                                unpack n0: Nat from s-threshold-exists {
+                                  @past-n0 |
+                                    forall i: Nat;
+                                      nat_less_than(n0, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                    [by hypothesis with-s-threshold]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @given-past |
+                                        assume nat_less_than(n0, i) {
+                                          @past |
+                                            nat_less_than(n0, i)
+                                            [by hypothesis given-past]
+                                          @s-error-small |
+                                            less_than(abs(sub(at(s, i), a)), ep)
+                                            [using specialize past-n0(i) past]
+                                          // the negated error IS the same number
+                                          @u-at-i |
+                                            at(u, i) = neg(at(s, i))
+                                            [using specialize entries-are-negations(i)]
+                                          @seed |
+                                            abs(sub(at(u, i), neg(a))) = abs(sub(at(u, i), neg(a)))
+                                            [by reflexivity]
+                                          @error-as-negations |
+                                            abs(sub(at(u, i), neg(a))) = abs(sub(neg(at(s, i)), neg(a)))
+                                            [by rewrite u-at-i seed]
+                                          @negated-is-same |
+                                            abs(sub(neg(at(s, i)), neg(a))) = abs(sub(at(s, i), a))
+                                            [using specialize negated-error-unchanged(at(s, i), a)]
+                                          @error-is-s-error |
+                                            abs(sub(at(u, i), neg(a))) = abs(sub(at(s, i), a))
+                                            [by rewrite negated-is-same error-as-negations]
+                                          @conclusion-near-at-i |
+                                            less_than(abs(sub(at(u, i), neg(a))), ep)
+                                            [by rewrite error-is-s-error s-error-small]
+                                        }
+                                      @conclusion-at-i |
+                                        nat_less_than(n0, i) -> less_than(abs(sub(at(u, i), neg(a))), ep)
+                                        [by discharge given-past]
+                                    }
+                                  @all-past |
+                                    forall i: Nat;
+                                      nat_less_than(n0, i) -> less_than(abs(sub(at(u, i), neg(a))), ep)
+                                    [by generalize generalize-i]
+                                  @conclusion-threshold-inner |
+                                    exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), neg(a))), ep)
+                                    [by witness(n0) all-past]
+                                }
+                              @threshold-exists |
+                                exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(u, i), neg(a))), ep)
+                                [by unpacked with-s-threshold]
+                            }
+                          @conclusion-at-ep |
+                            less_than(ZERO, ep) ->
+                              (exists n: Nat; forall i: Nat;
+                              nat_less_than(n, i) -> less_than(abs(sub(at(u, i), neg(a))), ep))
+                            [by discharge given-ep-positive]
+                        }
+                      @the-epsilon-n-condition |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          (exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(u, i), neg(a))), ep))
+                        [by generalize generalize-ep]
+                      @conclusion-u-converges |
+                        convergesTo(u, neg(a))
+                        [using tautology the-epsilon-n-condition u-unfolds]
+                    }
+                  @conclusion-s |
+                    convergesTo(s, a) -> convergesTo(u, neg(a))
+                    [by discharge given-s]
+                }
+              @conclusion-at-a |
+                (forall i: Nat; at(u, i) = neg(at(s, i))) -> convergesTo(s, a) -> convergesTo(u, neg(a))
+                [by discharge given-pointwise]
+            }
+          @discharge-a |
+            forall a: Real;
+              (forall i: Nat; at(u, i) = neg(at(s, i))) -> convergesTo(s, a) -> convergesTo(u, neg(a))
+            [by generalize generalize-a]
+        }
+      @discharge-u |
+        forall u: Seq; forall a: Real;
+          (forall i: Nat; at(u, i) = neg(at(s, i))) -> convergesTo(s, a) -> convergesTo(u, neg(a))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall s, u: Seq; forall a: Real;
+      (forall i: Nat; at(u, i) = neg(at(s, i))) -> convergesTo(s, a) -> convergesTo(u, neg(a))
+    [by generalize generalize-s]
+qed
+
+// THE CONSUMER FORM, unpacking the builder.
+theorem aConvergentSequenceHasAConvergentNegation: forall s: Seq; forall a: Real;
+  convergesTo(s, a) ->
+  (exists u: Seq; (forall i: Nat; at(u, i) = neg(at(s, i))) and convergesTo(u, neg(a)))
+proof
+  @negation-exists |
+    forall s2: Seq; exists u: Seq; forall i: Nat; at(u, i) = neg(at(s2, i))
+    [using import(sequence) pointwiseNegationExists]
+  @the-negation-rule |
+    forall s2, u2: Seq; forall a2: Real;
+      (forall i: Nat; at(u2, i) = neg(at(s2, i))) -> convergesTo(s2, a2) -> convergesTo(u2, neg(a2))
+    [by cite aPointwiseNegationConvergesToTheNegation]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-a |
+        fix a: Real {
+          @given-s |
+            assume convergesTo(s, a) {
+              @s-converges |
+                convergesTo(s, a)
+                [by hypothesis given-s]
+              @a-negation-exists |
+                exists u: Seq; forall i: Nat; at(u, i) = neg(at(s, i))
+                [using specialize negation-exists(s)]
+              @with-the-negation-u |
+                unpack u: Seq from a-negation-exists {
+                  @entries-are-negations |
+                    forall i: Nat; at(u, i) = neg(at(s, i))
+                    [by hypothesis with-the-negation-u]
+                  @u-converges |
+                    convergesTo(u, neg(a))
+                    [using specialize the-negation-rule(s, u, a) entries-are-negations s-converges]
+                  @both-halves |
+                    (forall i: Nat; at(u, i) = neg(at(s, i))) and convergesTo(u, neg(a))
+                    [by both entries-are-negations u-converges]
+                  @conclusion-witnessed |
+                    exists u2: Seq; (forall i: Nat; at(u2, i) = neg(at(s, i))) and convergesTo(u2, neg(a))
+                    [by witness(u) both-halves]
+                }
+              @conclusion-negation-converges |
+                exists u2: Seq; (forall i: Nat; at(u2, i) = neg(at(s, i))) and convergesTo(u2, neg(a))
+                [by unpacked with-the-negation-u]
+            }
+          @conclusion-at-a |
+            convergesTo(s, a) ->
+              (exists u: Seq; (forall i: Nat; at(u, i) = neg(at(s, i))) and convergesTo(u, neg(a)))
+            [by discharge given-s]
+        }
+      @discharge-a |
+        forall a: Real;
+          convergesTo(s, a) ->
+          (exists u: Seq; (forall i: Nat; at(u, i) = neg(at(s, i))) and convergesTo(u, neg(a)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: Seq; forall a: Real;
+      convergesTo(s, a) ->
+      (exists u: Seq; (forall i: Nat; at(u, i) = neg(at(s, i))) and convergesTo(u, neg(a)))
     [by generalize generalize-s]
 qed
