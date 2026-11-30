@@ -1,0 +1,428 @@
+// std/real/exp.b4m — the EXPONENTIAL and the NATURAL LOGARITHM on ℝ.
+//
+// As with `sin`/`cos` (std/real/trig.b4m) and `sqrt` (std/real/sqrt.b4m), the analytic
+// construction — the power series, or the inverse of ∫dt/t — is beyond what the tower needs.
+// The functions are adjoined and pinned by their characterizing identities: `exp(0) = 1`, the
+// addition law `exp(a + b) = exp(a)·exp(b)`, strict positivity, and the two round trips with
+// `log`.
+//
+// `exp` IS TOTAL and invents nothing: e^x is defined at every real. `log` IS GUARDED on the
+// POSITIVES — `requires less_than(ZERO, x)` — because log of zero or a negative has no real
+// value to invent, which is the `sqrt` situation exactly. An application owes the positivity
+// obligation where it appears.
+//
+// WHAT IT IS FOR. A complex power n^s = exp(s·log n) needs a real `log` on the base and a
+// complex `exp` on the product; this file is the real half. A Dirichlet series ∑ χ(n)/n^s is
+// what wants it.
+theory real <<< "std/real.b4m"
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+oper add = real.add
+oper mul = real.mul
+oper neg = real.neg
+oper recip = real.recip
+oper sub = real.sub
+pred less_than = real.less_than
+pred nonzero = real.nonzero
+
+oper exp(x: Real) => Real
+oper log(x: Real) => Real requires less_than(ZERO, x)
+
+// -- defining identities ----------------------------------------------------------------------
+
+// exp(0) = 1 and the addition law. These two alone make `exp` a homomorphism (ℝ, +) → (ℝ*, ·).
+axiom expZero: exp(ZERO) = ONE
+axiom expAdd: forall a, b: Real; exp(add(a, b)) = mul(exp(a), exp(b))
+
+// exp is STRICTLY POSITIVE everywhere, which is what makes `log(exp(x))` writable.
+axiom expIsPositive: forall x: Real; less_than(ZERO, exp(x))
+
+// the two round trips. `log` is the inverse of `exp` on the positives.
+axiom logOfExp: forall x: Real; log(exp(x)) = x
+axiom expOfLog: forall x: Real; less_than(ZERO, x) -> exp(log(x)) = x
+
+// What this file proves (verified manifest):
+intheory expIsNonzero
+intheory expOfANegationIsTheReciprocal
+intheory expOfADifferenceIsAQuotient
+intheory logOfOneIsZero
+intheory logOfAProductIsTheSum
+intheory expIsInjective
+intheory logIsInjective
+intheory logOfAReciprocalIsTheNegation
+
+// -- consequences -----------------------------------------------------------------------------
+
+// exp is never zero, so it is safe under `recip`. Positivity is strictly stronger; this is the
+// form the reciprocal guard asks for.
+theorem expIsNonzero: forall x: Real; nonzero(exp(x))
+proof
+  @generalize-x |
+    fix x: Real {
+      @exp-is-positive |
+        less_than(ZERO, exp(x))
+        [using specialize expIsPositive(x)]
+      @conclusion-exp-is-nonzero |
+        nonzero(exp(x))
+        [using specialize real.aPositiveIsNonzero(exp(x)) exp-is-positive]
+    }
+  @conclusion |
+    forall x: Real; nonzero(exp(x))
+    [by generalize generalize-x]
+qed
+
+// exp(−x) = 1/exp(x): the addition law at x and −x gives exp(x)·exp(−x) = exp(0) = 1.
+theorem expOfANegationIsTheReciprocal: forall x: Real; exp(neg(x)) = recip(exp(x))
+proof
+  @generalize-x |
+    fix x: Real {
+      @exp-is-nonzero |
+        nonzero(exp(x))
+        [using specialize expIsNonzero(x)]
+      @the-addition-law |
+        exp(add(x, neg(x))) = mul(exp(x), exp(neg(x)))
+        [using specialize expAdd(x, neg(x))]
+      @the-sum-vanishes |
+        add(x, neg(x)) = ZERO
+        [using polynomial(real)]
+      @the-product-is-exp-zero |
+        exp(ZERO) = mul(exp(x), exp(neg(x)))
+        [by rewrite the-sum-vanishes the-addition-law]
+      @exp-at-zero |
+        exp(ZERO) = ONE
+        [by cite expZero]
+      @the-product-is-one |
+        mul(exp(x), exp(neg(x))) = ONE
+        [using chain the-product-is-exp-zero exp-at-zero]
+      // multiply exp(x)·exp(-x) = 1 through by recip(exp(x)): the left collapses by
+      // recipMulLeft, leaving exp(-x) = recip(exp(x)).
+      @the-field-inverse |
+        mul(exp(x), recip(exp(x))) = ONE
+        [using specialize real.fieldInverse(exp(x)) exp-is-nonzero]
+      @the-factors-commute |
+        mul(recip(exp(x)), exp(x)) = mul(exp(x), recip(exp(x)))
+        [using polynomial(real)]
+      @the-reciprocal-cancels |
+        mul(recip(exp(x)), exp(x)) = ONE
+        [using chain the-factors-commute the-field-inverse]
+      @scaled-by-the-reciprocal |
+        mul(recip(exp(x)), mul(exp(x), exp(neg(x)))) = mul(recip(exp(x)), ONE)
+        [by rewrite the-product-is-one reflexivity-of-the-scaled-product]
+      @reflexivity-of-the-scaled-product |
+        mul(recip(exp(x)), mul(exp(x), exp(neg(x)))) = mul(recip(exp(x)), mul(exp(x), exp(neg(x))))
+        [by reflexivity]
+      @the-left-regroups |
+        mul(recip(exp(x)), mul(exp(x), exp(neg(x)))) = mul(mul(recip(exp(x)), exp(x)), exp(neg(x)))
+        [using polynomial(real)]
+      @the-left-collapses |
+        mul(recip(exp(x)), mul(exp(x), exp(neg(x)))) = mul(ONE, exp(neg(x)))
+        [by rewrite the-reciprocal-cancels the-left-regroups]
+      @the-left-is-the-negation |
+        mul(ONE, exp(neg(x))) = exp(neg(x))
+        [using polynomial(real)]
+      @the-right-is-the-reciprocal |
+        mul(recip(exp(x)), ONE) = recip(exp(x))
+        [using polynomial(real)]
+      @the-negation-equals-the-scaled-product |
+        exp(neg(x)) = mul(recip(exp(x)), mul(exp(x), exp(neg(x))))
+        [using chain the-left-is-the-negation-flipped the-left-collapses-flipped]
+      @the-left-is-the-negation-flipped |
+        exp(neg(x)) = mul(ONE, exp(neg(x)))
+        [by symmetry the-left-is-the-negation]
+      @the-left-collapses-flipped |
+        mul(ONE, exp(neg(x))) = mul(recip(exp(x)), mul(exp(x), exp(neg(x))))
+        [by symmetry the-left-collapses]
+      @conclusion-the-negation-is-the-reciprocal |
+        exp(neg(x)) = recip(exp(x))
+        [using chain the-negation-equals-the-scaled-product scaled-by-the-reciprocal the-right-is-the-reciprocal]
+    }
+  @conclusion |
+    forall x: Real; exp(neg(x)) = recip(exp(x))
+    [by generalize generalize-x]
+qed
+
+// exp(a − b) = exp(a)/exp(b).
+theorem expOfADifferenceIsAQuotient: forall a, b: Real;
+  exp(sub(a, b)) = mul(exp(a), recip(exp(b)))
+proof
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @exp-at-b-is-nonzero |
+            nonzero(exp(b))
+            [using specialize expIsNonzero(b)]
+          @the-difference-is-a-sum |
+            sub(a, b) = add(a, neg(b))
+            [using polynomial(real)]
+          @the-addition-law |
+            exp(add(a, neg(b))) = mul(exp(a), exp(neg(b)))
+            [using specialize expAdd(a, neg(b))]
+          @the-negation-is-the-reciprocal |
+            exp(neg(b)) = recip(exp(b))
+            [using specialize expOfANegationIsTheReciprocal(b)]
+          @the-product-with-the-reciprocal |
+            exp(add(a, neg(b))) = mul(exp(a), recip(exp(b)))
+            [by rewrite the-negation-is-the-reciprocal the-addition-law]
+          @conclusion-the-difference-is-a-quotient |
+            exp(sub(a, b)) = mul(exp(a), recip(exp(b)))
+            [by rewrite the-difference-is-a-sum the-product-with-the-reciprocal]
+        }
+      @discharge-b |
+        forall b: Real; exp(sub(a, b)) = mul(exp(a), recip(exp(b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; exp(sub(a, b)) = mul(exp(a), recip(exp(b)))
+    [by generalize generalize-a]
+qed
+
+// log(1) = 0: run the round trip backwards through exp(0) = 1.
+theorem logOfOneIsZero: log(ONE) = ZERO
+proof
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @exp-at-zero |
+    exp(ZERO) = ONE
+    [by cite expZero]
+  @exp-at-zero-is-positive |
+    less_than(ZERO, exp(ZERO))
+    [using specialize expIsPositive(ZERO)]
+  @the-round-trip-at-zero |
+    log(exp(ZERO)) = ZERO
+    [using specialize logOfExp(ZERO)]
+  @conclusion |
+    log(ONE) = ZERO
+    [by rewrite exp-at-zero the-round-trip-at-zero]
+qed
+
+// log(xy) = log x + log y for positive x, y: exp of each side agrees, and exp is injective.
+theorem logOfAProductIsTheSum: forall x, y: Real;
+  less_than(ZERO, x) -> less_than(ZERO, y) -> less_than(ZERO, mul(x, y)) ->
+  log(mul(x, y)) = add(log(x), log(y))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-x-positive |
+            assume less_than(ZERO, x) {
+              @given-y-positive |
+                assume less_than(ZERO, y) {
+                  @given-the-product-positive |
+                    assume less_than(ZERO, mul(x, y)) {
+                      @x-is-positive |
+                        less_than(ZERO, x)
+                        [by hypothesis given-x-positive]
+                      @y-is-positive |
+                        less_than(ZERO, y)
+                        [by hypothesis given-y-positive]
+                      // exp(log x + log y) = x·y, so log x + log y is the logarithm of the product
+                      @the-addition-law |
+                        exp(add(log(x), log(y))) = mul(exp(log(x)), exp(log(y)))
+                        [using specialize expAdd(log(x), log(y))]
+                      @exp-recovers-x |
+                        exp(log(x)) = x
+                        [using specialize expOfLog(x) x-is-positive]
+                      @exp-recovers-y |
+                        exp(log(y)) = y
+                        [using specialize expOfLog(y) y-is-positive]
+                      @the-exponential-of-the-sum-with-x |
+                        exp(add(log(x), log(y))) = mul(x, exp(log(y)))
+                        [by rewrite exp-recovers-x the-addition-law]
+                      @the-exponential-of-the-sum |
+                        exp(add(log(x), log(y))) = mul(x, y)
+                        [by rewrite exp-recovers-y the-exponential-of-the-sum-with-x]
+                      // take log of both sides: the left collapses by the round trip
+                      @the-exponential-of-the-sum-is-positive |
+                        less_than(ZERO, exp(add(log(x), log(y))))
+                        [using specialize expIsPositive(add(log(x), log(y)))]
+                      @the-round-trip-at-the-sum |
+                        log(exp(add(log(x), log(y)))) = add(log(x), log(y))
+                        [using specialize logOfExp(add(log(x), log(y)))]
+                      @conclusion-the-logarithm-of-a-product |
+                        log(mul(x, y)) = add(log(x), log(y))
+                        [by rewrite the-exponential-of-the-sum the-round-trip-at-the-sum]
+                    }
+                  @conclusion-with-the-product-positive |
+                    less_than(ZERO, mul(x, y)) -> log(mul(x, y)) = add(log(x), log(y))
+                    [by discharge given-the-product-positive]
+                }
+              @conclusion-with-y-positive |
+                less_than(ZERO, y) -> less_than(ZERO, mul(x, y)) -> log(mul(x, y)) = add(log(x), log(y))
+                [by discharge given-y-positive]
+            }
+          @conclusion-with-x-positive |
+            less_than(ZERO, x) -> less_than(ZERO, y) -> less_than(ZERO, mul(x, y)) -> log(mul(x, y)) = add(log(x), log(y))
+            [by discharge given-x-positive]
+        }
+      @discharge-y |
+        forall y: Real; less_than(ZERO, x) -> less_than(ZERO, y) -> less_than(ZERO, mul(x, y)) -> log(mul(x, y)) = add(log(x), log(y))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; less_than(ZERO, x) -> less_than(ZERO, y) -> less_than(ZERO, mul(x, y)) -> log(mul(x, y)) = add(log(x), log(y))
+    [by generalize generalize-x]
+qed
+
+// exp is INJECTIVE: `log` is a left inverse, so equal exponentials have equal arguments.
+theorem expIsInjective: forall a, b: Real; exp(a) = exp(b) -> a = b
+proof
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @given-the-exponentials-agree |
+            assume exp(a) = exp(b) {
+              @the-exponentials-agree |
+                exp(a) = exp(b)
+                [by hypothesis given-the-exponentials-agree]
+              @exp-at-a-is-positive |
+                less_than(ZERO, exp(a))
+                [using specialize expIsPositive(a)]
+              @exp-at-b-is-positive |
+                less_than(ZERO, exp(b))
+                [using specialize expIsPositive(b)]
+              @the-round-trip-at-a |
+                log(exp(a)) = a
+                [using specialize logOfExp(a)]
+              @the-round-trip-at-b |
+                log(exp(b)) = b
+                [using specialize logOfExp(b)]
+              @the-logarithm-at-b-gives-a |
+                log(exp(b)) = a
+                [by rewrite the-exponentials-agree the-round-trip-at-a]
+              @conclusion-the-arguments-agree |
+                a = b
+                [using chain the-logarithm-at-b-gives-a the-round-trip-at-b]
+            }
+          @conclusion-exp-is-injective-at-a-b |
+            exp(a) = exp(b) -> a = b
+            [by discharge given-the-exponentials-agree]
+        }
+      @discharge-b |
+        forall b: Real; exp(a) = exp(b) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; exp(a) = exp(b) -> a = b
+    [by generalize generalize-a]
+qed
+
+// log is INJECTIVE on the positives: `exp` is a left inverse there.
+theorem logIsInjective: forall x, y: Real;
+  less_than(ZERO, x) -> less_than(ZERO, y) -> log(x) = log(y) -> x = y
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-x-positive |
+            assume less_than(ZERO, x) {
+              @x-is-positive |
+                less_than(ZERO, x)
+                [by hypothesis given-x-positive]
+              @given-y-positive |
+                assume less_than(ZERO, y) {
+                  @y-is-positive |
+                    less_than(ZERO, y)
+                    [by hypothesis given-y-positive]
+                  @given-the-logarithms-agree |
+                    assume log(x) = log(y) {
+                      @the-logarithms-agree |
+                        log(x) = log(y)
+                        [by hypothesis given-the-logarithms-agree]
+                      @exp-recovers-x |
+                        exp(log(x)) = x
+                        [using specialize expOfLog(x) x-is-positive]
+                      @exp-recovers-y |
+                        exp(log(y)) = y
+                        [using specialize expOfLog(y) y-is-positive]
+                      @the-exponential-at-y-gives-x |
+                        exp(log(y)) = x
+                        [by rewrite the-logarithms-agree exp-recovers-x]
+                      @conclusion-the-arguments-agree |
+                        x = y
+                        [using chain the-exponential-at-y-gives-x exp-recovers-y]
+                    }
+                  @conclusion-with-the-logarithms-agreeing |
+                    log(x) = log(y) -> x = y
+                    [by discharge given-the-logarithms-agree]
+                }
+              @conclusion-with-y-positive |
+                less_than(ZERO, y) -> log(x) = log(y) -> x = y
+                [by discharge given-y-positive]
+            }
+          @conclusion-with-x-positive |
+            less_than(ZERO, x) -> less_than(ZERO, y) -> log(x) = log(y) -> x = y
+            [by discharge given-x-positive]
+        }
+      @discharge-y |
+        forall y: Real; less_than(ZERO, x) -> less_than(ZERO, y) -> log(x) = log(y) -> x = y
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; less_than(ZERO, x) -> less_than(ZERO, y) -> log(x) = log(y) -> x = y
+    [by generalize generalize-x]
+qed
+
+// log(1/x) = -log x. Both `recip(x)` and `log(recip(x))` appear in the conclusion, so each
+// owes its guard from the ANTECEDENT: `nonzero(x)` for the reciprocal and its positivity for
+// the logarithm. A caller has both from `x > 0` (`aPositiveIsNonzero`, `recipOfPositiveIsPositive`).
+theorem logOfAReciprocalIsTheNegation: forall x: Real;
+  nonzero(x) -> less_than(ZERO, x) -> less_than(ZERO, recip(x)) ->
+  log(recip(x)) = neg(log(x))
+proof
+  @generalize-x |
+    fix x: Real {
+      @given-x-nonzero |
+        assume nonzero(x) {
+          @given-x-positive |
+            assume less_than(ZERO, x) {
+              @given-the-reciprocal-positive |
+                assume less_than(ZERO, recip(x)) {
+                  @x-is-positive |
+                    less_than(ZERO, x)
+                    [by hypothesis given-x-positive]
+                  @exp-at-the-logarithm-is-nonzero |
+                    nonzero(exp(log(x)))
+                    [using specialize expIsNonzero(log(x))]
+                  // exp(-log x) = 1/exp(log x) = 1/x, so -log x is the logarithm of 1/x
+                  @the-negation-is-the-reciprocal |
+                    exp(neg(log(x))) = recip(exp(log(x)))
+                    [using specialize expOfANegationIsTheReciprocal(log(x))]
+                  @exp-recovers-x |
+                    exp(log(x)) = x
+                    [using specialize expOfLog(x) x-is-positive]
+                  @the-exponential-of-the-negation |
+                    exp(neg(log(x))) = recip(x)
+                    [by rewrite exp-recovers-x the-negation-is-the-reciprocal]
+                  @the-exponential-of-the-negation-is-positive |
+                    less_than(ZERO, exp(neg(log(x))))
+                    [using specialize expIsPositive(neg(log(x)))]
+                  @the-round-trip-at-the-negation |
+                    log(exp(neg(log(x)))) = neg(log(x))
+                    [using specialize logOfExp(neg(log(x)))]
+                  @conclusion-the-logarithm-of-the-reciprocal |
+                    log(recip(x)) = neg(log(x))
+                    [by rewrite the-exponential-of-the-negation the-round-trip-at-the-negation]
+                }
+              @conclusion-with-the-reciprocal-positive |
+                less_than(ZERO, recip(x)) -> log(recip(x)) = neg(log(x))
+                [by discharge given-the-reciprocal-positive]
+            }
+          @conclusion-for-positive-x |
+            less_than(ZERO, x) -> less_than(ZERO, recip(x)) -> log(recip(x)) = neg(log(x))
+            [by discharge given-x-positive]
+        }
+      @conclusion-for-nonzero-x |
+        nonzero(x) -> less_than(ZERO, x) -> less_than(ZERO, recip(x)) -> log(recip(x)) = neg(log(x))
+        [by discharge given-x-nonzero]
+    }
+  @conclusion |
+    forall x: Real; nonzero(x) -> less_than(ZERO, x) -> less_than(ZERO, recip(x)) -> log(recip(x)) = neg(log(x))
+    [by generalize generalize-x]
+qed
