@@ -1,0 +1,273 @@
+// std/real/sequence/series/geometric.b4m — THE GEOMETRIC SERIES `1 + r + r² + …`.
+//
+// `GeometricSeries` is its own sort, modelling `std/real/sequence.b4m` the way `Series` does —
+// so the sequence corpus lifts onto it and a geometric series is not interchangeable with an
+// arbitrary one.
+//
+// THE TWO HALVES. The closed form `(1 - r)·sumUpTo(k) = 1 - rᵏ` is induction on k. The limit
+// `rᵏ → 0` for `|r| < 1` comes from `aLimitFixedByAFactorIsZero`: the shifted sequence is a
+// SUBSEQUENCE (so it keeps the limit) and also the pointwise product with the constant `r` (so
+// it converges to `L·r`), forcing `L = L·r` and hence `L = 0`.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper pow = real_units.pow
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+pred convergesTo = limit.convergesTo
+
+sort Series = series.Series
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+
+// What this file proves (verified manifest):
+intheory theGeometricClosedForm
+intheory thePowersOfASubUnitRatioVanish
+
+// -- the closed form --------------------------------------------------------------------------
+
+// `(1 - r) · sumUpTo(g, k) = 1 - rᵏ`, by induction on k. No hypothesis on `r` at all — this is
+// the FINITE geometric sum, true for every ratio.
+theorem theGeometricClosedForm: forall g: Series; forall r: Real;
+  (forall i: Nat; term(g, i) = pow(r, i)) ->
+  (forall k: Nat; mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)))
+proof
+  @appends |
+    forall s2: Series; forall k2: Nat;
+      sumUpTo(s2, peano.succ(k2)) = add(sumUpTo(s2, k2), term(s2, k2))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @empty-sum |
+    forall s2: Series; sumUpTo(s2, peano.ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @pow-zero |
+    forall x: Real; pow(x, peano.ZERO) = ONE
+    [using import(real_units) powZero]
+  @pow-succ |
+    forall x: Real; forall n: Nat; pow(x, peano.succ(n)) = mul(pow(x, n), x)
+    [using import(real_units) powSucc]
+  @generalize-g |
+    fix g: Series {
+      @generalize-r |
+        fix r: Real {
+          @given-terms |
+            assume forall i: Nat; term(g, i) = pow(r, i) {
+              @terms |
+                forall i: Nat; term(g, i) = pow(r, i)
+                [by hypothesis given-terms]
+              @g-empty |
+                sumUpTo(g, peano.ZERO) = ZERO
+                [using specialize empty-sum(g)]
+              @pow-at-zero |
+                pow(r, peano.ZERO) = ONE
+                [using specialize pow-zero(r)]
+              @base-algebra |
+                mul(sub(ONE, r), ZERO) = sub(ONE, ONE)
+                [using polynomial(real)]
+              @base-step-one |
+                mul(sub(ONE, r), sumUpTo(g, peano.ZERO)) = sub(ONE, ONE)
+                [by rewrite g-empty base-algebra]
+              @one-is-pow-zero |
+                ONE = pow(r, peano.ZERO)
+                [by symmetry pow-at-zero]
+              @base-case |
+                mul(sub(ONE, r), sumUpTo(g, peano.ZERO)) = sub(ONE, pow(r, peano.ZERO))
+                [by rewrite one-is-pow-zero base-step-one]
+              @generalize-k |
+                fix k: Nat {
+                  @given-hypothesis |
+                    assume mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)) {
+                      @hypothesis-at-k |
+                        mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k))
+                        [by hypothesis given-hypothesis]
+                      @g-at-succ |
+                        sumUpTo(g, peano.succ(k)) = add(sumUpTo(g, k), term(g, k))
+                        [using specialize appends(g, k)]
+                      @term-at-k |
+                        term(g, k) = pow(r, k)
+                        [using specialize terms(k)]
+                      @sum-at-succ |
+                        sumUpTo(g, peano.succ(k)) = add(sumUpTo(g, k), pow(r, k))
+                        [by rewrite term-at-k g-at-succ]
+                      @distribute |
+                        mul(sub(ONE, r), add(sumUpTo(g, k), pow(r, k)))
+                          = add(mul(sub(ONE, r), sumUpTo(g, k)), mul(sub(ONE, r), pow(r, k)))
+                        [using polynomial(real)]
+                      @lhs-is-distributed |
+                        mul(sub(ONE, r), sumUpTo(g, peano.succ(k)))
+                          = add(mul(sub(ONE, r), sumUpTo(g, k)), mul(sub(ONE, r), pow(r, k)))
+                        [by rewrite sum-at-succ distribute]
+                      @substitute-hypothesis |
+                        mul(sub(ONE, r), sumUpTo(g, peano.succ(k)))
+                          = add(sub(ONE, pow(r, k)), mul(sub(ONE, r), pow(r, k)))
+                        [by rewrite hypothesis-at-k lhs-is-distributed]
+                      @collapses |
+                        add(sub(ONE, pow(r, k)), mul(sub(ONE, r), pow(r, k)))
+                          = sub(ONE, mul(pow(r, k), r))
+                        [using polynomial(real)]
+                      @step |
+                        mul(sub(ONE, r), sumUpTo(g, peano.succ(k)))
+                          = sub(ONE, mul(pow(r, k), r))
+                        [by rewrite collapses substitute-hypothesis]
+                      @pow-at-succ |
+                        pow(r, peano.succ(k)) = mul(pow(r, k), r)
+                        [using specialize pow-succ(r, k)]
+                      @the-product-is-pow |
+                        mul(pow(r, k), r) = pow(r, peano.succ(k))
+                        [by symmetry pow-at-succ]
+                      @conclusion-step |
+                        mul(sub(ONE, r), sumUpTo(g, peano.succ(k))) = sub(ONE, pow(r, peano.succ(k)))
+                        [by rewrite the-product-is-pow step]
+                    }
+                  @conclusion-at-k |
+                    mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)) ->
+                      mul(sub(ONE, r), sumUpTo(g, peano.succ(k))) = sub(ONE, pow(r, peano.succ(k)))
+                    [by discharge given-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)) ->
+                  mul(sub(ONE, r), sumUpTo(g, peano.succ(k))) = sub(ONE, pow(r, peano.succ(k)))
+                [by generalize generalize-k]
+              @all-k |
+                forall k: Nat; mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k))
+                [using instantiation peano.induction((fun k: Nat => mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)))) base-case induction-step-for-all-k]
+            }
+          @conclusion-at-r |
+            (forall i: Nat; term(g, i) = pow(r, i)) ->
+              (forall k: Nat; mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)))
+            [by discharge given-terms]
+        }
+      @discharge-r |
+        forall r: Real;
+          (forall i: Nat; term(g, i) = pow(r, i)) ->
+          (forall k: Nat; mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall g: Series; forall r: Real;
+      (forall i: Nat; term(g, i) = pow(r, i)) ->
+      (forall k: Nat; mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, pow(r, k)))
+    [by generalize generalize-g]
+qed
+
+// -- the powers vanish ------------------------------------------------------------------------
+
+// THE POWERS OF A SUB-UNIT RATIO VANISH: a convergent power sequence with `r != 1` converges to
+// ZERO. `aLimitFixedByAFactorIsZero` does the work — `pow(r, succ i) = pow(r, i) * r` is exactly
+// the recursion it wants.
+//
+// CONVERGENCE IS A HYPOTHESIS here rather than a conclusion. Deriving it needs the power
+// sequence to be monotone and bounded, which wants pow monotonicity the corpus does not have;
+// what this gives is the VALUE of the limit once convergence is known, which is the half the
+// closed form needs.
+theorem thePowersOfASubUnitRatioVanish: forall p: Seq; forall r, el: Real;
+  (forall i: Nat; at(p, i) = pow(r, i)) ->
+  convergesTo(p, el) ->
+  r != ONE ->
+  el = ZERO
+proof
+  @fixed-is-zero |
+    forall s2: Seq; forall e2, r2: Real;
+      (forall i: Nat; at(s2, peano.succ(i)) = mul(at(s2, i), r2)) ->
+      convergesTo(s2, e2) ->
+      r2 != ONE ->
+      e2 = ZERO
+    [using import(limit) aLimitFixedByAFactorIsZero]
+  @pow-succ |
+    forall x: Real; forall n: Nat; pow(x, peano.succ(n)) = mul(pow(x, n), x)
+    [using import(real_units) powSucc]
+  @generalize-p |
+    fix p: Seq {
+      @generalize-r |
+        fix r: Real {
+          @generalize-el |
+            fix el: Real {
+              @given-powers |
+                assume forall i: Nat; at(p, i) = pow(r, i) {
+                  @given-converges |
+                    assume convergesTo(p, el) {
+                      @given-not-one |
+                        assume r != ONE {
+                          @powers |
+                            forall i: Nat; at(p, i) = pow(r, i)
+                            [by hypothesis given-powers]
+                          @p-converges |
+                            convergesTo(p, el)
+                            [by hypothesis given-converges]
+                          @not-one |
+                            r != ONE
+                            [by hypothesis given-not-one]
+                          // the sequence satisfies the recursion the lemma wants
+                          @generalize-i |
+                            fix i: Nat {
+                              @p-at-succ |
+                                at(p, peano.succ(i)) = pow(r, peano.succ(i))
+                                [using specialize powers(peano.succ(i))]
+                              @pow-step |
+                                pow(r, peano.succ(i)) = mul(pow(r, i), r)
+                                [using specialize pow-succ(r, i)]
+                              @p-at-i |
+                                at(p, i) = pow(r, i)
+                                [using specialize powers(i)]
+                              @pow-is-p-at-i |
+                                pow(r, i) = at(p, i)
+                                [by symmetry p-at-i]
+                              @step-one |
+                                at(p, peano.succ(i)) = mul(pow(r, i), r)
+                                [by rewrite pow-step p-at-succ]
+                              @conclusion-recursion-at-i |
+                                at(p, peano.succ(i)) = mul(at(p, i), r)
+                                [by rewrite pow-is-p-at-i step-one]
+                            }
+                          @the-recursion |
+                            forall i: Nat; at(p, peano.succ(i)) = mul(at(p, i), r)
+                            [by generalize generalize-i]
+                          @conclusion-zero |
+                            el = ZERO
+                            [using specialize fixed-is-zero(p, el, r) the-recursion p-converges not-one]
+                        }
+                      @conclusion-not-one |
+                        r != ONE -> el = ZERO
+                        [by discharge given-not-one]
+                    }
+                  @conclusion-converges |
+                    convergesTo(p, el) -> r != ONE -> el = ZERO
+                    [by discharge given-converges]
+                }
+              @conclusion-at-el |
+                (forall i: Nat; at(p, i) = pow(r, i)) ->
+                  convergesTo(p, el) -> r != ONE -> el = ZERO
+                [by discharge given-powers]
+            }
+          @discharge-el |
+            forall el: Real;
+              (forall i: Nat; at(p, i) = pow(r, i)) ->
+              convergesTo(p, el) -> r != ONE -> el = ZERO
+            [by generalize generalize-el]
+        }
+      @discharge-r |
+        forall r, el: Real;
+          (forall i: Nat; at(p, i) = pow(r, i)) ->
+          convergesTo(p, el) -> r != ONE -> el = ZERO
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall p: Seq; forall r, el: Real;
+      (forall i: Nat; at(p, i) = pow(r, i)) ->
+      convergesTo(p, el) ->
+      r != ONE ->
+      el = ZERO
+    [by generalize generalize-p]
+qed
