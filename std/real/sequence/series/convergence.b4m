@@ -10,6 +10,7 @@
 theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory series <<< "std/real/sequence/series.b4m"
@@ -19,6 +20,7 @@ sort Real = real.Real
 const ZERO = real.ZERO
 oper add = real.add
 oper neg = real.neg
+oper abs = real_abs.abs
 pred nat_less_than = peano.less_than
 
 sort Seq = sequence.Seq
@@ -44,6 +46,7 @@ intheory thePartialSumsOfASumSplit
 intheory aPointwiseSumOfSummableSeriesSumsToTheSum
 intheory thePartialSumsOfANegationNegate
 intheory aPointwiseNegationOfASummableSeriesSumsToTheNegation
+intheory absoluteConvergenceImpliesConvergence
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -1409,5 +1412,299 @@ proof
     forall a, u: Series; forall ta: Real;
       (forall i: Nat; term(u, i) = neg(term(a, i))) ->
       summableTo(a, ta) -> summableTo(u, neg(ta))
+    [by generalize generalize-a]
+qed
+
+// -- absolute convergence ---------------------------------------------------------------------
+
+// ABSOLUTE CONVERGENCE IMPLIES CONVERGENCE. If the series of magnitudes `|a_i|` is summable,
+// so is `a`.
+//
+// THE CLASSICAL ROUTE, with no scalar multiplication anywhere. `0 <= a_i + |a_i| <= |a_i| + |a_i|`
+// (`theShiftedValueIsBoundedByTwiceTheMagnitude`), and `|a| + |a|` is summable as a pointwise sum
+// of summables — so `(a + |a|)` is summable by comparison. Then `a = (a + |a|) + (-|a|)` is a sum
+// of summables again.
+theorem absoluteConvergenceImpliesConvergence: forall a, m: Series;
+  (forall i: Nat; term(m, i) = abs(term(a, i))) ->
+  summable(m) ->
+  summable(a)
+proof
+  @shift-bounds |
+    forall x: Real;
+      less_or_equal(ZERO, add(x, abs(x))) and less_or_equal(add(x, abs(x)), add(abs(x), abs(x)))
+    [using import(real_abs) theShiftedValueIsBoundedByTwiceTheMagnitude]
+  @comparison |
+    forall x, y: Series;
+      (forall i: Nat; less_or_equal(ZERO, term(x, i))) ->
+      (forall i: Nat; less_or_equal(term(x, i), term(y, i))) ->
+      summable(y) -> summable(x)
+    [by cite theComparisonTest]
+  @sum-rule |
+    forall x, y, z: Series; forall tx, ty: Real;
+      (forall i: Nat; term(z, i) = add(term(x, i), term(y, i))) ->
+      summableTo(x, tx) -> summableTo(y, ty) -> summableTo(z, add(tx, ty))
+    [by cite aPointwiseSumOfSummableSeriesSumsToTheSum]
+  @negation-rule |
+    forall x, z: Series; forall tx: Real;
+      (forall i: Nat; term(z, i) = neg(term(x, i))) ->
+      summableTo(x, tx) -> summableTo(z, neg(tx))
+    [by cite aPointwiseNegationOfASummableSeriesSumsToTheNegation]
+  @sum-exists |
+    forall x, y: Series;
+      exists z: Series; forall i: Nat; term(z, i) = add(term(x, i), term(y, i))
+    [using import(series) pointwiseSumOfSeriesExists]
+  @negation-exists |
+    forall x: Series; exists z: Series; forall i: Nat; term(z, i) = neg(term(x, i))
+    [using import(series) pointwiseNegationOfSeriesExists]
+  @summable-unfolds |
+    forall s2: Series; summable(s2) iff (exists t: Real; summableTo(s2, t))
+    [using import(series) theMeaningOfSummable]
+  @summable-from-total |
+    forall s2: Series; forall t: Real; summableTo(s2, t) -> summable(s2)
+    [using import(series) aSeriesWithATotalIsSummable]
+  @series-extensional |
+    forall x, y: Series; (forall i: Nat; term(x, i) = term(y, i)) iff x = y
+    [using import(series) aSeriesIsItsTerms]
+  @generalize-a |
+    fix a: Series {
+      @generalize-m |
+        fix m: Series {
+          @given-magnitudes |
+            assume forall i: Nat; term(m, i) = abs(term(a, i)) {
+              @given-m-summable |
+                assume summable(m) {
+                  @magnitudes |
+                    forall i: Nat; term(m, i) = abs(term(a, i))
+                    [by hypothesis given-magnitudes]
+                  @m-summable |
+                    summable(m)
+                    [by hypothesis given-m-summable]
+                  @summable-unfolds-at-m |
+                    summable(m) iff (exists t: Real; summableTo(m, t))
+                    [using specialize summable-unfolds(m)]
+                  @m-has-total |
+                    exists t: Real; summableTo(m, t)
+                    [using tautology m-summable summable-unfolds-at-m]
+                  @with-m-total |
+                    unpack tm: Real from m-has-total {
+                      @m-sums-to-tm |
+                        summableTo(m, tm)
+                        [by hypothesis with-m-total]
+                      // |a| + |a| is summable, as a pointwise sum of m with itself
+                      @double-exists |
+                        exists z: Series; forall i: Nat; term(z, i) = add(term(m, i), term(m, i))
+                        [using specialize sum-exists(m, m)]
+                      @with-double |
+                        unpack d: Series from double-exists {
+                          @d-terms |
+                            forall i: Nat; term(d, i) = add(term(m, i), term(m, i))
+                            [by hypothesis with-double]
+                          @d-sums |
+                            summableTo(d, add(tm, tm))
+                            [using specialize sum-rule(m, m, d, tm, tm) d-terms m-sums-to-tm m-sums-to-tm]
+                          @d-summable |
+                            summable(d)
+                            [using specialize summable-from-total(d, add(tm, tm)) d-sums]
+                          // the shifted series a + |a|
+                          @shift-exists |
+                            exists z: Series; forall i: Nat; term(z, i) = add(term(a, i), term(m, i))
+                            [using specialize sum-exists(a, m)]
+                          @with-shift |
+                            unpack sh: Series from shift-exists {
+                              @sh-terms |
+                                forall i: Nat; term(sh, i) = add(term(a, i), term(m, i))
+                                [by hypothesis with-shift]
+                              // 0 <= sh_i and sh_i <= d_i, termwise
+                              @generalize-i |
+                                fix i: Nat {
+                                  @bounds-at-i |
+                                    less_or_equal(ZERO, add(term(a, i), abs(term(a, i))))
+                                      and less_or_equal(add(term(a, i), abs(term(a, i))), add(abs(term(a, i)), abs(term(a, i))))
+                                    [using specialize shift-bounds(term(a, i))]
+                                  @m-at-i |
+                                    term(m, i) = abs(term(a, i))
+                                    [using specialize magnitudes(i)]
+                                  @abs-is-m-at-i |
+                                    abs(term(a, i)) = term(m, i)
+                                    [by symmetry m-at-i]
+                                  @upper-raw |
+                                    less_or_equal(add(term(a, i), abs(term(a, i))), add(abs(term(a, i)), abs(term(a, i))))
+                                    [by and_rhs bounds-at-i]
+                                  @upper-in-m |
+                                    less_or_equal(add(term(a, i), term(m, i)), add(term(m, i), term(m, i)))
+                                    [by rewrite abs-is-m-at-i upper-raw]
+                                  @sh-at-i |
+                                    term(sh, i) = add(term(a, i), term(m, i))
+                                    [using specialize sh-terms(i)]
+                                  @d-at-i |
+                                    term(d, i) = add(term(m, i), term(m, i))
+                                    [using specialize d-terms(i)]
+                                  @the-sum-is-sh |
+                                    add(term(a, i), term(m, i)) = term(sh, i)
+                                    [by symmetry sh-at-i]
+                                  @the-double-is-d |
+                                    add(term(m, i), term(m, i)) = term(d, i)
+                                    [by symmetry d-at-i]
+                                  @upper-half |
+                                    less_or_equal(term(sh, i), add(term(m, i), term(m, i)))
+                                    [by rewrite the-sum-is-sh upper-in-m]
+                                  @conclusion-upper-at-i |
+                                    less_or_equal(term(sh, i), term(d, i))
+                                    [by rewrite the-double-is-d upper-half]
+                                }
+                              @sh-dominated |
+                                forall i: Nat; less_or_equal(term(sh, i), term(d, i))
+                                [by generalize generalize-i]
+                              @generalize-i2 |
+                                fix i: Nat {
+                                  @bounds-at-i2 |
+                                    less_or_equal(ZERO, add(term(a, i), abs(term(a, i))))
+                                      and less_or_equal(add(term(a, i), abs(term(a, i))), add(abs(term(a, i)), abs(term(a, i))))
+                                    [using specialize shift-bounds(term(a, i))]
+                                  @m-at-i2 |
+                                    term(m, i) = abs(term(a, i))
+                                    [using specialize magnitudes(i)]
+                                  @abs-is-m-at-i2 |
+                                    abs(term(a, i)) = term(m, i)
+                                    [by symmetry m-at-i2]
+                                  @lower-raw2 |
+                                    less_or_equal(ZERO, add(term(a, i), abs(term(a, i))))
+                                    [by and_lhs bounds-at-i2]
+                                  @lower-in-m2 |
+                                    less_or_equal(ZERO, add(term(a, i), term(m, i)))
+                                    [by rewrite abs-is-m-at-i2 lower-raw2]
+                                  @sh-at-i2 |
+                                    term(sh, i) = add(term(a, i), term(m, i))
+                                    [using specialize sh-terms(i)]
+                                  @the-sum-is-sh2 |
+                                    add(term(a, i), term(m, i)) = term(sh, i)
+                                    [by symmetry sh-at-i2]
+                                  @conclusion-lower-at-i2 |
+                                    less_or_equal(ZERO, term(sh, i))
+                                    [by rewrite the-sum-is-sh2 lower-in-m2]
+                                }
+                              @sh-nonneg |
+                                forall i: Nat; less_or_equal(ZERO, term(sh, i))
+                                [by generalize generalize-i2]
+                              @sh-summable |
+                                summable(sh)
+                                [using specialize comparison(sh, d) sh-nonneg sh-dominated d-summable]
+                              // a = sh + (-m): build -m and add
+                              @neg-m-exists |
+                                exists z: Series; forall i: Nat; term(z, i) = neg(term(m, i))
+                                [using specialize negation-exists(m)]
+                              @with-neg-m |
+                                unpack nm: Series from neg-m-exists {
+                                  @nm-terms |
+                                    forall i: Nat; term(nm, i) = neg(term(m, i))
+                                    [by hypothesis with-neg-m]
+                                  @nm-sums |
+                                    summableTo(nm, neg(tm))
+                                    [using specialize negation-rule(m, nm, tm) nm-terms m-sums-to-tm]
+                                  @sh-unfolds |
+                                    summable(sh) iff (exists t: Real; summableTo(sh, t))
+                                    [using specialize summable-unfolds(sh)]
+                                  @sh-has-total |
+                                    exists t: Real; summableTo(sh, t)
+                                    [using tautology sh-summable sh-unfolds]
+                                  @with-sh-total |
+                                    unpack tsh: Real from sh-has-total {
+                                      @sh-sums-to |
+                                        summableTo(sh, tsh)
+                                        [by hypothesis with-sh-total]
+                                      @recovery-exists |
+                                        exists z: Series; forall i: Nat; term(z, i) = add(term(sh, i), term(nm, i))
+                                        [using specialize sum-exists(sh, nm)]
+                                      @with-recovery |
+                                        unpack r: Series from recovery-exists {
+                                          @r-terms |
+                                            forall i: Nat; term(r, i) = add(term(sh, i), term(nm, i))
+                                            [by hypothesis with-recovery]
+                                          @r-sums |
+                                            summableTo(r, add(tsh, neg(tm)))
+                                            [using specialize sum-rule(sh, nm, r, tsh, neg(tm)) r-terms sh-sums-to nm-sums]
+                                          // r's terms ARE a's terms: (a_i + m_i) + (-m_i) = a_i
+                                          @generalize-j |
+                                            fix j: Nat {
+                                              @r-at-j |
+                                                term(r, j) = add(term(sh, j), term(nm, j))
+                                                [using specialize r-terms(j)]
+                                              @sh-at-j |
+                                                term(sh, j) = add(term(a, j), term(m, j))
+                                                [using specialize sh-terms(j)]
+                                              @nm-at-j |
+                                                term(nm, j) = neg(term(m, j))
+                                                [using specialize nm-terms(j)]
+                                              @step-one |
+                                                term(r, j) = add(add(term(a, j), term(m, j)), term(nm, j))
+                                                [by rewrite sh-at-j r-at-j]
+                                              @step-two |
+                                                term(r, j) = add(add(term(a, j), term(m, j)), neg(term(m, j)))
+                                                [by rewrite nm-at-j step-one]
+                                              @collapses |
+                                                add(add(term(a, j), term(m, j)), neg(term(m, j))) = term(a, j)
+                                                [using polynomial(real)]
+                                              @conclusion-r-is-a-at-j |
+                                                term(r, j) = term(a, j)
+                                                [by rewrite collapses step-two]
+                                            }
+                                          @r-terms-are-a |
+                                            forall j: Nat; term(r, j) = term(a, j)
+                                            [by generalize generalize-j]
+                                          @extensional-at-r-a |
+                                            (forall j: Nat; term(r, j) = term(a, j)) iff r = a
+                                            [using specialize series-extensional(r, a)]
+                                          @r-is-a |
+                                            r = a
+                                            [using tautology r-terms-are-a extensional-at-r-a]
+                                          @a-sums |
+                                            summableTo(a, add(tsh, neg(tm)))
+                                            [by rewrite r-is-a r-sums]
+                                          @conclusion-innermost |
+                                            summable(a)
+                                            [using specialize summable-from-total(a, add(tsh, neg(tm))) a-sums]
+                                        }
+                                      @conclusion-recovery |
+                                        summable(a)
+                                        [by unpacked with-recovery]
+                                    }
+                                  @conclusion-sh-total |
+                                    summable(a)
+                                    [by unpacked with-sh-total]
+                                }
+                              @conclusion-neg-m |
+                                summable(a)
+                                [by unpacked with-neg-m]
+                            }
+                          @conclusion-shift |
+                            summable(a)
+                            [by unpacked with-shift]
+                        }
+                      @conclusion-double |
+                        summable(a)
+                        [by unpacked with-double]
+                    }
+                  @conclusion-a-summable |
+                    summable(a)
+                    [by unpacked with-m-total]
+                }
+              @conclusion-m-summable |
+                summable(m) -> summable(a)
+                [by discharge given-m-summable]
+            }
+          @conclusion-at-m |
+            (forall i: Nat; term(m, i) = abs(term(a, i))) -> summable(m) -> summable(a)
+            [by discharge given-magnitudes]
+        }
+      @discharge-m |
+        forall m: Series;
+          (forall i: Nat; term(m, i) = abs(term(a, i))) -> summable(m) -> summable(a)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a, m: Series;
+      (forall i: Nat; term(m, i) = abs(term(a, i))) ->
+      summable(m) ->
+      summable(a)
     [by generalize generalize-a]
 qed
