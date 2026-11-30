@@ -1,0 +1,537 @@
+// std/complex/exp.b4m — the COMPLEX EXPONENTIAL, and COMPLEX POWERS of a positive real.
+//
+// e^z = e^(re z) · cis(im z) — Euler's formula, taken as the DEFINITION rather than postulated:
+// the real exponential (std/real/exp.b4m) supplies the modulus and `cis` (std/complex/polar.b4m)
+// the argument, so `cexp` adds no axiom of its own. Its addition law follows from theirs.
+//
+// COMPLEX POWERS, `cpowc(x, s) = e^(s · log x)`, are GUARDED on a POSITIVE REAL BASE. That is
+// the honest domain: a general z^s needs a branch of the complex logarithm, and no branch is
+// canonical, so a total `cpowc` on all of ℂ would invent a choice. On the positive reals
+// `log x` is the real logarithm and the value is unambiguous, which is the case a Dirichlet
+// series n^s needs.
+//
+// This is NOT `polar.cpow`, which is z^n for a NATURAL n and is defined by recursion. The two
+// agree where both apply; proving that needs `cexp(scale(n, w)) = cpow(cexp(w), n)`, which is
+// an induction this file does not yet carry.
+theory real <<< "std/real.b4m"
+theory real_exp <<< "std/real/exp.b4m"
+theory real_sqrt <<< "std/real/sqrt.b4m"
+theory complex <<< "std/complex.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory polar <<< "std/complex/polar.b4m"
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+const REAL_ONE = real.ONE
+oper real_add = real.add
+oper real_mul = real.mul
+oper exp = real_exp.exp
+oper log = real_exp.log
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+oper sqrt = real_sqrt.sqrt
+
+sort Complex = complex.Complex
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+oper add = complex.add
+oper mul = complex.mul
+oper fromReal = complex.fromReal
+oper re = complex.re
+oper im = complex.im
+oper abs = complex.abs
+pred nonzero = complex.nonzero
+
+// cis from the polar theory, under its own name.
+define cis(t) = polar.cis(t)
+
+// e^z = e^(re z) · cis(im z). A `define`: nothing cites it as a symbol, and the two factors
+// carry all the content.
+define cexp(z) = mul(fromReal(exp(re(z))), cis(im(z)))
+
+// x^s for a POSITIVE REAL base x and a COMPLEX exponent s. Guarded, since `log x` is.
+oper cpowc(x: Real, s: Complex) => Complex requires real_less_than(REAL_ZERO, x)
+
+// What this file proves (verified manifest):
+intheory theModulusOfANonnegativeRealIsItself
+intheory aPositiveModulusMeansNonzero
+intheory theComplexExponentialOfARealIsTheRealExponential
+intheory theComplexExponentialAtZeroIsOne
+intheory theComplexExponentialOfASumIsTheProduct
+intheory theModulusOfAComplexExponentialIsTheRealExponential
+intheory theComplexExponentialIsNonzero
+intheory aComplexPowerOfOneIsOne
+intheory aComplexPowerOfASumOfExponentsIsTheProduct
+
+// -- the definition of a complex power --------------------------------------------------------
+
+// x^s = e^(s · log x). The defining axiom; everything below is a consequence of it and of
+// `cexp`'s own laws.
+axiom definitionOfAComplexPower: forall x: Real; forall s: Complex;
+  real_less_than(REAL_ZERO, x) -> cpowc(x, s) = cexp(mul(s, fromReal(log(x))))
+
+// -- two facts about the modulus this file needs ----------------------------------------------
+
+// |x| = x for a nonnegative real x, read through the embedding: normSq(x + 0i) = x·x, and
+// `sqrtOfSquare` undoes the square on the nonnegatives.
+theorem theModulusOfANonnegativeRealIsItself: forall r: Real;
+  real_at_most(REAL_ZERO, r) -> abs(fromReal(r)) = r
+proof
+  @generalize-r |
+    fix r: Real {
+      @given-r-nonneg |
+        assume real_at_most(REAL_ZERO, r) {
+          @r-is-nonneg |
+            real_at_most(REAL_ZERO, r)
+            [by hypothesis given-r-nonneg]
+          @the-norm-square-is-nonneg |
+            real_at_most(REAL_ZERO, complex_modulus.normSq(fromReal(r)))
+            [using specialize complex_modulus.normSqNonneg(fromReal(r))]
+          @the-modulus-is-a-root |
+            abs(fromReal(r)) = sqrt(complex_modulus.normSq(fromReal(r)))
+            [using specialize complex_modulus.absIsTheRootOfTheNormSquare(fromReal(r))]
+          @the-real-part |
+            re(fromReal(r)) = r
+            [using specialize complex.reOfReal(r)]
+          @the-imaginary-part |
+            im(fromReal(r)) = REAL_ZERO
+            [using specialize complex.imOfReal(r)]
+          @the-norm-square-unfolded |
+            complex_modulus.normSq(fromReal(r))
+              = real_add(real_mul(re(fromReal(r)), re(fromReal(r))), real_mul(im(fromReal(r)), im(fromReal(r))))
+            [by reflexivity]
+          @with-the-real-part |
+            complex_modulus.normSq(fromReal(r))
+              = real_add(real_mul(r, r), real_mul(im(fromReal(r)), im(fromReal(r))))
+            [by rewrite the-real-part the-norm-square-unfolded]
+          @with-both-parts |
+            complex_modulus.normSq(fromReal(r))
+              = real_add(real_mul(r, r), real_mul(REAL_ZERO, REAL_ZERO))
+            [by rewrite the-imaginary-part with-the-real-part]
+          @the-imaginary-term-vanishes |
+            real_add(real_mul(r, r), real_mul(REAL_ZERO, REAL_ZERO)) = real_mul(r, r)
+            [using polynomial(real)]
+          @the-norm-square-is-the-square |
+            complex_modulus.normSq(fromReal(r)) = real_mul(r, r)
+            [using chain with-both-parts the-imaginary-term-vanishes]
+          @the-square-is-nonneg |
+            real_at_most(REAL_ZERO, real_mul(r, r))
+            [by rewrite the-norm-square-is-the-square the-norm-square-is-nonneg]
+          @the-modulus-is-the-root-of-the-square |
+            abs(fromReal(r)) = sqrt(real_mul(r, r))
+            [by rewrite the-norm-square-is-the-square the-modulus-is-a-root]
+          @the-root-undoes-the-square |
+            sqrt(real_mul(r, r)) = r
+            [using specialize real_sqrt.sqrtOfSquare(r) r-is-nonneg]
+          @conclusion-the-modulus-of-a-nonnegative |
+            abs(fromReal(r)) = r
+            [using chain the-modulus-is-the-root-of-the-square the-root-undoes-the-square]
+        }
+      @conclusion-for-nonnegative-r |
+        real_at_most(REAL_ZERO, r) -> abs(fromReal(r)) = r
+        [by discharge given-r-nonneg]
+    }
+  @conclusion |
+    forall r: Real; real_at_most(REAL_ZERO, r) -> abs(fromReal(r)) = r
+    [by generalize generalize-r]
+qed
+
+// A positive modulus means a nonzero complex number. |z|² = normSq(z), so a positive modulus
+// gives a nonzero normSq, and z = 0 would make normSq vanish.
+theorem aPositiveModulusMeansNonzero: forall z: Complex;
+  real_less_than(REAL_ZERO, abs(z)) -> nonzero(z)
+proof
+  @generalize-z |
+    fix z: Complex {
+      @given-the-modulus-positive |
+        assume real_less_than(REAL_ZERO, abs(z)) {
+          @the-modulus-is-positive |
+            real_less_than(REAL_ZERO, abs(z))
+            [by hypothesis given-the-modulus-positive]
+          // |z|² = normSq z, and a product of positives is positive, so normSq z != 0
+          @the-modulus-squares-to-the-norm-square |
+            real_mul(abs(z), abs(z)) = complex_modulus.normSq(z)
+            [using specialize complex_modulus.absSquared(z)]
+          @the-square-is-positive |
+            real_less_than(REAL_ZERO, real_mul(abs(z), abs(z)))
+            [using specialize real.positiveProduct(abs(z), abs(z)) the-modulus-is-positive the-modulus-is-positive]
+          @the-norm-square-is-positive |
+            real_less_than(REAL_ZERO, complex_modulus.normSq(z))
+            [by rewrite the-modulus-squares-to-the-norm-square the-square-is-positive]
+          @the-norm-square-is-nonzero |
+            real.nonzero(complex_modulus.normSq(z))
+            [using specialize real.aPositiveIsNonzero(complex_modulus.normSq(z)) the-norm-square-is-positive]
+          @what-a-nonzero-real-means |
+            real.nonzero(complex_modulus.normSq(z)) iff complex_modulus.normSq(z) != REAL_ZERO
+            [using specialize real.nonzeroMeaning(complex_modulus.normSq(z))]
+          @the-norm-square-is-not-zero |
+            complex_modulus.normSq(z) != REAL_ZERO
+            [using tautology what-a-nonzero-real-means the-norm-square-is-nonzero]
+          // modus tollens by hand: `tautology` sees `normSq(z) = 0` and `normSq(z) != 0` as
+          // unrelated atoms, so the contradiction has to be built.
+          @assuming-z-is-zero |
+            assume z = ZERO {
+              @z-vanishes |
+                z = ZERO
+                [by hypothesis assuming-z-is-zero]
+              @the-norm-square-at-zero |
+                complex_modulus.normSq(z) = complex_modulus.normSq(ZERO)
+                [by rewrite z-vanishes reflexivity-of-the-norm-square]
+              @reflexivity-of-the-norm-square |
+                complex_modulus.normSq(z) = complex_modulus.normSq(z)
+                [by reflexivity]
+              // re(0) = im(0) = 0 through the embedding: 0 = fromReal(0)
+              @zero-is-the-embedded-real-zero |
+                fromReal(REAL_ZERO) = ZERO
+                [using import(complex) fromRealZero]
+              @the-real-part-of-the-embedded-zero |
+                re(fromReal(REAL_ZERO)) = REAL_ZERO
+                [using specialize complex.reOfReal(REAL_ZERO)]
+              @the-imaginary-part-of-the-embedded-zero |
+                im(fromReal(REAL_ZERO)) = REAL_ZERO
+                [using specialize complex.imOfReal(REAL_ZERO)]
+              @the-real-part-of-zero |
+                re(ZERO) = REAL_ZERO
+                [by rewrite zero-is-the-embedded-real-zero the-real-part-of-the-embedded-zero]
+              @the-imaginary-part-of-zero |
+                im(ZERO) = REAL_ZERO
+                [by rewrite zero-is-the-embedded-real-zero the-imaginary-part-of-the-embedded-zero]
+              @the-norm-square-at-zero-unfolded |
+                complex_modulus.normSq(ZERO) = real_add(real_mul(re(ZERO), re(ZERO)), real_mul(im(ZERO), im(ZERO)))
+                [by reflexivity]
+              @with-the-real-part-of-zero |
+                complex_modulus.normSq(ZERO) = real_add(real_mul(REAL_ZERO, REAL_ZERO), real_mul(im(ZERO), im(ZERO)))
+                [by rewrite the-real-part-of-zero the-norm-square-at-zero-unfolded]
+              @with-both-parts-of-zero |
+                complex_modulus.normSq(ZERO) = real_add(real_mul(REAL_ZERO, REAL_ZERO), real_mul(REAL_ZERO, REAL_ZERO))
+                [by rewrite the-imaginary-part-of-zero with-the-real-part-of-zero]
+              @the-terms-vanish |
+                real_add(real_mul(REAL_ZERO, REAL_ZERO), real_mul(REAL_ZERO, REAL_ZERO)) = REAL_ZERO
+                [using polynomial(real)]
+              @the-norm-square-of-zero-vanishes |
+                complex_modulus.normSq(ZERO) = REAL_ZERO
+                [using chain with-both-parts-of-zero the-terms-vanish]
+              @conclusion-the-norm-square-vanishes |
+                complex_modulus.normSq(z) = REAL_ZERO
+                [using chain the-norm-square-at-zero the-norm-square-of-zero-vanishes]
+            }
+          @z-is-not-zero |
+            z != ZERO
+            [by contradiction assuming-z-is-zero conclusion-the-norm-square-vanishes the-norm-square-is-not-zero]
+          @the-nonzero-criterion |
+            nonzero(z) iff z != ZERO
+            [using specialize complex.nonzeroMeaning(z)]
+          @conclusion-z-is-nonzero |
+            nonzero(z)
+            [using tautology the-nonzero-criterion z-is-not-zero]
+        }
+      @conclusion-for-a-positive-modulus |
+        real_less_than(REAL_ZERO, abs(z)) -> nonzero(z)
+        [by discharge given-the-modulus-positive]
+    }
+  @conclusion |
+    forall z: Complex; real_less_than(REAL_ZERO, abs(z)) -> nonzero(z)
+    [by generalize generalize-z]
+qed
+
+// -- the complex exponential --------------------------------------------------------
+
+// On a real argument the complex exponential IS the real one: im = 0 makes the cis factor 1.
+theorem theComplexExponentialOfARealIsTheRealExponential: forall r: Real;
+  cexp(fromReal(r)) = fromReal(exp(r))
+proof
+  @generalize-r |
+    fix r: Real {
+      @the-real-part |
+        re(fromReal(r)) = r
+        [using specialize complex.reOfReal(r)]
+      @the-imaginary-part |
+        im(fromReal(r)) = REAL_ZERO
+        [using specialize complex.imOfReal(r)]
+      @unfolded |
+        cexp(fromReal(r)) = mul(fromReal(exp(re(fromReal(r)))), cis(im(fromReal(r))))
+        [by reflexivity]
+      @with-the-real-part |
+        cexp(fromReal(r)) = mul(fromReal(exp(r)), cis(im(fromReal(r))))
+        [by rewrite the-real-part unfolded]
+      @with-both-parts |
+        cexp(fromReal(r)) = mul(fromReal(exp(r)), cis(REAL_ZERO))
+        [by rewrite the-imaginary-part with-the-real-part]
+      @cis-at-zero-is-one |
+        ONE = cis(REAL_ZERO)
+        [using import(polar) cisZero]
+      @with-the-cis-factor-collapsed |
+        cexp(fromReal(r)) = mul(fromReal(exp(r)), ONE)
+        [by rewrite cis-at-zero-is-one with-both-parts]
+      @the-trailing-one-vanishes |
+        mul(fromReal(exp(r)), ONE) = fromReal(exp(r))
+        [using polynomial(complex)]
+      @conclusion-the-exponential-of-a-real |
+        cexp(fromReal(r)) = fromReal(exp(r))
+        [using chain with-the-cis-factor-collapsed the-trailing-one-vanishes]
+    }
+  @conclusion |
+    forall r: Real; cexp(fromReal(r)) = fromReal(exp(r))
+    [by generalize generalize-r]
+qed
+
+// e^0 = 1.
+theorem theComplexExponentialAtZeroIsOne: cexp(ZERO) = ONE
+proof
+  @zero-is-the-real-zero |
+    fromReal(REAL_ZERO) = ZERO
+    [using import(complex) fromRealZero]
+  @the-exponential-of-the-real-zero |
+    cexp(fromReal(REAL_ZERO)) = fromReal(exp(REAL_ZERO))
+    [using specialize theComplexExponentialOfARealIsTheRealExponential(REAL_ZERO)]
+  @the-real-exponential-at-zero |
+    exp(REAL_ZERO) = REAL_ONE
+    [using import(real_exp) expZero]
+  @with-the-real-value |
+    cexp(fromReal(REAL_ZERO)) = fromReal(REAL_ONE)
+    [by rewrite the-real-exponential-at-zero the-exponential-of-the-real-zero]
+  @one-is-the-real-one |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @the-exponential-at-the-real-zero-is-one |
+    cexp(fromReal(REAL_ZERO)) = ONE
+    [using chain with-the-real-value one-is-the-real-one]
+  @conclusion |
+    cexp(ZERO) = ONE
+    [by rewrite zero-is-the-real-zero the-exponential-at-the-real-zero-is-one]
+qed
+
+// THE ADDITION LAW: e^(z+w) = e^z · e^w. The real parts add under the real `exp`, the imaginary
+// parts under `cis`, and the four factors regroup.
+theorem theComplexExponentialOfASumIsTheProduct: forall z, w: Complex;
+  cexp(add(z, w)) = mul(cexp(z), cexp(w))
+proof
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @the-real-part-of-the-sum |
+            re(add(z, w)) = real_add(re(z), re(w))
+            [using specialize complex.reAdd(z, w)]
+          @the-imaginary-part-of-the-sum |
+            im(add(z, w)) = real_add(im(z), im(w))
+            [using specialize complex.imAdd(z, w)]
+          @unfolded |
+            cexp(add(z, w)) = mul(fromReal(exp(re(add(z, w)))), cis(im(add(z, w))))
+            [by reflexivity]
+          @with-the-real-part |
+            cexp(add(z, w)) = mul(fromReal(exp(real_add(re(z), re(w)))), cis(im(add(z, w))))
+            [by rewrite the-real-part-of-the-sum unfolded]
+          @with-both-parts |
+            cexp(add(z, w)) = mul(fromReal(exp(real_add(re(z), re(w)))), cis(real_add(im(z), im(w))))
+            [by rewrite the-imaginary-part-of-the-sum with-the-real-part]
+          // the real exponential splits the modulus
+          @the-real-addition-law |
+            exp(real_add(re(z), re(w))) = real_mul(exp(re(z)), exp(re(w)))
+            [using specialize real_exp.expAdd(re(z), re(w))]
+          @with-the-modulus-split |
+            cexp(add(z, w)) = mul(fromReal(real_mul(exp(re(z)), exp(re(w)))), cis(real_add(im(z), im(w))))
+            [by rewrite the-real-addition-law with-both-parts]
+          @fromReal-is-multiplicative |
+            fromReal(real_mul(exp(re(z)), exp(re(w)))) = mul(fromReal(exp(re(z))), fromReal(exp(re(w))))
+            [using specialize complex.fromRealMul(exp(re(z)), exp(re(w)))]
+          @with-the-modulus-as-a-complex-product |
+            cexp(add(z, w)) = mul(mul(fromReal(exp(re(z))), fromReal(exp(re(w)))), cis(real_add(im(z), im(w))))
+            [by rewrite fromReal-is-multiplicative with-the-modulus-split]
+          // cis splits the argument
+          @the-cis-addition-law |
+            mul(cis(im(z)), cis(im(w))) = cis(real_add(im(z), im(w)))
+            [using specialize polar.cisAdd(im(z), im(w))]
+          @with-the-argument-split |
+            cexp(add(z, w)) = mul(mul(fromReal(exp(re(z))), fromReal(exp(re(w)))), mul(cis(im(z)), cis(im(w))))
+            [by rewrite the-cis-addition-law with-the-modulus-as-a-complex-product]
+          // regroup the four factors into the two exponentials
+          @the-factors-regroup |
+            mul(mul(fromReal(exp(re(z))), fromReal(exp(re(w)))), mul(cis(im(z)), cis(im(w))))
+              = mul(mul(fromReal(exp(re(z))), cis(im(z))), mul(fromReal(exp(re(w))), cis(im(w))))
+            [using polynomial(complex)]
+          @conclusion-the-addition-law |
+            cexp(add(z, w)) = mul(cexp(z), cexp(w))
+            [using chain with-the-argument-split the-factors-regroup]
+        }
+      @discharge-w |
+        forall w: Complex; cexp(add(z, w)) = mul(cexp(z), cexp(w))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; cexp(add(z, w)) = mul(cexp(z), cexp(w))
+    [by generalize generalize-z]
+qed
+
+// |e^z| = e^(re z): the cis factor has modulus 1, so the real exponential IS the modulus.
+theorem theModulusOfAComplexExponentialIsTheRealExponential: forall z: Complex;
+  abs(cexp(z)) = exp(re(z))
+proof
+  @generalize-z |
+    fix z: Complex {
+      @unfolded |
+        cexp(z) = mul(fromReal(exp(re(z))), cis(im(z)))
+        [by reflexivity]
+      @the-modulus-is-multiplicative |
+        abs(mul(fromReal(exp(re(z))), cis(im(z)))) = real_mul(abs(fromReal(exp(re(z)))), abs(cis(im(z))))
+        [using specialize complex_modulus.absMul(fromReal(exp(re(z))), cis(im(z)))]
+      @the-modulus-of-the-exponential |
+        abs(cexp(z)) = real_mul(abs(fromReal(exp(re(z)))), abs(cis(im(z))))
+        [by rewrite unfolded the-modulus-is-multiplicative]
+      @the-cis-factor-has-modulus-one |
+        abs(cis(im(z))) = REAL_ONE
+        [using specialize polar.absOfCis(im(z))]
+      @with-the-cis-factor |
+        abs(cexp(z)) = real_mul(abs(fromReal(exp(re(z)))), REAL_ONE)
+        [by rewrite the-cis-factor-has-modulus-one the-modulus-of-the-exponential]
+      // the real exponential is positive, so its modulus is itself
+      @the-real-exponential-is-positive |
+        real_less_than(REAL_ZERO, exp(re(z)))
+        [using specialize real_exp.expIsPositive(re(z))]
+      @the-real-exponential-is-nonneg |
+        real_at_most(REAL_ZERO, exp(re(z)))
+        [by either_lhs the-real-exponential-is-positive]
+      @the-modulus-of-a-positive-real |
+        abs(fromReal(exp(re(z)))) = exp(re(z))
+        [using specialize theModulusOfANonnegativeRealIsItself(exp(re(z))) the-real-exponential-is-nonneg]
+      @with-the-modulus-resolved |
+        abs(cexp(z)) = real_mul(exp(re(z)), REAL_ONE)
+        [by rewrite the-modulus-of-a-positive-real with-the-cis-factor]
+      @the-trailing-one-vanishes |
+        real_mul(exp(re(z)), REAL_ONE) = exp(re(z))
+        [using polynomial(real)]
+      @conclusion-the-modulus |
+        abs(cexp(z)) = exp(re(z))
+        [using chain with-the-modulus-resolved the-trailing-one-vanishes]
+    }
+  @conclusion |
+    forall z: Complex; abs(cexp(z)) = exp(re(z))
+    [by generalize generalize-z]
+qed
+
+// e^z is never zero: its modulus is a positive real.
+theorem theComplexExponentialIsNonzero: forall z: Complex; nonzero(cexp(z))
+proof
+  @generalize-z |
+    fix z: Complex {
+      @the-modulus |
+        abs(cexp(z)) = exp(re(z))
+        [using specialize theModulusOfAComplexExponentialIsTheRealExponential(z)]
+      @the-modulus-is-positive |
+        real_less_than(REAL_ZERO, exp(re(z)))
+        [using specialize real_exp.expIsPositive(re(z))]
+      @the-modulus-of-the-exponential-is-positive |
+        real_less_than(REAL_ZERO, abs(cexp(z)))
+        [by rewrite the-modulus the-modulus-is-positive]
+      @conclusion-the-exponential-is-nonzero |
+        nonzero(cexp(z))
+        [using specialize aPositiveModulusMeansNonzero(cexp(z)) the-modulus-of-the-exponential-is-positive]
+    }
+  @conclusion |
+    forall z: Complex; nonzero(cexp(z))
+    [by generalize generalize-z]
+qed
+
+// -- complex powers ---------------------------------------------------------------------------
+
+// 1^s = 1 for every complex s: log 1 = 0, so the exponent is 0.
+theorem aComplexPowerOfOneIsOne: forall s: Complex; cpowc(REAL_ONE, s) = ONE
+proof
+  @one-is-positive |
+    real_less_than(REAL_ZERO, REAL_ONE)
+    [using import(real) zeroLessThanOne]
+  @generalize-s |
+    fix s: Complex {
+      @the-definition |
+        cpowc(REAL_ONE, s) = cexp(mul(s, fromReal(log(REAL_ONE))))
+        [using specialize definitionOfAComplexPower(REAL_ONE, s) one-is-positive]
+      @the-logarithm-of-one |
+        log(REAL_ONE) = REAL_ZERO
+        [using import(real_exp) logOfOneIsZero]
+      @with-the-logarithm |
+        cpowc(REAL_ONE, s) = cexp(mul(s, fromReal(REAL_ZERO)))
+        [by rewrite the-logarithm-of-one the-definition]
+      @the-real-zero-is-zero |
+        fromReal(REAL_ZERO) = ZERO
+        [using import(complex) fromRealZero]
+      @with-the-zero |
+        cpowc(REAL_ONE, s) = cexp(mul(s, ZERO))
+        [by rewrite the-real-zero-is-zero with-the-logarithm]
+      @the-product-vanishes |
+        mul(s, ZERO) = ZERO
+        [using polynomial(complex)]
+      @the-exponent-vanishes |
+        cpowc(REAL_ONE, s) = cexp(ZERO)
+        [by rewrite the-product-vanishes with-the-zero]
+      @the-exponential-at-zero |
+        cexp(ZERO) = ONE
+        [by cite theComplexExponentialAtZeroIsOne]
+      @conclusion-a-power-of-one |
+        cpowc(REAL_ONE, s) = ONE
+        [using chain the-exponent-vanishes the-exponential-at-zero]
+    }
+  @conclusion |
+    forall s: Complex; cpowc(REAL_ONE, s) = ONE
+    [by generalize generalize-s]
+qed
+
+// x^(s+t) = x^s · x^t: the exponents distribute over log x, and `cexp` splits the sum.
+theorem aComplexPowerOfASumOfExponentsIsTheProduct: forall x: Real; forall s, t: Complex;
+  real_less_than(REAL_ZERO, x) -> cpowc(x, add(s, t)) = mul(cpowc(x, s), cpowc(x, t))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-s |
+        fix s: Complex {
+          @generalize-t |
+            fix t: Complex {
+              @given-x-positive |
+                assume real_less_than(REAL_ZERO, x) {
+                  @x-is-positive |
+                    real_less_than(REAL_ZERO, x)
+                    [by hypothesis given-x-positive]
+                  @the-definition-at-the-sum |
+                    cpowc(x, add(s, t)) = cexp(mul(add(s, t), fromReal(log(x))))
+                    [using specialize definitionOfAComplexPower(x, add(s, t)) x-is-positive]
+                  @the-exponent-distributes |
+                    mul(add(s, t), fromReal(log(x))) = add(mul(s, fromReal(log(x))), mul(t, fromReal(log(x))))
+                    [using polynomial(complex)]
+                  @with-the-exponent-split |
+                    cpowc(x, add(s, t)) = cexp(add(mul(s, fromReal(log(x))), mul(t, fromReal(log(x)))))
+                    [by rewrite the-exponent-distributes the-definition-at-the-sum]
+                  @the-exponential-splits |
+                    cexp(add(mul(s, fromReal(log(x))), mul(t, fromReal(log(x)))))
+                      = mul(cexp(mul(s, fromReal(log(x)))), cexp(mul(t, fromReal(log(x)))))
+                    [using specialize theComplexExponentialOfASumIsTheProduct(mul(s, fromReal(log(x))), mul(t, fromReal(log(x))))]
+                  @as-a-product-of-exponentials |
+                    cpowc(x, add(s, t)) = mul(cexp(mul(s, fromReal(log(x)))), cexp(mul(t, fromReal(log(x)))))
+                    [using chain with-the-exponent-split the-exponential-splits]
+                  @the-definition-at-s |
+                    cpowc(x, s) = cexp(mul(s, fromReal(log(x))))
+                    [using specialize definitionOfAComplexPower(x, s) x-is-positive]
+                  @the-definition-at-t |
+                    cpowc(x, t) = cexp(mul(t, fromReal(log(x))))
+                    [using specialize definitionOfAComplexPower(x, t) x-is-positive]
+                  @with-the-first-factor |
+                    cpowc(x, add(s, t)) = mul(cpowc(x, s), cexp(mul(t, fromReal(log(x)))))
+                    [by rewrite the-definition-at-s as-a-product-of-exponentials]
+                  @conclusion-a-power-of-a-sum |
+                    cpowc(x, add(s, t)) = mul(cpowc(x, s), cpowc(x, t))
+                    [by rewrite the-definition-at-t with-the-first-factor]
+                }
+              @conclusion-for-positive-x |
+                real_less_than(REAL_ZERO, x) -> cpowc(x, add(s, t)) = mul(cpowc(x, s), cpowc(x, t))
+                [by discharge given-x-positive]
+            }
+          @discharge-t |
+            forall t: Complex; real_less_than(REAL_ZERO, x) -> cpowc(x, add(s, t)) = mul(cpowc(x, s), cpowc(x, t))
+            [by generalize generalize-t]
+        }
+      @discharge-s |
+        forall s, t: Complex; real_less_than(REAL_ZERO, x) -> cpowc(x, add(s, t)) = mul(cpowc(x, s), cpowc(x, t))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall x: Real; forall s, t: Complex; real_less_than(REAL_ZERO, x) -> cpowc(x, add(s, t)) = mul(cpowc(x, s), cpowc(x, t))
+    [by generalize generalize-x]
+qed
