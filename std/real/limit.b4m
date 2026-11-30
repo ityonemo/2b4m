@@ -59,6 +59,7 @@ intheory aConvergentSequenceHasOneLimit
 intheory theLimitIsTheValueConvergedTo
 intheory aPointwiseNegationConvergesToTheNegation
 intheory aConvergentSequenceHasAConvergentNegation
+intheory aLimitRespectsAnUpperBound
 intheory aPointwiseSumConvergesToTheSum
 intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
@@ -2261,5 +2262,184 @@ proof
     forall s: Seq; forall a: Real;
       convergesTo(s, a) ->
       (exists u: Seq; (forall i: Nat; at(u, i) = neg(at(s, i))) and convergesTo(u, neg(a)))
+    [by generalize generalize-s]
+qed
+
+// -- order ------------------------------------------------------------------------------------
+
+// A LIMIT RESPECTS AN UPPER BOUND: if every entry is at most `c`, so is the limit. Note the
+// bound need NOT be strict in the conclusion even if it is in the hypothesis — a sequence of
+// strictly-smaller entries can converge UP TO its bound, which is why this is stated with `<=`
+// and why the strict version is false.
+//
+// THE ARGUMENT, via `beatenByEveryPositiveMeansNonpositive`: for any positive ep, pick an index
+// past the threshold; then
+//   L - c = (L - s_i) + (s_i - c) <= |L - s_i| + 0 < ep
+// so `L - c` is beaten by every positive, hence nonpositive, hence `L <= c`.
+theorem aLimitRespectsAnUpperBound: forall s: Seq; forall a, c: Real;
+  convergesTo(s, a) -> (forall i: Nat; less_or_equal(at(s, i), c)) -> less_or_equal(a, c)
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @beaten-means-nonpositive |
+    forall x: Real;
+      (forall ep: Real; less_than(ZERO, ep) -> less_than(x, ep)) -> less_or_equal(x, ZERO)
+    [using import(real) beatenByEveryPositiveMeansNonpositive]
+  @value-at-most-abs |
+    forall x: Real; less_or_equal(x, abs(x))
+    [using import(real_abs) aValueIsAtMostItsAbsoluteValue]
+  @diff-symmetric |
+    forall x, y: Real; abs(sub(x, y)) = abs(sub(y, x))
+    [using import(real_abs) absOfADifferenceIsSymmetric]
+  @le-then-lt |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @succ-of-nat |
+    forall n: Nat; nat_less_than(n, peano.succ(n))
+    [using import(peano_order) lessThanSelf]
+  @diff-nonpositive-iff-at-most |
+    forall x, y: Real; less_or_equal(sub(x, y), ZERO) iff less_or_equal(x, y)
+    [using import(real) aNonpositiveDifferenceMeansAtMost]
+  @le-plus-lt |
+    forall x, y, z, w: Real; less_or_equal(x, y) -> less_than(z, w) -> less_than(add(x, z), add(y, w))
+    [using import(real) lessOrEqualPlusLessThanAdds]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-a |
+        fix a: Real {
+          @generalize-c |
+            fix c: Real {
+              @given-converges |
+                assume convergesTo(s, a) {
+                  @given-bounded |
+                    assume forall i: Nat; less_or_equal(at(s, i), c) {
+                      @s-converges |
+                        convergesTo(s, a)
+                        [by hypothesis given-converges]
+                      @entries-bounded |
+                        forall i: Nat; less_or_equal(at(s, i), c)
+                        [by hypothesis given-bounded]
+                      @s-unfolds |
+                        convergesTo(s, a) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep))
+                        [using specialize converges-unfolds(s, a)]
+                      @s-epsilon-n |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          exists n: Nat; forall i: Nat;
+                          nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                        [using tautology s-converges s-unfolds]
+                      @generalize-ep |
+                        fix ep: Real {
+                          @given-ep-positive |
+                            assume less_than(ZERO, ep) {
+                              @ep-positive |
+                                less_than(ZERO, ep)
+                                [by hypothesis given-ep-positive]
+                              @threshold-exists |
+                                exists n: Nat; forall i: Nat;
+                                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                [using specialize s-epsilon-n(ep) ep-positive]
+                              @with-threshold |
+                                unpack n0: Nat from threshold-exists {
+                                  @past-n0 |
+                                    forall i: Nat;
+                                      nat_less_than(n0, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                    [by hypothesis with-threshold]
+                                  // one index past the threshold is enough
+                                  @past-at-succ |
+                                    nat_less_than(n0, peano.succ(n0))
+                                    [using specialize succ-of-nat(n0)]
+                                  @error-small |
+                                    less_than(abs(sub(at(s, peano.succ(n0)), a)), ep)
+                                    [using specialize past-n0(peano.succ(n0)) past-at-succ]
+                                  @entry-bounded |
+                                    less_or_equal(at(s, peano.succ(n0)), c)
+                                    [using specialize entries-bounded(peano.succ(n0))]
+                                  // a - c = (a - s_i) + (s_i - c), and each piece is controlled
+                                  @first-piece-at-most-abs |
+                                    less_or_equal(sub(a, at(s, peano.succ(n0))), abs(sub(a, at(s, peano.succ(n0)))))
+                                    [using specialize value-at-most-abs(sub(a, at(s, peano.succ(n0))))]
+                                  @abs-flips |
+                                    abs(sub(a, at(s, peano.succ(n0)))) = abs(sub(at(s, peano.succ(n0)), a))
+                                    [using specialize diff-symmetric(a, at(s, peano.succ(n0)))]
+                                  @first-piece-at-most-error |
+                                    less_or_equal(sub(a, at(s, peano.succ(n0))), abs(sub(at(s, peano.succ(n0)), a)))
+                                    [by rewrite abs-flips first-piece-at-most-abs]
+                                  @first-piece-small |
+                                    less_than(sub(a, at(s, peano.succ(n0))), ep)
+                                    [using specialize le-then-lt(sub(a, at(s, peano.succ(n0))), abs(sub(at(s, peano.succ(n0)), a)), ep) first-piece-at-most-error error-small]
+                                  // the second piece is nonpositive, so the sum is below ep
+                                  @second-iff |
+                                    less_or_equal(sub(at(s, peano.succ(n0)), c), ZERO) iff less_or_equal(at(s, peano.succ(n0)), c)
+                                    [using specialize diff-nonpositive-iff-at-most(at(s, peano.succ(n0)), c)]
+                                  @second-piece-nonpositive |
+                                    less_or_equal(sub(at(s, peano.succ(n0)), c), ZERO)
+                                    [using tautology entry-bounded second-iff]
+                                  // (a - s_i) + (s_i - c) < ep + 0 = ep
+                                  @sum-below |
+                                    less_than(add(sub(at(s, peano.succ(n0)), c), sub(a, at(s, peano.succ(n0)))), add(ZERO, ep))
+                                    [using specialize le-plus-lt(sub(at(s, peano.succ(n0)), c), ZERO, sub(a, at(s, peano.succ(n0))), ep) second-piece-nonpositive first-piece-small]
+                                  @sum-is-the-diff |
+                                    add(sub(at(s, peano.succ(n0)), c), sub(a, at(s, peano.succ(n0)))) = sub(a, c)
+                                    [using polynomial(real)]
+                                  @zero-plus-ep |
+                                    add(ZERO, ep) = ep
+                                    [using polynomial(real)]
+                                  @diff-below-zero-plus-ep |
+                                    less_than(sub(a, c), add(ZERO, ep))
+                                    [by rewrite sum-is-the-diff sum-below]
+                                  @conclusion-diff-small |
+                                    less_than(sub(a, c), ep)
+                                    [by rewrite zero-plus-ep diff-below-zero-plus-ep]
+                                }
+                              @diff-small |
+                                less_than(sub(a, c), ep)
+                                [by unpacked with-threshold]
+                            }
+                          @conclusion-at-ep |
+                            less_than(ZERO, ep) -> less_than(sub(a, c), ep)
+                            [by discharge given-ep-positive]
+                        }
+                      @beaten-by-every |
+                        forall ep: Real; less_than(ZERO, ep) -> less_than(sub(a, c), ep)
+                        [by generalize generalize-ep]
+                      @diff-nonpositive |
+                        less_or_equal(sub(a, c), ZERO)
+                        [using specialize beaten-means-nonpositive(sub(a, c)) beaten-by-every]
+                      @final-iff |
+                        less_or_equal(sub(a, c), ZERO) iff less_or_equal(a, c)
+                        [using specialize diff-nonpositive-iff-at-most(a, c)]
+                      @conclusion-a-at-most-c |
+                        less_or_equal(a, c)
+                        [using tautology diff-nonpositive final-iff]
+                    }
+                  @conclusion-bounded |
+                    (forall i: Nat; less_or_equal(at(s, i), c)) -> less_or_equal(a, c)
+                    [by discharge given-bounded]
+                }
+              @conclusion-at-c |
+                convergesTo(s, a) -> (forall i: Nat; less_or_equal(at(s, i), c)) -> less_or_equal(a, c)
+                [by discharge given-converges]
+            }
+          @discharge-c |
+            forall c: Real;
+              convergesTo(s, a) -> (forall i: Nat; less_or_equal(at(s, i), c)) -> less_or_equal(a, c)
+            [by generalize generalize-c]
+        }
+      @discharge-a |
+        forall a, c: Real;
+          convergesTo(s, a) -> (forall i: Nat; less_or_equal(at(s, i), c)) -> less_or_equal(a, c)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: Seq; forall a, c: Real;
+      convergesTo(s, a) -> (forall i: Nat; less_or_equal(at(s, i), c)) -> less_or_equal(a, c)
     [by generalize generalize-s]
 qed

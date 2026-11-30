@@ -39,6 +39,9 @@ pred nonzero(a: Real):
 
 // What this file proves (verified manifest):
 intheory aPositiveIsNonzero
+intheory lessOrEqualPlusLessThanAdds
+intheory aNonpositiveDifferenceMeansAtMost
+intheory beatenByEveryPositiveMeansNonpositive
 intheory aPositiveQuotientOfPositivesIsPositive
 intheory aQuotientTimesItsDivisorIsTheDividend
 intheory zeroDifferenceMeansEqual
@@ -217,6 +220,219 @@ axiom definitionOfTwo: TWO = add(ONE, ONE)
 
 oper div(a: Real, b: Real) => Real requires nonzero(b):
   div(a, b) = mul(a, recip(b)).
+
+// A NON-STRICT PLUS A STRICT BOUND ADDS STRICTLY. `lessThanAddBoth` needs both strict; an ε
+// argument that has one piece merely nonpositive and the other strictly small needs this mix.
+theorem lessOrEqualPlusLessThanAdds: forall a, b, c, d: Real;
+  less_or_equal(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+proof
+  @le-add-right-here |
+    forall p, q, r: Real; less_or_equal(p, q) -> less_or_equal(add(p, r), add(q, r))
+    [by cite lessOrEqualAddRight]
+  @lt-add-right-here |
+    forall p, q, r: Real; less_than(p, q) -> less_than(add(p, r), add(q, r))
+    [by cite lessThanAddRight]
+  @le-then-lt-here |
+    forall p, q, r: Real; less_or_equal(p, q) -> less_than(q, r) -> less_than(p, r)
+    [by cite lessOrEqualThenLessThan]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-c |
+            fix c: Real {
+              @generalize-d |
+                fix d: Real {
+                  @given-le |
+                    assume less_or_equal(a, b) {
+                      @given-lt |
+                        assume less_than(c, d) {
+                          @a-at-most-b |
+                            less_or_equal(a, b)
+                            [by hypothesis given-le]
+                          @c-below-d |
+                            less_than(c, d)
+                            [by hypothesis given-lt]
+                          // a + c <= b + c < b + d, routing both through right-addition
+                          @first-shift |
+                            less_or_equal(add(a, c), add(b, c))
+                            [using specialize le-add-right-here(a, b, c) a-at-most-b]
+                          @second-shift-flipped |
+                            less_than(add(c, b), add(d, b))
+                            [using specialize lt-add-right-here(c, d, b) c-below-d]
+                          @left-commutes |
+                            add(c, b) = add(b, c)
+                            [using polynomial]
+                          @right-commutes |
+                            add(d, b) = add(b, d)
+                            [using polynomial]
+                          @second-shift-half |
+                            less_than(add(b, c), add(d, b))
+                            [by rewrite left-commutes second-shift-flipped]
+                          @second-shift |
+                            less_than(add(b, c), add(b, d))
+                            [by rewrite right-commutes second-shift-half]
+                          @conclusion-adds |
+                            less_than(add(a, c), add(b, d))
+                            [using specialize le-then-lt-here(add(a, c), add(b, c), add(b, d)) first-shift second-shift]
+                        }
+                      @conclusion-lt |
+                        less_than(c, d) -> less_than(add(a, c), add(b, d))
+                        [by discharge given-lt]
+                    }
+                  @conclusion-at-d |
+                    less_or_equal(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+                    [by discharge given-le]
+                }
+              @discharge-d |
+                forall d: Real;
+                  less_or_equal(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+                [by generalize generalize-d]
+            }
+          @discharge-c |
+            forall c, d: Real;
+              less_or_equal(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c, d: Real;
+          less_or_equal(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c, d: Real;
+      less_or_equal(a, b) -> less_than(c, d) -> less_than(add(a, c), add(b, d))
+    [by generalize generalize-a]
+qed
+
+// A NONPOSITIVE DIFFERENCE MEANS AT MOST: `x - y <= 0` iff `x <= y`. The order-meets-arithmetic
+// bridge an ε argument needs after characterizing a difference.
+theorem aNonpositiveDifferenceMeansAtMost: forall x, y: Real;
+  less_or_equal(sub(x, y), ZERO) iff less_or_equal(x, y)
+proof
+  @le-add-right |
+    forall p, q, r: Real; less_or_equal(p, q) -> less_or_equal(add(p, r), add(q, r))
+    [by cite lessOrEqualAddRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-nonpositive |
+            assume less_or_equal(sub(x, y), ZERO) {
+              @nonpositive |
+                less_or_equal(sub(x, y), ZERO)
+                [by hypothesis given-nonpositive]
+              // add y to both sides: (x - y) + y = x and 0 + y = y
+              @shifted |
+                less_or_equal(add(sub(x, y), y), add(ZERO, y))
+                [using specialize le-add-right(sub(x, y), ZERO, y) nonpositive]
+              @left-is-x |
+                add(sub(x, y), y) = x
+                [using polynomial]
+              @right-is-y |
+                add(ZERO, y) = y
+                [using polynomial]
+              @step |
+                less_or_equal(x, add(ZERO, y))
+                [by rewrite left-is-x shifted]
+              @conclusion-at-most |
+                less_or_equal(x, y)
+                [by rewrite right-is-y step]
+            }
+          @forward |
+            less_or_equal(sub(x, y), ZERO) -> less_or_equal(x, y)
+            [by discharge given-nonpositive]
+          @given-at-most |
+            assume less_or_equal(x, y) {
+              @at-most |
+                less_or_equal(x, y)
+                [by hypothesis given-at-most]
+              // subtract y from both sides: x + neg(y) = x - y and y + neg(y) = 0
+              @shifted-back |
+                less_or_equal(add(x, neg(y)), add(y, neg(y)))
+                [using specialize le-add-right(x, y, neg(y)) at-most]
+              @left-is-diff |
+                add(x, neg(y)) = sub(x, y)
+                [using polynomial]
+              @right-is-zero |
+                add(y, neg(y)) = ZERO
+                [using polynomial]
+              @step-back |
+                less_or_equal(sub(x, y), add(y, neg(y)))
+                [by rewrite left-is-diff shifted-back]
+              @conclusion-nonpositive-back |
+                less_or_equal(sub(x, y), ZERO)
+                [by rewrite right-is-zero step-back]
+            }
+          @backward |
+            less_or_equal(x, y) -> less_or_equal(sub(x, y), ZERO)
+            [by discharge given-at-most]
+          @conclusion-at-y |
+            less_or_equal(sub(x, y), ZERO) iff less_or_equal(x, y)
+            [by make_equivalence forward backward]
+        }
+      @discharge-y |
+        forall y: Real; less_or_equal(sub(x, y), ZERO) iff less_or_equal(x, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; less_or_equal(sub(x, y), ZERO) iff less_or_equal(x, y)
+    [by generalize generalize-x]
+qed
+
+// BEATEN BY EVERY POSITIVE MEANS NONPOSITIVE: if `x < ep` for every positive `ep`, then
+// `x <= 0`. This is the ε-characterization that every order-limit argument runs on — a limit
+// respects a bound because its distance from the bound is beaten by every epsilon.
+//
+// Contrapositive, and that is how it is proved: were `x` positive, `ep = x` would be a positive
+// epsilon with `x < x`, contradicting irreflexivity.
+theorem beatenByEveryPositiveMeansNonpositive: forall x: Real;
+  (forall ep: Real; less_than(ZERO, ep) -> less_than(x, ep)) -> less_or_equal(x, ZERO)
+proof
+  @irreflexive |
+    forall p: Real; not less_than(p, p)
+    [by cite lessThanIrreflexive]
+  @is-not-greater |
+    forall p, q: Real; less_or_equal(p, q) iff (not less_than(q, p))
+    [by cite lessOrEqualIsNotGreater]
+  @generalize-x |
+    fix x: Real {
+      @given-beaten |
+        assume forall ep: Real; less_than(ZERO, ep) -> less_than(x, ep) {
+          @beaten |
+            forall ep: Real; less_than(ZERO, ep) -> less_than(x, ep)
+            [by hypothesis given-beaten]
+          @given-x-positive |
+            assume less_than(ZERO, x) {
+              @x-positive |
+                less_than(ZERO, x)
+                [by hypothesis given-x-positive]
+              @beaten-by-itself |
+                less_than(x, x)
+                [using specialize beaten(x) x-positive]
+              @not-beaten-by-itself |
+                not less_than(x, x)
+                [using specialize irreflexive(x)]
+            }
+          @x-not-positive |
+            not less_than(ZERO, x)
+            [by contradiction given-x-positive beaten-by-itself not-beaten-by-itself]
+          @at-most-zero |
+            less_or_equal(x, ZERO) iff (not less_than(ZERO, x))
+            [using specialize is-not-greater(x, ZERO)]
+          @conclusion-nonpositive |
+            less_or_equal(x, ZERO)
+            [using tautology x-not-positive at-most-zero]
+        }
+      @conclusion-at-x |
+        (forall ep: Real; less_than(ZERO, ep) -> less_than(x, ep)) -> less_or_equal(x, ZERO)
+        [by discharge given-beaten]
+    }
+  @conclusion |
+    forall x: Real;
+      (forall ep: Real; less_than(ZERO, ep) -> less_than(x, ep)) -> less_or_equal(x, ZERO)
+    [by generalize generalize-x]
+qed
 
 // A POSITIVE OVER A POSITIVE IS POSITIVE — the general form of `halfOfAPositiveIsPositive`,
 // needed wherever the divisor is a computed bound rather than the constant TWO.
