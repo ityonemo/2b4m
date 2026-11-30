@@ -36,6 +36,7 @@ define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 // What this file proves (verified manifest):
 intheory aNonnegativeSeriesHasMonotonePartialSums
 intheory aNonnegativeSeriesWithBoundedPartialSumsIsSummable
+intheory termwiseBoundsBoundThePartialSums
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -401,4 +402,118 @@ proof
       (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
       (forall k: Nat; less_or_equal(sumUpTo(s, k), c)) -> summable(s)
     [by generalize generalize-s]
+qed
+
+// -- termwise bounds -------------------------------------------------------------------------
+
+// TERMWISE DOMINATION CARRIES TO THE PARTIAL SUMS: `a_i <= b_i` at every index gives
+// `sumUpTo(a, k) <= sumUpTo(b, k)` at every k. Induction on k, adding one pair of terms.
+theorem termwiseBoundsBoundThePartialSums: forall a, b: Series;
+  (forall i: Nat; less_or_equal(term(a, i), term(b, i))) ->
+  (forall k: Nat; less_or_equal(sumUpTo(a, k), sumUpTo(b, k)))
+proof
+  @appends |
+    forall s2: Series; forall k2: Nat;
+      sumUpTo(s2, peano.succ(k2)) = add(sumUpTo(s2, k2), term(s2, k2))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @empty-sum |
+    forall s2: Series; sumUpTo(s2, peano.ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @le-refl |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @add-both |
+    forall x, y, z, w: Real;
+      less_or_equal(x, y) -> less_or_equal(z, w) -> less_or_equal(add(x, z), add(y, w))
+    [using import(real) lessOrEqualAddBoth]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @given-termwise |
+            assume forall i: Nat; less_or_equal(term(a, i), term(b, i)) {
+              @termwise |
+                forall i: Nat; less_or_equal(term(a, i), term(b, i))
+                [by hypothesis given-termwise]
+              // base: both empty sums are ZERO
+              @a-empty |
+                sumUpTo(a, peano.ZERO) = ZERO
+                [using specialize empty-sum(a)]
+              @b-empty |
+                sumUpTo(b, peano.ZERO) = ZERO
+                [using specialize empty-sum(b)]
+              @zero-reflexive |
+                less_or_equal(ZERO, ZERO)
+                [using specialize le-refl(ZERO)]
+              @zero-is-b-empty |
+                ZERO = sumUpTo(b, peano.ZERO)
+                [by symmetry b-empty]
+              @a-empty-at-most-zero |
+                less_or_equal(sumUpTo(a, peano.ZERO), ZERO)
+                [by rewrite a-empty zero-reflexive]
+              @base-case |
+                less_or_equal(sumUpTo(a, peano.ZERO), sumUpTo(b, peano.ZERO))
+                [by rewrite zero-is-b-empty a-empty-at-most-zero]
+              @generalize-k |
+                fix k: Nat {
+                  @given-hypothesis |
+                    assume less_or_equal(sumUpTo(a, k), sumUpTo(b, k)) {
+                      @hypothesis-at-k |
+                        less_or_equal(sumUpTo(a, k), sumUpTo(b, k))
+                        [by hypothesis given-hypothesis]
+                      @terms-at-k |
+                        less_or_equal(term(a, k), term(b, k))
+                        [using specialize termwise(k)]
+                      @sums-add |
+                        less_or_equal(add(sumUpTo(a, k), term(a, k)), add(sumUpTo(b, k), term(b, k)))
+                        [using specialize add-both(sumUpTo(a, k), sumUpTo(b, k), term(a, k), term(b, k)) hypothesis-at-k terms-at-k]
+                      @a-at-succ |
+                        sumUpTo(a, peano.succ(k)) = add(sumUpTo(a, k), term(a, k))
+                        [using specialize appends(a, k)]
+                      @b-at-succ |
+                        sumUpTo(b, peano.succ(k)) = add(sumUpTo(b, k), term(b, k))
+                        [using specialize appends(b, k)]
+                      @a-sum-is-succ |
+                        add(sumUpTo(a, k), term(a, k)) = sumUpTo(a, peano.succ(k))
+                        [by symmetry a-at-succ]
+                      @b-sum-is-succ |
+                        add(sumUpTo(b, k), term(b, k)) = sumUpTo(b, peano.succ(k))
+                        [by symmetry b-at-succ]
+                      @half-at-succ |
+                        less_or_equal(sumUpTo(a, peano.succ(k)), add(sumUpTo(b, k), term(b, k)))
+                        [by rewrite a-sum-is-succ sums-add]
+                      @conclusion-step |
+                        less_or_equal(sumUpTo(a, peano.succ(k)), sumUpTo(b, peano.succ(k)))
+                        [by rewrite b-sum-is-succ half-at-succ]
+                    }
+                  @conclusion-at-k |
+                    less_or_equal(sumUpTo(a, k), sumUpTo(b, k)) ->
+                      less_or_equal(sumUpTo(a, peano.succ(k)), sumUpTo(b, peano.succ(k)))
+                    [by discharge given-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  less_or_equal(sumUpTo(a, k), sumUpTo(b, k)) ->
+                  less_or_equal(sumUpTo(a, peano.succ(k)), sumUpTo(b, peano.succ(k)))
+                [by generalize generalize-k]
+              @all-k |
+                forall k: Nat; less_or_equal(sumUpTo(a, k), sumUpTo(b, k))
+                [using instantiation peano.induction((fun k: Nat => less_or_equal(sumUpTo(a, k), sumUpTo(b, k)))) base-case induction-step-for-all-k]
+            }
+          @conclusion-at-b |
+            (forall i: Nat; less_or_equal(term(a, i), term(b, i))) ->
+              (forall k: Nat; less_or_equal(sumUpTo(a, k), sumUpTo(b, k)))
+            [by discharge given-termwise]
+        }
+      @discharge-b |
+        forall b: Series;
+          (forall i: Nat; less_or_equal(term(a, i), term(b, i))) ->
+          (forall k: Nat; less_or_equal(sumUpTo(a, k), sumUpTo(b, k)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series;
+      (forall i: Nat; less_or_equal(term(a, i), term(b, i))) ->
+      (forall k: Nat; less_or_equal(sumUpTo(a, k), sumUpTo(b, k)))
+    [by generalize generalize-a]
 qed
