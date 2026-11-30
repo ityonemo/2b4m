@@ -41,6 +41,8 @@ oper abs = real_abs.abs
 oper maxUpTo = sequence.maxUpTo
 oper absMaxUpTo = sequence.absMaxUpTo
 oper rmax = real.max
+oper mul = real.mul
+pred nonzero = real.nonzero
 const ONE = real.ONE
 
 sort Seq = sequence.Seq
@@ -58,6 +60,9 @@ intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
 intheory everyMagnitudeUpToIsAtMostTheRunningMagnitude
 intheory aConvergentSequenceIsBounded
+intheory theProductErrorSplits
+intheory aPointwiseProductConvergesToTheProduct
+intheory twoConvergentSequencesHaveAConvergentProduct
 
 // -- convergence and the limit ----------------------------------------------------------------
 
@@ -1488,5 +1493,492 @@ proof
     forall s: Seq; forall a: Real;
       convergesTo(s, a) ->
       (exists m: Real; less_than(ZERO, m) and (forall i: Nat; less_than(abs(at(s, i)), m)))
+    [by generalize generalize-s]
+qed
+
+// -- the product rule -------------------------------------------------------------------------
+
+// The error identity the product rule runs on: ring algebra, so `polynomial` closes it.
+theorem theProductErrorSplits: forall x, y, c, d: Real;
+  sub(mul(x, y), mul(c, d)) = add(mul(x, sub(y, d)), mul(d, sub(x, c)))
+proof
+  @conclusion |
+    forall x, y, c, d: Real;
+      sub(mul(x, y), mul(c, d)) = add(mul(x, sub(y, d)), mul(d, sub(x, c)))
+    [using polynomial_quantified(real)]
+qed
+
+// THE PRODUCT RULE. `s_i·t_i - a·b = s_i·(t_i - b) + b·(s_i - a)`: the first term has a BOUNDED
+// factor (s converges, hence is bounded), the second has the constant b. Each is driven under
+// ep/2 by `aBoundedFactorScalesTheError`.
+//
+// ONE BOUND FOR BOTH TERMS. The natural reading takes M for s and |b| for the constant, but |b|
+// may be ZERO — and `div` by it would owe positivity. Taking `m = max(M, |b| + 1)` bounds both
+// factors at once and is positive because M is, which halves the bookkeeping and removes the
+// zero case entirely.
+theorem aPointwiseProductConvergesToTheProduct: forall s, t, u: Seq; forall a, b: Real;
+  (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+  convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall el: Real;
+      convergesTo(s2, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), el)), ep))
+    [by cite convergesToMeaning]
+  @bounded |
+    forall s2: Seq; forall a2: Real;
+      convergesTo(s2, a2) ->
+      (exists m: Real; less_than(ZERO, m) and (forall i: Nat; less_than(abs(at(s2, i)), m)))
+    [by cite aConvergentSequenceIsBounded]
+  @error-splits |
+    forall x, y, c, d: Real;
+      sub(mul(x, y), mul(c, d)) = add(mul(x, sub(y, d)), mul(d, sub(x, c)))
+    [by cite theProductErrorSplits]
+  @scales |
+    forall x, y, m, e: Real;
+      nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) ->
+      less_than(abs(x), m) -> less_than(abs(y), div(e, m)) ->
+      less_than(abs(mul(x, y)), e)
+    [using import(real_abs) aBoundedFactorScalesTheError]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-make-whole |
+    forall ep: Real; add(div(ep, TWO), div(ep, TWO)) = ep
+    [using import(real) twoHalvesMakeAWhole]
+  @add-both |
+    forall x, y, c, d: Real; less_than(x, y) -> less_than(c, d) -> less_than(add(x, c), add(y, d))
+    [using import(real) lessThanAddBoth]
+  @triangle |
+    forall x, y: Real; less_or_equal(abs(add(x, y)), add(abs(x), abs(y)))
+    [using import(real_abs) triangleInequality]
+  @le-then-lt |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @lt-then-le |
+    forall x, y, c: Real; less_than(x, y) -> less_or_equal(y, c) -> less_than(x, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @at-most-then-below |
+    forall m, n, k: Nat; nat_less_or_equal(m, n) -> nat_less_than(n, k) -> nat_less_than(m, k)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @max-left |
+    forall m, n: Nat; nat_less_or_equal(m, nat_max(m, n))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-right |
+    forall m, n: Nat; nat_less_or_equal(n, nat_max(m, n))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  @rmax-left |
+    forall x, y: Real; less_or_equal(x, rmax(x, y))
+    [using import(real) maxIsAtLeastTheLeft]
+  @rmax-right |
+    forall x, y: Real; less_or_equal(y, rmax(x, y))
+    [using import(real) maxIsAtLeastTheRight]
+  @below-successor |
+    forall x: Real; less_than(x, add(x, ONE))
+    [using import(real) aValueIsBelowItsSuccessorValue]
+  @positive-is-nonzero |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @quotient-positive |
+    forall e, m: Real;
+      nonzero(m) -> less_than(ZERO, e) -> less_than(ZERO, m) -> less_than(ZERO, div(e, m))
+    [using import(real) aPositiveQuotientOfPositivesIsPositive]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-u |
+            fix u: Seq {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-b |
+                    fix b: Real {
+                      @given-pointwise |
+                        assume forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)) {
+                          @given-s |
+                            assume convergesTo(s, a) {
+                              @given-t |
+                                assume convergesTo(t, b) {
+                                  @entries-are-products |
+                                    forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))
+                                    [by hypothesis given-pointwise]
+                                  @s-converges |
+                                    convergesTo(s, a)
+                                    [by hypothesis given-s]
+                                  @t-converges |
+                                    convergesTo(t, b)
+                                    [by hypothesis given-t]
+                                  @s-is-bounded |
+                                    exists m: Real; less_than(ZERO, m) and (forall i: Nat; less_than(abs(at(s, i)), m))
+                                    [using specialize bounded(s, a) s-converges]
+                                  @u-unfolds |
+                                    convergesTo(u, mul(a, b)) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep))
+                                    [using specialize converges-unfolds(u, mul(a, b))]
+                                  @s-unfolds |
+                                    convergesTo(s, a) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep))
+                                    [using specialize converges-unfolds(s, a)]
+                                  @t-unfolds |
+                                    convergesTo(t, b) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(t, i), b)), ep))
+                                    [using specialize converges-unfolds(t, b)]
+                                  @s-epsilon-n |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), ep)
+                                    [using tautology s-converges s-unfolds]
+                                  @t-epsilon-n |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(t, i), b)), ep)
+                                    [using tautology t-converges t-unfolds]
+                                  @with-the-bound-m |
+                                    unpack m0: Real from s-is-bounded {
+                                      @bound-facts |
+                                        less_than(ZERO, m0) and (forall i: Nat; less_than(abs(at(s, i)), m0))
+                                        [by hypothesis with-the-bound-m]
+                                      @m0-positive |
+                                        less_than(ZERO, m0)
+                                        [by and_lhs bound-facts]
+                                      @entries-below-m0 |
+                                        forall i: Nat; less_than(abs(at(s, i)), m0)
+                                        [by and_rhs bound-facts]
+                                      // ONE bound for both factors: m = max(m0, |b| + 1)
+                                      @m0-at-most-m |
+                                        less_or_equal(m0, rmax(m0, add(abs(b), ONE)))
+                                        [using specialize rmax-left(m0, add(abs(b), ONE))]
+                                      @b-slack-at-most-m |
+                                        less_or_equal(add(abs(b), ONE), rmax(m0, add(abs(b), ONE)))
+                                        [using specialize rmax-right(m0, add(abs(b), ONE))]
+                                      @m-positive |
+                                        less_than(ZERO, rmax(m0, add(abs(b), ONE)))
+                                        [using specialize lt-then-le(ZERO, m0, rmax(m0, add(abs(b), ONE))) m0-positive m0-at-most-m]
+                                      @m-nonzero |
+                                        nonzero(rmax(m0, add(abs(b), ONE)))
+                                        [using specialize positive-is-nonzero(rmax(m0, add(abs(b), ONE))) m-positive]
+                                      // |b| < |b| + 1 <= m, so the constant factor is bounded too
+                                      @b-below-slack |
+                                        less_than(abs(b), add(abs(b), ONE))
+                                        [using specialize below-successor(abs(b))]
+                                      @b-below-m |
+                                        less_than(abs(b), rmax(m0, add(abs(b), ONE)))
+                                        [using specialize lt-then-le(abs(b), add(abs(b), ONE), rmax(m0, add(abs(b), ONE))) b-below-slack b-slack-at-most-m]
+                                      // every s entry is below m0, hence below the combined bound
+                                      @generalize-j |
+                                        fix j: Nat {
+                                          @entry-below-m0 |
+                                            less_than(abs(at(s, j)), m0)
+                                            [using specialize entries-below-m0(j)]
+                                          @conclusion-entry-below-m |
+                                            less_than(abs(at(s, j)), rmax(m0, add(abs(b), ONE)))
+                                            [using specialize lt-then-le(abs(at(s, j)), m0, rmax(m0, add(abs(b), ONE))) entry-below-m0 m0-at-most-m]
+                                        }
+                                      @entry-below-m |
+                                        forall j: Nat; less_than(abs(at(s, j)), rmax(m0, add(abs(b), ONE)))
+                                        [by generalize generalize-j]
+                                      @generalize-ep |
+                                        fix ep: Real {
+                                          @given-ep-positive |
+                                            assume less_than(ZERO, ep) {
+                                              @ep-positive |
+                                                less_than(ZERO, ep)
+                                                [by hypothesis given-ep-positive]
+                                              @half-ep-positive |
+                                                less_than(ZERO, div(ep, TWO))
+                                                [using specialize half-positive(ep) ep-positive]
+                                              @quarter-positive |
+                                                less_than(ZERO, div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                [using specialize quotient-positive(div(ep, TWO), rmax(m0, add(abs(b), ONE))) m-nonzero half-ep-positive m-positive]
+                                              // each sequence is driven within (ep/2)/m of its limit
+                                              @s-threshold-exists |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) -> less_than(abs(sub(at(s, i), a)), div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                [using specialize s-epsilon-n(div(div(ep, TWO), rmax(m0, add(abs(b), ONE)))) quarter-positive]
+                                              @t-threshold-exists |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) -> less_than(abs(sub(at(t, i), b)), div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                [using specialize t-epsilon-n(div(div(ep, TWO), rmax(m0, add(abs(b), ONE)))) quarter-positive]
+                                              @with-s-threshold |
+                                                unpack n1: Nat from s-threshold-exists {
+                                                  @past-n1 |
+                                                    forall i: Nat;
+                                                      nat_less_than(n1, i) -> less_than(abs(sub(at(s, i), a)), div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                    [by hypothesis with-s-threshold]
+                                                  @with-t-threshold |
+                                                    unpack n2: Nat from t-threshold-exists {
+                                                      @past-n2 |
+                                                        forall i: Nat;
+                                                          nat_less_than(n2, i) -> less_than(abs(sub(at(t, i), b)), div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                        [by hypothesis with-t-threshold]
+                                                      @generalize-i |
+                                                        fix i: Nat {
+                                                          @given-past-max |
+                                                            assume nat_less_than(nat_max(n1, n2), i) {
+                                                              @past-max |
+                                                                nat_less_than(nat_max(n1, n2), i)
+                                                                [by hypothesis given-past-max]
+                                                              @n1-at-most-max |
+                                                                nat_less_or_equal(n1, nat_max(n1, n2))
+                                                                [using specialize max-left(n1, n2)]
+                                                              @n2-at-most-max |
+                                                                nat_less_or_equal(n2, nat_max(n1, n2))
+                                                                [using specialize max-right(n1, n2)]
+                                                              @past-n1-at-i |
+                                                                nat_less_than(n1, i)
+                                                                [using specialize at-most-then-below(n1, nat_max(n1, n2), i) n1-at-most-max past-max]
+                                                              @past-n2-at-i |
+                                                                nat_less_than(n2, i)
+                                                                [using specialize at-most-then-below(n2, nat_max(n1, n2), i) n2-at-most-max past-max]
+                                                              @s-error-small |
+                                                                less_than(abs(sub(at(s, i), a)), div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                                [using specialize past-n1(i) past-n1-at-i]
+                                                              @t-error-small |
+                                                                less_than(abs(sub(at(t, i), b)), div(div(ep, TWO), rmax(m0, add(abs(b), ONE))))
+                                                                [using specialize past-n2(i) past-n2-at-i]
+                                                              @s-entry-below-m |
+                                                                less_than(abs(at(s, i)), rmax(m0, add(abs(b), ONE)))
+                                                                [using specialize entry-below-m(i)]
+                                                              // FIRST TERM: s_i * (t_i - b), bounded factor s_i
+                                                              @first-term-small |
+                                                                less_than(abs(mul(at(s, i), sub(at(t, i), b))), div(ep, TWO))
+                                                                [using specialize scales(at(s, i), sub(at(t, i), b), rmax(m0, add(abs(b), ONE)), div(ep, TWO)) m-nonzero m-positive half-ep-positive s-entry-below-m t-error-small]
+                                                              // SECOND TERM: b * (s_i - a), bounded factor b
+                                                              @second-term-small |
+                                                                less_than(abs(mul(b, sub(at(s, i), a))), div(ep, TWO))
+                                                                [using specialize scales(b, sub(at(s, i), a), rmax(m0, add(abs(b), ONE)), div(ep, TWO)) m-nonzero m-positive half-ep-positive b-below-m s-error-small]
+                                                              // the two halves beat ep
+                                                              @terms-below-halves |
+                                                                less_than(add(abs(mul(at(s, i), sub(at(t, i), b))), abs(mul(b, sub(at(s, i), a)))),
+                                                                  add(div(ep, TWO), div(ep, TWO)))
+                                                                [using specialize add-both(abs(mul(at(s, i), sub(at(t, i), b))), div(ep, TWO), abs(mul(b, sub(at(s, i), a))), div(ep, TWO)) first-term-small second-term-small]
+                                                              @halves-are-ep |
+                                                                add(div(ep, TWO), div(ep, TWO)) = ep
+                                                                [using specialize halves-make-whole(ep)]
+                                                              @terms-below-ep |
+                                                                less_than(add(abs(mul(at(s, i), sub(at(t, i), b))), abs(mul(b, sub(at(s, i), a)))), ep)
+                                                                [by rewrite halves-are-ep terms-below-halves]
+                                                              // the product's error IS the sum of those two terms
+                                                              @u-at-i |
+                                                                at(u, i) = mul(at(s, i), at(t, i))
+                                                                [using specialize entries-are-products(i)]
+                                                              @seed |
+                                                                sub(at(u, i), mul(a, b)) = sub(at(u, i), mul(a, b))
+                                                                [by reflexivity]
+                                                              @error-as-products |
+                                                                sub(at(u, i), mul(a, b)) = sub(mul(at(s, i), at(t, i)), mul(a, b))
+                                                                [by rewrite u-at-i seed]
+                                                              @split |
+                                                                sub(mul(at(s, i), at(t, i)), mul(a, b)) = add(mul(at(s, i), sub(at(t, i), b)), mul(b, sub(at(s, i), a)))
+                                                                [using specialize error-splits(at(s, i), at(t, i), a, b)]
+                                                              @error-split |
+                                                                sub(at(u, i), mul(a, b)) = add(mul(at(s, i), sub(at(t, i), b)), mul(b, sub(at(s, i), a)))
+                                                                [by rewrite split error-as-products]
+                                                              @triangle-at-the-terms |
+                                                                less_or_equal(abs(add(mul(at(s, i), sub(at(t, i), b)), mul(b, sub(at(s, i), a)))),
+                                                                  add(abs(mul(at(s, i), sub(at(t, i), b))), abs(mul(b, sub(at(s, i), a)))))
+                                                                [using specialize triangle(mul(at(s, i), sub(at(t, i), b)), mul(b, sub(at(s, i), a)))]
+                                                              @error-at-most-terms |
+                                                                less_or_equal(abs(sub(at(u, i), mul(a, b))),
+                                                                  add(abs(mul(at(s, i), sub(at(t, i), b))), abs(mul(b, sub(at(s, i), a)))))
+                                                                [by rewrite error-split triangle-at-the-terms]
+                                                              @conclusion-near-at-i |
+                                                                less_than(abs(sub(at(u, i), mul(a, b))), ep)
+                                                                [using specialize le-then-lt(abs(sub(at(u, i), mul(a, b))), add(abs(mul(at(s, i), sub(at(t, i), b))), abs(mul(b, sub(at(s, i), a)))), ep) error-at-most-terms terms-below-ep]
+                                                            }
+                                                          @conclusion-at-i |
+                                                            nat_less_than(nat_max(n1, n2), i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep)
+                                                            [by discharge given-past-max]
+                                                        }
+                                                      @all-past-the-max |
+                                                        forall i: Nat;
+                                                          nat_less_than(nat_max(n1, n2), i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep)
+                                                        [by generalize generalize-i]
+                                                      @conclusion-threshold-inner |
+                                                        exists n: Nat; forall i: Nat;
+                                                          nat_less_than(n, i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep)
+                                                        [by witness(nat_max(n1, n2)) all-past-the-max]
+                                                    }
+                                                  @conclusion-with-n1 |
+                                                    exists n: Nat; forall i: Nat;
+                                                      nat_less_than(n, i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep)
+                                                    [by unpacked with-t-threshold]
+                                                }
+                                              @threshold-exists |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep)
+                                                [by unpacked with-s-threshold]
+                                            }
+                                          @conclusion-at-ep |
+                                            less_than(ZERO, ep) ->
+                                              (exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep))
+                                            [by discharge given-ep-positive]
+                                        }
+                                      @the-epsilon-n-condition |
+                                        forall ep: Real; less_than(ZERO, ep) ->
+                                          (exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) -> less_than(abs(sub(at(u, i), mul(a, b))), ep))
+                                        [by generalize generalize-ep]
+                                      @conclusion-converges-inner |
+                                        convergesTo(u, mul(a, b))
+                                        [using tautology the-epsilon-n-condition u-unfolds]
+                                    }
+                                  @conclusion-u-converges |
+                                    convergesTo(u, mul(a, b))
+                                    [by unpacked with-the-bound-m]
+                                }
+                              @conclusion-t |
+                                convergesTo(t, b) -> convergesTo(u, mul(a, b))
+                                [by discharge given-t]
+                            }
+                          @conclusion-s |
+                            convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+                            [by discharge given-s]
+                        }
+                      @conclusion-at-b |
+                        (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+                          convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+                        [by discharge given-pointwise]
+                    }
+                  @discharge-b |
+                    forall b: Real;
+                      (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+                      convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Real;
+                  (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+                  convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+                [by generalize generalize-a]
+            }
+          @discharge-u |
+            forall u: Seq; forall a, b: Real;
+              (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+              convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+            [by generalize generalize-u]
+        }
+      @discharge-t |
+        forall t, u: Seq; forall a, b: Real;
+          (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+          convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, u: Seq; forall a, b: Real;
+      (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))) ->
+      convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, mul(a, b))
+    [by generalize generalize-s]
+qed
+
+// THE CONSUMER FORM, as for the sum: two convergent sequences HAVE a pointwise product, and it
+// converges to the product of the limits. Unpacks the builder so a consumer never names it.
+theorem twoConvergentSequencesHaveAConvergentProduct: forall s, t: Seq; forall a, b: Real;
+  convergesTo(s, a) -> convergesTo(t, b) ->
+  (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+  and convergesTo(u, mul(a, b)))
+proof
+  @product-exists |
+    forall s2, t2: Seq;
+      exists u: Seq; forall i: Nat; at(u, i) = mul(at(s2, i), at(t2, i))
+    [using import(sequence) pointwiseProductExists]
+  @the-product-rule |
+    forall s2, t2, u2: Seq; forall a2, b2: Real;
+      (forall i: Nat; at(u2, i) = mul(at(s2, i), at(t2, i))) ->
+      convergesTo(s2, a2) -> convergesTo(t2, b2) -> convergesTo(u2, mul(a2, b2))
+    [by cite aPointwiseProductConvergesToTheProduct]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-s |
+                    assume convergesTo(s, a) {
+                      @given-t |
+                        assume convergesTo(t, b) {
+                          @s-converges |
+                            convergesTo(s, a)
+                            [by hypothesis given-s]
+                          @t-converges |
+                            convergesTo(t, b)
+                            [by hypothesis given-t]
+                          @a-product-exists |
+                            exists u: Seq; forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))
+                            [using specialize product-exists(s, t)]
+                          @with-the-product-u |
+                            unpack u: Seq from a-product-exists {
+                              @entries-are-products |
+                                forall i: Nat; at(u, i) = mul(at(s, i), at(t, i))
+                                [by hypothesis with-the-product-u]
+                              @u-converges |
+                                convergesTo(u, mul(a, b))
+                                [using specialize the-product-rule(s, t, u, a, b) entries-are-products s-converges t-converges]
+                              @both-halves |
+                                (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+                                  and convergesTo(u, mul(a, b))
+                                [by both entries-are-products u-converges]
+                              @conclusion-witnessed |
+                                exists u2: Seq; (forall i: Nat; at(u2, i) = mul(at(s, i), at(t, i)))
+                                  and convergesTo(u2, mul(a, b))
+                                [by witness(u) both-halves]
+                            }
+                          @conclusion-product-converges |
+                            exists u2: Seq; (forall i: Nat; at(u2, i) = mul(at(s, i), at(t, i)))
+                              and convergesTo(u2, mul(a, b))
+                            [by unpacked with-the-product-u]
+                        }
+                      @conclusion-t |
+                        convergesTo(t, b) ->
+                          (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+                          and convergesTo(u, mul(a, b)))
+                        [by discharge given-t]
+                    }
+                  @conclusion-at-b |
+                    convergesTo(s, a) -> convergesTo(t, b) ->
+                      (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+                      and convergesTo(u, mul(a, b)))
+                    [by discharge given-s]
+                }
+              @discharge-b |
+                forall b: Real;
+                  convergesTo(s, a) -> convergesTo(t, b) ->
+                  (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+                  and convergesTo(u, mul(a, b)))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              convergesTo(s, a) -> convergesTo(t, b) ->
+              (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+              and convergesTo(u, mul(a, b)))
+            [by generalize generalize-a]
+        }
+      @discharge-t |
+        forall t: Seq; forall a, b: Real;
+          convergesTo(s, a) -> convergesTo(t, b) ->
+          (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+          and convergesTo(u, mul(a, b)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; forall a, b: Real;
+      convergesTo(s, a) -> convergesTo(t, b) ->
+      (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+      and convergesTo(u, mul(a, b)))
     [by generalize generalize-s]
 qed
