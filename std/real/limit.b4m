@@ -61,6 +61,7 @@ intheory aPointwiseNegationConvergesToTheNegation
 intheory aConvergentSequenceHasAConvergentNegation
 intheory aLimitRespectsAnUpperBound
 intheory aLimitRespectsALowerBound
+intheory theSqueezeTheorem
 intheory aPointwiseSumConvergesToTheSum
 intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
@@ -2550,4 +2551,285 @@ proof
     forall s: Seq; forall a, c: Real;
       convergesTo(s, a) -> (forall i: Nat; less_or_equal(c, at(s, i))) -> less_or_equal(c, a)
     [by generalize generalize-s]
+qed
+
+// -- the squeeze theorem ----------------------------------------------------------------------
+
+// SQUEEZED BETWEEN TWO SEQUENCES WITH A COMMON LIMIT. If `lo_i <= mid_i <= hi_i` at every index
+// and both outer sequences converge to the SAME value, the middle one converges there too.
+//
+// THE ARGUMENT avoids ε entirely. Past a threshold serving both outer sequences,
+//   L - ep < lo_i <= mid_i <= hi_i < L + ep
+// so `mid_i` sits within ep of L. The bookkeeping is two one-sided bounds composed with
+// transitivity, which is why this needs no new arithmetic — unlike the product rule, nothing
+// gets scaled.
+theorem theSqueezeTheorem: forall lo, mid, hi: Seq; forall el: Real;
+  (forall i: Nat; less_or_equal(at(lo, i), at(mid, i))) ->
+  (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+  convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall e2: Real;
+      convergesTo(s2, e2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> less_than(abs(sub(at(s2, i), e2)), ep))
+    [by cite convergesToMeaning]
+  // |x - L| < ep is the two-sided bound, in the form the squeeze produces
+  @abs-bound-splits |
+    forall x, c, ep: Real;
+      less_than(abs(sub(x, c)), ep) iff (less_than(sub(x, c), ep) and less_than(neg(ep), sub(x, c)))
+    [using import(real_abs) anAbsoluteBoundIsTwoSided]
+  @le-then-lt |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @lt-then-le |
+    forall x, y, z: Real; less_than(x, y) -> less_or_equal(y, z) -> less_than(x, z)
+    [using import(real) lessThanThenLessOrEqual]
+  @le-sub-right |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_or_equal(sub(x, c), sub(y, c))
+    [using import(real) lessOrEqualSubRight]
+  @at-most-then-below |
+    forall m, n, k: Nat; nat_less_or_equal(m, n) -> nat_less_than(n, k) -> nat_less_than(m, k)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @max-left |
+    forall m, n: Nat; nat_less_or_equal(m, nat_max(m, n))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-right |
+    forall m, n: Nat; nat_less_or_equal(n, nat_max(m, n))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  @generalize-lo |
+    fix lo: Seq {
+      @generalize-mid |
+        fix mid: Seq {
+          @generalize-hi |
+            fix hi: Seq {
+              @generalize-el |
+                fix el: Real {
+                  @given-lower |
+                    assume forall i: Nat; less_or_equal(at(lo, i), at(mid, i)) {
+                      @given-upper |
+                        assume forall i: Nat; less_or_equal(at(mid, i), at(hi, i)) {
+                          @given-lo-converges |
+                            assume convergesTo(lo, el) {
+                              @given-hi-converges |
+                                assume convergesTo(hi, el) {
+                                  @lo-below-mid |
+                                    forall i: Nat; less_or_equal(at(lo, i), at(mid, i))
+                                    [by hypothesis given-lower]
+                                  @mid-below-hi |
+                                    forall i: Nat; less_or_equal(at(mid, i), at(hi, i))
+                                    [by hypothesis given-upper]
+                                  @lo-converges |
+                                    convergesTo(lo, el)
+                                    [by hypothesis given-lo-converges]
+                                  @hi-converges |
+                                    convergesTo(hi, el)
+                                    [by hypothesis given-hi-converges]
+                                  @lo-unfolds |
+                                    convergesTo(lo, el) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(lo, i), el)), ep))
+                                    [using specialize converges-unfolds(lo, el)]
+                                  @hi-unfolds |
+                                    convergesTo(hi, el) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(hi, i), el)), ep))
+                                    [using specialize converges-unfolds(hi, el)]
+                                  @mid-unfolds |
+                                    convergesTo(mid, el) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(mid, i), el)), ep))
+                                    [using specialize converges-unfolds(mid, el)]
+                                  @lo-epsilon-n |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(lo, i), el)), ep)
+                                    [using tautology lo-converges lo-unfolds]
+                                  @hi-epsilon-n |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(hi, i), el)), ep)
+                                    [using tautology hi-converges hi-unfolds]
+                                  @generalize-ep |
+                                    fix ep: Real {
+                                      @given-ep-positive |
+                                        assume less_than(ZERO, ep) {
+                                          @ep-positive |
+                                            less_than(ZERO, ep)
+                                            [by hypothesis given-ep-positive]
+                                          @lo-threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(lo, i), el)), ep)
+                                            [using specialize lo-epsilon-n(ep) ep-positive]
+                                          @hi-threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(hi, i), el)), ep)
+                                            [using specialize hi-epsilon-n(ep) ep-positive]
+                                          @with-lo-threshold |
+                                            unpack n1: Nat from lo-threshold-exists {
+                                              @past-n1 |
+                                                forall i: Nat;
+                                                  nat_less_than(n1, i) -> less_than(abs(sub(at(lo, i), el)), ep)
+                                                [by hypothesis with-lo-threshold]
+                                              @with-hi-threshold |
+                                                unpack n2: Nat from hi-threshold-exists {
+                                                  @past-n2 |
+                                                    forall i: Nat;
+                                                      nat_less_than(n2, i) -> less_than(abs(sub(at(hi, i), el)), ep)
+                                                    [by hypothesis with-hi-threshold]
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @given-past-max |
+                                                        assume nat_less_than(nat_max(n1, n2), i) {
+                                                          @past-max |
+                                                            nat_less_than(nat_max(n1, n2), i)
+                                                            [by hypothesis given-past-max]
+                                                          @n1-at-most-max |
+                                                            nat_less_or_equal(n1, nat_max(n1, n2))
+                                                            [using specialize max-left(n1, n2)]
+                                                          @n2-at-most-max |
+                                                            nat_less_or_equal(n2, nat_max(n1, n2))
+                                                            [using specialize max-right(n1, n2)]
+                                                          @past-n1-at-i |
+                                                            nat_less_than(n1, i)
+                                                            [using specialize at-most-then-below(n1, nat_max(n1, n2), i) n1-at-most-max past-max]
+                                                          @past-n2-at-i |
+                                                            nat_less_than(n2, i)
+                                                            [using specialize at-most-then-below(n2, nat_max(n1, n2), i) n2-at-most-max past-max]
+                                                          @lo-near |
+                                                            less_than(abs(sub(at(lo, i), el)), ep)
+                                                            [using specialize past-n1(i) past-n1-at-i]
+                                                          @hi-near |
+                                                            less_than(abs(sub(at(hi, i), el)), ep)
+                                                            [using specialize past-n2(i) past-n2-at-i]
+                                                          // unpack both into two-sided bounds
+                                                          @lo-two-sided |
+                                                            less_than(abs(sub(at(lo, i), el)), ep) iff
+                                                              (less_than(sub(at(lo, i), el), ep) and less_than(neg(ep), sub(at(lo, i), el)))
+                                                            [using specialize abs-bound-splits(at(lo, i), el, ep)]
+                                                          @hi-two-sided |
+                                                            less_than(abs(sub(at(hi, i), el)), ep) iff
+                                                              (less_than(sub(at(hi, i), el), ep) and less_than(neg(ep), sub(at(hi, i), el)))
+                                                            [using specialize abs-bound-splits(at(hi, i), el, ep)]
+                                                          @lo-above-neg-ep |
+                                                            less_than(neg(ep), sub(at(lo, i), el))
+                                                            [using tautology lo-near lo-two-sided]
+                                                          @hi-below-ep |
+                                                            less_than(sub(at(hi, i), el), ep)
+                                                            [using tautology hi-near hi-two-sided]
+                                                          // the squeeze, on differences
+                                                          @lo-below-mid-at-i |
+                                                            less_or_equal(at(lo, i), at(mid, i))
+                                                            [using specialize lo-below-mid(i)]
+                                                          @mid-below-hi-at-i |
+                                                            less_or_equal(at(mid, i), at(hi, i))
+                                                            [using specialize mid-below-hi(i)]
+                                                          @lo-diff-at-most-mid-diff |
+                                                            less_or_equal(sub(at(lo, i), el), sub(at(mid, i), el))
+                                                            [using specialize le-sub-right(at(lo, i), at(mid, i), el) lo-below-mid-at-i]
+                                                          @mid-diff-at-most-hi-diff |
+                                                            less_or_equal(sub(at(mid, i), el), sub(at(hi, i), el))
+                                                            [using specialize le-sub-right(at(mid, i), at(hi, i), el) mid-below-hi-at-i]
+                                                          @mid-above-neg-ep |
+                                                            less_than(neg(ep), sub(at(mid, i), el))
+                                                            [using specialize lt-then-le(neg(ep), sub(at(lo, i), el), sub(at(mid, i), el)) lo-above-neg-ep lo-diff-at-most-mid-diff]
+                                                          @mid-below-ep |
+                                                            less_than(sub(at(mid, i), el), ep)
+                                                            [using specialize le-then-lt(sub(at(mid, i), el), sub(at(hi, i), el), ep) mid-diff-at-most-hi-diff hi-below-ep]
+                                                          @mid-two-sided |
+                                                            less_than(abs(sub(at(mid, i), el)), ep) iff
+                                                              (less_than(sub(at(mid, i), el), ep) and less_than(neg(ep), sub(at(mid, i), el)))
+                                                            [using specialize abs-bound-splits(at(mid, i), el, ep)]
+                                                          @conclusion-mid-near |
+                                                            less_than(abs(sub(at(mid, i), el)), ep)
+                                                            [using tautology mid-below-ep mid-above-neg-ep mid-two-sided]
+                                                        }
+                                                      @conclusion-at-i |
+                                                        nat_less_than(nat_max(n1, n2), i) -> less_than(abs(sub(at(mid, i), el)), ep)
+                                                        [by discharge given-past-max]
+                                                    }
+                                                  @all-past |
+                                                    forall i: Nat;
+                                                      nat_less_than(nat_max(n1, n2), i) -> less_than(abs(sub(at(mid, i), el)), ep)
+                                                    [by generalize generalize-i]
+                                                  @conclusion-threshold-inner |
+                                                    exists n: Nat; forall i: Nat;
+                                                      nat_less_than(n, i) -> less_than(abs(sub(at(mid, i), el)), ep)
+                                                    [by witness(nat_max(n1, n2)) all-past]
+                                                }
+                                              @conclusion-with-n1 |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) -> less_than(abs(sub(at(mid, i), el)), ep)
+                                                [by unpacked with-hi-threshold]
+                                            }
+                                          @threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) -> less_than(abs(sub(at(mid, i), el)), ep)
+                                            [by unpacked with-lo-threshold]
+                                        }
+                                      @conclusion-at-ep |
+                                        less_than(ZERO, ep) ->
+                                          (exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) -> less_than(abs(sub(at(mid, i), el)), ep))
+                                        [by discharge given-ep-positive]
+                                    }
+                                  @the-epsilon-n-condition |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      (exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> less_than(abs(sub(at(mid, i), el)), ep))
+                                    [by generalize generalize-ep]
+                                  @conclusion-mid-converges |
+                                    convergesTo(mid, el)
+                                    [using tautology the-epsilon-n-condition mid-unfolds]
+                                }
+                              @conclusion-hi |
+                                convergesTo(hi, el) -> convergesTo(mid, el)
+                                [by discharge given-hi-converges]
+                            }
+                          @conclusion-lo |
+                            convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+                            [by discharge given-lo-converges]
+                        }
+                      @conclusion-upper |
+                        (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+                          convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+                        [by discharge given-upper]
+                    }
+                  @conclusion-at-el |
+                    (forall i: Nat; less_or_equal(at(lo, i), at(mid, i))) ->
+                      (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+                      convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+                    [by discharge given-lower]
+                }
+              @discharge-el |
+                forall el: Real;
+                  (forall i: Nat; less_or_equal(at(lo, i), at(mid, i))) ->
+                  (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+                  convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+                [by generalize generalize-el]
+            }
+          @discharge-hi |
+            forall hi: Seq; forall el: Real;
+              (forall i: Nat; less_or_equal(at(lo, i), at(mid, i))) ->
+              (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+              convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+            [by generalize generalize-hi]
+        }
+      @discharge-mid |
+        forall mid, hi: Seq; forall el: Real;
+          (forall i: Nat; less_or_equal(at(lo, i), at(mid, i))) ->
+          (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+          convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+        [by generalize generalize-mid]
+    }
+  @conclusion |
+    forall lo, mid, hi: Seq; forall el: Real;
+      (forall i: Nat; less_or_equal(at(lo, i), at(mid, i))) ->
+      (forall i: Nat; less_or_equal(at(mid, i), at(hi, i))) ->
+      convergesTo(lo, el) -> convergesTo(hi, el) -> convergesTo(mid, el)
+    [by generalize generalize-lo]
 qed
