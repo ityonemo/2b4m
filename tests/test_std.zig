@@ -89,7 +89,7 @@ pub fn addTests(
     // `IDENTITY` fold (`foldUpTo`) + recursion axioms, and fold-structure theorems.
     // This is the STRUCTURE that std/integer-sequence.b4m models (Value:Int,
     // combine:mul, IDENTITY:ONE, foldUpTo:productUpTo) to recover the finite product.
-    ctx.okSilent(&.{ "check", "std/sequence.b4m" });
+    ctx.okSilent(&.{ "check", "std/function/sequence.b4m" });
 
     // finite integer sequences + products (std/integer-sequence.b4m): a `Seq` sort
     // with an `at(s,i)` accessor and a recursive `productUpTo(s,k)` over the nonneg-ℤ

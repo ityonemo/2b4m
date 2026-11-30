@@ -11,14 +11,22 @@
 // and `i: Nat` is a sort error, since `apply` takes `function.Left`. The sort is duplicated; the
 // PROOFS are shared.
 theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 theory element <<< "std/element.b4m"
 theory function <<< "std/function.b4m"
 
 sort Nat = peano.Nat
+const ZERO = peano.ZERO
+oper succ = peano.succ
+oper add = peano.add
+pred less_than = peano.less_than
+pred at_most = peano_order.less_or_equal
+
 sort Value = element.Element
 
 // What this file proves (verified manifest):
 intheory sequencesAgreeingEverywhereAreEqual
+intheory foldOneCombinesIdentity
 
 // -- the sequence sort ------------------------------------------------------------------------
 
@@ -39,7 +47,65 @@ axiom sequenceFromSpec(spec(Nat, Value)):
   spec(i, v) and (forall v2: Value; spec(i, v2) -> v = v2))
   -> (exists s: Seq; forall i: Nat; spec(i, at(s, i)))
 
-// The mapping that makes the two axioms above instances. A consumer wanting a generic function
+// -- building a sequence ----------------------------------------------------------------------
+//
+// `at` reads a sequence; these axioms produce one. Each states that a `Seq` with the given
+// entry-graph EXISTS, and claims nothing about entries outside the stated range. They do not
+// mention the fold, so a `Seq` is modelable with no fold at all.
+//
+// A caller whose `Value` domain IS the index domain — entries that are themselves indices —
+// additionally needs a reindex-past-a-threshold builder, whose entries are `less_than`/`succ`
+// manipulated. That is not generic over an abstract `Value` and belongs in the caller.
+
+// The prepend x :: s: a sequence whose head is x and whose tail (indices shifted
+// up by one) is s. at(result, 0) = x, and at(result, succ i) = at(s, i).
+axiom seqPrependExists: forall x: Value; forall s: Seq;
+  exists u: Seq;
+  at(u, ZERO) = x
+  and (forall i: Nat; at(u, succ(i)) = at(s, i))
+
+// -- the fold layer ---------------------------------------------------------
+
+const IDENTITY: Value
+oper combine(a: Value, b: Value) => Value
+oper foldUpTo(s: Seq, k: Nat) => Value
+
+// foldUpTo by recursion on the (nonneg) upper bound k:
+//   foldUpTo(s, 0)      = IDENTITY
+//   foldUpTo(s, succ k) = combine(foldUpTo(s, k), at(s, k))
+axiom foldZero: forall s: Seq; foldUpTo(s, ZERO) = IDENTITY
+axiom foldSucc: forall s: Seq; forall k: Nat; foldUpTo(s, succ(k)) = combine(foldUpTo(s, k), at(s, k))
+
+// -- fold-existence axioms (WITH a foldUpTo clause) -------------------------
+
+// The singleton sequence [x]: its first entry is x and its length-one fold is x.
+axiom seqSingletonExists: forall x: Value;
+  exists s: Seq; at(s, ZERO) = x and foldUpTo(s, succ(ZERO)) = x
+
+// -- fold-structure theorems (transfer onto a modeling caller) --------------
+
+// The concatenation s ++ t of the first j entries of s with the first k entries
+// of t: the result agrees with s below j, agrees with (shifted) t on the next k
+// slots, and its length-(j+k) fold is the combine of the two pieces.
+axiom seqConcatExists: forall s: Seq; forall t: Seq; forall j: Nat; forall k: Nat;
+  exists u: Seq;
+  (forall i: Nat; less_than(i, j) -> at(u, i) = at(s, i))
+  and (forall i: Nat; less_than(i, k) -> at(u, add(j, i)) = at(t, i))
+  and foldUpTo(u, add(j, k)) = combine(foldUpTo(s, j), foldUpTo(t, k))
+
+// The sequence s with the entry at index m (0 ≤ m ≤ k) deleted: its length-k
+// fold combined with the removed entry recovers s's length-(k+1) fold, and its
+// entries are those of s with index m skipped (unchanged below m, shifted up by
+// one at and above m). The entry-agreement clauses let a per-entry hypothesis on
+// s's first k+1 entries transfer to t's first k entries.
+axiom seqRemoveExists: forall s: Seq; forall k: Nat; forall m: Nat;
+  less_than(m, succ(k)) ->
+  exists t: Seq;
+  combine(foldUpTo(t, k), at(s, m)) = foldUpTo(s, succ(k))
+  and (forall i: Nat; less_than(i, m) -> at(t, i) = at(s, i))
+  and (forall i: Nat; at_most(m, i) -> less_than(i, k) -> at(t, i) = at(s, succ(i)))
+
+// The mapping that makes the extensionality and spec axioms above instances. A consumer wanting a generic function
 // fact transfers it through here.
 model ASequenceIsAFunction {
   function.Fn: Seq
@@ -52,6 +118,8 @@ model ASequenceIsAFunction {
 
 // -- what a consumer needs --------------------------------------------------------------------
 
+// -- what a consumer needs --------------------------------------------------------------------
+
 // Extensionality as a biconditional, transferred from the generic theory.
 theorem sequencesAgreeingEverywhereAreEqual: forall s, t: Seq;
   (forall i: Nat; at(s, i) = at(t, i)) iff s = t
@@ -59,4 +127,27 @@ proof
   @conclusion |
     forall s, t: Seq; (forall i: Nat; at(s, i) = at(t, i)) iff s = t
     [using model(ASequenceIsAFunction) function.functionsAgreeingEverywhereAreEqual]
+qed
+
+// The length-one fold combines IDENTITY with the sole entry: foldUpTo(s, 1) =
+// combine(IDENTITY, at(s, 0)). Unfold foldSucc at ZERO, then foldZero. A caller
+// modeling combine:mul, IDENTITY:ONE transfers this to productUpTo(s, 1) =
+// mul(ONE, at(s, 0)) via [using model(…) sequence.foldOneCombinesIdentity].
+theorem foldOneCombinesIdentity: forall s: Seq; foldUpTo(s, succ(ZERO)) = combine(IDENTITY, at(s, ZERO))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @fold-succ-at-zero |
+        foldUpTo(s, succ(ZERO)) = combine(foldUpTo(s, ZERO), at(s, ZERO))
+        [using specialize foldSucc(s, ZERO)]
+      @fold-at-zero-is-identity |
+        foldUpTo(s, ZERO) = IDENTITY
+        [using specialize foldZero(s)]
+      @fold-one-combines-identity |
+        foldUpTo(s, succ(ZERO)) = combine(IDENTITY, at(s, ZERO))
+        [by rewrite fold-at-zero-is-identity fold-succ-at-zero]
+    }
+  @conclusion |
+    forall s: Seq; foldUpTo(s, succ(ZERO)) = combine(IDENTITY, at(s, ZERO))
+    [by generalize generalize-s]
 qed
