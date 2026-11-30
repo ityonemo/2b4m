@@ -1,0 +1,404 @@
+// std/real/sequence/series/convergence.b4m — CONVERGENCE TESTS for a series, and ABSOLUTE
+// CONVERGENCE.
+//
+// A test decides summability without exhibiting the total. Each rests on the partial-sum
+// sequence and a fact from the limit layer, so the work here is relating a series' terms to its
+// partial sums rather than doing fresh ε reasoning.
+//
+// ABSOLUTE CONVERGENCE lives here too, because it is the comparison test applied to |a_i| and
+// needs nothing else; it earns its own file only if it grows.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+const ZERO = real.ZERO
+oper add = real.add
+pred nat_less_than = peano.less_than
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+pred convergesTo = limit.convergesTo
+pred summableTo = series.summableTo
+pred summable = series.summable
+
+sort Series = series.Series
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+
+define less_or_equal(a, b) = real.less_or_equal(a, b)
+define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
+
+// What this file proves (verified manifest):
+intheory aNonnegativeSeriesHasMonotonePartialSums
+intheory aNonnegativeSeriesWithBoundedPartialSumsIsSummable
+
+// -- partial sums of a nonnegative series -----------------------------------------------------
+
+// NONNEGATIVE TERMS MAKE THE PARTIAL SUMS NONDECREASING. This is what lets monotone convergence
+// decide summability: a nonnegative series is summable exactly when its partial sums are
+// bounded, with no ε argument anywhere.
+//
+// Induction on the gap: `sumUpTo(s, j)` for `k <= j` is `sumUpTo(s, k)` plus a run of
+// nonnegative terms.
+theorem aNonnegativeSeriesHasMonotonePartialSums: forall s: Series;
+  (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+  (forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j)))
+proof
+  @appends |
+    forall s2: Series; forall k2: Nat;
+      sumUpTo(s2, peano.succ(k2)) = add(sumUpTo(s2, k2), term(s2, k2))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @le-refl |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @le-transitive |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @adding-nonneg-grows |
+    forall x, y: Real; less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+    [using import(real) addingANonnegativeDoesNotDecrease]
+  @nat-nothing-below-zero |
+    forall n: Nat; not nat_less_than(n, peano.ZERO)
+    [using import(peano_order) notLessThanZero]
+  @nat-le-splits |
+    forall m, n: Nat; nat_less_or_equal(m, n) -> (nat_less_than(m, n) or m = n)
+    [using import(peano_order) lessOrEqualSplit]
+  @below-succ-gives-le |
+    forall m, n: Nat; nat_less_than(m, peano.succ(n)) -> nat_less_or_equal(m, n)
+    [using import(peano_order) lessThanSuccToLessOrEqual]
+  @generalize-s |
+    fix s: Series {
+      @given-nonneg |
+        assume forall i: Nat; less_or_equal(ZERO, term(s, i)) {
+          @terms-nonneg |
+            forall i: Nat; less_or_equal(ZERO, term(s, i))
+            [by hypothesis given-nonneg]
+          // induction on j: the statement is "for every k <= j, sum k <= sum j"
+          @generalize-k-base |
+            fix k: Nat {
+              @given-at-most-zero |
+                assume nat_less_or_equal(k, peano.ZERO) {
+                  @k-at-most-zero |
+                    nat_less_or_equal(k, peano.ZERO)
+                    [by hypothesis given-at-most-zero]
+                  @k-below-or-is-zero |
+                    nat_less_than(k, peano.ZERO) or k = peano.ZERO
+                    [using specialize nat-le-splits(k, peano.ZERO) k-at-most-zero]
+                  @nothing-below-zero |
+                    not nat_less_than(k, peano.ZERO)
+                    [using specialize nat-nothing-below-zero(k)]
+                  @k-is-zero |
+                    k = peano.ZERO
+                    [using tautology k-below-or-is-zero nothing-below-zero]
+                  @reflexive-at-zero |
+                    less_or_equal(sumUpTo(s, peano.ZERO), sumUpTo(s, peano.ZERO))
+                    [using specialize le-refl(sumUpTo(s, peano.ZERO))]
+                  @conclusion-base-at-k |
+                    less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.ZERO))
+                    [by rewrite k-is-zero reflexive-at-zero]
+                }
+              @conclusion-at-k-base |
+                nat_less_or_equal(k, peano.ZERO) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.ZERO))
+                [by discharge given-at-most-zero]
+            }
+          @base-case |
+            forall k: Nat; nat_less_or_equal(k, peano.ZERO) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.ZERO))
+            [by generalize generalize-k-base]
+          @generalize-j |
+            fix j: Nat {
+              @given-hypothesis |
+                assume forall k: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j)) {
+                  @hypothesis-at-j |
+                    forall k: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+                    [by hypothesis given-hypothesis]
+                  // one more term, and it is nonnegative
+                  @next-term-nonneg |
+                    less_or_equal(ZERO, term(s, j))
+                    [using specialize terms-nonneg(j)]
+                  @sum-at-succ |
+                    sumUpTo(s, peano.succ(j)) = add(sumUpTo(s, j), term(s, j))
+                    [using specialize appends(s, j)]
+                  @sum-j-at-most-the-sum |
+                    less_or_equal(sumUpTo(s, j), add(sumUpTo(s, j), term(s, j)))
+                    [using specialize adding-nonneg-grows(sumUpTo(s, j), term(s, j)) next-term-nonneg]
+                  @the-sum-is-succ |
+                    add(sumUpTo(s, j), term(s, j)) = sumUpTo(s, peano.succ(j))
+                    [by symmetry sum-at-succ]
+                  @sum-j-at-most-sum-succ |
+                    less_or_equal(sumUpTo(s, j), sumUpTo(s, peano.succ(j)))
+                    [by rewrite the-sum-is-succ sum-j-at-most-the-sum]
+                  @generalize-k-step |
+                    fix k: Nat {
+                      @given-at-most-succ |
+                        assume nat_less_or_equal(k, peano.succ(j)) {
+                          @k-at-most-succ |
+                            nat_less_or_equal(k, peano.succ(j))
+                            [by hypothesis given-at-most-succ]
+                          @k-below-or-is-succ |
+                            nat_less_than(k, peano.succ(j)) or k = peano.succ(j)
+                            [using specialize nat-le-splits(k, peano.succ(j)) k-at-most-succ]
+                          @conclusion-step-at-k |
+                            less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j)))
+                            case k-below-or-is-succ {
+                              @when-below |
+                                assume nat_less_than(k, peano.succ(j)) {
+                                  @below |
+                                    nat_less_than(k, peano.succ(j))
+                                    [by hypothesis when-below]
+                                  @k-at-most-j |
+                                    nat_less_or_equal(k, j)
+                                    [using specialize below-succ-gives-le(k, j) below]
+                                  @sum-k-at-most-sum-j |
+                                    less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+                                    [using specialize hypothesis-at-j(k) k-at-most-j]
+                                  @conclusion-below-arm |
+                                    less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j)))
+                                    [using specialize le-transitive(sumUpTo(s, k), sumUpTo(s, j), sumUpTo(s, peano.succ(j))) sum-k-at-most-sum-j sum-j-at-most-sum-succ]
+                                }
+                              @when-is-succ |
+                                assume k = peano.succ(j) {
+                                  @k-is-succ |
+                                    k = peano.succ(j)
+                                    [by hypothesis when-is-succ]
+                                  @reflexive-at-succ |
+                                    less_or_equal(sumUpTo(s, peano.succ(j)), sumUpTo(s, peano.succ(j)))
+                                    [using specialize le-refl(sumUpTo(s, peano.succ(j)))]
+                                  @conclusion-succ-arm |
+                                    less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j)))
+                                    [by rewrite k-is-succ reflexive-at-succ]
+                                }
+                            }
+                        }
+                      @conclusion-at-k-step |
+                        nat_less_or_equal(k, peano.succ(j)) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j)))
+                        [by discharge given-at-most-succ]
+                    }
+                  @all-k-at-succ |
+                    forall k: Nat; nat_less_or_equal(k, peano.succ(j)) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j)))
+                    [by generalize generalize-k-step]
+                }
+              @conclusion-step-at-j |
+                (forall k: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))) ->
+                  (forall k: Nat; nat_less_or_equal(k, peano.succ(j)) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j))))
+                [by discharge given-hypothesis]
+            }
+          @induction-step-for-all-j |
+            forall j: Nat;
+              (forall k: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))) ->
+              (forall k: Nat; nat_less_or_equal(k, peano.succ(j)) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, peano.succ(j))))
+            [by generalize generalize-j]
+          @all-j |
+            forall j: Nat; forall k: Nat;
+              nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+            [using instantiation peano.induction((fun j: Nat => forall k: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j)))) base-case induction-step-for-all-j]
+          @generalize-k-flip |
+            fix k: Nat {
+              @generalize-j-flip |
+                fix j: Nat {
+                  @at-j |
+                    forall k2: Nat; nat_less_or_equal(k2, j) -> less_or_equal(sumUpTo(s, k2), sumUpTo(s, j))
+                    [using specialize all-j(j)]
+                  @conclusion-flipped-at-j |
+                    nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+                    [using specialize at-j(k)]
+                }
+              @discharge-j-flip |
+                forall j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+                [by generalize generalize-j-flip]
+            }
+          @conclusion-monotone |
+            forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+            [by generalize generalize-k-flip]
+        }
+      @conclusion-at-s |
+        (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+          (forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j)))
+        [by discharge given-nonneg]
+    }
+  @conclusion |
+    forall s: Series;
+      (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+      (forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j)))
+    [by generalize generalize-s]
+qed
+
+// -- the comparison engine --------------------------------------------------------------------
+
+// A NONNEGATIVE SERIES WITH BOUNDED PARTIAL SUMS IS SUMMABLE. This is monotone convergence read
+// through the partial-sum sequence: the sums are nondecreasing (above) and bounded by
+// hypothesis, so they converge, and that limit IS the total.
+//
+// Every comparison-style test reduces to this — bound the partial sums, and summability follows
+// with no ε argument.
+theorem aNonnegativeSeriesWithBoundedPartialSumsIsSummable: forall s: Series; forall c: Real;
+  (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+  (forall k: Nat; less_or_equal(sumUpTo(s, k), c)) ->
+  summable(s)
+proof
+  @monotone-partial-sums |
+    forall s2: Series;
+      (forall i: Nat; less_or_equal(ZERO, term(s2, i))) ->
+      (forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s2, k), sumUpTo(s2, j)))
+    [by cite aNonnegativeSeriesHasMonotonePartialSums]
+  @monotone-bounded-converges |
+    forall p: Seq; forall c2: Real;
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(p, i), at(p, j))) ->
+      (forall i: Nat; less_or_equal(at(p, i), c2)) ->
+      (exists el: Real; convergesTo(p, el))
+    [using import(limit) aBoundedMonotoneSequenceConverges]
+  @the-partial-sums-exist |
+    forall s2: Series; exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s2, k)
+    [using import(series) thePartialSumSequenceExists]
+  @summable-from-a-total |
+    forall s2: Series; forall t: Real; summableTo(s2, t) -> summable(s2)
+    [using import(series) aSeriesWithATotalIsSummable]
+  @summable-to-unfolds |
+    forall s2: Series; forall t: Real;
+      summableTo(s2, t) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s2, k)) and convergesTo(p, t))
+    [using import(series) theMeaningOfSummableTo]
+  @generalize-s |
+    fix s: Series {
+      @generalize-c |
+        fix c: Real {
+          @given-nonneg |
+            assume forall i: Nat; less_or_equal(ZERO, term(s, i)) {
+              @given-bounded |
+                assume forall k: Nat; less_or_equal(sumUpTo(s, k), c) {
+                  @terms-nonneg |
+                    forall i: Nat; less_or_equal(ZERO, term(s, i))
+                    [by hypothesis given-nonneg]
+                  @sums-bounded |
+                    forall k: Nat; less_or_equal(sumUpTo(s, k), c)
+                    [by hypothesis given-bounded]
+                  @sums-monotone |
+                    forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+                    [using specialize monotone-partial-sums(s) terms-nonneg]
+                  @a-partial-sum-sequence |
+                    exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+                    [using specialize the-partial-sums-exist(s)]
+                  @with-the-sequence |
+                    unpack p: Seq from a-partial-sum-sequence {
+                      @entries-are-sums |
+                        forall k: Nat; at(p, k) = sumUpTo(s, k)
+                        [by hypothesis with-the-sequence]
+                      // the sequence inherits monotonicity and the bound, entry by entry
+                      @generalize-i |
+                        fix i: Nat {
+                          @generalize-j |
+                            fix j: Nat {
+                              @given-i-at-most-j |
+                                assume nat_less_or_equal(i, j) {
+                                  @i-at-most-j |
+                                    nat_less_or_equal(i, j)
+                                    [by hypothesis given-i-at-most-j]
+                                  @sums-ordered |
+                                    less_or_equal(sumUpTo(s, i), sumUpTo(s, j))
+                                    [using specialize sums-monotone(i, j) i-at-most-j]
+                                  @p-at-i |
+                                    at(p, i) = sumUpTo(s, i)
+                                    [using specialize entries-are-sums(i)]
+                                  @p-at-j |
+                                    at(p, j) = sumUpTo(s, j)
+                                    [using specialize entries-are-sums(j)]
+                                  @sum-i-is-p-i |
+                                    sumUpTo(s, i) = at(p, i)
+                                    [by symmetry p-at-i]
+                                  @sum-j-is-p-j |
+                                    sumUpTo(s, j) = at(p, j)
+                                    [by symmetry p-at-j]
+                                  @half-ordered |
+                                    less_or_equal(at(p, i), sumUpTo(s, j))
+                                    [by rewrite sum-i-is-p-i sums-ordered]
+                                  @conclusion-entries-ordered |
+                                    less_or_equal(at(p, i), at(p, j))
+                                    [by rewrite sum-j-is-p-j half-ordered]
+                                }
+                              @conclusion-at-j |
+                                nat_less_or_equal(i, j) -> less_or_equal(at(p, i), at(p, j))
+                                [by discharge given-i-at-most-j]
+                            }
+                          @all-j |
+                            forall j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(p, i), at(p, j))
+                            [by generalize generalize-j]
+                        }
+                      @p-monotone |
+                        forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(p, i), at(p, j))
+                        [by generalize generalize-i]
+                      @generalize-k |
+                        fix k: Nat {
+                          @sum-k-bounded |
+                            less_or_equal(sumUpTo(s, k), c)
+                            [using specialize sums-bounded(k)]
+                          @p-at-k |
+                            at(p, k) = sumUpTo(s, k)
+                            [using specialize entries-are-sums(k)]
+                          @sum-k-is-p-k |
+                            sumUpTo(s, k) = at(p, k)
+                            [by symmetry p-at-k]
+                          @conclusion-entry-bounded |
+                            less_or_equal(at(p, k), c)
+                            [by rewrite sum-k-is-p-k sum-k-bounded]
+                        }
+                      @p-bounded |
+                        forall k: Nat; less_or_equal(at(p, k), c)
+                        [by generalize generalize-k]
+                      @p-converges |
+                        exists el: Real; convergesTo(p, el)
+                        [using specialize monotone-bounded-converges(p, c) p-monotone p-bounded]
+                      @with-the-limit |
+                        unpack el: Real from p-converges {
+                          @p-converges-to-el |
+                            convergesTo(p, el)
+                            [by hypothesis with-the-limit]
+                          @both-halves |
+                            (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, el)
+                            [by both entries-are-sums p-converges-to-el]
+                          @a-witness |
+                            exists p2: Seq; (forall k: Nat; at(p2, k) = sumUpTo(s, k)) and convergesTo(p2, el)
+                            [by witness(p) both-halves]
+                          @unfolds-at-el |
+                            summableTo(s, el) iff
+                              (exists p2: Seq; (forall k: Nat; at(p2, k) = sumUpTo(s, k)) and convergesTo(p2, el))
+                            [using specialize summable-to-unfolds(s, el)]
+                          @sums-to-el |
+                            summableTo(s, el)
+                            [using tautology a-witness unfolds-at-el]
+                          @conclusion-summable-inner |
+                            summable(s)
+                            [using specialize summable-from-a-total(s, el) sums-to-el]
+                        }
+                      @conclusion-summable-unpacked |
+                        summable(s)
+                        [by unpacked with-the-limit]
+                    }
+                  @conclusion-summable |
+                    summable(s)
+                    [by unpacked with-the-sequence]
+                }
+              @conclusion-bounded |
+                (forall k: Nat; less_or_equal(sumUpTo(s, k), c)) -> summable(s)
+                [by discharge given-bounded]
+            }
+          @conclusion-at-c |
+            (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+              (forall k: Nat; less_or_equal(sumUpTo(s, k), c)) -> summable(s)
+            [by discharge given-nonneg]
+        }
+      @discharge-c |
+        forall c: Real;
+          (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+          (forall k: Nat; less_or_equal(sumUpTo(s, k), c)) -> summable(s)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall s: Series; forall c: Real;
+      (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+      (forall k: Nat; less_or_equal(sumUpTo(s, k), c)) -> summable(s)
+    [by generalize generalize-s]
+qed
