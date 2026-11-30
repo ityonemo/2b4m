@@ -68,6 +68,7 @@ intheory aBoundedSequenceHasALeastUpperBound
 intheory aBoundedMonotoneSequenceConverges
 intheory theLimitOfANondecreasingSequenceDominatesEveryEntry
 intheory aConstantSequenceConvergesToItsValue
+intheory aLimitFixedByAFactorIsZero
 intheory aConvergentSequenceIsCauchy
 intheory aStrictlyIncreasingMapIsAtLeastTheIdentity
 intheory aSubsequenceOfAConvergentSequenceHasTheSameLimit
@@ -4098,5 +4099,194 @@ proof
     }
   @conclusion |
     forall s: Seq; forall c: Real; (forall i: Nat; at(s, i) = c) -> convergesTo(s, c)
+    [by generalize generalize-s]
+qed
+
+// A LIMIT FIXED BY A FACTOR IS ZERO. If a sequence converges to `el` and its SHIFT converges to
+// `mul(el, r)` — which happens whenever `at(s, succ i) = mul(at(s, i), r)` — then `el = el*r`,
+// so `el*(1 - r) = 0`, so `el = 0` unless `r = 1`.
+//
+// THE SHIFT IS A SUBSEQUENCE, which is what makes this cheap: `succ` is strictly increasing, so
+// the shifted sequence inherits `el` as its limit, while the product rule gives it `el*r`.
+// Uniqueness does the rest.
+theorem aLimitFixedByAFactorIsZero: forall s: Seq; forall el, r: Real;
+  (forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r)) ->
+  convergesTo(s, el) ->
+  r != real.ONE ->
+  el = ZERO
+proof
+  @shift-map-exists |
+    exists g: IndexMap;
+      (forall n: Nat; indexAt(g, n) = peano.succ(n))
+      and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+    [using import(sequence) theShiftIndexMapExists]
+  @subsequence-keeps-limit |
+    forall s2, u2: Seq; forall g2: IndexMap; forall a2: Real;
+      (forall i: Nat; at(u2, i) = at(s2, indexAt(g2, i))) ->
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g2, i), indexAt(g2, j))) ->
+      convergesTo(s2, a2) -> convergesTo(u2, a2)
+    [by cite aSubsequenceOfAConvergentSequenceHasTheSameLimit]
+  @subsequence-exists |
+    forall s2: Seq; forall g2: IndexMap;
+      exists u: Seq; forall i: Nat; at(u, i) = at(s2, indexAt(g2, i))
+    [using import(sequence) aSubsequenceExists]
+  @constant-exists |
+    forall c: Real; exists q: Seq; forall i: Nat; at(q, i) = c
+    [using import(sequence) aConstantSequenceExists]
+  @constant-converges |
+    forall q: Seq; forall c: Real; (forall i: Nat; at(q, i) = c) -> convergesTo(q, c)
+    [by cite aConstantSequenceConvergesToItsValue]
+  @product-rule |
+    forall p, q, u2: Seq; forall x, y: Real;
+      (forall i: Nat; at(u2, i) = real.mul(at(p, i), at(q, i))) ->
+      convergesTo(p, x) -> convergesTo(q, y) -> convergesTo(u2, real.mul(x, y))
+    [by cite aPointwiseProductConvergesToTheProduct]
+  @limits-unique |
+    forall p: Seq; forall l1, l2: Real;
+      convergesTo(p, l1) -> convergesTo(p, l2) -> l1 = l2
+    [by cite aConvergentSequenceHasOneLimit]
+  @fixed-point-is-zero |
+    forall x, y: Real; x = real.mul(x, y) -> y != real.ONE -> x = ZERO
+    [using import(real) aValueFixedByAFactorIsZero]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-el |
+        fix el: Real {
+          @generalize-r |
+            fix r: Real {
+              @given-recursion |
+                assume forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r) {
+                  @given-converges |
+                    assume convergesTo(s, el) {
+                      @given-r-not-one |
+                        assume r != real.ONE {
+                          @recursion |
+                            forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r)
+                            [by hypothesis given-recursion]
+                          @s-converges |
+                            convergesTo(s, el)
+                            [by hypothesis given-converges]
+                          @r-not-one |
+                            r != real.ONE
+                            [by hypothesis given-r-not-one]
+                          @with-shift-map |
+                            unpack g: IndexMap from shift-map-exists {
+                              @shift-facts |
+                                (forall n: Nat; indexAt(g, n) = peano.succ(n))
+                                  and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                [by hypothesis with-shift-map]
+                              @g-is-succ |
+                                forall n: Nat; indexAt(g, n) = peano.succ(n)
+                                [by and_lhs shift-facts]
+                              @g-increasing |
+                                forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+                                [by and_rhs shift-facts]
+                              @a-shift-exists |
+                                exists u: Seq; forall i: Nat; at(u, i) = at(s, indexAt(g, i))
+                                [using specialize subsequence-exists(s, g)]
+                              @with-the-shift |
+                                unpack sh: Seq from a-shift-exists {
+                                  @sh-entries |
+                                    forall i: Nat; at(sh, i) = at(s, indexAt(g, i))
+                                    [by hypothesis with-the-shift]
+                                  // the shift inherits el as its limit
+                                  @sh-converges-to-el |
+                                    convergesTo(sh, el)
+                                    [using specialize subsequence-keeps-limit(s, sh, g, el) sh-entries g-increasing s-converges]
+                                  // and it is the pointwise product of s with the constant r
+                                  @a-constant-exists |
+                                    exists q: Seq; forall i: Nat; at(q, i) = r
+                                    [using specialize constant-exists(r)]
+                                  @with-the-constant |
+                                    unpack q: Seq from a-constant-exists {
+                                      @q-entries |
+                                        forall i: Nat; at(q, i) = r
+                                        [by hypothesis with-the-constant]
+                                      @q-converges |
+                                        convergesTo(q, r)
+                                        [using specialize constant-converges(q, r) q-entries]
+                                      @generalize-i |
+                                        fix i: Nat {
+                                          @sh-at-i |
+                                            at(sh, i) = at(s, indexAt(g, i))
+                                            [using specialize sh-entries(i)]
+                                          @g-at-i |
+                                            indexAt(g, i) = peano.succ(i)
+                                            [using specialize g-is-succ(i)]
+                                          @sh-at-succ |
+                                            at(sh, i) = at(s, peano.succ(i))
+                                            [by rewrite g-at-i sh-at-i]
+                                          @recursion-at-i |
+                                            at(s, peano.succ(i)) = real.mul(at(s, i), r)
+                                            [using specialize recursion(i)]
+                                          @sh-is-product |
+                                            at(sh, i) = real.mul(at(s, i), r)
+                                            [by rewrite recursion-at-i sh-at-succ]
+                                          @q-at-i |
+                                            at(q, i) = r
+                                            [using specialize q-entries(i)]
+                                          @r-is-q-at-i |
+                                            r = at(q, i)
+                                            [by symmetry q-at-i]
+                                          @conclusion-sh-pointwise |
+                                            at(sh, i) = real.mul(at(s, i), at(q, i))
+                                            [by rewrite r-is-q-at-i sh-is-product]
+                                        }
+                                      @sh-pointwise |
+                                        forall i: Nat; at(sh, i) = real.mul(at(s, i), at(q, i))
+                                        [by generalize generalize-i]
+                                      @sh-converges-to-product |
+                                        convergesTo(sh, real.mul(el, r))
+                                        [using specialize product-rule(s, q, sh, el, r) sh-pointwise s-converges q-converges]
+                                      @el-is-fixed |
+                                        el = real.mul(el, r)
+                                        [using specialize limits-unique(sh, el, real.mul(el, r)) sh-converges-to-el sh-converges-to-product]
+                                      @conclusion-zero-innermost |
+                                        el = ZERO
+                                        [using specialize fixed-point-is-zero(el, r) el-is-fixed r-not-one]
+                                    }
+                                  @conclusion-zero-constant |
+                                    el = ZERO
+                                    [by unpacked with-the-constant]
+                                }
+                              @conclusion-zero-shift |
+                                el = ZERO
+                                [by unpacked with-the-shift]
+                            }
+                          @conclusion-zero |
+                            el = ZERO
+                            [by unpacked with-shift-map]
+                        }
+                      @conclusion-not-one |
+                        r != real.ONE -> el = ZERO
+                        [by discharge given-r-not-one]
+                    }
+                  @conclusion-converges-d |
+                    convergesTo(s, el) -> r != real.ONE -> el = ZERO
+                    [by discharge given-converges]
+                }
+              @conclusion-at-r |
+                (forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r)) ->
+                  convergesTo(s, el) -> r != real.ONE -> el = ZERO
+                [by discharge given-recursion]
+            }
+          @discharge-r |
+            forall r: Real;
+              (forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r)) ->
+              convergesTo(s, el) -> r != real.ONE -> el = ZERO
+            [by generalize generalize-r]
+        }
+      @discharge-el |
+        forall el, r: Real;
+          (forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r)) ->
+          convergesTo(s, el) -> r != real.ONE -> el = ZERO
+        [by generalize generalize-el]
+    }
+  @conclusion |
+    forall s: Seq; forall el, r: Real;
+      (forall i: Nat; at(s, peano.succ(i)) = real.mul(at(s, i), r)) ->
+      convergesTo(s, el) ->
+      r != real.ONE ->
+      el = ZERO
     [by generalize generalize-s]
 qed
