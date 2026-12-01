@@ -1,0 +1,345 @@
+// std/complex/sequence/limit.b4m — CONVERGENCE and the LIMIT of a complex sequence.
+//
+// ℂ IS A METRIC SPACE at `dist(z, w) = |z − w|`, so the metric half of the theory is NOT
+// re-proved here: `std/real/metric.b4m` proves it once over an abstract `Point`, and the model
+// below transfers it. Limit uniqueness, `lim` naming the value converged to, the ε–N condition
+// at `lim(s)`, and constant sequences all arrive that way.
+//
+// WHAT IS LOCAL IS THE ALGEBRA. The pointwise sum and negation rules read ℂ's own arithmetic,
+// which the metric layer has no access to — a metric space has no addition. They are proved
+// here against `std/complex/sequence.b4m`'s derived builders.
+//
+// WHAT IS ABSENT, deliberately: everything reading an ORDER on the values. Monotone convergence,
+// the squeeze theorem and boundedness are ℝ facts and stay in `std/real/sequence/limit.b4m`; ℂ
+// is not ordered, so they have no analogue here.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory sequence <<< "std/complex/sequence.b4m"
+theory metric <<< "std/real/metric.b4m"
+
+sort Nat = peano.Nat
+pred nat_less_than = peano.less_than
+
+// ℝ is ε and the modulus' codomain — the metric layer's `Real`, unmapped.
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+oper real_add = real.add
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+
+// ℂ owns the bare names: this file is about complex sequences.
+sort Complex = complex.Complex
+const ZERO = complex.ZERO
+oper add = complex.add
+oper neg = complex.neg
+oper sub = complex.sub
+oper abs = complex_modulus.abs
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+
+// What this file proves (verified manifest):
+intheory theModulusOfZeroIsZero
+intheory theDistanceIsSymmetric
+intheory theDistanceIsNonnegative
+intheory theDistanceVanishesExactlyOnEqualPoints
+intheory theTriangleInequalityForDistances
+intheory aConvergentSequenceHasOneLimit
+intheory aSequenceWithALimitConverges
+intheory theLimitIsTheValueConvergedTo
+intheory pastSomeIndexEveryEntryIsNearTheLimit
+intheory aConstantSequenceConvergesToItsValue
+
+// THE DISTANCE on ℂ. A `define`, so it unfolds on contact and the metric layer's `dist` maps
+// straight onto it.
+define dist(z, w) = abs(sub(z, w))
+
+// `s` converges to `el`: every positive ε is eventually beaten.
+pred convergesTo(s: Seq, el: Complex)
+axiom theMeaningOfConvergence: forall s: Seq; forall el: Complex;
+  convergesTo(s, el) iff
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> real_less_than(dist(at(s, i), el), ep))
+
+// `s` CONVERGES: it has some limit. This is `lim`'s guard.
+pred converges(s: Seq)
+axiom theMeaningOfConvergesAtAll: forall s: Seq;
+  converges(s) iff (exists el: Complex; convergesTo(s, el))
+
+// THE LIMIT, guarded by convergence — nothing invented, since the transferred uniqueness shows
+// the value the guard promises is unique.
+oper lim(s: Seq) => Complex requires converges(s)
+axiom theLimitConvergesTo: forall s: Seq; converges(s) -> convergesTo(s, lim(s))
+
+// -- the two distance obligations the metric model still owes -----------------------------------
+//
+// Nonnegativity is `complex_modulus.absNonneg` and symmetry is
+// `complex_modulus.theModulusIgnoresSign` composed with `complex.negSub`; these two need a
+// little more.
+
+// |0| = 0. normSq(0) = 0² + 0² = 0, and √0 = 0.
+theorem theModulusOfZeroIsZero: abs(ZERO) = REAL_ZERO
+proof
+  @zero-is-the-embedded-real-zero |
+    complex.fromReal(REAL_ZERO) = ZERO
+    [using import(complex) fromRealZero]
+  @the-modulus-of-the-embedded-zero |
+    abs(complex.fromReal(REAL_ZERO)) = REAL_ZERO
+    [using specialize complex_modulus.theModulusOfANonnegativeRealIsItself(REAL_ZERO) zero-is-nonneg]
+  @zero-is-nonneg |
+    real_at_most(REAL_ZERO, REAL_ZERO)
+    [using specialize real.lessOrEqualRefl(REAL_ZERO)]
+  @conclusion |
+    abs(ZERO) = REAL_ZERO
+    [by rewrite zero-is-the-embedded-real-zero the-modulus-of-the-embedded-zero]
+qed
+
+// the two obligations that come straight from the modulus layer, restated in `dist` form.
+theorem theDistanceIsNonnegative: forall z, w: Complex; real_at_most(REAL_ZERO, dist(z, w))
+proof
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @conclusion-nonneg |
+            real_at_most(REAL_ZERO, dist(z, w))
+            [using specialize complex_modulus.absNonneg(sub(z, w))]
+        }
+      @discharge-w |
+        forall w: Complex; real_at_most(REAL_ZERO, dist(z, w))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; real_at_most(REAL_ZERO, dist(z, w))
+    [by generalize generalize-z]
+qed
+
+// |z − w| = |w − z|: `negSub` swaps the difference and the modulus ignores sign.
+theorem theDistanceIsSymmetric: forall z, w: Complex; dist(z, w) = dist(w, z)
+proof
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @the-negation-swaps |
+            neg(sub(z, w)) = sub(w, z)
+            [using specialize complex.negSub(z, w)]
+          @the-modulus-ignores-sign |
+            abs(neg(sub(z, w))) = abs(sub(z, w))
+            [using specialize complex_modulus.theModulusIgnoresSign(sub(z, w))]
+          @the-reverse-distance |
+            abs(sub(w, z)) = abs(sub(z, w))
+            [by rewrite the-negation-swaps the-modulus-ignores-sign]
+          @conclusion-symmetric |
+            dist(z, w) = dist(w, z)
+            [by symmetry the-reverse-distance]
+        }
+      @discharge-w |
+        forall w: Complex; dist(z, w) = dist(w, z)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; dist(z, w) = dist(w, z)
+    [by generalize generalize-z]
+qed
+
+// |z − w| = 0 exactly when z = w. Forward is `aVanishingModulusMeansZero` read through
+// `sub(z, w) = 0 -> z = w`; backward is that a self-difference vanishes and |0| = 0.
+theorem theDistanceVanishesExactlyOnEqualPoints: forall z, w: Complex;
+  dist(z, w) = REAL_ZERO iff z = w
+proof
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          // forward: a vanishing distance forces the difference to vanish, hence z = w
+          @given-the-distance-vanishes |
+            assume dist(z, w) = REAL_ZERO {
+              @the-distance-vanishes |
+                abs(sub(z, w)) = REAL_ZERO
+                [by hypothesis given-the-distance-vanishes]
+              @the-difference-is-zero |
+                sub(z, w) = ZERO
+                [using specialize complex_modulus.aVanishingModulusMeansZero(sub(z, w)) the-distance-vanishes]
+              @the-difference-unfolds |
+                sub(z, w) = add(z, neg(w))
+                [using specialize complex.definitionOfSubtraction(z, w)]
+              @the-sum-with-the-negation-is-zero |
+                add(z, neg(w)) = ZERO
+                [using chain the-difference-unfolds-flipped the-difference-is-zero]
+              @the-difference-unfolds-flipped |
+                add(z, neg(w)) = sub(z, w)
+                [by symmetry the-difference-unfolds]
+              // add w to both sides: (z + (-w)) + w = z, and 0 + w = w
+              @adding-w-to-the-left |
+                add(add(z, neg(w)), w) = z
+                [using polynomial(complex)]
+              @adding-w-to-the-right |
+                add(ZERO, w) = w
+                [using polynomial(complex)]
+              @the-left-collapses |
+                add(add(z, neg(w)), w) = add(ZERO, w)
+                [by rewrite the-sum-with-the-negation-is-zero reflexivity-of-the-shifted-sum]
+              @reflexivity-of-the-shifted-sum |
+                add(add(z, neg(w)), w) = add(add(z, neg(w)), w)
+                [by reflexivity]
+              @z-equals-the-shifted-sum |
+                z = add(add(z, neg(w)), w)
+                [by symmetry adding-w-to-the-left]
+              @conclusion-they-are-equal |
+                z = w
+                [using chain z-equals-the-shifted-sum the-left-collapses adding-w-to-the-right]
+            }
+          @a-vanishing-distance-means-equal |
+            dist(z, w) = REAL_ZERO -> z = w
+            [by discharge given-the-distance-vanishes]
+          // backward: equal points have a vanishing difference, and |0| = 0
+          @given-they-are-equal |
+            assume z = w {
+              @they-are-equal |
+                z = w
+                [by hypothesis given-they-are-equal]
+              @a-self-difference-vanishes |
+                sub(w, w) = ZERO
+                [using polynomial(complex)]
+              @the-difference-at-equal-points |
+                sub(z, w) = ZERO
+                [by rewrite they-are-equal a-self-difference-vanishes]
+              @the-modulus-of-zero-vanishes |
+                abs(ZERO) = REAL_ZERO
+                [by cite theModulusOfZeroIsZero]
+              @conclusion-the-distance-vanishes |
+                dist(z, w) = REAL_ZERO
+                [by rewrite the-difference-at-equal-points the-modulus-of-zero-vanishes]
+            }
+          @equal-points-are-at-no-distance |
+            z = w -> dist(z, w) = REAL_ZERO
+            [by discharge given-they-are-equal]
+          @conclusion-the-criterion |
+            dist(z, w) = REAL_ZERO iff z = w
+            [by make_equivalence a-vanishing-distance-means-equal equal-points-are-at-no-distance]
+        }
+      @discharge-w |
+        forall w: Complex; dist(z, w) = REAL_ZERO iff z = w
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; dist(z, w) = REAL_ZERO iff z = w
+    [by generalize generalize-z]
+qed
+
+// |z − v| <= |z − w| + |w − v|: the triangle inequality in DISTANCE form. ℂ's
+// `triangleInequality` is about a SUM, so the two differences must be exhibited as summands
+// of (z − v).
+theorem theTriangleInequalityForDistances: forall z, w, v: Complex;
+  real_at_most(dist(z, v), real_add(dist(z, w), dist(w, v)))
+proof
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @generalize-v |
+            fix v: Complex {
+              @the-difference-splits |
+                sub(z, v) = add(sub(z, w), sub(w, v))
+                [using polynomial(complex)]
+              @the-triangle-on-the-summands |
+                real_at_most(abs(add(sub(z, w), sub(w, v))), real_add(abs(sub(z, w)), abs(sub(w, v))))
+                [using specialize complex_modulus.triangleInequality(sub(z, w), sub(w, v))]
+              @conclusion-the-triangle-in-distance-form |
+                real_at_most(dist(z, v), real_add(dist(z, w), dist(w, v)))
+                [by rewrite the-difference-splits the-triangle-on-the-summands]
+            }
+          @discharge-v |
+            forall v: Complex; real_at_most(dist(z, v), real_add(dist(z, w), dist(w, v)))
+            [by generalize generalize-v]
+        }
+      @discharge-w |
+        forall w, v: Complex; real_at_most(dist(z, v), real_add(dist(z, w), dist(w, v)))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w, v: Complex; real_at_most(dist(z, v), real_add(dist(z, w), dist(w, v)))
+    [by generalize generalize-z]
+qed
+
+// -- ℂ IS A METRIC SPACE ------------------------------------------------------------------------
+//
+// `Point: Complex`, `dist: dist`, and the four distance obligations discharged — two from
+// `std/complex/modulus.b4m` directly, two from the theorems above. In exchange the metric
+// layer's whole convergence corpus becomes true of complex sequences.
+model ComplexIsAMetricSpace {
+  metric.Point: Complex
+  metric.dist: dist
+  metric.Seq: Seq
+  metric.at: at
+  metric.convergesTo: convergesTo
+  metric.converges: converges
+  metric.lim: lim
+  metric.theDistanceVanishesExactlyOnEqualPoints <- theDistanceVanishesExactlyOnEqualPoints
+  metric.theDistanceIsSymmetric <- theDistanceIsSymmetric
+  metric.theTriangleInequality <- theTriangleInequalityForDistances
+  metric.theDistanceIsNonnegative <- theDistanceIsNonnegative
+  metric.theMeaningOfConvergence <- theMeaningOfConvergence
+  metric.theMeaningOfConvergesAtAll <- theMeaningOfConvergesAtAll
+  metric.theLimitConvergesTo <- theLimitConvergesTo
+}
+
+// -- what the model buys ------------------------------------------------------------------------
+
+// A LIMIT IS UNIQUE. Proved once in `std/real/metric.b4m`; this is the ε/2 argument through the
+// triangle inequality, not re-run here.
+theorem aConvergentSequenceHasOneLimit: forall s: Seq; forall l1, l2: Complex;
+  convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+proof
+  @conclusion |
+    forall s: Seq; forall l1, l2: Complex;
+      convergesTo(s, l1) -> convergesTo(s, l2) -> l1 = l2
+    [using model(ComplexIsAMetricSpace) metric.aConvergentSequenceHasOneLimit]
+qed
+
+// EXHIBITING A LIMIT DISCHARGES THE GUARD — the only way into `lim`.
+theorem aSequenceWithALimitConverges: forall s: Seq; forall el: Complex;
+  convergesTo(s, el) -> converges(s)
+proof
+  @conclusion |
+    forall s: Seq; forall el: Complex; convergesTo(s, el) -> converges(s)
+    [using model(ComplexIsAMetricSpace) metric.aSequenceWithALimitConverges]
+qed
+
+// `lim` NAMES THE VALUE CONVERGED TO.
+theorem theLimitIsTheValueConvergedTo: forall s: Seq; forall el: Complex;
+  converges(s) -> convergesTo(s, el) -> lim(s) = el
+proof
+  @conclusion |
+    forall s: Seq; forall el: Complex;
+      converges(s) -> convergesTo(s, el) -> lim(s) = el
+    [using model(ComplexIsAMetricSpace) metric.theLimitIsTheValueConvergedTo]
+qed
+
+// THE ε–N CONDITION AT `lim(s)` — the form a proof consumes.
+theorem pastSomeIndexEveryEntryIsNearTheLimit: forall s: Seq;
+  converges(s) ->
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> real_less_than(dist(at(s, i), lim(s)), ep))
+proof
+  @conclusion |
+    forall s: Seq; converges(s) ->
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> real_less_than(dist(at(s, i), lim(s)), ep))
+    [using model(ComplexIsAMetricSpace) metric.pastSomeIndexEveryEntryIsNearTheLimit]
+qed
+
+// A CONSTANT SEQUENCE CONVERGES TO ITS VALUE.
+theorem aConstantSequenceConvergesToItsValue: forall s: Seq; forall c: Complex;
+  (forall i: Nat; at(s, i) = c) -> convergesTo(s, c)
+proof
+  @conclusion |
+    forall s: Seq; forall c: Complex; (forall i: Nat; at(s, i) = c) -> convergesTo(s, c)
+    [using model(ComplexIsAMetricSpace) metric.aConstantSequenceConvergesToItsValue]
+qed
