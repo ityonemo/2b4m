@@ -17,6 +17,12 @@ const ONE: Ring
 oper add(a: Ring, b: Ring) => Ring
 oper mul(a: Ring, b: Ring) => Ring
 oper neg(a: Ring) => Ring
+// SUBTRACTION, total and correct on every ring — `add` of the negation, so nothing is invented.
+// Declared HERE rather than per carrier: ℤ, ℝ and ℂ each used to declare their own `sub` with an
+// identical `definitionOfSubtraction`, and `polynomial(ring)` could not canonicalize a
+// `sub`-shaped goal at this layer at all.
+oper sub(a: Ring, b: Ring) => Ring:
+  sub(a, b) = add(a, neg(b)).
 
 // "not the additive identity" — ring's copy of group's notion, bound to it through
 // `AdditiveGroup` below (`group.nonzero <- nonzero`), so there is ONE definition and ring's
@@ -40,6 +46,9 @@ axiom mulAddDistribLeft: forall a, b, c: Ring; mul(a, add(b, c)) = add(mul(a, b)
 axiom mulAddDistribRight: forall a, b, c: Ring; mul(add(a, b), c) = add(mul(a, c), mul(b, c))
 
 // What this file proves (verified manifest):
+intheory definitionOfSubtraction
+intheory aSelfDifferenceIsZero
+intheory theNegationOfADifferenceSwapsIt
 intheory addZeroRight
 intheory addNegRight
 intheory mulZeroRight
@@ -562,4 +571,91 @@ proof
     forall x: Ring;
       (not (x = ZERO)) -> (not (neg(x) = ZERO))
     [by generalize generalize-x]
+qed
+
+// -- subtraction ---------------------------------------------------------------------------------
+//
+// `sub` is a DEFINITION, so these are the facts a caller cites rather than unfolding the block
+// at every site. They are also what `polynomial(ring)` needs in scope to canonicalize a
+// `sub`-shaped goal.
+
+// the definition under a citable name.
+theorem definitionOfSubtraction: forall a, b: Ring; sub(a, b) = add(a, neg(b))
+proof
+  @conclusion |
+    forall a, b: Ring; sub(a, b) = add(a, neg(b))
+    [by definition(0) sub]
+qed
+
+// a − a = 0.
+theorem aSelfDifferenceIsZero: forall a: Ring; sub(a, a) = ZERO
+proof
+  @generalize-a |
+    fix a: Ring {
+      @the-difference-unfolds |
+        sub(a, a) = add(a, neg(a))
+        [using specialize definitionOfSubtraction(a, a)]
+      @the-sum-with-the-negation-vanishes |
+        add(a, neg(a)) = ZERO
+        [using specialize addNegRight(a)]
+      @conclusion-a-self-difference-vanishes |
+        sub(a, a) = ZERO
+        [using chain the-difference-unfolds the-sum-with-the-negation-vanishes]
+    }
+  @conclusion |
+    forall a: Ring; sub(a, a) = ZERO
+    [by generalize generalize-a]
+qed
+
+// −(a − b) = b − a.
+theorem theNegationOfADifferenceSwapsIt: forall a, b: Ring; neg(sub(a, b)) = sub(b, a)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @the-difference-unfolds |
+            sub(a, b) = add(a, neg(b))
+            [using specialize definitionOfSubtraction(a, b)]
+          @the-reverse-difference-unfolds |
+            sub(b, a) = add(b, neg(a))
+            [using specialize definitionOfSubtraction(b, a)]
+          @the-negated-difference |
+            neg(sub(a, b)) = neg(add(a, neg(b)))
+            [by rewrite the-difference-unfolds reflexivity-of-the-negated-difference]
+          @reflexivity-of-the-negated-difference |
+            neg(sub(a, b)) = neg(sub(a, b))
+            [by reflexivity]
+          @the-negation-distributes-flipped |
+            add(neg(a), neg(neg(b))) = neg(add(a, neg(b)))
+            [using specialize negAdd(a, neg(b))]
+          @the-negation-distributes |
+            neg(add(a, neg(b))) = add(neg(a), neg(neg(b)))
+            [by symmetry the-negation-distributes-flipped]
+          @the-double-negation-collapses |
+            neg(neg(b)) = b
+            [using specialize negNeg(b)]
+          @with-the-double-negation-collapsed |
+            neg(add(a, neg(b))) = add(neg(a), b)
+            [by rewrite the-double-negation-collapses the-negation-distributes]
+          @the-summands-commute |
+            add(neg(a), b) = add(b, neg(a))
+            [using specialize addIsCommutative(neg(a), b)]
+          @the-negated-difference-regrouped |
+            neg(sub(a, b)) = add(b, neg(a))
+            [using chain the-negated-difference with-the-double-negation-collapsed the-summands-commute]
+          @the-reverse-difference-flipped |
+            add(b, neg(a)) = sub(b, a)
+            [by symmetry the-reverse-difference-unfolds]
+          @conclusion-the-negation-swaps |
+            neg(sub(a, b)) = sub(b, a)
+            [using chain the-negated-difference-regrouped the-reverse-difference-flipped]
+        }
+      @discharge-b |
+        forall b: Ring; neg(sub(a, b)) = sub(b, a)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; neg(sub(a, b)) = sub(b, a)
+    [by generalize generalize-a]
 qed
