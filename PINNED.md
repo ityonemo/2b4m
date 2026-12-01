@@ -115,3 +115,24 @@ wanted that emits the `import(I) definition(N)` shape.
 Gotcha for any token-based approach: the plain-`definition` rule reads its arm from the token's
 SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
 path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
+
+## 8. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
+
+The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
+`oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
+the two instances abbreviate: `define dist(x, y) = abs(sub(x, y))`.
+
+**Why it stays.** The two ε–N axioms are spelled DIFFERENTLY — ℝ's `convergesToMeaning` says
+`abs(sub(at(s, i), el))` (it predates the metric layer), ℂ's `theMeaningOfConvergence` says
+`dist(at(s, i), el)` — and both discharge the SAME obligation
+`metric.theMeaningOfConvergence`. That works only because `dist` unfolds on contact.
+
+**Cost of making it an `oper`, measured by doing it:** converting ℂ's to a definition block
+breaks four proofs, each wanting an explicit unfold —
+`step claims 'dist(z, w) = dist(w, z)' but symmetry derives 'abs(sub(z, w)) = abs(sub(w, z))'`
+— and ℝ's axiom would need rewording. No benefit identified in exchange.
+
+**What would change the calculus** (the reason this is a WATCH and not a closed question): a
+`define` cannot be model-MAPPED or CITED. Neither is needed today — the mapping runs
+abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
+instance's `dist` as a fact, or model THROUGH it, revisit.
