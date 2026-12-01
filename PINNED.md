@@ -2,24 +2,18 @@
 
 Open items, in the order they came up. Each is independently startable.
 
-## 1. Re-point `std/real/sequence/limit.b4m` at `std/real/metric.b4m`
+## 1. Re-point `std/real/sequence/limit.b4m` at `std/real/metric.b4m` — DONE 2026-12-01
 
-**Status: NOT STARTED.** Asked for 2026-12-01, deferred to implement `sub` on `ring` first.
+ℝ models the metric layer at `dist(x, y) = |x − y|` (a `define`, so callers see the same
+`abs(sub(...))` term), discharging all four distance obligations from `std/real/abs.b4m`:
+nonnegativity via `absIsNonnegative`, symmetry via `absOfADifferenceIsSymmetric`, the triangle
+inequality via `triangleInequalityThroughAMidpoint` (already in `dist` shape), and the vanishing
+biconditional from `absIsPositiveOnNonzero` + `absOfZeroIsZero`.
 
-ℝ's limit file proves its ~6 metric theorems locally; `std/real/metric.b4m` now proves the same
-ones abstractly, and `std/complex/sequence/limit.b4m` already transfers them. So **uniqueness is
-currently proved twice** — duplication introduced by the metric layer landing after ℝ's file.
-
-The transfer is PROVED to work: a scratch probe modelled `metric.Point: Real`,
-`metric.dist: rdist` (a `define` for `abs(sub(x, y))`), and landed
-`theLimitIsTheValueConvergedTo` and `aConstantSequenceConvergesToItsValue` on ℝ's own symbols,
-with the negative control firing. The four distance obligations are ℝ-side work:
-`abs` nonneg, symmetry (`absOfADifferenceIsSymmetric` exists), the vanishing biconditional, and
-the triangle inequality in `dist` form (`triangleInequalityThroughAMidpoint` exists).
-
-Cost: touches 4652 green lines for no new mathematics. The user mentioned ROOT REFACTORING is
-coming, which may move `std/real/metric.b4m` again — folding the re-point into that pass avoids
-churning ℝ twice.
+Five proofs became one-line transfers — uniqueness (209 lines), constant sequences (109),
+the ε–N condition at `lim(s)` (53), `lim` naming the value (47), exhibiting a limit (37).
+NET −268 lines. `--axioms` shows them resting on ℝ's own axioms and the negative control fires
+when a cited obligation is dropped.
 
 ## 2. The convergence ALGEBRA on ℂ (and shared?)
 
