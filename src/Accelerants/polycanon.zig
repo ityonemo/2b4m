@@ -172,7 +172,13 @@ pub fn polyRules(self: *Site, ops: Ops, qualifier: StrId, loc: u32) Error!PolyRu
         const binders = try self.ctx.arena.dupe(rewrite.Binder, &.{ binder(a.name, ops), binder(b.name, ops) });
         const lhs = try app(self, ops.sub.?, &.{ a.term, b.term });
         const rhs = try app(self, ops.add.?, &.{ a.term, try app(self, ops.neg.?, &.{b.term}) });
-        try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, try nm(self, "definitionOfSubtraction"), qualifier);
+        // `sub`'s DEFINITION CLAUSE. Every carrier declares `sub` as a definition block, so the
+        // fact has no user-facing theorem name — it is published mangled as `definition{sub}{0}`
+        // in its declaring file's namespace, which is the theory SELECTOR's namespace when the
+        // caller wrote `polynomial(<theory>)`.
+        const sub_name = self.ctx.interner.stringBytes(self.ctx.interner.nameOf(@enumFromInt(@intFromEnum(ops.sub.?))));
+        const clause = self.ctx.interner.definitionClauseName(self.ctx.arena, sub_name, 0) catch return error.OutOfMemory;
+        try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, clause, qualifier);
     }
     if (ops.neg) |neg| {
         // negAdd: neg(add(a, b)) = add(neg(a), neg(b))
