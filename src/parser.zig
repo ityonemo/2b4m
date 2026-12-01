@@ -2566,13 +2566,38 @@ pub const Parser = struct {
                     }
                 }
                 _ = try self.expect(.r_bracket);
+                const out_refs = try refs.toOwnedSlice(self.arena);
+                // A DEFINITION CLAUSE IS CITED ONE WAY ACROSS A FILE: through `import(I)`.
+                // `[by definition(N) ns.f]` looks reasonable and is not supported — the clause
+                // is published under a mangled name in its own file's namespace, and the plain
+                // `definition` rule resolves in LOCAL scope only. Rather than make the
+                // qualified form a second route to the same fact, reject it here and name the
+                // one that works; the alternative diagnostic ("'f' has no definition clause N")
+                // blames the callee for a caller's choice of form.
+                if (std.mem.eql(u8, self.text(rule), "definition")) {
+                    for (out_refs) |r| if (r.qualifier != InternPool.Index.none) {
+                        const arm = definition_arm orelse
+                            (if (schema) |a| std.fmt.parseInt(usize, self.text(a), 10) catch 0 else 0);
+                        self.sink.add(self.file, r.start, "a definition clause is cited across a file with `[using import({s}) definition({d}) {s}]`, not with a qualified `definition` rule", .{
+                            self.interner.?.stringBytes(r.qualifier),
+                            arm,
+                            self.interner.?.stringBytes(lexer.tokName(r)),
+                        }) catch {
+                            self.intern_oom = true;
+                        };
+                        // A SINK NOTE, not `error.Recover`: recovering abandons the enclosing
+                        // theorem and reports it "never defined", which is worse noise than the
+                        // follow-on "'f' has no definition clause N" this leaves in place. The
+                        // directed message comes FIRST, which is what a reader acts on.
+                    };
+                }
                 return .{ .label = label, .body = .{ .claim = .{
                     .formula = formula,
                     .kind = kw,
                     .rule = rule,
                     .schema = schema,
                     .args = args,
-                    .refs = try refs.toOwnedSlice(self.arena),
+                    .refs = out_refs,
                     .fallback = fallback,
                     .definition_arm = definition_arm,
                 } } };

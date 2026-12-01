@@ -95,33 +95,29 @@ while adding `sub` and flipping `negAdd`.
 the intent — "this fixture fails with THIS diagnostic" — robust against unrelated edits to the
 theory it happens to cite. Not done: test-harness scope, separate from any std refactor.
 
-## 7. `definitionOfSubtraction` cannot be removed yet — the clause is alias-unreachable
+## 7. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
 
-**ATTEMPTED 2026-12-01, REVERTED.** The goal was to delete the five
-`definitionOfSubtraction` theorems and have `polynomial` cite `sub`'s definition CLAUSE
-directly, so the definition block is the only source of truth.
+**Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
-The accelerant change itself WORKS: pointing `polycanon.zig` at
-`interner.definitionClauseName("sub", 0)` — the published mangled name `definition{sub}{0}` —
-through the existing `RuleCite.global` arm made a shim-free fixture certify
-(`polynomial_quantified` on `mul(x, sub(y, y)) = ZERO`, no theorem in sight).
+The goal: delete the five `definitionOfSubtraction` theorems so `sub`'s definition block is the
+only source of truth.
 
-**Why it was reverted: a definition clause is only reachable in the theory that DECLARES the
-block.** 33 files reach `sub` by ALIAS (`oper sub = integer.sub`), and an alias does not carry
-the mangled clause — nor can a file alias it by hand, since `{` and `}` are not identifier
-characters (deliberately: the name is "unreachable from source two ways over"). So
-`tests/cases/tactics/polynomial/polynomial_neg.b4m`, which qualifies as
-`polynomial_quantified(int_divides)` where `int_divides` merely aliases ℤ's `sub`, fails with
-"cites 'definition{sub}{0}', which is not in scope here" — and qualifying every call site at
-its DECLARING theory is not viable across 33 aliasing files.
+Pointing `polycanon.zig` at the published clause name `definition{sub}{0}` through
+`RuleCite.global` makes a shim-free fixture certify — measured. It fails on files that reach
+`sub` by ALIAS (33 of them), because the plain `definition` rule resolves in LOCAL scope, and
+`polycanon` passes either no qualifier (bare `polynomial`) or the selector's.
 
-Routes, none taken:
-- make an `oper` alias re-export its target's definition clauses (parser/InternPool change,
-  and the right fix if definition blocks are to be first-class across aliases);
-- give `polycanon` a fallback: try the clause, then the theorem name;
-- add a `RuleCite.definition` variant emitting `[by definition(0) sub]` — note the arm numeral
-  is read with `self.text(tok)` from SOURCE SPAN (`Prove.zig:3163`), so a synthetic token
-  carries no text and this needs a real AST field, not just a token.
+I first concluded the clause was "reachable only in its declaring theory". That was WRONG:
+`[using import(I) definition(N) sym]` resolves it cross-file and always did. The qualified form
+`[by definition(N) ns.f]` is now REJECTED on purpose (user's call — one way to do it), with a
+diagnostic naming the import form; see `tests/cases/definition/clause_cite_*`.
 
-Until one lands, the five `definitionOfSubtraction` theorems stay as the citable name next to
-the definition block that states the same thing.
+So what remains is: have the generated certificate cite the clause the way the import path
+does, i.e. resolve it in the DECLARING theory's namespace. `polycanon` holds `ops.sub`'s
+InternPool index, so the declaring file should be recoverable from it; the question is whether
+`RuleCite.global`'s token can carry that namespace, or whether a new `RuleCite` variant is
+wanted that emits the `import(I) definition(N)` shape.
+
+Gotcha for any token-based approach: the plain-`definition` rule reads its arm from the token's
+SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
+path needs a real AST field (`definition_arm`), not a fabricated `.number` token.

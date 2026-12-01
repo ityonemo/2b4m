@@ -127,6 +127,17 @@ pub fn addTests(
     // vacuity schema, needs no theory named — local resolution is right.
     ctx.okSilent(&.{ "check", "tests/cases/definition/consistency-selector/local.b4m" });
 
+    // CITING A CLAUSE: a definition block's clause has no user-facing theorem name (it is
+    // published mangled), so there is exactly ONE cross-file form — `using import(I)
+    // definition(N) sym`. The qualified `definition` rule LOOKS like a second route and is
+    // not one: the plain rule resolves in local scope, so `ns.f` would need the clause aliased
+    // in, which source cannot write (`{`/`}` are not identifier characters). The triple pins
+    // the same-file form, the cross-file form, and that the qualified form is refused with a
+    // message naming the form that works.
+    ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_base.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_import_ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
+
     // THE soundness property: the tactic proves nothing itself, so it cannot be unsound.
     // Conditions that CAN both hold do not match the vacuity schema's shape, so the kernel's
     // statement match rejects them — here with a FALSE consequent, which must not go through.
