@@ -21,6 +21,9 @@ const i: Complex
 oper add(a: Complex, b: Complex) => Complex
 oper mul(a: Complex, b: Complex) => Complex
 oper neg(a: Complex) => Complex
+// SUBTRACTION, total and correct on all of ℂ — `add` of the negation, so nothing is invented.
+// The ε-N condition of a complex limit is `abs(sub(z, w))`, which is what wants it.
+oper sub(a: Complex, b: Complex) => Complex
 // `recip`'s GUARD, threaded down from std/group.b4m (see std/field.b4m): this layer
 // declares the predicate over its own sort and binds field's through the field model below,
 // so there is ONE definition and no layer's copy is a fresh assumption.
@@ -29,6 +32,11 @@ pred nonzero(a: Complex):
 
 // What this file proves (verified manifest):
 intheory nonzeroMeaning
+intheory definitionOfSubtraction
+intheory negAdd
+intheory negSub
+intheory divByItselfIsOne
+intheory divByOneIsItself
 intheory complexEq
 intheory mulOneRight
 intheory mulZeroLeft
@@ -63,6 +71,8 @@ axiom mulIsCommutative: forall a, b: Complex; mul(a, b) = mul(b, a)
 axiom mulOneLeft: forall a: Complex; mul(ONE, a) = a
 axiom fieldInverse: forall a: Complex; nonzero(a) -> mul(a, recip(a)) = ONE
 axiom oneNotZero: ONE != ZERO
+// subtraction is `add` of the negation
+axiom theMeaningOfSubtraction: forall a, b: Complex; sub(a, b) = add(a, neg(b))
 
 // -- the imaginary unit -----------------------------------------------------
 axiom iSquared: mul(i, i) = neg(ONE)
@@ -112,6 +122,12 @@ qed
 
 oper recip(a: Complex) => Complex requires nonzero(a)
 
+// DIVISION, guarded on a nonzero divisor — `mul` by the reciprocal, so the guard is `recip`'s
+// and nothing new is invented. A Dirichlet series' own term is a quotient, which is what
+// wants it; `std/field.b4m` declares the same operation for every field.
+oper div(a: Complex, b: Complex) => Complex requires nonzero(b):
+  div(a, b) = mul(a, recip(b)).
+
 model ComplexField {
   field.Field: Complex
   field.ZERO: ZERO
@@ -121,6 +137,8 @@ model ComplexField {
   field.neg: neg
   field.recip: recip
   field.nonzero: nonzero
+  field.div: div
+  field.div <- div
   field.nonzero <- nonzero
   field.addIsAssociative <- addIsAssociative
   field.addZeroLeft <- addZeroLeft
@@ -203,6 +221,100 @@ qed
 // zero/one/inverse folds and AC sort-swaps exist in the field theory only as
 // `field.<name>` (qualified); surface them locally by transferring through the
 // ComplexField model, exactly as std/field.b4m surfaces ring's lemmas.
+
+// -- subtraction and division ------------------------------------------------------------------
+
+// the subtraction axiom under the corpus-wide name, so `polynomial(complex)` resolves it.
+theorem definitionOfSubtraction: forall a, b: Complex; sub(a, b) = add(a, neg(b))
+proof
+  @conclusion |
+    forall a, b: Complex; sub(a, b) = add(a, neg(b))
+    [by cite theMeaningOfSubtraction]
+qed
+
+// −(a + b) = −a + −b, from the field layer. `polynomial(complex)` resolves this by BARE name
+// in this file's scope, so the shim is load-bearing rather than cosmetic.
+theorem negAdd: forall a, b: Complex; neg(add(a, b)) = add(neg(a), neg(b))
+proof
+  @conclusion |
+    forall a, b: Complex; neg(add(a, b)) = add(neg(a), neg(b))
+    [using model(ComplexField) field.negAdd]
+qed
+
+// −(a − b) = b − a. The identity a complex ε-argument reaches for: |z − w| = |w − z| follows
+// from it and the modulus ignoring sign.
+theorem negSub: forall a, b: Complex; neg(sub(a, b)) = sub(b, a)
+proof
+  @generalize-a |
+    fix a: Complex {
+      @generalize-b |
+        fix b: Complex {
+          @the-difference-unfolds |
+            sub(a, b) = add(a, neg(b))
+            [using specialize definitionOfSubtraction(a, b)]
+          @the-reverse-difference-unfolds |
+            sub(b, a) = add(b, neg(a))
+            [using specialize definitionOfSubtraction(b, a)]
+          @the-negated-difference |
+            neg(sub(a, b)) = neg(add(a, neg(b)))
+            [by rewrite the-difference-unfolds reflexivity-of-the-negated-difference]
+          @reflexivity-of-the-negated-difference |
+            neg(sub(a, b)) = neg(sub(a, b))
+            [by reflexivity]
+          @the-negation-distributes |
+            neg(add(a, neg(b))) = add(neg(a), neg(neg(b)))
+            [using specialize negAdd(a, neg(b))]
+          @the-double-negation-collapses |
+            neg(neg(b)) = b
+            [using specialize negNeg(b)]
+          @with-the-double-negation-collapsed |
+            neg(add(a, neg(b))) = add(neg(a), b)
+            [by rewrite the-double-negation-collapses the-negation-distributes]
+          @the-summands-commute |
+            add(neg(a), b) = add(b, neg(a))
+            [using specialize addIsCommutative(neg(a), b)]
+          @the-negated-difference-regrouped |
+            neg(sub(a, b)) = add(b, neg(a))
+            [using chain the-negated-difference with-the-double-negation-collapsed the-summands-commute]
+          @conclusion-the-negation-swaps |
+            neg(sub(a, b)) = sub(b, a)
+            [using chain the-negated-difference-regrouped the-reverse-difference-flipped]
+          @the-reverse-difference-flipped |
+            add(b, neg(a)) = sub(b, a)
+            [by symmetry the-reverse-difference-unfolds]
+        }
+      @discharge-b |
+        forall b: Complex; neg(sub(a, b)) = sub(b, a)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Complex; neg(sub(a, b)) = sub(b, a)
+    [by generalize generalize-a]
+qed
+
+// a/a = 1 and a/1 = a, from the field layer.
+theorem divByItselfIsOne: forall a: Complex; nonzero(a) -> div(a, a) = ONE
+proof
+  @conclusion |
+    forall a: Complex; nonzero(a) -> div(a, a) = ONE
+    [using model(ComplexField) field.divByItselfIsOne]
+qed
+
+theorem divByOneIsItself: forall a: Complex; div(a, ONE) = a
+proof
+  @one-is-not-zero |
+    ONE != ZERO
+    [by cite oneNotZero]
+  @what-nonzero-means-at-one |
+    nonzero(ONE) iff (not (ONE = ZERO))
+    [using specialize nonzeroMeaning(ONE)]
+  @one-is-nonzero |
+    nonzero(ONE)
+    [using tautology what-nonzero-means-at-one one-is-not-zero]
+  @conclusion |
+    forall a: Complex; div(a, ONE) = a
+    [using model(ComplexField) field.divByOneIsItself]
+qed
 
 theorem mulOneRight: forall a: Complex; mul(a, ONE) = a
 proof
