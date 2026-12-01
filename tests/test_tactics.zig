@@ -560,7 +560,7 @@ pub fn addTests(
     // whose proof cites an UNDISCHARGED axiom fails by statement mismatch (the citation
     // stays in source space while the goal is in target space). The four fixtures differ
     // only in what the model maps:
-    ctx.fail(&.{ "check", "tests/cases/model/discharge/omits_axiom_bad.b4m" }, "std/ring.b4m:91:44: error: this step cites a fact the model does not discharge: it arrives over 'Ring', the model's SOURCE sort, while the proof is in 'T'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges.\n");
+    ctx.fail(&.{ "check", "tests/cases/model/discharge/omits_axiom_bad.b4m" }, "std/ring.b4m:90:44: error: this step cites a fact the model does not discharge: it arrives over 'Ring', the model's SOURCE sort, while the proof is in 'T'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges.\n");
     ctx.okSilent(&.{ "check", "tests/cases/model/discharge/omits_axiom_ok.b4m" });
     // …and a model is a FULL OVERLAY, not a filter scoped to its source theory: citing a
     // theorem from a theory the model does not touch is sound (identity on it), and citing
@@ -943,7 +943,7 @@ pub fn addTests(
     // and hides the one-alias fix). Guards the equation certifier's decline reason.
     ctx.fail(
         &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m" },
-        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:41:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`theorem addLeftSwap = <module>.addLeftSwap`)\n",
+        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:51:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`theorem addLeftSwap = <module>.addLeftSwap`)\n",
     );
 
     // opaque compound leaves: `add(f(x), sub(g(y), f(x))) = g(y)` — foreign
