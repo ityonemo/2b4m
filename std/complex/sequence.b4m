@@ -1,0 +1,271 @@
+// std/complex/sequence.b4m — ℕ-indexed COMPLEX sequences.
+//
+// `std/function/sequence.b4m` at `Value = Complex`. The sort and `at` are declared here and the
+// abstract theory MODELLED, because a model retypes a transferred proof rather than a
+// locally-written statement — `at(s, i)` with `s: function_sequence.Seq` and a `Complex` result
+// is a sort error. The sort is duplicated; the PROOFS are shared.
+//
+// The sort only, separate from any fold, for the reason `std/real/sequence.b4m` is: one sequence
+// can carry more than one fold, and a caller that only wants to take a limit should not have to
+// name a `combine`.
+//
+// CONVERGENCE AND THE LIMIT live in `std/complex/sequence/limit.b4m`, which models
+// `std/real/metric.b4m` at `dist(z, w) = |z − w|`. This file is vocabulary.
+theory peano <<< "std/peano.b4m"
+theory complex <<< "std/complex.b4m"
+theory function_sequence <<< "std/function/sequence.b4m"
+
+sort Nat = peano.Nat
+sort Complex = complex.Complex
+
+// What this file proves (verified manifest):
+intheory aSequenceIsItsEntries
+intheory pointwiseSumExists
+intheory pointwiseProductExists
+intheory pointwiseNegationExists
+intheory aConstantSequenceExists
+
+sort Seq
+oper at(s: Seq, i: Nat) => Complex
+
+// The two the model discharges, so everything the abstract theory proves transfers.
+axiom sequenceExtensionality: forall s, t: Seq;
+  (forall i: Nat; at(s, i) = at(t, i)) -> s = t
+
+axiom sequenceFromSpec(spec(Nat, Complex)):
+  (forall i: Nat; exists v: Complex;
+  spec(i, v) and (forall v2: Complex; spec(i, v2) -> v = v2))
+  -> (exists s: Seq; forall i: Nat; spec(i, at(s, i)))
+
+model AComplexSequenceIsASequence {
+  function_sequence.Seq: Seq
+  function_sequence.Value: Complex
+  function_sequence.Nat: Nat
+  function_sequence.at: at
+  function_sequence.sequenceExtensionality <- sequenceExtensionality
+  function_sequence.sequenceFromSpec <- sequenceFromSpec
+}
+
+// -- extensionality, as a biconditional ---------------------------------------------------------
+
+theorem aSequenceIsItsEntries: forall s, t: Seq;
+  (forall i: Nat; at(s, i) = at(t, i)) iff s = t
+proof
+  @conclusion |
+    forall s, t: Seq; (forall i: Nat; at(s, i) = at(t, i)) iff s = t
+    [using model(AComplexSequenceIsASequence) function_sequence.sequencesAgreeingEverywhereAreEqual]
+qed
+
+// -- the derived builders -----------------------------------------------------------------------
+//
+// Each is DERIVED from `sequenceFromSpec`, not assumed: the spec `v = <expression at i>` is
+// single-valued because equality is, so the schema delivers a sequence with those entries.
+// Stated as EXISTENCE rather than as `oper`s, for the reason `std/real/sequence.b4m` gives — a
+// total builder would be a second way to name a sequence with nothing forcing the two to agree.
+
+// THE POINTWISE SUM, the builder the limit algebra needs.
+theorem pointwiseSumExists: forall s, t: Seq;
+  exists u: Seq; forall i: Nat; at(u, i) = complex.add(at(s, i), at(t, i))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-i |
+            fix i: Nat {
+              @the-value-is-itself |
+                complex.add(at(s, i), at(t, i)) = complex.add(at(s, i), at(t, i))
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Complex {
+                  @given-it-matches |
+                    assume v2 = complex.add(at(s, i), at(t, i)) {
+                      @it-matches |
+                        v2 = complex.add(at(s, i), at(t, i))
+                        [by hypothesis given-it-matches]
+                      @conclusion-they-agree |
+                        complex.add(at(s, i), at(t, i)) = v2
+                        [by symmetry it-matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = complex.add(at(s, i), at(t, i)) -> complex.add(at(s, i), at(t, i)) = v2
+                    [by discharge given-it-matches]
+                }
+              @only-one-value |
+                forall v2: Complex; v2 = complex.add(at(s, i), at(t, i)) -> complex.add(at(s, i), at(t, i)) = v2
+                [by generalize generalize-v2]
+              @both-halves |
+                complex.add(at(s, i), at(t, i)) = complex.add(at(s, i), at(t, i)) and (forall v2: Complex; v2 = complex.add(at(s, i), at(t, i)) -> complex.add(at(s, i), at(t, i)) = v2)
+                [by both the-value-is-itself only-one-value]
+              @conclusion-a-witness-at-i |
+                exists v: Complex; v = complex.add(at(s, i), at(t, i)) and (forall v2: Complex; v2 = complex.add(at(s, i), at(t, i)) -> v = v2)
+                [by witness(complex.add(at(s, i), at(t, i))) both-halves]
+            }
+          @the-spec-is-single-valued |
+            forall i: Nat; exists v: Complex; v = complex.add(at(s, i), at(t, i))
+              and (forall v2: Complex; v2 = complex.add(at(s, i), at(t, i)) -> v = v2)
+            [by generalize generalize-i]
+          @conclusion-the-sum-exists |
+            exists u: Seq; forall i: Nat; at(u, i) = complex.add(at(s, i), at(t, i))
+            [using instantiation sequenceFromSpec((fun i: Nat, v: Complex => v = complex.add(at(s, i), at(t, i)))) the-spec-is-single-valued]
+        }
+      @discharge-t |
+        forall t: Seq; exists u: Seq; forall i: Nat; at(u, i) = complex.add(at(s, i), at(t, i))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; exists u: Seq; forall i: Nat; at(u, i) = complex.add(at(s, i), at(t, i))
+    [by generalize generalize-s]
+qed
+
+// THE POINTWISE PRODUCT.
+theorem pointwiseProductExists: forall s, t: Seq;
+  exists u: Seq; forall i: Nat; at(u, i) = complex.mul(at(s, i), at(t, i))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-i |
+            fix i: Nat {
+              @the-value-is-itself |
+                complex.mul(at(s, i), at(t, i)) = complex.mul(at(s, i), at(t, i))
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Complex {
+                  @given-it-matches |
+                    assume v2 = complex.mul(at(s, i), at(t, i)) {
+                      @it-matches |
+                        v2 = complex.mul(at(s, i), at(t, i))
+                        [by hypothesis given-it-matches]
+                      @conclusion-they-agree |
+                        complex.mul(at(s, i), at(t, i)) = v2
+                        [by symmetry it-matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = complex.mul(at(s, i), at(t, i)) -> complex.mul(at(s, i), at(t, i)) = v2
+                    [by discharge given-it-matches]
+                }
+              @only-one-value |
+                forall v2: Complex; v2 = complex.mul(at(s, i), at(t, i)) -> complex.mul(at(s, i), at(t, i)) = v2
+                [by generalize generalize-v2]
+              @both-halves |
+                complex.mul(at(s, i), at(t, i)) = complex.mul(at(s, i), at(t, i)) and (forall v2: Complex; v2 = complex.mul(at(s, i), at(t, i)) -> complex.mul(at(s, i), at(t, i)) = v2)
+                [by both the-value-is-itself only-one-value]
+              @conclusion-a-witness-at-i |
+                exists v: Complex; v = complex.mul(at(s, i), at(t, i)) and (forall v2: Complex; v2 = complex.mul(at(s, i), at(t, i)) -> v = v2)
+                [by witness(complex.mul(at(s, i), at(t, i))) both-halves]
+            }
+          @the-spec-is-single-valued |
+            forall i: Nat; exists v: Complex; v = complex.mul(at(s, i), at(t, i))
+              and (forall v2: Complex; v2 = complex.mul(at(s, i), at(t, i)) -> v = v2)
+            [by generalize generalize-i]
+          @conclusion-the-product-exists |
+            exists u: Seq; forall i: Nat; at(u, i) = complex.mul(at(s, i), at(t, i))
+            [using instantiation sequenceFromSpec((fun i: Nat, v: Complex => v = complex.mul(at(s, i), at(t, i)))) the-spec-is-single-valued]
+        }
+      @discharge-t |
+        forall t: Seq; exists u: Seq; forall i: Nat; at(u, i) = complex.mul(at(s, i), at(t, i))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t: Seq; exists u: Seq; forall i: Nat; at(u, i) = complex.mul(at(s, i), at(t, i))
+    [by generalize generalize-s]
+qed
+
+// THE POINTWISE NEGATION.
+theorem pointwiseNegationExists: forall s: Seq;
+  exists u: Seq; forall i: Nat; at(u, i) = complex.neg(at(s, i))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-i |
+        fix i: Nat {
+          @the-value-is-itself |
+            complex.neg(at(s, i)) = complex.neg(at(s, i))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Complex {
+              @given-it-matches |
+                assume v2 = complex.neg(at(s, i)) {
+                  @it-matches |
+                    v2 = complex.neg(at(s, i))
+                    [by hypothesis given-it-matches]
+                  @conclusion-they-agree |
+                    complex.neg(at(s, i)) = v2
+                    [by symmetry it-matches]
+                }
+              @conclusion-at-v2 |
+                v2 = complex.neg(at(s, i)) -> complex.neg(at(s, i)) = v2
+                [by discharge given-it-matches]
+            }
+          @only-one-value |
+            forall v2: Complex; v2 = complex.neg(at(s, i)) -> complex.neg(at(s, i)) = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            complex.neg(at(s, i)) = complex.neg(at(s, i)) and (forall v2: Complex; v2 = complex.neg(at(s, i)) -> complex.neg(at(s, i)) = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness-at-i |
+            exists v: Complex; v = complex.neg(at(s, i)) and (forall v2: Complex; v2 = complex.neg(at(s, i)) -> v = v2)
+            [by witness(complex.neg(at(s, i))) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall i: Nat; exists v: Complex; v = complex.neg(at(s, i))
+          and (forall v2: Complex; v2 = complex.neg(at(s, i)) -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-the-negation-exists |
+        exists u: Seq; forall i: Nat; at(u, i) = complex.neg(at(s, i))
+        [using instantiation sequenceFromSpec((fun i: Nat, v: Complex => v = complex.neg(at(s, i)))) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall s: Seq; exists u: Seq; forall i: Nat; at(u, i) = complex.neg(at(s, i))
+    [by generalize generalize-s]
+qed
+
+// A CONSTANT SEQUENCE. What the product rule needs to multiply by a fixed value.
+theorem aConstantSequenceExists: forall c: Complex;
+  exists u: Seq; forall i: Nat; at(u, i) = c
+proof
+  @generalize-c |
+    fix c: Complex {
+      @generalize-i |
+        fix i: Nat {
+          @the-value-is-itself |
+            c = c
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Complex {
+              @given-it-matches |
+                assume v2 = c {
+                  @it-matches |
+                    v2 = c
+                    [by hypothesis given-it-matches]
+                  @conclusion-they-agree |
+                    c = v2
+                    [by symmetry it-matches]
+                }
+              @conclusion-at-v2 |
+                v2 = c -> c = v2
+                [by discharge given-it-matches]
+            }
+          @only-one-value |
+            forall v2: Complex; v2 = c -> c = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            c = c and (forall v2: Complex; v2 = c -> c = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness-at-i |
+            exists v: Complex; v = c and (forall v2: Complex; v2 = c -> v = v2)
+            [by witness(c) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall i: Nat; exists v: Complex; v = c and (forall v2: Complex; v2 = c -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-a-constant-exists |
+        exists u: Seq; forall i: Nat; at(u, i) = c
+        [using instantiation sequenceFromSpec((fun i: Nat, v: Complex => v = c)) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall c: Complex; exists u: Seq; forall i: Nat; at(u, i) = c
+    [by generalize generalize-c]
+qed
