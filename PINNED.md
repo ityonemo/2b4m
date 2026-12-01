@@ -81,3 +81,16 @@ own use at line 631 which currently has to flip it with `symmetry`. Not a drive-
 Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold with
 `definitionOfSubtraction`, then `polynomial` on the `add`/`neg` form) rather than letting
 `polynomial` see the `sub`.
+
+## 6. One test golden pins a line number in a FOREIGN file
+
+`tests/test_tactics.zig:552` asserts the exact stderr of
+`tests/cases/model/discharge/omits_axiom_bad.b4m`, and that stderr names
+`std/ring.b4m:<line>` — the SOURCE theory, not the fixture. So any edit to `std/ring.b4m`
+breaks a test about model-discharge semantics. It shifted twice in one session (82 -> 91 -> 92)
+while adding `sub` and flipping `negAdd`.
+
+`tests/Ctx.zig` has only `expectStdErrEqual`; there is no contains-style assertion. A
+`failContains` helper (or matching on the message without the `file:line:col` prefix) would make
+the intent — "this fixture fails with THIS diagnostic" — robust against unrelated edits to the
+theory it happens to cite. Not done: test-harness scope, separate from any std refactor.

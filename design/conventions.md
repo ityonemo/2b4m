@@ -106,6 +106,23 @@ theorem below it is correct.
   `addComm`. Equation-shaped facts encode the argument position: `addZeroLeft` is
   `add(ZERO, b) = b`, `addZeroRight` is `add(n, ZERO) = n`. This keeps an axiom and its
   mirror-image theorem from near-colliding.
+- **An equation's ORIENTATION is part of its name, and the corpus has one rule:** the
+  INNERMOST `neg` goes on the LEFT, the outermost on the RIGHT. Every negation fact in `std`
+  obeys it — `neg(add(a, b)) = add(neg(a), neg(b))`, `neg(succ(n)) = prev(neg(n))`,
+  `neg(neg(a)) = a`, `neg(sub(a, b)) = sub(b, a)`, and `mul(neg(a), b) = neg(mul(a, b))`, where
+  the `neg` starts inside the product and comes out. Read left to right, a negation always
+  MOVES OUTWARD.
+
+  This is also what `polynomial`'s generated proofs expect, so a fact oriented against it makes
+  `polynomial(<theory>)` fail with "step claims … but the theorem derives …" — which is how
+  `std/ring.b4m`'s `negAdd` was found stating the reverse of its five sibling theories.
+
+  Where a site genuinely needs the opposite direction, add a `…Gather` companion proved from
+  the first by `symmetry` — `negAddGather` is `add(neg(a), neg(b)) = neg(add(a, b))` — rather
+  than flipping it at each call site. A `symmetry` step whose whole content is the direction is
+  noise, and a comment apologising for the orientation ("the proof wants it the other way") is
+  the signal the companion is missing. Add the companion only when a site needs it.
+
 - Kebab labels work because `-` joins identifier characters (`x->y` still lexes as an
   arrow). Consequence: there is **no infix minus** — subtraction is `sub(a, b)`.
 - Variables may be one letter, but prefer it only for conventional scalars in their home
