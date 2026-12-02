@@ -72,6 +72,19 @@ axiom theNormOfASumIsAtMostTheSumOfNorms: forall a, b: Value;
 axiom aNonnegativeScalingMultipliesTheNorm: forall r: Real; forall v: Value;
   real_at_most(REAL_ZERO, r) -> abs(scale(r, v)) = real_mul(r, abs(v))
 
+// THE ADDITIVE LAWS, which LINEARITY of the integral reads: the summands regroup and reorder
+// freely, the zero is an identity, and a scaling distributes over a sum. A Riemann sum of a
+// pointwise sum is rearranged into the two sums by exactly these.
+axiom addingIsAssociative: forall a, b, c: Value; add(add(a, b), c) = add(a, add(b, c))
+axiom addingIsCommutative: forall a, b: Value; add(a, b) = add(b, a)
+axiom addingZeroChangesNothing: forall a: Value; add(a, ZERO) = a
+axiom aScalingDistributesOverASum: forall r: Real; forall a, b: Value;
+  scale(r, add(a, b)) = add(scale(r, a), scale(r, b))
+// THE DIFFERENCE OF TWO SUMS SPLITS, which is how an ε/2 argument reaches a sum: the two
+// errors are the two differences, and the triangle inequality adds them.
+axiom aDifferenceOfSumsSplits: forall a, b, c, d: Value;
+  sub(add(a, b), add(c, d)) = add(sub(a, c), sub(b, d))
+
 // -- functions on the parameter -----------------------------------------------------------------
 //
 // The integrand maps a REAL to a `Value`, so it is its own function sort rather than the
@@ -157,6 +170,11 @@ intheory theNormIsAtMostTheDifferencePlusTheOther
 intheory aPartitionsTicksAreWeaklyOrdered
 intheory aRiemannSumOverAPartitionIsBounded
 intheory theIntegralIsBoundedByTheBoundTimesTheWidth
+intheory theErrorOfASumIsAtMostTheSumOfErrors
+intheory theAdditiveLeftSwap
+intheory theFourSummandRegrouping
+intheory aRiemannSumOfAPointwiseSumSplits
+intheory aPointwiseSumIntegratesToTheSum
 
 // -- what a consumer needs ----------------------------------------------------------------------
 
@@ -441,9 +459,6 @@ qed
 theorem theIntegralIsUnique: forall f: Integrand; forall a, b: Real; forall v, w: Value;
   real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
 proof
-  @two-is-nonzero |
-    real.nonzero(real.TWO)
-    [using import(real) twoIsNonzero]
   @what-integrating-means |
     forall g: Integrand; forall x, y: Real; forall u: Value;
       integratesTo(g, x, y, u) iff
@@ -467,6 +482,9 @@ proof
   @symmetric |
     forall x, y: Value; abs(sub(x, y)) = abs(sub(y, x))
     [by cite aDifferenceIsSymmetric]
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
   @half-positive |
     forall e: Real; real_less_than(REAL_ZERO, e) -> real_less_than(REAL_ZERO, real.div(e, real.TWO))
     [using import(real) halfOfAPositiveIsPositive]
@@ -1879,5 +1897,750 @@ proof
       (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
       isIntegrableOn(f, a, b) ->
       real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+    [by generalize generalize-f]
+qed
+
+// -- linearity ----------------------------------------------------------------------------------
+//
+// `int (f + g) = int f + int g`. The Riemann sums split first, by induction; the ε argument then
+// carries the split to the integrals.
+
+// THE ERROR OF A SUM IS AT MOST THE SUM OF ERRORS — the triangle inequality applied to the split
+// difference. What lets an ε/2 argument reach a sum.
+theorem theErrorOfASumIsAtMostTheSumOfErrors: forall a, b, c, d: Value;
+  real_at_most(abs(sub(add(a, b), add(c, d))), real_add(abs(sub(a, c)), abs(sub(b, d))))
+proof
+  @the-difference-splits |
+    forall w, x, y, z: Value; sub(add(w, x), add(y, z)) = add(sub(w, y), sub(x, z))
+    [by cite aDifferenceOfSumsSplits]
+  @a-sum-is-at-most-the-sum-of-norms |
+    forall w, x: Value; real_at_most(abs(add(w, x)), real_add(abs(w), abs(x)))
+    [by cite theNormOfASumIsAtMostTheSumOfNorms]
+  @generalize-a |
+    fix a: Value {
+      @generalize-b |
+        fix b: Value {
+          @generalize-c |
+            fix c: Value {
+              @generalize-d |
+                fix d: Value {
+                  @the-difference-splits-here |
+                    sub(add(a, b), add(c, d)) = add(sub(a, c), sub(b, d))
+                    [using specialize the-difference-splits(a, b, c, d)]
+                  @the-split-is-bounded |
+                    real_at_most(abs(add(sub(a, c), sub(b, d))),
+                      real_add(abs(sub(a, c)), abs(sub(b, d))))
+                    [using specialize a-sum-is-at-most-the-sum-of-norms(sub(a, c), sub(b, d))]
+                  @conclusion-the-error-splits |
+                    real_at_most(abs(sub(add(a, b), add(c, d))),
+                      real_add(abs(sub(a, c)), abs(sub(b, d))))
+                    [by rewrite the-difference-splits-here the-split-is-bounded]
+                }
+              @discharge-d |
+                forall d: Value;
+                  real_at_most(abs(sub(add(a, b), add(c, d))),
+                  real_add(abs(sub(a, c)), abs(sub(b, d))))
+                [by generalize generalize-d]
+            }
+          @discharge-c |
+            forall c, d: Value;
+              real_at_most(abs(sub(add(a, b), add(c, d))),
+              real_add(abs(sub(a, c)), abs(sub(b, d))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c, d: Value;
+          real_at_most(abs(sub(add(a, b), add(c, d))),
+          real_add(abs(sub(a, c)), abs(sub(b, d))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c, d: Value;
+      real_at_most(abs(sub(add(a, b), add(c, d))),
+      real_add(abs(sub(a, c)), abs(sub(b, d))))
+    [by generalize generalize-a]
+qed
+
+// THE LEFT SWAP, `a + (b + c) = b + (a + c)` — the third of the AC triple `assoc_commut` wants,
+// derived from the other two.
+theorem theAdditiveLeftSwap: forall a, b, c: Value;
+  add(a, add(b, c)) = add(b, add(a, c))
+proof
+  @associativity |
+    forall x, y, z: Value; add(add(x, y), z) = add(x, add(y, z))
+    [by cite addingIsAssociative]
+  @commutativity |
+    forall x, y: Value; add(x, y) = add(y, x)
+    [by cite addingIsCommutative]
+  @generalize-a |
+    fix a: Value {
+      @generalize-b |
+        fix b: Value {
+          @generalize-c |
+            fix c: Value {
+              @regroup-the-left |
+                add(add(a, b), c) = add(a, add(b, c))
+                [using specialize associativity(a, b, c)]
+              @regroup-the-left-flipped |
+                add(a, add(b, c)) = add(add(a, b), c)
+                [by symmetry regroup-the-left]
+              @swap-the-pair |
+                add(a, b) = add(b, a)
+                [using specialize commutativity(a, b)]
+              @with-the-pair-swapped |
+                add(a, add(b, c)) = add(add(b, a), c)
+                [by rewrite swap-the-pair regroup-the-left-flipped]
+              @regroup-the-right |
+                add(add(b, a), c) = add(b, add(a, c))
+                [using specialize associativity(b, a, c)]
+              @conclusion-the-swap |
+                add(a, add(b, c)) = add(b, add(a, c))
+                [using chain with-the-pair-swapped regroup-the-right]
+            }
+          @discharge-c |
+            forall c: Value; add(a, add(b, c)) = add(b, add(a, c))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Value; add(a, add(b, c)) = add(b, add(a, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Value; add(a, add(b, c)) = add(b, add(a, c))
+    [by generalize generalize-a]
+qed
+
+// THE FOUR-SUMMAND REGROUPING: `(a1 + a2) + (b1 + b2) = (a1 + b1) + (a2 + b2)`. All the
+// associativity and commutativity the split below needs, in one fact. Proved by `assoc_commut`
+// on the carrier's own A/C pair.
+theorem theFourSummandRegrouping: forall first, second, third, fourth: Value;
+  add(add(first, second), add(third, fourth)) = add(add(first, third), add(second, fourth))
+proof
+  @conclusion |
+    forall first, second, third, fourth: Value;
+      add(add(first, second), add(third, fourth)) = add(add(first, third), add(second, fourth))
+    [using assoc_commut_quantified(addingIsAssociative, addingIsCommutative, theAdditiveLeftSwap)]
+qed
+
+// A RIEMANN SUM OF A POINTWISE SUM SPLITS. By induction on the cell count: the appended cell of
+// the sum is the sum of the two appended cells, by `scale` distributing, and the four summands
+// regroup by associativity and commutativity.
+theorem aRiemannSumOfAPointwiseSumSplits: forall f, g, h: Integrand; forall p: RealSeq;
+  (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+  forall k: Nat;
+  riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+proof
+  @anEmptySum |
+    forall q: Integrand; forall r: RealSeq; riemannSum(q, r, NAT_ZERO) = ZERO
+    [by cite theEmptyRiemannSumIsZero]
+  @anAppendedCell |
+    forall q: Integrand; forall r: RealSeq; forall j: Nat;
+      riemannSum(q, r, succ(j)) =
+      add(riemannSum(q, r, j),
+      scale(real_sub(tick(r, succ(j)), tick(r, j)), valueAt(q, tick(r, j))))
+    [by cite aRiemannSumAppendsTheNextCell]
+  @addingZeroHere |
+    forall a: Value; add(a, ZERO) = a
+    [by cite addingZeroChangesNothing]
+  @scalingDistributes |
+    forall r: Real; forall a, b: Value;
+      scale(r, add(a, b)) = add(scale(r, a), scale(r, b))
+    [by cite aScalingDistributesOverASum]
+  // THE FOUR-SUMMAND REGROUPING, which is all the associativity and commutativity this proof
+  // needs: `(A + a) + (B + b) = (A + B) + (a + b)`.
+  @fourSummandsRegroup |
+    forall first, second, third, fourth: Value;
+      add(add(first, second), add(third, fourth)) = add(add(first, third), add(second, fourth))
+    [by cite theFourSummandRegrouping]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @generalize-h |
+            fix h: Integrand {
+              @generalize-p |
+                fix p: RealSeq {
+                  @given-pointwise-sum |
+                    assume forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t)) {
+                      @it-is-the-pointwise-sum |
+                        forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))
+                        [by hypothesis given-pointwise-sum]
+
+                      // base case: all three empty sums are ZERO, and ZERO + ZERO is ZERO.
+                      @the-empty-sum-of-h |
+                        riemannSum(h, p, NAT_ZERO) = ZERO
+                        [using specialize anEmptySum(h, p)]
+                      @the-empty-sum-of-f |
+                        riemannSum(f, p, NAT_ZERO) = ZERO
+                        [using specialize anEmptySum(f, p)]
+                      @the-empty-sum-of-g |
+                        riemannSum(g, p, NAT_ZERO) = ZERO
+                        [using specialize anEmptySum(g, p)]
+                      @zero-plus-zero-is-zero |
+                        add(ZERO, ZERO) = ZERO
+                        [using specialize addingZeroHere(ZERO)]
+                      @the-empty-split-with-f |
+                        add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO)) =
+                          add(ZERO, riemannSum(g, p, NAT_ZERO))
+                        [by rewrite the-empty-sum-of-f theEmptySplitIsItself]
+                      @theEmptySplitIsItself |
+                        add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO)) =
+                          add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO))
+                        [by reflexivity]
+                      @the-empty-split-with-both |
+                        add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO)) =
+                          add(ZERO, ZERO)
+                        [by rewrite the-empty-sum-of-g the-empty-split-with-f]
+                      @the-empty-split-is-zero |
+                        add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO)) = ZERO
+                        [using chain the-empty-split-with-both zero-plus-zero-is-zero]
+                      @the-empty-split-flipped |
+                        ZERO = add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO))
+                        [by symmetry the-empty-split-is-zero]
+                      @base-case |
+                        riemannSum(h, p, NAT_ZERO) =
+                          add(riemannSum(f, p, NAT_ZERO), riemannSum(g, p, NAT_ZERO))
+                        [using chain the-empty-sum-of-h the-empty-split-flipped]
+
+                      // inductive step
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume riemannSum(h, p, k) =
+                              add(riemannSum(f, p, k), riemannSum(g, p, k)) {
+                              @inductive-hypothesis |
+                                riemannSum(h, p, k) =
+                                  add(riemannSum(f, p, k), riemannSum(g, p, k))
+                                [by hypothesis given-inductive-hypothesis]
+
+                              // h's appended cell, with its value split
+                              @h-appends |
+                                riemannSum(h, p, succ(k)) =
+                                  add(riemannSum(h, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(h, tick(p, k))))
+                                [using specialize anAppendedCell(h, p, k)]
+                              @the-value-here-splits |
+                                valueAt(h, tick(p, k)) =
+                                  add(valueAt(f, tick(p, k)), valueAt(g, tick(p, k)))
+                                [using specialize it-is-the-pointwise-sum(tick(p, k))]
+                              @h-appends-a-split-value |
+                                riemannSum(h, p, succ(k)) =
+                                  add(riemannSum(h, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)),
+                                  add(valueAt(f, tick(p, k)), valueAt(g, tick(p, k)))))
+                                [by rewrite the-value-here-splits h-appends]
+                              @the-cell-splits |
+                                scale(real_sub(tick(p, succ(k)), tick(p, k)),
+                                  add(valueAt(f, tick(p, k)), valueAt(g, tick(p, k)))) =
+                                  add(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k))))
+                                [using specialize scalingDistributes(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k)), valueAt(g, tick(p, k)))]
+                              @h-appends-two-cells |
+                                riemannSum(h, p, succ(k)) =
+                                  add(riemannSum(h, p, k),
+                                  add(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k)))))
+                                [by rewrite the-cell-splits h-appends-a-split-value]
+                              @h-appends-with-the-hypothesis |
+                                riemannSum(h, p, succ(k)) =
+                                  add(add(riemannSum(f, p, k), riemannSum(g, p, k)),
+                                  add(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k)))))
+                                [by rewrite inductive-hypothesis h-appends-two-cells]
+
+                              // regroup the four summands into f's sum and g's sum
+                              @the-four-summands-regroup |
+                                add(add(riemannSum(f, p, k), riemannSum(g, p, k)),
+                                  add(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k))))) =
+                                  add(add(riemannSum(f, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k)))),
+                                  add(riemannSum(g, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k)))))
+                                [using specialize fourSummandsRegroup(riemannSum(f, p, k), riemannSum(g, p, k), scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))), scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k))))]
+                              @h-appends-regrouped |
+                                riemannSum(h, p, succ(k)) =
+                                  add(add(riemannSum(f, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k)))),
+                                  add(riemannSum(g, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k)))))
+                                [using chain h-appends-with-the-hypothesis the-four-summands-regroup]
+
+                              // each group IS the corresponding appended sum
+                              @f-appends |
+                                riemannSum(f, p, succ(k)) =
+                                  add(riemannSum(f, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))
+                                [using specialize anAppendedCell(f, p, k)]
+                              @g-appends |
+                                riemannSum(g, p, succ(k)) =
+                                  add(riemannSum(g, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k))))
+                                [using specialize anAppendedCell(g, p, k)]
+                              @with-f-folded |
+                                riemannSum(h, p, succ(k)) =
+                                  add(riemannSum(f, p, succ(k)),
+                                  add(riemannSum(g, p, k),
+                                  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(g, tick(p, k)))))
+                                [by rewrite f-appends h-appends-regrouped]
+                              @conclusion-the-step |
+                                riemannSum(h, p, succ(k)) =
+                                  add(riemannSum(f, p, succ(k)), riemannSum(g, p, succ(k)))
+                                [by rewrite g-appends with-f-folded]
+                            }
+                          @conclusion-step-at-k |
+                            (riemannSum(h, p, k) =
+                              add(riemannSum(f, p, k), riemannSum(g, p, k))) ->
+                              (riemannSum(h, p, succ(k)) =
+                              add(riemannSum(f, p, succ(k)), riemannSum(g, p, succ(k))))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          (riemannSum(h, p, k) =
+                          add(riemannSum(f, p, k), riemannSum(g, p, k))) ->
+                          (riemannSum(h, p, succ(k)) =
+                          add(riemannSum(f, p, succ(k)), riemannSum(g, p, succ(k))))
+                        [by generalize induction-step]
+                      @conclusion-the-sums-split |
+                        forall k: Nat;
+                          riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+                        [using instantiation peano.induction((fun k: Nat => riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k)))) base-case induction-step-for-all-k]
+                    }
+                  @conclusion-at-p |
+                    (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                      forall k: Nat;
+                      riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+                    [by discharge given-pointwise-sum]
+                }
+              @discharge-p |
+                forall p: RealSeq;
+                  (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                  forall k: Nat;
+                  riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+                [by generalize generalize-p]
+            }
+          @discharge-h |
+            forall h: Integrand; forall p: RealSeq;
+              (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+              forall k: Nat;
+              riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+            [by generalize generalize-h]
+        }
+      @discharge-g |
+        forall g, h: Integrand; forall p: RealSeq;
+          (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+          forall k: Nat;
+          riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g, h: Integrand; forall p: RealSeq;
+      (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+      forall k: Nat;
+      riemannSum(h, p, k) = add(riemannSum(f, p, k), riemannSum(g, p, k))
+    [by generalize generalize-f]
+qed
+
+// A POINTWISE SUM INTEGRATES TO THE SUM OF THE INTEGRALS. The ε/2 argument: take each function's
+// mesh at ε/2, use the finer of the two, and the sum's error is at most the two errors added.
+theorem aPointwiseSumIntegratesToTheSum: forall f, g, h: Integrand; forall a, b: Real;
+  forall u, v: Value;
+  (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+  integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+  integratesTo(h, a, b, add(u, v))
+proof
+  @what-integrating-to-means |
+    forall q: Integrand; forall x, y: Real; forall w: Value;
+      integratesTo(q, x, y, w) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists m: Real; real_less_than(REAL_ZERO, m) and
+      (forall r: RealSeq; forall k: Nat;
+      isPartitionOf(r, k, x, y) -> hasMeshBelow(r, k, m) ->
+      real_less_than(abs(sub(riemannSum(q, r, k), w)), ep)))
+    [by cite definitionOfIntegratesTo]
+  @the-sums-split |
+    forall q1, q2, q3: Integrand; forall r: RealSeq;
+      (forall t: Real; valueAt(q3, t) = add(valueAt(q1, t), valueAt(q2, t))) ->
+      forall k: Nat;
+      riemannSum(q3, r, k) = add(riemannSum(q1, r, k), riemannSum(q2, r, k))
+    [by cite aRiemannSumOfAPointwiseSumSplits]
+  @the-error-of-a-sum-splits |
+    forall w, x, y, z: Value;
+      real_at_most(abs(sub(add(w, x), add(y, z))), real_add(abs(sub(w, y)), abs(sub(x, z))))
+    [by cite theErrorOfASumIsAtMostTheSumOfErrors]
+  @a-finer-mesh-is-still-fine |
+    forall r: RealSeq; forall k: Nat; forall m, m2: Real;
+      hasMeshBelow(r, k, m) -> real_at_most(m, m2) -> hasMeshBelow(r, k, m2)
+    [by cite aFinerMeshIsStillFine]
+  @the-minimum-is-positive |
+    forall x, y: Real;
+      real_less_than(REAL_ZERO, x) -> real_less_than(REAL_ZERO, y) ->
+      real_less_than(REAL_ZERO, real.min(x, y))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @the-minimum-is-at-most-the-left |
+    forall x, y: Real; real_at_most(real.min(x, y), x)
+    [using import(real) minIsAtMostTheLeft]
+  @the-minimum-is-at-most-the-right |
+    forall x, y: Real; real_at_most(real.min(x, y), y)
+    [using import(real) minIsAtMostTheRight]
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @half-is-positive |
+    forall x: Real;
+      real_less_than(REAL_ZERO, x) -> real_less_than(REAL_ZERO, real.div(x, real.TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @two-halves-make-a-whole |
+    forall x: Real; real_add(real.div(x, real.TWO), real.div(x, real.TWO)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @adding-strictly-preserves |
+    forall w, x, y, z: Real;
+      real_less_than(w, x) -> real_less_than(y, z) ->
+      real_less_than(real_add(w, y), real_add(x, z))
+    [using import(real) lessThanAddBoth]
+  @at-most-then-less-than |
+    forall w, x, y: Real;
+      real_at_most(w, x) -> real_less_than(x, y) -> real_less_than(w, y)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @generalize-h |
+            fix h: Integrand {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-b |
+                    fix b: Real {
+                      @generalize-u |
+                        fix u: Value {
+                          @generalize-v |
+                            fix v: Value {
+                              @given-pointwise-sum |
+                                assume forall t: Real;
+                                  valueAt(h, t) = add(valueAt(f, t), valueAt(g, t)) {
+                                  @given-f-integrates |
+                                    assume integratesTo(f, a, b, u) {
+                                      @given-g-integrates |
+                                        assume integratesTo(g, a, b, v) {
+                                          @it-is-the-pointwise-sum |
+                                            forall t: Real;
+                                              valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))
+                                            [by hypothesis given-pointwise-sum]
+                                          @f-integrates |
+                                            integratesTo(f, a, b, u)
+                                            [by hypothesis given-f-integrates]
+                                          @g-integrates |
+                                            integratesTo(g, a, b, v)
+                                            [by hypothesis given-g-integrates]
+                                          // read each hypothesis's ε condition
+                                          @f-criterion |
+                                            integratesTo(f, a, b, u) iff
+                                              (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                              exists m: Real; real_less_than(REAL_ZERO, m) and
+                                              (forall r: RealSeq; forall k: Nat;
+                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                              real_less_than(abs(sub(riemannSum(f, r, k), u)), ep)))
+                                            [using specialize what-integrating-to-means(f, a, b, u)]
+                                          @g-criterion |
+                                            integratesTo(g, a, b, v) iff
+                                              (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                              exists m: Real; real_less_than(REAL_ZERO, m) and
+                                              (forall r: RealSeq; forall k: Nat;
+                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                              real_less_than(abs(sub(riemannSum(g, r, k), v)), ep)))
+                                            [using specialize what-integrating-to-means(g, a, b, v)]
+                                          @h-criterion |
+                                            integratesTo(h, a, b, add(u, v)) iff
+                                              (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                              exists m: Real; real_less_than(REAL_ZERO, m) and
+                                              (forall r: RealSeq; forall k: Nat;
+                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                              real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep)))
+                                            [using specialize what-integrating-to-means(h, a, b, add(u, v))]
+                                          @f-epsilon-condition |
+                                            forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                              exists m: Real; real_less_than(REAL_ZERO, m) and
+                                              (forall r: RealSeq; forall k: Nat;
+                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                              real_less_than(abs(sub(riemannSum(f, r, k), u)), ep))
+                                            [using tautology f-criterion f-integrates]
+                                          @g-epsilon-condition |
+                                            forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                              exists m: Real; real_less_than(REAL_ZERO, m) and
+                                              (forall r: RealSeq; forall k: Nat;
+                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                              real_less_than(abs(sub(riemannSum(g, r, k), v)), ep))
+                                            [using tautology g-criterion g-integrates]
+
+                                          // AT EVERY POSITIVE ε, a mesh for the sum
+                                          @h-meets-every-epsilon |
+                                            forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                              exists m: Real; real_less_than(REAL_ZERO, m) and
+                                              (forall r: RealSeq; forall k: Nat;
+                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                              real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep))
+                                            [by generalize at-every-epsilon]
+                                          @at-every-epsilon |
+                                            fix ep: Real {
+                                              @given-epsilon-positive |
+                                                assume real_less_than(REAL_ZERO, ep) {
+                                                  @epsilon-positive |
+                                                    real_less_than(REAL_ZERO, ep)
+                                                    [by hypothesis given-epsilon-positive]
+                                                  @half-epsilon-positive |
+                                                    real_less_than(REAL_ZERO, real.div(ep, real.TWO))
+                                                    [using specialize half-is-positive(ep) epsilon-positive]
+                                                  @f-has-a-mesh |
+                                                    exists m: Real; real_less_than(REAL_ZERO, m) and
+                                                      (forall r: RealSeq; forall k: Nat;
+                                                      isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                                      real_less_than(abs(sub(riemannSum(f, r, k), u)), real.div(ep, real.TWO)))
+                                                    [using specialize f-epsilon-condition(real.div(ep, real.TWO)) half-epsilon-positive]
+                                                  @g-has-a-mesh |
+                                                    exists m: Real; real_less_than(REAL_ZERO, m) and
+                                                      (forall r: RealSeq; forall k: Nat;
+                                                      isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                                      real_less_than(abs(sub(riemannSum(g, r, k), v)), real.div(ep, real.TWO)))
+                                                    [using specialize g-epsilon-condition(real.div(ep, real.TWO)) half-epsilon-positive]
+                                                  @conclusion-a-mesh-exists |
+                                                    exists m: Real; real_less_than(REAL_ZERO, m) and
+                                                      (forall r: RealSeq; forall k: Nat;
+                                                      isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                                      real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep))
+                                                    [by unpacked with-f-mesh]
+                                                  @with-f-mesh |
+                                                    unpack mf: Real from f-has-a-mesh {
+                                                      @f-mesh-facts |
+                                                        real_less_than(REAL_ZERO, mf) and
+                                                          (forall r: RealSeq; forall k: Nat;
+                                                          isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, mf) ->
+                                                          real_less_than(abs(sub(riemannSum(f, r, k), u)), real.div(ep, real.TWO)))
+                                                        [by hypothesis with-f-mesh]
+                                                      @f-mesh-is-positive |
+                                                        real_less_than(REAL_ZERO, mf)
+                                                        [by and_lhs f-mesh-facts]
+                                                      @f-mesh-works |
+                                                        forall r: RealSeq; forall k: Nat;
+                                                          isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, mf) ->
+                                                          real_less_than(abs(sub(riemannSum(f, r, k), u)), real.div(ep, real.TWO))
+                                                        [by and_rhs f-mesh-facts]
+                                                      @conclusion-with-f-mesh |
+                                                        exists m: Real; real_less_than(REAL_ZERO, m) and
+                                                          (forall r: RealSeq; forall k: Nat;
+                                                          isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                                          real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep))
+                                                        [by unpacked with-g-mesh]
+                                                      @with-g-mesh |
+                                                        unpack mg: Real from g-has-a-mesh {
+                                                          @g-mesh-facts |
+                                                            real_less_than(REAL_ZERO, mg) and
+                                                              (forall r: RealSeq; forall k: Nat;
+                                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, mg) ->
+                                                              real_less_than(abs(sub(riemannSum(g, r, k), v)), real.div(ep, real.TWO)))
+                                                            [by hypothesis with-g-mesh]
+                                                          @g-mesh-is-positive |
+                                                            real_less_than(REAL_ZERO, mg)
+                                                            [by and_lhs g-mesh-facts]
+                                                          @g-mesh-works |
+                                                            forall r: RealSeq; forall k: Nat;
+                                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, mg) ->
+                                                              real_less_than(abs(sub(riemannSum(g, r, k), v)), real.div(ep, real.TWO))
+                                                            [by and_rhs g-mesh-facts]
+
+                                                          // THE FINER OF THE TWO MESHES serves both
+                                                          @the-finer-mesh-is-positive |
+                                                            real_less_than(REAL_ZERO, real.min(mf, mg))
+                                                            [using specialize the-minimum-is-positive(mf, mg) f-mesh-is-positive g-mesh-is-positive]
+                                                          @the-finer-mesh-works |
+                                                            forall r: RealSeq; forall k: Nat;
+                                                              isPartitionOf(r, k, a, b) ->
+                                                              hasMeshBelow(r, k, real.min(mf, mg)) ->
+                                                              real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep)
+                                                            [by generalize over-every-partition]
+                                                          @over-every-partition |
+                                                            fix r: RealSeq {
+                                                              @over-every-count |
+                                                                fix k: Nat {
+                                                                  @given-a-partition |
+                                                                    assume isPartitionOf(r, k, a, b) {
+                                                                      @given-fine-enough |
+                                                                        assume hasMeshBelow(r, k, real.min(mf, mg)) {
+                                                                          @it-is-a-partition |
+                                                                            isPartitionOf(r, k, a, b)
+                                                                            [by hypothesis given-a-partition]
+                                                                          @it-is-fine-enough |
+                                                                            hasMeshBelow(r, k, real.min(mf, mg))
+                                                                            [by hypothesis given-fine-enough]
+                                                                          @the-finer-is-under-f-mesh |
+                                                                            real_at_most(real.min(mf, mg), mf)
+                                                                            [using specialize the-minimum-is-at-most-the-left(mf, mg)]
+                                                                          @the-finer-is-under-g-mesh |
+                                                                            real_at_most(real.min(mf, mg), mg)
+                                                                            [using specialize the-minimum-is-at-most-the-right(mf, mg)]
+                                                                          @it-is-fine-for-f |
+                                                                            hasMeshBelow(r, k, mf)
+                                                                            [using specialize a-finer-mesh-is-still-fine(r, k, real.min(mf, mg), mf) it-is-fine-enough the-finer-is-under-f-mesh]
+                                                                          @it-is-fine-for-g |
+                                                                            hasMeshBelow(r, k, mg)
+                                                                            [using specialize a-finer-mesh-is-still-fine(r, k, real.min(mf, mg), mg) it-is-fine-enough the-finer-is-under-g-mesh]
+                                                                          @f-error-is-under-half |
+                                                                            real_less_than(abs(sub(riemannSum(f, r, k), u)), real.div(ep, real.TWO))
+                                                                            [using specialize f-mesh-works(r, k) it-is-a-partition it-is-fine-for-f]
+                                                                          @g-error-is-under-half |
+                                                                            real_less_than(abs(sub(riemannSum(g, r, k), v)), real.div(ep, real.TWO))
+                                                                            [using specialize g-mesh-works(r, k) it-is-a-partition it-is-fine-for-g]
+
+                                                                          // the sum's error, split
+                                                                          @these-sums-split |
+                                                                            forall j: Nat;
+                                                                              riemannSum(h, r, j) =
+                                                                              add(riemannSum(f, r, j), riemannSum(g, r, j))
+                                                                            [using specialize the-sums-split(f, g, h, r) it-is-the-pointwise-sum]
+                                                                          @this-sum-splits |
+                                                                            riemannSum(h, r, k) =
+                                                                              add(riemannSum(f, r, k), riemannSum(g, r, k))
+                                                                            [using specialize these-sums-split(k)]
+                                                                          @the-split-error-is-bounded |
+                                                                            real_at_most(abs(sub(add(riemannSum(f, r, k), riemannSum(g, r, k)), add(u, v))),
+                                                                              real_add(abs(sub(riemannSum(f, r, k), u)), abs(sub(riemannSum(g, r, k), v))))
+                                                                            [using specialize the-error-of-a-sum-splits(riemannSum(f, r, k), riemannSum(g, r, k), u, v)]
+                                                                          @the-error-is-bounded |
+                                                                            real_at_most(abs(sub(riemannSum(h, r, k), add(u, v))),
+                                                                              real_add(abs(sub(riemannSum(f, r, k), u)), abs(sub(riemannSum(g, r, k), v))))
+                                                                            [by rewrite this-sum-splits the-split-error-is-bounded]
+
+                                                                          // the two halves add to ε
+                                                                          @the-halves-add |
+                                                                            real_less_than(real_add(abs(sub(riemannSum(f, r, k), u)), abs(sub(riemannSum(g, r, k), v))),
+                                                                              real_add(real.div(ep, real.TWO), real.div(ep, real.TWO)))
+                                                                            [using specialize adding-strictly-preserves(abs(sub(riemannSum(f, r, k), u)), real.div(ep, real.TWO), abs(sub(riemannSum(g, r, k), v)), real.div(ep, real.TWO)) f-error-is-under-half g-error-is-under-half]
+                                                                          @the-halves-make-epsilon |
+                                                                            real_add(real.div(ep, real.TWO), real.div(ep, real.TWO)) = ep
+                                                                            [using specialize two-halves-make-a-whole(ep)]
+                                                                          @the-sum-of-errors-is-under-epsilon |
+                                                                            real_less_than(real_add(abs(sub(riemannSum(f, r, k), u)), abs(sub(riemannSum(g, r, k), v))), ep)
+                                                                            [by rewrite the-halves-make-epsilon the-halves-add]
+                                                                          @conclusion-the-error-is-under-epsilon |
+                                                                            real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep)
+                                                                            [using specialize at-most-then-less-than(abs(sub(riemannSum(h, r, k), add(u, v))), real_add(abs(sub(riemannSum(f, r, k), u)), abs(sub(riemannSum(g, r, k), v))), ep) the-error-is-bounded the-sum-of-errors-is-under-epsilon]
+                                                                        }
+                                                                      @conclusion-given-fine |
+                                                                        hasMeshBelow(r, k, real.min(mf, mg)) ->
+                                                                          real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep)
+                                                                        [by discharge given-fine-enough]
+                                                                    }
+                                                                  @conclusion-at-count |
+                                                                    isPartitionOf(r, k, a, b) ->
+                                                                      hasMeshBelow(r, k, real.min(mf, mg)) ->
+                                                                      real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep)
+                                                                    [by discharge given-a-partition]
+                                                                }
+                                                              @discharge-count |
+                                                                forall k: Nat;
+                                                                  isPartitionOf(r, k, a, b) ->
+                                                                  hasMeshBelow(r, k, real.min(mf, mg)) ->
+                                                                  real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep)
+                                                                [by generalize over-every-count]
+                                                            }
+                                                          @both-halves |
+                                                            real_less_than(REAL_ZERO, real.min(mf, mg)) and
+                                                              (forall r: RealSeq; forall k: Nat;
+                                                              isPartitionOf(r, k, a, b) ->
+                                                              hasMeshBelow(r, k, real.min(mf, mg)) ->
+                                                              real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep))
+                                                            [by both the-finer-mesh-is-positive the-finer-mesh-works]
+                                                          @conclusion-with-g-mesh |
+                                                            exists m: Real; real_less_than(REAL_ZERO, m) and
+                                                              (forall r: RealSeq; forall k: Nat;
+                                                              isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                                              real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep))
+                                                            [by witness(real.min(mf, mg)) both-halves]
+                                                        }
+                                                    }
+                                                }
+                                              @conclusion-at-epsilon |
+                                                real_less_than(REAL_ZERO, ep) ->
+                                                  exists m: Real; real_less_than(REAL_ZERO, m) and
+                                                  (forall r: RealSeq; forall k: Nat;
+                                                  isPartitionOf(r, k, a, b) -> hasMeshBelow(r, k, m) ->
+                                                  real_less_than(abs(sub(riemannSum(h, r, k), add(u, v))), ep))
+                                                [by discharge given-epsilon-positive]
+                                            }
+                                          @conclusion-the-sum-integrates |
+                                            integratesTo(h, a, b, add(u, v))
+                                            [using tautology h-criterion h-meets-every-epsilon]
+                                        }
+                                      @conclusion-given-g |
+                                        integratesTo(g, a, b, v) ->
+                                          integratesTo(h, a, b, add(u, v))
+                                        [by discharge given-g-integrates]
+                                    }
+                                  @conclusion-given-f |
+                                    integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+                                      integratesTo(h, a, b, add(u, v))
+                                    [by discharge given-f-integrates]
+                                }
+                              @conclusion-at-v |
+                                (forall t: Real;
+                                  valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                                  integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+                                  integratesTo(h, a, b, add(u, v))
+                                [by discharge given-pointwise-sum]
+                            }
+                          @discharge-v |
+                            forall v: Value;
+                              (forall t: Real;
+                              valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                              integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+                              integratesTo(h, a, b, add(u, v))
+                            [by generalize generalize-v]
+                        }
+                      @discharge-u |
+                        forall u, v: Value;
+                          (forall t: Real;
+                          valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                          integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+                          integratesTo(h, a, b, add(u, v))
+                        [by generalize generalize-u]
+                    }
+                  @discharge-b |
+                    forall b: Real; forall u, v: Value;
+                      (forall t: Real;
+                      valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                      integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+                      integratesTo(h, a, b, add(u, v))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Real; forall u, v: Value;
+                  (forall t: Real;
+                  valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+                  integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+                  integratesTo(h, a, b, add(u, v))
+                [by generalize generalize-a]
+            }
+          @discharge-h |
+            forall h: Integrand; forall a, b: Real; forall u, v: Value;
+              (forall t: Real;
+              valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+              integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+              integratesTo(h, a, b, add(u, v))
+            [by generalize generalize-h]
+        }
+      @discharge-g |
+        forall g, h: Integrand; forall a, b: Real; forall u, v: Value;
+          (forall t: Real;
+          valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+          integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+          integratesTo(h, a, b, add(u, v))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g, h: Integrand; forall a, b: Real; forall u, v: Value;
+      (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+      integratesTo(f, a, b, u) -> integratesTo(g, a, b, v) ->
+      integratesTo(h, a, b, add(u, v))
     [by generalize generalize-f]
 qed
