@@ -1,0 +1,320 @@
+// std/complex/continuity.b4m — ℂ as a space where limits, continuity and the derivative live.
+//
+// `std/real/metric/continuity.b4m` and `std/real/metric/differentiable.b4m` at `Point = Complex`,
+// with `dist(z, w) = |z − w|` — the modulus distance `std/complex/sequence/limit.b4m` already
+// carries, so sequence limits and function limits agree on what nearness means.
+//
+// THE DERIVATIVE HERE IS THE COMPLEX ONE, and it is the same definition ℝ gets: the difference
+// quotient's limit. What makes it stronger than the real derivative is the DOMAIN of the limit —
+// `z` approaches `a` from every direction in the plane, not along a line. The ε–δ condition says
+// that without extra machinery, which is why no new theory is needed here.
+//
+// EVERY COMPLEX NUMBER IS A LIMIT POINT: given `d > 0`, the point `a + d/2` (the real `d/2`
+// embedded) sits at distance `d/2` from `a`.
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory climit <<< "std/complex/sequence/limit.b4m"
+theory rlimit <<< "std/real/sequence/limit.b4m"
+theory metric <<< "std/real/metric.b4m"
+theory continuity <<< "std/real/metric/continuity.b4m"
+theory differentiable <<< "std/real/metric/differentiable.b4m"
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+const TWO = real.TWO
+oper real_div = real.div
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+
+sort Complex = complex.Complex
+const ZERO = complex.ZERO
+oper add = complex.add
+oper sub = complex.sub
+oper div = complex.div
+oper fromReal = complex.fromReal
+oper abs = complex_modulus.abs
+pred nonzero = complex.nonzero
+
+// the modulus distance ℂ already carries
+define dist(z, w) = abs(sub(z, w))
+
+// -- the function sort over ℂ -------------------------------------------------------------------
+
+sort Fn
+oper apply(f: Fn, a: Complex) => Complex
+
+axiom functionExtensionality: forall f, g: Fn;
+  (forall a: Complex; apply(f, a) = apply(g, a)) -> f = g
+
+pred tendsTo(f: Fn, a: Complex, el: Complex)
+axiom definitionOfTendsTo: forall f: Fn; forall a, el: Complex;
+  tendsTo(f, a, el) iff
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists d: Real; real_less_than(REAL_ZERO, d) and
+  (forall z: Complex;
+  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+  real_less_than(dist(apply(f, z), el), ep)))
+
+pred hasLimitAt(f: Fn, a: Complex)
+axiom definitionOfHasLimitAt: forall f: Fn; forall a: Complex;
+  hasLimitAt(f, a) iff (exists el: Complex; tendsTo(f, a, el))
+
+oper limitAt(f: Fn, a: Complex) => Complex requires hasLimitAt(f, a)
+axiom definitionOfLimitAt: forall f: Fn; forall a: Complex;
+  hasLimitAt(f, a) -> tendsTo(f, a, limitAt(f, a))
+
+pred continuousAt(f: Fn, a: Complex)
+axiom definitionOfContinuousAt: forall f: Fn; forall a: Complex;
+  continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+
+pred isDerivativeAt(f: Fn, a: Complex, d: Complex)
+axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Complex;
+  isDerivativeAt(f, a, d) iff
+  (exists q: Fn;
+  (forall z: Complex; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+  and tendsTo(q, a, d))
+
+pred isDifferentiableAt(f: Fn, a: Complex)
+axiom definitionOfIsDifferentiableAt: forall f: Fn; forall a: Complex;
+  isDifferentiableAt(f, a) iff (exists d: Complex; isDerivativeAt(f, a, d))
+
+oper derivativeAt(f: Fn, a: Complex) => Complex requires isDifferentiableAt(f, a)
+axiom definitionOfDerivativeAt: forall f: Fn; forall a: Complex;
+  isDifferentiableAt(f, a) -> isDerivativeAt(f, a, derivativeAt(f, a))
+
+// What this file proves (verified manifest):
+intheory everyComplexNumberIsALimitPoint
+intheory aDifferenceOfDistinctComplexNumbersIsNonzero
+intheory theLimitOfAComplexFunctionIsUnique
+intheory theComplexDerivativeIsUnique
+intheory aComplexFunctionWithADerivativeHasOne
+
+// -- the two obligations ------------------------------------------------------------------------
+
+theorem everyComplexNumberIsALimitPoint: forall a: Complex; forall d: Real;
+  real_less_than(REAL_ZERO, d) ->
+  exists z: Complex; real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), d)
+proof
+  @two-is-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-positive |
+    forall e: Real; real_less_than(REAL_ZERO, e) -> real_less_than(REAL_ZERO, real_div(e, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @half-below |
+    forall e: Real; real_less_than(REAL_ZERO, e) -> real_less_than(real_div(e, TWO), e)
+    [using import(rlimit) aHalfIsBelowTheWhole]
+  @modulus-of-a-nonneg-real |
+    forall r: Real; real_at_most(REAL_ZERO, r) -> abs(fromReal(r)) = r
+    [using import(complex_modulus) theModulusOfANonnegativeRealIsItself]
+  @generalize-a |
+    fix a: Complex {
+      @generalize-d |
+        fix d: Real {
+          @given-d-positive |
+            assume real_less_than(REAL_ZERO, d) {
+              @d-positive |
+                real_less_than(REAL_ZERO, d)
+                [by hypothesis given-d-positive]
+              @the-half-is-positive |
+                real_less_than(REAL_ZERO, real_div(d, TWO))
+                [using specialize half-positive(d) d-positive]
+              @the-half-is-below |
+                real_less_than(real_div(d, TWO), d)
+                [using specialize half-below(d) d-positive]
+              // the displacement is the EMBEDDED half, whose modulus is the half itself
+              @the-displacement |
+                sub(add(a, fromReal(real_div(d, TWO))), a) = fromReal(real_div(d, TWO))
+                [using polynomial(complex)]
+              @the-half-is-nonneg |
+                real_at_most(REAL_ZERO, real_div(d, TWO))
+                [by either_lhs the-half-is-positive]
+              @the-modulus-is-the-half |
+                abs(fromReal(real_div(d, TWO))) = real_div(d, TWO)
+                [using specialize modulus-of-a-nonneg-real(real_div(d, TWO)) the-half-is-nonneg]
+              @the-distance-is-the-half |
+                dist(add(a, fromReal(real_div(d, TWO))), a) = real_div(d, TWO)
+                [by rewrite the-displacement the-modulus-is-the-half]
+              @the-distance-is-positive |
+                real_less_than(REAL_ZERO, dist(add(a, fromReal(real_div(d, TWO))), a))
+                [by rewrite the-distance-is-the-half the-half-is-positive]
+              @the-distance-is-below-d |
+                real_less_than(dist(add(a, fromReal(real_div(d, TWO))), a), d)
+                [by rewrite the-distance-is-the-half the-half-is-below]
+              @both-halves |
+                real_less_than(REAL_ZERO, dist(add(a, fromReal(real_div(d, TWO))), a))
+                  and real_less_than(dist(add(a, fromReal(real_div(d, TWO))), a), d)
+                [by both the-distance-is-positive the-distance-is-below-d]
+              @conclusion-a-nearby-point-exists |
+                exists z: Complex; real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), d)
+                [by witness(add(a, fromReal(real_div(d, TWO)))) both-halves]
+            }
+          @conclusion-for-positive-d |
+            real_less_than(REAL_ZERO, d) ->
+              exists z: Complex; real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), d)
+            [by discharge given-d-positive]
+        }
+      @discharge-d |
+        forall d: Real; real_less_than(REAL_ZERO, d) ->
+          exists z: Complex; real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), d)
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall a: Complex; forall d: Real; real_less_than(REAL_ZERO, d) ->
+      exists z: Complex; real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), d)
+    [by generalize generalize-a]
+qed
+
+// DISTINCT POINTS HAVE A NONZERO DIFFERENCE, so the quotient's divisor is safe.
+theorem aDifferenceOfDistinctComplexNumbersIsNonzero: forall a, b: Complex;
+  a != b -> nonzero(sub(a, b))
+proof
+  @vanishing-difference-means-equal |
+    forall z, w: Complex; dist(z, w) = REAL_ZERO iff z = w
+    [using import(climit) theDistanceVanishesExactlyOnEqualPoints]
+  @the-modulus-of-zero |
+    abs(ZERO) = REAL_ZERO
+    [using import(climit) theModulusOfZeroIsZero]
+  @what-nonzero-means |
+    forall z: Complex; nonzero(z) iff (not (z = ZERO))
+    [using import(complex) nonzeroMeaning]
+  @generalize-a |
+    fix a: Complex {
+      @generalize-b |
+        fix b: Complex {
+          @given-distinct |
+            assume a != b {
+              @they-are-distinct |
+                a != b
+                [by hypothesis given-distinct]
+              @the-criterion |
+                nonzero(sub(a, b)) iff (not (sub(a, b) = ZERO))
+                [using specialize what-nonzero-means(sub(a, b))]
+              // if the difference vanished, a and b would be equal
+              @assuming-the-difference-vanishes |
+                assume sub(a, b) = ZERO {
+                  @it-vanishes |
+                    sub(a, b) = ZERO
+                    [by hypothesis assuming-the-difference-vanishes]
+                  @the-distance-vanishes |
+                    dist(a, b) = REAL_ZERO
+                    [by rewrite it-vanishes the-modulus-of-zero]
+                  @the-criterion-at-the-pair |
+                    dist(a, b) = REAL_ZERO iff a = b
+                    [using specialize vanishing-difference-means-equal(a, b)]
+                  @conclusion-they-are-equal |
+                    a = b
+                    [using tautology the-criterion-at-the-pair the-distance-vanishes]
+                }
+              @the-difference-does-not-vanish |
+                not (sub(a, b) = ZERO)
+                [by contradiction assuming-the-difference-vanishes conclusion-they-are-equal they-are-distinct]
+              @conclusion-nonzero |
+                nonzero(sub(a, b))
+                [using tautology the-criterion the-difference-does-not-vanish]
+            }
+          @conclusion-at-a-b |
+            a != b -> nonzero(sub(a, b))
+            [by discharge given-distinct]
+        }
+      @discharge-b |
+        forall b: Complex; a != b -> nonzero(sub(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Complex; a != b -> nonzero(sub(a, b))
+    [by generalize generalize-a]
+qed
+
+// -- the models ---------------------------------------------------------------------------------
+
+model ComplexHasFunctionLimits {
+  metric.Point: Complex
+  metric.dist: dist
+  metric.theDistanceVanishesExactlyOnEqualPoints <- climit.theDistanceVanishesExactlyOnEqualPoints
+  metric.theDistanceIsSymmetric <- climit.theDistanceIsSymmetric
+  metric.theTriangleInequality <- climit.theTriangleInequalityForDistances
+  metric.theDistanceIsNonnegative <- climit.theDistanceIsNonnegative
+  continuity.Point: Complex
+  continuity.dist: dist
+  continuity.Fn: Fn
+  continuity.apply: apply
+  continuity.tendsTo: tendsTo
+  continuity.hasLimitAt: hasLimitAt
+  continuity.limitAt: limitAt
+  continuity.continuousAt: continuousAt
+  continuity.functionExtensionality <- functionExtensionality
+  continuity.definitionOfTendsTo <- definitionOfTendsTo
+  continuity.definitionOfHasLimitAt <- definitionOfHasLimitAt
+  continuity.definitionOfLimitAt <- definitionOfLimitAt
+  continuity.definitionOfContinuousAt <- definitionOfContinuousAt
+  continuity.noPointIsIsolated <- everyComplexNumberIsALimitPoint
+}
+
+model ComplexHasDerivatives {
+  metric.Point: Complex
+  metric.dist: dist
+  metric.theDistanceVanishesExactlyOnEqualPoints <- climit.theDistanceVanishesExactlyOnEqualPoints
+  metric.theDistanceIsSymmetric <- climit.theDistanceIsSymmetric
+  metric.theTriangleInequality <- climit.theTriangleInequalityForDistances
+  metric.theDistanceIsNonnegative <- climit.theDistanceIsNonnegative
+  continuity.Point: Complex
+  continuity.dist: dist
+  continuity.Fn: Fn
+  continuity.apply: apply
+  continuity.tendsTo: tendsTo
+  continuity.hasLimitAt: hasLimitAt
+  continuity.limitAt: limitAt
+  continuity.continuousAt: continuousAt
+  continuity.functionExtensionality <- functionExtensionality
+  continuity.definitionOfTendsTo <- definitionOfTendsTo
+  continuity.definitionOfHasLimitAt <- definitionOfHasLimitAt
+  continuity.definitionOfLimitAt <- definitionOfLimitAt
+  continuity.definitionOfContinuousAt <- definitionOfContinuousAt
+  continuity.noPointIsIsolated <- everyComplexNumberIsALimitPoint
+  differentiable.Point: Complex
+  differentiable.Fn: Fn
+  differentiable.apply: apply
+  differentiable.tendsTo: tendsTo
+  differentiable.sub: sub
+  differentiable.div: div
+  differentiable.nonzero: nonzero
+  differentiable.ZERO: ZERO
+  differentiable.isDerivativeAt: isDerivativeAt
+  differentiable.isDifferentiableAt: isDifferentiableAt
+  differentiable.derivativeAt: derivativeAt
+  differentiable.definitionOfIsDerivativeAt <- definitionOfIsDerivativeAt
+  differentiable.definitionOfIsDifferentiableAt <- definitionOfIsDifferentiableAt
+  differentiable.definitionOfDerivativeAt <- definitionOfDerivativeAt
+  differentiable.aDifferenceOfDistinctPointsIsNonzero <- aDifferenceOfDistinctComplexNumbersIsNonzero
+}
+
+// -- what the models buy ------------------------------------------------------------------------
+
+theorem theLimitOfAComplexFunctionIsUnique: forall f: Fn; forall a, l1, l2: Complex;
+  tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+proof
+  @conclusion |
+    forall f: Fn; forall a, l1, l2: Complex;
+      tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+    [using model(ComplexHasFunctionLimits) continuity.theLimitOfAFunctionIsUnique]
+qed
+
+theorem theComplexDerivativeIsUnique: forall f: Fn; forall a, d1, d2: Complex;
+  isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+proof
+  @conclusion |
+    forall f: Fn; forall a, d1, d2: Complex;
+      isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+    [using model(ComplexHasDerivatives) differentiable.theDerivativeIsUnique]
+qed
+
+theorem aComplexFunctionWithADerivativeHasOne: forall f: Fn; forall a, d: Complex;
+  isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+proof
+  @conclusion |
+    forall f: Fn; forall a, d: Complex;
+      isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+    [using model(ComplexHasDerivatives) differentiable.aFunctionWithADerivativeHasOne]
+qed
