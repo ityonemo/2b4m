@@ -171,10 +171,24 @@ inequality (superseded by the midpoint form over differences), `scalingByZero`, 
 vanishing-difference law, and the norm of a nonnegative scaling. The last will likely return
 when a sum BOUND is proved; `--library` is right to refuse it until then.
 
-STEP 5 IS THE EXPECTED TROUBLE SPOT: the triangle bisection builds a nested SEQUENCE of
-triangles by recursion, and `indexMapFromSpec` takes closed-form specs only. Same shape as the
-Bolzano-Weierstrass blocker that `aCauchySequenceConverges` was able to route around; here there
-may be no such route, and a recursive-construction schema may be the real prerequisite.
+STEP 5'S RECURSION IS NOT A BLOCKER — FIRETESTED 2026-12-02, and I had called it the expected
+trouble spot twice without checking.
+
+`std/function/iterate.b4m` ALREADY EXISTS: `iterate(f, n, x)` with `iterateZero` and
+`iterateSucc`. That turns primitive recursion into a CLOSED FORM, which is exactly what
+`sequenceFromSpec` accepts. Measured on a toy system with `Triangle` opaque and `pick` an
+arbitrary choice map (`/tmp` scratch, both theorems green):
+
+  theBisectionSequenceExists           at(s, i) = iterate(pick, i, t0), via sequenceFromSpec
+  theBisectionSequenceObeysTheRecursion  at(s, 0) = t0 and at(s, n+1) = pick(at(s, n))
+
+The second is the one that matters — the recursion LAW, which is what a bisection argument
+consumes — and it falls straight out of `iterateZero`/`iterateSucc` read through the sequence.
+
+So NO recursive-construction schema is needed. The same route would have shortened the
+Bolzano-Weierstrass approach to Cauchy-completeness, had `completeness` not offered a better
+one. GENERAL LESSON: before concluding that recursion blocks a construction, check for an
+iterate operator — a closed form through `iterate` satisfies a spec-based builder.
 
 `std/normed/` is now an area: `std/normed/series.b4m` (absolute convergence, moved there from
 `std/function/sequence/series/normed.b4m`, where it was misfiled — it is a property of the
