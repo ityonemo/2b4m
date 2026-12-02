@@ -1,0 +1,292 @@
+// std/real/metric/open.b4m — OPEN SETS of a metric space.
+//
+// A set is OPEN when every point of it has a ball around it still inside it. `dist` is the only
+// primitive that takes, so this file adds no structure to the metric space — it names a property
+// the distance already determines.
+//
+// A SET IS A TERM, not a predicate: only an axiom or schema header may take a predicate
+// argument, so `isOpen` needs its set as a value. `PointSet` carries `member` and the open ball,
+// which is all an open-set argument reads. Set ALGEBRA — union, intersection, complement — and
+// EXTENSIONALITY come from modelling `std/set.b4m` at this sort, which a consumer wanting them
+// does; openness itself asks only whether a point lies in a set.
+//
+// WHAT IT IS FOR: `isOpen` plus `isDifferentiableAt` is holomorphy, the notion an analytic
+// continuation is characterised by.
+theory real <<< "std/real.b4m"
+theory metric <<< "std/real/metric.b4m"
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+oper real_add = real.add
+oper real_sub = real.sub
+
+sort Point = metric.Point
+oper dist = metric.dist
+
+// -- sets of points -----------------------------------------------------------------------------
+
+sort PointSet
+pred member(a: Point, s: PointSet)
+
+// THE OPEN BALL around `a` of radius `r` — the witness every open-set argument exhibits.
+oper ball(a: Point, r: Real) => PointSet
+axiom definitionOfBall: forall a: Point; forall r: Real; forall z: Point;
+  member(z, ball(a, r)) iff real_less_than(dist(z, a), r)
+
+// What this file proves (verified manifest):
+intheory aPointIsInItsOwnBallOfPositiveRadius
+intheory aBallOfPositiveRadiusIsOpen
+intheory theBallsAroundAMemberWitnessOpenness
+
+// -- open ------------------------------------------------------------------------------------
+
+// OPEN: every member has a ball around it inside the set.
+pred isOpen(s: PointSet)
+axiom definitionOfIsOpen: forall s: PointSet;
+  isOpen(s) iff
+  (forall a: Point; member(a, s) ->
+  exists r: Real; real_less_than(REAL_ZERO, r) and
+  (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s)))
+
+// -- what a consumer needs ----------------------------------------------------------------------
+
+// A POINT LIES IN ITS OWN BALL, when the radius is positive — its distance from itself is zero.
+theorem aPointIsInItsOwnBallOfPositiveRadius: forall a: Point; forall r: Real;
+  real_less_than(REAL_ZERO, r) -> member(a, ball(a, r))
+proof
+  @vanishing-distance-means-equal |
+    forall x, y: Point; dist(x, y) = REAL_ZERO iff x = y
+    [using import(metric) theDistanceVanishesExactlyOnEqualPoints]
+  @ball-membership |
+    forall x: Point; forall rad: Real; forall z: Point;
+      member(z, ball(x, rad)) iff real_less_than(dist(z, x), rad)
+    [by cite definitionOfBall]
+  @generalize-a |
+    fix a: Point {
+      @generalize-r |
+        fix r: Real {
+          @given-r-positive |
+            assume real_less_than(REAL_ZERO, r) {
+              @r-positive |
+                real_less_than(REAL_ZERO, r)
+                [by hypothesis given-r-positive]
+              @a-is-a |
+                a = a
+                [by reflexivity]
+              @the-criterion-at-a |
+                dist(a, a) = REAL_ZERO iff a = a
+                [using specialize vanishing-distance-means-equal(a, a)]
+              @the-self-distance-vanishes |
+                dist(a, a) = REAL_ZERO
+                [using tautology the-criterion-at-a a-is-a]
+              @the-self-distance-is-below-r |
+                real_less_than(dist(a, a), r)
+                [by rewrite the-self-distance-vanishes r-positive]
+              @membership-at-a |
+                member(a, ball(a, r)) iff real_less_than(dist(a, a), r)
+                [using specialize ball-membership(a, r, a)]
+              @conclusion-a-is-in-its-ball |
+                member(a, ball(a, r))
+                [using tautology membership-at-a the-self-distance-is-below-r]
+            }
+          @conclusion-for-positive-r |
+            real_less_than(REAL_ZERO, r) -> member(a, ball(a, r))
+            [by discharge given-r-positive]
+        }
+      @discharge-r |
+        forall r: Real; real_less_than(REAL_ZERO, r) -> member(a, ball(a, r))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall a: Point; forall r: Real;
+      real_less_than(REAL_ZERO, r) -> member(a, ball(a, r))
+    [by generalize generalize-a]
+qed
+
+// A BALL OF POSITIVE RADIUS IS OPEN. For a member `z` at distance `t < r` from the centre, the
+// radius `r - t` works: anything within that of `z` is within `r` of the centre, by the triangle
+// inequality.
+theorem aBallOfPositiveRadiusIsOpen: forall a: Point; forall r: Real;
+  real_less_than(REAL_ZERO, r) -> isOpen(ball(a, r))
+proof
+  @ball-membership |
+    forall x: Point; forall rad: Real; forall z: Point;
+      member(z, ball(x, rad)) iff real_less_than(dist(z, x), rad)
+    [by cite definitionOfBall]
+  @balls-witness |
+    forall t: PointSet;
+      (forall c: Point; member(c, t) ->
+      exists rho: Real; real_less_than(REAL_ZERO, rho) and
+      (forall z: Point; real_less_than(dist(z, c), rho) -> member(z, t))) ->
+      isOpen(t)
+    [by cite theBallsAroundAMemberWitnessOpenness]
+  @a-gap-is-positive |
+    forall x, y: Real; real_less_than(y, x) -> real_less_than(REAL_ZERO, real_sub(x, y))
+    [using import(real) aPositiveDifferenceMeansGreater]
+  @triangle |
+    forall x, y, z: Point; real_at_most(dist(x, z), real_add(dist(x, y), dist(y, z)))
+    [using import(metric) theTriangleInequality]
+  @at-most-then-less |
+    forall x, y, z: Real; real_at_most(x, y) -> real_less_than(y, z) -> real_less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @adding-a-bound |
+    forall x, y, c: Real; real_less_than(x, y) -> real_less_than(real_add(c, x), real_add(c, y))
+    [using import(real) lessThanAddLeft]
+  @generalize-a |
+    fix a: Point {
+      @generalize-r |
+        fix r: Real {
+          @given-r-positive |
+            assume real_less_than(REAL_ZERO, r) {
+              @every-member-has-a-ball |
+                forall c: Point; member(c, ball(a, r)) ->
+                  exists rho: Real; real_less_than(REAL_ZERO, rho) and
+                  (forall z: Point; real_less_than(dist(z, c), rho) -> member(z, ball(a, r)))
+                [by generalize the-member-has-a-ball]
+              @the-member-has-a-ball |
+                fix c: Point {
+                  @given-c-is-in |
+                    assume member(c, ball(a, r)) {
+                      @c-is-in |
+                        member(c, ball(a, r))
+                        [by hypothesis given-c-is-in]
+                      @membership-at-c |
+                        member(c, ball(a, r)) iff real_less_than(dist(c, a), r)
+                        [using specialize ball-membership(a, r, c)]
+                      @c-is-within-r |
+                        real_less_than(dist(c, a), r)
+                        [using tautology membership-at-c c-is-in]
+                      // the slack `r - dist(c, a)` is positive, and is the radius that works
+                      @the-slack-is-positive |
+                        real_less_than(REAL_ZERO, real_sub(r, dist(c, a)))
+                        [using specialize a-gap-is-positive(r, dist(c, a)) c-is-within-r]
+                      @the-slack-works |
+                        forall z: Point;
+                          real_less_than(dist(z, c), real_sub(r, dist(c, a))) -> member(z, ball(a, r))
+                        [by generalize the-slack-works-at-z]
+                      @the-slack-works-at-z |
+                        fix z: Point {
+                          @given-z-is-near-c |
+                            assume real_less_than(dist(z, c), real_sub(r, dist(c, a))) {
+                              @z-is-near-c |
+                                real_less_than(dist(z, c), real_sub(r, dist(c, a)))
+                                [by hypothesis given-z-is-near-c]
+                              // dist(z,a) <= dist(z,c) + dist(c,a) < (r - dist(c,a)) + dist(c,a) = r
+                              @the-triangle-through-c |
+                                real_at_most(dist(z, a), real_add(dist(z, c), dist(c, a)))
+                                [using specialize triangle(z, c, a)]
+                              @the-legs-beat-the-slack |
+                                real_less_than(real_add(dist(c, a), dist(z, c)),
+                                  real_add(dist(c, a), real_sub(r, dist(c, a))))
+                                [using specialize adding-a-bound(dist(z, c), real_sub(r, dist(c, a)), dist(c, a)) z-is-near-c]
+                              @the-legs-commute |
+                                real_add(dist(c, a), dist(z, c)) = real_add(dist(z, c), dist(c, a))
+                                [using polynomial(real)]
+                              @the-slack-rejoins |
+                                real_add(dist(c, a), real_sub(r, dist(c, a))) = r
+                                [using polynomial(real)]
+                              @the-legs-beat-r |
+                                real_less_than(real_add(dist(c, a), dist(z, c)), r)
+                                [by rewrite the-slack-rejoins the-legs-beat-the-slack]
+                              @the-legs-in-order-beat-r |
+                                real_less_than(real_add(dist(z, c), dist(c, a)), r)
+                                [by rewrite the-legs-commute the-legs-beat-r]
+                              @z-is-within-r |
+                                real_less_than(dist(z, a), r)
+                                [using specialize at-most-then-less(dist(z, a), real_add(dist(z, c), dist(c, a)), r) the-triangle-through-c the-legs-in-order-beat-r]
+                              @membership-at-z |
+                                member(z, ball(a, r)) iff real_less_than(dist(z, a), r)
+                                [using specialize ball-membership(a, r, z)]
+                              @conclusion-z-is-in |
+                                member(z, ball(a, r))
+                                [using tautology membership-at-z z-is-within-r]
+                            }
+                          @conclusion-at-z |
+                            real_less_than(dist(z, c), real_sub(r, dist(c, a))) -> member(z, ball(a, r))
+                            [by discharge given-z-is-near-c]
+                        }
+                      @both-halves |
+                        real_less_than(REAL_ZERO, real_sub(r, dist(c, a))) and
+                          (forall z: Point;
+                          real_less_than(dist(z, c), real_sub(r, dist(c, a))) -> member(z, ball(a, r)))
+                        [by both the-slack-is-positive the-slack-works]
+                      @conclusion-a-ball-exists |
+                        exists rho: Real; real_less_than(REAL_ZERO, rho) and
+                          (forall z: Point; real_less_than(dist(z, c), rho) -> member(z, ball(a, r)))
+                        [by witness(real_sub(r, dist(c, a))) both-halves]
+                    }
+                  @conclusion-at-c |
+                    member(c, ball(a, r)) ->
+                      exists rho: Real; real_less_than(REAL_ZERO, rho) and
+                      (forall z: Point; real_less_than(dist(z, c), rho) -> member(z, ball(a, r)))
+                    [by discharge given-c-is-in]
+                }
+              @conclusion-open |
+                isOpen(ball(a, r))
+                [using specialize balls-witness(ball(a, r)) every-member-has-a-ball]
+            }
+          @conclusion-for-positive-r |
+            real_less_than(REAL_ZERO, r) -> isOpen(ball(a, r))
+            [by discharge given-r-positive]
+        }
+      @discharge-r |
+        forall r: Real; real_less_than(REAL_ZERO, r) -> isOpen(ball(a, r))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall a: Point; forall r: Real; real_less_than(REAL_ZERO, r) -> isOpen(ball(a, r))
+    [by generalize generalize-a]
+qed
+
+// OPENNESS IS EXHIBITING A BALL — the form a consumer discharges `isOpen` with.
+theorem theBallsAroundAMemberWitnessOpenness: forall s: PointSet;
+  (forall a: Point; member(a, s) ->
+  exists r: Real; real_less_than(REAL_ZERO, r) and
+  (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s))) ->
+  isOpen(s)
+proof
+  @what-open-means |
+    forall t: PointSet;
+      isOpen(t) iff
+      (forall a: Point; member(a, t) ->
+      exists r: Real; real_less_than(REAL_ZERO, r) and
+      (forall z: Point; real_less_than(dist(z, a), r) -> member(z, t)))
+    [by cite definitionOfIsOpen]
+  @generalize-s |
+    fix s: PointSet {
+      @given-the-balls-exist |
+        assume forall a: Point; member(a, s) ->
+          exists r: Real; real_less_than(REAL_ZERO, r) and
+          (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s)) {
+          @the-balls-exist |
+            forall a: Point; member(a, s) ->
+              exists r: Real; real_less_than(REAL_ZERO, r) and
+              (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s))
+            [by hypothesis given-the-balls-exist]
+          @the-criterion-at-s |
+            isOpen(s) iff
+              (forall a: Point; member(a, s) ->
+              exists r: Real; real_less_than(REAL_ZERO, r) and
+              (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s)))
+            [using specialize what-open-means(s)]
+          @conclusion-open |
+            isOpen(s)
+            [using tautology the-criterion-at-s the-balls-exist]
+        }
+      @conclusion-the-balls-give-openness |
+        (forall a: Point; member(a, s) ->
+          exists r: Real; real_less_than(REAL_ZERO, r) and
+          (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s))) ->
+          isOpen(s)
+        [by discharge given-the-balls-exist]
+    }
+  @conclusion |
+    forall s: PointSet;
+      (forall a: Point; member(a, s) ->
+      exists r: Real; real_less_than(REAL_ZERO, r) and
+      (forall z: Point; real_less_than(dist(z, a), r) -> member(z, s))) ->
+      isOpen(s)
+    [by generalize generalize-s]
+qed
