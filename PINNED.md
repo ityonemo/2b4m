@@ -136,3 +136,45 @@ breaks four proofs, each wanting an explicit unfold —
 `define` cannot be model-MAPPED or CITED. Neither is needed today — the mapping runs
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
+
+## 9. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
+
+GOAL: `holomorphic => analytic`, which is what the IDENTITY THEOREM needs and therefore what
+GRH gap #7 (analytic continuation) needs. The identity theorem's "zero set of f-g is open" half
+is FALSE from differentiability alone — real counterexamples exist — and holds for holomorphic
+functions precisely because they are locally power series. So that half IS this theorem.
+
+THE CHAIN:
+
+  1. Riemann integral of a `Value`-valued function over a real interval   STARTED
+  2. R and C instances (model it)                                         not started
+  3. paths [0,1] -> C and their derivatives                               not started
+  4. the contour integral, int f(gamma(t)) gamma'(t) dt                   not started
+  5. GOURSAT: int over a triangle boundary = 0                            not started
+  6. Cauchy integral theorem, then the formula                            not started
+  7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
+
+STEP 1 IS IN `drafts/normed-integral.b4m`, checking green on its own (4 theorems) but moved out
+of `std/` because 8 of its axioms are not yet exercised and one hole under `std/` poisons the
+`--library` gate for every file.
+
+The parameter is REAL and the integrand is NOT, which is the shape of the whole file:
+partitions, widths and the mesh are real; summands and the integral are `Value`s. The carrier
+supplies a normed real vector space — `ZERO`, `add`, `scale(Real, Value)`, `abs` — which R
+discharges with `mul` and C with `mul(fromReal(r), z)`.
+
+TO FINISH STEP 1, in order:
+- `thePartitionsAtAnyMeshExist` — an obligation, not derivable: the interval must be
+  subdividable. This is what uniqueness needs and what is currently missing.
+- `theIntegralIsUnique` — the eps/2 argument, which then exercises `definitionOfIntegratesTo`,
+  `theTriangleInequality` and the norm facts.
+- a linearity theorem or two to exercise `scalingByZero` and `aRiemannSumAppendsTheNextCell`.
+
+STEP 5 IS THE EXPECTED TROUBLE SPOT: the triangle bisection builds a nested SEQUENCE of
+triangles by recursion, and `indexMapFromSpec` takes closed-form specs only. Same shape as the
+Bolzano-Weierstrass blocker that `aCauchySequenceConverges` was able to route around; here there
+may be no such route, and a recursive-construction schema may be the real prerequisite.
+
+`std/normed/` is now an area: `std/normed/series.b4m` (absolute convergence, moved there from
+`std/function/sequence/series/normed.b4m`, where it was misfiled — it is a property of the
+carrier, not of series) and eventually `std/normed/integral.b4m`.
