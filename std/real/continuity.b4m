@@ -1,0 +1,298 @@
+// std/real/continuity.b4m — ℝ as a space where limits, continuity and the derivative live.
+//
+// `std/real/metric/continuity.b4m` and `std/real/metric/differentiable.b4m` prove the ε–δ theory
+// over an abstract `Point`; this file models both at `Point = Real`, so ℝ gets limits of
+// functions, continuity, and the derivative with its uniqueness.
+//
+// `dist(x, y) = |x − y|`, the same distance `std/real/sequence/limit.b4m` uses, so a consumer
+// mixing sequence limits and function limits sees one notion of nearness.
+//
+// EVERY REAL IS A LIMIT POINT, which is the obligation the continuity layer places on its source
+// space: given `d > 0`, the point `a + d/2` sits at distance `d/2` from `a` — positive, and
+// below `d`. That is what makes the ε–δ condition non-vacuous and the limit unique.
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+theory metric <<< "std/real/metric.b4m"
+theory continuity <<< "std/real/metric/continuity.b4m"
+theory differentiable <<< "std/real/metric/differentiable.b4m"
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper div = real.div
+oper abs = real_abs.abs
+pred less_than = real.less_than
+pred nonzero = real.nonzero
+
+// the distance ℝ already carries, from the sequence-limit layer
+define dist(x, y) = abs(sub(x, y))
+
+// -- the function sort over ℝ -------------------------------------------------------------------
+//
+// Declared here and the abstract theories MODELLED, for the reason `std/function.b4m`'s header
+// gives: a model retypes a transferred proof rather than a locally-written statement.
+sort Fn
+oper apply(f: Fn, a: Real) => Real
+
+axiom functionExtensionality: forall f, g: Fn;
+  (forall a: Real; apply(f, a) = apply(g, a)) -> f = g
+
+pred tendsTo(f: Fn, a: Real, el: Real)
+axiom definitionOfTendsTo: forall f: Fn; forall a, el: Real;
+  tendsTo(f, a, el) iff
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists d: Real; less_than(ZERO, d) and
+  (forall z: Real;
+  less_than(ZERO, dist(z, a)) -> less_than(dist(z, a), d) ->
+  less_than(dist(apply(f, z), el), ep)))
+
+pred hasLimitAt(f: Fn, a: Real)
+axiom definitionOfHasLimitAt: forall f: Fn; forall a: Real;
+  hasLimitAt(f, a) iff (exists el: Real; tendsTo(f, a, el))
+
+oper limitAt(f: Fn, a: Real) => Real requires hasLimitAt(f, a)
+axiom definitionOfLimitAt: forall f: Fn; forall a: Real;
+  hasLimitAt(f, a) -> tendsTo(f, a, limitAt(f, a))
+
+pred continuousAt(f: Fn, a: Real)
+axiom definitionOfContinuousAt: forall f: Fn; forall a: Real;
+  continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+
+pred isDerivativeAt(f: Fn, a: Real, d: Real)
+axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Real;
+  isDerivativeAt(f, a, d) iff
+  (exists q: Fn;
+  (forall z: Real; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+  and tendsTo(q, a, d))
+
+pred isDifferentiableAt(f: Fn, a: Real)
+axiom definitionOfIsDifferentiableAt: forall f: Fn; forall a: Real;
+  isDifferentiableAt(f, a) iff (exists d: Real; isDerivativeAt(f, a, d))
+
+oper derivativeAt(f: Fn, a: Real) => Real requires isDifferentiableAt(f, a)
+axiom definitionOfDerivativeAt: forall f: Fn; forall a: Real;
+  isDifferentiableAt(f, a) -> isDerivativeAt(f, a, derivativeAt(f, a))
+
+// What this file proves (verified manifest):
+intheory everyRealIsALimitPoint
+intheory aDifferenceOfDistinctRealsIsNonzero
+intheory theLimitOfARealFunctionIsUnique
+intheory theDerivativeOfARealFunctionIsUnique
+intheory aRealFunctionWithADerivativeHasOne
+
+// -- the obligation the continuity layer places on its source space -----------------------------
+
+// GIVEN `d > 0`, THE POINT `a + d/2` IS WITHIN `d` OF `a` AND DISTINCT FROM IT.
+theorem everyRealIsALimitPoint: forall a: Real; forall d: Real;
+  less_than(ZERO, d) ->
+  exists z: Real; less_than(ZERO, dist(z, a)) and less_than(dist(z, a), d)
+proof
+  @two-is-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-positive |
+    forall e: Real; less_than(ZERO, e) -> less_than(ZERO, div(e, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @half-below |
+    forall e: Real; less_than(ZERO, e) -> less_than(div(e, TWO), e)
+    [using import(limit) aHalfIsBelowTheWhole]
+  @abs-of-nonneg |
+    forall x: Real; (not less_than(x, ZERO)) -> abs(x) = x
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @asymmetric |
+    forall x, y: Real; less_than(x, y) -> (not less_than(y, x))
+    [using import(real) lessThanAsymmetric]
+  @generalize-a |
+    fix a: Real {
+      @generalize-d |
+        fix d: Real {
+          @given-d-positive |
+            assume less_than(ZERO, d) {
+              @d-positive |
+                less_than(ZERO, d)
+                [by hypothesis given-d-positive]
+              @the-half-is-positive |
+                less_than(ZERO, div(d, TWO))
+                [using specialize half-positive(d) d-positive]
+              @the-half-is-below |
+                less_than(div(d, TWO), d)
+                [using specialize half-below(d) d-positive]
+              // the displacement is exactly d/2
+              @the-displacement |
+                sub(add(a, div(d, TWO)), a) = div(d, TWO)
+                [using polynomial(real)]
+              @the-half-is-not-negative |
+                not less_than(div(d, TWO), ZERO)
+                [using specialize asymmetric(ZERO, div(d, TWO)) the-half-is-positive]
+              @the-magnitude-is-the-half |
+                abs(div(d, TWO)) = div(d, TWO)
+                [using specialize abs-of-nonneg(div(d, TWO)) the-half-is-not-negative]
+              @the-distance-is-the-half |
+                dist(add(a, div(d, TWO)), a) = div(d, TWO)
+                [by rewrite the-displacement the-magnitude-is-the-half]
+              @the-distance-is-positive |
+                less_than(ZERO, dist(add(a, div(d, TWO)), a))
+                [by rewrite the-distance-is-the-half the-half-is-positive]
+              @the-distance-is-below-d |
+                less_than(dist(add(a, div(d, TWO)), a), d)
+                [by rewrite the-distance-is-the-half the-half-is-below]
+              @both-halves |
+                less_than(ZERO, dist(add(a, div(d, TWO)), a))
+                  and less_than(dist(add(a, div(d, TWO)), a), d)
+                [by both the-distance-is-positive the-distance-is-below-d]
+              @conclusion-a-nearby-point-exists |
+                exists z: Real; less_than(ZERO, dist(z, a)) and less_than(dist(z, a), d)
+                [by witness(add(a, div(d, TWO))) both-halves]
+            }
+          @conclusion-for-positive-d |
+            less_than(ZERO, d) ->
+              exists z: Real; less_than(ZERO, dist(z, a)) and less_than(dist(z, a), d)
+            [by discharge given-d-positive]
+        }
+      @discharge-d |
+        forall d: Real; less_than(ZERO, d) ->
+          exists z: Real; less_than(ZERO, dist(z, a)) and less_than(dist(z, a), d)
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall a: Real; forall d: Real; less_than(ZERO, d) ->
+      exists z: Real; less_than(ZERO, dist(z, a)) and less_than(dist(z, a), d)
+    [by generalize generalize-a]
+qed
+
+// AND THE OBLIGATION THE DERIVATIVE PLACES on the carrier's subtraction: distinct points have a
+// nonzero difference, so the quotient's divisor is safe.
+theorem aDifferenceOfDistinctRealsIsNonzero: forall a, b: Real; a != b -> nonzero(sub(a, b))
+proof
+  @unequal-gives-nonzero-difference |
+    forall x, y: Real; x != y -> sub(x, y) != ZERO
+    [using import(real) unequalHaveANonzeroDifference]
+  @what-nonzero-means |
+    forall x: Real; nonzero(x) iff (not (x = ZERO))
+    [using import(real) nonzeroMeaning]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @given-distinct |
+            assume a != b {
+              @they-are-distinct |
+                a != b
+                [by hypothesis given-distinct]
+              @the-difference-is-not-zero |
+                sub(a, b) != ZERO
+                [using specialize unequal-gives-nonzero-difference(a, b) they-are-distinct]
+              @the-criterion-at-the-difference |
+                nonzero(sub(a, b)) iff (not (sub(a, b) = ZERO))
+                [using specialize what-nonzero-means(sub(a, b))]
+              @conclusion-nonzero |
+                nonzero(sub(a, b))
+                [using tautology the-criterion-at-the-difference the-difference-is-not-zero]
+            }
+          @conclusion-at-a-b |
+            a != b -> nonzero(sub(a, b))
+            [by discharge given-distinct]
+        }
+      @discharge-b |
+        forall b: Real; a != b -> nonzero(sub(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; a != b -> nonzero(sub(a, b))
+    [by generalize generalize-a]
+qed
+
+// -- the models ---------------------------------------------------------------------------------
+
+model RealHasFunctionLimits {
+  metric.Point: Real
+  metric.dist: dist
+  metric.theDistanceVanishesExactlyOnEqualPoints <- limit.theDistanceVanishesExactlyOnEqualPoints
+  metric.theDistanceIsSymmetric <- limit.theDistanceIsSymmetricOnReals
+  metric.theTriangleInequality <- limit.theTriangleInequalityForDistances
+  metric.theDistanceIsNonnegative <- limit.theDistanceIsNonnegativeOnReals
+  continuity.Point: Real
+  continuity.dist: dist
+  continuity.Fn: Fn
+  continuity.apply: apply
+  continuity.tendsTo: tendsTo
+  continuity.hasLimitAt: hasLimitAt
+  continuity.limitAt: limitAt
+  continuity.continuousAt: continuousAt
+  continuity.functionExtensionality <- functionExtensionality
+  continuity.definitionOfTendsTo <- definitionOfTendsTo
+  continuity.definitionOfHasLimitAt <- definitionOfHasLimitAt
+  continuity.definitionOfLimitAt <- definitionOfLimitAt
+  continuity.definitionOfContinuousAt <- definitionOfContinuousAt
+  continuity.noPointIsIsolated <- everyRealIsALimitPoint
+}
+
+model RealHasDerivatives {
+  metric.Point: Real
+  metric.dist: dist
+  metric.theDistanceVanishesExactlyOnEqualPoints <- limit.theDistanceVanishesExactlyOnEqualPoints
+  metric.theDistanceIsSymmetric <- limit.theDistanceIsSymmetricOnReals
+  metric.theTriangleInequality <- limit.theTriangleInequalityForDistances
+  metric.theDistanceIsNonnegative <- limit.theDistanceIsNonnegativeOnReals
+  continuity.Point: Real
+  continuity.dist: dist
+  continuity.Fn: Fn
+  continuity.apply: apply
+  continuity.tendsTo: tendsTo
+  continuity.hasLimitAt: hasLimitAt
+  continuity.limitAt: limitAt
+  continuity.continuousAt: continuousAt
+  continuity.functionExtensionality <- functionExtensionality
+  continuity.definitionOfTendsTo <- definitionOfTendsTo
+  continuity.definitionOfHasLimitAt <- definitionOfHasLimitAt
+  continuity.definitionOfLimitAt <- definitionOfLimitAt
+  continuity.definitionOfContinuousAt <- definitionOfContinuousAt
+  continuity.noPointIsIsolated <- everyRealIsALimitPoint
+  differentiable.Point: Real
+  differentiable.Fn: Fn
+  differentiable.apply: apply
+  differentiable.tendsTo: tendsTo
+  differentiable.sub: sub
+  differentiable.div: div
+  differentiable.nonzero: nonzero
+  differentiable.ZERO: ZERO
+  differentiable.isDerivativeAt: isDerivativeAt
+  differentiable.isDifferentiableAt: isDifferentiableAt
+  differentiable.derivativeAt: derivativeAt
+  differentiable.definitionOfIsDerivativeAt <- definitionOfIsDerivativeAt
+  differentiable.definitionOfIsDifferentiableAt <- definitionOfIsDifferentiableAt
+  differentiable.definitionOfDerivativeAt <- definitionOfDerivativeAt
+  differentiable.aDifferenceOfDistinctPointsIsNonzero <- aDifferenceOfDistinctRealsIsNonzero
+}
+
+// -- what the models buy ------------------------------------------------------------------------
+
+theorem theLimitOfARealFunctionIsUnique: forall f: Fn; forall a, l1, l2: Real;
+  tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+proof
+  @conclusion |
+    forall f: Fn; forall a, l1, l2: Real;
+      tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+    [using model(RealHasFunctionLimits) continuity.theLimitOfAFunctionIsUnique]
+qed
+
+theorem theDerivativeOfARealFunctionIsUnique: forall f: Fn; forall a, d1, d2: Real;
+  isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+proof
+  @conclusion |
+    forall f: Fn; forall a, d1, d2: Real;
+      isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+    [using model(RealHasDerivatives) differentiable.theDerivativeIsUnique]
+qed
+
+theorem aRealFunctionWithADerivativeHasOne: forall f: Fn; forall a, d: Real;
+  isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+proof
+  @conclusion |
+    forall f: Fn; forall a, d: Real;
+      isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+    [using model(RealHasDerivatives) differentiable.aFunctionWithADerivativeHasOne]
+qed
