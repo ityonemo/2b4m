@@ -1,0 +1,217 @@
+// std/complex/integral.b4m — ℂ-valued Riemann integration over a real interval.
+//
+// `std/normed/integral.b4m` at `Value = Complex`: the parameter stays real — partitions, widths
+// and the mesh — while the summands and the integral are complex. A width scales a complex
+// number as `mul(fromReal(width), z)`, which is what the carrier's `scale` obligation asks for.
+//
+// THIS IS WHAT A CONTOUR INTEGRAL RESTS ON. `∫_γ f(z) dz` is `∫₀¹ f(γ(t))·γ'(t) dt`, a real
+// integral of a complex-valued integrand, so the machinery here is the whole of its substrate.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory climit <<< "std/complex/sequence/limit.b4m"
+theory rseq <<< "std/real/sequence.b4m"
+theory nintegral <<< "std/normed/integral.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+oper real_sub = real.sub
+
+sort Complex = complex.Complex
+const ZERO = complex.ZERO
+oper add = complex.add
+oper sub = complex.sub
+oper mul = complex.mul
+oper fromReal = complex.fromReal
+oper abs = complex_modulus.abs
+
+sort RealSeq = rseq.Seq
+oper tick = rseq.at
+
+// SCALING a complex number by a real: through the embedding.
+define scale(r, z) = mul(fromReal(r), z)
+
+// the distance, as ℂ's limit layer spells it
+define dist(z, w) = abs(sub(z, w))
+
+// -- the integrand and the integral over ℂ ------------------------------------------------------
+
+sort Integrand
+oper valueAt(f: Integrand, t: Real) => Complex
+
+pred isPartitionOf(p: RealSeq, n: Nat, a: Real, b: Real)
+axiom definitionOfIsPartitionOf: forall p: RealSeq; forall n: Nat; forall a, b: Real;
+  isPartitionOf(p, n, a, b) iff
+  (tick(p, peano.ZERO) = a and tick(p, n) = b
+  and (forall i: Nat; peano.less_than(i, n) -> real_less_than(tick(p, i), tick(p, peano.succ(i)))))
+
+pred hasMeshBelow(p: RealSeq, n: Nat, m: Real)
+axiom definitionOfHasMeshBelow: forall p: RealSeq; forall n: Nat; forall m: Real;
+  hasMeshBelow(p, n, m) iff
+  (forall i: Nat; peano.less_than(i, n) ->
+  real_less_than(real_sub(tick(p, peano.succ(i)), tick(p, i)), m))
+
+axiom thePartitionsAtAnyMeshExist: forall a, b: Real; forall m: Real;
+  real_less_than(a, b) -> real_less_than(REAL_ZERO, m) ->
+  exists p: RealSeq; exists n: Nat; isPartitionOf(p, n, a, b) and hasMeshBelow(p, n, m)
+
+oper riemannSum(f: Integrand, p: RealSeq, k: Nat) => Complex
+axiom theEmptyRiemannSumIsZero: forall f: Integrand; forall p: RealSeq;
+  riemannSum(f, p, peano.ZERO) = ZERO
+axiom aRiemannSumAppendsTheNextCell: forall f: Integrand; forall p: RealSeq; forall k: Nat;
+  riemannSum(f, p, peano.succ(k)) =
+  add(riemannSum(f, p, k),
+  scale(real_sub(tick(p, peano.succ(k)), tick(p, k)), valueAt(f, tick(p, k))))
+
+pred integratesTo(f: Integrand, a: Real, b: Real, v: Complex)
+axiom definitionOfIntegratesTo: forall f: Integrand; forall a, b: Real; forall v: Complex;
+  integratesTo(f, a, b, v) iff
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists m: Real; real_less_than(REAL_ZERO, m) and
+  (forall p: RealSeq; forall n: Nat;
+  isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+  real_less_than(abs(sub(riemannSum(f, p, n), v)), ep)))
+
+pred isIntegrableOn(f: Integrand, a: Real, b: Real)
+axiom definitionOfIsIntegrableOn: forall f: Integrand; forall a, b: Real;
+  isIntegrableOn(f, a, b) iff (exists v: Complex; integratesTo(f, a, b, v))
+
+oper integral(f: Integrand, a: Real, b: Real) => Complex requires isIntegrableOn(f, a, b)
+axiom definitionOfIntegral: forall f: Integrand; forall a, b: Real;
+  isIntegrableOn(f, a, b) -> integratesTo(f, a, b, integral(f, a, b))
+
+// What this file proves (verified manifest):
+intheory aNonzeroComplexDifferenceHasPositiveModulus
+intheory theComplexIntegralIsUnique
+intheory theComplexIntegralIsTheValueIntegratedTo
+intheory aComplexFunctionWithAnIntegralIsIntegrable
+
+// -- the carrier obligation ℂ's limit layer does not already export -----------------------------
+
+// DISTINCT COMPLEX NUMBERS HAVE A POSITIVE DIFFERENCE IN MODULUS — the metric layer's
+// `theDistanceBetweenDistinctPointsIsPositive` at ℂ, which the ε/2 argument opens with.
+theorem aNonzeroComplexDifferenceHasPositiveModulus: forall z, w: Complex;
+  z != w -> real_less_than(REAL_ZERO, abs(sub(z, w)))
+proof
+  @vanishing-means-equal |
+    forall x, y: Complex; dist(x, y) = REAL_ZERO iff x = y
+    [using import(climit) theDistanceVanishesExactlyOnEqualPoints]
+  @nonnegative |
+    forall x, y: Complex; real_at_most(REAL_ZERO, dist(x, y))
+    [using import(climit) theDistanceIsNonnegative]
+  @at-most-and-unequal |
+    forall x, y: Real; real_at_most(x, y) -> x != y -> real_less_than(x, y)
+    [using import(real) lessOrEqualAndUnequalIsLessThan]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @given-distinct |
+            assume z != w {
+              @they-differ |
+                z != w
+                [by hypothesis given-distinct]
+              @the-distance-is-nonnegative |
+                real_at_most(REAL_ZERO, dist(z, w))
+                [using specialize nonnegative(z, w)]
+              @the-criterion |
+                dist(z, w) = REAL_ZERO iff z = w
+                [using specialize vanishing-means-equal(z, w)]
+              @the-distance-does-not-vanish |
+                dist(z, w) != REAL_ZERO
+                [using tautology the-criterion they-differ]
+              @zero-is-not-the-distance |
+                not (REAL_ZERO = dist(z, w))
+                [by contradiction assuming-zero-is-the-distance the-distance-vanishes the-distance-does-not-vanish]
+              @assuming-zero-is-the-distance |
+                assume REAL_ZERO = dist(z, w) {
+                  @zero-is-it |
+                    REAL_ZERO = dist(z, w)
+                    [by hypothesis assuming-zero-is-the-distance]
+                  @the-distance-vanishes |
+                    dist(z, w) = REAL_ZERO
+                    [by symmetry zero-is-it]
+                }
+              @conclusion-positive |
+                real_less_than(REAL_ZERO, abs(sub(z, w)))
+                [using specialize at-most-and-unequal(REAL_ZERO, dist(z, w)) the-distance-is-nonnegative zero-is-not-the-distance]
+            }
+          @conclusion-at-z-w |
+            z != w -> real_less_than(REAL_ZERO, abs(sub(z, w)))
+            [by discharge given-distinct]
+        }
+      @discharge-w |
+        forall w: Complex; z != w -> real_less_than(REAL_ZERO, abs(sub(z, w)))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; z != w -> real_less_than(REAL_ZERO, abs(sub(z, w)))
+    [by generalize generalize-z]
+qed
+
+// -- the model ----------------------------------------------------------------------------------
+
+model ComplexIntegration {
+  nintegral.Value: Complex
+  nintegral.ZERO: ZERO
+  nintegral.add: add
+  nintegral.sub: sub
+  nintegral.scale: scale
+  nintegral.abs: abs
+  nintegral.Integrand: Integrand
+  nintegral.valueAt: valueAt
+  nintegral.RealSeq: RealSeq
+  nintegral.tick: tick
+  nintegral.isPartitionOf: isPartitionOf
+  nintegral.hasMeshBelow: hasMeshBelow
+  nintegral.riemannSum: riemannSum
+  nintegral.integratesTo: integratesTo
+  nintegral.isIntegrableOn: isIntegrableOn
+  nintegral.integral: integral
+  nintegral.aDifferenceSplitsThroughAMidpoint <- climit.theTriangleInequalityForDistances
+  nintegral.aDifferenceIsSymmetric <- climit.theDistanceIsSymmetric
+  nintegral.aNonzeroDifferenceHasPositiveNorm <- aNonzeroComplexDifferenceHasPositiveModulus
+  nintegral.definitionOfIsPartitionOf <- definitionOfIsPartitionOf
+  nintegral.definitionOfHasMeshBelow <- definitionOfHasMeshBelow
+  nintegral.thePartitionsAtAnyMeshExist <- thePartitionsAtAnyMeshExist
+  nintegral.theEmptyRiemannSumIsZero <- theEmptyRiemannSumIsZero
+  nintegral.aRiemannSumAppendsTheNextCell <- aRiemannSumAppendsTheNextCell
+  nintegral.definitionOfIntegratesTo <- definitionOfIntegratesTo
+  nintegral.definitionOfIsIntegrableOn <- definitionOfIsIntegrableOn
+  nintegral.definitionOfIntegral <- definitionOfIntegral
+}
+
+// -- what the model buys ------------------------------------------------------------------------
+
+theorem theComplexIntegralIsUnique: forall f: Integrand; forall a, b: Real; forall v, w: Complex;
+  real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+proof
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v, w: Complex;
+      real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+    [using model(ComplexIntegration) nintegral.theIntegralIsUnique]
+qed
+
+theorem theComplexIntegralIsTheValueIntegratedTo: forall f: Integrand; forall a, b: Real; forall v: Complex;
+  real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+  integral(f, a, b) = v
+proof
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v: Complex;
+      real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+      integral(f, a, b) = v
+    [using model(ComplexIntegration) nintegral.theIntegralIsTheValueIntegratedTo]
+qed
+
+theorem aComplexFunctionWithAnIntegralIsIntegrable: forall f: Integrand; forall a, b: Real; forall v: Complex;
+  integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+proof
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v: Complex;
+      integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+    [using model(ComplexIntegration) nintegral.aFunctionWithAnIntegralIsIntegrable]
+qed
