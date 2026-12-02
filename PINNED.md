@@ -146,7 +146,7 @@ functions precisely because they are locally power series. So that half IS this 
 
 THE CHAIN:
 
-  1. Riemann integral of a `Value`-valued function over a real interval   STARTED
+  1. Riemann integral of a `Value`-valued function over a real interval   DONE
   2. R and C instances (model it)                                         not started
   3. paths [0,1] -> C and their derivatives                               not started
   4. the contour integral, int f(gamma(t)) gamma'(t) dt                   not started
@@ -154,21 +154,22 @@ THE CHAIN:
   6. Cauchy integral theorem, then the formula                            not started
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
 
-STEP 1 IS IN `drafts/normed-integral.b4m`, checking green on its own (4 theorems) but moved out
-of `std/` because 8 of its axioms are not yet exercised and one hole under `std/` poisons the
-`--library` gate for every file.
+STEP 1 IS DONE: `std/normed/integral.b4m`, 8 theorems, 11 axioms all exercised, no holes.
 
 The parameter is REAL and the integrand is NOT, which is the shape of the whole file:
 partitions, widths and the mesh are real; summands and the integral are `Value`s. The carrier
 supplies a normed real vector space — `ZERO`, `add`, `scale(Real, Value)`, `abs` — which R
 discharges with `mul` and C with `mul(fromReal(r), z)`.
 
-TO FINISH STEP 1, in order:
-- `thePartitionsAtAnyMeshExist` — an obligation, not derivable: the interval must be
-  subdividable. This is what uniqueness needs and what is currently missing.
-- `theIntegralIsUnique` — the eps/2 argument, which then exercises `definitionOfIntegratesTo`,
-  `theTriangleInequality` and the norm facts.
-- a linearity theorem or two to exercise `scalingByZero` and `aRiemannSumAppendsTheNextCell`.
+`thePartitionsAtAnyMeshExist` is the key obligation, and not derivable: the interval must be
+subdividable as finely as wanted. Without it `integratesTo` is VACUOUS — no partition meets the
+mesh, so every value is an integral — the same vacuity `noPointIsIsolated` guards for limits.
+`theIntegralIsUnique` needs `a < b` for exactly that reason.
+
+Four carrier axioms were written and REMOVED because nothing rested on them: a plain triangle
+inequality (superseded by the midpoint form over differences), `scalingByZero`, a
+vanishing-difference law, and the norm of a nonnegative scaling. The last will likely return
+when a sum BOUND is proved; `--library` is right to refuse it until then.
 
 STEP 5 IS THE EXPECTED TROUBLE SPOT: the triangle bisection builds a nested SEQUENCE of
 triangles by recursion, and `indexMapFromSpec` takes closed-form specs only. Same shape as the

@@ -1,0 +1,829 @@
+// std/normed/integral.b4m — the RIEMANN INTEGRAL of a `Value`-valued function over a real
+// interval.
+//
+// THE PARAMETER IS REAL AND THE INTEGRAND IS NOT. That asymmetry is the whole shape of the file:
+// partitions, subinterval widths and the mesh are real; the summands and the integral are
+// `Value`s. A width scales a value, which is what `scale` is for.
+//
+// WHAT THE CARRIER SUPPLIES: a zero, addition, scaling by a real, and a norm — a normed real
+// vector space, stated as four operations with the laws a Riemann argument reads. ℝ discharges
+// `scale` as multiplication; ℂ as `mul(fromReal(r), z)`. One theory, both carriers.
+//
+// INTEGRABILITY IS RELATIONAL AND THE INTEGRAL IS GUARDED, the pairing `convergesTo`/`lim` and
+// `summableTo`/`sum` both use: a function that is not integrable has no integral, so a total
+// `integral` would invent one.
+//
+// A PARTITION IS A SEQUENCE OF REALS with its subinterval count — increasing, starting at the
+// left endpoint and ending at the right. The Riemann sum recurses on that count, and because it
+// reads a REAL sequence while producing a `Value`, it carries its own recursion rather than
+// instantiating the abstract fold, whose source and target share one sort.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory element <<< "std/element.b4m"
+theory rseq <<< "std/real/sequence.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+pred nat_less_than = peano.less_than
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+oper real_add = real.add
+oper real_sub = real.sub
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+
+sort RealSeq = rseq.Seq
+oper tick = rseq.at
+
+// -- the carrier: a normed real vector space ----------------------------------------------------
+
+sort Value = element.Element
+const ZERO: Value
+oper add(a: Value, b: Value) => Value
+oper scale(r: Real, v: Value) => Value
+oper sub(a: Value, b: Value) => Value
+oper abs(v: Value) => Real
+
+// scaling by zero kills the value, and the norm scales by the magnitude of a NONNEGATIVE factor
+// — which is the only case a Riemann sum produces, since subinterval widths are nonnegative.
+// WHAT AN ε/2 ARGUMENT READS of the carrier's difference: it splits through a midpoint, it is
+// symmetric, and it is positive on distinct values.
+axiom aDifferenceSplitsThroughAMidpoint: forall a, b, c: Value;
+  real_at_most(abs(sub(a, c)), real_add(abs(sub(a, b)), abs(sub(b, c))))
+axiom aDifferenceIsSymmetric: forall a, b: Value; abs(sub(a, b)) = abs(sub(b, a))
+axiom aNonzeroDifferenceHasPositiveNorm: forall a, b: Value;
+  a != b -> real_less_than(REAL_ZERO, abs(sub(a, b)))
+
+// -- functions on the parameter -----------------------------------------------------------------
+//
+// The integrand maps a REAL to a `Value`, so it is its own function sort rather than the
+// self-map `std/real/metric/continuity.b4m` carries.
+sort Integrand
+oper valueAt(f: Integrand, t: Real) => Value
+
+// -- partitions ---------------------------------------------------------------------------------
+
+// `isPartitionOf(p, n, a, b)`: the first `n + 1` ticks of `p` run from `a` to `b`, increasing.
+pred isPartitionOf(p: RealSeq, n: Nat, a: Real, b: Real)
+axiom definitionOfIsPartitionOf: forall p: RealSeq; forall n: Nat; forall a, b: Real;
+  isPartitionOf(p, n, a, b) iff
+  (tick(p, NAT_ZERO) = a and tick(p, n) = b
+  and (forall i: Nat; nat_less_than(i, n) -> real_less_than(tick(p, i), tick(p, succ(i)))))
+
+// THE MESH: every subinterval is narrower than `m`.
+pred hasMeshBelow(p: RealSeq, n: Nat, m: Real)
+axiom definitionOfHasMeshBelow: forall p: RealSeq; forall n: Nat; forall m: Real;
+  hasMeshBelow(p, n, m) iff
+  (forall i: Nat; nat_less_than(i, n) ->
+  real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m))
+
+// PARTITIONS EXIST AT ANY MESH. An obligation rather than a theorem: it says the interval can
+// be subdivided as finely as wanted, which is a property of the parameter line and of the
+// endpoints' order. Without it `integratesTo` is vacuous — no partition ever meets the mesh, so
+// every value is an integral — exactly the shape `noPointIsIsolated` guards against for limits.
+axiom thePartitionsAtAnyMeshExist: forall a, b: Real; forall m: Real;
+  real_less_than(a, b) -> real_less_than(REAL_ZERO, m) ->
+  exists p: RealSeq; exists n: Nat; isPartitionOf(p, n, a, b) and hasMeshBelow(p, n, m)
+
+// -- the Riemann sum ----------------------------------------------------------------------------
+
+// `riemannSum(f, p, k)` is the left-endpoint sum over the first `k` subintervals of `p`:
+// the empty sum is `ZERO`, and each step appends `scale(width, f(left endpoint))`.
+oper riemannSum(f: Integrand, p: RealSeq, k: Nat) => Value
+axiom theEmptyRiemannSumIsZero: forall f: Integrand; forall p: RealSeq;
+  riemannSum(f, p, NAT_ZERO) = ZERO
+axiom aRiemannSumAppendsTheNextCell: forall f: Integrand; forall p: RealSeq; forall k: Nat;
+  riemannSum(f, p, succ(k)) =
+  add(riemannSum(f, p, k),
+  scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))
+
+// -- integrability and the integral -------------------------------------------------------------
+
+// `f` INTEGRATES TO `v` OVER [a, b]: for every positive ε there is a mesh below which every
+// partition's Riemann sum sits within ε of `v`.
+pred integratesTo(f: Integrand, a: Real, b: Real, v: Value)
+axiom definitionOfIntegratesTo: forall f: Integrand; forall a, b: Real; forall v: Value;
+  integratesTo(f, a, b, v) iff
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists m: Real; real_less_than(REAL_ZERO, m) and
+  (forall p: RealSeq; forall n: Nat;
+  isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+  real_less_than(abs(sub(riemannSum(f, p, n), v)), ep)))
+
+// `f` IS INTEGRABLE over [a, b]: it integrates to something. This is `integral`'s guard.
+pred isIntegrableOn(f: Integrand, a: Real, b: Real)
+axiom definitionOfIsIntegrableOn: forall f: Integrand; forall a, b: Real;
+  isIntegrableOn(f, a, b) iff (exists v: Value; integratesTo(f, a, b, v))
+
+// THE INTEGRAL, guarded by integrability. `theIntegralIsUnique` below shows the value the guard
+// promises is unique, so this names a description rather than a choice.
+oper integral(f: Integrand, a: Real, b: Real) => Value requires isIntegrableOn(f, a, b)
+axiom definitionOfIntegral: forall f: Integrand; forall a, b: Real;
+  isIntegrableOn(f, a, b) -> integratesTo(f, a, b, integral(f, a, b))
+
+// What this file proves (verified manifest):
+intheory theFirstRiemannCellIsItsOwnSum
+intheory theIntegralIsTheValueIntegratedTo
+intheory aFinerMeshIsStillFine
+intheory theIntegralIsUnique
+intheory aFunctionWithAnIntegralIsIntegrable
+intheory theEmptyRiemannSumOverAnyPartition
+intheory aPartitionStartsAtTheLeftEndpoint
+intheory aPartitionEndsAtTheRightEndpoint
+
+// -- what a consumer needs ----------------------------------------------------------------------
+
+// EXHIBITING A VALUE DISCHARGES THE GUARD — the only way into `integral`.
+theorem aFunctionWithAnIntegralIsIntegrable: forall f: Integrand; forall a, b: Real; forall v: Value;
+  integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+proof
+  @what-integrability-means |
+    forall g: Integrand; forall x, y: Real;
+      isIntegrableOn(g, x, y) iff (exists w: Value; integratesTo(g, x, y, w))
+    [by cite definitionOfIsIntegrableOn]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @generalize-v |
+                fix v: Value {
+                  @given-it-integrates |
+                    assume integratesTo(f, a, b, v) {
+                      @it-integrates |
+                        integratesTo(f, a, b, v)
+                        [by hypothesis given-it-integrates]
+                      @a-value-exists |
+                        exists w: Value; integratesTo(f, a, b, w)
+                        [by witness(v) it-integrates]
+                      @the-criterion |
+                        isIntegrableOn(f, a, b) iff (exists w: Value; integratesTo(f, a, b, w))
+                        [using specialize what-integrability-means(f, a, b)]
+                      @conclusion-integrable |
+                        isIntegrableOn(f, a, b)
+                        [using tautology the-criterion a-value-exists]
+                    }
+                  @conclusion-at-v |
+                    integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+                    [by discharge given-it-integrates]
+                }
+              @discharge-v |
+                forall v: Value; integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+                [by generalize generalize-v]
+            }
+          @discharge-b |
+            forall b: Real; forall v: Value; integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real; forall v: Value; integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v: Value;
+      integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
+    [by generalize generalize-f]
+qed
+
+// THE EMPTY SUM IS ZERO over any partition — the base every Riemann induction opens with.
+theorem theEmptyRiemannSumOverAnyPartition: forall f: Integrand; forall p: RealSeq;
+  riemannSum(f, p, NAT_ZERO) = ZERO
+proof
+  @conclusion |
+    forall f: Integrand; forall p: RealSeq; riemannSum(f, p, NAT_ZERO) = ZERO
+    [by cite theEmptyRiemannSumIsZero]
+qed
+
+// A PARTITION'S ENDPOINTS, read off the definition — the form a proof consumes.
+theorem aPartitionStartsAtTheLeftEndpoint: forall p: RealSeq; forall n: Nat; forall a, b: Real;
+  isPartitionOf(p, n, a, b) -> tick(p, NAT_ZERO) = a
+proof
+  @what-a-partition-is |
+    forall q: RealSeq; forall k: Nat; forall x, y: Real;
+      isPartitionOf(q, k, x, y) iff
+      (tick(q, NAT_ZERO) = x and tick(q, k) = y
+      and (forall i: Nat; nat_less_than(i, k) -> real_less_than(tick(q, i), tick(q, succ(i)))))
+    [by cite definitionOfIsPartitionOf]
+  @generalize-p |
+    fix p: RealSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-a-partition |
+                    assume isPartitionOf(p, n, a, b) {
+                      @it-is-a-partition |
+                        isPartitionOf(p, n, a, b)
+                        [by hypothesis given-a-partition]
+                      @the-criterion |
+                        isPartitionOf(p, n, a, b) iff
+                          (tick(p, NAT_ZERO) = a and tick(p, n) = b
+                          and (forall i: Nat; nat_less_than(i, n) -> real_less_than(tick(p, i), tick(p, succ(i)))))
+                        [using specialize what-a-partition-is(p, n, a, b)]
+                      @conclusion-left |
+                        tick(p, NAT_ZERO) = a
+                        [using tautology the-criterion it-is-a-partition]
+                    }
+                  @conclusion-at-b |
+                    isPartitionOf(p, n, a, b) -> tick(p, NAT_ZERO) = a
+                    [by discharge given-a-partition]
+                }
+              @discharge-b |
+                forall b: Real; isPartitionOf(p, n, a, b) -> tick(p, NAT_ZERO) = a
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; isPartitionOf(p, n, a, b) -> tick(p, NAT_ZERO) = a
+            [by generalize generalize-a]
+        }
+      @discharge-n |
+        forall n: Nat; forall a, b: Real; isPartitionOf(p, n, a, b) -> tick(p, NAT_ZERO) = a
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: RealSeq; forall n: Nat; forall a, b: Real;
+      isPartitionOf(p, n, a, b) -> tick(p, NAT_ZERO) = a
+    [by generalize generalize-p]
+qed
+
+theorem aPartitionEndsAtTheRightEndpoint: forall p: RealSeq; forall n: Nat; forall a, b: Real;
+  isPartitionOf(p, n, a, b) -> tick(p, n) = b
+proof
+  @what-a-partition-is |
+    forall q: RealSeq; forall k: Nat; forall x, y: Real;
+      isPartitionOf(q, k, x, y) iff
+      (tick(q, NAT_ZERO) = x and tick(q, k) = y
+      and (forall i: Nat; nat_less_than(i, k) -> real_less_than(tick(q, i), tick(q, succ(i)))))
+    [by cite definitionOfIsPartitionOf]
+  @generalize-p |
+    fix p: RealSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-a-partition |
+                    assume isPartitionOf(p, n, a, b) {
+                      @it-is-a-partition |
+                        isPartitionOf(p, n, a, b)
+                        [by hypothesis given-a-partition]
+                      @the-criterion |
+                        isPartitionOf(p, n, a, b) iff
+                          (tick(p, NAT_ZERO) = a and tick(p, n) = b
+                          and (forall i: Nat; nat_less_than(i, n) -> real_less_than(tick(p, i), tick(p, succ(i)))))
+                        [using specialize what-a-partition-is(p, n, a, b)]
+                      @conclusion-right |
+                        tick(p, n) = b
+                        [using tautology the-criterion it-is-a-partition]
+                    }
+                  @conclusion-at-b |
+                    isPartitionOf(p, n, a, b) -> tick(p, n) = b
+                    [by discharge given-a-partition]
+                }
+              @discharge-b |
+                forall b: Real; isPartitionOf(p, n, a, b) -> tick(p, n) = b
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; isPartitionOf(p, n, a, b) -> tick(p, n) = b
+            [by generalize generalize-a]
+        }
+      @discharge-n |
+        forall n: Nat; forall a, b: Real; isPartitionOf(p, n, a, b) -> tick(p, n) = b
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: RealSeq; forall n: Nat; forall a, b: Real;
+      isPartitionOf(p, n, a, b) -> tick(p, n) = b
+    [by generalize generalize-p]
+qed
+
+// A MESH BOUND WEAKENS: finer than `m` is finer than anything `m` is at most. What lets one
+// partition serve two different mesh requirements at once.
+theorem aFinerMeshIsStillFine: forall p: RealSeq; forall n: Nat; forall m, m2: Real;
+  hasMeshBelow(p, n, m) -> real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+proof
+  @what-the-mesh-means |
+    forall q: RealSeq; forall k: Nat; forall bound: Real;
+      hasMeshBelow(q, k, bound) iff
+      (forall i: Nat; nat_less_than(i, k) ->
+      real_less_than(real_sub(tick(q, succ(i)), tick(q, i)), bound))
+    [by cite definitionOfHasMeshBelow]
+  @less-then-at-most |
+    forall x, y, z: Real; real_less_than(x, y) -> real_at_most(y, z) -> real_less_than(x, z)
+    [using import(real) lessThanThenLessOrEqual]
+  @generalize-p |
+    fix p: RealSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Real {
+              @generalize-m2 |
+                fix m2: Real {
+                  @given-fine |
+                    assume hasMeshBelow(p, n, m) {
+                      @it-is-fine |
+                        hasMeshBelow(p, n, m)
+                        [by hypothesis given-fine]
+                      @given-weaker |
+                        assume real_at_most(m, m2) {
+                          @m-at-most-m2 |
+                            real_at_most(m, m2)
+                            [by hypothesis given-weaker]
+                          @the-criterion-at-m |
+                            hasMeshBelow(p, n, m) iff
+                              (forall i: Nat; nat_less_than(i, n) ->
+                              real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m))
+                            [using specialize what-the-mesh-means(p, n, m)]
+                          @cells-below-m |
+                            forall i: Nat; nat_less_than(i, n) ->
+                              real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m)
+                            [using tautology the-criterion-at-m it-is-fine]
+                          @cells-below-m2 |
+                            forall i: Nat; nat_less_than(i, n) ->
+                              real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m2)
+                            [by generalize the-cell-is-below-m2]
+                          @the-cell-is-below-m2 |
+                            fix i: Nat {
+                              @given-i-in-range |
+                                assume nat_less_than(i, n) {
+                                  @i-in-range |
+                                    nat_less_than(i, n)
+                                    [by hypothesis given-i-in-range]
+                                  @this-cell-below-m |
+                                    real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m)
+                                    [using specialize cells-below-m(i) i-in-range]
+                                  @conclusion-below-m2 |
+                                    real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m2)
+                                    [using specialize less-then-at-most(real_sub(tick(p, succ(i)), tick(p, i)), m, m2) this-cell-below-m m-at-most-m2]
+                                }
+                              @conclusion-at-i |
+                                nat_less_than(i, n) ->
+                                  real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m2)
+                                [by discharge given-i-in-range]
+                            }
+                          @the-criterion-at-m2 |
+                            hasMeshBelow(p, n, m2) iff
+                              (forall i: Nat; nat_less_than(i, n) ->
+                              real_less_than(real_sub(tick(p, succ(i)), tick(p, i)), m2))
+                            [using specialize what-the-mesh-means(p, n, m2)]
+                          @conclusion-fine-for-m2 |
+                            hasMeshBelow(p, n, m2)
+                            [using tautology the-criterion-at-m2 cells-below-m2]
+                        }
+                      @conclusion-with-weaker |
+                        real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+                        [by discharge given-weaker]
+                    }
+                  @conclusion-at-m2 |
+                    hasMeshBelow(p, n, m) -> real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+                    [by discharge given-fine]
+                }
+              @discharge-m2 |
+                forall m2: Real; hasMeshBelow(p, n, m) -> real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+                [by generalize generalize-m2]
+            }
+          @discharge-m |
+            forall m, m2: Real; hasMeshBelow(p, n, m) -> real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n: Nat; forall m, m2: Real;
+          hasMeshBelow(p, n, m) -> real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: RealSeq; forall n: Nat; forall m, m2: Real;
+      hasMeshBelow(p, n, m) -> real_at_most(m, m2) -> hasMeshBelow(p, n, m2)
+    [by generalize generalize-p]
+qed
+
+// THE INTEGRAL IS UNIQUE on a nondegenerate interval.
+//
+// If `f` integrated to two values, the distance between them would be positive, so each could be
+// beaten by half of it at some mesh. ONE partition finer than both meshes — which
+// `thePartitionsAtAnyMeshExist` supplies — has its Riemann sum within half of each, and the
+// difference splitting through that sum forces the distance strictly below itself.
+//
+// `a < b` is needed: on a degenerate interval no partition exists, the condition is vacuous, and
+// every value is an integral. That is the same vacuity `noPointIsIsolated` guards for limits.
+theorem theIntegralIsUnique: forall f: Integrand; forall a, b: Real; forall v, w: Value;
+  real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @what-integrating-means |
+    forall g: Integrand; forall x, y: Real; forall u: Value;
+      integratesTo(g, x, y, u) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists m: Real; real_less_than(REAL_ZERO, m) and
+      (forall p: RealSeq; forall n: Nat;
+      isPartitionOf(p, n, x, y) -> hasMeshBelow(p, n, m) ->
+      real_less_than(abs(sub(riemannSum(g, p, n), u)), ep)))
+    [by cite definitionOfIntegratesTo]
+  @partitions-exist |
+    forall x, y: Real; forall m: Real;
+      real_less_than(x, y) -> real_less_than(REAL_ZERO, m) ->
+      exists p: RealSeq; exists n: Nat; isPartitionOf(p, n, x, y) and hasMeshBelow(p, n, m)
+    [by cite thePartitionsAtAnyMeshExist]
+  @positive-on-distinct |
+    forall x, y: Value; x != y -> real_less_than(REAL_ZERO, abs(sub(x, y)))
+    [by cite aNonzeroDifferenceHasPositiveNorm]
+  @split-through |
+    forall x, y, z: Value; real_at_most(abs(sub(x, z)), real_add(abs(sub(x, y)), abs(sub(y, z))))
+    [by cite aDifferenceSplitsThroughAMidpoint]
+  @symmetric |
+    forall x, y: Value; abs(sub(x, y)) = abs(sub(y, x))
+    [by cite aDifferenceIsSymmetric]
+  @half-positive |
+    forall e: Real; real_less_than(REAL_ZERO, e) -> real_less_than(REAL_ZERO, real.div(e, real.TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-rejoin |
+    forall e: Real; real_add(real.div(e, real.TWO), real.div(e, real.TWO)) = e
+    [using import(real) twoHalvesMakeAWhole]
+  @min-of-positives |
+    forall x, y: Real;
+      real_less_than(REAL_ZERO, x) -> real_less_than(REAL_ZERO, y) ->
+      real_less_than(REAL_ZERO, real.min(x, y))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @min-at-most-left |
+    forall x, y: Real; real_at_most(real.min(x, y), x)
+    [using import(real) minIsAtMostTheLeft]
+  @min-at-most-right |
+    forall x, y: Real; real_at_most(real.min(x, y), y)
+    [using import(real) minIsAtMostTheRight]
+  @at-most-then-less |
+    forall x, y, z: Real; real_at_most(x, y) -> real_less_than(y, z) -> real_less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @adding-two-bounds |
+    forall x, y, z, u: Real;
+      real_less_than(x, y) -> real_less_than(z, u) -> real_less_than(real_add(x, z), real_add(y, u))
+    [using import(real) lessThanAddBoth]
+  @not-below-itself |
+    forall x: Real; not real_less_than(x, x)
+    [using import(real) lessThanIrreflexive]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @generalize-v |
+                fix v: Value {
+                  @generalize-w |
+                    fix w: Value {
+                      @given-nondegenerate |
+                        assume real_less_than(a, b) {
+                          @nondegenerate |
+                            real_less_than(a, b)
+                            [by hypothesis given-nondegenerate]
+                          @given-first |
+                            assume integratesTo(f, a, b, v) {
+                              @given-second |
+                                assume integratesTo(f, a, b, w) {
+                                  @integrates-to-v |
+                                    integratesTo(f, a, b, v)
+                                    [by hypothesis given-first]
+                                  @integrates-to-w |
+                                    integratesTo(f, a, b, w)
+                                    [by hypothesis given-second]
+                                  @they-cannot-differ |
+                                    not (v != w)
+                                    [by contradiction assuming-they-differ the-distance-beats-itself the-distance-does-not]
+                                  @conclusion-equal |
+                                    v = w
+                                    [using tautology they-cannot-differ]
+                                  @assuming-they-differ |
+                                    assume v != w {
+                                      @they-differ |
+                                        v != w
+                                        [by hypothesis assuming-they-differ]
+                                      @the-distance-is-positive |
+                                        real_less_than(REAL_ZERO, abs(sub(v, w)))
+                                        [using specialize positive-on-distinct(v, w) they-differ]
+                                      @half-the-distance-is-positive |
+                                        real_less_than(REAL_ZERO, real.div(abs(sub(v, w)), real.TWO))
+                                        [using specialize half-positive(abs(sub(v, w))) the-distance-is-positive]
+                                      @v-criterion |
+                                        integratesTo(f, a, b, v) iff
+                                          (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall p: RealSeq; forall n: Nat;
+                                          isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, p, n), v)), ep)))
+                                        [using specialize what-integrating-means(f, a, b, v)]
+                                      @v-condition |
+                                        forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall p: RealSeq; forall n: Nat;
+                                          isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, p, n), v)), ep))
+                                        [using tautology v-criterion integrates-to-v]
+                                      @a-v-mesh-exists |
+                                        exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall p: RealSeq; forall n: Nat;
+                                          isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, p, n), v)), real.div(abs(sub(v, w)), real.TWO)))
+                                        [using specialize v-condition(real.div(abs(sub(v, w)), real.TWO)) half-the-distance-is-positive]
+                                      @w-criterion |
+                                        integratesTo(f, a, b, w) iff
+                                          (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall p: RealSeq; forall n: Nat;
+                                          isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, p, n), w)), ep)))
+                                        [using specialize what-integrating-means(f, a, b, w)]
+                                      @w-condition |
+                                        forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall p: RealSeq; forall n: Nat;
+                                          isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, p, n), w)), ep))
+                                        [using tautology w-criterion integrates-to-w]
+                                      @a-w-mesh-exists |
+                                        exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall p: RealSeq; forall n: Nat;
+                                          isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, p, n), w)), real.div(abs(sub(v, w)), real.TWO)))
+                                        [using specialize w-condition(real.div(abs(sub(v, w)), real.TWO)) half-the-distance-is-positive]
+                                      @the-distance-beats-itself |
+                                        real_less_than(abs(sub(v, w)), abs(sub(v, w)))
+                                        [by unpacked with-v-mesh]
+                                      @the-distance-does-not |
+                                        not real_less_than(abs(sub(v, w)), abs(sub(v, w)))
+                                        [using specialize not-below-itself(abs(sub(v, w)))]
+                                      @with-v-mesh |
+                                        unpack m1: Real from a-v-mesh-exists {
+                                          @v-mesh-facts |
+                                            real_less_than(REAL_ZERO, m1) and
+                                              (forall p: RealSeq; forall n: Nat;
+                                              isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m1) ->
+                                              real_less_than(abs(sub(riemannSum(f, p, n), v)), real.div(abs(sub(v, w)), real.TWO)))
+                                            [by hypothesis with-v-mesh]
+                                          @m1-positive |
+                                            real_less_than(REAL_ZERO, m1)
+                                            [by and_lhs v-mesh-facts]
+                                          @near-v |
+                                            forall p: RealSeq; forall n: Nat;
+                                              isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m1) ->
+                                              real_less_than(abs(sub(riemannSum(f, p, n), v)), real.div(abs(sub(v, w)), real.TWO))
+                                            [by and_rhs v-mesh-facts]
+                                          @with-w-mesh |
+                                            unpack m2: Real from a-w-mesh-exists {
+                                              @w-mesh-facts |
+                                                real_less_than(REAL_ZERO, m2) and
+                                                  (forall p: RealSeq; forall n: Nat;
+                                                  isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m2) ->
+                                                  real_less_than(abs(sub(riemannSum(f, p, n), w)), real.div(abs(sub(v, w)), real.TWO)))
+                                                [by hypothesis with-w-mesh]
+                                              @m2-positive |
+                                                real_less_than(REAL_ZERO, m2)
+                                                [by and_lhs w-mesh-facts]
+                                              @near-w |
+                                                forall p: RealSeq; forall n: Nat;
+                                                  isPartitionOf(p, n, a, b) -> hasMeshBelow(p, n, m2) ->
+                                                  real_less_than(abs(sub(riemannSum(f, p, n), w)), real.div(abs(sub(v, w)), real.TWO))
+                                                [by and_rhs w-mesh-facts]
+                                              // one partition finer than BOTH meshes
+                                              @the-fused-mesh-is-positive |
+                                                real_less_than(REAL_ZERO, real.min(m1, m2))
+                                                [using specialize min-of-positives(m1, m2) m1-positive m2-positive]
+                                              @a-partition-exists |
+                                                exists p: RealSeq; exists n: Nat;
+                                                  isPartitionOf(p, n, a, b) and hasMeshBelow(p, n, real.min(m1, m2))
+                                                [using specialize partitions-exist(a, b, real.min(m1, m2)) nondegenerate the-fused-mesh-is-positive]
+                                              @conclusion-with-w-mesh |
+                                                real_less_than(abs(sub(v, w)), abs(sub(v, w)))
+                                                [by unpacked with-partition]
+                                              @with-partition |
+                                                unpack p0: RealSeq from a-partition-exists {
+                                                  @a-count-exists |
+                                                    exists n: Nat;
+                                                      isPartitionOf(p0, n, a, b) and hasMeshBelow(p0, n, real.min(m1, m2))
+                                                    [by hypothesis with-partition]
+                                                  @conclusion-with-partition |
+                                                    real_less_than(abs(sub(v, w)), abs(sub(v, w)))
+                                                    [by unpacked with-count]
+                                                  @with-count |
+                                                    unpack n0: Nat from a-count-exists {
+                                                      @partition-facts |
+                                                        isPartitionOf(p0, n0, a, b) and hasMeshBelow(p0, n0, real.min(m1, m2))
+                                                        [by hypothesis with-count]
+                                                      @it-is-a-partition |
+                                                        isPartitionOf(p0, n0, a, b)
+                                                        [by and_lhs partition-facts]
+                                                      @it-is-fine |
+                                                        hasMeshBelow(p0, n0, real.min(m1, m2))
+                                                        [by and_rhs partition-facts]
+                                                      // finer than the min, hence finer than each
+                                                      @fine-for-m1 |
+                                                        hasMeshBelow(p0, n0, m1)
+                                                        [using specialize aFinerMeshIsStillFine(p0, n0, real.min(m1, m2), m1) it-is-fine min-at-most-left-here]
+                                                      @min-at-most-left-here |
+                                                        real_at_most(real.min(m1, m2), m1)
+                                                        [using specialize min-at-most-left(m1, m2)]
+                                                      @fine-for-m2 |
+                                                        hasMeshBelow(p0, n0, m2)
+                                                        [using specialize aFinerMeshIsStillFine(p0, n0, real.min(m1, m2), m2) it-is-fine min-at-most-right-here]
+                                                      @min-at-most-right-here |
+                                                        real_at_most(real.min(m1, m2), m2)
+                                                        [using specialize min-at-most-right(m1, m2)]
+                                                      @the-sum-is-near-v |
+                                                        real_less_than(abs(sub(riemannSum(f, p0, n0), v)), real.div(abs(sub(v, w)), real.TWO))
+                                                        [using specialize near-v(p0, n0) it-is-a-partition fine-for-m1]
+                                                      @the-sum-is-near-w |
+                                                        real_less_than(abs(sub(riemannSum(f, p0, n0), w)), real.div(abs(sub(v, w)), real.TWO))
+                                                        [using specialize near-w(p0, n0) it-is-a-partition fine-for-m2]
+                                                      // split |v - w| through the sum
+                                                      @the-split |
+                                                        real_at_most(abs(sub(v, w)),
+                                                          real_add(abs(sub(v, riemannSum(f, p0, n0))), abs(sub(riemannSum(f, p0, n0), w))))
+                                                        [using specialize split-through(v, riemannSum(f, p0, n0), w)]
+                                                      @the-first-leg-flips |
+                                                        abs(sub(v, riemannSum(f, p0, n0))) = abs(sub(riemannSum(f, p0, n0), v))
+                                                        [using specialize symmetric(v, riemannSum(f, p0, n0))]
+                                                      @the-split-reoriented |
+                                                        real_at_most(abs(sub(v, w)),
+                                                          real_add(abs(sub(riemannSum(f, p0, n0), v)), abs(sub(riemannSum(f, p0, n0), w))))
+                                                        [by rewrite the-first-leg-flips the-split]
+                                                      @the-legs-beat-the-halves |
+                                                        real_less_than(
+                                                          real_add(abs(sub(riemannSum(f, p0, n0), v)), abs(sub(riemannSum(f, p0, n0), w))),
+                                                          real_add(real.div(abs(sub(v, w)), real.TWO), real.div(abs(sub(v, w)), real.TWO)))
+                                                        [using specialize adding-two-bounds(abs(sub(riemannSum(f, p0, n0), v)), real.div(abs(sub(v, w)), real.TWO), abs(sub(riemannSum(f, p0, n0), w)), real.div(abs(sub(v, w)), real.TWO)) the-sum-is-near-v the-sum-is-near-w]
+                                                      @the-halves-rejoin |
+                                                        real_add(real.div(abs(sub(v, w)), real.TWO), real.div(abs(sub(v, w)), real.TWO)) = abs(sub(v, w))
+                                                        [using specialize halves-rejoin(abs(sub(v, w)))]
+                                                      @the-legs-beat-the-distance |
+                                                        real_less_than(
+                                                          real_add(abs(sub(riemannSum(f, p0, n0), v)), abs(sub(riemannSum(f, p0, n0), w))),
+                                                          abs(sub(v, w)))
+                                                        [by rewrite the-halves-rejoin the-legs-beat-the-halves]
+                                                      @conclusion-with-count |
+                                                        real_less_than(abs(sub(v, w)), abs(sub(v, w)))
+                                                        [using specialize at-most-then-less(abs(sub(v, w)), real_add(abs(sub(riemannSum(f, p0, n0), v)), abs(sub(riemannSum(f, p0, n0), w))), abs(sub(v, w))) the-split-reoriented the-legs-beat-the-distance]
+                                                    }
+                                                }
+                                            }
+                                          @conclusion-with-v-mesh |
+                                            real_less_than(abs(sub(v, w)), abs(sub(v, w)))
+                                            [by unpacked with-w-mesh]
+                                        }
+                                    }
+                                }
+                              @conclusion-second |
+                                integratesTo(f, a, b, w) -> v = w
+                                [by discharge given-second]
+                            }
+                          @conclusion-first |
+                            integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                            [by discharge given-first]
+                        }
+                      @conclusion-nondegenerate |
+                        real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                        [by discharge given-nondegenerate]
+                    }
+                  @discharge-w |
+                    forall w: Value;
+                      real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                    [by generalize generalize-w]
+                }
+              @discharge-v |
+                forall v, w: Value;
+                  real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                [by generalize generalize-v]
+            }
+          @discharge-b |
+            forall b: Real; forall v, w: Value;
+              real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real; forall v, w: Value;
+          real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v, w: Value;
+      real_less_than(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+    [by generalize generalize-f]
+qed
+
+// THE ONE-CELL SUM IS ITS SINGLE TERM: the recursion at `k = 0`, with the empty sum folded away.
+theorem theFirstRiemannCellIsItsOwnSum: forall f: Integrand; forall p: RealSeq;
+  riemannSum(f, p, succ(NAT_ZERO)) =
+  add(ZERO, scale(real_sub(tick(p, succ(NAT_ZERO)), tick(p, NAT_ZERO)), valueAt(f, tick(p, NAT_ZERO))))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-p |
+        fix p: RealSeq {
+          @the-recursion-at-zero |
+            riemannSum(f, p, succ(NAT_ZERO)) =
+              add(riemannSum(f, p, NAT_ZERO),
+              scale(real_sub(tick(p, succ(NAT_ZERO)), tick(p, NAT_ZERO)), valueAt(f, tick(p, NAT_ZERO))))
+            [using specialize aRiemannSumAppendsTheNextCell(f, p, NAT_ZERO)]
+          @the-empty-sum |
+            riemannSum(f, p, NAT_ZERO) = ZERO
+            [using specialize theEmptyRiemannSumIsZero(f, p)]
+          @conclusion-one-cell |
+            riemannSum(f, p, succ(NAT_ZERO)) =
+              add(ZERO, scale(real_sub(tick(p, succ(NAT_ZERO)), tick(p, NAT_ZERO)), valueAt(f, tick(p, NAT_ZERO))))
+            [by rewrite the-empty-sum the-recursion-at-zero]
+        }
+      @discharge-p |
+        forall p: RealSeq;
+          riemannSum(f, p, succ(NAT_ZERO)) =
+          add(ZERO, scale(real_sub(tick(p, succ(NAT_ZERO)), tick(p, NAT_ZERO)), valueAt(f, tick(p, NAT_ZERO))))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Integrand; forall p: RealSeq;
+      riemannSum(f, p, succ(NAT_ZERO)) =
+      add(ZERO, scale(real_sub(tick(p, succ(NAT_ZERO)), tick(p, NAT_ZERO)), valueAt(f, tick(p, NAT_ZERO))))
+    [by generalize generalize-f]
+qed
+
+// `integral` NAMES THE VALUE INTEGRATED TO — uniqueness read through the guard.
+theorem theIntegralIsTheValueIntegratedTo: forall f: Integrand; forall a, b: Real; forall v: Value;
+  real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+  integral(f, a, b) = v
+proof
+  @uniqueness |
+    forall g: Integrand; forall x, y: Real; forall u, t: Value;
+      real_less_than(x, y) -> integratesTo(g, x, y, u) -> integratesTo(g, x, y, t) -> u = t
+    [by cite theIntegralIsUnique]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @generalize-v |
+                fix v: Value {
+                  @given-nondegenerate |
+                    assume real_less_than(a, b) {
+                      @nondegenerate |
+                        real_less_than(a, b)
+                        [by hypothesis given-nondegenerate]
+                      @given-integrable |
+                        assume isIntegrableOn(f, a, b) {
+                          @it-is-integrable |
+                            isIntegrableOn(f, a, b)
+                            [by hypothesis given-integrable]
+                          @the-integral-integrates |
+                            integratesTo(f, a, b, integral(f, a, b))
+                            [using specialize definitionOfIntegral(f, a, b) it-is-integrable]
+                          @given-v-integrates |
+                            assume integratesTo(f, a, b, v) {
+                              @v-integrates |
+                                integratesTo(f, a, b, v)
+                                [by hypothesis given-v-integrates]
+                              @conclusion-they-agree |
+                                integral(f, a, b) = v
+                                [using specialize uniqueness(f, a, b, integral(f, a, b), v) nondegenerate the-integral-integrates v-integrates]
+                            }
+                          @conclusion-with-v |
+                            integratesTo(f, a, b, v) -> integral(f, a, b) = v
+                            [by discharge given-v-integrates]
+                        }
+                      @conclusion-with-integrable |
+                        isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) -> integral(f, a, b) = v
+                        [by discharge given-integrable]
+                    }
+                  @conclusion-at-v |
+                    real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+                      integral(f, a, b) = v
+                    [by discharge given-nondegenerate]
+                }
+              @discharge-v |
+                forall v: Value;
+                  real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+                  integral(f, a, b) = v
+                [by generalize generalize-v]
+            }
+          @discharge-b |
+            forall b: Real; forall v: Value;
+              real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+              integral(f, a, b) = v
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real; forall v: Value;
+          real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+          integral(f, a, b) = v
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v: Value;
+      real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
+      integral(f, a, b) = v
+    [by generalize generalize-f]
+qed
