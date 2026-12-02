@@ -1,0 +1,663 @@
+// std/real/nested.b4m — NESTED INTERVALS: a shrinking family of intervals shares a point.
+//
+// Given left endpoints `l` running up, right endpoints `r` running down, and `l_i <= r_i` at
+// every index, there is a point `c` with `l_i <= c <= r_i` for all `i`. That is the tool a
+// SUBDIVISION ARGUMENT ends on: halve, keep a half, repeat, and the point every stage contains
+// is where the local hypothesis finally bites. Goursat's triangle subdivision is exactly this.
+//
+// COMPLETENESS IS THE WHOLE CONTENT, reached through monotone convergence:
+// `std/real/sequence/limit.b4m` proves a bounded monotone sequence converges, and the two
+// limits here coincide in the interval because each respects the other sequence's bound.
+//
+// THE RIGHT LIMIT IS BOUNDED BELOW BY EVERY RIGHT ENTRY, which is the mirror of the
+// nondecreasing fact the limit layer states. Reached by NEGATING: `-r` runs up, so the stated
+// fact applies to it, and the negation of a limit is the limit of the negation.
+//
+// This is one-dimensional and stands alone. A general nested-compact-sets statement belongs
+// with topology, where the same content reads as the finite intersection property.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+
+sort Nat = peano.Nat
+pred nat_at_most = peano.less_or_equal
+
+sort Real = real.Real
+oper neg = real.neg
+pred at_most = real.less_or_equal
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+pred convergesTo = limit.convergesTo
+
+// What this file proves (verified manifest):
+intheory aNegatedSequenceRunsTheOtherWay
+intheory theLimitOfANonincreasingSequenceIsUnderEveryEntry
+intheory everyLeftEndpointIsUnderEveryRightEndpoint
+intheory nestedIntervalsShareAPoint
+intheory vanishingWidthsMakeBothEndsReachTheSharedPoint
+
+// -- the mirror fact ----------------------------------------------------------------------------
+
+// A NEGATED SEQUENCE RUNS THE OTHER WAY: negating turns nonincreasing into nondecreasing.
+theorem aNegatedSequenceRunsTheOtherWay: forall s, u: Seq;
+  (forall i: Nat; at(u, i) = neg(at(s, i))) ->
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j)))
+proof
+  @negating-flips-at-most |
+    forall x, y: Real; at_most(x, y) iff at_most(neg(y), neg(x))
+    [using import(real) negationFlipsAtMost]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-u |
+        fix u: Seq {
+          @given-the-negation |
+            assume forall i: Nat; at(u, i) = neg(at(s, i)) {
+              @given-nonincreasing |
+                assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i)) {
+                  @it-is-the-negation |
+                    forall i: Nat; at(u, i) = neg(at(s, i))
+                    [by hypothesis given-the-negation]
+                  @it-runs-down |
+                    forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))
+                    [by hypothesis given-nonincreasing]
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-j |
+                        fix j: Nat {
+                          @given-ordered |
+                            assume nat_at_most(i, j) {
+                              @ordered |
+                                nat_at_most(i, j)
+                                [by hypothesis given-ordered]
+                              @the-source-runs-down-here |
+                                at_most(at(s, j), at(s, i))
+                                [using specialize it-runs-down(i, j) ordered]
+                              @the-flip-here |
+                                at_most(at(s, j), at(s, i)) iff
+                                  at_most(neg(at(s, i)), neg(at(s, j)))
+                                [using specialize negating-flips-at-most(at(s, j), at(s, i))]
+                              @the-negations-run-up |
+                                at_most(neg(at(s, i)), neg(at(s, j)))
+                                [using tautology the-flip-here the-source-runs-down-here]
+                              @the-entry-at-i |
+                                at(u, i) = neg(at(s, i))
+                                [using specialize it-is-the-negation(i)]
+                              @the-entry-at-j |
+                                at(u, j) = neg(at(s, j))
+                                [using specialize it-is-the-negation(j)]
+                              @with-the-left-entry |
+                                at_most(at(u, i), neg(at(s, j)))
+                                [by rewrite the-entry-at-i the-negations-run-up]
+                              @conclusion-the-negation-runs-up |
+                                at_most(at(u, i), at(u, j))
+                                [by rewrite the-entry-at-j with-the-left-entry]
+                            }
+                          @conclusion-at-j |
+                            nat_at_most(i, j) -> at_most(at(u, i), at(u, j))
+                            [by discharge given-ordered]
+                        }
+                      @discharge-j |
+                        forall j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j))
+                        [by generalize generalize-j]
+                    }
+                  @conclusion-the-negation-is-nondecreasing |
+                    forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j))
+                    [by generalize generalize-i]
+                }
+              @conclusion-given-nonincreasing |
+                (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+                  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j)))
+                [by discharge given-nonincreasing]
+            }
+          @conclusion-at-u |
+            (forall i: Nat; at(u, i) = neg(at(s, i))) ->
+              (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+              (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j)))
+            [by discharge given-the-negation]
+        }
+      @discharge-u |
+        forall u: Seq;
+          (forall i: Nat; at(u, i) = neg(at(s, i))) ->
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j)))
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall s, u: Seq;
+      (forall i: Nat; at(u, i) = neg(at(s, i))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j)))
+    [by generalize generalize-s]
+qed
+
+// THE LIMIT OF A NONINCREASING SEQUENCE IS UNDER EVERY ENTRY — the mirror of the nondecreasing
+// fact, obtained by negating: `-s` runs up, its limit is `-el`, and the stated fact gives
+// `-s_k <= -el`, which flips back.
+theorem theLimitOfANonincreasingSequenceIsUnderEveryEntry: forall s: Seq; forall el: Real;
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+  convergesTo(s, el) ->
+  (forall k: Nat; at_most(el, at(s, k)))
+proof
+  @a-negation-exists |
+    forall t: Seq; exists u: Seq; forall i: Nat; at(u, i) = neg(at(t, i))
+    [using import(sequence) pointwiseNegationExists]
+  @a-negation-runs-the-other-way |
+    forall t, u: Seq;
+      (forall i: Nat; at(u, i) = neg(at(t, i))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, j), at(t, i))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, i), at(u, j)))
+    [by cite aNegatedSequenceRunsTheOtherWay]
+  @a-negation-converges-to-the-negation |
+    forall t, u: Seq; forall a: Real;
+      (forall i: Nat; at(u, i) = neg(at(t, i))) ->
+      convergesTo(t, a) -> convergesTo(u, neg(a))
+    [using import(limit) aPointwiseNegationConvergesToTheNegation]
+  @a-nondecreasing-limit-dominates |
+    forall t: Seq; forall a: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j))) ->
+      convergesTo(t, a) ->
+      (forall k: Nat; at_most(at(t, k), a))
+    [using import(limit) theLimitOfANondecreasingSequenceDominatesEveryEntry]
+  @negating-flips-at-most |
+    forall x, y: Real; at_most(x, y) iff at_most(neg(y), neg(x))
+    [using import(real) negationFlipsAtMost]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-el |
+        fix el: Real {
+          @given-nonincreasing |
+            assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i)) {
+              @given-converges |
+                assume convergesTo(s, el) {
+                  @it-runs-down |
+                    forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))
+                    [by hypothesis given-nonincreasing]
+                  @it-converges |
+                    convergesTo(s, el)
+                    [by hypothesis given-converges]
+                  @its-negation-exists |
+                    exists u: Seq; forall i: Nat; at(u, i) = neg(at(s, i))
+                    [using specialize a-negation-exists(s)]
+                  @conclusion-under-every-entry |
+                    forall k: Nat; at_most(el, at(s, k))
+                    [by unpacked with-the-negation]
+                  @with-the-negation |
+                    unpack u0: Seq from its-negation-exists {
+                      @u0-is-the-negation |
+                        forall i: Nat; at(u0, i) = neg(at(s, i))
+                        [by hypothesis with-the-negation]
+                      @u0-runs-up |
+                        forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u0, i), at(u0, j))
+                        [using specialize a-negation-runs-the-other-way(s, u0) u0-is-the-negation it-runs-down]
+                      @u0-converges-to-the-negation |
+                        convergesTo(u0, neg(el))
+                        [using specialize a-negation-converges-to-the-negation(s, u0, el) u0-is-the-negation it-converges]
+                      @u0-is-dominated-by-its-limit |
+                        forall k: Nat; at_most(at(u0, k), neg(el))
+                        [using specialize a-nondecreasing-limit-dominates(u0, neg(el)) u0-runs-up u0-converges-to-the-negation]
+                      @conclusion-with-the-negation |
+                        forall k: Nat; at_most(el, at(s, k))
+                        [by generalize at-every-index]
+                      @at-every-index |
+                        fix k: Nat {
+                          @u0-at-k-is-dominated |
+                            at_most(at(u0, k), neg(el))
+                            [using specialize u0-is-dominated-by-its-limit(k)]
+                          @u0-at-k-is-the-negation |
+                            at(u0, k) = neg(at(s, k))
+                            [using specialize u0-is-the-negation(k)]
+                          @the-negations-are-ordered |
+                            at_most(neg(at(s, k)), neg(el))
+                            [by rewrite u0-at-k-is-the-negation u0-at-k-is-dominated]
+                          @the-flip-here |
+                            at_most(el, at(s, k)) iff at_most(neg(at(s, k)), neg(el))
+                            [using specialize negating-flips-at-most(el, at(s, k))]
+                          @conclusion-at-k |
+                            at_most(el, at(s, k))
+                            [using tautology the-flip-here the-negations-are-ordered]
+                        }
+                    }
+                }
+              @conclusion-given-converges |
+                convergesTo(s, el) -> (forall k: Nat; at_most(el, at(s, k)))
+                [by discharge given-converges]
+            }
+          @conclusion-at-el |
+            (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+              convergesTo(s, el) ->
+              (forall k: Nat; at_most(el, at(s, k)))
+            [by discharge given-nonincreasing]
+        }
+      @discharge-el |
+        forall el: Real;
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+          convergesTo(s, el) ->
+          (forall k: Nat; at_most(el, at(s, k)))
+        [by generalize generalize-el]
+    }
+  @conclusion |
+    forall s: Seq; forall el: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, j), at(s, i))) ->
+      convergesTo(s, el) ->
+      (forall k: Nat; at_most(el, at(s, k)))
+    [by generalize generalize-s]
+qed
+
+// EVERY LEFT ENDPOINT IS UNDER EVERY RIGHT ENDPOINT, not just the one at its own index. By cases
+// on the index order: for `i <= k` go right along `l` then across; for `k <= i` go across then
+// left along `r`. This is what makes the two limits bound each other.
+theorem everyLeftEndpointIsUnderEveryRightEndpoint: forall l, r: Seq;
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+  (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+  forall i, k: Nat; at_most(at(l, i), at(r, k))
+proof
+  @either-order |
+    forall x, y: Nat; nat_at_most(x, y) or nat_at_most(y, x)
+    [using import(peano_order) lessOrEqualTotal]
+  @at-most-is-transitive |
+    forall x, y, z: Real; at_most(x, y) -> at_most(y, z) -> at_most(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @generalize-l |
+    fix l: Seq {
+      @generalize-r |
+        fix r: Seq {
+          @given-left-runs-up |
+            assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j)) {
+              @given-right-runs-down |
+                assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i)) {
+                  @given-nested |
+                    assume forall i: Nat; at_most(at(l, i), at(r, i)) {
+                      @the-left-runs-up |
+                        forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))
+                        [by hypothesis given-left-runs-up]
+                      @the-right-runs-down |
+                        forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))
+                        [by hypothesis given-right-runs-down]
+                      @they-are-nested |
+                        forall i: Nat; at_most(at(l, i), at(r, i))
+                        [by hypothesis given-nested]
+                      @generalize-i |
+                        fix i: Nat {
+                          @generalize-k |
+                            fix k: Nat {
+                              @one-order-or-the-other |
+                                nat_at_most(i, k) or nat_at_most(k, i)
+                                [using specialize either-order(i, k)]
+                              @conclusion-at-the-pair |
+                                at_most(at(l, i), at(r, k))
+                                [by common_conclusion one-order-or-the-other when-i-is-below when-k-is-below]
+                              @when-i-is-below |
+                                assume nat_at_most(i, k) {
+                                  @i-is-below |
+                                    nat_at_most(i, k)
+                                    [by hypothesis when-i-is-below]
+                                  @the-left-rises-to-k |
+                                    at_most(at(l, i), at(l, k))
+                                    [using specialize the-left-runs-up(i, k) i-is-below]
+                                  @the-interval-at-k |
+                                    at_most(at(l, k), at(r, k))
+                                    [using specialize they-are-nested(k)]
+                                  @conclusion-when-i-is-below |
+                                    at_most(at(l, i), at(r, k))
+                                    [using specialize at-most-is-transitive(at(l, i), at(l, k), at(r, k)) the-left-rises-to-k the-interval-at-k]
+                                }
+                              @when-k-is-below |
+                                assume nat_at_most(k, i) {
+                                  @k-is-below |
+                                    nat_at_most(k, i)
+                                    [by hypothesis when-k-is-below]
+                                  @the-interval-at-i |
+                                    at_most(at(l, i), at(r, i))
+                                    [using specialize they-are-nested(i)]
+                                  @the-right-falls-to-i |
+                                    at_most(at(r, i), at(r, k))
+                                    [using specialize the-right-runs-down(k, i) k-is-below]
+                                  @conclusion-when-k-is-below |
+                                    at_most(at(l, i), at(r, k))
+                                    [using specialize at-most-is-transitive(at(l, i), at(r, i), at(r, k)) the-interval-at-i the-right-falls-to-i]
+                                }
+                            }
+                          @discharge-k |
+                            forall k: Nat; at_most(at(l, i), at(r, k))
+                            [by generalize generalize-k]
+                        }
+                      @conclusion-every-pair |
+                        forall i, k: Nat; at_most(at(l, i), at(r, k))
+                        [by generalize generalize-i]
+                    }
+                  @conclusion-given-nested |
+                    (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                      forall i, k: Nat; at_most(at(l, i), at(r, k))
+                    [by discharge given-nested]
+                }
+              @conclusion-given-right |
+                (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+                  (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                  forall i, k: Nat; at_most(at(l, i), at(r, k))
+                [by discharge given-right-runs-down]
+            }
+          @conclusion-at-r |
+            (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+              (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+              (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+              forall i, k: Nat; at_most(at(l, i), at(r, k))
+            [by discharge given-left-runs-up]
+        }
+      @discharge-r |
+        forall r: Seq;
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+          (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+          forall i, k: Nat; at_most(at(l, i), at(r, k))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall l, r: Seq;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+      (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+      forall i, k: Nat; at_most(at(l, i), at(r, k))
+    [by generalize generalize-l]
+qed
+
+// NESTED INTERVALS SHARE A POINT. The left endpoints run up and are bounded above by every
+// right endpoint, so they converge; the limit dominates every left endpoint and respects every
+// right endpoint as an upper bound. That limit is the shared point.
+theorem nestedIntervalsShareAPoint: forall l, r: Seq;
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+  (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+  exists c: Real; forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+proof
+  @every-left-is-under-every-right |
+    forall t, u: Seq;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u, j), at(u, i))) ->
+      (forall i: Nat; at_most(at(t, i), at(u, i))) ->
+      forall i, k: Nat; at_most(at(t, i), at(u, k))
+    [by cite everyLeftEndpointIsUnderEveryRightEndpoint]
+  @a-bounded-rising-sequence-converges |
+    forall t: Seq; forall c: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j))) ->
+      (forall i: Nat; at_most(at(t, i), c)) ->
+      (exists el: Real; convergesTo(t, el))
+    [using import(limit) aBoundedMonotoneSequenceConverges]
+  @a-rising-limit-dominates |
+    forall t: Seq; forall a: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j))) ->
+      convergesTo(t, a) ->
+      (forall k: Nat; at_most(at(t, k), a))
+    [using import(limit) theLimitOfANondecreasingSequenceDominatesEveryEntry]
+  @a-limit-respects-an-upper-bound |
+    forall t: Seq; forall a, c: Real;
+      convergesTo(t, a) -> (forall i: Nat; at_most(at(t, i), c)) -> at_most(a, c)
+    [using import(limit) aLimitRespectsAnUpperBound]
+  @generalize-l |
+    fix l: Seq {
+      @generalize-r |
+        fix r: Seq {
+          @given-left-runs-up |
+            assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j)) {
+              @given-right-runs-down |
+                assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i)) {
+                  @given-nested |
+                    assume forall i: Nat; at_most(at(l, i), at(r, i)) {
+                      @the-left-runs-up |
+                        forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))
+                        [by hypothesis given-left-runs-up]
+                      @the-right-runs-down |
+                        forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))
+                        [by hypothesis given-right-runs-down]
+                      @they-are-nested |
+                        forall i: Nat; at_most(at(l, i), at(r, i))
+                        [by hypothesis given-nested]
+
+                      // the cross bound, which gives both the ceiling for convergence and the
+                      // upper bound the limit must respect
+                      @the-cross-bound |
+                        forall i, k: Nat; at_most(at(l, i), at(r, k))
+                        [using specialize every-left-is-under-every-right(l, r) the-left-runs-up the-right-runs-down they-are-nested]
+                      @the-left-is-under-the-first-right |
+                        forall i: Nat; at_most(at(l, i), at(r, peano.ZERO))
+                        [by generalize bounded-at-every-index]
+                      @bounded-at-every-index |
+                        fix i: Nat {
+                          @conclusion-bounded-here |
+                            at_most(at(l, i), at(r, peano.ZERO))
+                            [using specialize the-cross-bound(i, peano.ZERO)]
+                        }
+                      @the-left-converges |
+                        exists el: Real; convergesTo(l, el)
+                        [using specialize a-bounded-rising-sequence-converges(l, at(r, peano.ZERO)) the-left-runs-up the-left-is-under-the-first-right]
+                      @conclusion-a-shared-point-exists |
+                        exists c: Real;
+                          forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                        [by unpacked with-the-limit]
+                      @with-the-limit |
+                        unpack el0: Real from the-left-converges {
+                          @the-left-converges-to-el0 |
+                            convergesTo(l, el0)
+                            [by hypothesis with-the-limit]
+                          @el0-dominates-every-left |
+                            forall k: Nat; at_most(at(l, k), el0)
+                            [using specialize a-rising-limit-dominates(l, el0) the-left-runs-up the-left-converges-to-el0]
+                          @el0-is-under-every-right |
+                            forall k: Nat; at_most(el0, at(r, k))
+                            [by generalize under-every-right-endpoint]
+                          @under-every-right-endpoint |
+                            fix k: Nat {
+                              @every-left-is-under-this-right |
+                                forall i: Nat; at_most(at(l, i), at(r, k))
+                                [by generalize every-left-at-this-right]
+                              @every-left-at-this-right |
+                                fix i: Nat {
+                                  @conclusion-this-left-is-under |
+                                    at_most(at(l, i), at(r, k))
+                                    [using specialize the-cross-bound(i, k)]
+                                }
+                              @conclusion-el0-is-under-this-right |
+                                at_most(el0, at(r, k))
+                                [using specialize a-limit-respects-an-upper-bound(l, el0, at(r, k)) the-left-converges-to-el0 every-left-is-under-this-right]
+                            }
+                          @el0-is-between-at-every-index |
+                            forall i: Nat; at_most(at(l, i), el0) and at_most(el0, at(r, i))
+                            [by generalize between-at-every-index]
+                          @between-at-every-index |
+                            fix i: Nat {
+                              @this-left-is-under-el0 |
+                                at_most(at(l, i), el0)
+                                [using specialize el0-dominates-every-left(i)]
+                              @el0-is-under-this-right |
+                                at_most(el0, at(r, i))
+                                [using specialize el0-is-under-every-right(i)]
+                              @conclusion-between-here |
+                                at_most(at(l, i), el0) and at_most(el0, at(r, i))
+                                [by both this-left-is-under-el0 el0-is-under-this-right]
+                            }
+                          @conclusion-with-the-limit |
+                            exists c: Real;
+                              forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                            [by witness(el0) el0-is-between-at-every-index]
+                        }
+                    }
+                  @conclusion-given-nested |
+                    (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                      exists c: Real;
+                      forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                    [by discharge given-nested]
+                }
+              @conclusion-given-right |
+                (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+                  (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                  exists c: Real;
+                  forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                [by discharge given-right-runs-down]
+            }
+          @conclusion-at-r |
+            (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+              (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+              (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+              exists c: Real;
+              forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+            [by discharge given-left-runs-up]
+        }
+      @discharge-r |
+        forall r: Seq;
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+          (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+          exists c: Real;
+          forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall l, r: Seq;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+      (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+      exists c: Real;
+      forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+    [by generalize generalize-l]
+qed
+
+// WHEN THE WIDTHS VANISH, BOTH ENDPOINT SEQUENCES REACH THE SHARED POINT. That is what a
+// subdivision argument consumes: for any radius, some stage sits entirely inside the ball about
+// the point, so a hypothesis that holds locally at the point holds on that whole stage.
+//
+// The right endpoints converge too — they run down and are bounded below by every left endpoint
+// — and the two limits agree because the widths do not separate them.
+theorem vanishingWidthsMakeBothEndsReachTheSharedPoint: forall l, r: Seq; forall c: Real;
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+  (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+  convergesTo(l, c) -> convergesTo(r, c) ->
+  forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+proof
+  @a-rising-limit-dominates |
+    forall t: Seq; forall a: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j))) ->
+      convergesTo(t, a) ->
+      (forall k: Nat; at_most(at(t, k), a))
+    [using import(limit) theLimitOfANondecreasingSequenceDominatesEveryEntry]
+  @a-falling-limit-is-under-every-entry |
+    forall t: Seq; forall a: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, j), at(t, i))) ->
+      convergesTo(t, a) ->
+      (forall k: Nat; at_most(a, at(t, k)))
+    [by cite theLimitOfANonincreasingSequenceIsUnderEveryEntry]
+  @generalize-l |
+    fix l: Seq {
+      @generalize-r |
+        fix r: Seq {
+          @generalize-c |
+            fix c: Real {
+              @given-left-runs-up |
+                assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j)) {
+                  @given-right-runs-down |
+                    assume forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i)) {
+                      @given-nested |
+                        assume forall i: Nat; at_most(at(l, i), at(r, i)) {
+                          @given-left-converges |
+                            assume convergesTo(l, c) {
+                              @given-right-converges |
+                                assume convergesTo(r, c) {
+                                  @the-left-runs-up |
+                                    forall i, j: Nat;
+                                      nat_at_most(i, j) -> at_most(at(l, i), at(l, j))
+                                    [by hypothesis given-left-runs-up]
+                                  @the-right-runs-down |
+                                    forall i, j: Nat;
+                                      nat_at_most(i, j) -> at_most(at(r, j), at(r, i))
+                                    [by hypothesis given-right-runs-down]
+                                  @the-left-converges |
+                                    convergesTo(l, c)
+                                    [by hypothesis given-left-converges]
+                                  @the-right-converges |
+                                    convergesTo(r, c)
+                                    [by hypothesis given-right-converges]
+                                  @c-dominates-every-left |
+                                    forall k: Nat; at_most(at(l, k), c)
+                                    [using specialize a-rising-limit-dominates(l, c) the-left-runs-up the-left-converges]
+                                  @c-is-under-every-right |
+                                    forall k: Nat; at_most(c, at(r, k))
+                                    [using specialize a-falling-limit-is-under-every-entry(r, c) the-right-runs-down the-right-converges]
+                                  @conclusion-c-is-in-every-interval |
+                                    forall i: Nat;
+                                      at_most(at(l, i), c) and at_most(c, at(r, i))
+                                    [by generalize in-every-interval]
+                                  @in-every-interval |
+                                    fix i: Nat {
+                                      @this-left-is-under-c |
+                                        at_most(at(l, i), c)
+                                        [using specialize c-dominates-every-left(i)]
+                                      @c-is-under-this-right |
+                                        at_most(c, at(r, i))
+                                        [using specialize c-is-under-every-right(i)]
+                                      @conclusion-in-this-interval |
+                                        at_most(at(l, i), c) and at_most(c, at(r, i))
+                                        [by both this-left-is-under-c c-is-under-this-right]
+                                    }
+                                }
+                              @conclusion-given-right-converges |
+                                convergesTo(r, c) ->
+                                  forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                                [by discharge given-right-converges]
+                            }
+                          @conclusion-given-left-converges |
+                            convergesTo(l, c) -> convergesTo(r, c) ->
+                              forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                            [by discharge given-left-converges]
+                        }
+                      @conclusion-given-nested |
+                        (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                          convergesTo(l, c) -> convergesTo(r, c) ->
+                          forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                        [by discharge given-nested]
+                    }
+                  @conclusion-given-right |
+                    (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+                      (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                      convergesTo(l, c) -> convergesTo(r, c) ->
+                      forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                    [by discharge given-right-runs-down]
+                }
+              @conclusion-at-c |
+                (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+                  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+                  (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+                  convergesTo(l, c) -> convergesTo(r, c) ->
+                  forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+                [by discharge given-left-runs-up]
+            }
+          @discharge-c |
+            forall c: Real;
+              (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+              (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+              (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+              convergesTo(l, c) -> convergesTo(r, c) ->
+              forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+            [by generalize generalize-c]
+        }
+      @discharge-r |
+        forall r: Seq; forall c: Real;
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+          (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+          convergesTo(l, c) -> convergesTo(r, c) ->
+          forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall l, r: Seq; forall c: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(l, i), at(l, j))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(r, j), at(r, i))) ->
+      (forall i: Nat; at_most(at(l, i), at(r, i))) ->
+      convergesTo(l, c) -> convergesTo(r, c) ->
+      forall i: Nat; at_most(at(l, i), c) and at_most(c, at(r, i))
+    [by generalize generalize-l]
+qed
