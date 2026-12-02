@@ -1,0 +1,392 @@
+// std/complex/contour.b4m — CONTOURS and the CONTOUR INTEGRAL.
+//
+// `∫_γ f(z) dz = ∫₀¹ f(γ(t))·γ'(t) dt` — a real integral of a complex-valued integrand, which
+// `std/complex/integral.b4m` supplies.
+//
+// A CONTOUR CARRIES ITS VELOCITY. `position(c, t)` is `γ(t)` and `velocity(c, t)` is `γ'(t)`,
+// given together rather than the second derived from the first. Two reasons: a path is
+// `Real → Complex`, so its derivative divides a complex difference by a REAL step — a third
+// notion, distinct from both the self-map derivative and the complex one — and "a smooth path"
+// is a HYPOTHESIS in every contour argument rather than something checked. Carrying the velocity
+// is what that hypothesis amounts to.
+//
+// THE PARAMETER RUNS 0 TO 1 by convention, so the integral's endpoints are fixed and the
+// nondegeneracy `0 < 1` that integral uniqueness needs is available once.
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+theory cintegral <<< "std/complex/integral.b4m"
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+const REAL_ONE = real.ONE
+pred real_less_than = real.less_than
+
+sort Complex = complex.Complex
+oper mul = complex.mul
+
+sort Integrand = cintegral.Integrand
+oper valueAt = cintegral.valueAt
+pred integratesTo = cintegral.integratesTo
+
+// -- contours -----------------------------------------------------------------------------------
+
+sort Contour
+oper position(c: Contour, t: Real) => Complex
+oper velocity(c: Contour, t: Real) => Complex
+
+// A CONTOUR IS CLOSED when it returns to where it started — the hypothesis Cauchy's theorem is
+// about.
+pred isClosed(c: Contour)
+axiom definitionOfIsClosed: forall c: Contour;
+  isClosed(c) iff position(c, REAL_ZERO) = position(c, REAL_ONE)
+
+// -- the contour integral -----------------------------------------------------------------------
+
+// `tracesAlong(g, f, c)`: the integrand `g` is `t |-> f(position(c, t)) * velocity(c, t)`, with
+// `f` itself presented as an integrand already composed with the contour. Keeping the
+// composition as a HYPOTHESIS rather than an operation is what lets a consumer exhibit it with
+// the pointwise-product builder.
+pred tracesAlong(g: Integrand, f: Integrand, c: Contour)
+axiom definitionOfTracesAlong: forall g, f: Integrand; forall c: Contour;
+  tracesAlong(g, f, c) iff
+  (forall t: Real; valueAt(g, t) = mul(valueAt(f, t), velocity(c, t)))
+
+// `contourIntegratesTo(f, c, v)`: the traced integrand integrates to `v` over [0, 1].
+pred contourIntegratesTo(f: Integrand, c: Contour, v: Complex)
+axiom definitionOfContourIntegratesTo: forall f: Integrand; forall c: Contour; forall v: Complex;
+  contourIntegratesTo(f, c, v) iff
+  (exists g: Integrand; tracesAlong(g, f, c) and integratesTo(g, REAL_ZERO, REAL_ONE, v))
+
+// What this file proves (verified manifest):
+intheory theParameterIntervalIsNondegenerate
+intheory aClosedContourReturnsToItsStart
+intheory theVelocityIsAnIntegrand
+intheory aTracedIntegrandExists
+intheory theContourIntegralIsUnique
+
+// -- what a consumer needs ----------------------------------------------------------------------
+
+// THE PARAMETER INTERVAL IS NONDEGENERATE — what integral uniqueness asks for, available once
+// because the parameter convention fixes the endpoints.
+theorem theParameterIntervalIsNondegenerate: real_less_than(REAL_ZERO, REAL_ONE)
+proof
+  @conclusion |
+    real_less_than(REAL_ZERO, REAL_ONE)
+    [using import(real) zeroLessThanOne]
+qed
+
+// A CLOSED CONTOUR RETURNS TO ITS START — the hypothesis in usable form, so a consumer reads
+// the endpoint identity off `isClosed` without reaching for the definition.
+theorem aClosedContourReturnsToItsStart: forall c: Contour;
+  isClosed(c) -> position(c, REAL_ZERO) = position(c, REAL_ONE)
+proof
+  @what-being-closed-means |
+    forall c: Contour;
+      isClosed(c) iff position(c, REAL_ZERO) = position(c, REAL_ONE)
+    [by cite definitionOfIsClosed]
+  @generalize-c |
+    fix c: Contour {
+      @the-criterion |
+        isClosed(c) iff position(c, REAL_ZERO) = position(c, REAL_ONE)
+        [using specialize what-being-closed-means(c)]
+      @conclusion-at-c |
+        isClosed(c) -> position(c, REAL_ZERO) = position(c, REAL_ONE)
+        [by equiv_forward the-criterion]
+    }
+  @conclusion |
+    forall c: Contour; isClosed(c) -> position(c, REAL_ZERO) = position(c, REAL_ONE)
+    [by generalize generalize-c]
+qed
+
+// THE VELOCITY IS AN INTEGRAND: `t |-> gamma'(t)` is single-valued, so the integrand builder
+// delivers it. This is what makes the traced integrand a POINTWISE PRODUCT of two integrands
+// rather than a shape the builder cannot see.
+theorem theVelocityIsAnIntegrand: forall c: Contour;
+  exists w: Integrand; forall t: Real; valueAt(w, t) = velocity(c, t)
+proof
+  @generalize-c |
+    fix c: Contour {
+      @generalize-t |
+        fix t: Real {
+          @the-value-is-itself |
+            velocity(c, t) = velocity(c, t)
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Complex {
+              @given-it-matches |
+                assume v2 = velocity(c, t) {
+                  @it-matches |
+                    v2 = velocity(c, t)
+                    [by hypothesis given-it-matches]
+                  @conclusion-they-agree |
+                    velocity(c, t) = v2
+                    [by symmetry it-matches]
+                }
+              @conclusion-at-v2 |
+                v2 = velocity(c, t) -> velocity(c, t) = v2
+                [by discharge given-it-matches]
+            }
+          @only-one-value |
+            forall v2: Complex; v2 = velocity(c, t) -> velocity(c, t) = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            velocity(c, t) = velocity(c, t)
+              and (forall v2: Complex; v2 = velocity(c, t) -> velocity(c, t) = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness-at-t |
+            exists v: Complex;
+              v = velocity(c, t) and (forall v2: Complex; v2 = velocity(c, t) -> v = v2)
+            [by witness(velocity(c, t)) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall t: Real; exists v: Complex;
+          v = velocity(c, t) and (forall v2: Complex; v2 = velocity(c, t) -> v = v2)
+        [by generalize generalize-t]
+      @conclusion-the-velocity-integrand-exists |
+        exists w: Integrand; forall t: Real; valueAt(w, t) = velocity(c, t)
+        [using instantiation cintegral.integrandFromSpec((fun t: Real, v: Complex => v = velocity(c, t))) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall c: Contour; exists w: Integrand; forall t: Real; valueAt(w, t) = velocity(c, t)
+    [by generalize generalize-c]
+qed
+
+// THE TRACED INTEGRAND EXISTS for any `f` and `c` — the pointwise product of `f` with the
+// contour's velocity, which the integrand builder supplies.
+theorem aTracedIntegrandExists: forall f: Integrand; forall c: Contour;
+  exists g: Integrand; tracesAlong(g, f, c)
+proof
+  @what-tracing-means |
+    forall h, p: Integrand; forall d: Contour;
+      tracesAlong(h, p, d) iff
+      (forall t: Real; valueAt(h, t) = mul(valueAt(p, t), velocity(d, t)))
+    [by cite definitionOfTracesAlong]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-c |
+        fix c: Contour {
+          // the velocity, as an integrand in its own right
+          @a-velocity-integrand-exists |
+            exists w: Integrand; forall t: Real; valueAt(w, t) = velocity(c, t)
+            [using specialize theVelocityIsAnIntegrand(c)]
+          @conclusion-a-traced-integrand |
+            exists g: Integrand; tracesAlong(g, f, c)
+            [by unpacked with-the-velocity]
+          @with-the-velocity |
+            unpack w0: Integrand from a-velocity-integrand-exists {
+              @w0-is-the-velocity |
+                forall t: Real; valueAt(w0, t) = velocity(c, t)
+                [by hypothesis with-the-velocity]
+              @any-two-have-a-product |
+                forall p, q: Integrand;
+                  exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(p, t), valueAt(q, t))
+                [using import(cintegral) aPointwiseProductIntegrandExists]
+              @a-product-exists |
+                exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(w0, t))
+                [using specialize any-two-have-a-product(f, w0)]
+              @conclusion-with-the-velocity |
+                exists g: Integrand; tracesAlong(g, f, c)
+                [by unpacked with-the-product]
+              @with-the-product |
+                unpack g0: Integrand from a-product-exists {
+                  @g0-is-the-product |
+                    forall t: Real; valueAt(g0, t) = mul(valueAt(f, t), valueAt(w0, t))
+                    [by hypothesis with-the-product]
+                  @g0-traces |
+                    forall t: Real; valueAt(g0, t) = mul(valueAt(f, t), velocity(c, t))
+                    [by generalize g0-traces-at-t]
+                  @g0-traces-at-t |
+                    fix t: Real {
+                      @the-product-here |
+                        valueAt(g0, t) = mul(valueAt(f, t), valueAt(w0, t))
+                        [using specialize g0-is-the-product(t)]
+                      @the-velocity-here |
+                        valueAt(w0, t) = velocity(c, t)
+                        [using specialize w0-is-the-velocity(t)]
+                      @conclusion-traces-at-t |
+                        valueAt(g0, t) = mul(valueAt(f, t), velocity(c, t))
+                        [by rewrite the-velocity-here the-product-here]
+                    }
+                  @the-criterion |
+                    tracesAlong(g0, f, c) iff
+                      (forall t: Real; valueAt(g0, t) = mul(valueAt(f, t), velocity(c, t)))
+                    [using specialize what-tracing-means(g0, f, c)]
+                  @g0-traces-along |
+                    tracesAlong(g0, f, c)
+                    [using tautology the-criterion g0-traces]
+                  @conclusion-with-the-product |
+                    exists g: Integrand; tracesAlong(g, f, c)
+                    [by witness(g0) g0-traces-along]
+                }
+            }
+        }
+      @discharge-c |
+        forall c: Contour; exists g: Integrand; tracesAlong(g, f, c)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Integrand; forall c: Contour; exists g: Integrand; tracesAlong(g, f, c)
+    [by generalize generalize-f]
+qed
+
+// THE CONTOUR INTEGRAL IS UNIQUE: two traced integrands agree pointwise, hence are equal, and
+// an integral over a nondegenerate interval is unique.
+theorem theContourIntegralIsUnique: forall f: Integrand; forall c: Contour; forall v, w: Complex;
+  contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
+proof
+  @what-the-contour-integral-means |
+    forall p: Integrand; forall d: Contour; forall u: Complex;
+      contourIntegratesTo(p, d, u) iff
+      (exists g: Integrand; tracesAlong(g, p, d) and integratesTo(g, REAL_ZERO, REAL_ONE, u))
+    [by cite definitionOfContourIntegratesTo]
+  @what-tracing-means |
+    forall h, p: Integrand; forall d: Contour;
+      tracesAlong(h, p, d) iff
+      (forall t: Real; valueAt(h, t) = mul(valueAt(p, t), velocity(d, t)))
+    [by cite definitionOfTracesAlong]
+  @integrands-are-their-values |
+    forall h, k: Integrand; (forall t: Real; valueAt(h, t) = valueAt(k, t)) iff h = k
+    [using import(cintegral) anIntegrandIsItsValues]
+  @integral-uniqueness |
+    forall h: Integrand; forall x, y: Real; forall u, s: Complex;
+      real_less_than(x, y) -> integratesTo(h, x, y, u) -> integratesTo(h, x, y, s) -> u = s
+    [using import(cintegral) theComplexIntegralIsUnique]
+  @nondegenerate |
+    real_less_than(REAL_ZERO, REAL_ONE)
+    [by cite theParameterIntervalIsNondegenerate]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-c |
+        fix c: Contour {
+          @generalize-v |
+            fix v: Complex {
+              @generalize-w |
+                fix w: Complex {
+                  @given-first |
+                    assume contourIntegratesTo(f, c, v) {
+                      @given-second |
+                        assume contourIntegratesTo(f, c, w) {
+                          @first |
+                            contourIntegratesTo(f, c, v)
+                            [by hypothesis given-first]
+                          @second |
+                            contourIntegratesTo(f, c, w)
+                            [by hypothesis given-second]
+                          @first-criterion |
+                            contourIntegratesTo(f, c, v) iff
+                              (exists g: Integrand; tracesAlong(g, f, c) and integratesTo(g, REAL_ZERO, REAL_ONE, v))
+                            [using specialize what-the-contour-integral-means(f, c, v)]
+                          @second-criterion |
+                            contourIntegratesTo(f, c, w) iff
+                              (exists g: Integrand; tracesAlong(g, f, c) and integratesTo(g, REAL_ZERO, REAL_ONE, w))
+                            [using specialize what-the-contour-integral-means(f, c, w)]
+                          @a-first-tracer-exists |
+                            exists g: Integrand; tracesAlong(g, f, c) and integratesTo(g, REAL_ZERO, REAL_ONE, v)
+                            [using tautology first-criterion first]
+                          @a-second-tracer-exists |
+                            exists g: Integrand; tracesAlong(g, f, c) and integratesTo(g, REAL_ZERO, REAL_ONE, w)
+                            [using tautology second-criterion second]
+                          @conclusion-the-values-agree |
+                            v = w
+                            [by unpacked with-first-tracer]
+                          @with-first-tracer |
+                            unpack g1: Integrand from a-first-tracer-exists {
+                              @first-facts |
+                                tracesAlong(g1, f, c) and integratesTo(g1, REAL_ZERO, REAL_ONE, v)
+                                [by hypothesis with-first-tracer]
+                              @g1-traces |
+                                tracesAlong(g1, f, c)
+                                [by and_lhs first-facts]
+                              @g1-integrates |
+                                integratesTo(g1, REAL_ZERO, REAL_ONE, v)
+                                [by and_rhs first-facts]
+                              @with-second-tracer |
+                                unpack g2: Integrand from a-second-tracer-exists {
+                                  @second-facts |
+                                    tracesAlong(g2, f, c) and integratesTo(g2, REAL_ZERO, REAL_ONE, w)
+                                    [by hypothesis with-second-tracer]
+                                  @g2-traces |
+                                    tracesAlong(g2, f, c)
+                                    [by and_lhs second-facts]
+                                  @g2-integrates |
+                                    integratesTo(g2, REAL_ZERO, REAL_ONE, w)
+                                    [by and_rhs second-facts]
+                                  // both tracers have the SAME values, so they are the same integrand
+                                  @g1-criterion |
+                                    tracesAlong(g1, f, c) iff
+                                      (forall t: Real; valueAt(g1, t) = mul(valueAt(f, t), velocity(c, t)))
+                                    [using specialize what-tracing-means(g1, f, c)]
+                                  @g2-criterion |
+                                    tracesAlong(g2, f, c) iff
+                                      (forall t: Real; valueAt(g2, t) = mul(valueAt(f, t), velocity(c, t)))
+                                    [using specialize what-tracing-means(g2, f, c)]
+                                  @g1-values |
+                                    forall t: Real; valueAt(g1, t) = mul(valueAt(f, t), velocity(c, t))
+                                    [using tautology g1-criterion g1-traces]
+                                  @g2-values |
+                                    forall t: Real; valueAt(g2, t) = mul(valueAt(f, t), velocity(c, t))
+                                    [using tautology g2-criterion g2-traces]
+                                  @they-agree |
+                                    forall t: Real; valueAt(g1, t) = valueAt(g2, t)
+                                    [by generalize they-agree-at-t]
+                                  @they-agree-at-t |
+                                    fix t: Real {
+                                      @g1-here |
+                                        valueAt(g1, t) = mul(valueAt(f, t), velocity(c, t))
+                                        [using specialize g1-values(t)]
+                                      @g2-here |
+                                        valueAt(g2, t) = mul(valueAt(f, t), velocity(c, t))
+                                        [using specialize g2-values(t)]
+                                      @g2-here-flipped |
+                                        mul(valueAt(f, t), velocity(c, t)) = valueAt(g2, t)
+                                        [by symmetry g2-here]
+                                      @conclusion-agree-at-t |
+                                        valueAt(g1, t) = valueAt(g2, t)
+                                        [using chain g1-here g2-here-flipped]
+                                    }
+                                  @extensional-at-the-pair |
+                                    (forall t: Real; valueAt(g1, t) = valueAt(g2, t)) iff g1 = g2
+                                    [using specialize integrands-are-their-values(g1, g2)]
+                                  @they-are-the-same |
+                                    g1 = g2
+                                    [using tautology extensional-at-the-pair they-agree]
+                                  @g1-integrates-to-w |
+                                    integratesTo(g1, REAL_ZERO, REAL_ONE, w)
+                                    [by rewrite they-are-the-same g2-integrates]
+                                  @conclusion-with-second |
+                                    v = w
+                                    [using specialize integral-uniqueness(g1, REAL_ZERO, REAL_ONE, v, w) nondegenerate g1-integrates g1-integrates-to-w]
+                                }
+                              @conclusion-with-first |
+                                v = w
+                                [by unpacked with-second-tracer]
+                            }
+                        }
+                      @conclusion-second |
+                        contourIntegratesTo(f, c, w) -> v = w
+                        [by discharge given-second]
+                    }
+                  @conclusion-at-w |
+                    contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
+                    [by discharge given-first]
+                }
+              @discharge-w |
+                forall w: Complex;
+                  contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: Complex;
+              contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
+            [by generalize generalize-v]
+        }
+      @discharge-c |
+        forall c: Contour; forall v, w: Complex;
+          contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Integrand; forall c: Contour; forall v, w: Complex;
+      contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
+    [by generalize generalize-f]
+qed
