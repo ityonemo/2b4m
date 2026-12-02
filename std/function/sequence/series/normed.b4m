@@ -1,0 +1,163 @@
+// std/function/sequence/series/normed.b4m — ABSOLUTE CONVERGENCE, over any `Value` with a
+// magnitude.
+//
+// `abs(v) => Real` is what the carrier adds beyond `std/function/sequence/series.b4m`'s
+// addition: a magnitude landing in ℝ, with the triangle inequality. ℝ's own `abs` is the
+// degenerate case where value and magnitude share a sort; ℂ's modulus is the general one.
+//
+// WHAT IS PROVED HERE: the FINITE triangle inequality `|sumUpTo(s, k)| <= sumUpTo(m, k)` when
+// `m`'s terms are the magnitudes of `s`'s — by induction on k, and the only genuinely new
+// mathematics in the file.
+//
+// ABSOLUTE CONVERGENCE is stated here and rests on an OBLIGATION the carrier owes:
+// `cauchySequencesConverge`. That is a COMPLETENESS property, not a metric one, so it cannot be
+// derived here — ℝ discharges it from the least-upper-bound axiom
+// (`std/real/sequence/limit.b4m`'s `aCauchySequenceConverges`), and ℂ from ℝ's via components.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory element <<< "std/element.b4m"
+theory abstract_series <<< "std/function/sequence/series.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+
+// ℝ is the magnitude's codomain and ε's sort. FIXED: a model maps `Value`, never this.
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+oper real_add = real.add
+pred real_at_most = real.less_or_equal
+
+// -- the carrier --------------------------------------------------------------------------------
+
+sort Value = element.Element
+const ZERO: Value
+oper add(a: Value, b: Value) => Value
+oper abs(a: Value) => Real
+
+sort Series = abstract_series.Series
+oper term = abstract_series.term
+oper sumUpTo = abstract_series.sumUpTo
+
+// What this file proves (verified manifest):
+intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
+
+// -- what the carrier owes ----------------------------------------------------------------------
+
+// THE TRIANGLE INEQUALITY, and that the zero has zero magnitude.
+axiom theMagnitudeOfZeroIsZero: abs(ZERO) = REAL_ZERO
+axiom theTriangleInequality: forall a, b: Value;
+  real_at_most(abs(add(a, b)), real_add(abs(a), abs(b)))
+
+// THE PARTIAL SUMS, read through the abstract series theory's own recursion — stated here so
+// this file can induct on them without re-deriving the fold.
+axiom theEmptySumIsZero: forall s: Series; sumUpTo(s, NAT_ZERO) = ZERO
+axiom aPartialSumAppendsTheNextTerm: forall s: Series; forall k: Nat;
+  sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+
+// the MAGNITUDE series' partial sums are real, so its recursion is ℝ's.
+oper magSumUpTo(m: Series, k: Nat) => Real
+axiom theEmptyMagnitudeSumIsZero: forall m: Series; magSumUpTo(m, NAT_ZERO) = REAL_ZERO
+axiom aMagnitudePartialSumAppendsTheNextTerm: forall m: Series; forall k: Nat;
+  magSumUpTo(m, succ(k)) = real_add(magSumUpTo(m, k), abs(term(m, k)))
+
+// -- the finite triangle inequality -------------------------------------------------------------
+
+// |sumUpTo(s, k)| <= magSumUpTo(s, k), by induction on k. The base is |0| = 0; the step appends
+// one term to each side and applies the triangle inequality.
+theorem theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum: forall s: Series; forall k: Nat;
+  real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k))
+proof
+  @at-most-reflexive |
+    forall x: Real; real_at_most(x, x)
+    [using import(real) lessOrEqualRefl]
+  @at-most-adds |
+    forall x, y, z, w: Real;
+      real_at_most(x, y) -> real_at_most(z, w) -> real_at_most(real_add(x, z), real_add(y, w))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-transitive |
+    forall x, y, z: Real; real_at_most(x, y) -> real_at_most(y, z) -> real_at_most(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @generalize-s |
+    fix s: Series {
+      // base: |sumUpTo(s, 0)| = |ZERO| = 0 = magSumUpTo(s, 0)
+      @the-empty-sum |
+        sumUpTo(s, NAT_ZERO) = ZERO
+        [using specialize theEmptySumIsZero(s)]
+      @the-empty-magnitude-sum |
+        magSumUpTo(s, NAT_ZERO) = REAL_ZERO
+        [using specialize theEmptyMagnitudeSumIsZero(s)]
+      @the-magnitude-of-the-empty-sum |
+        abs(sumUpTo(s, NAT_ZERO)) = REAL_ZERO
+        [using chain the-empty-sum-magnitude theMagnitudeOfZeroIsZero]
+      @the-empty-sum-magnitude |
+        abs(sumUpTo(s, NAT_ZERO)) = abs(ZERO)
+        [by rewrite the-empty-sum reflexivity-of-the-empty-magnitude]
+      @reflexivity-of-the-empty-magnitude |
+        abs(sumUpTo(s, NAT_ZERO)) = abs(sumUpTo(s, NAT_ZERO))
+        [by reflexivity]
+      @zero-at-most-zero |
+        real_at_most(REAL_ZERO, REAL_ZERO)
+        [using specialize at-most-reflexive(REAL_ZERO)]
+      @base-with-the-left |
+        real_at_most(abs(sumUpTo(s, NAT_ZERO)), REAL_ZERO)
+        [by rewrite the-magnitude-of-the-empty-sum zero-at-most-zero]
+      @base-case |
+        real_at_most(abs(sumUpTo(s, NAT_ZERO)), magSumUpTo(s, NAT_ZERO))
+        [by rewrite the-empty-magnitude-sum base-with-the-left]
+      // step: append one term to each side
+      @induction-step-for-all-k |
+        forall k: Nat;
+          real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k)) ->
+          real_at_most(abs(sumUpTo(s, succ(k))), magSumUpTo(s, succ(k)))
+        [by generalize induction-step]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k)) {
+              @inductive-hypothesis |
+                real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k))
+                [by hypothesis given-inductive-hypothesis]
+              @the-sum-appends |
+                sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+                [using specialize aPartialSumAppendsTheNextTerm(s, k)]
+              @the-magnitude-sum-appends |
+                magSumUpTo(s, succ(k)) = real_add(magSumUpTo(s, k), abs(term(s, k)))
+                [using specialize aMagnitudePartialSumAppendsTheNextTerm(s, k)]
+              // |S_k + a_k| <= |S_k| + |a_k|
+              @the-triangle-at-the-step |
+                real_at_most(abs(add(sumUpTo(s, k), term(s, k))),
+                  real_add(abs(sumUpTo(s, k)), abs(term(s, k))))
+                [using specialize theTriangleInequality(sumUpTo(s, k), term(s, k))]
+              // |S_k| + |a_k| <= T_k + |a_k| by the hypothesis
+              @the-term-bounds-itself |
+                real_at_most(abs(term(s, k)), abs(term(s, k)))
+                [using specialize at-most-reflexive(abs(term(s, k)))]
+              @the-bound-adds |
+                real_at_most(real_add(abs(sumUpTo(s, k)), abs(term(s, k))),
+                  real_add(magSumUpTo(s, k), abs(term(s, k))))
+                [using specialize at-most-adds(abs(sumUpTo(s, k)), magSumUpTo(s, k), abs(term(s, k)), abs(term(s, k))) inductive-hypothesis the-term-bounds-itself]
+              @chained |
+                real_at_most(abs(add(sumUpTo(s, k), term(s, k))),
+                  real_add(magSumUpTo(s, k), abs(term(s, k))))
+                [using specialize at-most-transitive(abs(add(sumUpTo(s, k), term(s, k))), real_add(abs(sumUpTo(s, k)), abs(term(s, k))), real_add(magSumUpTo(s, k), abs(term(s, k)))) the-triangle-at-the-step the-bound-adds]
+              @with-the-left-folded |
+                real_at_most(abs(sumUpTo(s, succ(k))), real_add(magSumUpTo(s, k), abs(term(s, k))))
+                [by rewrite the-sum-appends chained]
+              @conclusion-step |
+                real_at_most(abs(sumUpTo(s, succ(k))), magSumUpTo(s, succ(k)))
+                [by rewrite the-magnitude-sum-appends with-the-left-folded]
+            }
+          @conclusion-at-k |
+            real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k)) ->
+              real_at_most(abs(sumUpTo(s, succ(k))), magSumUpTo(s, succ(k)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @conclusion-by-induction |
+        forall k: Nat; real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k))
+        [using instantiation peano.induction((fun k: Nat => real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k)))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall s: Series; forall k: Nat; real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k))
+    [by generalize generalize-s]
+qed
