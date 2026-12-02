@@ -1,0 +1,117 @@
+// std/theories/dirichlet/extended.b4m — χ EXTENDED BY ZERO to all of ℤ.
+//
+// `std/theories/dirichlet/character.b4m`'s `chi` is guarded by `isUnit`: it is a map on
+// (ℤ/N)ˣ, which is what a character IS. An L-series sums over every positive integer, so it
+// needs a TOTAL symbol — χ̃(k) = χ(cls k) when k is coprime to N, and 0 otherwise.
+//
+// THAT IS NOT TOTALIZATION. The value off the units is not invented: zero is what the
+// mathematics assigns, universally and for a reason — it makes χ̃ completely multiplicative on
+// all of ℤ, which is the property an Euler product needs. `std/integer/mod-n-units.b4m`'s
+// `aClassIsAUnitExactlyWhenItsRepresentativeIsCoprimeToTheModulus` is what makes the two arms
+// decidable from an integer, so the definition has a criterion rather than a guard.
+theory integer <<< "std/integer.b4m"
+theory int_divides <<< "std/integer/divides.b4m"
+theory mod_n <<< "std/integer/mod-n.b4m"
+theory mod_n_units <<< "std/integer/mod-n-units.b4m"
+theory complex <<< "std/complex.b4m"
+theory character <<< "std/theories/dirichlet/character.b4m"
+
+sort Int = integer.Int
+const INT_ONE = integer.ONE
+oper gcd = int_divides.gcd
+
+const N = mod_n.N
+oper cls = mod_n.cls
+pred isUnit = mod_n.isUnit
+
+sort Complex = complex.Complex
+const ZERO = complex.ZERO
+oper chi = character.chi
+
+// What this file proves (verified manifest):
+intheory theExtensionAgreesWithTheCharacterOnTheUnits
+intheory theExtensionVanishesOffTheUnits
+
+// THE EXTENDED CHARACTER, total on ℤ. Two arms, split on coprimality — which
+// `aClassIsAUnitExactlyWhenItsRepresentativeIsCoprimeToTheModulus` ties to unit-hood, so the
+// guarded `chi` is only ever applied where its guard holds.
+//
+// A DECLARATION PLUS TWO NAMED AXIOMS rather than a definition block, against the style guide's
+// usual preference, for one reason: the two theorems below cite the arms BY NAME, and a
+// definition block's clauses have no user-facing names (they publish mangled). The arms are
+// also conditional on a gcd test rather than on a constructor split, which is not the shape a
+// block's clause list takes.
+oper extendedChi(k: Int) => Complex
+axiom theExtensionOnTheUnits: forall k: Int;
+  gcd(k, N) = INT_ONE -> extendedChi(k) = chi(cls(k))
+axiom theExtensionOffTheUnits: forall k: Int;
+  gcd(k, N) != INT_ONE -> extendedChi(k) = ZERO
+
+// -- what a consumer needs ----------------------------------------------------------------------
+
+// ON A UNIT the extension IS the character, stated against `isUnit` rather than the gcd — the
+// form a proof about (ℤ/N)ˣ consumes.
+theorem theExtensionAgreesWithTheCharacterOnTheUnits: forall k: Int;
+  isUnit(cls(k)) -> extendedChi(k) = chi(cls(k))
+proof
+  @the-criterion |
+    forall k2: Int; isUnit(cls(k2)) iff gcd(k2, N) = INT_ONE
+    [using import(mod_n_units) aClassIsAUnitExactlyWhenItsRepresentativeIsCoprimeToTheModulus]
+  @generalize-k |
+    fix k: Int {
+      @given-a-unit |
+        assume isUnit(cls(k)) {
+          @it-is-a-unit |
+            isUnit(cls(k))
+            [by hypothesis given-a-unit]
+          @the-criterion-at-k |
+            isUnit(cls(k)) iff gcd(k, N) = INT_ONE
+            [using specialize the-criterion(k)]
+          @it-is-coprime |
+            gcd(k, N) = INT_ONE
+            [using tautology the-criterion-at-k it-is-a-unit]
+          @conclusion-agrees |
+            extendedChi(k) = chi(cls(k))
+            [using specialize theExtensionOnTheUnits(k) it-is-coprime]
+        }
+      @conclusion-on-a-unit |
+        isUnit(cls(k)) -> extendedChi(k) = chi(cls(k))
+        [by discharge given-a-unit]
+    }
+  @conclusion |
+    forall k: Int; isUnit(cls(k)) -> extendedChi(k) = chi(cls(k))
+    [by generalize generalize-k]
+qed
+
+// OFF THE UNITS it vanishes, likewise stated against `isUnit`.
+theorem theExtensionVanishesOffTheUnits: forall k: Int;
+  (not isUnit(cls(k))) -> extendedChi(k) = ZERO
+proof
+  @the-criterion |
+    forall k2: Int; isUnit(cls(k2)) iff gcd(k2, N) = INT_ONE
+    [using import(mod_n_units) aClassIsAUnitExactlyWhenItsRepresentativeIsCoprimeToTheModulus]
+  @generalize-k |
+    fix k: Int {
+      @given-not-a-unit |
+        assume not isUnit(cls(k)) {
+          @it-is-not-a-unit |
+            not isUnit(cls(k))
+            [by hypothesis given-not-a-unit]
+          @the-criterion-at-k |
+            isUnit(cls(k)) iff gcd(k, N) = INT_ONE
+            [using specialize the-criterion(k)]
+          @it-is-not-coprime |
+            gcd(k, N) != INT_ONE
+            [using tautology the-criterion-at-k it-is-not-a-unit]
+          @conclusion-vanishes |
+            extendedChi(k) = ZERO
+            [using specialize theExtensionOffTheUnits(k) it-is-not-coprime]
+        }
+      @conclusion-off-the-units |
+        (not isUnit(cls(k))) -> extendedChi(k) = ZERO
+        [by discharge given-not-a-unit]
+    }
+  @conclusion |
+    forall k: Int; (not isUnit(cls(k))) -> extendedChi(k) = ZERO
+    [by generalize generalize-k]
+qed
