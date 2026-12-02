@@ -147,12 +147,62 @@ functions precisely because they are locally power series. So that half IS this 
 THE CHAIN:
 
   1. Riemann integral of a `Value`-valued function over a real interval   DONE
-  2. R and C instances (model it)                                         not started
-  3. paths [0,1] -> C and their derivatives                               not started
-  4. the contour integral, int f(gamma(t)) gamma'(t) dt                   not started
+  2. C instance (model it)                                                DONE
+  2b. the ML BOUND, |int| <= M(b-a)                                       DONE
+  3. paths [0,1] -> C and their derivatives                               DONE
+  4. the contour integral, int f(gamma(t)) gamma'(t) dt                   DONE
   5. GOURSAT: int over a triangle boundary = 0                            not started
   6. Cauchy integral theorem, then the formula                            not started
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
+
+R's integral instance is still unbuilt — only C was needed, and building R's would be an
+unexercised instance.
+
+STEPS 3-4 ARE DONE: `std/complex/contour.b4m`, 5 theorems, 3 axioms. A CONTOUR CARRIES ITS
+VELOCITY — `position(c, t)` is gamma(t), `velocity(c, t)` is gamma'(t), given together rather
+than the second derived from the first. A path is `Real -> Complex`, so its derivative divides a
+complex difference by a REAL step: a third notion, distinct from both the self-map derivative
+and the complex one. "A smooth path" is a hypothesis in every contour argument, and carrying the
+velocity is what that amounts to.
+
+The parameter runs 0 to 1, which fixes the endpoints and supplies the nondegeneracy `0 < 1` that
+integral uniqueness asks for, once.
+
+`aTracedIntegrandExists` is what makes the contour integral FORMABLE: the velocity is an
+integrand by `integrandFromSpec`, and its pointwise product with `f` is one by
+`aPointwiseProductIntegrandExists`.
+
+STEP 2b IS DONE: the ML bound, in three layers.
+
+`std/real/approximation.b4m` (NEW) proves the principle every epsilon argument ends on: a bound
+every approximation respects is respected by the thing approximated. The separating epsilon is
+the mechanism, with a HALVING, because the integral's approximations give a weak bound
+(`|int| - |sum| <= eps`) and the separation reads a strict one.
+
+`std/normed/integral.b4m` gained the norm laws proper — `theZeroHasNoSize`,
+`theNormOfASumIsAtMostTheSumOfNorms`, `aNonnegativeScalingMultipliesTheNorm`, and
+`theNormIsTheDistanceFromZero`, which ties the size family to the difference family the epsilon
+machinery reads. Then the Riemann-sum bound by induction, the reverse triangle inequality, and
+`theIntegralIsBoundedByTheBoundTimesTheWidth`.
+
+THE INDUCTION CARRIES A `k <= n` GUARD. `isPartitionOf` orders the ticks only BELOW n; past the
+count the sequence is unconstrained, so an unguarded induction would claim what the partition
+does not give. That turned a plain induction into a bounded one and wanted
+`std/peano/order.b4m`'s new `aSuccessorBoundIsAStrictBound` (`succ(a) <= b` is `a < b`).
+
+WHAT STEP 5 STILL NEEDS, measured rather than guessed. Goursat subdivides a triangle into 4,
+keeps the one whose boundary integral is at least a quarter of the whole, and iterates; the
+nested triangles shrink to a point where differentiability makes `f` affine, and an affine
+function's integral over a closed contour vanishes, forcing the whole to be zero. Three pieces
+are absent:
+
+  - the integral of an AFFINE function over a closed contour is zero (needs integral linearity,
+    which `std/normed/integral.b4m` does not yet have — sums and scalings of integrands)
+  - NESTED INTERVALS / shrinking sets converge to a point (nothing in std does this)
+  - the triangle SUBDIVISION geometry itself, and the 4-way split of the boundary integral
+
+Integral linearity is the one to build next: Goursat needs it, and so does every other
+integration argument.
 
 STEP 1 IS DONE: `std/normed/integral.b4m`, 8 theorems, 11 axioms all exercised, no holes.
 
