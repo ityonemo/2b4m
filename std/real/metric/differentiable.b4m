@@ -1,0 +1,315 @@
+// std/real/metric/differentiable.b4m — the DERIVATIVE at a point, in one dimension.
+//
+// `f` has derivative `d` at `a` when the difference quotient `(f(z) − f(a))/(z − a)` tends to
+// `d` as `z → a`. `std/real/metric/continuity.b4m` supplies `tendsTo`, so the derivative is the
+// limit of one particular function rather than a fresh ε–δ condition.
+//
+// THE CARRIER IS A FIELD. The quotient divides by `z − a`, so the point sort carries `sub`,
+// `div` and a zero, declared here as modelling obligations alongside the metric. ℝ and ℂ both
+// supply them; the division is what makes the derivative a POINT.
+//
+// ONE DIMENSION IS THE SCOPE, and the name says so. Over a space without division the
+// derivative is instead a LINEAR MAP `L` with `|f(a+h) − f(a) − L(h)| / |h| → 0` — the Fréchet
+// derivative, whose object is a map rather than a point. The two agree wherever both apply, at
+// `L(h) = d·h`, so what is proved here is the one-dimensional case of that notion.
+//
+// THE QUOTIENT IS A FUNCTION, exhibited existentially: `isDerivativeAt` asks for a `q` whose
+// values off `a` are the quotient and which tends to `d`. That keeps `div`'s guard where it
+// belongs — at `z != a`, inside `q`'s own specification — rather than in the derivative's
+// statement.
+theory metric <<< "std/real/metric.b4m"
+theory continuity <<< "std/real/metric/continuity.b4m"
+
+sort Point = metric.Point
+
+sort Fn = continuity.Fn
+oper apply = continuity.apply
+pred tendsTo = continuity.tendsTo
+
+// -- the field structure the quotient needs -----------------------------------------------------
+//
+// Declared here, discharged by whoever models this file.
+const ZERO: Point
+oper sub(a: Point, b: Point) => Point
+oper div(a: Point, b: Point) => Point
+
+// What this file proves (verified manifest):
+intheory aFunctionWithADerivativeHasOne
+intheory theDerivativeIsUnique
+intheory theDerivativeAtIsTheValueDifferentiatedTo
+
+// -- the derivative -----------------------------------------------------------------------------
+
+// `d` IS A DERIVATIVE of `f` at `a`: some function agreeing with the difference quotient away
+// from `a` tends to `d` there.
+pred isDerivativeAt(f: Fn, a: Point, d: Point)
+axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Point;
+  isDerivativeAt(f, a, d) iff
+  (exists q: Fn;
+  (forall z: Point; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+  and tendsTo(q, a, d))
+
+// `f` IS DIFFERENTIABLE at `a`: it has some derivative there. This is `derivativeAt`'s guard.
+pred isDifferentiableAt(f: Fn, a: Point)
+axiom definitionOfIsDifferentiableAt: forall f: Fn; forall a: Point;
+  isDifferentiableAt(f, a) iff (exists d: Point; isDerivativeAt(f, a, d))
+
+// THE DERIVATIVE, guarded by differentiability. `theDerivativeIsUnique` below shows the value
+// the guard promises is unique, so this names a description rather than a choice.
+oper derivativeAt(f: Fn, a: Point) => Point requires isDifferentiableAt(f, a)
+axiom definitionOfDerivativeAt: forall f: Fn; forall a: Point;
+  isDifferentiableAt(f, a) -> isDerivativeAt(f, a, derivativeAt(f, a))
+
+// -- what a consumer needs ----------------------------------------------------------------------
+
+// EXHIBITING A DERIVATIVE DISCHARGES THE GUARD — the only way into `derivativeAt`.
+theorem aFunctionWithADerivativeHasOne: forall f: Fn; forall a, d: Point;
+  isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @generalize-d |
+            fix d: Point {
+              @given-a-derivative |
+                assume isDerivativeAt(f, a, d) {
+                  @it-is-a-derivative |
+                    isDerivativeAt(f, a, d)
+                    [by hypothesis given-a-derivative]
+                  @a-derivative-exists |
+                    exists d2: Point; isDerivativeAt(f, a, d2)
+                    [by witness(d) it-is-a-derivative]
+                  @what-differentiability-means |
+                    isDifferentiableAt(f, a) iff (exists d2: Point; isDerivativeAt(f, a, d2))
+                    [using specialize definitionOfIsDifferentiableAt(f, a)]
+                  @conclusion-differentiable |
+                    isDifferentiableAt(f, a)
+                    [using tautology what-differentiability-means a-derivative-exists]
+                }
+              @conclusion-a-derivative-gives-differentiability |
+                isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+                [by discharge given-a-derivative]
+            }
+          @discharge-d |
+            forall d: Point; isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+            [by generalize generalize-d]
+        }
+      @discharge-a |
+        forall a, d: Point; isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, d: Point; isDerivativeAt(f, a, d) -> isDifferentiableAt(f, a)
+    [by generalize generalize-f]
+qed
+
+// THE DERIVATIVE IS UNIQUE. Two derivatives are limits of quotient functions that agree away
+// from `a`; extensionality makes those functions equal, and a function has one limit.
+theorem theDerivativeIsUnique: forall f: Fn; forall a, d1, d2: Point;
+  isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+proof
+  @the-derivative-unfolds |
+    forall f2: Fn; forall a2, d: Point;
+      isDerivativeAt(f2, a2, d) iff
+      (exists q: Fn;
+      (forall z: Point; z != a2 -> apply(q, z) = div(sub(apply(f2, z), apply(f2, a2)), sub(z, a2)))
+      and tendsTo(q, a2, d))
+    [by cite definitionOfIsDerivativeAt]
+  @limits-are-unique |
+    forall q: Fn; forall a2, l1, l2: Point;
+      tendsTo(q, a2, l1) -> tendsTo(q, a2, l2) -> l1 = l2
+    [using import(continuity) theLimitOfAFunctionIsUnique]
+  @agreement-transfers-limits |
+    forall p, q: Fn; forall a2, e: Point;
+      (forall z: Point; z != a2 -> apply(p, z) = apply(q, z)) ->
+      tendsTo(p, a2, e) -> tendsTo(q, a2, e)
+    [using import(continuity) functionsAgreeingAwayFromAPointShareItsLimits]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @generalize-d1 |
+            fix d1: Point {
+              @generalize-d2 |
+                fix d2: Point {
+                  @given-first |
+                    assume isDerivativeAt(f, a, d1) {
+                      @given-second |
+                        assume isDerivativeAt(f, a, d2) {
+                          @first-derivative |
+                            isDerivativeAt(f, a, d1)
+                            [by hypothesis given-first]
+                          @second-derivative |
+                            isDerivativeAt(f, a, d2)
+                            [by hypothesis given-second]
+                          @first-unfolds |
+                            isDerivativeAt(f, a, d1) iff
+                              (exists q: Fn;
+                              (forall z: Point; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+                              and tendsTo(q, a, d1))
+                            [using specialize the-derivative-unfolds(f, a, d1)]
+                          @second-unfolds |
+                            isDerivativeAt(f, a, d2) iff
+                              (exists q: Fn;
+                              (forall z: Point; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+                              and tendsTo(q, a, d2))
+                            [using specialize the-derivative-unfolds(f, a, d2)]
+                          @a-first-quotient-exists |
+                            exists q: Fn;
+                              (forall z: Point; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+                              and tendsTo(q, a, d1)
+                            [using tautology first-unfolds first-derivative]
+                          @a-second-quotient-exists |
+                            exists q: Fn;
+                              (forall z: Point; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+                              and tendsTo(q, a, d2)
+                            [using tautology second-unfolds second-derivative]
+                          @conclusion-the-derivatives-agree |
+                            d1 = d2
+                            [by unpacked with-first-quotient]
+                          @with-first-quotient |
+                            unpack q1: Fn from a-first-quotient-exists {
+                              @first-facts |
+                                (forall z: Point; z != a -> apply(q1, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+                                  and tendsTo(q1, a, d1)
+                                [by hypothesis with-first-quotient]
+                              @q1-is-the-quotient |
+                                forall z: Point; z != a -> apply(q1, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a))
+                                [by and_lhs first-facts]
+                              @q1-tends-to-d1 |
+                                tendsTo(q1, a, d1)
+                                [by and_rhs first-facts]
+                              @with-second-quotient |
+                                unpack q2: Fn from a-second-quotient-exists {
+                                  @second-facts |
+                                    (forall z: Point; z != a -> apply(q2, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+                                      and tendsTo(q2, a, d2)
+                                    [by hypothesis with-second-quotient]
+                                  @q2-is-the-quotient |
+                                    forall z: Point; z != a -> apply(q2, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a))
+                                    [by and_lhs second-facts]
+                                  @q2-tends-to-d2 |
+                                    tendsTo(q2, a, d2)
+                                    [by and_rhs second-facts]
+                                  // the two quotient functions agree AWAY FROM `a`, which is all
+                                  // `tendsTo` ever reads — so d1 and d2 are limits of the same data
+                                  // q1 and q2 both carry the difference quotient off `a`, so
+                                  // they agree there — and limits only read that region.
+                                  @they-agree-off-a |
+                                    forall z: Point; z != a -> apply(q1, z) = apply(q2, z)
+                                    [by generalize they-agree-at-z]
+                                  @they-agree-at-z |
+                                    fix z: Point {
+                                      @given-z-distinct |
+                                        assume z != a {
+                                          @z-distinct |
+                                            z != a
+                                            [by hypothesis given-z-distinct]
+                                          @q1-here |
+                                            apply(q1, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a))
+                                            [using specialize q1-is-the-quotient(z) z-distinct]
+                                          @q2-here |
+                                            apply(q2, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a))
+                                            [using specialize q2-is-the-quotient(z) z-distinct]
+                                          @q2-here-flipped |
+                                            div(sub(apply(f, z), apply(f, a)), sub(z, a)) = apply(q2, z)
+                                            [by symmetry q2-here]
+                                          @conclusion-agree-here |
+                                            apply(q1, z) = apply(q2, z)
+                                            [using chain q1-here q2-here-flipped]
+                                        }
+                                      @conclusion-at-z |
+                                        z != a -> apply(q1, z) = apply(q2, z)
+                                        [by discharge given-z-distinct]
+                                    }
+                                  @q2-tends-to-d1 |
+                                    tendsTo(q2, a, d1)
+                                    [using specialize agreement-transfers-limits(q1, q2, a, d1) they-agree-off-a q1-tends-to-d1]
+                                  @conclusion-inner |
+                                    d1 = d2
+                                    [using specialize limits-are-unique(q2, a, d1, d2) q2-tends-to-d1 q2-tends-to-d2]
+                                }
+                              @conclusion-with-first |
+                                d1 = d2
+                                [by unpacked with-second-quotient]
+                            }
+                        }
+                      @conclusion-second |
+                        isDerivativeAt(f, a, d2) -> d1 = d2
+                        [by discharge given-second]
+                    }
+                  @conclusion-at-d2 |
+                    isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+                    [by discharge given-first]
+                }
+              @discharge-d2 |
+                forall d2: Point; isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+                [by generalize generalize-d2]
+            }
+          @discharge-d1 |
+            forall d1, d2: Point; isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+            [by generalize generalize-d1]
+        }
+      @discharge-a |
+        forall a, d1, d2: Point; isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, d1, d2: Point;
+      isDerivativeAt(f, a, d1) -> isDerivativeAt(f, a, d2) -> d1 = d2
+    [by generalize generalize-f]
+qed
+
+// `derivativeAt` NAMES THE VALUE DIFFERENTIATED TO — uniqueness read through the guard.
+theorem theDerivativeAtIsTheValueDifferentiatedTo: forall f: Fn; forall a, d: Point;
+  isDifferentiableAt(f, a) -> isDerivativeAt(f, a, d) -> derivativeAt(f, a) = d
+proof
+  @uniqueness |
+    forall f2: Fn; forall a2, x, y: Point;
+      isDerivativeAt(f2, a2, x) -> isDerivativeAt(f2, a2, y) -> x = y
+    [by cite theDerivativeIsUnique]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @generalize-d |
+            fix d: Point {
+              @given-differentiable |
+                assume isDifferentiableAt(f, a) {
+                  @it-is-differentiable |
+                    isDifferentiableAt(f, a)
+                    [by hypothesis given-differentiable]
+                  @the-derivative-is-a-derivative |
+                    isDerivativeAt(f, a, derivativeAt(f, a))
+                    [using specialize definitionOfDerivativeAt(f, a) it-is-differentiable]
+                  @given-d-is-a-derivative |
+                    assume isDerivativeAt(f, a, d) {
+                      @d-is-a-derivative |
+                        isDerivativeAt(f, a, d)
+                        [by hypothesis given-d-is-a-derivative]
+                      @conclusion-they-agree |
+                        derivativeAt(f, a) = d
+                        [using specialize uniqueness(f, a, derivativeAt(f, a), d) the-derivative-is-a-derivative d-is-a-derivative]
+                    }
+                  @conclusion-with-d |
+                    isDerivativeAt(f, a, d) -> derivativeAt(f, a) = d
+                    [by discharge given-d-is-a-derivative]
+                }
+              @conclusion-for-a-differentiable-function |
+                isDifferentiableAt(f, a) -> isDerivativeAt(f, a, d) -> derivativeAt(f, a) = d
+                [by discharge given-differentiable]
+            }
+          @discharge-d |
+            forall d: Point; isDifferentiableAt(f, a) -> isDerivativeAt(f, a, d) -> derivativeAt(f, a) = d
+            [by generalize generalize-d]
+        }
+      @discharge-a |
+        forall a, d: Point; isDifferentiableAt(f, a) -> isDerivativeAt(f, a, d) -> derivativeAt(f, a) = d
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, d: Point;
+      isDifferentiableAt(f, a) -> isDerivativeAt(f, a, d) -> derivativeAt(f, a) = d
+    [by generalize generalize-f]
+qed
