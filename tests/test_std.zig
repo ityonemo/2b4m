@@ -106,7 +106,7 @@ pub fn addTests(
     // library itself, not left for callers to be the first to exercise. `--library` over
     // std/ is what makes this an obligation rather than a nicety — an axiom no derivation
     // touches has never had its binders, guards or direction checked.
-    ctx.okSilent(&.{ "check", "std/sequence/examples.b4m" });
+    ctx.okSilent(&.{ "check", "std/function/sequence/examples.b4m" });
     ctx.okSilent(&.{ "check", "std/integer/examples.b4m" });
     ctx.okSilent(&.{ "check", "std/real/examples.b4m" });
     ctx.okSilent(&.{ "check", "std/rational/examples.b4m" });

@@ -1,0 +1,173 @@
+// std/complex/sequence/series.b4m — INFINITE SUMS of complex terms.
+//
+// `std/function/sequence/series.b4m` proves the sort-agnostic half once over an opaque `Value`
+// with addition — uniqueness of the total, the partial-sum sequence, the extensionality
+// biconditionals — and this file is that theory at `Value = Complex`. Eight theorems, each a
+// one-line transfer.
+//
+// The one obligation beyond ℂ's arithmetic is `limitsAreUnique`, which
+// `std/complex/sequence/limit.b4m` has by modelling `std/real/metric.b4m`. So the chain is:
+// ℂ is a metric space, hence its sequences have unique limits, hence its series have unique
+// totals — none of it re-proved here.
+//
+// `summableTo(s, total)` is RELATIONAL and `sum(s)` is a GUARDED operation, the same pairing as
+// `convergesTo`/`lim`. A divergent series has no total, so a total `sum` would invent one.
+//
+// WHAT IS NOT HERE: convergence TESTS and absolute convergence. Those compare series by size,
+// which needs an order on the values — ℝ has one and ℂ does not, so they stay in
+// `std/real/sequence/series/convergence.b4m`. A complex series is handled by comparing the
+// MODULUS of its terms, which is a real series; that bridge is the natural next piece.
+theory peano <<< "std/peano.b4m"
+theory complex <<< "std/complex.b4m"
+theory sequence <<< "std/complex/sequence.b4m"
+theory limit <<< "std/complex/sequence/limit.b4m"
+theory abstract_series <<< "std/function/sequence/series.b4m"
+
+sort Nat = peano.Nat
+sort Complex = complex.Complex
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+pred convergesTo = limit.convergesTo
+
+// -- the series sort ----------------------------------------------------------------------------
+//
+// Its own sort rather than a refinement of `Seq`: a series IS a sequence and is also BUILT from
+// one, and both roles are live at once in a consumer.
+sort Series
+oper term(s: Series, i: Nat) => Complex
+
+axiom seriesExtensionality: forall s, t: Series;
+  (forall i: Nat; term(s, i) = term(t, i)) -> s = t
+
+axiom seriesFromSpec(spec(Nat, Complex)):
+  (forall i: Nat; exists v: Complex;
+  spec(i, v) and (forall v2: Complex; spec(i, v2) -> v = v2))
+  -> (exists s: Series; forall i: Nat; spec(i, term(s, i)))
+
+// -- partial sums -------------------------------------------------------------------------------
+
+oper sumUpTo(s: Series, k: Nat) => Complex
+axiom theEmptySumIsZero: forall s: Series; sumUpTo(s, peano.ZERO) = complex.ZERO
+axiom aPartialSumAppendsTheNextTerm: forall s: Series; forall k: Nat;
+  sumUpTo(s, peano.succ(k)) = complex.add(sumUpTo(s, k), term(s, k))
+
+// -- summability and the total ------------------------------------------------------------------
+
+pred summableTo(s: Series, total: Complex)
+axiom theMeaningOfSummableTo: forall s: Series; forall total: Complex;
+  summableTo(s, total) iff
+  (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, total))
+
+pred summable(s: Series)
+axiom theMeaningOfSummable: forall s: Series;
+  summable(s) iff (exists total: Complex; summableTo(s, total))
+
+oper sum(s: Series) => Complex requires summable(s)
+axiom theTotalIsSummedTo: forall s: Series; summable(s) -> summableTo(s, sum(s))
+
+// What this file proves (verified manifest):
+intheory aSeriesIsItsTerms
+intheory aSummableSeriesHasOneTotal
+intheory aSeriesWithATotalIsSummable
+intheory theTotalIsTheValueSummedTo
+intheory thePartialSumSequenceExists
+intheory theEmptySumIsTheFirstPartialSum
+intheory eachPartialSumAddsOneTerm
+
+model AComplexSeriesIsASeries {
+  abstract_series.Value: Complex
+  abstract_series.ZERO: complex.ZERO
+  abstract_series.add: complex.add
+  abstract_series.Nat: Nat
+  abstract_series.Seq: Seq
+  abstract_series.at: at
+  abstract_series.Series: Series
+  abstract_series.term: term
+  abstract_series.sumUpTo: sumUpTo
+  abstract_series.convergesTo: convergesTo
+  abstract_series.summableTo: summableTo
+  abstract_series.summable: summable
+  abstract_series.sum: sum
+  abstract_series.sequenceExtensionality <- sequence.sequenceExtensionality
+  abstract_series.sequenceFromSpec <- sequence.sequenceFromSpec
+  abstract_series.seriesExtensionality <- seriesExtensionality
+  abstract_series.seriesFromSpec <- seriesFromSpec
+  abstract_series.limitsAreUnique <- limit.aConvergentSequenceHasOneLimit
+  abstract_series.theEmptySumIsZero <- theEmptySumIsZero
+  abstract_series.aPartialSumAppendsTheNextTerm <- aPartialSumAppendsTheNextTerm
+  abstract_series.theMeaningOfSummableTo <- theMeaningOfSummableTo
+  abstract_series.theMeaningOfSummable <- theMeaningOfSummable
+  abstract_series.theTotalIsSummedTo <- theTotalIsSummedTo
+}
+
+// -- what the model buys ------------------------------------------------------------------------
+
+theorem aSeriesIsItsTerms: forall s, t: Series;
+  (forall i: Nat; term(s, i) = term(t, i)) iff s = t
+proof
+  @conclusion |
+    forall s, t: Series; (forall i: Nat; term(s, i) = term(t, i)) iff s = t
+    [using model(AComplexSeriesIsASeries) abstract_series.aSeriesIsItsTerms]
+qed
+
+// A SUMMABLE SERIES HAS ONE TOTAL — the partial sums converge, and a convergent sequence has one
+// limit, which ℂ has from `std/real/metric.b4m`.
+theorem aSummableSeriesHasOneTotal: forall s: Series; forall t1, t2: Complex;
+  summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+proof
+  @conclusion |
+    forall s: Series; forall t1, t2: Complex;
+      summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [using model(AComplexSeriesIsASeries) abstract_series.aSummableSeriesHasOneTotal]
+qed
+
+// EXHIBITING A TOTAL DISCHARGES `sum`'s GUARD — the only way in.
+theorem aSeriesWithATotalIsSummable: forall s: Series; forall total: Complex;
+  summableTo(s, total) -> summable(s)
+proof
+  @conclusion |
+    forall s: Series; forall total: Complex; summableTo(s, total) -> summable(s)
+    [using model(AComplexSeriesIsASeries) abstract_series.aSeriesWithATotalIsSummable]
+qed
+
+// `sum` NAMES THE VALUE SUMMED TO.
+theorem theTotalIsTheValueSummedTo: forall s: Series; forall total: Complex;
+  summable(s) -> summableTo(s, total) -> sum(s) = total
+proof
+  @conclusion |
+    forall s: Series; forall total: Complex;
+      summable(s) -> summableTo(s, total) -> sum(s) = total
+    [using model(AComplexSeriesIsASeries) abstract_series.theTotalIsTheValueSummedTo]
+qed
+
+// THE PARTIAL-SUM SEQUENCE EXISTS, which is what `summableTo` quantifies over.
+theorem thePartialSumSequenceExists: forall s: Series;
+  exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+proof
+  @conclusion |
+    forall s: Series; exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+    [using model(AComplexSeriesIsASeries) abstract_series.thePartialSumSequenceExists]
+qed
+
+// THE EMPTY SUM IS ZERO, at the first index of the partial-sum sequence.
+theorem theEmptySumIsTheFirstPartialSum: forall s: Series; forall p: Seq;
+  (forall k: Nat; at(p, k) = sumUpTo(s, k)) -> at(p, peano.ZERO) = complex.ZERO
+proof
+  @conclusion |
+    forall s: Series; forall p: Seq;
+      (forall k: Nat; at(p, k) = sumUpTo(s, k)) -> at(p, peano.ZERO) = complex.ZERO
+    [using model(AComplexSeriesIsASeries) abstract_series.theEmptySumIsTheFirstPartialSum]
+qed
+
+// EACH PARTIAL SUM ADDS ONE TERM — the recursion, read off the partial-sum sequence.
+theorem eachPartialSumAddsOneTerm: forall s: Series; forall p: Seq; forall k: Nat;
+  (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+  at(p, peano.succ(k)) = complex.add(at(p, k), term(s, k))
+proof
+  @conclusion |
+    forall s: Series; forall p: Seq; forall k: Nat;
+      (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
+      at(p, peano.succ(k)) = complex.add(at(p, k), term(s, k))
+    [using model(AComplexSeriesIsASeries) abstract_series.eachPartialSumAddsOneTerm]
+qed
