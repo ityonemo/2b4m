@@ -23,6 +23,10 @@ pred real_less_than = real.less_than
 
 sort Complex = complex.Complex
 oper mul = complex.mul
+oper sub = complex.sub
+
+pred cplx_nonzero = complex.nonzero
+const CPLX_ZERO = complex.ZERO
 
 sort Integrand = cintegral.Integrand
 oper valueAt = cintegral.valueAt
@@ -33,6 +37,19 @@ pred integratesTo = cintegral.integratesTo
 sort Contour
 oper position(c: Contour, t: Real) => Complex
 oper velocity(c: Contour, t: Real) => Complex
+
+// THE VELOCITY INTEGRATES TO THE DISPLACEMENT. This is what makes the velocity THE position's
+// derivative rather than unrelated data, and it is the whole of what "a smooth path" asserts as
+// a hypothesis. Without it `position` and `velocity` are independent and no contour integral
+// could be evaluated.
+//
+// Stated over an arbitrary subinterval `[x, y]` of the parameter range, because a subdivision
+// argument integrates along PIECES of a contour, not only along the whole of it. The integrand
+// is the velocity presented as one, which `theVelocityIsAnIntegrand` supplies.
+axiom theVelocityIntegratesToTheDisplacement: forall c: Contour; forall w: Integrand;
+  forall x, y: Real;
+  (forall t: Real; valueAt(w, t) = velocity(c, t)) ->
+  integratesTo(w, x, y, sub(position(c, y), position(c, x)))
 
 // A CONTOUR IS CLOSED when it returns to where it started — the hypothesis Cauchy's theorem is
 // about.
@@ -63,6 +80,8 @@ intheory aClosedContourReturnsToItsStart
 intheory theVelocityIsAnIntegrand
 intheory aTracedIntegrandExists
 intheory theContourIntegralIsUnique
+intheory aClosedContoursVelocityIntegratesToZero
+intheory aConstantFunctionHasVanishingContourIntegralOverAClosedContour
 
 // -- what a consumer needs ----------------------------------------------------------------------
 
@@ -389,4 +408,289 @@ proof
     forall f: Integrand; forall c: Contour; forall v, w: Complex;
       contourIntegratesTo(f, c, v) -> contourIntegratesTo(f, c, w) -> v = w
     [by generalize generalize-f]
+qed
+
+// A CLOSED CONTOUR'S VELOCITY INTEGRATES TO ZERO over the whole parameter range, because the
+// displacement it integrates to is from the start back to the start. The first place `isClosed`
+// carries weight rather than being merely stated.
+theorem aClosedContoursVelocityIntegratesToZero: forall c: Contour; forall w: Integrand;
+  (forall t: Real; valueAt(w, t) = velocity(c, t)) ->
+  isClosed(c) ->
+  integratesTo(w, REAL_ZERO, REAL_ONE, complex.ZERO)
+proof
+  @the-velocity-integrates-to-the-displacement |
+    forall d: Contour; forall v: Integrand; forall x, y: Real;
+      (forall t: Real; valueAt(v, t) = velocity(d, t)) ->
+      integratesTo(v, x, y, sub(position(d, y), position(d, x)))
+    [by cite theVelocityIntegratesToTheDisplacement]
+  @a-closed-contour-returns |
+    forall d: Contour; isClosed(d) -> position(d, REAL_ZERO) = position(d, REAL_ONE)
+    [by cite aClosedContourReturnsToItsStart]
+  @a-self-difference-is-zero |
+    forall z: Complex; sub(z, z) = complex.ZERO
+    [using polynomial_quantified(complex)]
+  @generalize-c |
+    fix c: Contour {
+      @generalize-w |
+        fix w: Integrand {
+          @given-the-velocity |
+            assume forall t: Real; valueAt(w, t) = velocity(c, t) {
+              @given-closed |
+                assume isClosed(c) {
+                  @it-is-the-velocity |
+                    forall t: Real; valueAt(w, t) = velocity(c, t)
+                    [by hypothesis given-the-velocity]
+                  @it-is-closed |
+                    isClosed(c)
+                    [by hypothesis given-closed]
+                  @it-integrates-to-the-displacement |
+                    integratesTo(w, REAL_ZERO, REAL_ONE,
+                      sub(position(c, REAL_ONE), position(c, REAL_ZERO)))
+                    [using specialize the-velocity-integrates-to-the-displacement(c, w, REAL_ZERO, REAL_ONE) it-is-the-velocity]
+                  @the-ends-agree |
+                    position(c, REAL_ZERO) = position(c, REAL_ONE)
+                    [using specialize a-closed-contour-returns(c) it-is-closed]
+                  @the-displacement-is-a-self-difference |
+                    integratesTo(w, REAL_ZERO, REAL_ONE,
+                      sub(position(c, REAL_ONE), position(c, REAL_ONE)))
+                    [by rewrite the-ends-agree it-integrates-to-the-displacement]
+                  @this-self-difference-is-zero |
+                    sub(position(c, REAL_ONE), position(c, REAL_ONE)) = complex.ZERO
+                    [using specialize a-self-difference-is-zero(position(c, REAL_ONE))]
+                  @conclusion-it-integrates-to-zero |
+                    integratesTo(w, REAL_ZERO, REAL_ONE, complex.ZERO)
+                    [by rewrite this-self-difference-is-zero the-displacement-is-a-self-difference]
+                }
+              @conclusion-given-closed |
+                isClosed(c) -> integratesTo(w, REAL_ZERO, REAL_ONE, complex.ZERO)
+                [by discharge given-closed]
+            }
+          @conclusion-at-w |
+            (forall t: Real; valueAt(w, t) = velocity(c, t)) ->
+              isClosed(c) ->
+              integratesTo(w, REAL_ZERO, REAL_ONE, complex.ZERO)
+            [by discharge given-the-velocity]
+        }
+      @discharge-w |
+        forall w: Integrand;
+          (forall t: Real; valueAt(w, t) = velocity(c, t)) ->
+          isClosed(c) ->
+          integratesTo(w, REAL_ZERO, REAL_ONE, complex.ZERO)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall c: Contour; forall w: Integrand;
+      (forall t: Real; valueAt(w, t) = velocity(c, t)) ->
+      isClosed(c) ->
+      integratesTo(w, REAL_ZERO, REAL_ONE, complex.ZERO)
+    [by generalize generalize-c]
+qed
+
+// -- the affine case ----------------------------------------------------------------------------
+//
+// A CONSTANT FUNCTION'S CONTOUR INTEGRAL OVER A CLOSED CONTOUR VANISHES. This is the first half
+// of what Goursat's final step reads: on a shrinking triangle `f` is locally affine, and an
+// affine function's closed contour integral is zero, which forces the whole estimate to zero.
+//
+// The traced integrand is `alpha * gamma'(t)`, so the constant-multiple rule carries `alpha`
+// outside the integral and the closed contour's velocity integrates to zero — leaving
+// `alpha * 0`.
+//
+// A NONZERO CONSTANT is what the rule requires, since its ε argument divides by the modulus.
+// The zero constant is not a gap: a constantly-zero integrand's integral is zero outright, and
+// a consumer with `alpha = 0` has nothing to prove.
+theorem aConstantFunctionHasVanishingContourIntegralOverAClosedContour:
+  forall c: Contour; forall f, g: Integrand; forall alpha: Complex;
+  cplx_nonzero(alpha) ->
+  isClosed(c) ->
+  (forall t: Real; valueAt(f, t) = alpha) ->
+  tracesAlong(g, f, c) ->
+  contourIntegratesTo(f, c, CPLX_ZERO)
+proof
+  @what-tracing-means |
+    forall h, p: Integrand; forall d: Contour;
+      tracesAlong(h, p, d) iff
+      (forall t: Real; valueAt(h, t) = mul(valueAt(p, t), velocity(d, t)))
+    [by cite definitionOfTracesAlong]
+  @what-the-contour-integral-means |
+    forall p: Integrand; forall d: Contour; forall u: Complex;
+      contourIntegratesTo(p, d, u) iff
+      (exists h: Integrand; tracesAlong(h, p, d) and integratesTo(h, REAL_ZERO, REAL_ONE, u))
+    [by cite definitionOfContourIntegratesTo]
+  @the-velocity-is-an-integrand |
+    forall d: Contour; exists w: Integrand; forall t: Real; valueAt(w, t) = velocity(d, t)
+    [by cite theVelocityIsAnIntegrand]
+  @a-closed-velocity-integrates-to-zero |
+    forall d: Contour; forall w: Integrand;
+      (forall t: Real; valueAt(w, t) = velocity(d, t)) ->
+      isClosed(d) ->
+      integratesTo(w, REAL_ZERO, REAL_ONE, CPLX_ZERO)
+    [by cite aClosedContoursVelocityIntegratesToZero]
+  @a-constant-multiple-integrates-to-the-multiple |
+    forall p, h: Integrand; forall x, y: Real; forall cst, u: Complex;
+      cplx_nonzero(cst) ->
+      (forall t: Real; valueAt(h, t) = mul(cst, valueAt(p, t))) ->
+      integratesTo(p, x, y, u) ->
+      integratesTo(h, x, y, mul(cst, u))
+    [using import(cintegral) aConstantMultipleIntegratesToTheMultiple]
+  @a-constant-times-zero-is-zero |
+    forall z: Complex; mul(z, CPLX_ZERO) = CPLX_ZERO
+    [using polynomial_quantified(complex)]
+  @generalize-c |
+    fix c: Contour {
+      @generalize-f |
+        fix f: Integrand {
+          @generalize-g |
+            fix g: Integrand {
+              @generalize-alpha |
+                fix alpha: Complex {
+                  @given-nonzero |
+                    assume cplx_nonzero(alpha) {
+                      @given-closed |
+                        assume isClosed(c) {
+                          @given-constant |
+                            assume forall t: Real; valueAt(f, t) = alpha {
+                              @given-traces |
+                                assume tracesAlong(g, f, c) {
+                                  @alpha-is-nonzero |
+                                    cplx_nonzero(alpha)
+                                    [by hypothesis given-nonzero]
+                                  @it-is-closed |
+                                    isClosed(c)
+                                    [by hypothesis given-closed]
+                                  @f-is-constant |
+                                    forall t: Real; valueAt(f, t) = alpha
+                                    [by hypothesis given-constant]
+                                  @g-traces |
+                                    tracesAlong(g, f, c)
+                                    [by hypothesis given-traces]
+
+                                  // g IS alpha times the velocity
+                                  @the-tracing-criterion |
+                                    tracesAlong(g, f, c) iff
+                                      (forall t: Real;
+                                      valueAt(g, t) = mul(valueAt(f, t), velocity(c, t)))
+                                    [using specialize what-tracing-means(g, f, c)]
+                                  @g-is-the-product |
+                                    forall t: Real;
+                                      valueAt(g, t) = mul(valueAt(f, t), velocity(c, t))
+                                    [using tautology the-tracing-criterion g-traces]
+                                  @this-velocity-is-an-integrand |
+                                    exists w: Integrand; forall t: Real; valueAt(w, t) = velocity(c, t)
+                                    [using specialize the-velocity-is-an-integrand(c)]
+                                  @conclusion-it-integrates-to-zero |
+                                    contourIntegratesTo(f, c, CPLX_ZERO)
+                                    [by unpacked with-the-velocity]
+                                  @with-the-velocity |
+                                    unpack w0: Integrand from this-velocity-is-an-integrand {
+                                      @w0-is-the-velocity |
+                                        forall t: Real; valueAt(w0, t) = velocity(c, t)
+                                        [by hypothesis with-the-velocity]
+                                      @w0-integrates-to-zero |
+                                        integratesTo(w0, REAL_ZERO, REAL_ONE, CPLX_ZERO)
+                                        [using specialize a-closed-velocity-integrates-to-zero(c, w0) w0-is-the-velocity it-is-closed]
+                                      // g is alpha times w0, pointwise
+                                      @g-is-alpha-times-w0 |
+                                        forall t: Real; valueAt(g, t) = mul(alpha, valueAt(w0, t))
+                                        [by generalize at-every-parameter]
+                                      @at-every-parameter |
+                                        fix t: Real {
+                                          @g-here |
+                                            valueAt(g, t) = mul(valueAt(f, t), velocity(c, t))
+                                            [using specialize g-is-the-product(t)]
+                                          @f-here |
+                                            valueAt(f, t) = alpha
+                                            [using specialize f-is-constant(t)]
+                                          @w0-here |
+                                            valueAt(w0, t) = velocity(c, t)
+                                            [using specialize w0-is-the-velocity(t)]
+                                          @g-with-the-constant |
+                                            valueAt(g, t) = mul(alpha, velocity(c, t))
+                                            [by rewrite f-here g-here]
+                                          @conclusion-g-here |
+                                            valueAt(g, t) = mul(alpha, valueAt(w0, t))
+                                            [by rewrite w0-here g-with-the-constant]
+                                        }
+                                      @g-integrates-to-the-multiple |
+                                        integratesTo(g, REAL_ZERO, REAL_ONE, mul(alpha, CPLX_ZERO))
+                                        [using specialize a-constant-multiple-integrates-to-the-multiple(w0, g, REAL_ZERO, REAL_ONE, alpha, CPLX_ZERO) alpha-is-nonzero g-is-alpha-times-w0 w0-integrates-to-zero]
+                                      @the-multiple-is-zero |
+                                        mul(alpha, CPLX_ZERO) = CPLX_ZERO
+                                        [using specialize a-constant-times-zero-is-zero(alpha)]
+                                      @g-integrates-to-zero |
+                                        integratesTo(g, REAL_ZERO, REAL_ONE, CPLX_ZERO)
+                                        [by rewrite the-multiple-is-zero g-integrates-to-the-multiple]
+                                      @both-halves |
+                                        tracesAlong(g, f, c)
+                                          and integratesTo(g, REAL_ZERO, REAL_ONE, CPLX_ZERO)
+                                        [by both g-traces g-integrates-to-zero]
+                                      @a-tracer-integrating-to-zero-exists |
+                                        exists h: Integrand;
+                                          tracesAlong(h, f, c)
+                                          and integratesTo(h, REAL_ZERO, REAL_ONE, CPLX_ZERO)
+                                        [by witness(g) both-halves]
+                                      @the-contour-criterion |
+                                        contourIntegratesTo(f, c, CPLX_ZERO) iff
+                                          (exists h: Integrand;
+                                          tracesAlong(h, f, c)
+                                          and integratesTo(h, REAL_ZERO, REAL_ONE, CPLX_ZERO))
+                                        [using specialize what-the-contour-integral-means(f, c, CPLX_ZERO)]
+                                      @conclusion-with-the-velocity |
+                                        contourIntegratesTo(f, c, CPLX_ZERO)
+                                        [using tautology the-contour-criterion a-tracer-integrating-to-zero-exists]
+                                    }
+                                }
+                              @conclusion-given-traces |
+                                tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+                                [by discharge given-traces]
+                            }
+                          @conclusion-given-constant |
+                            (forall t: Real; valueAt(f, t) = alpha) ->
+                              tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+                            [by discharge given-constant]
+                        }
+                      @conclusion-given-closed |
+                        isClosed(c) ->
+                          (forall t: Real; valueAt(f, t) = alpha) ->
+                          tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+                        [by discharge given-closed]
+                    }
+                  @conclusion-at-alpha |
+                    cplx_nonzero(alpha) ->
+                      isClosed(c) ->
+                      (forall t: Real; valueAt(f, t) = alpha) ->
+                      tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+                    [by discharge given-nonzero]
+                }
+              @discharge-alpha |
+                forall alpha: Complex;
+                  cplx_nonzero(alpha) ->
+                  isClosed(c) ->
+                  (forall t: Real; valueAt(f, t) = alpha) ->
+                  tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+                [by generalize generalize-alpha]
+            }
+          @discharge-g |
+            forall g: Integrand; forall alpha: Complex;
+              cplx_nonzero(alpha) ->
+              isClosed(c) ->
+              (forall t: Real; valueAt(f, t) = alpha) ->
+              tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+            [by generalize generalize-g]
+        }
+      @discharge-f |
+        forall f, g: Integrand; forall alpha: Complex;
+          cplx_nonzero(alpha) ->
+          isClosed(c) ->
+          (forall t: Real; valueAt(f, t) = alpha) ->
+          tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall c: Contour; forall f, g: Integrand; forall alpha: Complex;
+      cplx_nonzero(alpha) ->
+      isClosed(c) ->
+      (forall t: Real; valueAt(f, t) = alpha) ->
+      tracesAlong(g, f, c) -> contourIntegratesTo(f, c, CPLX_ZERO)
+    [by generalize generalize-c]
 qed
