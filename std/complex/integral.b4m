@@ -43,6 +43,16 @@ define dist(z, w) = abs(sub(z, w))
 sort Integrand
 oper valueAt(f: Integrand, t: Real) => Complex
 
+// AN INTEGRAND IS ITS VALUES, and one exists for every single-valued spec — the builder a
+// contour integral needs to form `t |-> f(gamma(t)) * gamma'(t)`.
+axiom integrandExtensionality: forall f, g: Integrand;
+  (forall t: Real; valueAt(f, t) = valueAt(g, t)) -> f = g
+
+axiom integrandFromSpec(spec(Real, Complex)):
+  (forall t: Real; exists v: Complex;
+  spec(t, v) and (forall v2: Complex; spec(t, v2) -> v = v2))
+  -> (exists f: Integrand; forall t: Real; spec(t, valueAt(f, t)))
+
 pred isPartitionOf(p: RealSeq, n: Nat, a: Real, b: Real)
 axiom definitionOfIsPartitionOf: forall p: RealSeq; forall n: Nat; forall a, b: Real;
   isPartitionOf(p, n, a, b) iff
@@ -85,6 +95,8 @@ axiom definitionOfIntegral: forall f: Integrand; forall a, b: Real;
   isIntegrableOn(f, a, b) -> integratesTo(f, a, b, integral(f, a, b))
 
 // What this file proves (verified manifest):
+intheory anIntegrandIsItsValues
+intheory aPointwiseProductIntegrandExists
 intheory aNonzeroComplexDifferenceHasPositiveModulus
 intheory theComplexIntegralIsUnique
 intheory theComplexIntegralIsTheValueIntegratedTo
@@ -214,4 +226,126 @@ proof
     forall f: Integrand; forall a, b: Real; forall v: Complex;
       integratesTo(f, a, b, v) -> isIntegrableOn(f, a, b)
     [using model(ComplexIntegration) nintegral.aFunctionWithAnIntegralIsIntegrable]
+qed
+
+// -- building integrands ------------------------------------------------------------------------
+
+theorem anIntegrandIsItsValues: forall f, g: Integrand;
+  (forall t: Real; valueAt(f, t) = valueAt(g, t)) iff f = g
+proof
+  @extensional |
+    forall p, q: Integrand; (forall t: Real; valueAt(p, t) = valueAt(q, t)) -> p = q
+    [by cite integrandExtensionality]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @given-they-agree |
+            assume forall t: Real; valueAt(f, t) = valueAt(g, t) {
+              @they-agree |
+                forall t: Real; valueAt(f, t) = valueAt(g, t)
+                [by hypothesis given-they-agree]
+              @conclusion-equal |
+                f = g
+                [using specialize extensional(f, g) they-agree]
+            }
+          @agreement-gives-equality |
+            (forall t: Real; valueAt(f, t) = valueAt(g, t)) -> f = g
+            [by discharge given-they-agree]
+          @given-equal |
+            assume f = g {
+              @they-are-equal |
+                f = g
+                [by hypothesis given-equal]
+              @values-agree-reflexively |
+                forall t: Real; valueAt(f, t) = valueAt(f, t)
+                [by generalize value-at-t]
+              @value-at-t |
+                fix t: Real {
+                  @conclusion-reflexive |
+                    valueAt(f, t) = valueAt(f, t)
+                    [by reflexivity]
+                }
+              @conclusion-values-agree |
+                forall t: Real; valueAt(f, t) = valueAt(g, t)
+                [by rewrite they-are-equal values-agree-reflexively]
+            }
+          @equality-gives-agreement |
+            f = g -> forall t: Real; valueAt(f, t) = valueAt(g, t)
+            [by discharge given-equal]
+          @conclusion-biconditional |
+            (forall t: Real; valueAt(f, t) = valueAt(g, t)) iff f = g
+            [by make_equivalence agreement-gives-equality equality-gives-agreement]
+        }
+      @discharge-g |
+        forall g: Integrand; (forall t: Real; valueAt(f, t) = valueAt(g, t)) iff f = g
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand; (forall t: Real; valueAt(f, t) = valueAt(g, t)) iff f = g
+    [by generalize generalize-f]
+qed
+
+// THE POINTWISE PRODUCT of two integrands — what `f(gamma(t)) * gamma'(t)` is, once both
+// factors are integrands.
+theorem aPointwiseProductIntegrandExists: forall f, g: Integrand;
+  exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-g |
+        fix g: Integrand {
+          @generalize-t |
+            fix t: Real {
+              @the-value-is-itself |
+                mul(valueAt(f, t), valueAt(g, t)) = mul(valueAt(f, t), valueAt(g, t))
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Complex {
+                  @given-it-matches |
+                    assume v2 = mul(valueAt(f, t), valueAt(g, t)) {
+                      @it-matches |
+                        v2 = mul(valueAt(f, t), valueAt(g, t))
+                        [by hypothesis given-it-matches]
+                      @conclusion-they-agree |
+                        mul(valueAt(f, t), valueAt(g, t)) = v2
+                        [by symmetry it-matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = mul(valueAt(f, t), valueAt(g, t)) -> mul(valueAt(f, t), valueAt(g, t)) = v2
+                    [by discharge given-it-matches]
+                }
+              @only-one-value |
+                forall v2: Complex;
+                  v2 = mul(valueAt(f, t), valueAt(g, t)) -> mul(valueAt(f, t), valueAt(g, t)) = v2
+                [by generalize generalize-v2]
+              @both-halves |
+                mul(valueAt(f, t), valueAt(g, t)) = mul(valueAt(f, t), valueAt(g, t))
+                  and (forall v2: Complex;
+                  v2 = mul(valueAt(f, t), valueAt(g, t)) -> mul(valueAt(f, t), valueAt(g, t)) = v2)
+                [by both the-value-is-itself only-one-value]
+              @conclusion-a-witness-at-t |
+                exists v: Complex;
+                  v = mul(valueAt(f, t), valueAt(g, t))
+                  and (forall v2: Complex; v2 = mul(valueAt(f, t), valueAt(g, t)) -> v = v2)
+                [by witness(mul(valueAt(f, t), valueAt(g, t))) both-halves]
+            }
+          @the-spec-is-single-valued |
+            forall t: Real; exists v: Complex;
+              v = mul(valueAt(f, t), valueAt(g, t))
+              and (forall v2: Complex; v2 = mul(valueAt(f, t), valueAt(g, t)) -> v = v2)
+            [by generalize generalize-t]
+          @conclusion-the-product-exists |
+            exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+            [using instantiation integrandFromSpec((fun t: Real, v: Complex => v = mul(valueAt(f, t), valueAt(g, t)))) the-spec-is-single-valued]
+        }
+      @discharge-g |
+        forall g: Integrand;
+          exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Integrand;
+      exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+    [by generalize generalize-f]
 qed
