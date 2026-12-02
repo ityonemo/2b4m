@@ -1,0 +1,551 @@
+// std/real/metric/continuity.b4m — the LIMIT OF A FUNCTION at a point, and CONTINUITY.
+//
+// The ε–δ condition, over a metric space: `f` tends to `el` at `a` when every positive ε is
+// answered by a positive δ such that every point within δ of `a` — EXCLUDING `a` itself — has
+// its image within ε of `el`.
+//
+// THAT EXCLUSION IS THE POINT. `0 < dist(z, a)` is why a function can have a limit at a point it
+// does not pass through, which is what a derivative needs: `(f(z) − f(a))/(z − a)` is undefined
+// at `z = a` and has a limit there anyway.
+//
+// A SELF-MAP, one metric. `Point -> Point` with a single `dist` covers ℂ → ℂ and ℝ → ℝ, which
+// is what differentiation on a field needs. A map between two different metric spaces would
+// need two distances and is not built.
+//
+// WHAT THIS IS NOT: sequence convergence. `std/real/metric.b4m`'s `convergesTo` is ε–N over ℕ;
+// this is ε–δ over the space. They are different predicates and neither implies the other
+// without work (the sequential characterization of continuity is a real theorem, not built).
+theory real <<< "std/real.b4m"
+theory metric <<< "std/real/metric.b4m"
+theory function <<< "std/function.b4m"
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+pred real_less_than = real.less_than
+pred real_at_most = real.less_or_equal
+const TWO = real.TWO
+oper real_add = real.add
+oper real_div = real.div
+oper real_min = real.min
+
+sort Point = metric.Point
+oper dist = metric.dist
+
+// A SELF-MAP of the space. The sort is declared HERE and `std/function.b4m` MODELLED, for the
+// reason that file's header gives: a model retypes a transferred PROOF, not a locally-written
+// statement — `apply(f, z)` with `f: function.Fn` and `z: Point` is a sort error, since `apply`
+// takes `function.Left`. The sort is duplicated; the proofs are shared.
+sort Fn
+oper apply(f: Fn, a: Point) => Point
+
+axiom functionExtensionality: forall f, g: Fn;
+  (forall a: Point; apply(f, a) = apply(g, a)) -> f = g
+
+// What this file proves (verified manifest):
+intheory aFunctionWithALimitTendsToIt
+intheory aContinuousFunctionTendsToItsValue
+intheory aFunctionTendingToItsValueIsContinuousThere
+intheory theLimitOfAFunctionIsUnique
+intheory theLimitAtIsTheValueTendedTo
+intheory functionsAgreeingEverywhereAreEqual
+
+// -- the ε–δ condition --------------------------------------------------------------------------
+
+// `f` TENDS TO `el` AT `a`. Note `0 < dist(z, a)`: the point `a` itself is excluded, so the
+// value `apply(f, a)` is irrelevant to the limit — and may not even be where the limit is.
+pred tendsTo(f: Fn, a: Point, el: Point)
+axiom definitionOfTendsTo: forall f: Fn; forall a, el: Point;
+  tendsTo(f, a, el) iff
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists d: Real; real_less_than(REAL_ZERO, d) and
+  (forall z: Point;
+  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+  real_less_than(dist(apply(f, z), el), ep)))
+
+// `f` HAS A LIMIT at `a`: some value it tends to. This is `limitAt`'s guard.
+pred hasLimitAt(f: Fn, a: Point)
+axiom definitionOfHasLimitAt: forall f: Fn; forall a: Point;
+  hasLimitAt(f, a) iff (exists el: Point; tendsTo(f, a, el))
+
+// THE LIMIT, guarded. Nothing is invented: `theLimitOfAFunctionIsUnique` below shows the value
+// the guard promises is unique, so this names a description rather than a choice.
+oper limitAt(f: Fn, a: Point) => Point requires hasLimitAt(f, a)
+axiom definitionOfLimitAt: forall f: Fn; forall a: Point;
+  hasLimitAt(f, a) -> tendsTo(f, a, limitAt(f, a))
+
+// NO POINT IS ISOLATED — an axiom ON THE SOURCE SPACE, and a MODELLING OBLIGATION.
+//
+// Without it the ε–δ condition is vacuous at an isolated point: if some ball around `a` holds
+// nothing but `a`, then no `z` ever satisfies `0 < dist(z, a) < d`, so `tendsTo(f, a, el)` holds
+// for EVERY `el` and the limit is genuinely not unique. In ℤ under the usual distance every
+// point is isolated, and "the limit of f at 3" means nothing there.
+//
+// So this is a real restriction, and the right one: continuity is a notion about a CONTINUUM.
+// ℝ and ℂ discharge it everywhere (`a + d/2` witnesses it); a discrete carrier cannot model this
+// file at all, which is the correct outcome rather than a gap.
+axiom noPointIsIsolated: forall a: Point; forall d: Real;
+  real_less_than(REAL_ZERO, d) ->
+  exists z: Point; real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), d)
+
+// CONTINUOUS AT A POINT: the limit exists and equals the value there. Stated as the conjunction
+// rather than as its own ε–δ condition, so `tendsTo`'s theory is reused rather than duplicated.
+pred continuousAt(f: Fn, a: Point)
+axiom definitionOfContinuousAt: forall f: Fn; forall a: Point;
+  continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+
+model ASelfMapIsAFunction {
+  function.Fn: Fn
+  function.Left: Point
+  function.Right: Point
+  function.apply: apply
+  function.functionExtensionality <- functionExtensionality
+}
+
+// -- what a consumer needs ----------------------------------------------------------------------
+
+// EXHIBITING A LIMIT DISCHARGES THE GUARD — the only way into `limitAt`.
+theorem aFunctionWithALimitTendsToIt: forall f: Fn; forall a, el: Point;
+  tendsTo(f, a, el) -> hasLimitAt(f, a)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @generalize-el |
+            fix el: Point {
+              @given-tends |
+                assume tendsTo(f, a, el) {
+                  @it-tends |
+                    tendsTo(f, a, el)
+                    [by hypothesis given-tends]
+                  @a-limit-exists |
+                    exists el2: Point; tendsTo(f, a, el2)
+                    [by witness(el) it-tends]
+                  @what-having-a-limit-means |
+                    hasLimitAt(f, a) iff (exists el2: Point; tendsTo(f, a, el2))
+                    [using specialize definitionOfHasLimitAt(f, a)]
+                  @conclusion-has-a-limit |
+                    hasLimitAt(f, a)
+                    [using tautology what-having-a-limit-means a-limit-exists]
+                }
+              @conclusion-tending-gives-a-limit |
+                tendsTo(f, a, el) -> hasLimitAt(f, a)
+                [by discharge given-tends]
+            }
+          @discharge-el |
+            forall el: Point; tendsTo(f, a, el) -> hasLimitAt(f, a)
+            [by generalize generalize-el]
+        }
+      @discharge-a |
+        forall a, el: Point; tendsTo(f, a, el) -> hasLimitAt(f, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, el: Point; tendsTo(f, a, el) -> hasLimitAt(f, a)
+    [by generalize generalize-f]
+qed
+
+// CONTINUITY IS TENDING TO THE VALUE, both ways — the form a proof consumes.
+theorem aFunctionTendingToItsValueIsContinuousThere: forall f: Fn; forall a: Point;
+  tendsTo(f, a, apply(f, a)) -> continuousAt(f, a)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @given-tends-to-the-value |
+            assume tendsTo(f, a, apply(f, a)) {
+              @it-tends-to-the-value |
+                tendsTo(f, a, apply(f, a))
+                [by hypothesis given-tends-to-the-value]
+              @what-continuity-means |
+                continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+                [using specialize definitionOfContinuousAt(f, a)]
+              @conclusion-continuous |
+                continuousAt(f, a)
+                [using tautology what-continuity-means it-tends-to-the-value]
+            }
+          @conclusion-tending-is-continuity |
+            tendsTo(f, a, apply(f, a)) -> continuousAt(f, a)
+            [by discharge given-tends-to-the-value]
+        }
+      @discharge-a |
+        forall a: Point; tendsTo(f, a, apply(f, a)) -> continuousAt(f, a)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a: Point; tendsTo(f, a, apply(f, a)) -> continuousAt(f, a)
+    [by generalize generalize-f]
+qed
+
+// AND CONVERSELY, a continuous function tends to its value.
+theorem aContinuousFunctionTendsToItsValue: forall f: Fn; forall a: Point;
+  continuousAt(f, a) -> tendsTo(f, a, apply(f, a))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @given-continuous |
+            assume continuousAt(f, a) {
+              @it-is-continuous |
+                continuousAt(f, a)
+                [by hypothesis given-continuous]
+              @what-continuity-means |
+                continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+                [using specialize definitionOfContinuousAt(f, a)]
+              @conclusion-tends |
+                tendsTo(f, a, apply(f, a))
+                [using tautology what-continuity-means it-is-continuous]
+            }
+          @conclusion-continuity-gives-tending |
+            continuousAt(f, a) -> tendsTo(f, a, apply(f, a))
+            [by discharge given-continuous]
+        }
+      @discharge-a |
+        forall a: Point; continuousAt(f, a) -> tendsTo(f, a, apply(f, a))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a: Point; continuousAt(f, a) -> tendsTo(f, a, apply(f, a))
+    [by generalize generalize-f]
+qed
+
+// A FUNCTION HAS AT MOST ONE LIMIT AT A POINT. The ε/2 argument: fuse the two δ's with `min`,
+// take a point in that punctured ball (which `noPointIsIsolated` supplies), and the triangle
+// inequality through its image puts `dist(l1, l2)` strictly below itself.
+theorem theLimitOfAFunctionIsUnique: forall f: Fn; forall a, l1, l2: Point;
+  tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+proof
+  @two-is-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @tends-unfolds |
+    forall f2: Fn; forall a2, el: Point;
+      tendsTo(f2, a2, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists d: Real; real_less_than(REAL_ZERO, d) and
+      (forall z: Point;
+      real_less_than(REAL_ZERO, dist(z, a2)) -> real_less_than(dist(z, a2), d) ->
+      real_less_than(dist(apply(f2, z), el), ep)))
+    [by cite definitionOfTendsTo]
+  @distinct-points-are-apart |
+    forall x, y: Point; x != y -> real_less_than(REAL_ZERO, dist(x, y))
+    [using import(metric) theDistanceBetweenDistinctPointsIsPositive]
+  @half-positive |
+    forall e: Real; real_less_than(REAL_ZERO, e) -> real_less_than(REAL_ZERO, real_div(e, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-rejoin |
+    forall e: Real; real_add(real_div(e, TWO), real_div(e, TWO)) = e
+    [using import(real) twoHalvesMakeAWhole]
+  @min-of-positives |
+    forall x, y: Real;
+      real_less_than(REAL_ZERO, x) -> real_less_than(REAL_ZERO, y) ->
+      real_less_than(REAL_ZERO, real_min(x, y))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @min-at-most-left |
+    forall x, y: Real; real_at_most(real_min(x, y), x)
+    [using import(real) minIsAtMostTheLeft]
+  @min-at-most-right |
+    forall x, y: Real; real_at_most(real_min(x, y), y)
+    [using import(real) minIsAtMostTheRight]
+  @less-then-at-most |
+    forall x, y, z: Real; real_less_than(x, y) -> real_at_most(y, z) -> real_less_than(x, z)
+    [using import(real) lessThanThenLessOrEqual]
+  @at-most-then-less |
+    forall x, y, z: Real; real_at_most(x, y) -> real_less_than(y, z) -> real_less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @adding-two-bounds |
+    forall x, y, z, w: Real;
+      real_less_than(x, y) -> real_less_than(z, w) -> real_less_than(real_add(x, z), real_add(y, w))
+    [using import(real) lessThanAddBoth]
+  @triangle |
+    forall x, y, z: Point; real_at_most(dist(x, z), real_add(dist(x, y), dist(y, z)))
+    [using import(metric) theTriangleInequality]
+  @symmetric |
+    forall x, y: Point; dist(x, y) = dist(y, x)
+    [using import(metric) theDistanceIsSymmetric]
+  @not-below-itself |
+    forall x: Real; not real_less_than(x, x)
+    [using import(real) lessThanIrreflexive]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @generalize-l1 |
+            fix l1: Point {
+              @generalize-l2 |
+                fix l2: Point {
+                  @given-first |
+                    assume tendsTo(f, a, l1) {
+                      @given-second |
+                        assume tendsTo(f, a, l2) {
+                          @tends-to-l1 |
+                            tendsTo(f, a, l1)
+                            [by hypothesis given-first]
+                          @tends-to-l2 |
+                            tendsTo(f, a, l2)
+                            [by hypothesis given-second]
+                          @they-cannot-differ |
+                            not (l1 != l2)
+                            [by contradiction assuming-they-differ the-distance-beats-itself the-distance-does-not]
+                          @conclusion-equal |
+                            l1 = l2
+                            [using tautology they-cannot-differ]
+                          @assuming-they-differ |
+                            assume l1 != l2 {
+                              @they-differ |
+                                l1 != l2
+                                [by hypothesis assuming-they-differ]
+                              @the-distance-is-positive |
+                                real_less_than(REAL_ZERO, dist(l1, l2))
+                                [using specialize distinct-points-are-apart(l1, l2) they-differ]
+                              @half-the-distance-is-positive |
+                                real_less_than(REAL_ZERO, real_div(dist(l1, l2), TWO))
+                                [using specialize half-positive(dist(l1, l2)) the-distance-is-positive]
+                              @the-l1-criterion |
+                                tendsTo(f, a, l1) iff
+                                  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists d: Real; real_less_than(REAL_ZERO, d) and
+                                  (forall z: Point;
+                                  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+                                  real_less_than(dist(apply(f, z), l1), ep)))
+                                [using specialize tends-unfolds(f, a, l1)]
+                              @the-l1-condition |
+                                forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists d: Real; real_less_than(REAL_ZERO, d) and
+                                  (forall z: Point;
+                                  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+                                  real_less_than(dist(apply(f, z), l1), ep))
+                                [using tautology the-l1-criterion tends-to-l1]
+                              @an-l1-delta-exists |
+                                exists d: Real; real_less_than(REAL_ZERO, d) and
+                                  (forall z: Point;
+                                  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+                                  real_less_than(dist(apply(f, z), l1), real_div(dist(l1, l2), TWO)))
+                                [using specialize the-l1-condition(real_div(dist(l1, l2), TWO)) half-the-distance-is-positive]
+                              @the-l2-criterion |
+                                tendsTo(f, a, l2) iff
+                                  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists d: Real; real_less_than(REAL_ZERO, d) and
+                                  (forall z: Point;
+                                  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+                                  real_less_than(dist(apply(f, z), l2), ep)))
+                                [using specialize tends-unfolds(f, a, l2)]
+                              @the-l2-condition |
+                                forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists d: Real; real_less_than(REAL_ZERO, d) and
+                                  (forall z: Point;
+                                  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+                                  real_less_than(dist(apply(f, z), l2), ep))
+                                [using tautology the-l2-criterion tends-to-l2]
+                              @an-l2-delta-exists |
+                                exists d: Real; real_less_than(REAL_ZERO, d) and
+                                  (forall z: Point;
+                                  real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d) ->
+                                  real_less_than(dist(apply(f, z), l2), real_div(dist(l1, l2), TWO)))
+                                [using specialize the-l2-condition(real_div(dist(l1, l2), TWO)) half-the-distance-is-positive]
+                              @the-distance-beats-itself |
+                                real_less_than(dist(l1, l2), dist(l1, l2))
+                                [by unpacked with-l1-delta]
+                              @the-distance-does-not |
+                                not real_less_than(dist(l1, l2), dist(l1, l2))
+                                [using specialize not-below-itself(dist(l1, l2))]
+                              @with-l1-delta |
+                                unpack d1: Real from an-l1-delta-exists {
+                                  @l1-facts |
+                                    real_less_than(REAL_ZERO, d1) and
+                                      (forall z: Point;
+                                      real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d1) ->
+                                      real_less_than(dist(apply(f, z), l1), real_div(dist(l1, l2), TWO)))
+                                    [by hypothesis with-l1-delta]
+                                  @d1-positive |
+                                    real_less_than(REAL_ZERO, d1)
+                                    [by and_lhs l1-facts]
+                                  @near-l1 |
+                                    forall z: Point;
+                                      real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d1) ->
+                                      real_less_than(dist(apply(f, z), l1), real_div(dist(l1, l2), TWO))
+                                    [by and_rhs l1-facts]
+                                  @with-l2-delta |
+                                    unpack d2: Real from an-l2-delta-exists {
+                                      @l2-facts |
+                                        real_less_than(REAL_ZERO, d2) and
+                                          (forall z: Point;
+                                          real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d2) ->
+                                          real_less_than(dist(apply(f, z), l2), real_div(dist(l1, l2), TWO)))
+                                        [by hypothesis with-l2-delta]
+                                      @d2-positive |
+                                        real_less_than(REAL_ZERO, d2)
+                                        [by and_lhs l2-facts]
+                                      @near-l2 |
+                                        forall z: Point;
+                                          real_less_than(REAL_ZERO, dist(z, a)) -> real_less_than(dist(z, a), d2) ->
+                                          real_less_than(dist(apply(f, z), l2), real_div(dist(l1, l2), TWO))
+                                        [by and_rhs l2-facts]
+                                      // fuse the two deltas, and take a point in that punctured ball
+                                      @the-fused-delta-is-positive |
+                                        real_less_than(REAL_ZERO, real_min(d1, d2))
+                                        [using specialize min-of-positives(d1, d2) d1-positive d2-positive]
+                                      @a-nearby-point-exists |
+                                        exists z: Point;
+                                          real_less_than(REAL_ZERO, dist(z, a)) and real_less_than(dist(z, a), real_min(d1, d2))
+                                        [using specialize noPointIsIsolated(a, real_min(d1, d2)) the-fused-delta-is-positive]
+                                      @conclusion-with-l2 |
+                                        real_less_than(dist(l1, l2), dist(l1, l2))
+                                        [by unpacked with-nearby-point]
+                                      @with-nearby-point |
+                                        unpack w: Point from a-nearby-point-exists {
+                                          @w-facts |
+                                            real_less_than(REAL_ZERO, dist(w, a)) and real_less_than(dist(w, a), real_min(d1, d2))
+                                            [by hypothesis with-nearby-point]
+                                          @w-is-not-a |
+                                            real_less_than(REAL_ZERO, dist(w, a))
+                                            [by and_lhs w-facts]
+                                          @w-is-within-the-fused |
+                                            real_less_than(dist(w, a), real_min(d1, d2))
+                                            [by and_rhs w-facts]
+                                          @fused-at-most-d1 |
+                                            real_at_most(real_min(d1, d2), d1)
+                                            [using specialize min-at-most-left(d1, d2)]
+                                          @fused-at-most-d2 |
+                                            real_at_most(real_min(d1, d2), d2)
+                                            [using specialize min-at-most-right(d1, d2)]
+                                          // dist(w,a) < min(d1,d2) <= each delta
+                                          @w-within-d1 |
+                                            real_less_than(dist(w, a), d1)
+                                            [using specialize less-then-at-most(dist(w, a), real_min(d1, d2), d1) w-is-within-the-fused fused-at-most-d1]
+                                          @w-within-d2 |
+                                            real_less_than(dist(w, a), d2)
+                                            [using specialize less-then-at-most(dist(w, a), real_min(d1, d2), d2) w-is-within-the-fused fused-at-most-d2]
+                                          // so f(w) is within half the distance of EACH limit
+                                          @image-near-l1 |
+                                            real_less_than(dist(apply(f, w), l1), real_div(dist(l1, l2), TWO))
+                                            [using specialize near-l1(w) w-is-not-a w-within-d1]
+                                          @image-near-l2 |
+                                            real_less_than(dist(apply(f, w), l2), real_div(dist(l1, l2), TWO))
+                                            [using specialize near-l2(w) w-is-not-a w-within-d2]
+                                          // the triangle inequality through that image
+                                          @the-triangle |
+                                            real_at_most(dist(l1, l2),
+                                              real_add(dist(l1, apply(f, w)), dist(apply(f, w), l2)))
+                                            [using specialize triangle(l1, apply(f, w), l2)]
+                                          @the-first-leg-flips |
+                                            dist(l1, apply(f, w)) = dist(apply(f, w), l1)
+                                            [using specialize symmetric(l1, apply(f, w))]
+                                          @the-triangle-reoriented |
+                                            real_at_most(dist(l1, l2),
+                                              real_add(dist(apply(f, w), l1), dist(apply(f, w), l2)))
+                                            [by rewrite the-first-leg-flips the-triangle]
+                                          @the-legs-beat-the-halves |
+                                            real_less_than(
+                                              real_add(dist(apply(f, w), l1), dist(apply(f, w), l2)),
+                                              real_add(real_div(dist(l1, l2), TWO), real_div(dist(l1, l2), TWO)))
+                                            [using specialize adding-two-bounds(dist(apply(f, w), l1), real_div(dist(l1, l2), TWO), dist(apply(f, w), l2), real_div(dist(l1, l2), TWO)) image-near-l1 image-near-l2]
+                                          @the-halves-rejoin |
+                                            real_add(real_div(dist(l1, l2), TWO), real_div(dist(l1, l2), TWO)) = dist(l1, l2)
+                                            [using specialize halves-rejoin(dist(l1, l2))]
+                                          @the-legs-beat-the-distance |
+                                            real_less_than(
+                                              real_add(dist(apply(f, w), l1), dist(apply(f, w), l2)),
+                                              dist(l1, l2))
+                                            [by rewrite the-halves-rejoin the-legs-beat-the-halves]
+                                          @conclusion-contradiction |
+                                            real_less_than(dist(l1, l2), dist(l1, l2))
+                                            [using specialize at-most-then-less(dist(l1, l2), real_add(dist(apply(f, w), l1), dist(apply(f, w), l2)), dist(l1, l2)) the-triangle-reoriented the-legs-beat-the-distance]
+                                        }
+                                    }
+                                  @conclusion-with-l1 |
+                                    real_less_than(dist(l1, l2), dist(l1, l2))
+                                    [by unpacked with-l2-delta]
+                                }
+                            }
+                        }
+                      @conclusion-second |
+                        tendsTo(f, a, l2) -> l1 = l2
+                        [by discharge given-second]
+                    }
+                  @conclusion-at-l2 |
+                    tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+                    [by discharge given-first]
+                }
+              @discharge-l2 |
+                forall l2: Point; tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+                [by generalize generalize-l2]
+            }
+          @discharge-l1 |
+            forall l1, l2: Point; tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+            [by generalize generalize-l1]
+        }
+      @discharge-a |
+        forall a, l1, l2: Point; tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, l1, l2: Point; tendsTo(f, a, l1) -> tendsTo(f, a, l2) -> l1 = l2
+    [by generalize generalize-f]
+qed
+
+// `limitAt` NAMES THE VALUE TENDED TO — uniqueness read through the guard, and the form a
+// consumer actually uses.
+theorem theLimitAtIsTheValueTendedTo: forall f: Fn; forall a, el: Point;
+  hasLimitAt(f, a) -> tendsTo(f, a, el) -> limitAt(f, a) = el
+proof
+  @uniqueness |
+    forall f2: Fn; forall a2, l1, l2: Point;
+      tendsTo(f2, a2, l1) -> tendsTo(f2, a2, l2) -> l1 = l2
+    [by cite theLimitOfAFunctionIsUnique]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Point {
+          @generalize-el |
+            fix el: Point {
+              @given-has-a-limit |
+                assume hasLimitAt(f, a) {
+                  @it-has-a-limit |
+                    hasLimitAt(f, a)
+                    [by hypothesis given-has-a-limit]
+                  @the-limit-tends-to-it |
+                    tendsTo(f, a, limitAt(f, a))
+                    [using specialize definitionOfLimitAt(f, a) it-has-a-limit]
+                  @given-tends-to-el |
+                    assume tendsTo(f, a, el) {
+                      @tends-to-el |
+                        tendsTo(f, a, el)
+                        [by hypothesis given-tends-to-el]
+                      @conclusion-the-limit-is-el |
+                        limitAt(f, a) = el
+                        [using specialize uniqueness(f, a, limitAt(f, a), el) the-limit-tends-to-it tends-to-el]
+                    }
+                  @conclusion-with-el |
+                    tendsTo(f, a, el) -> limitAt(f, a) = el
+                    [by discharge given-tends-to-el]
+                }
+              @conclusion-for-a-function-with-a-limit |
+                hasLimitAt(f, a) -> tendsTo(f, a, el) -> limitAt(f, a) = el
+                [by discharge given-has-a-limit]
+            }
+          @discharge-el |
+            forall el: Point; hasLimitAt(f, a) -> tendsTo(f, a, el) -> limitAt(f, a) = el
+            [by generalize generalize-el]
+        }
+      @discharge-a |
+        forall a, el: Point; hasLimitAt(f, a) -> tendsTo(f, a, el) -> limitAt(f, a) = el
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, el: Point;
+      hasLimitAt(f, a) -> tendsTo(f, a, el) -> limitAt(f, a) = el
+    [by generalize generalize-f]
+qed
+
+// EXTENSIONALITY as a biconditional, transferred through the model — which is what exercises
+// the obligation `ASelfMapIsAFunction` discharges.
+theorem functionsAgreeingEverywhereAreEqual: forall f, g: Fn;
+  (forall a: Point; apply(f, a) = apply(g, a)) iff f = g
+proof
+  @conclusion |
+    forall f, g: Fn; (forall a: Point; apply(f, a) = apply(g, a)) iff f = g
+    [using model(ASelfMapIsAFunction) function.functionsAgreeingEverywhereAreEqual]
+qed
