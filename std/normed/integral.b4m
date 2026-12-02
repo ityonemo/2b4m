@@ -20,16 +20,20 @@
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory element <<< "std/element.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory approximation <<< "std/real/approximation.b4m"
 theory rseq <<< "std/real/sequence.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
 pred nat_less_than = peano.less_than
+pred nat_at_most = peano.less_or_equal
 
 sort Real = real.Real
 const REAL_ZERO = real.ZERO
 oper real_add = real.add
+oper real_mul = real.mul
 oper real_sub = real.sub
 pred real_less_than = real.less_than
 pred real_at_most = real.less_or_equal
@@ -55,6 +59,18 @@ axiom aDifferenceSplitsThroughAMidpoint: forall a, b, c: Value;
 axiom aDifferenceIsSymmetric: forall a, b: Value; abs(sub(a, b)) = abs(sub(b, a))
 axiom aNonzeroDifferenceHasPositiveNorm: forall a, b: Value;
   a != b -> real_less_than(REAL_ZERO, abs(sub(a, b)))
+
+// THE NORM LAWS PROPER, which an ML BOUND reads where an ε argument does not: the zero has no
+// size, a sum is no bigger than the sum of sizes, and a NONNEGATIVE scaling multiplies the size.
+// Nonnegative is the only case a Riemann sum produces, subinterval widths being positive.
+axiom theZeroHasNoSize: abs(ZERO) = REAL_ZERO
+// THE NORM IS THE DISTANCE FROM ZERO, which is what ties the two families above together: the
+// ε machinery reads differences, an ML bound reads sizes, and this says they are one thing.
+axiom theNormIsTheDistanceFromZero: forall v: Value; abs(v) = abs(sub(v, ZERO))
+axiom theNormOfASumIsAtMostTheSumOfNorms: forall a, b: Value;
+  real_at_most(abs(add(a, b)), real_add(abs(a), abs(b)))
+axiom aNonnegativeScalingMultipliesTheNorm: forall r: Real; forall v: Value;
+  real_at_most(REAL_ZERO, r) -> abs(scale(r, v)) = real_mul(r, abs(v))
 
 // -- functions on the parameter -----------------------------------------------------------------
 //
@@ -132,6 +148,15 @@ intheory aFunctionWithAnIntegralIsIntegrable
 intheory theEmptyRiemannSumOverAnyPartition
 intheory aPartitionStartsAtTheLeftEndpoint
 intheory aPartitionEndsAtTheRightEndpoint
+intheory theSelfDifferenceIsZero
+intheory theDifferenceOfAnOrderedPairIsNonnegative
+intheory aNonnegativeFactorPreservesTheOrder
+intheory theBoundTimesATelescopedSpanAdds
+intheory aRiemannSumIsBoundedByTheBoundTimesTheSpan
+intheory theNormIsAtMostTheDifferencePlusTheOther
+intheory aPartitionsTicksAreWeaklyOrdered
+intheory aRiemannSumOverAPartitionIsBounded
+intheory theIntegralIsBoundedByTheBoundTimesTheWidth
 
 // -- what a consumer needs ----------------------------------------------------------------------
 
@@ -825,5 +850,1034 @@ proof
     forall f: Integrand; forall a, b: Real; forall v: Value;
       real_less_than(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, v) ->
       integral(f, a, b) = v
+    [by generalize generalize-f]
+qed
+
+// -- the ML bound -------------------------------------------------------------------------------
+//
+// `|∫| <= M·(b − a)` when `|f| <= M` on the interval. This is what every estimate in contour
+// integration runs through, and it is pure normed-space reasoning: bound the Riemann sums, then
+// carry the bound through the limit.
+
+// FOUR REAL FACTS THE INDUCTION READS.
+
+// A value minus itself is zero.
+theorem theSelfDifferenceIsZero: forall x: Real; real_sub(x, x) = real.ZERO
+proof
+  @conclusion |
+    forall x: Real; real_sub(x, x) = real.ZERO
+    [using polynomial_quantified(real)]
+qed
+
+// A width is nonnegative when the ticks are ordered.
+theorem theDifferenceOfAnOrderedPairIsNonnegative: forall x, y: Real;
+  real_at_most(x, y) -> real_at_most(real.ZERO, real_sub(y, x))
+proof
+  @subtracting-the-same-preserves |
+    forall a, b, c: Real;
+      real_at_most(a, b) -> real_at_most(real_sub(a, c), real_sub(b, c))
+    [using import(real) lessOrEqualSubRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-ordered |
+            assume real_at_most(x, y) {
+              @ordered |
+                real_at_most(x, y)
+                [by hypothesis given-ordered]
+              @shifted-by-x |
+                real_at_most(real_sub(x, x), real_sub(y, x))
+                [using specialize subtracting-the-same-preserves(x, y, x) ordered]
+              @the-self-difference-is-zero |
+                real_sub(x, x) = real.ZERO
+                [using specialize theSelfDifferenceIsZero(x)]
+              @conclusion-nonnegative |
+                real_at_most(real.ZERO, real_sub(y, x))
+                [by rewrite the-self-difference-is-zero shifted-by-x]
+            }
+          @conclusion-at-y |
+            real_at_most(x, y) -> real_at_most(real.ZERO, real_sub(y, x))
+            [by discharge given-ordered]
+        }
+      @discharge-y |
+        forall y: Real; real_at_most(x, y) -> real_at_most(real.ZERO, real_sub(y, x))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; real_at_most(x, y) -> real_at_most(real.ZERO, real_sub(y, x))
+    [by generalize generalize-x]
+qed
+
+// A nonnegative factor on the LEFT preserves the order — ℝ states it on the right.
+theorem aNonnegativeFactorPreservesTheOrder: forall x, y, r: Real;
+  real_at_most(x, y) -> real_at_most(real.ZERO, r) ->
+  real_at_most(real_mul(r, x), real_mul(r, y))
+proof
+  @mulCommutes |
+    forall a, b: Real; real_mul(a, b) = real_mul(b, a)
+    [using import(real) mulIsCommutative]
+  @on-the-right |
+    forall a, b, c: Real;
+      real_at_most(a, b) -> real_at_most(real.ZERO, c) ->
+      real_at_most(real_mul(a, c), real_mul(b, c))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-r |
+            fix r: Real {
+              @given-ordered |
+                assume real_at_most(x, y) {
+                  @given-nonnegative |
+                    assume real_at_most(real.ZERO, r) {
+                      @ordered |
+                        real_at_most(x, y)
+                        [by hypothesis given-ordered]
+                      @nonnegative |
+                        real_at_most(real.ZERO, r)
+                        [by hypothesis given-nonnegative]
+                      @on-the-right-here |
+                        real_at_most(real_mul(x, r), real_mul(y, r))
+                        [using specialize on-the-right(x, y, r) ordered nonnegative]
+                      @x-commutes |
+                        real_mul(x, r) = real_mul(r, x)
+                        [using specialize mulCommutes(x, r)]
+                      @y-commutes |
+                        real_mul(y, r) = real_mul(r, y)
+                        [using specialize mulCommutes(y, r)]
+                      @left-on-the-left |
+                        real_at_most(real_mul(r, x), real_mul(y, r))
+                        [by rewrite x-commutes on-the-right-here]
+                      @conclusion-on-the-left |
+                        real_at_most(real_mul(r, x), real_mul(r, y))
+                        [by rewrite y-commutes left-on-the-left]
+                    }
+                  @conclusion-given-nonnegative |
+                    real_at_most(real.ZERO, r) ->
+                      real_at_most(real_mul(r, x), real_mul(r, y))
+                    [by discharge given-nonnegative]
+                }
+              @conclusion-at-r |
+                real_at_most(x, y) -> real_at_most(real.ZERO, r) ->
+                  real_at_most(real_mul(r, x), real_mul(r, y))
+                [by discharge given-ordered]
+            }
+          @discharge-r |
+            forall r: Real;
+              real_at_most(x, y) -> real_at_most(real.ZERO, r) ->
+              real_at_most(real_mul(r, x), real_mul(r, y))
+            [by generalize generalize-r]
+        }
+      @discharge-y |
+        forall y, r: Real;
+          real_at_most(x, y) -> real_at_most(real.ZERO, r) ->
+          real_at_most(real_mul(r, x), real_mul(r, y))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, r: Real;
+      real_at_most(x, y) -> real_at_most(real.ZERO, r) ->
+      real_at_most(real_mul(r, x), real_mul(r, y))
+    [by generalize generalize-x]
+qed
+
+// The two span bounds add to the telescoped one — a ring identity.
+theorem theBoundTimesATelescopedSpanAdds: forall m, x, y, z: Real;
+  real_add(real_mul(m, real_sub(y, x)), real_mul(real_sub(z, y), m)) =
+  real_mul(m, real_sub(z, x))
+proof
+  @conclusion |
+    forall m, x, y, z: Real;
+      real_add(real_mul(m, real_sub(y, x)), real_mul(real_sub(z, y), m)) =
+      real_mul(m, real_sub(z, x))
+    [using polynomial_quantified(real)]
+qed
+
+// A RIEMANN SUM IS BOUNDED BY `M` TIMES THE SPAN, by induction on the cell count. The step is
+// the triangle inequality on the appended cell plus homogeneity on its width:
+//   |S(k+1)| <= |S(k)| + width·|f| <= M·span(k) + M·width = M·span(k+1).
+// The hypotheses are what the step reads: the integrand is bounded by `M` at every tick, and the
+// ticks increase — a real partition supplies both.
+theorem aRiemannSumIsBoundedByTheBoundTimesTheSpan: forall f: Integrand; forall p: RealSeq;
+  forall bound: Real; forall n: Nat;
+  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+  (forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+  forall k: Nat;
+  nat_at_most(k, n) ->
+  real_at_most(abs(riemannSum(f, p, k)),
+  real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+proof
+  @a-sum-is-at-most-the-sum-of-norms |
+    forall a, b: Value; real_at_most(abs(add(a, b)), real_add(abs(a), abs(b)))
+    [by cite theNormOfASumIsAtMostTheSumOfNorms]
+  @scaling-multiplies-the-norm |
+    forall r: Real; forall v: Value;
+      real_at_most(REAL_ZERO, r) -> abs(scale(r, v)) = real_mul(r, abs(v))
+    [by cite aNonnegativeScalingMultipliesTheNorm]
+  @adding-preserves-at-most |
+    forall a, b, c, d: Real;
+      real_at_most(a, b) -> real_at_most(c, d) -> real_at_most(real_add(a, c), real_add(b, d))
+    [using import(real) lessOrEqualAddBoth]
+  @atMostIsReflexive |
+    forall a: Real; real_at_most(a, a)
+    [using import(real) lessOrEqualRefl]
+  @anEmptySum |
+    forall g: Integrand; forall q: RealSeq; riemannSum(g, q, NAT_ZERO) = ZERO
+    [by cite theEmptyRiemannSumIsZero]
+  @anAppendedCell |
+    forall g: Integrand; forall q: RealSeq; forall j: Nat;
+      riemannSum(g, q, succ(j)) =
+      add(riemannSum(g, q, j),
+      scale(real_sub(tick(q, succ(j)), tick(q, j)), valueAt(g, tick(q, j))))
+    [by cite aRiemannSumAppendsTheNextCell]
+  @aNonnegativeDifference |
+    forall x, y: Real; real_at_most(x, y) -> real_at_most(real.ZERO, real_sub(y, x))
+    [by cite theDifferenceOfAnOrderedPairIsNonnegative]
+  @aNonnegativeFactorPreservesAtMost |
+    forall x, y, r: Real;
+      real_at_most(x, y) -> real_at_most(real.ZERO, r) ->
+      real_at_most(real_mul(r, x), real_mul(r, y))
+    [by cite aNonnegativeFactorPreservesTheOrder]
+  @theSpanBoundAdds |
+    forall m, x, y, z: Real;
+      real_add(real_mul(m, real_sub(y, x)), real_mul(real_sub(z, y), m)) =
+      real_mul(m, real_sub(z, x))
+    [by cite theBoundTimesATelescopedSpanAdds]
+  @at-most-is-transitive |
+    forall a, b, c: Real;
+      real_at_most(a, b) -> real_at_most(b, c) -> real_at_most(a, c)
+    [using import(real) lessOrEqualTransitive]
+  @theSelfDifferenceIsZeroHere |
+    forall x: Real; real_sub(x, x) = real.ZERO
+    [by cite theSelfDifferenceIsZero]
+  @theBoundTimesZeroIsZero |
+    forall x: Real; real_mul(x, real.ZERO) = real.ZERO
+    [using import(real) mulZeroRight]
+  // THE STEP'S GUARD comes from its own: `succ(k) <= n` gives both `k < n` (so the ticks at k
+  // are ordered) and `k <= n` (so the inductive hypothesis applies).
+  @aSuccessorBoundGivesAStrictOne |
+    forall j, m: Nat; nat_at_most(succ(j), m) -> nat_less_than(j, m)
+    [using import(peano_order) aSuccessorBoundIsAStrictBound]
+  @aStrictBoundGivesAWeakOne |
+    forall j, m: Nat; nat_less_than(j, m) -> nat_at_most(j, m)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-p |
+        fix p: RealSeq {
+          @generalize-bound |
+            fix bound: Real {
+              @generalize-n |
+                fix n: Nat {
+                  @given-bounded |
+                    assume forall t: Real; real_at_most(abs(valueAt(f, t)), bound) {
+                      @given-ordered |
+                        assume forall i: Nat;
+                          nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i))) {
+                          @the-integrand-is-bounded |
+                            forall t: Real; real_at_most(abs(valueAt(f, t)), bound)
+                            [by hypothesis given-bounded]
+                          @the-ticks-are-ordered |
+                            forall i: Nat;
+                              nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+                            [by hypothesis given-ordered]
+
+                          // base case: the empty sum is ZERO, whose norm is zero, and the span
+                          // from the first tick to itself is zero. The guard is free here.
+                          @the-empty-sum-is-zero |
+                            riemannSum(f, p, NAT_ZERO) = ZERO
+                            [using specialize anEmptySum(f, p)]
+                          @theZeroHasNoSizeHere |
+                            abs(ZERO) = REAL_ZERO
+                            [by cite theZeroHasNoSize]
+                          @the-empty-norm-is-zero |
+                            abs(riemannSum(f, p, NAT_ZERO)) = REAL_ZERO
+                            [by rewrite the-empty-sum-is-zero theZeroHasNoSizeHere]
+                          @this-span-is-zero |
+                            real_sub(tick(p, NAT_ZERO), tick(p, NAT_ZERO)) = real.ZERO
+                            [using specialize theSelfDifferenceIsZeroHere(tick(p, NAT_ZERO))]
+                          @this-product-is-zero |
+                            real_mul(bound, real.ZERO) = real.ZERO
+                            [using specialize theBoundTimesZeroIsZero(bound)]
+                          @the-empty-span-bound-is-zero |
+                            real_mul(bound, real_sub(tick(p, NAT_ZERO), tick(p, NAT_ZERO))) = real.ZERO
+                            [by rewrite this-span-is-zero this-product-is-zero]
+                          @zero-is-at-most-zero |
+                            real_at_most(REAL_ZERO, REAL_ZERO)
+                            [using specialize atMostIsReflexive(REAL_ZERO)]
+                          @base-case-restated |
+                            real_at_most(REAL_ZERO,
+                              real_mul(bound, real_sub(tick(p, NAT_ZERO), tick(p, NAT_ZERO))))
+                            [by rewrite the-empty-span-bound-is-zero zero-is-at-most-zero]
+                          @base-case-unguarded |
+                            real_at_most(abs(riemannSum(f, p, NAT_ZERO)),
+                              real_mul(bound, real_sub(tick(p, NAT_ZERO), tick(p, NAT_ZERO))))
+                            [by rewrite the-empty-norm-is-zero base-case-restated]
+                          @base-case |
+                            nat_at_most(NAT_ZERO, n) ->
+                              real_at_most(abs(riemannSum(f, p, NAT_ZERO)),
+                              real_mul(bound, real_sub(tick(p, NAT_ZERO), tick(p, NAT_ZERO))))
+                            [using tautology base-case-unguarded]
+
+                          // inductive step
+                          @induction-step |
+                            fix k: Nat {
+                              @given-inductive-hypothesis |
+                                assume nat_at_most(k, n) ->
+                                  real_at_most(abs(riemannSum(f, p, k)),
+                                  real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO)))) {
+                                  @inductive-hypothesis |
+                                    nat_at_most(k, n) ->
+                                      real_at_most(abs(riemannSum(f, p, k)),
+                                      real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+                                    [by hypothesis given-inductive-hypothesis]
+                                  @given-the-successor-fits |
+                                    assume nat_at_most(succ(k), n) {
+                                      @the-successor-fits |
+                                        nat_at_most(succ(k), n)
+                                        [by hypothesis given-the-successor-fits]
+                                      @k-is-strictly-below |
+                                        nat_less_than(k, n)
+                                        [using specialize aSuccessorBoundGivesAStrictOne(k, n) the-successor-fits]
+                                      @k-fits |
+                                        nat_at_most(k, n)
+                                        [using specialize aStrictBoundGivesAWeakOne(k, n) k-is-strictly-below]
+                                      @the-sum-to-k-is-bounded |
+                                        real_at_most(abs(riemannSum(f, p, k)),
+                                          real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+                                        [by modus_ponens inductive-hypothesis k-fits]
+
+                                      // the appended cell, split by the triangle inequality
+                                      @the-sum-appends-a-cell |
+                                        riemannSum(f, p, succ(k)) =
+                                          add(riemannSum(f, p, k),
+                                          scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))
+                                        [using specialize anAppendedCell(f, p, k)]
+                                      @the-appended-norm-splits |
+                                        real_at_most(abs(add(riemannSum(f, p, k),
+                                          scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))),
+                                          real_add(abs(riemannSum(f, p, k)),
+                                          abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))))
+                                        [using specialize a-sum-is-at-most-the-sum-of-norms(riemannSum(f, p, k), scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))]
+
+                                      // the cell's width is nonnegative, so homogeneity applies
+                                      @the-ticks-are-ordered-here |
+                                        real_at_most(tick(p, k), tick(p, succ(k)))
+                                        [using specialize the-ticks-are-ordered(k) k-is-strictly-below]
+                                      @the-width-is-nonnegative |
+                                        real_at_most(real.ZERO, real_sub(tick(p, succ(k)), tick(p, k)))
+                                        [using specialize aNonnegativeDifference(tick(p, k), tick(p, succ(k))) the-ticks-are-ordered-here]
+                                      @the-cell-norm-is-the-width-times-the-value |
+                                        abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k)))) =
+                                          real_mul(real_sub(tick(p, succ(k)), tick(p, k)), abs(valueAt(f, tick(p, k))))
+                                        [using specialize scaling-multiplies-the-norm(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))) the-width-is-nonnegative]
+
+                                      // the value at this tick is under the bound
+                                      @the-value-here-is-bounded |
+                                        real_at_most(abs(valueAt(f, tick(p, k))), bound)
+                                        [using specialize the-integrand-is-bounded(tick(p, k))]
+                                      @the-cell-is-under-width-times-bound |
+                                        real_at_most(real_mul(real_sub(tick(p, succ(k)), tick(p, k)), abs(valueAt(f, tick(p, k)))),
+                                          real_mul(real_sub(tick(p, succ(k)), tick(p, k)), bound))
+                                        [using specialize aNonnegativeFactorPreservesAtMost(abs(valueAt(f, tick(p, k))), bound, real_sub(tick(p, succ(k)), tick(p, k))) the-value-here-is-bounded the-width-is-nonnegative]
+                                      @the-cell-norm-is-under-width-times-bound |
+                                        real_at_most(abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k)))),
+                                          real_mul(real_sub(tick(p, succ(k)), tick(p, k)), bound))
+                                        [by rewrite the-cell-norm-is-the-width-times-the-value the-cell-is-under-width-times-bound]
+
+                                      // add the two bounds, then telescope the span
+                                      @the-two-bounds-add |
+                                        real_at_most(real_add(abs(riemannSum(f, p, k)),
+                                          abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))),
+                                          real_add(real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))),
+                                          real_mul(real_sub(tick(p, succ(k)), tick(p, k)), bound)))
+                                        [using specialize adding-preserves-at-most(abs(riemannSum(f, p, k)), real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))), abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k)))), real_mul(real_sub(tick(p, succ(k)), tick(p, k)), bound)) the-sum-to-k-is-bounded the-cell-norm-is-under-width-times-bound]
+                                      @the-added-bound-is-the-telescoped-span |
+                                        real_add(real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))),
+                                          real_mul(real_sub(tick(p, succ(k)), tick(p, k)), bound)) =
+                                          real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO)))
+                                        [using specialize theSpanBoundAdds(bound, tick(p, NAT_ZERO), tick(p, k), tick(p, succ(k)))]
+                                      @the-appended-norm-is-under-the-span-bound |
+                                        real_at_most(real_add(abs(riemannSum(f, p, k)),
+                                          abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))),
+                                          real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO))))
+                                        [by rewrite the-added-bound-is-the-telescoped-span the-two-bounds-add]
+                                      @the-appended-sum-is-under-the-span-bound |
+                                        real_at_most(abs(add(riemannSum(f, p, k),
+                                          scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))),
+                                          real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO))))
+                                        [using specialize at-most-is-transitive(abs(add(riemannSum(f, p, k), scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))), real_add(abs(riemannSum(f, p, k)), abs(scale(real_sub(tick(p, succ(k)), tick(p, k)), valueAt(f, tick(p, k))))), real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO)))) the-appended-norm-splits the-appended-norm-is-under-the-span-bound]
+                                      @conclusion-the-step-holds |
+                                        real_at_most(abs(riemannSum(f, p, succ(k))),
+                                          real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO))))
+                                        [by rewrite the-sum-appends-a-cell the-appended-sum-is-under-the-span-bound]
+                                    }
+                                  @conclusion-the-step |
+                                    nat_at_most(succ(k), n) ->
+                                      real_at_most(abs(riemannSum(f, p, succ(k))),
+                                      real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO))))
+                                    [by discharge given-the-successor-fits]
+                                }
+                              @conclusion-step-at-k |
+                                (nat_at_most(k, n) ->
+                                  real_at_most(abs(riemannSum(f, p, k)),
+                                  real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))) ->
+                                  (nat_at_most(succ(k), n) ->
+                                  real_at_most(abs(riemannSum(f, p, succ(k))),
+                                  real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO)))))
+                                [by discharge given-inductive-hypothesis]
+                            }
+                          @induction-step-for-all-k |
+                            forall k: Nat;
+                              (nat_at_most(k, n) ->
+                              real_at_most(abs(riemannSum(f, p, k)),
+                              real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))) ->
+                              (nat_at_most(succ(k), n) ->
+                              real_at_most(abs(riemannSum(f, p, succ(k))),
+                              real_mul(bound, real_sub(tick(p, succ(k)), tick(p, NAT_ZERO)))))
+                            [by generalize induction-step]
+                          @conclusion-the-bound-holds |
+                            forall k: Nat;
+                              nat_at_most(k, n) ->
+                              real_at_most(abs(riemannSum(f, p, k)),
+                              real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+                            [using instantiation peano.induction((fun k: Nat => nat_at_most(k, n) -> real_at_most(abs(riemannSum(f, p, k)), real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO)))))) base-case induction-step-for-all-k]
+                        }
+                      @conclusion-given-ordered |
+                        (forall i: Nat;
+                          nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+                          forall k: Nat;
+                          nat_at_most(k, n) ->
+                          real_at_most(abs(riemannSum(f, p, k)),
+                          real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+                        [by discharge given-ordered]
+                    }
+                  @conclusion-at-n |
+                    (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                      (forall i: Nat;
+                      nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+                      forall k: Nat;
+                      nat_at_most(k, n) ->
+                      real_at_most(abs(riemannSum(f, p, k)),
+                      real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+                    [by discharge given-bounded]
+                }
+              @discharge-n |
+                forall n: Nat;
+                  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                  (forall i: Nat;
+                  nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+                  forall k: Nat;
+                  nat_at_most(k, n) ->
+                  real_at_most(abs(riemannSum(f, p, k)),
+                  real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+                [by generalize generalize-n]
+            }
+          @discharge-bound |
+            forall bound: Real; forall n: Nat;
+              (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+              (forall i: Nat;
+              nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+              forall k: Nat;
+              nat_at_most(k, n) ->
+              real_at_most(abs(riemannSum(f, p, k)),
+              real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+            [by generalize generalize-bound]
+        }
+      @discharge-p |
+        forall p: RealSeq; forall bound: Real; forall n: Nat;
+          (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+          (forall i: Nat;
+          nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+          forall k: Nat;
+          nat_at_most(k, n) ->
+          real_at_most(abs(riemannSum(f, p, k)),
+          real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Integrand; forall p: RealSeq; forall bound: Real; forall n: Nat;
+      (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+      (forall i: Nat;
+      nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))) ->
+      forall k: Nat;
+      nat_at_most(k, n) ->
+      real_at_most(abs(riemannSum(f, p, k)),
+      real_mul(bound, real_sub(tick(p, k), tick(p, NAT_ZERO))))
+    [by generalize generalize-f]
+qed
+
+// A PARTITION'S TICKS ARE WEAKLY ORDERED below its count — the definition gives the strict
+// order, and the bound above reads the weak one.
+theorem aPartitionsTicksAreWeaklyOrdered: forall p: RealSeq; forall n: Nat; forall a, b: Real;
+  isPartitionOf(p, n, a, b) ->
+  forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+proof
+  @what-a-partition-is |
+    forall q: RealSeq; forall k: Nat; forall x, y: Real;
+      isPartitionOf(q, k, x, y) iff
+      (tick(q, NAT_ZERO) = x and tick(q, k) = y
+      and (forall i: Nat; nat_less_than(i, k) -> real_less_than(tick(q, i), tick(q, succ(i)))))
+    [by cite definitionOfIsPartitionOf]
+  @strict-is-weak |
+    forall x, y: Real; real_less_than(x, y) -> real_at_most(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-p |
+    fix p: RealSeq {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-a-partition |
+                    assume isPartitionOf(p, n, a, b) {
+                      @it-is-a-partition |
+                        isPartitionOf(p, n, a, b)
+                        [by hypothesis given-a-partition]
+                      @the-criterion |
+                        isPartitionOf(p, n, a, b) iff
+                          (tick(p, NAT_ZERO) = a and tick(p, n) = b
+                          and (forall i: Nat;
+                          nat_less_than(i, n) -> real_less_than(tick(p, i), tick(p, succ(i)))))
+                        [using specialize what-a-partition-is(p, n, a, b)]
+                      @the-ticks-strictly-increase |
+                        forall i: Nat;
+                          nat_less_than(i, n) -> real_less_than(tick(p, i), tick(p, succ(i)))
+                        [using tautology the-criterion it-is-a-partition]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-below-n |
+                            assume nat_less_than(i, n) {
+                              @below-n |
+                                nat_less_than(i, n)
+                                [by hypothesis given-below-n]
+                              @strictly-increasing-here |
+                                real_less_than(tick(p, i), tick(p, succ(i)))
+                                [using specialize the-ticks-strictly-increase(i) below-n]
+                              @conclusion-weakly-ordered |
+                                real_at_most(tick(p, i), tick(p, succ(i)))
+                                [using specialize strict-is-weak(tick(p, i), tick(p, succ(i))) strictly-increasing-here]
+                            }
+                          @conclusion-at-i |
+                            nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+                            [by discharge given-below-n]
+                        }
+                      @conclusion-the-ticks-are-ordered |
+                        forall i: Nat;
+                          nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+                        [by generalize generalize-i]
+                    }
+                  @conclusion-at-b |
+                    isPartitionOf(p, n, a, b) ->
+                      forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+                    [by discharge given-a-partition]
+                }
+              @discharge-b |
+                forall b: Real;
+                  isPartitionOf(p, n, a, b) ->
+                  forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              isPartitionOf(p, n, a, b) ->
+              forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+            [by generalize generalize-a]
+        }
+      @discharge-n |
+        forall n: Nat; forall a, b: Real;
+          isPartitionOf(p, n, a, b) ->
+          forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall p: RealSeq; forall n: Nat; forall a, b: Real;
+      isPartitionOf(p, n, a, b) ->
+      forall i: Nat; nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+    [by generalize generalize-p]
+qed
+
+// A RIEMANN SUM OVER A PARTITION IS BOUNDED BY `M` TIMES THE INTERVAL WIDTH — the bound above at
+// `k = n`, with the partition's endpoints substituted for its first and last ticks.
+theorem aRiemannSumOverAPartitionIsBounded: forall f: Integrand; forall p: RealSeq; forall n: Nat;
+  forall a, b: Real; forall bound: Real;
+  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+  isPartitionOf(p, n, a, b) ->
+  real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+proof
+  @the-span-bound |
+    forall g: Integrand; forall q: RealSeq; forall m: Real; forall k: Nat;
+      (forall t: Real; real_at_most(abs(valueAt(g, t)), m)) ->
+      (forall i: Nat; nat_less_than(i, k) -> real_at_most(tick(q, i), tick(q, succ(i)))) ->
+      forall j: Nat;
+      nat_at_most(j, k) ->
+      real_at_most(abs(riemannSum(g, q, j)),
+      real_mul(m, real_sub(tick(q, j), tick(q, NAT_ZERO))))
+    [by cite aRiemannSumIsBoundedByTheBoundTimesTheSpan]
+  @the-ticks-are-weakly-ordered |
+    forall q: RealSeq; forall k: Nat; forall x, y: Real;
+      isPartitionOf(q, k, x, y) ->
+      forall i: Nat; nat_less_than(i, k) -> real_at_most(tick(q, i), tick(q, succ(i)))
+    [by cite aPartitionsTicksAreWeaklyOrdered]
+  @the-first-tick-is-the-left-endpoint |
+    forall q: RealSeq; forall k: Nat; forall x, y: Real;
+      isPartitionOf(q, k, x, y) -> tick(q, NAT_ZERO) = x
+    [by cite aPartitionStartsAtTheLeftEndpoint]
+  @the-last-tick-is-the-right-endpoint |
+    forall q: RealSeq; forall k: Nat; forall x, y: Real;
+      isPartitionOf(q, k, x, y) -> tick(q, k) = y
+    [by cite aPartitionEndsAtTheRightEndpoint]
+  @everyNatFitsItself |
+    forall k: Nat; nat_at_most(k, k)
+    [using import(peano_order) lessOrEqualRefl]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-p |
+        fix p: RealSeq {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-b |
+                    fix b: Real {
+                      @generalize-bound |
+                        fix bound: Real {
+                          @given-bounded |
+                            assume forall t: Real; real_at_most(abs(valueAt(f, t)), bound) {
+                              @given-a-partition |
+                                assume isPartitionOf(p, n, a, b) {
+                                  @the-integrand-is-bounded |
+                                    forall t: Real; real_at_most(abs(valueAt(f, t)), bound)
+                                    [by hypothesis given-bounded]
+                                  @it-is-a-partition |
+                                    isPartitionOf(p, n, a, b)
+                                    [by hypothesis given-a-partition]
+                                  @these-ticks-are-ordered |
+                                    forall i: Nat;
+                                      nat_less_than(i, n) -> real_at_most(tick(p, i), tick(p, succ(i)))
+                                    [using specialize the-ticks-are-weakly-ordered(p, n, a, b) it-is-a-partition]
+                                  @n-fits-itself |
+                                    nat_at_most(n, n)
+                                    [using specialize everyNatFitsItself(n)]
+                                  @the-span-bound-at-every-count |
+                                    forall j: Nat;
+                                      nat_at_most(j, n) ->
+                                      real_at_most(abs(riemannSum(f, p, j)),
+                                      real_mul(bound, real_sub(tick(p, j), tick(p, NAT_ZERO))))
+                                    [using specialize the-span-bound(f, p, bound, n) the-integrand-is-bounded these-ticks-are-ordered]
+                                  @the-sum-at-n-is-bounded |
+                                    real_at_most(abs(riemannSum(f, p, n)),
+                                      real_mul(bound, real_sub(tick(p, n), tick(p, NAT_ZERO))))
+                                    [using specialize the-span-bound-at-every-count(n) n-fits-itself]
+                                  @the-first-tick-here |
+                                    tick(p, NAT_ZERO) = a
+                                    [using specialize the-first-tick-is-the-left-endpoint(p, n, a, b) it-is-a-partition]
+                                  @the-last-tick-here |
+                                    tick(p, n) = b
+                                    [using specialize the-last-tick-is-the-right-endpoint(p, n, a, b) it-is-a-partition]
+                                  @with-the-left-endpoint |
+                                    real_at_most(abs(riemannSum(f, p, n)),
+                                      real_mul(bound, real_sub(tick(p, n), a)))
+                                    [by rewrite the-first-tick-here the-sum-at-n-is-bounded]
+                                  @conclusion-bounded-by-the-width |
+                                    real_at_most(abs(riemannSum(f, p, n)),
+                                      real_mul(bound, real_sub(b, a)))
+                                    [by rewrite the-last-tick-here with-the-left-endpoint]
+                                }
+                              @conclusion-given-a-partition |
+                                isPartitionOf(p, n, a, b) ->
+                                  real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+                                [by discharge given-a-partition]
+                            }
+                          @conclusion-at-bound |
+                            (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                              isPartitionOf(p, n, a, b) ->
+                              real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+                            [by discharge given-bounded]
+                        }
+                      @discharge-bound |
+                        forall bound: Real;
+                          (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                          isPartitionOf(p, n, a, b) ->
+                          real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+                        [by generalize generalize-bound]
+                    }
+                  @discharge-b |
+                    forall b: Real; forall bound: Real;
+                      (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                      isPartitionOf(p, n, a, b) ->
+                      real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Real; forall bound: Real;
+                  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                  isPartitionOf(p, n, a, b) ->
+                  real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+                [by generalize generalize-a]
+            }
+          @discharge-n |
+            forall n: Nat; forall a, b: Real; forall bound: Real;
+              (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+              isPartitionOf(p, n, a, b) ->
+              real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+            [by generalize generalize-n]
+        }
+      @discharge-p |
+        forall p: RealSeq; forall n: Nat; forall a, b: Real; forall bound: Real;
+          (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+          isPartitionOf(p, n, a, b) ->
+          real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Integrand; forall p: RealSeq; forall n: Nat; forall a, b: Real; forall bound: Real;
+      (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+      isPartitionOf(p, n, a, b) ->
+      real_at_most(abs(riemannSum(f, p, n)), real_mul(bound, real_sub(b, a)))
+    [by generalize generalize-f]
+qed
+
+// THE REVERSE TRIANGLE INEQUALITY, in the form an ML bound needs: `|v| <= |v − w| + |w|`. The
+// midpoint split at `w` gives it, once the norm is read as the distance from zero.
+theorem theNormIsAtMostTheDifferencePlusTheOther: forall v, w: Value;
+  real_at_most(abs(v), real_add(abs(sub(v, w)), abs(w)))
+proof
+  @the-difference-splits |
+    forall x, y, z: Value;
+      real_at_most(abs(sub(x, z)), real_add(abs(sub(x, y)), abs(sub(y, z))))
+    [by cite aDifferenceSplitsThroughAMidpoint]
+  @the-norm-is-the-distance-from-zero |
+    forall u: Value; abs(u) = abs(sub(u, ZERO))
+    [by cite theNormIsTheDistanceFromZero]
+  @generalize-v |
+    fix v: Value {
+      @generalize-w |
+        fix w: Value {
+          @split-at-w |
+            real_at_most(abs(sub(v, ZERO)), real_add(abs(sub(v, w)), abs(sub(w, ZERO))))
+            [using specialize the-difference-splits(v, w, ZERO)]
+          @v-as-a-distance |
+            abs(v) = abs(sub(v, ZERO))
+            [using specialize the-norm-is-the-distance-from-zero(v)]
+          @w-as-a-distance |
+            abs(w) = abs(sub(w, ZERO))
+            [using specialize the-norm-is-the-distance-from-zero(w)]
+          @with-v-as-a-norm |
+            real_at_most(abs(v), real_add(abs(sub(v, w)), abs(sub(w, ZERO))))
+            [by rewrite v-as-a-distance split-at-w]
+          @conclusion-the-reverse-triangle |
+            real_at_most(abs(v), real_add(abs(sub(v, w)), abs(w)))
+            [by rewrite w-as-a-distance with-v-as-a-norm]
+        }
+      @discharge-w |
+        forall w: Value; real_at_most(abs(v), real_add(abs(sub(v, w)), abs(w)))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall v, w: Value; real_at_most(abs(v), real_add(abs(sub(v, w)), abs(w)))
+    [by generalize generalize-v]
+qed
+
+// THE ML BOUND. `|∫_a^b f| <= M·(b − a)` when `|f| <= M`. Every fine partition's Riemann sum is
+// both within ε of the integral and under `M·(b − a)`, so the approximation principle carries the
+// bound to the integral. The nondegeneracy `a < b` is what makes fine partitions exist.
+theorem theIntegralIsBoundedByTheBoundTimesTheWidth: forall f: Integrand; forall a, b: Real;
+  forall bound: Real;
+  real_less_than(a, b) ->
+  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+  isIntegrableOn(f, a, b) ->
+  real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+proof
+  @what-integrating-to-means |
+    forall g: Integrand; forall x, y: Real; forall v: Value;
+      integratesTo(g, x, y, v) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists m: Real; real_less_than(REAL_ZERO, m) and
+      (forall q: RealSeq; forall k: Nat;
+      isPartitionOf(q, k, x, y) -> hasMeshBelow(q, k, m) ->
+      real_less_than(abs(sub(riemannSum(g, q, k), v)), ep)))
+    [by cite definitionOfIntegratesTo]
+  @the-integral-integrates |
+    forall g: Integrand; forall x, y: Real;
+      isIntegrableOn(g, x, y) -> integratesTo(g, x, y, integral(g, x, y))
+    [by cite definitionOfIntegral]
+  @partitions-exist-at-any-mesh |
+    forall x, y: Real; forall m: Real;
+      real_less_than(x, y) -> real_less_than(REAL_ZERO, m) ->
+      exists q: RealSeq; exists k: Nat; isPartitionOf(q, k, x, y) and hasMeshBelow(q, k, m)
+    [by cite thePartitionsAtAnyMeshExist]
+  @a-sum-over-a-partition-is-bounded |
+    forall g: Integrand; forall q: RealSeq; forall k: Nat; forall x, y: Real; forall m: Real;
+      (forall t: Real; real_at_most(abs(valueAt(g, t)), m)) ->
+      isPartitionOf(q, k, x, y) ->
+      real_at_most(abs(riemannSum(g, q, k)), real_mul(m, real_sub(y, x)))
+    [by cite aRiemannSumOverAPartitionIsBounded]
+  @the-reverse-triangle |
+    forall v, w: Value; real_at_most(abs(v), real_add(abs(sub(v, w)), abs(w)))
+    [by cite theNormIsAtMostTheDifferencePlusTheOther]
+  @a-difference-is-symmetric |
+    forall v, w: Value; abs(sub(v, w)) = abs(sub(w, v))
+    [by cite aDifferenceIsSymmetric]
+  @the-principle |
+    forall x, m: Real;
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists y: Real; real_at_most(real_sub(x, y), ep) and real_at_most(y, m)) ->
+      real_at_most(x, m)
+    [using import(approximation) aBoundRespectedByEveryApproximationIsRespected]
+  @moving-a-summand |
+    forall x, y, ep: Real;
+      real_at_most(x, real_add(y, ep)) -> real_at_most(real_sub(x, y), ep)
+    [using import(approximation) aDifferenceIsBelowWhenTheSumBounds]
+  @adding-preserves-at-most-on-the-right |
+    forall u, v, c: Real; real_at_most(u, v) -> real_at_most(real_add(u, c), real_add(v, c))
+    [using import(real) lessOrEqualAddRight]
+  @at-most-is-transitive |
+    forall u, v, w: Real;
+      real_at_most(u, v) -> real_at_most(v, w) -> real_at_most(u, w)
+    [using import(real) lessOrEqualTransitive]
+  @strict-is-weak |
+    forall u, v: Real; real_less_than(u, v) -> real_at_most(u, v)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @generalize-bound |
+                fix bound: Real {
+                  @given-nondegenerate |
+                    assume real_less_than(a, b) {
+                      @given-bounded |
+                        assume forall t: Real; real_at_most(abs(valueAt(f, t)), bound) {
+                          @given-integrable |
+                            assume isIntegrableOn(f, a, b) {
+                              @nondegenerate |
+                                real_less_than(a, b)
+                                [by hypothesis given-nondegenerate]
+                              @the-integrand-is-bounded |
+                                forall t: Real; real_at_most(abs(valueAt(f, t)), bound)
+                                [by hypothesis given-bounded]
+                              @integrable |
+                                isIntegrableOn(f, a, b)
+                                [by hypothesis given-integrable]
+                              @it-integrates-to-its-integral |
+                                integratesTo(f, a, b, integral(f, a, b))
+                                [using specialize the-integral-integrates(f, a, b) integrable]
+                              @the-criterion |
+                                integratesTo(f, a, b, integral(f, a, b)) iff
+                                  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists m: Real; real_less_than(REAL_ZERO, m) and
+                                  (forall q: RealSeq; forall k: Nat;
+                                  isPartitionOf(q, k, a, b) -> hasMeshBelow(q, k, m) ->
+                                  real_less_than(abs(sub(riemannSum(f, q, k), integral(f, a, b))), ep)))
+                                [using specialize what-integrating-to-means(f, a, b, integral(f, a, b))]
+                              @the-epsilon-condition |
+                                forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists m: Real; real_less_than(REAL_ZERO, m) and
+                                  (forall q: RealSeq; forall k: Nat;
+                                  isPartitionOf(q, k, a, b) -> hasMeshBelow(q, k, m) ->
+                                  real_less_than(abs(sub(riemannSum(f, q, k), integral(f, a, b))), ep))
+                                [using tautology the-criterion it-integrates-to-its-integral]
+
+                              // AT EVERY POSITIVE ε an approximation exists: take a partition at
+                              // the mesh ε licenses, and its Riemann sum's norm is within ε of
+                              // the integral's norm while respecting the ML bound.
+                              @an-approximation-at-every-epsilon |
+                                forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists y: Real;
+                                  real_at_most(real_sub(abs(integral(f, a, b)), y), ep)
+                                  and real_at_most(y, real_mul(bound, real_sub(b, a)))
+                                [by generalize approximations-exist]
+                              @approximations-exist |
+                                fix ep: Real {
+                                  @given-epsilon-positive |
+                                    assume real_less_than(REAL_ZERO, ep) {
+                                      @epsilon-positive |
+                                        real_less_than(REAL_ZERO, ep)
+                                        [by hypothesis given-epsilon-positive]
+                                      @a-mesh-exists |
+                                        exists m: Real; real_less_than(REAL_ZERO, m) and
+                                          (forall q: RealSeq; forall k: Nat;
+                                          isPartitionOf(q, k, a, b) -> hasMeshBelow(q, k, m) ->
+                                          real_less_than(abs(sub(riemannSum(f, q, k), integral(f, a, b))), ep))
+                                        [using specialize the-epsilon-condition(ep) epsilon-positive]
+                                      @conclusion-an-approximation-exists |
+                                        exists y: Real;
+                                          real_at_most(real_sub(abs(integral(f, a, b)), y), ep)
+                                          and real_at_most(y, real_mul(bound, real_sub(b, a)))
+                                        [by unpacked with-the-mesh]
+                                      @with-the-mesh |
+                                        unpack mesh: Real from a-mesh-exists {
+                                          @the-mesh-facts |
+                                            real_less_than(REAL_ZERO, mesh) and
+                                              (forall q: RealSeq; forall k: Nat;
+                                              isPartitionOf(q, k, a, b) -> hasMeshBelow(q, k, mesh) ->
+                                              real_less_than(abs(sub(riemannSum(f, q, k), integral(f, a, b))), ep))
+                                            [by hypothesis with-the-mesh]
+                                          @the-mesh-is-positive |
+                                            real_less_than(REAL_ZERO, mesh)
+                                            [by and_lhs the-mesh-facts]
+                                          @fine-partitions-approximate |
+                                            forall q: RealSeq; forall k: Nat;
+                                              isPartitionOf(q, k, a, b) -> hasMeshBelow(q, k, mesh) ->
+                                              real_less_than(abs(sub(riemannSum(f, q, k), integral(f, a, b))), ep)
+                                            [by and_rhs the-mesh-facts]
+                                          @a-fine-partition-exists |
+                                            exists q: RealSeq; exists k: Nat;
+                                              isPartitionOf(q, k, a, b) and hasMeshBelow(q, k, mesh)
+                                            [using specialize partitions-exist-at-any-mesh(a, b, mesh) nondegenerate the-mesh-is-positive]
+                                          @conclusion-with-the-mesh |
+                                            exists y: Real;
+                                              real_at_most(real_sub(abs(integral(f, a, b)), y), ep)
+                                              and real_at_most(y, real_mul(bound, real_sub(b, a)))
+                                            [by unpacked with-the-partition]
+                                          @with-the-partition |
+                                            unpack part: RealSeq from a-fine-partition-exists {
+                                              @the-count-exists |
+                                                exists k: Nat;
+                                                  isPartitionOf(part, k, a, b) and hasMeshBelow(part, k, mesh)
+                                                [by hypothesis with-the-partition]
+                                              @conclusion-with-the-partition |
+                                                exists y: Real;
+                                                  real_at_most(real_sub(abs(integral(f, a, b)), y), ep)
+                                                  and real_at_most(y, real_mul(bound, real_sub(b, a)))
+                                                [by unpacked with-the-count]
+                                              @with-the-count |
+                                                unpack count: Nat from the-count-exists {
+                                                  @the-partition-facts |
+                                                    isPartitionOf(part, count, a, b)
+                                                      and hasMeshBelow(part, count, mesh)
+                                                    [by hypothesis with-the-count]
+                                                  @it-is-a-partition |
+                                                    isPartitionOf(part, count, a, b)
+                                                    [by and_lhs the-partition-facts]
+                                                  @it-is-fine |
+                                                    hasMeshBelow(part, count, mesh)
+                                                    [by and_rhs the-partition-facts]
+
+                                                  // the sum is within ε of the integral
+                                                  @the-sum-is-within-epsilon |
+                                                    real_less_than(abs(sub(riemannSum(f, part, count), integral(f, a, b))), ep)
+                                                    [using specialize fine-partitions-approximate(part, count) it-is-a-partition it-is-fine]
+                                                  @the-difference-is-symmetric-here |
+                                                    abs(sub(integral(f, a, b), riemannSum(f, part, count))) =
+                                                      abs(sub(riemannSum(f, part, count), integral(f, a, b)))
+                                                    [using specialize a-difference-is-symmetric(integral(f, a, b), riemannSum(f, part, count))]
+                                                  @the-other-difference-is-within-epsilon |
+                                                    real_less_than(abs(sub(integral(f, a, b), riemannSum(f, part, count))), ep)
+                                                    [by rewrite the-difference-is-symmetric-here the-sum-is-within-epsilon]
+                                                  @the-other-difference-is-weakly-within |
+                                                    real_at_most(abs(sub(integral(f, a, b), riemannSum(f, part, count))), ep)
+                                                    [using specialize strict-is-weak(abs(sub(integral(f, a, b), riemannSum(f, part, count))), ep) the-other-difference-is-within-epsilon]
+
+                                                  // so the integral's norm is at most the sum's norm plus ε
+                                                  @the-reverse-triangle-here |
+                                                    real_at_most(abs(integral(f, a, b)),
+                                                      real_add(abs(sub(integral(f, a, b), riemannSum(f, part, count))),
+                                                      abs(riemannSum(f, part, count))))
+                                                    [using specialize the-reverse-triangle(integral(f, a, b), riemannSum(f, part, count))]
+                                                  @the-split-is-under-epsilon-plus-the-sum |
+                                                    real_at_most(real_add(abs(sub(integral(f, a, b), riemannSum(f, part, count))),
+                                                      abs(riemannSum(f, part, count))),
+                                                      real_add(ep, abs(riemannSum(f, part, count))))
+                                                    [using specialize adding-preserves-at-most-on-the-right(abs(sub(integral(f, a, b), riemannSum(f, part, count))), ep, abs(riemannSum(f, part, count))) the-other-difference-is-weakly-within]
+                                                  @the-integral-is-under-epsilon-plus-the-sum |
+                                                    real_at_most(abs(integral(f, a, b)),
+                                                      real_add(ep, abs(riemannSum(f, part, count))))
+                                                    [using specialize at-most-is-transitive(abs(integral(f, a, b)), real_add(abs(sub(integral(f, a, b), riemannSum(f, part, count))), abs(riemannSum(f, part, count))), real_add(ep, abs(riemannSum(f, part, count)))) the-reverse-triangle-here the-split-is-under-epsilon-plus-the-sum]
+                                                  @the-sum-as-a-left-summand |
+                                                    real_add(ep, abs(riemannSum(f, part, count))) =
+                                                      real_add(abs(riemannSum(f, part, count)), ep)
+                                                    [using polynomial(real)]
+                                                  @the-integral-is-under-the-sum-plus-epsilon |
+                                                    real_at_most(abs(integral(f, a, b)),
+                                                      real_add(abs(riemannSum(f, part, count)), ep))
+                                                    [by rewrite the-sum-as-a-left-summand the-integral-is-under-epsilon-plus-the-sum]
+                                                  @the-gap-to-the-sum-is-under-epsilon |
+                                                    real_at_most(real_sub(abs(integral(f, a, b)), abs(riemannSum(f, part, count))), ep)
+                                                    [using specialize moving-a-summand(abs(integral(f, a, b)), abs(riemannSum(f, part, count)), ep) the-integral-is-under-the-sum-plus-epsilon]
+
+                                                  // and the sum itself respects the ML bound
+                                                  @the-sum-respects-the-bound |
+                                                    real_at_most(abs(riemannSum(f, part, count)),
+                                                      real_mul(bound, real_sub(b, a)))
+                                                    [using specialize a-sum-over-a-partition-is-bounded(f, part, count, a, b, bound) the-integrand-is-bounded it-is-a-partition]
+                                                  @both-halves |
+                                                    real_at_most(real_sub(abs(integral(f, a, b)), abs(riemannSum(f, part, count))), ep)
+                                                      and real_at_most(abs(riemannSum(f, part, count)), real_mul(bound, real_sub(b, a)))
+                                                    [by both the-gap-to-the-sum-is-under-epsilon the-sum-respects-the-bound]
+                                                  @conclusion-with-the-count |
+                                                    exists y: Real;
+                                                      real_at_most(real_sub(abs(integral(f, a, b)), y), ep)
+                                                      and real_at_most(y, real_mul(bound, real_sub(b, a)))
+                                                    [by witness(abs(riemannSum(f, part, count))) both-halves]
+                                                }
+                                            }
+                                        }
+                                    }
+                                  @conclusion-at-epsilon |
+                                    real_less_than(REAL_ZERO, ep) ->
+                                      exists y: Real;
+                                      real_at_most(real_sub(abs(integral(f, a, b)), y), ep)
+                                      and real_at_most(y, real_mul(bound, real_sub(b, a)))
+                                    [by discharge given-epsilon-positive]
+                                }
+                              @conclusion-the-ml-bound |
+                                real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+                                [using specialize the-principle(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a))) an-approximation-at-every-epsilon]
+                            }
+                          @conclusion-given-integrable |
+                            isIntegrableOn(f, a, b) ->
+                              real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+                            [by discharge given-integrable]
+                        }
+                      @conclusion-given-bounded |
+                        (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                          isIntegrableOn(f, a, b) ->
+                          real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+                        [by discharge given-bounded]
+                    }
+                  @conclusion-at-bound |
+                    real_less_than(a, b) ->
+                      (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                      isIntegrableOn(f, a, b) ->
+                      real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+                    [by discharge given-nondegenerate]
+                }
+              @discharge-bound |
+                forall bound: Real;
+                  real_less_than(a, b) ->
+                  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+                  isIntegrableOn(f, a, b) ->
+                  real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+                [by generalize generalize-bound]
+            }
+          @discharge-b |
+            forall b: Real; forall bound: Real;
+              real_less_than(a, b) ->
+              (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+              isIntegrableOn(f, a, b) ->
+              real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real; forall bound: Real;
+          real_less_than(a, b) ->
+          (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+          isIntegrableOn(f, a, b) ->
+          real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall bound: Real;
+      real_less_than(a, b) ->
+      (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+      isIntegrableOn(f, a, b) ->
+      real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
     [by generalize generalize-f]
 qed

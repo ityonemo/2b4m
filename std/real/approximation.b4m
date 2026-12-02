@@ -1,0 +1,345 @@
+// std/real/approximation.b4m — WHAT HOLDS OF A LIMIT BECAUSE IT HOLDS OF ITS APPROXIMATIONS.
+//
+// A bound that every approximation respects is respected by the thing approximated. That is the
+// step every ε argument ends on: having shown `|x − a| < ε` for all positive ε, conclude a
+// property of `a` that holds of each `x`.
+//
+// THE MECHANISM IS THE SEPARATING EPSILON. If `a` exceeded the bound `m`, then `a − m` is itself
+// a positive epsilon, and an approximation within it would have to exceed `m` as well — which
+// contradicts what the approximations respect.
+theory real <<< "std/real.b4m"
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const TWO = real.TWO
+oper div = real.div
+oper add = real.add
+oper sub = real.sub
+pred less_than = real.less_than
+pred at_most = real.less_or_equal
+
+// What this file proves (verified manifest):
+intheory aGapAboveABoundIsPositive
+intheory anApproximationWithinTheGapExceedsTheBound
+intheory aBoundRespectedByEveryApproximationIsRespected
+intheory aHalfOfAPositiveIsBelowIt
+intheory aDifferenceIsBelowWhenTheSumBounds
+
+// THE SEPARATING GAP IS POSITIVE: when `m < a`, the gap `a − m` is positive.
+theorem aGapAboveABoundIsPositive: forall a, m: Real;
+  less_than(m, a) -> less_than(ZERO, sub(a, m))
+proof
+  @subtracting-the-same-preserves |
+    forall x, y, c: Real; less_than(x, y) -> less_than(sub(x, c), sub(y, c))
+    [using import(real) lessThanSubRight]
+  @the-self-difference-is-zero |
+    forall x: Real; sub(x, x) = ZERO
+    [using polynomial_quantified(real)]
+  @generalize-a |
+    fix a: Real {
+      @generalize-m |
+        fix m: Real {
+          @given-below |
+            assume less_than(m, a) {
+              @below |
+                less_than(m, a)
+                [by hypothesis given-below]
+              @shifted-by-m |
+                less_than(sub(m, m), sub(a, m))
+                [using specialize subtracting-the-same-preserves(m, a, m) below]
+              @m-minus-m-is-zero |
+                sub(m, m) = ZERO
+                [using specialize the-self-difference-is-zero(m)]
+              @conclusion-the-gap-is-positive |
+                less_than(ZERO, sub(a, m))
+                [by rewrite m-minus-m-is-zero shifted-by-m]
+            }
+          @conclusion-at-m |
+            less_than(m, a) -> less_than(ZERO, sub(a, m))
+            [by discharge given-below]
+        }
+      @discharge-m |
+        forall m: Real; less_than(m, a) -> less_than(ZERO, sub(a, m))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a, m: Real; less_than(m, a) -> less_than(ZERO, sub(a, m))
+    [by generalize generalize-a]
+qed
+
+// AN APPROXIMATION WITHIN THE SEPARATING GAP STILL EXCEEDS THE BOUND: if `a − x < a − m` then
+// `m < x`, by cancelling `a` on the left of the equivalent `add` form.
+theorem anApproximationWithinTheGapExceedsTheBound: forall a, m, x: Real;
+  less_than(sub(a, x), sub(a, m)) -> less_than(m, x)
+proof
+  @cancelling-on-the-left |
+    forall c, u, v: Real; less_than(add(c, u), add(c, v)) -> less_than(u, v)
+    [using import(real) lessThanAddCancelLeft]
+  @generalize-a |
+    fix a: Real {
+      @generalize-m |
+        fix m: Real {
+          @generalize-x |
+            fix x: Real {
+              @given-within |
+                assume less_than(sub(a, x), sub(a, m)) {
+                  @within |
+                    less_than(sub(a, x), sub(a, m))
+                    [by hypothesis given-within]
+                  // both differences share the summand `a − (x + m)`, so the inequality is a
+                  // left-cancellation once each side is written against it.
+                  @the-left-as-a-sum |
+                    sub(a, x) = add(sub(a, add(x, m)), m)
+                    [using polynomial(real)]
+                  @the-right-as-a-sum |
+                    sub(a, m) = add(sub(a, add(x, m)), x)
+                    [using polynomial(real)]
+                  @within-as-sums |
+                    less_than(add(sub(a, add(x, m)), m), add(sub(a, add(x, m)), x))
+                    [by rewrite the-left-as-a-sum within-rewritten]
+                  @within-rewritten |
+                    less_than(sub(a, x), add(sub(a, add(x, m)), x))
+                    [by rewrite the-right-as-a-sum within]
+                  @conclusion-exceeds |
+                    less_than(m, x)
+                    [using specialize cancelling-on-the-left(sub(a, add(x, m)), m, x) within-as-sums]
+                }
+              @conclusion-at-x |
+                less_than(sub(a, x), sub(a, m)) -> less_than(m, x)
+                [by discharge given-within]
+            }
+          @discharge-x |
+            forall x: Real;
+              less_than(sub(a, x), sub(a, m)) -> less_than(m, x)
+            [by generalize generalize-x]
+        }
+      @discharge-m |
+        forall m, x: Real;
+          less_than(sub(a, x), sub(a, m)) -> less_than(m, x)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a, m, x: Real;
+      less_than(sub(a, x), sub(a, m)) -> less_than(m, x)
+    [by generalize generalize-a]
+qed
+
+// HALF OF A POSITIVE IS BELOW IT — what makes a weak bound by half a strict bound by the whole.
+theorem aHalfOfAPositiveIsBelowIt: forall u: Real;
+  less_than(ZERO, u) -> less_than(div(u, TWO), u)
+proof
+  @two-is-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @halves-make-whole |
+    forall x: Real; add(div(x, TWO), div(x, TWO)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @half-is-positive |
+    forall x: Real; less_than(ZERO, x) -> less_than(ZERO, div(x, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @adding-on-the-left-preserves |
+    forall x, y, c: Real; less_than(x, y) -> less_than(add(c, x), add(c, y))
+    [using import(real) lessThanAddLeft]
+  @adding-zero-changes-nothing |
+    forall x: Real; add(x, ZERO) = x
+    [using polynomial_quantified(real)]
+  @generalize-u |
+    fix u: Real {
+      @given-positive |
+        assume less_than(ZERO, u) {
+          @positive |
+            less_than(ZERO, u)
+            [by hypothesis given-positive]
+          @this-half-is-positive |
+            less_than(ZERO, div(u, TWO))
+            [using specialize half-is-positive(u) positive]
+          @the-shifted-order |
+            less_than(add(div(u, TWO), ZERO), add(div(u, TWO), div(u, TWO)))
+            [using specialize adding-on-the-left-preserves(ZERO, div(u, TWO), div(u, TWO)) this-half-is-positive]
+          @adding-zero-here |
+            add(div(u, TWO), ZERO) = div(u, TWO)
+            [using specialize adding-zero-changes-nothing(div(u, TWO))]
+          @half-is-below-the-doubled-half |
+            less_than(div(u, TWO), add(div(u, TWO), div(u, TWO)))
+            [by rewrite adding-zero-here the-shifted-order]
+          @these-halves-make-the-whole |
+            add(div(u, TWO), div(u, TWO)) = u
+            [using specialize halves-make-whole(u)]
+          @conclusion-half-is-below |
+            less_than(div(u, TWO), u)
+            [by rewrite these-halves-make-the-whole half-is-below-the-doubled-half]
+        }
+      @conclusion-at-u |
+        less_than(ZERO, u) -> less_than(div(u, TWO), u)
+        [by discharge given-positive]
+    }
+  @conclusion |
+    forall u: Real; less_than(ZERO, u) -> less_than(div(u, TWO), u)
+    [by generalize generalize-u]
+qed
+
+// THE PRINCIPLE. If every positive gap admits an approximation within it that respects the
+// bound, then the approximated value respects the bound. Proved by contradiction: were the value
+// above the bound, the separating gap would be a positive gap whose approximation both respects
+// the bound and exceeds it.
+theorem aBoundRespectedByEveryApproximationIsRespected: forall a, m: Real;
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists x: Real; at_most(sub(a, x), ep) and at_most(x, m)) ->
+  at_most(a, m)
+proof
+  @at-most-is-not-greater |
+    forall u, v: Real; at_most(u, v) iff (not less_than(v, u))
+    [using import(real) lessOrEqualIsNotGreater]
+  @the-gap-is-positive |
+    forall u, v: Real; less_than(v, u) -> less_than(ZERO, sub(u, v))
+    [by cite aGapAboveABoundIsPositive]
+  @two-is-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @aHalfOfAPositiveIsPositive |
+    forall u: Real; less_than(ZERO, u) -> less_than(ZERO, div(u, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halfIsBelowTheWhole |
+    forall u: Real; less_than(ZERO, u) -> less_than(div(u, TWO), u)
+    [by cite aHalfOfAPositiveIsBelowIt]
+  @atMostThenLessThan |
+    forall u, v, w: Real; at_most(u, v) -> less_than(v, w) -> less_than(u, w)
+    [using import(real) lessOrEqualThenLessThan]
+  @within-the-gap-exceeds |
+    forall u, v, y: Real; less_than(sub(u, y), sub(u, v)) -> less_than(v, y)
+    [by cite anApproximationWithinTheGapExceedsTheBound]
+  @generalize-a |
+    fix a: Real {
+      @generalize-m |
+        fix m: Real {
+          @given-approximable |
+            assume forall ep: Real; less_than(ZERO, ep) ->
+              exists x: Real; at_most(sub(a, x), ep) and at_most(x, m) {
+              @approximable |
+                forall ep: Real; less_than(ZERO, ep) ->
+                  exists x: Real; at_most(sub(a, x), ep) and at_most(x, m)
+                [by hypothesis given-approximable]
+              @the-criterion |
+                at_most(a, m) iff (not less_than(m, a))
+                [using specialize at-most-is-not-greater(a, m)]
+              @suppose-above |
+                assume less_than(m, a) {
+                  @above |
+                    less_than(m, a)
+                    [by hypothesis suppose-above]
+                  @this-gap-is-positive |
+                    less_than(ZERO, sub(a, m))
+                    [using specialize the-gap-is-positive(a, m) above]
+                  // THE HALVED GAP: a weak bound by half the gap is a strict bound by the gap,
+                  // which is what the separation reads.
+                  @half-the-gap-is-positive |
+                    less_than(ZERO, div(sub(a, m), TWO))
+                    [using specialize aHalfOfAPositiveIsPositive(sub(a, m)) this-gap-is-positive]
+                  @half-the-gap-is-below-it |
+                    less_than(div(sub(a, m), TWO), sub(a, m))
+                    [using specialize halfIsBelowTheWhole(sub(a, m)) this-gap-is-positive]
+                  @an-approximation-exists |
+                    exists x: Real; at_most(sub(a, x), div(sub(a, m), TWO)) and at_most(x, m)
+                    [using specialize approximable(div(sub(a, m), TWO)) half-the-gap-is-positive]
+                  @conclusion-contradictory |
+                    less_than(m, a) and (not less_than(m, a))
+                    [by unpacked with-the-approximation]
+                  @with-the-approximation |
+                    unpack x0: Real from an-approximation-exists {
+                      @the-approximation-facts |
+                        at_most(sub(a, x0), div(sub(a, m), TWO)) and at_most(x0, m)
+                        [by hypothesis with-the-approximation]
+                      @it-is-within-half |
+                        at_most(sub(a, x0), div(sub(a, m), TWO))
+                        [by and_lhs the-approximation-facts]
+                      @it-is-within |
+                        less_than(sub(a, x0), sub(a, m))
+                        [using specialize atMostThenLessThan(sub(a, x0), div(sub(a, m), TWO), sub(a, m)) it-is-within-half half-the-gap-is-below-it]
+                      @it-respects-the-bound |
+                        at_most(x0, m)
+                        [by and_rhs the-approximation-facts]
+                      @it-exceeds-the-bound |
+                        less_than(m, x0)
+                        [using specialize within-the-gap-exceeds(a, m, x0) it-is-within]
+                      @respecting-means-not-greater |
+                        at_most(x0, m) iff (not less_than(m, x0))
+                        [using specialize at-most-is-not-greater(x0, m)]
+                      @conclusion-with-the-approximation |
+                        less_than(m, a) and (not less_than(m, a))
+                        [using tautology respecting-means-not-greater it-respects-the-bound it-exceeds-the-bound above]
+                    }
+                }
+              @above-is-contradictory |
+                less_than(m, a) -> (less_than(m, a) and (not less_than(m, a)))
+                [by discharge suppose-above]
+              @conclusion-respects-the-bound |
+                at_most(a, m)
+                [using tautology the-criterion above-is-contradictory]
+            }
+          @conclusion-at-m |
+            (forall ep: Real; less_than(ZERO, ep) ->
+              exists x: Real; at_most(sub(a, x), ep) and at_most(x, m)) ->
+              at_most(a, m)
+            [by discharge given-approximable]
+        }
+      @discharge-m |
+        forall m: Real;
+          (forall ep: Real; less_than(ZERO, ep) ->
+          exists x: Real; at_most(sub(a, x), ep) and at_most(x, m)) ->
+          at_most(a, m)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a, m: Real;
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists x: Real; at_most(sub(a, x), ep) and at_most(x, m)) ->
+      at_most(a, m)
+    [by generalize generalize-a]
+qed
+
+// MOVING A SUMMAND ACROSS: `a <= x + ep` gives `a − x < ep'` for any `ep'` above `ep`. Stated in
+// the one form an ML bound needs — `a <= add(x, ep)` yields `sub(a, x) <= ep` — by cancelling
+// `x` after writing both sides against it.
+theorem aDifferenceIsBelowWhenTheSumBounds: forall a, x, ep: Real;
+  at_most(a, add(x, ep)) -> at_most(sub(a, x), ep)
+proof
+  @cancelling-on-the-right |
+    forall u, v, c: Real; at_most(u, v) -> at_most(sub(u, c), sub(v, c))
+    [using import(real) lessOrEqualSubRight]
+  @generalize-a |
+    fix a: Real {
+      @generalize-x |
+        fix x: Real {
+          @generalize-ep |
+            fix ep: Real {
+              @given-the-sum-bounds |
+                assume at_most(a, add(x, ep)) {
+                  @the-sum-bounds |
+                    at_most(a, add(x, ep))
+                    [by hypothesis given-the-sum-bounds]
+                  @shifted-by-x |
+                    at_most(sub(a, x), sub(add(x, ep), x))
+                    [using specialize cancelling-on-the-right(a, add(x, ep), x) the-sum-bounds]
+                  @the-shifted-sum-is-the-gap |
+                    sub(add(x, ep), x) = ep
+                    [using polynomial(real)]
+                  @conclusion-the-difference-is-below |
+                    at_most(sub(a, x), ep)
+                    [by rewrite the-shifted-sum-is-the-gap shifted-by-x]
+                }
+              @conclusion-at-ep |
+                at_most(a, add(x, ep)) -> at_most(sub(a, x), ep)
+                [by discharge given-the-sum-bounds]
+            }
+          @discharge-ep |
+            forall ep: Real; at_most(a, add(x, ep)) -> at_most(sub(a, x), ep)
+            [by generalize generalize-ep]
+        }
+      @discharge-x |
+        forall x, ep: Real; at_most(a, add(x, ep)) -> at_most(sub(a, x), ep)
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall a, x, ep: Real; at_most(a, add(x, ep)) -> at_most(sub(a, x), ep)
+    [by generalize generalize-a]
+qed

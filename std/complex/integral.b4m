@@ -19,6 +19,7 @@ sort Real = real.Real
 const REAL_ZERO = real.ZERO
 pred real_less_than = real.less_than
 pred real_at_most = real.less_or_equal
+oper real_mul = real.mul
 oper real_sub = real.sub
 
 sort Complex = complex.Complex
@@ -101,6 +102,9 @@ intheory aNonzeroComplexDifferenceHasPositiveModulus
 intheory theComplexIntegralIsUnique
 intheory theComplexIntegralIsTheValueIntegratedTo
 intheory aComplexFunctionWithAnIntegralIsIntegrable
+intheory theComplexNormIsTheDistanceFromZero
+intheory aNonnegativeComplexScalingMultipliesTheModulus
+intheory theComplexIntegralIsBoundedByTheBoundTimesTheWidth
 
 // -- the carrier obligation ℂ's limit layer does not already export -----------------------------
 
@@ -195,6 +199,10 @@ model ComplexIntegration {
   nintegral.definitionOfIntegratesTo <- definitionOfIntegratesTo
   nintegral.definitionOfIsIntegrableOn <- definitionOfIsIntegrableOn
   nintegral.definitionOfIntegral <- definitionOfIntegral
+  nintegral.theZeroHasNoSize <- complex_modulus.theModulusOfZeroIsZero
+  nintegral.theNormIsTheDistanceFromZero <- theComplexNormIsTheDistanceFromZero
+  nintegral.theNormOfASumIsAtMostTheSumOfNorms <- complex_modulus.triangleInequality
+  nintegral.aNonnegativeScalingMultipliesTheNorm <- aNonnegativeComplexScalingMultipliesTheModulus
 }
 
 // -- what the model buys ------------------------------------------------------------------------
@@ -348,4 +356,92 @@ proof
     forall f, g: Integrand;
       exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
     [by generalize generalize-f]
+qed
+
+// -- what the ML bound asks of ℂ ----------------------------------------------------------------
+
+// THE MODULUS IS THE DISTANCE FROM ZERO: `|z| = |z − 0|`, which ties ℂ's modulus to the
+// difference-norm the ε machinery reads.
+theorem theComplexNormIsTheDistanceFromZero: forall z: Complex; abs(z) = abs(sub(z, ZERO))
+proof
+  @subtracting-zero-changes-nothing |
+    forall w: Complex; sub(w, ZERO) = w
+    [using import(complex) subZeroRight]
+  @generalize-z |
+    fix z: Complex {
+      @subtracting-zero-here |
+        sub(z, ZERO) = z
+        [using specialize subtracting-zero-changes-nothing(z)]
+      @the-modulus-is-itself |
+        abs(z) = abs(z)
+        [by reflexivity]
+      @conclusion-the-modulus-is-the-distance |
+        abs(z) = abs(sub(z, ZERO))
+        [by rewrite subtracting-zero-here the-modulus-is-itself]
+    }
+  @conclusion |
+    forall z: Complex; abs(z) = abs(sub(z, ZERO))
+    [by generalize generalize-z]
+qed
+
+// A NONNEGATIVE REAL SCALING MULTIPLIES THE MODULUS — `absMul` through the embedding, where the
+// embedded factor's modulus is the factor itself because it is nonnegative.
+theorem aNonnegativeComplexScalingMultipliesTheModulus: forall r: Real; forall z: Complex;
+  real_at_most(REAL_ZERO, r) -> abs(scale(r, z)) = real_mul(r, abs(z))
+proof
+  @the-modulus-is-multiplicative |
+    forall w, v: Complex; abs(mul(w, v)) = real_mul(abs(w), abs(v))
+    [using import(complex_modulus) absMul]
+  @the-modulus-of-a-nonnegative |
+    forall x: Real; real_at_most(REAL_ZERO, x) -> abs(fromReal(x)) = x
+    [using import(complex_modulus) theModulusOfANonnegativeRealIsItself]
+  @generalize-r |
+    fix r: Real {
+      @generalize-z |
+        fix z: Complex {
+          @given-nonnegative |
+            assume real_at_most(REAL_ZERO, r) {
+              @nonnegative |
+                real_at_most(REAL_ZERO, r)
+                [by hypothesis given-nonnegative]
+              @the-scaling-is-a-product |
+                abs(mul(fromReal(r), z)) = real_mul(abs(fromReal(r)), abs(z))
+                [using specialize the-modulus-is-multiplicative(fromReal(r), z)]
+              @the-embedded-modulus-is-the-factor |
+                abs(fromReal(r)) = r
+                [using specialize the-modulus-of-a-nonnegative(r) nonnegative]
+              @conclusion-the-scaling-multiplies |
+                abs(scale(r, z)) = real_mul(r, abs(z))
+                [by rewrite the-embedded-modulus-is-the-factor the-scaling-is-a-product]
+            }
+          @conclusion-at-z |
+            real_at_most(REAL_ZERO, r) -> abs(scale(r, z)) = real_mul(r, abs(z))
+            [by discharge given-nonnegative]
+        }
+      @discharge-z |
+        forall z: Complex;
+          real_at_most(REAL_ZERO, r) -> abs(scale(r, z)) = real_mul(r, abs(z))
+        [by generalize generalize-z]
+    }
+  @conclusion |
+    forall r: Real; forall z: Complex;
+      real_at_most(REAL_ZERO, r) -> abs(scale(r, z)) = real_mul(r, abs(z))
+    [by generalize generalize-r]
+qed
+
+// THE ML BOUND OVER ℂ, transferred.
+theorem theComplexIntegralIsBoundedByTheBoundTimesTheWidth: forall f: Integrand;
+  forall a, b: Real; forall bound: Real;
+  real_less_than(a, b) ->
+  (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+  isIntegrableOn(f, a, b) ->
+  real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+proof
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall bound: Real;
+      real_less_than(a, b) ->
+      (forall t: Real; real_at_most(abs(valueAt(f, t)), bound)) ->
+      isIntegrableOn(f, a, b) ->
+      real_at_most(abs(integral(f, a, b)), real_mul(bound, real_sub(b, a)))
+    [using model(ComplexIntegration) nintegral.theIntegralIsBoundedByTheBoundTimesTheWidth]
 qed
