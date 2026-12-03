@@ -994,10 +994,8 @@ model AdditiveGroup {
 }
 ```
 
-The abstract theory is usually imported, and then its symbols are named
-qualified (`group.Grp`). It need not be: a theory declared in the SAME FILE is
-modelled the same way, with its symbols named bare (`Abstract: Concrete`). That
-is useful for a test fixture or a small abstract layer with one consumer.
+(A `model` can also map same-file content, naming its symbols bare — most
+useful for regression tests and test probes.)
 
 There is **no header of any kind** — a `model` is just its mappings, a bag of
 overloads. Two line forms, distinguished by operator:
