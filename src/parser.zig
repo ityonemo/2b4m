@@ -2281,10 +2281,37 @@ pub const Parser = struct {
                 try self.collectClauseVars(b.rhs, out);
             },
             .not => |n| try self.collectClauseVars(n.operand, out),
-            // a quantifier binds its own; its body's other frees are still ours to catch.
-            .quant => |q| try self.collectClauseVars(q.body, out),
-            .lambda => |l| try self.collectClauseVars(l.body, out),
+            // A QUANTIFIER BINDS ITS OWN, so collect only its body's OTHER frees. Recurse with
+            // the binders masked: appended to `out` for the descent, then truncated away, so a
+            // name the quantifier binds is "already bound" and skipped while a genuinely free
+            // one below it is still caught. (Descending without masking collected the
+            // quantifier's binder as a clause variable of the enclosing definition, and the
+            // elaborator then tried to infer a sort for an already-bound name — reporting
+            // `cannot infer the sort of 'w'` for a binder that spells its sort right there.)
+            .quant => |q| try self.collectClauseVarsUnder(q.binders, q.body, out),
+            .lambda => |l| try self.collectClauseVarsUnder(l.binders, l.body, out),
         }
+    }
+
+    /// `collectClauseVars` on `body` with `binders` treated as already bound.
+    fn collectClauseVarsUnder(self: *Parser, binders: []const ast.Binder, body: *const ast.Expr, out: *std.ArrayList(ast.Binder)) ParseError!void {
+        const mark = out.items.len;
+        for (binders) |b| {
+            for (out.items) |seen| if (seen.name.name == b.name.name) break;
+            try out.append(self.arena, b);
+        }
+        try self.collectClauseVars(body, out);
+        // drop the masks, keeping anything the descent genuinely found.
+        var keep: std.ArrayList(ast.Binder) = .empty;
+        for (out.items[mark + binders.len ..]) |found| {
+            var shadowed = false;
+            for (binders) |b| if (b.name.name == found.name.name) {
+                shadowed = true;
+            };
+            if (!shadowed) try keep.append(self.arena, found);
+        }
+        out.shrinkRetainingCapacity(mark);
+        try out.appendSlice(self.arena, keep.items);
     }
 
     /// `require_parens` is for `pred`: a predicate ALWAYS writes its signature's parens, so
