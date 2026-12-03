@@ -530,7 +530,10 @@ pub fn addTests(
     // 119, not 120: an `arithmetic` step whose decision ABSTAINS (its refutation rested on the
     // opaque `sumTo(succ(k))`) now falls straight through to the certifier, so strict no longer
     // demands the one extra declaration the old diagnostic path pulled in. Same 6 axioms.
-    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 128 declarations, 1 theorems proven\n");
+    // 127, not 128: `std/peano.b4m`'s `noNatIsZeroAndSucc` is cited only within peano.b4m
+    // itself (one `specialize` call), so it moved to `lemma` and dropped its `intheory`
+    // manifest line -- one fewer declaration in the forwarded count, no mathematics changed.
+    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 127 declarations, 1 theorems proven\n");
     // `--axioms`: what a proof BOTTOMS OUT IN, per theorem — `direct` cites one axiom,
     // `viaLemma` inherits a second through the theorem it cites. A HOLE is an axiom to the
     // kernel, so it is listed and MARKED — and only reachable under --draft, since default
