@@ -698,6 +698,47 @@ Fix: do the non-propositional step yourself, then let `tautology` close it.
 
 An `iff` axiom likewise needs explicit elimination before either direction is usable.
 
+## 21b. `tautology` cannot push NEGATION THROUGH A QUANTIFIER, and no primitive does
+
+A `forall` is ONE ATOM to `tautology`, so `not (forall x; P(x))` and `exists x; not P(x)` are
+two unrelated atoms and neither yields the other. Same for `not (exists x; P(x))` versus
+`forall x; not P(x)`. This is NOT entry 21's "atoms are unrelated" — there the two atoms were
+genuinely different propositions and the user owed a real step. Here they are classically
+EQUIVALENT, the equivalence is the only thing wanted, and nothing in the language supplies it:
+the 26 kernel primitives have no quantifier-negation rule, and no accelerant covers it.
+
+Measured 2026-12-03 building `std/real/bolzano-weierstrass.b4m`. Unfolding "n is not a peak"
+(`not (forall m; n <= m -> s_m <= s_n)`) into the usable "some later entry is strictly larger"
+(`exists m; n <= m and s_n < s_m`) read as one `tautology` step and is not one:
+
+```
+tautology: not a propositional consequence; countermodel:
+  forall m: Nat; (less_than(n, m) or n = m) -> (… ) := false,
+  exists m: Nat; not ((less_than(n, m) or n = m) -> (…)) := false
+```
+
+Both set to false independently — the countermodel tell from entry 21, but with a different
+cause and a much more expensive fix.
+
+**The workaround, ~50 lines per use.** Assume the negation of the target existential; derive
+the universal by `generalize` over a `fix`, proving each instance by a NESTED contradiction
+(assume the instance fails, exhibit it as the missing witness, contradict the assumption);
+then `both` that universal against the hypothesis's negated universal and `tautology` the
+outer contradiction. Two nested contradiction blocks for one De Morgan step.
+
+**What would fix it, cheapest first:**
+
+1. A pair of `std` theorem SCHEMAS — `negatedUniversalYieldsAWitness(prop)` and
+   `negatedExistentialIsAUniversalNegation(prop)` — instantiable at the predicate. Needs no
+   language change; a schema already crosses nothing, so each use is one `instantiation`.
+   This is the obvious move and nothing blocks it.
+2. A kernel primitive pair, which is what the rules table is missing.
+3. Teaching `tautology` to look under a binder, which it is not built to do.
+
+Option 1 costs one file and removes the workaround everywhere. Until it exists, budget the
+50 lines whenever a hypothesis arrives as a negated quantifier — which is every time a
+"not a peak" / "not bounded" / "not continuous" hypothesis is unfolded.
+
 ## 22. `polynomial` is a SCALAR-layer tactic
 
 It binds `add`/`mul`/`ZERO`/`succ` by WELL-KNOWN NAME, so over a polynomial carrier whose
