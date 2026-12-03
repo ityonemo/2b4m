@@ -326,8 +326,9 @@ citation; `[by cite I.thm]` is the same effect but a plain re-checked obligation
 - `ext` — extensionality reduction (sets/functions) → propositional residue.
 - `tautology refs…` — propositional consequence (decides iff goals; consumes iff/`and`/`or`/`->` hyps). Atom cap 16. **Every non-propositional subformula is an OPAQUE ATOM** — see the gotcha below.
 - `quantifier_negation premise` — move a negation across a quantifier (De Morgan). ONE cited
-  premise, whose shape picks the direction: `not (forall x; B)`→`exists x; not B`,
-  `not (exists x; B)`→`forall x; not B`, and both converses (rows 3/4 need the body headed by
+  premise (a local step or a global fact), whose shape picks the direction:
+  `not (forall x; B)`→`exists x; not B`, `not (exists x; B)`→`forall x; not B`, and both
+  converses (rows 3/4 need the body headed by
   `not`). Blind to the body, so a bounded quantifier works — this is how every "not a peak" /
   "not bounded" / "not continuous" hypothesis unfolds. `tautology` cannot do it: a quantifier
   is one opaque atom to it.
@@ -337,6 +338,10 @@ citation; `[by cite I.thm]` is the same effect but a plain re-checked obligation
   `specialize` modus-ponenses (in the cited lemma's antecedent order), `chain`'s equations
   (in the order they must meet), `simplify`'s rewrites / `tautology`'s premises /
   `arithmetic`'s facts (a SET — order carries nothing). A tactic never searches for these.
+  **A ref slot takes a LOCAL STEP LABEL or a GLOBAL FACT NAME, interchangeably, for every
+  accelerated word** — a local step becomes an antecedent the call site discharges, a global
+  axiom/theorem is cited inside the generated certificate. (Unlike `by apply_at`, which needs
+  the fact introduced as a step first.)
   What it DOES search for is a guard obligation a written term owes — a `requires` guard
   (`div(a,b)` owes `b != ZERO`), or a refined-sort qualifier (applying `forall f: Perm` at a
   plain `Fn` owes `invertible(f)`) — met from `fix`-block guards, enclosing `assume`

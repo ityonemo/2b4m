@@ -213,10 +213,10 @@ tactic discharged, and (as the underlying named-theorem chain) the export IR for
 future Lean/Isabelle/Rocq backend.
 
 `2b4m debug taint <file> [theorem]` is the companion audit: per proof, every step
-whose rule can fall back to an accelerated verdict (`arithmetic`, `tautology`,
-`polynomial`, `assoc_commut`, `assoc`, `extensionality`, and their quantified variants),
-flagged at its `file:line:col` — *where trust enters the proof*. A clean report
-means every step is kernel-checked.
+whose rule can fall back to an accelerated verdict — every `using` word, enumerated
+with its trust boundary in `design/acceleration.md` — flagged at its
+`file:line:col`: *where trust enters the proof*. A clean report means every step is
+kernel-checked.
 
 ## How it works
 
@@ -228,8 +228,9 @@ means every step is kernel-checked.
 - **Schematic statements** are stored forms, monomorphized per
   instantiation (see Design above); the kernel only ever sees the concrete
   first-order instances.
-- **Automation is certificate-first.** The `simplify`, `tautology`, and
-  `arithmetic` rules discharge goals in one step. Whenever possible they
+- **Automation is certificate-first.** An accelerated tactic — `simplify`,
+  `tautology`, `arithmetic`, `quantifier_negation` and the rest — discharges a
+  goal in one step. Whenever possible they
   emit ordinary kernel steps (a *certificate*), so the result is exactly as
   trustworthy as a hand proof. When a decidable goal falls outside the
   certificate fragment, checking fails with a located error by default; the

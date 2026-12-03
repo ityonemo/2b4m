@@ -1878,6 +1878,13 @@ Two kinds of fact reach a tactic, and the distinction is a rule, not an accident
   `simplify`'s rewrite rules, `tautology`'s premises, `arithmetic`'s linear facts. A
   tactic never goes looking for them.
 
+  **Each named input is a LOCAL STEP LABEL or a GLOBAL FACT NAME, interchangeably** — the
+  same slot takes either, for every accelerated word. A local step becomes an antecedent of
+  the generated schema, discharged at the call site; a global axiom or theorem is already
+  proved, so it is cited INSIDE the certificate instead. Nothing you write changes between
+  the two cases. (This is unlike `[by apply_at]`, a kernel rule, which needs the fact
+  introduced as its own `[by cite]` step first.)
+
 - **GUARD OBLIGATIONS are found, not named.** Writing a term can *owe* a proposition: a
   `requires` guard (`div(a, b)` owes `b != ZERO`), or a refined-sort qualifier at an
   argument (applying `forall f: Perm` at a plain `Fn` owes `invertible(f)`, since
