@@ -63,7 +63,19 @@ pred isPeak(s: Seq, n: Nat)
 axiom definitionOfIsPeak: forall s: Seq; forall n: Nat;
   isPeak(s, n) iff (forall m: Nat; nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
 
+// PEAKS ARE UNBOUNDED when past every index there is a STRICTLY later peak — the first branch's
+// hypothesis, and the exact negation of "peaks run out past some cut" that the second reads.
+// Strictly later, so the chain through them advances.
+pred peaksAreUnbounded(s: Seq)
+axiom definitionOfPeaksAreUnbounded: forall s: Seq;
+  peaksAreUnbounded(s) iff
+  (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
+
 // What this file proves (verified manifest):
+intheory aPeakChainFalls
+intheory aPeakChainLandsOnPeaksAndAdvances
+intheory aLeastLaterPeakExistsWhenPeaksAreUnbounded
+intheory aPeakStepExistsWhenPeaksAreUnbounded
 intheory aSequenceWithoutPeaksPastACutHasAConvergentSubsequence
 intheory aRisingStepExistsPastTheCut
 intheory aChainFromTheCutStaysPastIt
@@ -1669,5 +1681,555 @@ proof
       and (forall i, j: Nat;
       nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
       and (exists el: Real; convergesTo(u, el))
+    [by generalize generalize-s]
+qed
+
+// -- the peaks branch ---------------------------------------------------------------------------
+//
+// When peaks are unbounded, stepping from peak to peak gives a NONINCREASING subsequence: each
+// peak dominates every later entry, the next peak included. A nonincreasing sequence above the
+// whole sequence's lower bound converges.
+
+// A LEAST LATER PEAK EXISTS at every index. As in the other branch, the witness that "peaks are
+// unbounded" hands over is not unique, and `indexMapFromSpec` needs single-valuedness — so ℕ's
+// well-ordering takes the least, which is how both branches stay choice-free.
+theorem aLeastLaterPeakExistsWhenPeaksAreUnbounded: forall s: Seq;
+  peaksAreUnbounded(s) ->
+  forall n: Nat;
+  exists least: Nat;
+  (nat_less_than(n, least) and isPeak(s, least))
+  and (forall m: Nat; (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+proof
+  @what-unbounded-peaks-means |
+    forall t: Seq;
+      peaksAreUnbounded(t) iff
+      (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(t, m))
+    [by cite definitionOfPeaksAreUnbounded]
+  @generalize-s |
+    fix s: Seq {
+      @given-unbounded |
+        assume peaksAreUnbounded(s) {
+          @peaks-are-unbounded |
+            peaksAreUnbounded(s)
+            [by hypothesis given-unbounded]
+          @the-criterion |
+            peaksAreUnbounded(s) iff
+              (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
+            [using specialize what-unbounded-peaks-means(s)]
+          @a-later-peak-exists-everywhere |
+            forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m)
+            [using tautology the-criterion peaks-are-unbounded]
+          @conclusion-a-least-one-everywhere |
+            forall n: Nat;
+              exists least: Nat;
+              (nat_less_than(n, least) and isPeak(s, least))
+              and (forall m: Nat;
+              (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+            [by generalize at-every-index]
+          @at-every-index |
+            fix n: Nat {
+              @a-later-peak-exists |
+                exists m: Nat; nat_less_than(n, m) and isPeak(s, m)
+                [using specialize a-later-peak-exists-everywhere(n)]
+              @conclusion-a-least-one |
+                exists least: Nat;
+                  (nat_less_than(n, least) and isPeak(s, least))
+                  and (forall m: Nat;
+                  (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+                [using instantiation peano_order.wellOrdering((fun m: Nat => nat_less_than(n, m) and isPeak(s, m))) a-later-peak-exists]
+            }
+        }
+      @conclusion-at-s |
+        peaksAreUnbounded(s) ->
+          forall n: Nat;
+          exists least: Nat;
+          (nat_less_than(n, least) and isPeak(s, least))
+          and (forall m: Nat;
+          (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+        [by discharge given-unbounded]
+    }
+  @conclusion |
+    forall s: Seq;
+      peaksAreUnbounded(s) ->
+      forall n: Nat;
+      exists least: Nat;
+      (nat_less_than(n, least) and isPeak(s, least))
+      and (forall m: Nat;
+      (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+    [by generalize generalize-s]
+qed
+
+// A PEAK STEP EXISTS: an index map sending every index to a strictly later PEAK. Simpler than the
+// other branch's step, because the spec is total — a least later peak exists at every index, so
+// there is no cut test and no second arm.
+theorem aPeakStepExistsWhenPeaksAreUnbounded: forall s: Seq;
+  peaksAreUnbounded(s) ->
+  exists step: IndexMap;
+  forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+proof
+  @a-least-later-peak-exists |
+    forall t: Seq;
+      peaksAreUnbounded(t) ->
+      forall n: Nat;
+      exists least: Nat;
+      (nat_less_than(n, least) and isPeak(t, least))
+      and (forall m: Nat;
+      (nat_less_than(n, m) and isPeak(t, m)) -> nat_at_most(least, m))
+    [by cite aLeastLaterPeakExistsWhenPeaksAreUnbounded]
+  @at-most-is-antisymmetric |
+    forall a, b: Nat; nat_at_most(a, b) -> nat_at_most(b, a) -> a = b
+    [using import(peano_order) lessOrEqualAntisymmetric]
+  @generalize-s |
+    fix s: Seq {
+      @given-unbounded |
+        assume peaksAreUnbounded(s) {
+          @peaks-are-unbounded |
+            peaksAreUnbounded(s)
+            [by hypothesis given-unbounded]
+          @a-least-later-peak-everywhere |
+            forall n: Nat;
+              exists least: Nat;
+              (nat_less_than(n, least) and isPeak(s, least))
+              and (forall m: Nat;
+              (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+            [using specialize a-least-later-peak-exists(s) peaks-are-unbounded]
+
+          // THE SPEC: the least later peak. Single-valued by minimality.
+          @the-spec-is-single-valued |
+            forall n: Nat; exists m: Nat;
+              ((nat_less_than(n, m) and isPeak(s, m))
+              and (forall m3: Nat;
+              (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m, m3)))
+              and (forall m2: Nat;
+              ((nat_less_than(n, m2) and isPeak(s, m2))
+              and (forall m3: Nat;
+              (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))) -> m = m2)
+            [by generalize at-every-index]
+          @at-every-index |
+            fix n: Nat {
+              @a-least-here |
+                exists least: Nat;
+                  (nat_less_than(n, least) and isPeak(s, least))
+                  and (forall m: Nat;
+                  (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+                [using specialize a-least-later-peak-everywhere(n)]
+              @conclusion-one-value-here |
+                exists m: Nat;
+                  ((nat_less_than(n, m) and isPeak(s, m))
+                  and (forall m3: Nat;
+                  (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m, m3)))
+                  and (forall m2: Nat;
+                  ((nat_less_than(n, m2) and isPeak(s, m2))
+                  and (forall m3: Nat;
+                  (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))) -> m = m2)
+                [by unpacked with-the-least]
+              @with-the-least |
+                unpack least0: Nat from a-least-here {
+                  @the-least-facts |
+                    (nat_less_than(n, least0) and isPeak(s, least0))
+                      and (forall m: Nat;
+                      (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least0, m))
+                    [by hypothesis with-the-least]
+                  @least0-is-a-later-peak |
+                    nat_less_than(n, least0) and isPeak(s, least0)
+                    [by and_lhs the-least-facts]
+                  @least0-is-minimal |
+                    forall m: Nat;
+                      (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least0, m)
+                    [by and_rhs the-least-facts]
+                  @only-least0 |
+                    forall m2: Nat;
+                      ((nat_less_than(n, m2) and isPeak(s, m2))
+                      and (forall m3: Nat;
+                      (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))) -> least0 = m2
+                    [by generalize any-other-value]
+                  @any-other-value |
+                    fix m2: Nat {
+                      @given-m2-is-least |
+                        assume (nat_less_than(n, m2) and isPeak(s, m2))
+                          and (forall m3: Nat;
+                          (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3)) {
+                          @m2-is-least |
+                            (nat_less_than(n, m2) and isPeak(s, m2))
+                              and (forall m3: Nat;
+                              (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))
+                            [by hypothesis given-m2-is-least]
+                          @m2-is-a-later-peak |
+                            nat_less_than(n, m2) and isPeak(s, m2)
+                            [by and_lhs m2-is-least]
+                          @m2-is-minimal |
+                            forall m3: Nat;
+                              (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3)
+                            [by and_rhs m2-is-least]
+                          @least0-is-under-m2 |
+                            nat_at_most(least0, m2)
+                            [using specialize least0-is-minimal(m2) m2-is-a-later-peak]
+                          @m2-is-under-least0 |
+                            nat_at_most(m2, least0)
+                            [using specialize m2-is-minimal(least0) least0-is-a-later-peak]
+                          @conclusion-they-are-equal |
+                            least0 = m2
+                            [using specialize at-most-is-antisymmetric(least0, m2) least0-is-under-m2 m2-is-under-least0]
+                        }
+                      @conclusion-at-m2 |
+                        ((nat_less_than(n, m2) and isPeak(s, m2))
+                          and (forall m3: Nat;
+                          (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))) -> least0 = m2
+                        [by discharge given-m2-is-least]
+                    }
+                  @both-halves |
+                    ((nat_less_than(n, least0) and isPeak(s, least0))
+                      and (forall m3: Nat;
+                      (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(least0, m3)))
+                      and (forall m2: Nat;
+                      ((nat_less_than(n, m2) and isPeak(s, m2))
+                      and (forall m3: Nat;
+                      (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))) -> least0 = m2)
+                    [by both the-least-facts only-least0]
+                  @conclusion-with-the-least |
+                    exists m: Nat;
+                      ((nat_less_than(n, m) and isPeak(s, m))
+                      and (forall m3: Nat;
+                      (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m, m3)))
+                      and (forall m2: Nat;
+                      ((nat_less_than(n, m2) and isPeak(s, m2))
+                      and (forall m3: Nat;
+                      (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m2, m3))) -> m = m2)
+                    [by witness(least0) both-halves]
+                }
+            }
+          @a-step-map-exists |
+            exists step: IndexMap;
+              forall n: Nat;
+              (nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n)))
+              and (forall m3: Nat;
+              (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(indexAt(step, n), m3))
+            [using instantiation sequence.indexMapFromSpec((fun n: Nat, m: Nat => ((nat_less_than(n, m) and isPeak(s, m)) and (forall m3: Nat; (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(m, m3))))) the-spec-is-single-valued]
+          @conclusion-a-step-exists |
+            exists step: IndexMap;
+              forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+            [by unpacked with-the-step-map]
+          @with-the-step-map |
+            unpack step0: IndexMap from a-step-map-exists {
+              @step0-meets-the-spec |
+                forall n: Nat;
+                  (nat_less_than(n, indexAt(step0, n)) and isPeak(s, indexAt(step0, n)))
+                  and (forall m3: Nat;
+                  (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(indexAt(step0, n), m3))
+                [by hypothesis with-the-step-map]
+              @step0-lands-on-a-later-peak |
+                forall n: Nat;
+                  nat_less_than(n, indexAt(step0, n)) and isPeak(s, indexAt(step0, n))
+                [by generalize at-this-index]
+              @at-this-index |
+                fix n: Nat {
+                  @the-spec-here |
+                    (nat_less_than(n, indexAt(step0, n)) and isPeak(s, indexAt(step0, n)))
+                      and (forall m3: Nat;
+                      (nat_less_than(n, m3) and isPeak(s, m3)) -> nat_at_most(indexAt(step0, n), m3))
+                    [using specialize step0-meets-the-spec(n)]
+                  @conclusion-later-peak-here |
+                    nat_less_than(n, indexAt(step0, n)) and isPeak(s, indexAt(step0, n))
+                    [by and_lhs the-spec-here]
+                }
+              @conclusion-with-the-step-map |
+                exists step: IndexMap;
+                  forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+                [by witness(step0) step0-lands-on-a-later-peak]
+            }
+        }
+      @conclusion-at-s |
+        peaksAreUnbounded(s) ->
+          exists step: IndexMap;
+          forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+        [by discharge given-unbounded]
+    }
+  @conclusion |
+    forall s: Seq;
+      peaksAreUnbounded(s) ->
+      exists step: IndexMap;
+      forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+    [by generalize generalize-s]
+qed
+
+// THE PEAK CHAIN LANDS ON PEAKS AND ADVANCES. The start is handed in as a peak; past that,
+// every value is `step` applied to something, and the step's own hypothesis says it lands on a
+// strictly later peak. So this needs induction only to reach the SUCCESSOR form — the peak
+// property at stage k+1 does not depend on it holding at stage k.
+theorem aPeakChainLandsOnPeaksAndAdvances: forall s: Seq; forall step: IndexMap;
+  forall start: Nat;
+  (forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+  isPeak(s, start) ->
+  forall k: Nat;
+  isPeak(s, chain(step, start, k))
+  and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+proof
+  @the-chain-starts |
+    forall t: IndexMap; forall st: Nat; chain(t, st, NAT_ZERO) = st
+    [by cite theChainStartsAtTheStart]
+  @the-chain-steps |
+    forall t: IndexMap; forall st: Nat; forall k: Nat;
+      chain(t, st, succ(k)) = indexAt(t, chain(t, st, k))
+    [by cite theChainStepsOnce]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-step |
+        fix step: IndexMap {
+          @generalize-start |
+            fix start: Nat {
+              @given-the-step-lands-on-peaks |
+                assume forall n: Nat;
+                  nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n)) {
+                  @given-the-start-is-a-peak |
+                    assume isPeak(s, start) {
+                      @the-step-lands-on-peaks |
+                        forall n: Nat;
+                          nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+                        [by hypothesis given-the-step-lands-on-peaks]
+                      @the-start-is-a-peak |
+                        isPeak(s, start)
+                        [by hypothesis given-the-start-is-a-peak]
+
+                      // EVERY STAGE IS A PEAK, by induction — the only thing induction is for,
+                      // since stage zero is the start and every later stage is a step landing.
+                      @the-chain-starts-at-the-start |
+                        chain(step, start, NAT_ZERO) = start
+                        [using specialize the-chain-starts(step, start)]
+                      @base-case |
+                        isPeak(s, chain(step, start, NAT_ZERO))
+                        [by rewrite the-chain-starts-at-the-start the-start-is-a-peak]
+                      @induction-step |
+                        fix k: Nat {
+                          @given-inductive-hypothesis |
+                            assume isPeak(s, chain(step, start, k)) {
+                              @the-step-at-the-current-value |
+                                nat_less_than(chain(step, start, k),
+                                  indexAt(step, chain(step, start, k)))
+                                  and isPeak(s, indexAt(step, chain(step, start, k)))
+                                [using specialize the-step-lands-on-peaks(chain(step, start, k))]
+                              @the-landing-is-a-peak |
+                                isPeak(s, indexAt(step, chain(step, start, k)))
+                                [by and_rhs the-step-at-the-current-value]
+                              @the-next-value |
+                                chain(step, start, succ(k)) = indexAt(step, chain(step, start, k))
+                                [using specialize the-chain-steps(step, start, k)]
+                              @conclusion-the-step |
+                                isPeak(s, chain(step, start, succ(k)))
+                                [by rewrite the-next-value the-landing-is-a-peak]
+                            }
+                          @conclusion-step-at-k |
+                            isPeak(s, chain(step, start, k)) ->
+                              isPeak(s, chain(step, start, succ(k)))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-k |
+                        forall k: Nat;
+                          isPeak(s, chain(step, start, k)) ->
+                          isPeak(s, chain(step, start, succ(k)))
+                        [by generalize induction-step]
+                      @every-stage-is-a-peak |
+                        forall k: Nat; isPeak(s, chain(step, start, k))
+                        [using instantiation peano.induction((fun k: Nat => isPeak(s, chain(step, start, k)))) base-case induction-step-for-all-k]
+
+                      // THE ADVANCE needs no induction: the step advances from wherever it is.
+                      @conclusion-peaks-and-advances |
+                        forall k: Nat;
+                          isPeak(s, chain(step, start, k))
+                          and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                        [by generalize at-every-stage]
+                      @at-every-stage |
+                        fix k: Nat {
+                          @this-stage-is-a-peak |
+                            isPeak(s, chain(step, start, k))
+                            [using specialize every-stage-is-a-peak(k)]
+                          @the-step-here |
+                            nat_less_than(chain(step, start, k),
+                              indexAt(step, chain(step, start, k)))
+                              and isPeak(s, indexAt(step, chain(step, start, k)))
+                            [using specialize the-step-lands-on-peaks(chain(step, start, k))]
+                          @the-advance |
+                            nat_less_than(chain(step, start, k),
+                              indexAt(step, chain(step, start, k)))
+                            [by and_lhs the-step-here]
+                          @the-next-value-here |
+                            chain(step, start, succ(k)) = indexAt(step, chain(step, start, k))
+                            [using specialize the-chain-steps(step, start, k)]
+                          @the-advance-folded |
+                            nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                            [by rewrite the-next-value-here the-advance]
+                          @conclusion-at-this-stage |
+                            isPeak(s, chain(step, start, k))
+                              and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                            [by both this-stage-is-a-peak the-advance-folded]
+                        }
+                    }
+                  @conclusion-given-the-start |
+                    isPeak(s, start) ->
+                      forall k: Nat;
+                      isPeak(s, chain(step, start, k))
+                      and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                    [by discharge given-the-start-is-a-peak]
+                }
+              @conclusion-at-start |
+                (forall n: Nat;
+                  nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+                  isPeak(s, start) ->
+                  forall k: Nat;
+                  isPeak(s, chain(step, start, k))
+                  and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                [by discharge given-the-step-lands-on-peaks]
+            }
+          @discharge-start |
+            forall start: Nat;
+              (forall n: Nat;
+              nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+              isPeak(s, start) ->
+              forall k: Nat;
+              isPeak(s, chain(step, start, k))
+              and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+            [by generalize generalize-start]
+        }
+      @discharge-step |
+        forall step: IndexMap; forall start: Nat;
+          (forall n: Nat;
+          nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+          isPeak(s, start) ->
+          forall k: Nat;
+          isPeak(s, chain(step, start, k))
+          and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+        [by generalize generalize-step]
+    }
+  @conclusion |
+    forall s: Seq; forall step: IndexMap; forall start: Nat;
+      (forall n: Nat;
+      nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+      isPeak(s, start) ->
+      forall k: Nat;
+      isPeak(s, chain(step, start, k))
+      and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+    [by generalize generalize-s]
+qed
+
+// THE PEAK CHAIN FALLS: each stage's entry is at least the next stage's, because a peak
+// dominates every later entry and the next stage IS later. This is what makes the subsequence
+// nonincreasing, and it is the mirror of the other branch's rising entries.
+theorem aPeakChainFalls: forall s: Seq; forall step: IndexMap; forall start: Nat;
+  (forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+  isPeak(s, start) ->
+  forall k: Nat;
+  at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+proof
+  @what-a-peak-is |
+    forall t: Seq; forall k: Nat;
+      isPeak(t, k) iff (forall m: Nat; nat_at_most(k, m) -> at_most(at(t, m), at(t, k)))
+    [by cite definitionOfIsPeak]
+  @the-chain-is-peaks-and-advances |
+    forall t: Seq; forall u: IndexMap; forall st: Nat;
+      (forall n: Nat; nat_less_than(n, indexAt(u, n)) and isPeak(t, indexAt(u, n))) ->
+      isPeak(t, st) ->
+      forall k: Nat;
+      isPeak(t, chain(u, st, k))
+      and nat_less_than(chain(u, st, k), chain(u, st, succ(k)))
+    [by cite aPeakChainLandsOnPeaksAndAdvances]
+  @strict-is-weak |
+    forall a, b: Nat; nat_less_than(a, b) -> nat_at_most(a, b)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-step |
+        fix step: IndexMap {
+          @generalize-start |
+            fix start: Nat {
+              @given-the-step-lands-on-peaks |
+                assume forall n: Nat;
+                  nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n)) {
+                  @given-the-start-is-a-peak |
+                    assume isPeak(s, start) {
+                      @the-step-lands-on-peaks |
+                        forall n: Nat;
+                          nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+                        [by hypothesis given-the-step-lands-on-peaks]
+                      @the-start-is-a-peak |
+                        isPeak(s, start)
+                        [by hypothesis given-the-start-is-a-peak]
+                      @the-chain-is-peaks |
+                        forall k: Nat;
+                          isPeak(s, chain(step, start, k))
+                          and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                        [using specialize the-chain-is-peaks-and-advances(s, step, start) the-step-lands-on-peaks the-start-is-a-peak]
+                      @conclusion-it-falls |
+                        forall k: Nat;
+                          at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+                        [by generalize at-every-stage]
+                      @at-every-stage |
+                        fix k: Nat {
+                          @this-stage-is-a-peak-and-advances |
+                            isPeak(s, chain(step, start, k))
+                              and nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                            [using specialize the-chain-is-peaks(k)]
+                          @this-stage-is-a-peak |
+                            isPeak(s, chain(step, start, k))
+                            [by and_lhs this-stage-is-a-peak-and-advances]
+                          @the-next-stage-is-later |
+                            nat_less_than(chain(step, start, k), chain(step, start, succ(k)))
+                            [by and_rhs this-stage-is-a-peak-and-advances]
+                          @the-next-stage-is-weakly-later |
+                            nat_at_most(chain(step, start, k), chain(step, start, succ(k)))
+                            [using specialize strict-is-weak(chain(step, start, k), chain(step, start, succ(k))) the-next-stage-is-later]
+                          @the-peak-criterion-here |
+                            isPeak(s, chain(step, start, k)) iff
+                              (forall m: Nat;
+                              nat_at_most(chain(step, start, k), m) ->
+                              at_most(at(s, m), at(s, chain(step, start, k))))
+                            [using specialize what-a-peak-is(s, chain(step, start, k))]
+                          @it-dominates-everything-later |
+                            forall m: Nat;
+                              nat_at_most(chain(step, start, k), m) ->
+                              at_most(at(s, m), at(s, chain(step, start, k)))
+                            [using tautology the-peak-criterion-here this-stage-is-a-peak]
+                          @conclusion-at-this-stage |
+                            at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+                            [using specialize it-dominates-everything-later(chain(step, start, succ(k))) the-next-stage-is-weakly-later]
+                        }
+                    }
+                  @conclusion-given-the-start |
+                    isPeak(s, start) ->
+                      forall k: Nat;
+                      at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+                    [by discharge given-the-start-is-a-peak]
+                }
+              @conclusion-at-start |
+                (forall n: Nat;
+                  nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+                  isPeak(s, start) ->
+                  forall k: Nat;
+                  at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+                [by discharge given-the-step-lands-on-peaks]
+            }
+          @discharge-start |
+            forall start: Nat;
+              (forall n: Nat;
+              nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+              isPeak(s, start) ->
+              forall k: Nat;
+              at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+            [by generalize generalize-start]
+        }
+      @discharge-step |
+        forall step: IndexMap; forall start: Nat;
+          (forall n: Nat;
+          nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+          isPeak(s, start) ->
+          forall k: Nat;
+          at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+        [by generalize generalize-step]
+    }
+  @conclusion |
+    forall s: Seq; forall step: IndexMap; forall start: Nat;
+      (forall n: Nat;
+      nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))) ->
+      isPeak(s, start) ->
+      forall k: Nat;
+      at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
     [by generalize generalize-s]
 qed
