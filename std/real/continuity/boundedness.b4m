@@ -18,13 +18,17 @@
 // THE GEOMETRY COMES FROM `std/real/bisection.b4m` — widths halve and vanish, stages nest and
 // sit inside the original interval, endpoints share a limit. None of it is restated here.
 theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
 theory continuity <<< "std/real/continuity.b4m"
 theory peano <<< "std/peano.b4m"
 theory bisection <<< "std/real/bisection.b4m"
 
 sort Real = real.Real
 sort Fn = continuity.Fn
+const ZERO = real.ZERO
 oper apply = continuity.apply
+oper dist = continuity.dist
+pred less_than = real.less_than
 pred less_or_equal = real.less_or_equal
 
 // What this file proves (verified manifest):
@@ -33,6 +37,8 @@ intheory anUnboundedIntervalHasAnUnboundedHalf
 intheory theUnboundedStagesStayOrdered
 intheory theUnboundedWidthsVanish
 intheory theKeptHalfStaysUnbounded
+intheory aDifferenceBelowGivesAValueBelow
+intheory continuityBoundsANeighbourhood
 
 // -- being bounded on an interval ---------------------------------------------------------------
 
@@ -581,5 +587,283 @@ proof
       (not boundedOn(f, lo, theMidpoint(lo, hi))))
       and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
       (not boundedOn(f, theMidpoint(lo, hi), hi))))
+    [by generalize generalize-f]
+qed
+
+// -- shifting a difference ----------------------------------------------------------------------
+
+// `x - v < w` GIVES `x < v + w`. Add `v` to both sides, then collapse `(x - v) + v` to `x` and
+// commute the right. (`arithmetic` DECIDES this over ℝ but can certify no order goal there —
+// see PAINPOINTS 23f — so it is proved by hand.)
+theorem aDifferenceBelowGivesAValueBelow: forall u, v, w: Real;
+  less_than(real.sub(u, v), w) -> less_than(u, real.add(v, w))
+proof
+  @adding-on-the-right-preserves-order |
+    forall x, y, z: Real; less_than(x, y) -> less_than(real.add(x, z), real.add(y, z))
+    [using import(real) lessThanAddRight]
+  @generalize-u |
+    fix u: Real {
+      @generalize-v |
+        fix v: Real {
+          @generalize-w |
+            fix w: Real {
+              @given-the-difference-is-below |
+                assume less_than(real.sub(u, v), w) {
+                  @the-difference-is-below |
+                    less_than(real.sub(u, v), w)
+                    [by hypothesis given-the-difference-is-below]
+                  @shifted-by-v |
+                    less_than(real.add(real.sub(u, v), v), real.add(w, v))
+                    [using specialize adding-on-the-right-preserves-order(real.sub(u, v), w, v) the-difference-is-below]
+                  @the-left-collapses |
+                    real.add(real.sub(u, v), v) = u
+                    [using polynomial(real)]
+                  @the-right-commutes |
+                    real.add(w, v) = real.add(v, w)
+                    [using polynomial(real)]
+                  @below-the-shifted-sum |
+                    less_than(u, real.add(w, v))
+                    [by rewrite the-left-collapses shifted-by-v]
+                  @conclusion-below |
+                    less_than(u, real.add(v, w))
+                    [by rewrite the-right-commutes below-the-shifted-sum]
+                }
+              @conclusion-at-w |
+                less_than(real.sub(u, v), w) -> less_than(u, real.add(v, w))
+                [by discharge given-the-difference-is-below]
+            }
+          @discharge-w |
+            forall w: Real; less_than(real.sub(u, v), w) -> less_than(u, real.add(v, w))
+            [by generalize generalize-w]
+        }
+      @discharge-v |
+        forall v, w: Real; less_than(real.sub(u, v), w) -> less_than(u, real.add(v, w))
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v, w: Real;
+      less_than(real.sub(u, v), w) -> less_than(u, real.add(v, w))
+    [by generalize generalize-u]
+qed
+
+// -- continuity bounds a neighbourhood ----------------------------------------------------------
+
+// CONTINUITY AT A POINT BOUNDS `f` NEAR IT — the fact the contradiction turns on. Take ε = 1 in
+// the definition of continuity: within the δ it supplies, `|f(z) - f(c)| < 1`, so
+// `f(z) < f(c) + 1`. The δ-condition skips `z = c` itself (it demands `0 < dist(z, c)`), and
+// there the bound is `f(c) <= f(c) + 1` directly, so the ceiling covers the whole neighbourhood.
+theorem continuityBoundsANeighbourhood: forall f: Fn; forall c: Real;
+  continuity.continuousAt(f, c) ->
+  exists d: Real; less_than(ZERO, d) and
+  (forall z: Real; less_than(dist(z, c), d) ->
+  less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE)))
+proof
+  @what-continuity-means |
+    forall g: Fn; forall a2: Real;
+      continuity.continuousAt(g, a2) iff continuity.tendsTo(g, a2, apply(g, a2))
+    [using import(continuity) definitionOfContinuousAt]
+  @what-tending-means |
+    forall g: Fn; forall a2, el2: Real;
+      continuity.tendsTo(g, a2, el2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a2)) -> less_than(dist(z, a2), d) ->
+      less_than(dist(apply(g, z), el2), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @an-absolute-bound-is-two-sided |
+    forall x2, c2, ep2: Real;
+      less_than(real_abs.abs(real.sub(x2, c2)), ep2) iff
+      (less_than(real.sub(x2, c2), ep2) and less_than(real.neg(ep2), real.sub(x2, c2)))
+    [using import(real_abs) anAbsoluteBoundIsTwoSided]
+  @one-is-positive |
+    less_than(ZERO, real.ONE)
+    [using import(real) zeroLessThanOne]
+  @a-difference-below-gives-a-value-below |
+    forall u, v, w: Real; less_than(real.sub(u, v), w) -> less_than(u, real.add(v, w))
+    [by cite aDifferenceBelowGivesAValueBelow]
+  @strict-gives-at-most |
+    forall u, v: Real; less_than(u, v) -> less_or_equal(u, v)
+    [using import(real) lessThanToLessOrEqual]
+  @a-difference-of-distinct-reals-is-nonzero |
+    forall u, v: Real; u != v -> real.nonzero(real.sub(u, v))
+    [using import(continuity) aDifferenceOfDistinctRealsIsNonzero]
+  @what-nonzero-means |
+    forall u: Real; real.nonzero(u) iff (not (u = ZERO))
+    [using import(real) nonzeroMeaning]
+  @a-nonzero-has-positive-size |
+    forall u: Real; u != ZERO -> less_than(ZERO, real_abs.abs(u))
+    [using import(real_abs) absIsPositiveOnNonzero]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-c |
+        fix c: Real {
+          @given-continuous |
+            assume continuity.continuousAt(f, c) {
+              @it-is-continuous |
+                continuity.continuousAt(f, c)
+                [by hypothesis given-continuous]
+              @the-continuity-criterion |
+                continuity.continuousAt(f, c) iff continuity.tendsTo(f, c, apply(f, c))
+                [using specialize what-continuity-means(f, c)]
+              @it-tends-to-its-value |
+                continuity.tendsTo(f, c, apply(f, c))
+                [using tautology the-continuity-criterion it-is-continuous]
+              @the-tending-criterion |
+                continuity.tendsTo(f, c, apply(f, c)) iff
+                  (forall ep: Real; less_than(ZERO, ep) ->
+                  exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                  less_than(dist(apply(f, z), apply(f, c)), ep)))
+                [using specialize what-tending-means(f, c, apply(f, c))]
+              @every-epsilon-has-a-delta |
+                forall ep: Real; less_than(ZERO, ep) ->
+                  exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                  less_than(dist(apply(f, z), apply(f, c)), ep))
+                [using tautology the-tending-criterion it-tends-to-its-value]
+              @a-delta-for-one |
+                exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                  less_than(dist(apply(f, z), apply(f, c)), real.ONE))
+                [using specialize every-epsilon-has-a-delta(real.ONE) one-is-positive]
+              @conclusion-a-bounding-delta |
+                exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real; less_than(dist(z, c), d) ->
+                  less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE)))
+                [by unpacked with-the-delta]
+              @with-the-delta |
+                unpack d0: Real from a-delta-for-one {
+                  @the-delta-works |
+                    less_than(ZERO, d0) and
+                      (forall z: Real;
+                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d0) ->
+                      less_than(dist(apply(f, z), apply(f, c)), real.ONE))
+                    [by hypothesis with-the-delta]
+                  @the-delta-is-positive |
+                    less_than(ZERO, d0)
+                    [by and_lhs the-delta-works]
+                  @nearby-values-are-within-one |
+                    forall z: Real;
+                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d0) ->
+                      less_than(dist(apply(f, z), apply(f, c)), real.ONE)
+                    [by and_rhs the-delta-works]
+                  // THE CEILING HOLDS AT EVERY NEARBY POINT, `c` included.
+                  @the-ceiling-holds-nearby |
+                    forall z: Real; less_than(dist(z, c), d0) ->
+                      less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))
+                    [by generalize at-each-nearby-point]
+                  @at-each-nearby-point |
+                    fix z: Real {
+                      @given-z-is-near |
+                        assume less_than(dist(z, c), d0) {
+                          @z-is-near |
+                            less_than(dist(z, c), d0)
+                            [by hypothesis given-z-is-near]
+                          @z-is-c-or-not |
+                            z = c or z != c
+                            [using tautology]
+                          @conclusion-the-ceiling-at-z |
+                            less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))
+                            case z-is-c-or-not {
+                              @when-z-is-c |
+                                assume z = c {
+                                  @z-equals-c |
+                                    z = c
+                                    [by hypothesis when-z-is-c]
+                                  @the-self-difference-is-zero |
+                                    real.sub(apply(f, c), apply(f, c)) = ZERO
+                                    [using polynomial(real)]
+                                  @the-self-difference-is-under-one |
+                                    less_than(real.sub(apply(f, c), apply(f, c)), real.ONE)
+                                    [by rewrite the-self-difference-is-zero one-is-positive]
+                                  @the-value-at-c-is-under |
+                                    less_than(apply(f, c), real.add(apply(f, c), real.ONE))
+                                    [using specialize a-difference-below-gives-a-value-below(apply(f, c), apply(f, c), real.ONE) the-self-difference-is-under-one]
+                                  @the-ceiling-at-c |
+                                    less_or_equal(apply(f, c), real.add(apply(f, c), real.ONE))
+                                    [using specialize strict-gives-at-most(apply(f, c), real.add(apply(f, c), real.ONE)) the-value-at-c-is-under]
+                                  @conclusion-when-z-is-c |
+                                    less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))
+                                    [by rewrite z-equals-c the-ceiling-at-c]
+                                }
+                              @when-z-differs-from-c |
+                                assume z != c {
+                                  @z-is-not-c |
+                                    z != c
+                                    [by hypothesis when-z-differs-from-c]
+                                  @the-difference-is-nonzero-pred |
+                                    real.nonzero(real.sub(z, c))
+                                    [using specialize a-difference-of-distinct-reals-is-nonzero(z, c) z-is-not-c]
+                                  @nonzero-here-means-not-zero |
+                                    real.nonzero(real.sub(z, c)) iff (not (real.sub(z, c) = ZERO))
+                                    [using specialize what-nonzero-means(real.sub(z, c))]
+                                  @the-difference-is-not-zero |
+                                    real.sub(z, c) != ZERO
+                                    [using tautology nonzero-here-means-not-zero the-difference-is-nonzero-pred]
+                                  @the-distance-is-positive |
+                                    less_than(ZERO, dist(z, c))
+                                    [using specialize a-nonzero-has-positive-size(real.sub(z, c)) the-difference-is-not-zero]
+                                  @the-values-are-within-one |
+                                    less_than(dist(apply(f, z), apply(f, c)), real.ONE)
+                                    [using specialize nearby-values-are-within-one(z) the-distance-is-positive z-is-near]
+                                  @the-bound-is-two-sided |
+                                    less_than(real_abs.abs(real.sub(apply(f, z), apply(f, c))), real.ONE) iff
+                                      (less_than(real.sub(apply(f, z), apply(f, c)), real.ONE)
+                                      and less_than(real.neg(real.ONE), real.sub(apply(f, z), apply(f, c))))
+                                    [using specialize an-absolute-bound-is-two-sided(apply(f, z), apply(f, c), real.ONE)]
+                                  @the-difference-is-under-one |
+                                    less_than(real.sub(apply(f, z), apply(f, c)), real.ONE)
+                                    [using tautology the-bound-is-two-sided the-values-are-within-one]
+                                  @the-value-is-under-the-ceiling |
+                                    less_than(apply(f, z), real.add(apply(f, c), real.ONE))
+                                    [using specialize a-difference-below-gives-a-value-below(apply(f, z), apply(f, c), real.ONE) the-difference-is-under-one]
+                                  @conclusion-when-z-differs |
+                                    less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))
+                                    [using specialize strict-gives-at-most(apply(f, z), real.add(apply(f, c), real.ONE)) the-value-is-under-the-ceiling]
+                                }
+                            }
+                        }
+                      @conclusion-near-implies-bounded |
+                        less_than(dist(z, c), d0) ->
+                          less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))
+                        [by discharge given-z-is-near]
+                    }
+                  @the-delta-bounds |
+                    less_than(ZERO, d0) and
+                      (forall z: Real; less_than(dist(z, c), d0) ->
+                      less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE)))
+                    [by both the-delta-is-positive the-ceiling-holds-nearby]
+                  @conclusion-with-the-delta |
+                    exists d: Real; less_than(ZERO, d) and
+                      (forall z: Real; less_than(dist(z, c), d) ->
+                      less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE)))
+                    [by witness(d0) the-delta-bounds]
+                }
+            }
+          @conclusion-continuous-implies |
+            continuity.continuousAt(f, c) ->
+              (exists d: Real; less_than(ZERO, d) and
+              (forall z: Real; less_than(dist(z, c), d) ->
+              less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))))
+            [by discharge given-continuous]
+        }
+      @discharge-c |
+        forall c: Real;
+          continuity.continuousAt(f, c) ->
+          (exists d: Real; less_than(ZERO, d) and
+          (forall z: Real; less_than(dist(z, c), d) ->
+          less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Fn; forall c: Real;
+      continuity.continuousAt(f, c) ->
+      (exists d: Real; less_than(ZERO, d) and
+      (forall z: Real; less_than(dist(z, c), d) ->
+      less_or_equal(apply(f, z), real.add(apply(f, c), real.ONE))))
     [by generalize generalize-f]
 qed
