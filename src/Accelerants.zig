@@ -214,6 +214,7 @@ pub const Tactic = union(enum) {
     extensionality_quantified: @import("Accelerants/Extensionality.zig"),
     arithmetic: @import("Accelerants/Arithmetic.zig"),
     arithmetic_quantified: @import("Accelerants/Arithmetic.zig"),
+    quantifier_negation: @import("Accelerants/QuantifierNegation.zig"),
     definition_consistency: @import("Accelerants/DefinitionConsistency.zig"),
 
     /// The tactic a trustable word names, its payload constructed for that word's variant —
@@ -236,6 +237,7 @@ pub const Tactic = union(enum) {
             .extensionality_quantified => .{ .extensionality_quantified = .{ .quantified = true } },
             .arithmetic => .{ .arithmetic = .{} },
             .arithmetic_quantified => .{ .arithmetic_quantified = .{} },
+            .quantifier_negation => .{ .quantifier_negation = .{} },
             .definition_consistency => .{ .definition_consistency = .{} },
         };
     }

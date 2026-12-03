@@ -42,6 +42,10 @@ pub const Word = enum {
     chain,
     extensionality,
     extensionality_quantified,
+    /// moves a negation across a quantifier (De Morgan). The CITED PREMISE's shape picks
+    /// which of the four moves; the decision checks the goal IS that move's dual, so a
+    /// refused goal is refused identically in both modes
+    quantifier_negation,
     /// discharges a definition block's clause-pair consistency obligation by instantiating
     /// the sort's shared vacuity schema; the certificate is a kernel `instantiation` step and
     /// is always producible, so trusting this word buys nothing

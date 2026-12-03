@@ -811,6 +811,16 @@ pub fn addTests(
     // tactic cannot look inside. It moves the negation across the BINDER and negates whatever
     // body it finds; the consumer takes the implication apart itself.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/quantifier-negation/bounded_body.b4m" });
+    // THE DECISION IS THE WHOLE CHECK, so each refusal is identical in `--fast` and strict: the
+    // structural match (premise recognised AND goal equal to its dual) is all the word ever
+    // verifies, and it never admits a move it could not certify.
+    // a premise that is none of the four shapes — the author cited the wrong step
+    ctx.fail(&.{ "check", "tests/cases/tactics/quantifier-negation/not_a_quantifier_bad.b4m" }, "tests/cases/tactics/quantifier-negation/not_a_quantifier_bad.b4m:19:16: error: quantifier_negation: the cited premise 'flat()' is not a negated quantifier (`not (forall …)` / `not (exists …)`) nor a quantified negation (`forall …; not …` / `exists …; not …`)\n");
+    // a recognised premise whose dual is not what the step claims — both printed, so the
+    // mismatch is visible
+    ctx.fail(&.{ "check", "tests/cases/tactics/quantifier-negation/wrong_goal_bad.b4m" }, "tests/cases/tactics/quantifier-negation/wrong_goal_bad.b4m:20:16: error: quantifier_negation: the premise 'not (forall x: Thing; isTagged(x))' gives 'exists x: Thing; not isTagged(x)', but the step claims 'exists x: Thing; not other(x)'\n");
+    // exactly one premise: zero leaves nothing to read, two is ambiguous about which decides
+    ctx.fail(&.{ "check", "tests/cases/tactics/quantifier-negation/arity_bad.b4m" }, "tests/cases/tactics/quantifier-negation/arity_bad.b4m:15:16: error: quantifier_negation takes exactly one cited premise — the negated-or-plain quantifier whose shape picks the direction; got 0\n");
 
     // `iff` surface sugar: `P iff Q` desugars to `(P -> Q) and (Q -> P)` (never
     // reaches the kernel). make_equivalence/equiv_forward/equiv_converse are thin
