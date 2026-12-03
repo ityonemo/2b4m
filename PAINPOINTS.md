@@ -1074,6 +1074,37 @@ also costs the invented name the definition block exists to avoid (`singleValued
 
 ---
 
+## 23f. `arithmetic` declined a goal over ℝ — is its reach really ℤ-only? UNVERIFIED
+
+Hit 2026-12-03 closing the Extreme Value Theorem. A goal over ℝ mixing `div` with the order:
+
+```
+arithmetic: 'div(sub(top, v), TWO)' is outside linear arithmetic
+```
+
+I read that as "`arithmetic` is pure-ℤ, so it cannot help over ℝ" and hand-rolled the proof.
+**The user doubts that reading, and it is NOT verified** — the probe above only shows `div` is
+outside the LINEAR fragment, which would be true over any carrier. The engine is documented as
+SORT-AGNOSTIC (memory `arithmetic-pure-integer-engine`: variables range over ℤ, nonnegativity
+is theory-supplied via a well-known `nonneg` pred, no sort filter) — so a LINEAR goal over ℝ
+may well be in reach, and the real limit here might be division alone.
+
+**What to probe when this is picked up:**
+
+1. A purely linear ℝ goal with no `div` — e.g. `a < b -> a + c < b + c` over `std/real.b4m`.
+   Does bare `arithmetic` take it? Does `arithmetic(real)`?
+2. If yes, the limit is `div`/`recip`, not the carrier — and then the question is whether a
+   goal can be pre-normalized (multiply through) into the fragment, the way
+   `theLowerGapIsTheHalfGap` does by hand for `polynomial`.
+3. Check what `std/real/*` already does: a grep for `using arithmetic` under `std/real/`
+   returned NOTHING earlier in this session, which is suggestive either way — either it does
+   not work, or nobody tried.
+
+**Why it matters:** several ℝ order-arithmetic steps in `std/real/continuity/extreme-value.b4m`
+were written by hand (shift, rejoin, regroup, fold) that a working `arithmetic` would close in
+one step each. If (1) passes, that is a large simplification available across the analytic
+layer, and the ~8 hand-rolled order lemmas added this session are candidates to collapse.
+
 # PART 4 — WHAT WORKED (process, kept because it was learned expensively)
 
 ## 24. READ THE SOURCE BEFORE SCOPING
