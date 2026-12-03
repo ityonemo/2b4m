@@ -801,6 +801,17 @@ pub fn addTests(
     // the atom cap is a hard, honest limit
     ctx.fail(&.{ "check", "tests/cases/tactics/tautology/tautology_cap.b4m" }, "tests/cases/tactics/tautology/tautology_cap.b4m:28:12: error: tautology: 17 distinct atoms exceeds the limit of 16\n");
 
+    // `quantifier_negation`: De Morgan across a quantifier. THE CITED STEP'S FORM PICKS THE
+    // DIRECTION — one word, four moves (not-forall→exists-not, not-exists→forall-not, and both
+    // converses). The tactic reads the PREMISE, not the goal, so a consumer writes the
+    // conclusion it wants and cites the hypothesis it has. `tautology` cannot make any of these
+    // moves: a quantified formula is one opaque atom to it (PAINPOINTS 21b).
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/quantifier-negation/all_four_directions.b4m" });
+    // the shape EVERY real use has: a bounded quantifier, whose body is an implication the
+    // tactic cannot look inside. It moves the negation across the BINDER and negates whatever
+    // body it finds; the consumer takes the implication apart itself.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/quantifier-negation/bounded_body.b4m" });
+
     // `iff` surface sugar: `P iff Q` desugars to `(P -> Q) and (Q -> P)` (never
     // reaches the kernel). make_equivalence/equiv_forward/equiv_converse are thin
     // renames of the `and` rules; crucially `tautology` DECIDES iff goals and
