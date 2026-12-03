@@ -72,6 +72,9 @@ axiom definitionOfPeaksAreUnbounded: forall s: Seq;
   (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
 
 // What this file proves (verified manifest):
+intheory bolzanoWeierstrass
+intheory eitherPeaksAreUnboundedOrTheyRunOut
+intheory aSequenceWithUnboundedPeaksHasAConvergentSubsequence
 intheory aPeakChainFalls
 intheory aPeakChainLandsOnPeaksAndAdvances
 intheory aLeastLaterPeakExistsWhenPeaksAreUnbounded
@@ -2231,5 +2234,618 @@ proof
       isPeak(s, start) ->
       forall k: Nat;
       at_most(at(s, chain(step, start, succ(k))), at(s, chain(step, start, k)))
+    [by generalize generalize-s]
+qed
+
+// -- the peaks branch, assembled ----------------------------------------------------------------
+
+// UNBOUNDED PEAKS GIVE A CONVERGENT SUBSEQUENCE. The chain through peaks advances (so the index
+// map is strictly increasing) and its entries fall (so the subsequence is nonincreasing), and a
+// nonincreasing sequence above the whole sequence's LOWER bound converges.
+//
+// THE LOWER BOUND is what this branch needs where the other needed an upper one — a falling
+// sequence is pinned from below. Bolzano-Weierstrass's own hypothesis supplies both.
+theorem aSequenceWithUnboundedPeaksHasAConvergentSubsequence: forall s: Seq;
+  forall lower: Real;
+  (forall i: Nat; at_most(lower, at(s, i))) ->
+  peaksAreUnbounded(s) ->
+  exists u: Seq; exists g: IndexMap;
+  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+  and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+  and (exists el: Real; convergesTo(u, el))
+proof
+  @a-peak-step-exists |
+    forall t: Seq;
+      peaksAreUnbounded(t) ->
+      exists step: IndexMap;
+      forall n: Nat; nat_less_than(n, indexAt(step, n)) and isPeak(t, indexAt(step, n))
+    [by cite aPeakStepExistsWhenPeaksAreUnbounded]
+  @a-least-later-peak-exists |
+    forall t: Seq;
+      peaksAreUnbounded(t) ->
+      forall n: Nat;
+      exists least: Nat;
+      (nat_less_than(n, least) and isPeak(t, least))
+      and (forall m: Nat;
+      (nat_less_than(n, m) and isPeak(t, m)) -> nat_at_most(least, m))
+    [by cite aLeastLaterPeakExistsWhenPeaksAreUnbounded]
+  @the-chain-is-peaks-and-advances |
+    forall t: Seq; forall u: IndexMap; forall st: Nat;
+      (forall n: Nat; nat_less_than(n, indexAt(u, n)) and isPeak(t, indexAt(u, n))) ->
+      isPeak(t, st) ->
+      forall k: Nat;
+      isPeak(t, chain(u, st, k))
+      and nat_less_than(chain(u, st, k), chain(u, st, succ(k)))
+    [by cite aPeakChainLandsOnPeaksAndAdvances]
+  @the-chain-falls |
+    forall t: Seq; forall u: IndexMap; forall st: Nat;
+      (forall n: Nat; nat_less_than(n, indexAt(u, n)) and isPeak(t, indexAt(u, n))) ->
+      isPeak(t, st) ->
+      forall k: Nat;
+      at_most(at(t, chain(u, st, succ(k))), at(t, chain(u, st, k)))
+    [by cite aPeakChainFalls]
+  @a-chain-is-an-index-map |
+    forall step: IndexMap; forall start: Nat;
+      exists g: IndexMap; forall n: Nat; indexAt(g, n) = chain(step, start, n)
+    [by cite aChainIsAnIndexMap]
+  @a-stepwise-rising-map-is-strictly-increasing |
+    forall g: IndexMap;
+      (forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k)))) ->
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+    [by cite aStepwiseStrictlyIncreasingMapIsStrictlyIncreasing]
+  @a-stepwise-falling-sequence-is-nonincreasing |
+    forall t: Seq;
+      (forall k: Nat; at_most(at(t, succ(k)), at(t, k))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, j), at(t, i)))
+    [using import(limit) aStepwiseNonincreasingSequenceIsNonincreasing]
+  @a-subsequence-exists |
+    forall t: Seq; forall g: IndexMap;
+      exists u: Seq; forall i: Nat; at(u, i) = at(t, indexAt(g, i))
+    [using import(sequence) aSubsequenceExists]
+  @a-bounded-falling-sequence-converges |
+    forall t: Seq; forall c2: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, j), at(t, i))) ->
+      (forall i: Nat; at_most(c2, at(t, i))) ->
+      (exists el: Real; convergesTo(t, el))
+    [using import(limit) aBoundedNonincreasingSequenceConverges]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-lower |
+        fix lower: Real {
+          @given-bounded-below |
+            assume forall i: Nat; at_most(lower, at(s, i)) {
+              @given-unbounded-peaks |
+                assume peaksAreUnbounded(s) {
+                  @the-sequence-is-bounded-below |
+                    forall i: Nat; at_most(lower, at(s, i))
+                    [by hypothesis given-bounded-below]
+                  @peaks-are-unbounded |
+                    peaksAreUnbounded(s)
+                    [by hypothesis given-unbounded-peaks]
+                  @a-step-exists |
+                    exists step: IndexMap;
+                      forall n: Nat;
+                      nat_less_than(n, indexAt(step, n)) and isPeak(s, indexAt(step, n))
+                    [using specialize a-peak-step-exists(s) peaks-are-unbounded]
+                  // A STARTING PEAK: the least peak past index zero.
+                  @a-least-peak-everywhere |
+                    forall n: Nat;
+                      exists least: Nat;
+                      (nat_less_than(n, least) and isPeak(s, least))
+                      and (forall m: Nat;
+                      (nat_less_than(n, m) and isPeak(s, m)) -> nat_at_most(least, m))
+                    [using specialize a-least-later-peak-exists(s) peaks-are-unbounded]
+                  @a-first-peak-exists |
+                    exists least: Nat;
+                      (nat_less_than(NAT_ZERO, least) and isPeak(s, least))
+                      and (forall m: Nat;
+                      (nat_less_than(NAT_ZERO, m) and isPeak(s, m)) -> nat_at_most(least, m))
+                    [using specialize a-least-peak-everywhere(NAT_ZERO)]
+                  @conclusion-a-convergent-subsequence |
+                    exists u: Seq; exists g: IndexMap;
+                      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                      and (forall i, j: Nat;
+                      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                      and (exists el: Real; convergesTo(u, el))
+                    [by unpacked with-the-step]
+                  @with-the-step |
+                    unpack step0: IndexMap from a-step-exists {
+                      @step0-lands-on-later-peaks |
+                        forall n: Nat;
+                          nat_less_than(n, indexAt(step0, n)) and isPeak(s, indexAt(step0, n))
+                        [by hypothesis with-the-step]
+                      @conclusion-with-the-step |
+                        exists u: Seq; exists g: IndexMap;
+                          (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                          and (forall i, j: Nat;
+                          nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                          and (exists el: Real; convergesTo(u, el))
+                        [by unpacked with-the-first-peak]
+                      @with-the-first-peak |
+                        unpack first0: Nat from a-first-peak-exists {
+                          @the-first-peak-facts |
+                            (nat_less_than(NAT_ZERO, first0) and isPeak(s, first0))
+                              and (forall m: Nat;
+                              (nat_less_than(NAT_ZERO, m) and isPeak(s, m)) -> nat_at_most(first0, m))
+                            [by hypothesis with-the-first-peak]
+                          @first0-is-a-peak-and-later |
+                            nat_less_than(NAT_ZERO, first0) and isPeak(s, first0)
+                            [by and_lhs the-first-peak-facts]
+                          @first0-is-a-peak |
+                            isPeak(s, first0)
+                            [by and_rhs first0-is-a-peak-and-later]
+                          @the-chain-is-peaks |
+                            forall k: Nat;
+                              isPeak(s, chain(step0, first0, k))
+                              and nat_less_than(chain(step0, first0, k),
+                              chain(step0, first0, succ(k)))
+                            [using specialize the-chain-is-peaks-and-advances(s, step0, first0) step0-lands-on-later-peaks first0-is-a-peak]
+                          @the-chain-falls-here |
+                            forall k: Nat;
+                              at_most(at(s, chain(step0, first0, succ(k))),
+                              at(s, chain(step0, first0, k)))
+                            [using specialize the-chain-falls(s, step0, first0) step0-lands-on-later-peaks first0-is-a-peak]
+                          @the-chain-map-exists |
+                            exists g: IndexMap;
+                              forall n: Nat; indexAt(g, n) = chain(step0, first0, n)
+                            [using specialize a-chain-is-an-index-map(step0, first0)]
+                          @conclusion-with-the-first-peak |
+                            exists u: Seq; exists g: IndexMap;
+                              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                              and (forall i, j: Nat;
+                              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                              and (exists el: Real; convergesTo(u, el))
+                            [by unpacked with-the-chain-map]
+                          @with-the-chain-map |
+                            unpack g0: IndexMap from the-chain-map-exists {
+                              @g0-is-the-chain |
+                                forall n: Nat; indexAt(g0, n) = chain(step0, first0, n)
+                                [by hypothesis with-the-chain-map]
+                              @g0-rises-stepwise |
+                                forall k: Nat; nat_less_than(indexAt(g0, k), indexAt(g0, succ(k)))
+                                [by generalize g0-rises-at-k]
+                              @g0-rises-at-k |
+                                fix k: Nat {
+                                  @the-chain-at-k |
+                                    isPeak(s, chain(step0, first0, k))
+                                      and nat_less_than(chain(step0, first0, k),
+                                      chain(step0, first0, succ(k)))
+                                    [using specialize the-chain-is-peaks(k)]
+                                  @the-indices-rise |
+                                    nat_less_than(chain(step0, first0, k),
+                                      chain(step0, first0, succ(k)))
+                                    [by and_rhs the-chain-at-k]
+                                  @g0-at-k |
+                                    indexAt(g0, k) = chain(step0, first0, k)
+                                    [using specialize g0-is-the-chain(k)]
+                                  @g0-at-succ-k |
+                                    indexAt(g0, succ(k)) = chain(step0, first0, succ(k))
+                                    [using specialize g0-is-the-chain(succ(k))]
+                                  @with-the-left-index |
+                                    nat_less_than(indexAt(g0, k), chain(step0, first0, succ(k)))
+                                    [by rewrite g0-at-k the-indices-rise]
+                                  @conclusion-g0-rises-here |
+                                    nat_less_than(indexAt(g0, k), indexAt(g0, succ(k)))
+                                    [by rewrite g0-at-succ-k with-the-left-index]
+                                }
+                              @g0-is-strictly-increasing |
+                                forall i, j: Nat;
+                                  nat_less_than(i, j) ->
+                                  nat_less_than(indexAt(g0, i), indexAt(g0, j))
+                                [using specialize a-stepwise-rising-map-is-strictly-increasing(g0) g0-rises-stepwise]
+                              @the-subsequence-exists |
+                                exists u: Seq; forall i: Nat; at(u, i) = at(s, indexAt(g0, i))
+                                [using specialize a-subsequence-exists(s, g0)]
+                              @conclusion-with-the-chain-map |
+                                exists u: Seq; exists g: IndexMap;
+                                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                                  and (forall i, j: Nat;
+                                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                  and (exists el: Real; convergesTo(u, el))
+                                [by unpacked with-the-subsequence]
+                              @with-the-subsequence |
+                                unpack u0: Seq from the-subsequence-exists {
+                                  @u0-is-the-subsequence |
+                                    forall i: Nat; at(u0, i) = at(s, indexAt(g0, i))
+                                    [by hypothesis with-the-subsequence]
+                                  @u0-falls-stepwise |
+                                    forall k: Nat; at_most(at(u0, succ(k)), at(u0, k))
+                                    [by generalize u0-falls-at-k]
+                                  @u0-falls-at-k |
+                                    fix k: Nat {
+                                      @the-entries-fall |
+                                        at_most(at(s, chain(step0, first0, succ(k))),
+                                          at(s, chain(step0, first0, k)))
+                                        [using specialize the-chain-falls-here(k)]
+                                      @g0-at-k-again |
+                                        indexAt(g0, k) = chain(step0, first0, k)
+                                        [using specialize g0-is-the-chain(k)]
+                                      @g0-at-succ-k-again |
+                                        indexAt(g0, succ(k)) = chain(step0, first0, succ(k))
+                                        [using specialize g0-is-the-chain(succ(k))]
+                                      @u0-at-k |
+                                        at(u0, k) = at(s, indexAt(g0, k))
+                                        [using specialize u0-is-the-subsequence(k)]
+                                      @u0-at-succ-k |
+                                        at(u0, succ(k)) = at(s, indexAt(g0, succ(k)))
+                                        [using specialize u0-is-the-subsequence(succ(k))]
+                                      @u0-at-k-is-the-chain-entry |
+                                        at(u0, k) = at(s, chain(step0, first0, k))
+                                        [by rewrite g0-at-k-again u0-at-k]
+                                      @u0-at-succ-k-is-the-chain-entry |
+                                        at(u0, succ(k)) = at(s, chain(step0, first0, succ(k)))
+                                        [by rewrite g0-at-succ-k-again u0-at-succ-k]
+                                      @with-the-later-entry |
+                                        at_most(at(u0, succ(k)), at(s, chain(step0, first0, k)))
+                                        [by rewrite u0-at-succ-k-is-the-chain-entry the-entries-fall]
+                                      @conclusion-u0-falls-here |
+                                        at_most(at(u0, succ(k)), at(u0, k))
+                                        [by rewrite u0-at-k-is-the-chain-entry with-the-later-entry]
+                                    }
+                                  @u0-is-nonincreasing |
+                                    forall i, j: Nat;
+                                      nat_at_most(i, j) -> at_most(at(u0, j), at(u0, i))
+                                    [using specialize a-stepwise-falling-sequence-is-nonincreasing(u0) u0-falls-stepwise]
+                                  @u0-is-bounded-below |
+                                    forall i: Nat; at_most(lower, at(u0, i))
+                                    [by generalize u0-bounded-at-i]
+                                  @u0-bounded-at-i |
+                                    fix i: Nat {
+                                      @u0-at-i |
+                                        at(u0, i) = at(s, indexAt(g0, i))
+                                        [using specialize u0-is-the-subsequence(i)]
+                                      @s-is-bounded-there |
+                                        at_most(lower, at(s, indexAt(g0, i)))
+                                        [using specialize the-sequence-is-bounded-below(indexAt(g0, i))]
+                                      @conclusion-u0-bounded-here |
+                                        at_most(lower, at(u0, i))
+                                        [by rewrite u0-at-i s-is-bounded-there]
+                                    }
+                                  @u0-converges |
+                                    exists el: Real; convergesTo(u0, el)
+                                    [using specialize a-bounded-falling-sequence-converges(u0, lower) u0-is-nonincreasing u0-is-bounded-below]
+                                  @all-three |
+                                    (forall i: Nat; at(u0, i) = at(s, indexAt(g0, i)))
+                                      and (forall i, j: Nat;
+                                      nat_less_than(i, j) ->
+                                      nat_less_than(indexAt(g0, i), indexAt(g0, j)))
+                                      and (exists el: Real; convergesTo(u0, el))
+                                    [using tautology u0-is-the-subsequence g0-is-strictly-increasing u0-converges]
+                                  @a-map-works |
+                                    exists g: IndexMap;
+                                      (forall i: Nat; at(u0, i) = at(s, indexAt(g, i)))
+                                      and (forall i, j: Nat;
+                                      nat_less_than(i, j) ->
+                                      nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                      and (exists el: Real; convergesTo(u0, el))
+                                    [by witness(g0) all-three]
+                                  @conclusion-with-the-subsequence |
+                                    exists u: Seq; exists g: IndexMap;
+                                      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                                      and (forall i, j: Nat;
+                                      nat_less_than(i, j) ->
+                                      nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                      and (exists el: Real; convergesTo(u, el))
+                                    [by witness(u0) a-map-works]
+                                }
+                            }
+                        }
+                    }
+                }
+              @conclusion-given-unbounded |
+                peaksAreUnbounded(s) ->
+                  exists u: Seq; exists g: IndexMap;
+                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                  and (forall i, j: Nat;
+                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                  and (exists el: Real; convergesTo(u, el))
+                [by discharge given-unbounded-peaks]
+            }
+          @conclusion-at-lower |
+            (forall i: Nat; at_most(lower, at(s, i))) ->
+              peaksAreUnbounded(s) ->
+              exists u: Seq; exists g: IndexMap;
+              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+              and (forall i, j: Nat;
+              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+              and (exists el: Real; convergesTo(u, el))
+            [by discharge given-bounded-below]
+        }
+      @discharge-lower |
+        forall lower: Real;
+          (forall i: Nat; at_most(lower, at(s, i))) ->
+          peaksAreUnbounded(s) ->
+          exists u: Seq; exists g: IndexMap;
+          (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+          and (forall i, j: Nat;
+          nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+          and (exists el: Real; convergesTo(u, el))
+        [by generalize generalize-lower]
+    }
+  @conclusion |
+    forall s: Seq; forall lower: Real;
+      (forall i: Nat; at_most(lower, at(s, i))) ->
+      peaksAreUnbounded(s) ->
+      exists u: Seq; exists g: IndexMap;
+      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+      and (forall i, j: Nat;
+      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+      and (exists el: Real; convergesTo(u, el))
+    [by generalize generalize-s]
+qed
+
+// -- the case split, and the theorem ------------------------------------------------------------
+
+// EITHER PEAKS ARE UNBOUNDED OR THEY RUN OUT. The two branches' hypotheses are exact negations
+// of each other once the quantifiers are pushed through, which is what the quantifier-negation
+// schemas are for: `not (forall n; exists m; n < m and isPeak(s, m))` yields an `n` past which
+// nothing is a peak, and `succ(n)` is the cut.
+theorem eitherPeaksAreUnboundedOrTheyRunOut: forall s: Seq;
+  peaksAreUnbounded(s)
+  or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+proof
+  @what-unbounded-peaks-means |
+    forall t: Seq;
+      peaksAreUnbounded(t) iff
+      (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(t, m))
+    [by cite definitionOfPeaksAreUnbounded]
+  @a-successor-bound-is-strict |
+    forall a, b: Nat; nat_at_most(succ(a), b) -> nat_less_than(a, b)
+    [using import(peano_order) aSuccessorBoundIsAStrictBound]
+  @generalize-s |
+    fix s: Seq {
+      @the-criterion |
+        peaksAreUnbounded(s) iff
+          (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
+        [using specialize what-unbounded-peaks-means(s)]
+      @either-the-bound-holds-or-it-fails |
+        (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
+          or (not (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m)))
+        [using tautology]
+      @conclusion-at-s |
+        peaksAreUnbounded(s)
+          or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+        [by common_conclusion either-the-bound-holds-or-it-fails when-unbounded when-they-run-out]
+      @when-unbounded |
+        assume forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m) {
+          @the-bound-holds |
+            forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m)
+            [by hypothesis when-unbounded]
+          @peaks-are-unbounded |
+            peaksAreUnbounded(s)
+            [using tautology the-criterion the-bound-holds]
+          @conclusion-when-unbounded |
+            peaksAreUnbounded(s)
+              or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+            [by either_lhs peaks-are-unbounded]
+        }
+      @when-they-run-out |
+        assume not (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m)) {
+          @the-bound-fails |
+            not (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
+            [by hypothesis when-they-run-out]
+          @a-failed-peak-bound-yields-an-index |
+            (not (forall n: Nat; exists m: Nat; nat_less_than(n, m) and isPeak(s, m))) ->
+              (exists n: Nat; not (exists m: Nat; nat_less_than(n, m) and isPeak(s, m)))
+            [using model(ANatIsAnElement) qneg.negatedUniversalYieldsAWitness((fun n: Nat => exists m: Nat; nat_less_than(n, m) and isPeak(s, m)))]
+          @an-index-with-no-later-peak-exists |
+            exists n: Nat; not (exists m: Nat; nat_less_than(n, m) and isPeak(s, m))
+            [by modus_ponens a-failed-peak-bound-yields-an-index the-bound-fails]
+          @conclusion-when-they-run-out |
+            peaksAreUnbounded(s)
+              or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+            [by unpacked with-the-last-index]
+          @with-the-last-index |
+            unpack last0: Nat from an-index-with-no-later-peak-exists {
+              @nothing-later-is-a-peak-paired |
+                not (exists m: Nat; nat_less_than(last0, m) and isPeak(s, m))
+                [by hypothesis with-the-last-index]
+              @a-failed-witness-is-a-universal-negation |
+                (not (exists m: Nat; nat_less_than(last0, m) and isPeak(s, m))) ->
+                  (forall m: Nat; not (nat_less_than(last0, m) and isPeak(s, m)))
+                [using model(ANatIsAnElement) qneg.negatedExistentialIsAUniversalNegation((fun m: Nat => nat_less_than(last0, m) and isPeak(s, m)))]
+              @nothing-later-is-a-peak |
+                forall m: Nat; not (nat_less_than(last0, m) and isPeak(s, m))
+                [by modus_ponens a-failed-witness-is-a-universal-negation nothing-later-is-a-peak-paired]
+              // THE CUT IS `succ(last0)`: at or past it, an index is strictly past `last0`,
+              // so it cannot be a peak.
+              @no-peaks-past-the-cut |
+                forall n: Nat; nat_at_most(succ(last0), n) -> (not isPeak(s, n))
+                [by generalize at-every-index-past-the-cut]
+              @at-every-index-past-the-cut |
+                fix n: Nat {
+                  @given-past-the-cut |
+                    assume nat_at_most(succ(last0), n) {
+                      @past-the-cut |
+                        nat_at_most(succ(last0), n)
+                        [by hypothesis given-past-the-cut]
+                      @strictly-past-last0 |
+                        nat_less_than(last0, n)
+                        [using specialize a-successor-bound-is-strict(last0, n) past-the-cut]
+                      @not-both-here |
+                        not (nat_less_than(last0, n) and isPeak(s, n))
+                        [using specialize nothing-later-is-a-peak(n)]
+                      @conclusion-not-a-peak-here |
+                        not isPeak(s, n)
+                        [using tautology not-both-here strictly-past-last0]
+                    }
+                  @conclusion-at-this-index |
+                    nat_at_most(succ(last0), n) -> (not isPeak(s, n))
+                    [by discharge given-past-the-cut]
+                }
+              @a-cut-exists |
+                exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))
+                [by witness(succ(last0)) no-peaks-past-the-cut]
+              @conclusion-with-the-last-index |
+                peaksAreUnbounded(s)
+                  or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+                [by either_rhs a-cut-exists]
+            }
+        }
+    }
+  @conclusion |
+    forall s: Seq;
+      peaksAreUnbounded(s)
+      or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+    [by generalize generalize-s]
+qed
+
+// BOLZANO-WEIERSTRASS. Every sequence bounded on both sides has a convergent subsequence.
+//
+// The two branches meet here. Peaks are unbounded or they run out; the first gives a
+// nonincreasing subsequence through the peaks, the second a nondecreasing one past the last
+// peak. Each needs only ONE side of the bound — falling sequences are pinned from below, rising
+// ones from above — and the hypothesis supplies both.
+theorem bolzanoWeierstrass: forall s: Seq; forall lower, upper: Real;
+  (forall i: Nat; at_most(lower, at(s, i))) ->
+  (forall i: Nat; at_most(at(s, i), upper)) ->
+  exists u: Seq; exists g: IndexMap;
+  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+  and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+  and (exists el: Real; convergesTo(u, el))
+proof
+  @the-case-split |
+    forall t: Seq;
+      peaksAreUnbounded(t)
+      or (exists cut: Nat; forall n: Nat; nat_at_most(cut, n) -> (not isPeak(t, n)))
+    [by cite eitherPeaksAreUnboundedOrTheyRunOut]
+  @unbounded-peaks-give-a-convergent-subsequence |
+    forall t: Seq; forall lo: Real;
+      (forall i: Nat; at_most(lo, at(t, i))) ->
+      peaksAreUnbounded(t) ->
+      exists u: Seq; exists g: IndexMap;
+      (forall i: Nat; at(u, i) = at(t, indexAt(g, i)))
+      and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+      and (exists el: Real; convergesTo(u, el))
+    [by cite aSequenceWithUnboundedPeaksHasAConvergentSubsequence]
+  @no-peaks-past-a-cut-gives-a-convergent-subsequence |
+    forall t: Seq; forall cut: Nat; forall up: Real;
+      (forall i: Nat; at_most(at(t, i), up)) ->
+      (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(t, n))) ->
+      exists u: Seq; exists g: IndexMap;
+      (forall i: Nat; at(u, i) = at(t, indexAt(g, i)))
+      and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+      and (exists el: Real; convergesTo(u, el))
+    [by cite aSequenceWithoutPeaksPastACutHasAConvergentSubsequence]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-lower |
+        fix lower: Real {
+          @generalize-upper |
+            fix upper: Real {
+              @given-bounded-below |
+                assume forall i: Nat; at_most(lower, at(s, i)) {
+                  @given-bounded-above |
+                    assume forall i: Nat; at_most(at(s, i), upper) {
+                      @bounded-below |
+                        forall i: Nat; at_most(lower, at(s, i))
+                        [by hypothesis given-bounded-below]
+                      @bounded-above |
+                        forall i: Nat; at_most(at(s, i), upper)
+                        [by hypothesis given-bounded-above]
+                      @this-case-split |
+                        peaksAreUnbounded(s)
+                          or (exists cut: Nat;
+                          forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)))
+                        [using specialize the-case-split(s)]
+                      @conclusion-a-convergent-subsequence |
+                        exists u: Seq; exists g: IndexMap;
+                          (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                          and (forall i, j: Nat;
+                          nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                          and (exists el: Real; convergesTo(u, el))
+                        [by common_conclusion this-case-split when-peaks-are-unbounded when-peaks-run-out]
+                      @when-peaks-are-unbounded |
+                        assume peaksAreUnbounded(s) {
+                          @peaks-are-unbounded |
+                            peaksAreUnbounded(s)
+                            [by hypothesis when-peaks-are-unbounded]
+                          @conclusion-when-unbounded |
+                            exists u: Seq; exists g: IndexMap;
+                              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                              and (forall i, j: Nat;
+                              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                              and (exists el: Real; convergesTo(u, el))
+                            [using specialize unbounded-peaks-give-a-convergent-subsequence(s, lower) bounded-below peaks-are-unbounded]
+                        }
+                      @when-peaks-run-out |
+                        assume exists cut: Nat;
+                          forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)) {
+                          @a-cut-exists |
+                            exists cut: Nat;
+                              forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))
+                            [by hypothesis when-peaks-run-out]
+                          @conclusion-when-they-run-out |
+                            exists u: Seq; exists g: IndexMap;
+                              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                              and (forall i, j: Nat;
+                              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                              and (exists el: Real; convergesTo(u, el))
+                            [by unpacked with-the-cut]
+                          @with-the-cut |
+                            unpack cut0: Nat from a-cut-exists {
+                              @no-peaks-past-cut0 |
+                                forall n: Nat; nat_at_most(cut0, n) -> (not isPeak(s, n))
+                                [by hypothesis with-the-cut]
+                              @conclusion-with-the-cut |
+                                exists u: Seq; exists g: IndexMap;
+                                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                                  and (forall i, j: Nat;
+                                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                  and (exists el: Real; convergesTo(u, el))
+                                [using specialize no-peaks-past-a-cut-gives-a-convergent-subsequence(s, cut0, upper) bounded-above no-peaks-past-cut0]
+                            }
+                        }
+                    }
+                  @conclusion-given-above |
+                    (forall i: Nat; at_most(at(s, i), upper)) ->
+                      exists u: Seq; exists g: IndexMap;
+                      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                      and (forall i, j: Nat;
+                      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                      and (exists el: Real; convergesTo(u, el))
+                    [by discharge given-bounded-above]
+                }
+              @conclusion-at-upper |
+                (forall i: Nat; at_most(lower, at(s, i))) ->
+                  (forall i: Nat; at_most(at(s, i), upper)) ->
+                  exists u: Seq; exists g: IndexMap;
+                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                  and (forall i, j: Nat;
+                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                  and (exists el: Real; convergesTo(u, el))
+                [by discharge given-bounded-below]
+            }
+          @discharge-upper |
+            forall upper: Real;
+              (forall i: Nat; at_most(lower, at(s, i))) ->
+              (forall i: Nat; at_most(at(s, i), upper)) ->
+              exists u: Seq; exists g: IndexMap;
+              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+              and (forall i, j: Nat;
+              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+              and (exists el: Real; convergesTo(u, el))
+            [by generalize generalize-upper]
+        }
+      @discharge-lower |
+        forall lower, upper: Real;
+          (forall i: Nat; at_most(lower, at(s, i))) ->
+          (forall i: Nat; at_most(at(s, i), upper)) ->
+          exists u: Seq; exists g: IndexMap;
+          (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+          and (forall i, j: Nat;
+          nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+          and (exists el: Real; convergesTo(u, el))
+        [by generalize generalize-lower]
+    }
+  @conclusion |
+    forall s: Seq; forall lower, upper: Real;
+      (forall i: Nat; at_most(lower, at(s, i))) ->
+      (forall i: Nat; at_most(at(s, i), upper)) ->
+      exists u: Seq; exists g: IndexMap;
+      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+      and (forall i, j: Nat;
+      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+      and (exists el: Real; convergesTo(u, el))
     [by generalize generalize-s]
 qed
