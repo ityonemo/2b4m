@@ -969,7 +969,7 @@ fact addIsCommutative = peano.addIsCommutative
 
 ### KEYWORD: model
 
-Declares that a local sort **is a model of** an imported abstract theory, so
+Declares that a local sort **is a model of** a (usually imported) abstract theory, so
 that theory's whole proven corpus transfers to the local sort — a working
 feature used throughout `std/`. A `model NAME { … }` block interprets the
 abstract theory's primitives as local symbols (with `:`) and discharges its
@@ -993,6 +993,11 @@ model AdditiveGroup {
   // ... one `<-` line per remaining group axiom
 }
 ```
+
+The abstract theory is usually imported, and then its symbols are named
+qualified (`group.Grp`). It need not be: a theory declared in the SAME FILE is
+modelled the same way, with its symbols named bare (`Abstract: Concrete`). That
+is useful for a test fixture or a small abstract layer with one consumer.
 
 There is **no header of any kind** — a `model` is just its mappings, a bag of
 overloads. Two line forms, distinguished by operator:

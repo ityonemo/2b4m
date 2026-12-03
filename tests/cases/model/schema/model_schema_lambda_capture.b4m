@@ -1,0 +1,98 @@
+// A schema cited THROUGH A MODEL at a lambda that captures the citing proof's own binders.
+// The sibling of `tests/cases/schema/schema_lambda_capture.b4m`, which covers the same capture
+// for a DIRECT instantiation — the direct path always worked while this one did not, because
+// the model path built a fresh empty `Walk` for the argument elaboration and `Elab` resolves
+// proof-local binders through the walk before globals. The argument then died as
+// `unknown identifier`.
+//
+// Both local binder kinds are exercised, since neither is special: a `fix` eigenvariable and an
+// `unpack` witness. A top-level constant is included as the control — it resolves as a global
+// and so passed even while the bug was live.
+sort Abstract
+
+// What this file proves (verified manifest):
+intheory everyInstanceHolds
+intheory aTopLevelConstantIsTheControl
+intheory aFixBinderIsCaptured
+intheory anUnpackWitnessIsCaptured
+
+theorem everyInstanceHolds(prop(Abstract)):
+  (forall x: Abstract; prop(x)) -> (forall y: Abstract; prop(y))
+proof
+  @given-the-universal |
+    assume forall x: Abstract; prop(x) {
+      @conclusion-restate |
+        forall y: Abstract; prop(y)
+        [by hypothesis given-the-universal]
+    }
+  @conclusion |
+    (forall x: Abstract; prop(x)) -> (forall y: Abstract; prop(y))
+    [by discharge given-the-universal]
+qed
+
+sort Concrete
+const FIXED: Concrete
+pred binary(a: Concrete, b: Concrete)
+pred inhabited(a: Concrete)
+
+model AConcreteIsAnAbstract {
+  Abstract: Concrete
+}
+
+// THE CONTROL: a closed argument, mentioning only a global.
+theorem aTopLevelConstantIsTheControl:
+  (forall a: Concrete; binary(FIXED, a)) -> (forall b: Concrete; binary(FIXED, b))
+proof
+  @conclusion |
+    (forall a: Concrete; binary(FIXED, a)) -> (forall b: Concrete; binary(FIXED, b))
+    [using model(AConcreteIsAnAbstract) everyInstanceHolds((fun a: Concrete => binary(FIXED, a)))]
+qed
+
+// A `fix` EIGENVARIABLE, captured.
+theorem aFixBinderIsCaptured: forall n: Concrete;
+  (forall a: Concrete; binary(n, a)) -> (forall b: Concrete; binary(n, b))
+proof
+  @generalize-n |
+    fix n: Concrete {
+      @conclusion-at-n |
+        (forall a: Concrete; binary(n, a)) -> (forall b: Concrete; binary(n, b))
+        [using model(AConcreteIsAnAbstract) everyInstanceHolds((fun a: Concrete => binary(n, a)))]
+    }
+  @conclusion |
+    forall n: Concrete;
+      (forall a: Concrete; binary(n, a)) -> (forall b: Concrete; binary(n, b))
+    [by generalize generalize-n]
+qed
+
+// AN `unpack` WITNESS, captured.
+theorem anUnpackWitnessIsCaptured:
+  (exists w: Concrete; inhabited(w)) ->
+  (exists w: Concrete;
+  (forall a: Concrete; binary(w, a)) -> (forall b: Concrete; binary(w, b)))
+proof
+  @given-inhabited |
+    assume exists w: Concrete; inhabited(w) {
+      @something-is-inhabited |
+        exists w: Concrete; inhabited(w)
+        [by hypothesis given-inhabited]
+      @conclusion-at-the-witness |
+        exists w: Concrete;
+          (forall a: Concrete; binary(w, a)) -> (forall b: Concrete; binary(w, b))
+        [by unpacked with-the-witness]
+      @with-the-witness |
+        unpack w0: Concrete from something-is-inhabited {
+          @the-transfer-at-w0 |
+            (forall a: Concrete; binary(w0, a)) -> (forall b: Concrete; binary(w0, b))
+            [using model(AConcreteIsAnAbstract) everyInstanceHolds((fun a: Concrete => binary(w0, a)))]
+          @conclusion-with-the-witness |
+            exists w: Concrete;
+              (forall a: Concrete; binary(w, a)) -> (forall b: Concrete; binary(w, b))
+            [by witness(w0) the-transfer-at-w0]
+        }
+    }
+  @conclusion |
+    (exists w: Concrete; inhabited(w)) ->
+      (exists w: Concrete;
+      (forall a: Concrete; binary(w, a)) -> (forall b: Concrete; binary(w, b)))
+    [by discharge given-inhabited]
+qed

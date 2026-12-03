@@ -505,6 +505,11 @@ pub fn addTests(
     // `n`: an accelerant step inside mentions both; the synthetic's args name each fvar by its
     // exact hygienic name, so two eigenvariables that display alike are never confused.
     ctx.okSilent(&.{ "check", "tests/cases/schema/schema_lambda_capture.b4m" });
+    // the same capture THROUGH A MODEL, which did not work: the model-citation path built a
+    // fresh empty `Walk` for the argument elaboration, so a predicate argument mentioning the
+    // proof's own `fix` or `unpack` binder died as `unknown identifier` while a closed argument
+    // passed. Both binder kinds are exercised, with a top-level constant as the control.
+    ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_lambda_capture.b4m" });
     // SINGLE-THEOREM CHECK: `2b4m check <file> <theorem>` proves only the named theorem (and
     // what it cites) — `good` alone is clean while `broken` (and so the whole file) fails;
     // the theorem follows the file, after any trust words. The entry racks the ParseTask and

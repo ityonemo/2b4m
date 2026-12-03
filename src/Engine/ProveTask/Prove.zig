@@ -391,10 +391,10 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
         // a `[by model(M) src.thm]` step DEMANDS the transferred fact (its own ProveTask in
         // (M, src_file)); the model name resolved above, so demand the transfer + suspend.
         if (c.rule.name == InternPool.RuleStr.model.id()) {
-            switch (try self.demandTransfer(c)) {
+            switch (try self.demandTransfer(w, c)) {
                 // a transferred SCHEMA is cited as the discharging schema's instance at this
                 // proof's own arguments — demand that instance too.
-                .proven => |ix| if (self.ctx.interner.keyOf(ix) == .schema) switch (try self.demandSchemaTransfer(c, ix)) {
+                .proven => |ix| if (self.ctx.interner.keyOf(ix) == .schema) switch (try self.demandSchemaTransfer(w, c, ix)) {
                     .proven => return null,
                     .blocked => |t| return t,
                     .failed => return null,
@@ -1981,7 +1981,7 @@ fn lowerInstantiate(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId, 
 /// that fact in namespace `(M, src_file)` — a ProveTask carrying `model = M` re-proves the
 /// source theorem's proof with every global overlay-remapped. Returns the transferred fact
 /// Index, or a blocker to suspend on. Called from the READ PASS (and re-checked in process).
-fn demandTransfer(self: *Prove, c: ast.Step.Claim) Allocator.Error!InstanceOutcome {
+fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Error!InstanceOutcome {
     if (c.schema == null) {
         self.ctx.sink.add(self.diagFile(), c.rule.start, "model citation requires a model name: `[by model(M) src.thm]`", .{}) catch return error.OutOfMemory;
         return .failed;
@@ -2109,7 +2109,7 @@ fn demandTransfer(self: *Prove, c: ast.Step.Claim) Allocator.Error!InstanceOutco
                     // Without args there is nothing to instantiate at, so a discharge (or an
                     // enclosing schema body, handled in demandSchemaTransfer) is the only
                     // meaning available — keep the diagnostic.
-                    if (c.args.len != 0) return try self.demandSchemaTransferUnder(c, universe_ix, effective_model);
+                    if (c.args.len != 0) return try self.demandSchemaTransferUnder(w, c, universe_ix, effective_model);
                     self.ctx.sink.add(self.diagFile(), rtok.start, "'{s}' is a schema obligation the model does not discharge (`{s} <- <local schema>`)", .{ self.text(rtok), self.text(rtok) }) catch return error.OutOfMemory;
                     return .failed;
                 }
@@ -2170,8 +2170,8 @@ fn transfersSchema(self: *Prove, c: ast.Step.Claim) Allocator.Error!union(enum) 
 /// The `[by model(M) src.thm]` justification (in process, after the read pass proved the
 /// transferred fact): copyIn its formula and cite it as a proven theorem. (The transferred
 /// fact's formula is already in TARGET terms — proved under M's overlay.)
-fn lowerModel(self: *Prove, kb: kernel.BlockId, goal: TermId, c: ast.Step.Claim) Error!kernel.Justification {
-    const outcome = try self.demandTransfer(c);
+fn lowerModel(self: *Prove, w: *const Walk, kb: kernel.BlockId, goal: TermId, c: ast.Step.Claim) Error!kernel.Justification {
+    const outcome = try self.demandTransfer(w, c);
     const fact = switch (outcome) {
         .proven => |ix| blk: {
             self.inheritHoles(ix);
@@ -2184,7 +2184,7 @@ fn lowerModel(self: *Prove, kb: kernel.BlockId, goal: TermId, c: ast.Step.Claim)
     // a transferred SCHEMA: the step is the discharging schema's instance at this proof's
     // arguments (demanded in the read pass) — a schema_instance, like `instantiation`.
     if (self.ctx.interner.keyOf(fact) == .schema) {
-        const inst = switch (try self.demandSchemaTransfer(c, fact)) {
+        const inst = switch (try self.demandSchemaTransfer(w, c, fact)) {
             .proven => |ix| blk: {
                 self.inheritHoles(ix);
                 self.inheritAxioms(ix);
@@ -2207,14 +2207,14 @@ fn lowerModel(self: *Prove, kb: kernel.BlockId, goal: TermId, c: ast.Step.Claim)
 /// those same arguments — positionally, since ModelTask required a schema with a matching
 /// parameter list. Demands that instance exactly like `demandInstance` (read pass racks +
 /// suspends; process finds it proven).
-fn demandSchemaTransfer(self: *Prove, c: ast.Step.Claim, schema_ix: InternPool.Index) Allocator.Error!InstanceOutcome {
-    return self.demandSchemaTransferUnder(c, schema_ix, null);
+fn demandSchemaTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim, schema_ix: InternPool.Index) Allocator.Error!InstanceOutcome {
+    return self.demandSchemaTransferUnder(w, c, schema_ix, null);
 }
 
 /// As `demandSchemaTransfer`, with `cite_model` the model named at the cite when the schema is
 /// the SOURCE (no discharge) rather than a discharge — its parameter sorts then remap through
 /// that model instead of the proof's ambient one.
-fn demandSchemaTransferUnder(self: *Prove, c: ast.Step.Claim, schema_ix: InternPool.Index, cite_model: ?InternPool.Index) Allocator.Error!InstanceOutcome {
+fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, schema_ix: InternPool.Index, cite_model: ?InternPool.Index) Allocator.Error!InstanceOutcome {
     const rtok = c.refs[0];
     const sk = self.ctx.interner.keyOf(schema_ix).schema;
     // A schema cite comes in TWO shapes, and the arguments say which:
@@ -2263,8 +2263,10 @@ fn demandSchemaTransferUnder(self: *Prove, c: ast.Step.Claim, schema_ix: InternP
             .fact = ast.factOf(decl).?,
             .source = self.ctx.files.get(@intFromEnum(tfid)).source,
         };
-        var w = Walk.init(self.ctx.arena, self.ctx.interner, self.source, self.ctx.sink);
-        var e = self.elab(&w);
+        // the CITING PROOF's walk, so a predicate argument may mention the proof's own
+        // `fix`/`unpack` binders. A fresh empty walk here made every such argument die as
+        // `unknown identifier`, since Elab resolves locals through the walk before globals.
+        var e = self.elab(w);
         const bound = self.bindSchemaArgsUnder(&e, rs, c, false, cite_model) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Recover => return .failed, // diagnosed by bindSchemaArgs
@@ -3134,7 +3136,7 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
         .instantiation => return self.lowerInstantiate(w, e, kb, goal, c),
         // `using model(M) src.thm` transfers a source theorem: the transferred fact was
         // demanded (proved in namespace (M, src_file)) in the read pass; cite it.
-        .model => return self.lowerModel(kb, goal, c),
+        .model => return self.lowerModel(w, kb, goal, c),
         // `using import(I) thm` cites an imported theorem across the file boundary — the
         // explicit accelerant seam (the read pass demanded `thm` in I's namespace); cite it.
         .import => return self.lowerImport(c),

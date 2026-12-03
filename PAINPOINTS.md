@@ -726,55 +726,21 @@ the universal by `generalize` over a `fix`, proving each instance by a NESTED co
 then `both` that universal against the hypothesis's negated universal and `tautology` the
 outer contradiction. Two nested contradiction blocks for one De Morgan step.
 
-**What would fix it, cheapest first:**
+**MITIGATED, not closed.** `std/quantifier-negation.b4m` carries all four directions as theorem
+SCHEMAS over `Element`, so each use is one `instantiation` instead of fifty lines — measured on
+the first consumer. A carrier with its own sort reaches them through a one-line model block
+(`Element: Nat`), which works now that a model-transferred schema's argument can capture a local
+binder (see the ledger).
 
-1. A pair of `std` theorem SCHEMAS — `negatedUniversalYieldsAWitness(prop)` and
-   `negatedExistentialIsAUniversalNegation(prop)` — instantiable at the predicate. Needs no
-   language change; a schema already crosses nothing, so each use is one `instantiation`.
-   This is the obvious move and nothing blocks it.
-2. A kernel primitive pair, which is what the rules table is missing.
-3. Teaching `tautology` to look under a binder, which it is not built to do.
+So the ENTRY STAYS, because the language still cannot make the move: the schemas are a library
+workaround, and a reader who does not know they exist still writes the fifty lines. What would
+close it:
 
-Option 1 costs one file and removes the workaround everywhere. Until it exists, budget the
-50 lines whenever a hypothesis arrives as a negated quantifier — which is every time a
-"not a peak" / "not bounded" / "not continuous" hypothesis is unfolded.
+1. A kernel primitive pair, which is what the rules table is missing.
+2. Teaching `tautology` to look under a binder, which it is not built to do.
 
-## 21c. A MODEL-TRANSFERRED schema's predicate argument cannot CAPTURE a local binder
-
-Direct instantiation captures fine; transferring the same schema through a model does not, so a
-schema written over an abstract sort is unusable at exactly the sites that motivate it.
-
-Isolated 2026-12-03 with a byte-aligned pair. Both files instantiate
-`negatedUniversalYieldsAWitness` at `(fun m => related(n, m))` inside `fix n: Nat`:
-
-```
-// direct — sort is an ALIAS of Element, `[using instantiation qneg.…]`      OK
-// through a model — `qneg.Element: Nat`, `[using model(M) qneg.…]`
-//   error: unknown identifier 'n'
-```
-
-The predicate argument is elaborated in the model's scope, which does not see the proof's
-`fix`/`assume` binders. A CLOSED argument transfers (the firetest with a nullary `isBig`
-passes), so the defect is precisely capture.
-
-**Why it bites hard.** The quantifier-negation schemas of entry 21b are over `Element`, the
-shared abstract sort, because they are pure logic and belong to no carrier. Any carrier with its
-own sort — `Nat`, `Real`, `Complex` — reaches them only through a model, and every real use
-captures: the predicate always mentions the index, sequence or bound currently fixed. So the
-schemas verify, transfer at closed arguments, and cannot be used where entry 21b's fifty-line
-workaround is actually paid.
-
-**The three ways out, and what each costs:**
-
-1. **Restate per carrier.** A four-theorem file over each concrete sort, each proved by the
-   fifty-line classical argument once rather than per use. Costs four proofs per carrier and
-   loses the genericity, but it works today and the cost is paid once.
-2. **Fix the capture.** Elaborate a model-transferred schema's arguments in the CITE's scope,
-   not the model's. The right fix; unknown cost in the engine.
-3. **Make the abstract sort an alias at the carrier.** Not available — `Nat` is its own sort and
-   `sort Nat = element.Element` would re-root Peano.
-
-Until (2), (1) is the honest route, and the generic file stays as the thing (2) would unlock.
+Until then, reach for `std/quantifier-negation.b4m` whenever a hypothesis arrives as a negated
+quantifier — every unfolding of a "not a peak" / "not bounded" / "not continuous" hypothesis.
 
 ## 22. `polynomial` is a SCALAR-layer tactic
 
@@ -1318,6 +1284,20 @@ AUTHORING.
 # RESOLVED AND REMOVED (ledger)
 
 One line each, so nobody re-derives them. Chapter of origin in brackets.
+
+- **A MODEL-TRANSFERRED schema's predicate argument could not CAPTURE a local binder**
+  [2026-12-03] — FIXED same day. `Prove.demandSchemaTransferUnder` built a FRESH EMPTY `Walk`
+  for the argument elaboration, and `Elab` resolves proof-local binders through the walk
+  (`Elab.zig:471`) before falling through to globals — so an argument mentioning the citing
+  proof's `fix` or `unpack` binder died as `unknown identifier` while a closed one passed. The
+  direct-instantiation path never had this, because it receives the proof's live `Elab` from its
+  caller. Fix: thread `*const Walk` through `demandTransfer` / `demandSchemaTransfer` /
+  `demandSchemaTransferUnder` / `lowerModel` from the two entry points that already hold one
+  (`readPass`, `lowerJustification`). Pinned by
+  `tests/cases/model/schema/model_schema_lambda_capture.b4m`, the model-path sibling of
+  `tests/cases/schema/schema_lambda_capture.b4m`, exercising a `fix` eigenvariable and an
+  `unpack` witness with a top-level constant as the control; negative control confirmed both
+  capture cases fail without the fix.
 
 **Died in the 2026-11-29 `Fn`-primitive re-root** — `std/function.b4m` is now a TWO-SORTED
 theory over `std/relation.b4m`'s `Left`/`Right` parameters, and `std/function/homogeneous.b4m`
