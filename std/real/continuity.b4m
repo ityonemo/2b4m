@@ -13,6 +13,9 @@
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
+theory peano <<< "std/peano.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory bw <<< "std/real/bolzano-weierstrass.b4m"
 theory metric <<< "std/real/metric.b4m"
 theory continuity <<< "std/real/metric/continuity.b4m"
 theory differentiable <<< "std/real/metric/differentiable.b4m"
@@ -77,6 +80,7 @@ axiom definitionOfDerivativeAt: forall f: Fn; forall a: Real;
   isDifferentiableAt(f, a) -> isDerivativeAt(f, a, derivativeAt(f, a))
 
 // What this file proves (verified manifest):
+intheory aSequenceInAnIntervalHasAConvergentSubsequenceInIt
 intheory aContinuousFunctionCarriesConvergence
 intheory everyRealIsALimitPoint
 intheory aDifferenceOfDistinctRealsIsNonzero
@@ -633,4 +637,254 @@ proof
       limit.convergesTo(s, c) -> continuousAt(f, c) ->
       limit.convergesTo(u, apply(f, c))
     [by generalize generalize-f]
+qed
+
+// -- extraction inside an interval --------------------------------------------------------------
+
+// A SEQUENCE IN `[a, b]` HAS A CONVERGENT SUBSEQUENCE WHOSE LIMIT IS ALSO IN `[a, b]`. Both
+// halves of the Extreme Value Theorem start here: Bolzano-Weierstrass gives the subsequence, and
+// the limit stays in the interval because a limit respects the bounds every entry respects.
+//
+// THE SUBSEQUENCE'S ENTRIES ARE ENTRIES of the original, so it inherits the bounds with no
+// argument — which is what lets the limit inherit them in turn.
+theorem aSequenceInAnIntervalHasAConvergentSubsequenceInIt: forall s: sequence.Seq;
+  forall a, b: Real;
+  (forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i))) ->
+  (forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)) ->
+  exists u: sequence.Seq; exists c: Real;
+  (exists g: sequence.IndexMap;
+  forall i: sequence.Nat; sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+  and limit.convergesTo(u, c)
+  and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+proof
+  @bolzano-weierstrass |
+    forall t: sequence.Seq; forall lo, up: Real;
+      (forall i: sequence.Nat; real.less_or_equal(lo, sequence.at(t, i))) ->
+      (forall i: sequence.Nat; real.less_or_equal(sequence.at(t, i), up)) ->
+      exists v: sequence.Seq; exists g: sequence.IndexMap;
+      (forall i: sequence.Nat; sequence.at(v, i) = sequence.at(t, sequence.indexAt(g, i)))
+      and (forall i, j: sequence.Nat;
+      peano.less_than(i, j) ->
+      peano.less_than(sequence.indexAt(g, i), sequence.indexAt(g, j)))
+      and (exists el: Real; limit.convergesTo(v, el))
+    [using import(bw) bolzanoWeierstrass]
+  @a-limit-respects-an-upper-bound |
+    forall t: sequence.Seq; forall el, up: Real;
+      limit.convergesTo(t, el) ->
+      (forall i: sequence.Nat; real.less_or_equal(sequence.at(t, i), up)) ->
+      real.less_or_equal(el, up)
+    [using import(limit) aLimitRespectsAnUpperBound]
+  @a-limit-respects-a-lower-bound |
+    forall t: sequence.Seq; forall el, lo: Real;
+      limit.convergesTo(t, el) ->
+      (forall i: sequence.Nat; real.less_or_equal(lo, sequence.at(t, i))) ->
+      real.less_or_equal(lo, el)
+    [using import(limit) aLimitRespectsALowerBound]
+  @generalize-s |
+    fix s: sequence.Seq {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @given-above-a |
+                assume forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i)) {
+                  @given-below-b |
+                    assume forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b) {
+                      @s-is-above-a |
+                        forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i))
+                        [by hypothesis given-above-a]
+                      @s-is-below-b |
+                        forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)
+                        [by hypothesis given-below-b]
+                      @a-convergent-subsequence-exists |
+                        exists v: sequence.Seq; exists g: sequence.IndexMap;
+                          (forall i: sequence.Nat;
+                          sequence.at(v, i) = sequence.at(s, sequence.indexAt(g, i)))
+                          and (forall i, j: sequence.Nat;
+                          peano.less_than(i, j) ->
+                          peano.less_than(sequence.indexAt(g, i), sequence.indexAt(g, j)))
+                          and (exists el: Real; limit.convergesTo(v, el))
+                        [using specialize bolzano-weierstrass(s, a, b) s-is-above-a s-is-below-b]
+                      @conclusion-a-subsequence-in-the-interval |
+                        exists u: sequence.Seq; exists c: Real;
+                          (exists g: sequence.IndexMap;
+                          forall i: sequence.Nat;
+                          sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+                          and limit.convergesTo(u, c)
+                          and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                        [by unpacked with-the-subsequence]
+                      @with-the-subsequence |
+                        unpack u0: sequence.Seq from a-convergent-subsequence-exists {
+                          @the-map-exists |
+                            exists g: sequence.IndexMap;
+                              (forall i: sequence.Nat;
+                              sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g, i)))
+                              and (forall i, j: sequence.Nat;
+                              peano.less_than(i, j) ->
+                              peano.less_than(sequence.indexAt(g, i), sequence.indexAt(g, j)))
+                              and (exists el: Real; limit.convergesTo(u0, el))
+                            [by hypothesis with-the-subsequence]
+                          @conclusion-with-the-subsequence |
+                            exists u: sequence.Seq; exists c: Real;
+                              (exists g: sequence.IndexMap;
+                              forall i: sequence.Nat;
+                              sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+                              and limit.convergesTo(u, c)
+                              and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                            [by unpacked with-the-map]
+                          @with-the-map |
+                            unpack g0: sequence.IndexMap from the-map-exists {
+                              @the-map-facts |
+                                (forall i: sequence.Nat;
+                                  sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g0, i)))
+                                  and (forall i, j: sequence.Nat;
+                                  peano.less_than(i, j) ->
+                                  peano.less_than(sequence.indexAt(g0, i), sequence.indexAt(g0, j)))
+                                  and (exists el: Real; limit.convergesTo(u0, el))
+                                [by hypothesis with-the-map]
+                              @u0-is-the-subsequence |
+                                forall i: sequence.Nat;
+                                  sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g0, i))
+                                [using tautology the-map-facts]
+                              @u0-converges-to-something |
+                                exists el: Real; limit.convergesTo(u0, el)
+                                [using tautology the-map-facts]
+                              // u0 inherits the bounds, entrywise
+                              @u0-is-above-a |
+                                forall i: sequence.Nat; real.less_or_equal(a, sequence.at(u0, i))
+                                [by generalize u0-above-at-i]
+                              @u0-above-at-i |
+                                fix i: sequence.Nat {
+                                  @u0-at-i |
+                                    sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g0, i))
+                                    [using specialize u0-is-the-subsequence(i)]
+                                  @s-is-above-a-there |
+                                    real.less_or_equal(a, sequence.at(s, sequence.indexAt(g0, i)))
+                                    [using specialize s-is-above-a(sequence.indexAt(g0, i))]
+                                  @conclusion-u0-above-here |
+                                    real.less_or_equal(a, sequence.at(u0, i))
+                                    [by rewrite u0-at-i s-is-above-a-there]
+                                }
+                              @u0-is-below-b |
+                                forall i: sequence.Nat; real.less_or_equal(sequence.at(u0, i), b)
+                                [by generalize u0-below-at-i]
+                              @u0-below-at-i |
+                                fix i: sequence.Nat {
+                                  @u0-at-i-again |
+                                    sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g0, i))
+                                    [using specialize u0-is-the-subsequence(i)]
+                                  @s-is-below-b-there |
+                                    real.less_or_equal(sequence.at(s, sequence.indexAt(g0, i)), b)
+                                    [using specialize s-is-below-b(sequence.indexAt(g0, i))]
+                                  @conclusion-u0-below-here |
+                                    real.less_or_equal(sequence.at(u0, i), b)
+                                    [by rewrite u0-at-i-again s-is-below-b-there]
+                                }
+                              @conclusion-with-the-map |
+                                exists u: sequence.Seq; exists c: Real;
+                                  (exists g: sequence.IndexMap;
+                                  forall i: sequence.Nat;
+                                  sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+                                  and limit.convergesTo(u, c)
+                                  and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                                [by unpacked with-the-limit]
+                              @with-the-limit |
+                                unpack c0: Real from u0-converges-to-something {
+                                  @u0-converges-to-c0 |
+                                    limit.convergesTo(u0, c0)
+                                    [by hypothesis with-the-limit]
+                                  @c0-is-above-a |
+                                    real.less_or_equal(a, c0)
+                                    [using specialize a-limit-respects-a-lower-bound(u0, c0, a) u0-converges-to-c0 u0-is-above-a]
+                                  @c0-is-below-b |
+                                    real.less_or_equal(c0, b)
+                                    [using specialize a-limit-respects-an-upper-bound(u0, c0, b) u0-converges-to-c0 u0-is-below-b]
+                                  @a-map-works |
+                                    exists g: sequence.IndexMap;
+                                      forall i: sequence.Nat;
+                                      sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g, i))
+                                    [by witness(g0) u0-is-the-subsequence]
+                                  @all-four |
+                                    (exists g: sequence.IndexMap;
+                                      forall i: sequence.Nat;
+                                      sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g, i)))
+                                      and limit.convergesTo(u0, c0)
+                                      and real.less_or_equal(a, c0) and real.less_or_equal(c0, b)
+                                    [using tautology a-map-works u0-converges-to-c0 c0-is-above-a c0-is-below-b]
+                                  @a-limit-works |
+                                    exists c: Real;
+                                      (exists g: sequence.IndexMap;
+                                      forall i: sequence.Nat;
+                                      sequence.at(u0, i) = sequence.at(s, sequence.indexAt(g, i)))
+                                      and limit.convergesTo(u0, c)
+                                      and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                                    [by witness(c0) all-four]
+                                  @conclusion-with-the-limit |
+                                    exists u: sequence.Seq; exists c: Real;
+                                      (exists g: sequence.IndexMap;
+                                      forall i: sequence.Nat;
+                                      sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+                                      and limit.convergesTo(u, c)
+                                      and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                                    [by witness(u0) a-limit-works]
+                                }
+                            }
+                        }
+                    }
+                  @conclusion-given-below |
+                    (forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)) ->
+                      exists u: sequence.Seq; exists c: Real;
+                      (exists g: sequence.IndexMap;
+                      forall i: sequence.Nat;
+                      sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+                      and limit.convergesTo(u, c)
+                      and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                    [by discharge given-below-b]
+                }
+              @conclusion-at-b |
+                (forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i))) ->
+                  (forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)) ->
+                  exists u: sequence.Seq; exists c: Real;
+                  (exists g: sequence.IndexMap;
+                  forall i: sequence.Nat;
+                  sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+                  and limit.convergesTo(u, c)
+                  and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                [by discharge given-above-a]
+            }
+          @discharge-b |
+            forall b: Real;
+              (forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i))) ->
+              (forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)) ->
+              exists u: sequence.Seq; exists c: Real;
+              (exists g: sequence.IndexMap;
+              forall i: sequence.Nat;
+              sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+              and limit.convergesTo(u, c)
+              and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real;
+          (forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i))) ->
+          (forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)) ->
+          exists u: sequence.Seq; exists c: Real;
+          (exists g: sequence.IndexMap;
+          forall i: sequence.Nat;
+          sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+          and limit.convergesTo(u, c)
+          and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall s: sequence.Seq; forall a, b: Real;
+      (forall i: sequence.Nat; real.less_or_equal(a, sequence.at(s, i))) ->
+      (forall i: sequence.Nat; real.less_or_equal(sequence.at(s, i), b)) ->
+      exists u: sequence.Seq; exists c: Real;
+      (exists g: sequence.IndexMap;
+      forall i: sequence.Nat;
+      sequence.at(u, i) = sequence.at(s, sequence.indexAt(g, i)))
+      and limit.convergesTo(u, c)
+      and real.less_or_equal(a, c) and real.less_or_equal(c, b)
+    [by generalize generalize-s]
 qed
