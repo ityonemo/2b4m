@@ -27,6 +27,7 @@ theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory continuity <<< "std/real/continuity.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory qneg <<< "std/quantifier-negation.b4m"
@@ -50,6 +51,7 @@ intheory theMidpointIsBetween
 intheory theSubtrahendShrinksTheDifference
 intheory theHalfFloorBeatenMeansAtLeast
 intheory theNearValueContradicts
+intheory vanishingToZeroGivesANarrowStage
 intheory theTopIsAttainedAtTheSharedPoint
 intheory aPointInTheStageIsNearTheLimit
 intheory theEndpointsShareALimit
@@ -3517,6 +3519,156 @@ proof
       real.less_than(real.sub(top, real.div(real.sub(top, v), real.TWO)), w) ->
       real.less_or_equal(top, v)
     [by generalize generalize-top]
+qed
+
+// VANISHING TO ZERO GIVES A NARROW STAGE. `convergesTo(w, 0)` says the entries past some index
+// are within `d` of zero; where the entries are NONNEGATIVE that is `w_i < d` outright, which is
+// the form `theTopIsAttainedAtTheSharedPoint` reads.
+//
+// THE NONNEGATIVITY IS A HYPOTHESIS, supplied by `theStagesStayOrdered` at the call site: a
+// width `r_k - l_k` is nonnegative exactly because the stage is ordered.
+theorem vanishingToZeroGivesANarrowStage: forall w: sequence.Seq;
+  (forall k: peano.Nat; real.less_or_equal(real.ZERO, sequence.at(w, k))) ->
+  limit.convergesTo(w, real.ZERO) ->
+  forall d: Real; real.less_than(real.ZERO, d) ->
+  exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+proof
+  @what-convergence-means |
+    forall t: sequence.Seq; forall el: Real;
+      limit.convergesTo(t, el) iff
+      (forall ep: Real; real.less_than(real.ZERO, ep) ->
+      exists n: peano.Nat; forall i: peano.Nat;
+      peano.less_than(n, i) ->
+      real.less_than(real_abs.abs(real.sub(sequence.at(t, i), el)), ep))
+    [using import(limit) convergesToMeaning]
+  @the-size-of-a-non-negative-is-itself |
+    forall u: Real; (not real.less_than(u, real.ZERO)) -> real_abs.abs(u) = u
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @at-most-is-not-greater |
+    forall u, v: Real; real.less_or_equal(u, v) iff (not real.less_than(v, u))
+    [using import(real) lessOrEqualIsNotGreater]
+  @subtracting-zero-changes-nothing |
+    forall u: Real; real.sub(u, real.ZERO) = u
+    [using polynomial_quantified(real)]
+  @a-successor-is-above |
+    forall n: peano.Nat; peano.less_than(n, peano.succ(n))
+    [using import(peano_order) lessThanSelf]
+  @generalize-w |
+    fix w: sequence.Seq {
+      @given-nonnegative |
+        assume forall k: peano.Nat;
+          real.less_or_equal(real.ZERO, sequence.at(w, k)) {
+          @given-vanishes |
+            assume limit.convergesTo(w, real.ZERO) {
+              @the-entries-are-nonnegative |
+                forall k: peano.Nat; real.less_or_equal(real.ZERO, sequence.at(w, k))
+                [by hypothesis given-nonnegative]
+              @it-vanishes |
+                limit.convergesTo(w, real.ZERO)
+                [by hypothesis given-vanishes]
+              @the-criterion |
+                limit.convergesTo(w, real.ZERO) iff
+                  (forall ep: Real; real.less_than(real.ZERO, ep) ->
+                  exists n: peano.Nat; forall i: peano.Nat;
+                  peano.less_than(n, i) ->
+                  real.less_than(real_abs.abs(real.sub(sequence.at(w, i), real.ZERO)), ep))
+                [using specialize what-convergence-means(w, real.ZERO)]
+              @the-epsilon-condition |
+                forall ep: Real; real.less_than(real.ZERO, ep) ->
+                  exists n: peano.Nat; forall i: peano.Nat;
+                  peano.less_than(n, i) ->
+                  real.less_than(real_abs.abs(real.sub(sequence.at(w, i), real.ZERO)), ep)
+                [using tautology the-criterion it-vanishes]
+              @conclusion-a-narrow-stage-at-every-d |
+                forall d: Real; real.less_than(real.ZERO, d) ->
+                  exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+                [by generalize at-every-d]
+              @at-every-d |
+                fix d: Real {
+                  @given-d-positive |
+                    assume real.less_than(real.ZERO, d) {
+                      @d-positive |
+                        real.less_than(real.ZERO, d)
+                        [by hypothesis given-d-positive]
+                      @an-index-exists |
+                        exists n: peano.Nat; forall i: peano.Nat;
+                          peano.less_than(n, i) ->
+                          real.less_than(real_abs.abs(real.sub(sequence.at(w, i), real.ZERO)), d)
+                        [using specialize the-epsilon-condition(d) d-positive]
+                      @conclusion-a-narrow-stage |
+                        exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+                        [by unpacked with-the-index]
+                      @with-the-index |
+                        unpack idx: peano.Nat from an-index-exists {
+                          @past-idx-the-entries-are-small |
+                            forall i: peano.Nat;
+                              peano.less_than(idx, i) ->
+                              real.less_than(
+                              real_abs.abs(real.sub(sequence.at(w, i), real.ZERO)), d)
+                            [by hypothesis with-the-index]
+                          // the successor of idx is past it
+                          @the-successor-is-past |
+                            peano.less_than(idx, peano.succ(idx))
+                            [using specialize a-successor-is-above(idx)]
+                          @the-entry-there-is-small |
+                            real.less_than(
+                              real_abs.abs(real.sub(sequence.at(w, peano.succ(idx)), real.ZERO)), d)
+                            [using specialize past-idx-the-entries-are-small(peano.succ(idx)) the-successor-is-past]
+                          @the-difference-is-the-entry |
+                            real.sub(sequence.at(w, peano.succ(idx)), real.ZERO) =
+                              sequence.at(w, peano.succ(idx))
+                            [using specialize subtracting-zero-changes-nothing(sequence.at(w, peano.succ(idx)))]
+                          @the-size-of-the-entry-is-small |
+                            real.less_than(real_abs.abs(sequence.at(w, peano.succ(idx))), d)
+                            [by rewrite the-difference-is-the-entry the-entry-there-is-small]
+                          @the-entry-is-nonnegative |
+                            real.less_or_equal(real.ZERO, sequence.at(w, peano.succ(idx)))
+                            [using specialize the-entries-are-nonnegative(peano.succ(idx))]
+                          @the-nonnegativity-criterion |
+                            real.less_or_equal(real.ZERO, sequence.at(w, peano.succ(idx))) iff
+                              (not real.less_than(sequence.at(w, peano.succ(idx)), real.ZERO))
+                            [using specialize at-most-is-not-greater(real.ZERO, sequence.at(w, peano.succ(idx)))]
+                          @the-entry-is-not-negative |
+                            not real.less_than(sequence.at(w, peano.succ(idx)), real.ZERO)
+                            [using tautology the-nonnegativity-criterion the-entry-is-nonnegative]
+                          @its-size-is-itself |
+                            real_abs.abs(sequence.at(w, peano.succ(idx))) =
+                              sequence.at(w, peano.succ(idx))
+                            [using specialize the-size-of-a-non-negative-is-itself(sequence.at(w, peano.succ(idx))) the-entry-is-not-negative]
+                          @the-entry-is-small |
+                            real.less_than(sequence.at(w, peano.succ(idx)), d)
+                            [by rewrite its-size-is-itself the-size-of-the-entry-is-small]
+                          @conclusion-with-the-index |
+                            exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+                            [by witness(peano.succ(idx)) the-entry-is-small]
+                        }
+                    }
+                  @conclusion-at-this-d |
+                    real.less_than(real.ZERO, d) ->
+                      exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+                    [by discharge given-d-positive]
+                }
+            }
+          @conclusion-given-vanishes |
+            limit.convergesTo(w, real.ZERO) ->
+              forall d: Real; real.less_than(real.ZERO, d) ->
+              exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+            [by discharge given-vanishes]
+        }
+      @conclusion-at-w |
+        (forall k: peano.Nat; real.less_or_equal(real.ZERO, sequence.at(w, k))) ->
+          limit.convergesTo(w, real.ZERO) ->
+          forall d: Real; real.less_than(real.ZERO, d) ->
+          exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+        [by discharge given-nonnegative]
+    }
+  @conclusion |
+    forall w: sequence.Seq;
+      (forall k: peano.Nat; real.less_or_equal(real.ZERO, sequence.at(w, k))) ->
+      limit.convergesTo(w, real.ZERO) ->
+      forall d: Real; real.less_than(real.ZERO, d) ->
+      exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+    [by generalize generalize-w]
 qed
 
 // -- the shared point attains the top
