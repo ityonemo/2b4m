@@ -28,6 +28,7 @@ theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory continuity <<< "std/real/continuity.b4m"
 theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
 theory qneg <<< "std/quantifier-negation.b4m"
 
 sort Real = real.Real
@@ -46,6 +47,9 @@ intheory aNonnegativeDifferenceOrders
 intheory theLowerGapIsTheHalfGap
 intheory theUpperGapIsTheHalfGap
 intheory theMidpointIsBetween
+intheory theHalfIsNotOne
+intheory theWidthSequenceExists
+intheory theWidthsVanish
 intheory theEndpointSequencesExist
 intheory theLeftEndpointRisesStepwise
 intheory theRightEndpointFallsStepwise
@@ -2360,5 +2364,408 @@ proof
     forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
       real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
       real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)), bisectRight(f, top, a, b, k))
+    [by generalize generalize-f]
+qed
+
+// -- the widths vanish ---------------------------------------------------------------------------
+
+// THE HALF IS NOT ONE — what `aLimitFixedByAFactorIsZero` asks, so that the fixed limit is
+// forced to zero rather than being any value at all. Were the half one, doubling it would give
+// `TWO = ONE`, and `ONE < TWO`.
+theorem theHalfIsNotOne: real.recip(real.TWO) != real.ONE
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @the-reciprocal-undoes-the-factor |
+    forall x: Real; real.nonzero(x) -> real.mul(x, real.recip(x)) = real.ONE
+    [using import(real) fieldInverse]
+  @twice-the-half-is-one |
+    real.mul(real.TWO, real.recip(real.TWO)) = real.ONE
+    [using specialize the-reciprocal-undoes-the-factor(real.TWO) two-is-nonzero]
+  @zero-is-below-one |
+    real.less_than(real.ZERO, real.ONE)
+    [using import(real) zeroLessThanOne]
+  @adding-on-the-right-preserves |
+    forall x, y, c: Real;
+      real.less_than(x, y) -> real.less_than(real.add(x, c), real.add(y, c))
+    [using import(real) lessThanAddRight]
+  @two-is-one-plus-one |
+    real.TWO = real.add(real.ONE, real.ONE)
+    [using import(real) definitionOfTwo]
+  @shifted-by-one |
+    real.less_than(real.add(real.ZERO, real.ONE), real.add(real.ONE, real.ONE))
+    [using specialize adding-on-the-right-preserves(real.ZERO, real.ONE, real.ONE) zero-is-below-one]
+  @zero-plus-one-is-one |
+    real.add(real.ZERO, real.ONE) = real.ONE
+    [using polynomial(real)]
+  @one-is-below-one-plus-one |
+    real.less_than(real.ONE, real.add(real.ONE, real.ONE))
+    [by rewrite zero-plus-one-is-one shifted-by-one]
+  @one-is-below-two |
+    real.less_than(real.ONE, real.TWO)
+    [by rewrite two-is-one-plus-one one-is-below-one-plus-one]
+  @nothing-is-below-itself |
+    forall x: Real; not real.less_than(x, x)
+    [using import(real) lessThanIrreflexive]
+  @suppose-the-half-is-one |
+    assume real.recip(real.TWO) = real.ONE {
+      @the-half-is-one |
+        real.recip(real.TWO) = real.ONE
+        [by hypothesis suppose-the-half-is-one]
+      @twice-one-is-one |
+        real.mul(real.TWO, real.ONE) = real.ONE
+        [by rewrite the-half-is-one twice-the-half-is-one]
+      @twice-one-is-two |
+        real.mul(real.TWO, real.ONE) = real.TWO
+        [using polynomial(real)]
+      @two-is-one |
+        real.TWO = real.ONE
+        [using chain theTwiceOneFlipped twice-one-is-one]
+      @theTwiceOneFlipped |
+        real.TWO = real.mul(real.TWO, real.ONE)
+        [by symmetry twice-one-is-two]
+      @one-is-below-one |
+        real.less_than(real.ONE, real.ONE)
+        [by rewrite two-is-one one-is-below-two]
+      @one-is-not-below-one |
+        not real.less_than(real.ONE, real.ONE)
+        [using specialize nothing-is-below-itself(real.ONE)]
+      @conclusion-contradictory |
+        real.recip(real.TWO) != real.ONE
+        [using tautology one-is-below-one one-is-not-below-one]
+    }
+  @conclusion |
+    real.recip(real.TWO) != real.ONE
+    [by contradiction suppose-the-half-is-one one-is-below-one one-is-not-below-one]
+qed
+
+// THE WIDTH SEQUENCE EXISTS — the stagewise gap `r_k - l_k`, as a `Seq`, so the limit layer can
+// speak about it.
+theorem theWidthSequenceExists: forall f: Fn; forall top, a, b: Real;
+  exists w: sequence.Seq;
+  forall k: peano.Nat;
+  sequence.at(w, k) = real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @the-spec-is-single-valued |
+                    forall k: peano.Nat; exists v: Real;
+                      v = real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                      and (forall v2: Real;
+                      v2 = real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k)) ->
+                      v = v2)
+                    [by generalize at-every-stage]
+                  @at-every-stage |
+                    fix k: peano.Nat {
+                      @the-width-is-itself |
+                        real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k)) =
+                          real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                        [by reflexivity]
+                      @only-one |
+                        forall v2: Real;
+                          v2 = real.sub(bisectRight(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, k)) ->
+                          real.sub(bisectRight(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, k)) = v2
+                        [by generalize any-other]
+                      @any-other |
+                        fix v2: Real {
+                          @given-matches |
+                            assume v2 = real.sub(bisectRight(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, k)) {
+                              @matches |
+                                v2 = real.sub(bisectRight(f, top, a, b, k),
+                                  bisectLeft(f, top, a, b, k))
+                                [by hypothesis given-matches]
+                              @conclusion-agrees |
+                                real.sub(bisectRight(f, top, a, b, k),
+                                  bisectLeft(f, top, a, b, k)) = v2
+                                [by symmetry matches]
+                            }
+                          @conclusion-at-v2 |
+                            v2 = real.sub(bisectRight(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, k)) ->
+                              real.sub(bisectRight(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, k)) = v2
+                            [by discharge given-matches]
+                        }
+                      @both-halves |
+                        real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k)) =
+                          real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                          and (forall v2: Real;
+                          v2 = real.sub(bisectRight(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, k)) ->
+                          real.sub(bisectRight(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, k)) = v2)
+                        [by both the-width-is-itself only-one]
+                      @conclusion-a-witness |
+                        exists v: Real;
+                          v = real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                          and (forall v2: Real;
+                          v2 = real.sub(bisectRight(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, k)) -> v = v2)
+                        [by witness(real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) both-halves]
+                    }
+                  @conclusion-the-sequence-exists |
+                    exists w: sequence.Seq;
+                      forall k: peano.Nat;
+                      sequence.at(w, k) =
+                      real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                    [using instantiation sequence.sequenceFromSpec((fun k: peano.Nat, v: Real => v = real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k)))) the-spec-is-single-valued]
+                }
+              @discharge-b |
+                forall b: Real;
+                  exists w: sequence.Seq;
+                  forall k: peano.Nat;
+                  sequence.at(w, k) =
+                  real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              exists w: sequence.Seq;
+              forall k: peano.Nat;
+              sequence.at(w, k) =
+              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real;
+          exists w: sequence.Seq;
+          forall k: peano.Nat;
+          sequence.at(w, k) =
+          real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real;
+      exists w: sequence.Seq;
+      forall k: peano.Nat;
+      sequence.at(w, k) =
+      real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+    [by generalize generalize-f]
+qed
+
+// THE WIDTHS VANISH. The width sequence steps by a constant factor — the half — so its limit is
+// fixed by that factor and must be zero. `aLimitFixedByAFactorIsZero` does the work; all this
+// supplies is the step in the `w_{k+1} = w_k * r` form it reads, and that `r != ONE`.
+//
+// THE HYPOTHESIS IS THAT THE WIDTHS CONVERGE AT ALL. They do — the left endpoints rise and are
+// bounded, so both endpoint sequences converge and so does their difference — but that chain is
+// the consumer's to supply, which keeps this theorem about the factor and nothing else.
+theorem theWidthsVanish: forall f: Fn; forall top, a, b: Real; forall w: sequence.Seq;
+  forall el: Real;
+  (forall k: peano.Nat;
+  sequence.at(w, k) = real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) ->
+  limit.convergesTo(w, el) ->
+  el = real.ZERO
+proof
+  @a-limit-fixed-by-a-factor-is-zero |
+    forall t: sequence.Seq; forall e2, r2: Real;
+      (forall i: peano.Nat; sequence.at(t, peano.succ(i)) = real.mul(sequence.at(t, i), r2)) ->
+      limit.convergesTo(t, e2) ->
+      r2 != real.ONE ->
+      e2 = real.ZERO
+    [using import(limit) aLimitFixedByAFactorIsZero]
+  @the-widths-halve |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      real.mul(real.TWO,
+      real.sub(bisectRight(g, t2, x2, y2, peano.succ(k)),
+      bisectLeft(g, t2, x2, y2, peano.succ(k)))) =
+      real.sub(bisectRight(g, t2, x2, y2, k), bisectLeft(g, t2, x2, y2, k))
+    [by cite theBisectionHalvesTheWidth]
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @the-reciprocal-undoes-the-factor |
+    forall x: Real; real.nonzero(x) -> real.mul(x, real.recip(x)) = real.ONE
+    [using import(real) fieldInverse]
+  @twice-the-half-is-one |
+    real.mul(real.TWO, real.recip(real.TWO)) = real.ONE
+    [using specialize the-reciprocal-undoes-the-factor(real.TWO) two-is-nonzero]
+  @the-half-is-not-one |
+    real.recip(real.TWO) != real.ONE
+    [by cite theHalfIsNotOne]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-w |
+                    fix w: sequence.Seq {
+                      @generalize-el |
+                        fix el: Real {
+                          @given-the-widths |
+                            assume forall k: peano.Nat;
+                              sequence.at(w, k) =
+                              real.sub(bisectRight(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, k)) {
+                              @given-converges |
+                                assume limit.convergesTo(w, el) {
+                                  @w-is-the-widths |
+                                    forall k: peano.Nat;
+                                      sequence.at(w, k) =
+                                      real.sub(bisectRight(f, top, a, b, k),
+                                      bisectLeft(f, top, a, b, k))
+                                    [by hypothesis given-the-widths]
+                                  @w-converges |
+                                    limit.convergesTo(w, el)
+                                    [by hypothesis given-converges]
+                                  // the step in the factor form
+                                  @w-steps-by-the-half |
+                                    forall k: peano.Nat;
+                                      sequence.at(w, peano.succ(k)) =
+                                      real.mul(sequence.at(w, k), real.recip(real.TWO))
+                                    [by generalize at-every-stage]
+                                  @at-every-stage |
+                                    fix k: peano.Nat {
+                                      @the-halving-here |
+                                        real.mul(real.TWO,
+                                          real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                                          bisectLeft(f, top, a, b, peano.succ(k)))) =
+                                          real.sub(bisectRight(f, top, a, b, k),
+                                          bisectLeft(f, top, a, b, k))
+                                        [using specialize the-widths-halve(f, top, a, b, k)]
+                                      @w-at-k |
+                                        sequence.at(w, k) =
+                                          real.sub(bisectRight(f, top, a, b, k),
+                                          bisectLeft(f, top, a, b, k))
+                                        [using specialize w-is-the-widths(k)]
+                                      @w-at-succ-k |
+                                        sequence.at(w, peano.succ(k)) =
+                                          real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                                          bisectLeft(f, top, a, b, peano.succ(k)))
+                                        [using specialize w-is-the-widths(peano.succ(k))]
+                                      // 2 * w_{k+1} = w_k, so w_{k+1} = w_k * recip(2):
+                                      // multiply both sides by recip(2) and fold.
+                                      // rewrite the halving into w's own entries
+                                      @the-halving-with-the-next |
+                                        real.mul(real.TWO, sequence.at(w, peano.succ(k))) =
+                                          real.sub(bisectRight(f, top, a, b, k),
+                                          bisectLeft(f, top, a, b, k))
+                                        [by rewrite w-at-succ-k the-halving-here]
+                                      @the-halving-in-w |
+                                        real.mul(real.TWO, sequence.at(w, peano.succ(k))) =
+                                          sequence.at(w, k)
+                                        [by rewrite w-at-k the-halving-with-the-next]
+                                      // multiply by the half and fold: w_{k+1} = w_k * recip(2)
+                                      @scaled-by-the-half |
+                                        real.mul(real.mul(real.TWO,
+                                          sequence.at(w, peano.succ(k))), real.recip(real.TWO)) =
+                                          real.mul(sequence.at(w, k), real.recip(real.TWO))
+                                        [by rewrite the-halving-in-w theScaledIdentity]
+                                      @theScaledIdentity |
+                                        real.mul(real.mul(real.TWO,
+                                          sequence.at(w, peano.succ(k))), real.recip(real.TWO)) =
+                                          real.mul(real.mul(real.TWO,
+                                          sequence.at(w, peano.succ(k))), real.recip(real.TWO))
+                                        [by reflexivity]
+                                      @the-left-regroups |
+                                        real.mul(real.mul(real.TWO,
+                                          sequence.at(w, peano.succ(k))), real.recip(real.TWO)) =
+                                          real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                                          sequence.at(w, peano.succ(k)))
+                                        [using polynomial(real)]
+                                      @the-left-regrouped-is-the-scaled |
+                                        real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                                          sequence.at(w, peano.succ(k))) =
+                                          real.mul(sequence.at(w, k), real.recip(real.TWO))
+                                        [using chain theLeftRegroupFlipped scaled-by-the-half]
+                                      @theLeftRegroupFlipped |
+                                        real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                                          sequence.at(w, peano.succ(k))) =
+                                          real.mul(real.mul(real.TWO,
+                                          sequence.at(w, peano.succ(k))), real.recip(real.TWO))
+                                        [by symmetry the-left-regroups]
+                                      @with-the-one-folded |
+                                        real.mul(real.ONE, sequence.at(w, peano.succ(k))) =
+                                          real.mul(sequence.at(w, k), real.recip(real.TWO))
+                                        [by rewrite twice-the-half-is-one the-left-regrouped-is-the-scaled]
+                                      @one-times-is-itself |
+                                        real.mul(real.ONE, sequence.at(w, peano.succ(k))) =
+                                          sequence.at(w, peano.succ(k))
+                                        [using polynomial(real)]
+                                      @the-folded-flipped |
+                                        sequence.at(w, peano.succ(k)) =
+                                          real.mul(real.ONE, sequence.at(w, peano.succ(k)))
+                                        [by symmetry one-times-is-itself]
+                                      @conclusion-at-this-stage |
+                                        sequence.at(w, peano.succ(k)) =
+                                          real.mul(sequence.at(w, k), real.recip(real.TWO))
+                                        [using chain the-folded-flipped with-the-one-folded]
+                                    }
+                                  @conclusion-the-limit-is-zero |
+                                    el = real.ZERO
+                                    [using specialize a-limit-fixed-by-a-factor-is-zero(w, el, real.recip(real.TWO)) w-steps-by-the-half w-converges the-half-is-not-one]
+                                }
+                              @conclusion-given-converges |
+                                limit.convergesTo(w, el) -> el = real.ZERO
+                                [by discharge given-converges]
+                            }
+                          @conclusion-at-el |
+                            (forall k: peano.Nat;
+                              sequence.at(w, k) =
+                              real.sub(bisectRight(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, k))) ->
+                              limit.convergesTo(w, el) -> el = real.ZERO
+                            [by discharge given-the-widths]
+                        }
+                      @discharge-el |
+                        forall el: Real;
+                          (forall k: peano.Nat;
+                          sequence.at(w, k) =
+                          real.sub(bisectRight(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, k))) ->
+                          limit.convergesTo(w, el) -> el = real.ZERO
+                        [by generalize generalize-el]
+                    }
+                  @discharge-w |
+                    forall w: sequence.Seq; forall el: Real;
+                      (forall k: peano.Nat;
+                      sequence.at(w, k) =
+                      real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) ->
+                      limit.convergesTo(w, el) -> el = real.ZERO
+                    [by generalize generalize-w]
+                }
+              @discharge-b |
+                forall b: Real; forall w: sequence.Seq; forall el: Real;
+                  (forall k: peano.Nat;
+                  sequence.at(w, k) =
+                  real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) ->
+                  limit.convergesTo(w, el) -> el = real.ZERO
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall w: sequence.Seq; forall el: Real;
+              (forall k: peano.Nat;
+              sequence.at(w, k) =
+              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) ->
+              limit.convergesTo(w, el) -> el = real.ZERO
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real; forall w: sequence.Seq; forall el: Real;
+          (forall k: peano.Nat;
+          sequence.at(w, k) =
+          real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) ->
+          limit.convergesTo(w, el) -> el = real.ZERO
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real; forall w: sequence.Seq; forall el: Real;
+      (forall k: peano.Nat;
+      sequence.at(w, k) =
+      real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))) ->
+      limit.convergesTo(w, el) -> el = real.ZERO
     [by generalize generalize-f]
 qed
