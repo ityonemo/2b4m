@@ -1174,6 +1174,45 @@ lint** (unused hypotheses are the loudest signal), **`--axioms`** (two independe
 where one was intended shows as two axioms), and **asking what the conclusion rules out**
 before naming it.
 
+## 28b. A HYPOTHESIS NOTHING CAN DISCHARGE checks green, and the gates cannot see it
+
+Entry 28's dual. There the CONCLUSION was weaker than meant; here a HYPOTHESIS is stronger
+than anything upstream can supply, so the theorem is true, provable, green — and unusable by
+the consumer it was written for.
+
+**`--library` is structurally blind to this.** An unreachable hypothesis makes the theorem
+vacuously fine to prove and fine to check; the dead-step lint only fires on a hypothesis the
+PROOF ignores, not on one the CALLER cannot produce. `--axioms` sees nothing either, since the
+assumption set is unchanged.
+
+Hit THREE TIMES in one session (2026-12-03, the Extreme Value Theorem), each a different
+shape:
+
+1. **A REPRESENTATION mismatch.** `bisectLeft`/`bisectRight` are `oper`s on the stage index;
+   `std/real/nested.b4m` wants `Seq`. Caught before writing the consumer; cost two
+   `sequenceFromSpec` instantiations.
+2. **AN UNSATISFIABLE hypothesis, introduced by a local fix.** Making a narrowness bound strict
+   to satisfy a `specialize` arity turned `hi - lo <= d` into `hi - lo < d` FOR ALL positive
+   `d` — true only of a degenerate interval. The theorem was committed green before the defect
+   was found.
+3. **AN UNDISCHARGEABLE one.** Two bisection lemmas asked for LEASTNESS over the current stage;
+   the assembly has leastness over `[a, b]`, and it does not descend to subintervals. Also
+   committed green first.
+
+**THE DISCIPLINE: before writing a theorem's consumer, ask of every hypothesis "what upstream
+fact produces this?"** and answer with a named theorem, not a plausible-sounding sentence. Each
+of the three above took about a minute to spot that way and a long edit to repair afterwards.
+
+**The one gate that helps, indirectly:** once the proof body is rewritten WITHOUT the suspect
+hypothesis, the dead-step lint flags its restatements as unused — which distinguishes "spurious"
+from "merely awkward". That is a confirmation step, not a detection one; the proof has to be
+rewritten first on suspicion.
+
+**A corollary on method:** repairing one of these means editing a hypothesis out of every
+restatement in a nested proof (7 and 9 sites in the two cases above, each at a different
+indent). A scripted replacement broke the file and was reverted; doing it by hand, targeting
+each site by its exact indentation, worked. For a long proof this is hand work.
+
 ## 29. A predicate whose conjuncts are each provable can still be UNREACHABLE
 
 Because the HYPOTHESES of the proving theorems do not match the CONCLUSIONS of the producing
