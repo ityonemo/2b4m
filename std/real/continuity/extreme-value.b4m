@@ -30,6 +30,8 @@ theory continuity <<< "std/real/continuity.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
+theory bw <<< "std/real/bolzano-weierstrass.b4m"
+theory nested <<< "std/real/nested.b4m"
 theory qneg <<< "std/quantifier-negation.b4m"
 
 sort Real = real.Real
@@ -55,6 +57,8 @@ intheory vanishingToZeroGivesANarrowStage
 intheory theTopIsAttainedAtTheSharedPoint
 intheory aPointInTheStageIsNearTheLimit
 intheory theEndpointsShareALimit
+intheory aDoubledNonnegativeDominates
+intheory theBisectionReachesAPointAttainingTheTop
 intheory theStagesSitInsideTheInterval
 intheory theStagesStayOrdered
 intheory theHalfIsNotOne
@@ -4603,5 +4607,937 @@ proof
       forall k: peano.Nat;
       real.less_or_equal(a, bisectLeft(f, top, a, b, k))
       and real.less_or_equal(bisectRight(f, top, a, b, k), b)
+    [by generalize generalize-f]
+qed
+
+// A DOUBLED NONNEGATIVE IS DOMINATED BY ITS DOUBLE: if `2u = v` and `0 <= u` then `u <= v`.
+// What turns the halving into the monotonicity the width sequence needs.
+theorem aDoubledNonnegativeDominates: forall u, v: Real;
+  real.mul(real.TWO, u) = v -> real.less_or_equal(real.ZERO, u) ->
+  real.less_or_equal(u, v)
+proof
+  @two-unfolds |
+    real.TWO = real.add(real.ONE, real.ONE)
+    [using import(real) definitionOfTwo]
+  @shifting-preserves |
+    forall x, y, c2: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(real.add(c2, x), real.add(c2, y))
+    [by cite theLeftShiftPreservesAtMost]
+  @generalize-u |
+    fix u: Real {
+      @generalize-v |
+        fix v: Real {
+          @given-doubled |
+            assume real.mul(real.TWO, u) = v {
+              @given-nonnegative |
+                assume real.less_or_equal(real.ZERO, u) {
+                  @doubled |
+                    real.mul(real.TWO, u) = v
+                    [by hypothesis given-doubled]
+                  @nonnegative |
+                    real.less_or_equal(real.ZERO, u)
+                    [by hypothesis given-nonnegative]
+                  // u <= u + u, since 0 <= u
+                  @shifted-by-u |
+                    real.less_or_equal(real.add(u, real.ZERO), real.add(u, u))
+                    [using specialize shifting-preserves(real.ZERO, u, u) nonnegative]
+                  @adding-zero |
+                    real.add(u, real.ZERO) = u
+                    [using polynomial(real)]
+                  @u-is-under-twice-u |
+                    real.less_or_equal(u, real.add(u, u))
+                    [by rewrite adding-zero shifted-by-u]
+                  // u + u IS 2u
+                  @twice-u-unfolded |
+                    real.mul(real.add(real.ONE, real.ONE), u) = real.add(u, u)
+                    [using polynomial(real)]
+                  @twice-u |
+                    real.mul(real.TWO, u) = real.add(u, u)
+                    [by rewrite two-unfolds twice-u-unfolded]
+                  @twice-u-flipped |
+                    real.add(u, u) = real.mul(real.TWO, u)
+                    [by symmetry twice-u]
+                  @u-is-under-the-double |
+                    real.less_or_equal(u, real.mul(real.TWO, u))
+                    [by rewrite twice-u-flipped u-is-under-twice-u]
+                  @conclusion-dominated |
+                    real.less_or_equal(u, v)
+                    [by rewrite doubled u-is-under-the-double]
+                }
+              @conclusion-given-nonnegative |
+                real.less_or_equal(real.ZERO, u) -> real.less_or_equal(u, v)
+                [by discharge given-nonnegative]
+            }
+          @conclusion-at-v |
+            real.mul(real.TWO, u) = v -> real.less_or_equal(real.ZERO, u) ->
+              real.less_or_equal(u, v)
+            [by discharge given-doubled]
+        }
+      @discharge-v |
+        forall v: Real;
+          real.mul(real.TWO, u) = v -> real.less_or_equal(real.ZERO, u) ->
+          real.less_or_equal(u, v)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Real;
+      real.mul(real.TWO, u) = v -> real.less_or_equal(real.ZERO, u) ->
+      real.less_or_equal(u, v)
+    [by generalize generalize-u]
+qed
+
+// -- the bisection reaches a point attaining the top ----------------------------------------------
+
+// THE BISECTION REACHES A POINT ATTAINING THE TOP. Everything above, threaded: the stages are
+// ordered and sit inside `[a, b]`, so both endpoint sequences are monotone and bounded, hence
+// convergent; their widths halve, so they vanish and the two limits coincide; the shared point
+// lies in every stage, every stage still approaches `top`, and some stage is narrower than any
+// given positive number — which is what `theTopIsAttainedAtTheSharedPoint` reads.
+//
+// `top` IS TAKEN AS GIVEN here, with the two properties the argument needs — it bounds the
+// values and the whole interval approaches it. The packaged statement below supplies those from
+// `completeness`.
+theorem theBisectionReachesAPointAttainingTheTop: forall f: Fn; forall top, a, b: Real;
+  real.less_or_equal(a, b) ->
+  (forall v: Real;
+  (exists x: Real;
+  real.less_or_equal(a, x) and real.less_or_equal(x, b) and v = apply(f, x)) ->
+  real.less_or_equal(v, top)) ->
+  approaches(f, top, a, b) ->
+  (forall x: Real;
+  real.less_or_equal(a, x) -> real.less_or_equal(x, b) -> continuity.continuousAt(f, x)) ->
+  exists c: Real;
+  real.less_or_equal(a, c) and real.less_or_equal(c, b) and apply(f, c) = top
+proof
+  @the-stages-stay-ordered |
+    forall g: Fn; forall t2, x2, y2: Real;
+      real.less_or_equal(x2, y2) ->
+      forall k: peano.Nat;
+      real.less_or_equal(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theStagesStayOrdered]
+  @the-stages-sit-inside |
+    forall g: Fn; forall t2, x2, y2: Real;
+      real.less_or_equal(x2, y2) ->
+      forall k: peano.Nat;
+      real.less_or_equal(x2, bisectLeft(g, t2, x2, y2, k))
+      and real.less_or_equal(bisectRight(g, t2, x2, y2, k), y2)
+    [by cite theStagesSitInsideTheInterval]
+  @the-endpoint-sequences-exist |
+    forall g: Fn; forall t2, x2, y2: Real;
+      exists l: sequence.Seq; exists r: sequence.Seq;
+      (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(g, t2, x2, y2, k))
+      and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(g, t2, x2, y2, k))
+    [by cite theEndpointSequencesExist]
+  @the-width-sequence-exists |
+    forall g: Fn; forall t2, x2, y2: Real;
+      exists w: sequence.Seq;
+      forall k: peano.Nat;
+      sequence.at(w, k) =
+      real.sub(bisectRight(g, t2, x2, y2, k), bisectLeft(g, t2, x2, y2, k))
+    [by cite theWidthSequenceExists]
+  @the-left-rises-stepwise |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      real.less_or_equal(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      real.less_or_equal(bisectLeft(g, t2, x2, y2, k),
+      bisectLeft(g, t2, x2, y2, peano.succ(k)))
+    [by cite theLeftEndpointRisesStepwise]
+  @the-right-falls-stepwise |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      real.less_or_equal(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      real.less_or_equal(bisectRight(g, t2, x2, y2, peano.succ(k)),
+      bisectRight(g, t2, x2, y2, k))
+    [by cite theRightEndpointFallsStepwise]
+  @a-stepwise-rising-sequence-is-nondecreasing |
+    forall t: sequence.Seq;
+      (forall k: peano.Nat;
+      real.less_or_equal(sequence.at(t, k), sequence.at(t, peano.succ(k)))) ->
+      (forall i, j: peano.Nat;
+      peano.less_or_equal(i, j) ->
+      real.less_or_equal(sequence.at(t, i), sequence.at(t, j)))
+    [using import(bw) aStepwiseNondecreasingSequenceIsNondecreasing]
+  @a-stepwise-falling-sequence-is-nonincreasing |
+    forall t: sequence.Seq;
+      (forall k: peano.Nat;
+      real.less_or_equal(sequence.at(t, peano.succ(k)), sequence.at(t, k))) ->
+      (forall i, j: peano.Nat;
+      peano.less_or_equal(i, j) ->
+      real.less_or_equal(sequence.at(t, j), sequence.at(t, i)))
+    [using import(limit) aStepwiseNonincreasingSequenceIsNonincreasing]
+  @a-bounded-falling-sequence-converges |
+    forall t: sequence.Seq; forall c2: Real;
+      (forall i, j: peano.Nat;
+      peano.less_or_equal(i, j) ->
+      real.less_or_equal(sequence.at(t, j), sequence.at(t, i))) ->
+      (forall i: peano.Nat; real.less_or_equal(c2, sequence.at(t, i))) ->
+      (exists el: Real; limit.convergesTo(t, el))
+    [using import(limit) aBoundedNonincreasingSequenceConverges]
+  @nested-intervals-share-a-point |
+    forall l, r: sequence.Seq;
+      (forall i, j: peano.Nat;
+      peano.less_or_equal(i, j) ->
+      real.less_or_equal(sequence.at(l, i), sequence.at(l, j))) ->
+      (forall i, j: peano.Nat;
+      peano.less_or_equal(i, j) ->
+      real.less_or_equal(sequence.at(r, j), sequence.at(r, i))) ->
+      (forall i: peano.Nat;
+      real.less_or_equal(sequence.at(l, i), sequence.at(r, i))) ->
+      exists c: Real;
+      forall i: peano.Nat;
+      real.less_or_equal(sequence.at(l, i), c)
+      and real.less_or_equal(c, sequence.at(r, i))
+    [using import(nested) nestedIntervalsShareAPoint]
+  @the-widths-vanish |
+    forall g: Fn; forall t2, x2, y2: Real; forall w: sequence.Seq; forall el: Real;
+      (forall k: peano.Nat;
+      sequence.at(w, k) =
+      real.sub(bisectRight(g, t2, x2, y2, k), bisectLeft(g, t2, x2, y2, k))) ->
+      limit.convergesTo(w, el) -> el = real.ZERO
+    [by cite theWidthsVanish]
+  @the-widths-halve |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      real.mul(real.TWO,
+      real.sub(bisectRight(g, t2, x2, y2, peano.succ(k)),
+      bisectLeft(g, t2, x2, y2, peano.succ(k)))) =
+      real.sub(bisectRight(g, t2, x2, y2, k), bisectLeft(g, t2, x2, y2, k))
+    [by cite theBisectionHalvesTheWidth]
+  @a-doubled-nonnegative-dominates |
+    forall u, v: Real;
+      real.mul(real.TWO, u) = v -> real.less_or_equal(real.ZERO, u) ->
+      real.less_or_equal(u, v)
+    [by cite aDoubledNonnegativeDominates]
+  @vanishing-gives-a-narrow-stage |
+    forall w: sequence.Seq;
+      (forall k: peano.Nat; real.less_or_equal(real.ZERO, sequence.at(w, k))) ->
+      limit.convergesTo(w, real.ZERO) ->
+      forall d: Real; real.less_than(real.ZERO, d) ->
+      exists k: peano.Nat; real.less_than(sequence.at(w, k), d)
+    [by cite vanishingToZeroGivesANarrowStage]
+  @the-invariant-holds |
+    forall g: Fn; forall t2, x2, y2: Real;
+      approaches(g, t2, x2, y2) ->
+      forall k: peano.Nat;
+      approaches(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionPreservesTheApproach]
+  @the-top-is-attained |
+    forall g: Fn; forall t2, c2: Real; forall l, r: sequence.Seq;
+      (forall k: peano.Nat;
+      real.less_or_equal(sequence.at(l, k), c2)
+      and real.less_or_equal(c2, sequence.at(r, k))) ->
+      (forall k: peano.Nat;
+      approaches(g, t2, sequence.at(l, k), sequence.at(r, k))) ->
+      (forall d: Real; real.less_than(real.ZERO, d) ->
+      exists k: peano.Nat;
+      real.less_than(real.sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+      real.less_or_equal(apply(g, c2), t2) ->
+      continuity.continuousAt(g, c2) ->
+      apply(g, c2) = t2
+    [by cite theTopIsAttainedAtTheSharedPoint]
+  @shifting-preserves |
+    forall x, y, c2: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(real.sub(x, c2), real.sub(y, c2))
+    [using import(real) lessOrEqualSubRight]
+  @the-self-difference-is-zero |
+    forall x: Real; real.sub(x, x) = real.ZERO
+    [using polynomial_quantified(real)]
+  @at-most-is-transitive |
+    forall x, y, z: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(y, z) -> real.less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-nondegenerate |
+                    assume real.less_or_equal(a, b) {
+                      @given-top-bounds |
+                        assume forall v: Real;
+                          (exists x: Real;
+                          real.less_or_equal(a, x) and real.less_or_equal(x, b)
+                          and v = apply(f, x)) ->
+                          real.less_or_equal(v, top) {
+                          @given-approaches |
+                            assume approaches(f, top, a, b) {
+                              @given-continuous |
+                                assume forall x: Real;
+                                  real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                                  continuity.continuousAt(f, x) {
+                                  @a-is-under-b |
+                                    real.less_or_equal(a, b)
+                                    [by hypothesis given-nondegenerate]
+                                  @top-bounds |
+                                    forall v: Real;
+                                      (exists x: Real;
+                                      real.less_or_equal(a, x) and real.less_or_equal(x, b)
+                                      and v = apply(f, x)) ->
+                                      real.less_or_equal(v, top)
+                                    [by hypothesis given-top-bounds]
+                                  @it-approaches |
+                                    approaches(f, top, a, b)
+                                    [by hypothesis given-approaches]
+                                  @f-is-continuous-throughout |
+                                    forall x: Real;
+                                      real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                                      continuity.continuousAt(f, x)
+                                    [by hypothesis given-continuous]
+
+                                  // the stage facts
+                                  @the-stages-are-ordered |
+                                    forall k: peano.Nat;
+                                      real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k))
+                                    [using specialize the-stages-stay-ordered(f, top, a, b) a-is-under-b]
+                                  @the-stages-are-inside |
+                                    forall k: peano.Nat;
+                                      real.less_or_equal(a, bisectLeft(f, top, a, b, k))
+                                      and real.less_or_equal(bisectRight(f, top, a, b, k), b)
+                                    [using specialize the-stages-sit-inside(f, top, a, b) a-is-under-b]
+                                  @every-stage-approaches |
+                                    forall k: peano.Nat;
+                                      approaches(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k))
+                                    [using specialize the-invariant-holds(f, top, a, b) it-approaches]
+                                  @the-sequences-exist |
+                                    exists l: sequence.Seq; exists r: sequence.Seq;
+                                      (forall k: peano.Nat;
+                                      sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+                                      and (forall k: peano.Nat;
+                                      sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                                    [using specialize the-endpoint-sequences-exist(f, top, a, b)]
+                                  @conclusion-a-point-attains |
+                                    exists c: Real;
+                                      real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                                      and apply(f, c) = top
+                                    [by unpacked with-the-left-sequence]
+                                  @with-the-left-sequence |
+                                    unpack l0: sequence.Seq from the-sequences-exist {
+                                      @the-right-exists |
+                                        exists r: sequence.Seq;
+                                          (forall k: peano.Nat;
+                                          sequence.at(l0, k) = bisectLeft(f, top, a, b, k))
+                                          and (forall k: peano.Nat;
+                                          sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                                        [by hypothesis with-the-left-sequence]
+                                      @conclusion-with-the-left |
+                                        exists c: Real;
+                                          real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                                          and apply(f, c) = top
+                                        [by unpacked with-the-right-sequence]
+                                      @with-the-right-sequence |
+                                        unpack r0: sequence.Seq from the-right-exists {
+                                          @both-sequences |
+                                            (forall k: peano.Nat;
+                                              sequence.at(l0, k) = bisectLeft(f, top, a, b, k))
+                                              and (forall k: peano.Nat;
+                                              sequence.at(r0, k) = bisectRight(f, top, a, b, k))
+                                            [by hypothesis with-the-right-sequence]
+                                          @l0-is-the-left |
+                                            forall k: peano.Nat;
+                                              sequence.at(l0, k) = bisectLeft(f, top, a, b, k)
+                                            [by and_lhs both-sequences]
+                                          @r0-is-the-right |
+                                            forall k: peano.Nat;
+                                              sequence.at(r0, k) = bisectRight(f, top, a, b, k)
+                                            [by and_rhs both-sequences]
+                                          // MONOTONE: each sequence rises or falls stepwise,
+                                          // then the bridges make it general.
+                                          @l0-rises-stepwise |
+                                            forall k: peano.Nat;
+                                              real.less_or_equal(sequence.at(l0, k),
+                                              sequence.at(l0, peano.succ(k)))
+                                            [by generalize l0-rises-at-k]
+                                          @l0-rises-at-k |
+                                            fix k: peano.Nat {
+                                              @ordered-at-k |
+                                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                                  bisectRight(f, top, a, b, k))
+                                                [using specialize the-stages-are-ordered(k)]
+                                              @the-left-rises-here |
+                                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                                  bisectLeft(f, top, a, b, peano.succ(k)))
+                                                [using specialize the-left-rises-stepwise(f, top, a, b, k) ordered-at-k]
+                                              @l0-at-k |
+                                                sequence.at(l0, k) = bisectLeft(f, top, a, b, k)
+                                                [using specialize l0-is-the-left(k)]
+                                              @l0-at-succ-k |
+                                                sequence.at(l0, peano.succ(k)) =
+                                                  bisectLeft(f, top, a, b, peano.succ(k))
+                                                [using specialize l0-is-the-left(peano.succ(k))]
+                                              @with-the-left-entry |
+                                                real.less_or_equal(sequence.at(l0, k),
+                                                  bisectLeft(f, top, a, b, peano.succ(k)))
+                                                [by rewrite l0-at-k the-left-rises-here]
+                                              @conclusion-l0-rises-here |
+                                                real.less_or_equal(sequence.at(l0, k),
+                                                  sequence.at(l0, peano.succ(k)))
+                                                [by rewrite l0-at-succ-k with-the-left-entry]
+                                            }
+                                          @r0-falls-stepwise |
+                                            forall k: peano.Nat;
+                                              real.less_or_equal(
+                                              sequence.at(r0, peano.succ(k)),
+                                              sequence.at(r0, k))
+                                            [by generalize r0-falls-at-k]
+                                          @r0-falls-at-k |
+                                            fix k: peano.Nat {
+                                              @ordered-at-k-again |
+                                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                                  bisectRight(f, top, a, b, k))
+                                                [using specialize the-stages-are-ordered(k)]
+                                              @the-right-falls-here |
+                                                real.less_or_equal(
+                                                  bisectRight(f, top, a, b, peano.succ(k)),
+                                                  bisectRight(f, top, a, b, k))
+                                                [using specialize the-right-falls-stepwise(f, top, a, b, k) ordered-at-k-again]
+                                              @r0-at-k |
+                                                sequence.at(r0, k) = bisectRight(f, top, a, b, k)
+                                                [using specialize r0-is-the-right(k)]
+                                              @r0-at-succ-k |
+                                                sequence.at(r0, peano.succ(k)) =
+                                                  bisectRight(f, top, a, b, peano.succ(k))
+                                                [using specialize r0-is-the-right(peano.succ(k))]
+                                              @with-the-right-entry |
+                                                real.less_or_equal(
+                                                  sequence.at(r0, peano.succ(k)),
+                                                  bisectRight(f, top, a, b, k))
+                                                [by rewrite r0-at-succ-k the-right-falls-here]
+                                              @conclusion-r0-falls-here |
+                                                real.less_or_equal(
+                                                  sequence.at(r0, peano.succ(k)),
+                                                  sequence.at(r0, k))
+                                                [by rewrite r0-at-k with-the-right-entry]
+                                            }
+                                          @l0-is-nondecreasing |
+                                            forall i, j: peano.Nat;
+                                              peano.less_or_equal(i, j) ->
+                                              real.less_or_equal(sequence.at(l0, i),
+                                              sequence.at(l0, j))
+                                            [using specialize a-stepwise-rising-sequence-is-nondecreasing(l0) l0-rises-stepwise]
+                                          @r0-is-nonincreasing |
+                                            forall i, j: peano.Nat;
+                                              peano.less_or_equal(i, j) ->
+                                              real.less_or_equal(sequence.at(r0, j),
+                                              sequence.at(r0, i))
+                                            [using specialize a-stepwise-falling-sequence-is-nonincreasing(r0) r0-falls-stepwise]
+
+                                          // BOUNDED, and the stages ordered, entrywise
+                                          @the-sequences-are-ordered |
+                                            forall i: peano.Nat;
+                                              real.less_or_equal(sequence.at(l0, i),
+                                              sequence.at(r0, i))
+                                            [by generalize ordered-entrywise]
+                                          @ordered-entrywise |
+                                            fix i: peano.Nat {
+                                              @stage-ordered-at-i |
+                                                real.less_or_equal(bisectLeft(f, top, a, b, i),
+                                                  bisectRight(f, top, a, b, i))
+                                                [using specialize the-stages-are-ordered(i)]
+                                              @l0-at-i-again |
+                                                sequence.at(l0, i) = bisectLeft(f, top, a, b, i)
+                                                [using specialize l0-is-the-left(i)]
+                                              @r0-at-i-again |
+                                                sequence.at(r0, i) = bisectRight(f, top, a, b, i)
+                                                [using specialize r0-is-the-right(i)]
+                                              @with-the-left-here |
+                                                real.less_or_equal(sequence.at(l0, i),
+                                                  bisectRight(f, top, a, b, i))
+                                                [by rewrite l0-at-i-again stage-ordered-at-i]
+                                              @conclusion-ordered-here |
+                                                real.less_or_equal(sequence.at(l0, i),
+                                                  sequence.at(r0, i))
+                                                [by rewrite r0-at-i-again with-the-left-here]
+                                            }
+
+                                          // THE SHARED POINT
+                                          @a-shared-point-exists |
+                                            exists c: Real;
+                                              forall i: peano.Nat;
+                                              real.less_or_equal(sequence.at(l0, i), c)
+                                              and real.less_or_equal(c, sequence.at(r0, i))
+                                            [using specialize nested-intervals-share-a-point(l0, r0) l0-is-nondecreasing r0-is-nonincreasing the-sequences-are-ordered]
+                                          @conclusion-with-the-right |
+                                            exists c: Real;
+                                              real.less_or_equal(a, c)
+                                              and real.less_or_equal(c, b)
+                                              and apply(f, c) = top
+                                            [by unpacked with-the-shared-point]
+                                          @with-the-shared-point |
+                                            unpack c0: Real from a-shared-point-exists {
+                                              @c0-is-in-every-stage |
+                                                forall i: peano.Nat;
+                                                  real.less_or_equal(sequence.at(l0, i), c0)
+                                                  and real.less_or_equal(c0,
+                                                  sequence.at(r0, i))
+                                                [by hypothesis with-the-shared-point]
+                                              // c0 lies in [a, b], via stage zero
+                                              @c0-is-in-stage-zero |
+                                                real.less_or_equal(
+                                                  sequence.at(l0, peano.ZERO), c0)
+                                                  and real.less_or_equal(c0,
+                                                  sequence.at(r0, peano.ZERO))
+                                                [using specialize c0-is-in-every-stage(peano.ZERO)]
+                                              @c0-above-the-first-left |
+                                                real.less_or_equal(
+                                                  sequence.at(l0, peano.ZERO), c0)
+                                                [by and_lhs c0-is-in-stage-zero]
+                                              @c0-below-the-first-right |
+                                                real.less_or_equal(c0,
+                                                  sequence.at(r0, peano.ZERO))
+                                                [by and_rhs c0-is-in-stage-zero]
+                                              @stage-zero-is-inside |
+                                                real.less_or_equal(a,
+                                                  bisectLeft(f, top, a, b, peano.ZERO))
+                                                  and real.less_or_equal(
+                                                  bisectRight(f, top, a, b, peano.ZERO), b)
+                                                [using specialize the-stages-are-inside(peano.ZERO)]
+                                              @the-first-stage-left-is-above-a |
+                                                real.less_or_equal(a,
+                                                  bisectLeft(f, top, a, b, peano.ZERO))
+                                                [by and_lhs stage-zero-is-inside]
+                                              @l0-at-zero |
+                                                sequence.at(l0, peano.ZERO) =
+                                                  bisectLeft(f, top, a, b, peano.ZERO)
+                                                [using specialize l0-is-the-left(peano.ZERO)]
+                                              @the-first-left-is-above-a |
+                                                real.less_or_equal(a,
+                                                  sequence.at(l0, peano.ZERO))
+                                                [by rewrite l0-at-zero the-first-stage-left-is-above-a]
+                                              @c0-is-above-a |
+                                                real.less_or_equal(a, c0)
+                                                [using specialize at-most-is-transitive(a, sequence.at(l0, peano.ZERO), c0) the-first-left-is-above-a c0-above-the-first-left]
+                                              @stage-zero-right-is-under-b |
+                                                real.less_or_equal(
+                                                  bisectRight(f, top, a, b, peano.ZERO), b)
+                                                [by and_rhs stage-zero-is-inside]
+                                              @r0-at-zero |
+                                                sequence.at(r0, peano.ZERO) =
+                                                  bisectRight(f, top, a, b, peano.ZERO)
+                                                [using specialize r0-is-the-right(peano.ZERO)]
+                                              @the-first-right-is-under-b |
+                                                real.less_or_equal(
+                                                  sequence.at(r0, peano.ZERO), b)
+                                                [by rewrite r0-at-zero stage-zero-right-is-under-b]
+                                              @c0-is-below-b |
+                                                real.less_or_equal(c0, b)
+                                                [using specialize at-most-is-transitive(c0, sequence.at(r0, peano.ZERO), b) c0-below-the-first-right the-first-right-is-under-b]
+                                              // THE WIDTHS: as a sequence, vanishing, giving
+                                              // a narrow stage at every positive d.
+                                              @the-widths-exist |
+                                                exists w: sequence.Seq;
+                                                  forall k: peano.Nat;
+                                                  sequence.at(w, k) =
+                                                  real.sub(bisectRight(f, top, a, b, k),
+                                                  bisectLeft(f, top, a, b, k))
+                                                [using specialize the-width-sequence-exists(f, top, a, b)]
+                                              @conclusion-with-the-shared-point |
+                                                exists c: Real;
+                                                  real.less_or_equal(a, c)
+                                                  and real.less_or_equal(c, b)
+                                                  and apply(f, c) = top
+                                                [by unpacked with-the-widths]
+                                              @with-the-widths |
+                                                unpack w0: sequence.Seq from the-widths-exist {
+                                                  @w0-is-the-widths |
+                                                    forall k: peano.Nat;
+                                                      sequence.at(w0, k) =
+                                                      real.sub(bisectRight(f, top, a, b, k),
+                                                      bisectLeft(f, top, a, b, k))
+                                                    [by hypothesis with-the-widths]
+                                                  // the widths are nonnegative and bounded, so
+                                                  // they converge; their limit is zero.
+                                                  @w0-is-nonnegative |
+                                                    forall k: peano.Nat;
+                                                      real.less_or_equal(real.ZERO,
+                                                      sequence.at(w0, k))
+                                                    [by generalize w0-nonneg-at-k]
+                                                  @w0-nonneg-at-k |
+                                                    fix k: peano.Nat {
+                                                      @stage-ordered-here |
+                                                        real.less_or_equal(
+                                                          bisectLeft(f, top, a, b, k),
+                                                          bisectRight(f, top, a, b, k))
+                                                        [using specialize the-stages-are-ordered(k)]
+                                                      @shifted-here |
+                                                        real.less_or_equal(
+                                                          real.sub(bisectLeft(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k)),
+                                                          real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k)))
+                                                        [using specialize shifting-preserves(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k)) stage-ordered-here]
+                                                      @the-self-difference-here |
+                                                        real.sub(bisectLeft(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k)) = real.ZERO
+                                                        [using specialize the-self-difference-is-zero(bisectLeft(f, top, a, b, k))]
+                                                      @the-width-is-nonnegative |
+                                                        real.less_or_equal(real.ZERO,
+                                                          real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k)))
+                                                        [by rewrite the-self-difference-here shifted-here]
+                                                      @w0-at-k |
+                                                        sequence.at(w0, k) =
+                                                          real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k))
+                                                        [using specialize w0-is-the-widths(k)]
+                                                      @conclusion-w0-nonneg |
+                                                        real.less_or_equal(real.ZERO,
+                                                          sequence.at(w0, k))
+                                                        [by rewrite w0-at-k the-width-is-nonnegative]
+                                                    }
+                                                  // the widths fall: 2*w_{k+1} = w_k and
+                                                  // w_{k+1} >= 0 give w_{k+1} <= w_k.
+                                                  @w0-falls-stepwise |
+                                                    forall k: peano.Nat;
+                                                      real.less_or_equal(
+                                                      sequence.at(w0, peano.succ(k)),
+                                                      sequence.at(w0, k))
+                                                    [by generalize w0-falls-at-k]
+                                                  @w0-falls-at-k |
+                                                    fix k: peano.Nat {
+                                                      @the-halving-at-k |
+                                                        real.mul(real.TWO,
+                                                          real.sub(
+                                                          bisectRight(f, top, a, b, peano.succ(k)),
+                                                          bisectLeft(f, top, a, b, peano.succ(k)))) =
+                                                          real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k))
+                                                        [using specialize the-widths-halve(f, top, a, b, k)]
+                                                      @w0-at-k-here |
+                                                        sequence.at(w0, k) =
+                                                          real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k))
+                                                        [using specialize w0-is-the-widths(k)]
+                                                      @w0-at-succ-k-here |
+                                                        sequence.at(w0, peano.succ(k)) =
+                                                          real.sub(
+                                                          bisectRight(f, top, a, b, peano.succ(k)),
+                                                          bisectLeft(f, top, a, b, peano.succ(k)))
+                                                        [using specialize w0-is-the-widths(peano.succ(k))]
+                                                      @the-halving-in-entries |
+                                                        real.mul(real.TWO,
+                                                          sequence.at(w0, peano.succ(k))) =
+                                                          sequence.at(w0, k)
+                                                        [using chain theHalvingLeftFolded w0-at-k-here-flipped]
+                                                      @theHalvingLeftFolded |
+                                                        real.mul(real.TWO,
+                                                          sequence.at(w0, peano.succ(k))) =
+                                                          real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k))
+                                                        [by rewrite w0-at-succ-k-here the-halving-at-k]
+                                                      @w0-at-k-here-flipped |
+                                                        real.sub(bisectRight(f, top, a, b, k),
+                                                          bisectLeft(f, top, a, b, k)) =
+                                                          sequence.at(w0, k)
+                                                        [by symmetry w0-at-k-here]
+                                                      @the-next-is-nonnegative |
+                                                        real.less_or_equal(real.ZERO,
+                                                          sequence.at(w0, peano.succ(k)))
+                                                        [using specialize w0-is-nonnegative(peano.succ(k))]
+                                                      @conclusion-w0-falls-here |
+                                                        real.less_or_equal(
+                                                          sequence.at(w0, peano.succ(k)),
+                                                          sequence.at(w0, k))
+                                                        [using specialize a-doubled-nonnegative-dominates(sequence.at(w0, peano.succ(k)), sequence.at(w0, k)) the-halving-in-entries the-next-is-nonnegative]
+                                                    }
+                                                  @w0-is-nonincreasing |
+                                                    forall i, j: peano.Nat;
+                                                      peano.less_or_equal(i, j) ->
+                                                      real.less_or_equal(sequence.at(w0, j),
+                                                      sequence.at(w0, i))
+                                                    [using specialize a-stepwise-falling-sequence-is-nonincreasing(w0) w0-falls-stepwise]
+                                                  @w0-converges |
+                                                    exists el: Real;
+                                                      limit.convergesTo(w0, el)
+                                                    [using specialize a-bounded-falling-sequence-converges(w0, real.ZERO) w0-is-nonincreasing w0-is-nonnegative]
+                                                  @conclusion-with-the-widths |
+                                                    exists c: Real;
+                                                      real.less_or_equal(a, c)
+                                                      and real.less_or_equal(c, b)
+                                                      and apply(f, c) = top
+                                                    [by unpacked with-the-width-limit]
+                                                  @with-the-width-limit |
+                                                    unpack wl: Real from w0-converges {
+                                                      @w0-converges-to-wl |
+                                                        limit.convergesTo(w0, wl)
+                                                        [by hypothesis with-the-width-limit]
+                                                      @wl-is-zero |
+                                                        wl = real.ZERO
+                                                        [using specialize the-widths-vanish(f, top, a, b, w0, wl) w0-is-the-widths w0-converges-to-wl]
+                                                      @w0-vanishes |
+                                                        limit.convergesTo(w0, real.ZERO)
+                                                        [by rewrite wl-is-zero w0-converges-to-wl]
+                                                      @a-narrow-stage-at-every-d |
+                                                        forall d: Real;
+                                                          real.less_than(real.ZERO, d) ->
+                                                          exists k: peano.Nat;
+                                                          real.less_than(sequence.at(w0, k), d)
+                                                        [using specialize vanishing-gives-a-narrow-stage(w0) w0-is-nonnegative w0-vanishes]
+                                                      // in the form the attainment theorem reads
+                                                      @the-stages-narrow |
+                                                        forall d: Real;
+                                                          real.less_than(real.ZERO, d) ->
+                                                          exists k: peano.Nat;
+                                                          real.less_than(
+                                                          real.sub(sequence.at(r0, k),
+                                                          sequence.at(l0, k)), d)
+                                                        [by generalize narrow-at-every-d]
+                                                      @narrow-at-every-d |
+                                                        fix d: Real {
+                                                          @given-d-positive |
+                                                            assume real.less_than(real.ZERO, d) {
+                                                              @d-positive |
+                                                                real.less_than(real.ZERO, d)
+                                                                [by hypothesis given-d-positive]
+                                                              @a-narrow-width-exists |
+                                                                exists k: peano.Nat;
+                                                                  real.less_than(
+                                                                  sequence.at(w0, k), d)
+                                                                [using specialize a-narrow-stage-at-every-d(d) d-positive]
+                                                              @conclusion-narrow-here |
+                                                                exists k: peano.Nat;
+                                                                  real.less_than(
+                                                                  real.sub(sequence.at(r0, k),
+                                                                  sequence.at(l0, k)), d)
+                                                                [by unpacked with-the-narrow-width]
+                                                              @with-the-narrow-width |
+                                                                unpack nk: peano.Nat from a-narrow-width-exists {
+                                                                  @the-width-is-narrow |
+                                                                    real.less_than(
+                                                                      sequence.at(w0, nk), d)
+                                                                    [by hypothesis with-the-narrow-width]
+                                                                  @w0-at-nk |
+                                                                    sequence.at(w0, nk) =
+                                                                      real.sub(
+                                                                      bisectRight(f, top, a, b, nk),
+                                                                      bisectLeft(f, top, a, b, nk))
+                                                                    [using specialize w0-is-the-widths(nk)]
+                                                                  @l0-at-nk |
+                                                                    sequence.at(l0, nk) =
+                                                                      bisectLeft(f, top, a, b, nk)
+                                                                    [using specialize l0-is-the-left(nk)]
+                                                                  @r0-at-nk |
+                                                                    sequence.at(r0, nk) =
+                                                                      bisectRight(f, top, a, b, nk)
+                                                                    [using specialize r0-is-the-right(nk)]
+                                                                  @the-stage-width-is-narrow |
+                                                                    real.less_than(
+                                                                      real.sub(
+                                                                      bisectRight(f, top, a, b, nk),
+                                                                      bisectLeft(f, top, a, b, nk)), d)
+                                                                    [by rewrite w0-at-nk the-width-is-narrow]
+                                                                  @with-the-right-entry-here |
+                                                                    real.less_than(
+                                                                      real.sub(sequence.at(r0, nk),
+                                                                      bisectLeft(f, top, a, b, nk)), d)
+                                                                    [by rewrite r0-at-nk the-stage-width-is-narrow]
+                                                                  @the-entry-width-is-narrow |
+                                                                    real.less_than(
+                                                                      real.sub(sequence.at(r0, nk),
+                                                                      sequence.at(l0, nk)), d)
+                                                                    [by rewrite l0-at-nk with-the-right-entry-here]
+                                                                  @conclusion-with-the-narrow-width |
+                                                                    exists k: peano.Nat;
+                                                                      real.less_than(
+                                                                      real.sub(
+                                                                      sequence.at(r0, k),
+                                                                      sequence.at(l0, k)), d)
+                                                                    [by witness(nk) the-entry-width-is-narrow]
+                                                                }
+                                                            }
+                                                          @conclusion-at-this-d |
+                                                            real.less_than(real.ZERO, d) ->
+                                                              exists k: peano.Nat;
+                                                              real.less_than(
+                                                              real.sub(sequence.at(r0, k),
+                                                              sequence.at(l0, k)), d)
+                                                            [by discharge given-d-positive]
+                                                        }
+                                                      @every-stage-approaches-in-sequences |
+                                                        forall k: peano.Nat;
+                                                          approaches(f, top,
+                                                          sequence.at(l0, k),
+                                                          sequence.at(r0, k))
+                                                        [by generalize approaches-at-every-k]
+                                                      @approaches-at-every-k |
+                                                        fix k: peano.Nat {
+                                                          @the-stage-approaches |
+                                                            approaches(f, top,
+                                                              bisectLeft(f, top, a, b, k),
+                                                              bisectRight(f, top, a, b, k))
+                                                            [using specialize every-stage-approaches(k)]
+                                                          @l0-at-k-approach |
+                                                            sequence.at(l0, k) =
+                                                              bisectLeft(f, top, a, b, k)
+                                                            [using specialize l0-is-the-left(k)]
+                                                          @r0-at-k-approach |
+                                                            sequence.at(r0, k) =
+                                                              bisectRight(f, top, a, b, k)
+                                                            [using specialize r0-is-the-right(k)]
+                                                          @with-the-left-approach |
+                                                            approaches(f, top,
+                                                              sequence.at(l0, k),
+                                                              bisectRight(f, top, a, b, k))
+                                                            [by rewrite l0-at-k-approach the-stage-approaches]
+                                                          @conclusion-approaches-here |
+                                                            approaches(f, top,
+                                                              sequence.at(l0, k),
+                                                              sequence.at(r0, k))
+                                                            [by rewrite r0-at-k-approach with-the-left-approach]
+                                                        }
+                                                      @f-is-continuous-at-c0 |
+                                                        continuity.continuousAt(f, c0)
+                                                        [using specialize f-is-continuous-throughout(c0) c0-is-above-a c0-is-below-b]
+                                                      @c0-value-is-itself |
+                                                        apply(f, c0) = apply(f, c0)
+                                                        [by reflexivity]
+                                                      @c0-witnesses-its-value |
+                                                        real.less_or_equal(a, c0)
+                                                          and real.less_or_equal(c0, b)
+                                                          and apply(f, c0) = apply(f, c0)
+                                                        [using tautology c0-is-above-a c0-is-below-b c0-value-is-itself]
+                                                      @the-value-at-c0-is-a-value |
+                                                        exists x: Real;
+                                                          real.less_or_equal(a, x)
+                                                          and real.less_or_equal(x, b)
+                                                          and apply(f, c0) = apply(f, x)
+                                                        [by witness(c0) c0-witnesses-its-value]
+                                                      @f-at-c0-is-under-top |
+                                                        real.less_or_equal(apply(f, c0), top)
+                                                        [using specialize top-bounds(apply(f, c0)) the-value-at-c0-is-a-value]
+                                                      @the-top-is-attained-at-c0 |
+                                                        apply(f, c0) = top
+                                                        [using specialize the-top-is-attained(f, top, c0, l0, r0) c0-is-in-every-stage every-stage-approaches-in-sequences the-stages-narrow f-at-c0-is-under-top f-is-continuous-at-c0]
+                                                      @all-three |
+                                                        real.less_or_equal(a, c0)
+                                                          and real.less_or_equal(c0, b)
+                                                          and apply(f, c0) = top
+                                                        [using tautology c0-is-above-a c0-is-below-b the-top-is-attained-at-c0]
+                                                      @conclusion-with-the-width-limit |
+                                                        exists c: Real;
+                                                          real.less_or_equal(a, c)
+                                                          and real.less_or_equal(c, b)
+                                                          and apply(f, c) = top
+                                                        [by witness(c0) all-three]
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                              @conclusion-given-continuous |
+                                (forall x: Real;
+                                  real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                                  continuity.continuousAt(f, x)) ->
+                                  exists c: Real;
+                                  real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                                  and apply(f, c) = top
+                                [by discharge given-continuous]
+                            }
+                          @conclusion-given-approaches |
+                            approaches(f, top, a, b) ->
+                              (forall x: Real;
+                              real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                              continuity.continuousAt(f, x)) ->
+                              exists c: Real;
+                              real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                              and apply(f, c) = top
+                            [by discharge given-approaches]
+                        }
+                      @conclusion-given-bounds |
+                        (forall v: Real;
+                          (exists x: Real;
+                          real.less_or_equal(a, x) and real.less_or_equal(x, b)
+                          and v = apply(f, x)) ->
+                          real.less_or_equal(v, top)) ->
+                          approaches(f, top, a, b) ->
+                          (forall x: Real;
+                          real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                          continuity.continuousAt(f, x)) ->
+                          exists c: Real;
+                          real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                          and apply(f, c) = top
+                        [by discharge given-top-bounds]
+                    }
+                  @conclusion-at-b |
+                    real.less_or_equal(a, b) ->
+                      (forall v: Real;
+                      (exists x: Real;
+                      real.less_or_equal(a, x) and real.less_or_equal(x, b)
+                      and v = apply(f, x)) ->
+                      real.less_or_equal(v, top)) ->
+                      approaches(f, top, a, b) ->
+                      (forall x: Real;
+                      real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                      continuity.continuousAt(f, x)) ->
+                      exists c: Real;
+                      real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                      and apply(f, c) = top
+                    [by discharge given-nondegenerate]
+                }
+              @discharge-b |
+                forall b: Real;
+                  real.less_or_equal(a, b) ->
+                  (forall v: Real;
+                  (exists x: Real;
+                  real.less_or_equal(a, x) and real.less_or_equal(x, b)
+                  and v = apply(f, x)) ->
+                  real.less_or_equal(v, top)) ->
+                  approaches(f, top, a, b) ->
+                  (forall x: Real;
+                  real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+                  continuity.continuousAt(f, x)) ->
+                  exists c: Real;
+                  real.less_or_equal(a, c) and real.less_or_equal(c, b)
+                  and apply(f, c) = top
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              real.less_or_equal(a, b) ->
+              (forall v: Real;
+              (exists x: Real;
+              real.less_or_equal(a, x) and real.less_or_equal(x, b)
+              and v = apply(f, x)) ->
+              real.less_or_equal(v, top)) ->
+              approaches(f, top, a, b) ->
+              (forall x: Real;
+              real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+              continuity.continuousAt(f, x)) ->
+              exists c: Real;
+              real.less_or_equal(a, c) and real.less_or_equal(c, b)
+              and apply(f, c) = top
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real;
+          real.less_or_equal(a, b) ->
+          (forall v: Real;
+          (exists x: Real;
+          real.less_or_equal(a, x) and real.less_or_equal(x, b)
+          and v = apply(f, x)) ->
+          real.less_or_equal(v, top)) ->
+          approaches(f, top, a, b) ->
+          (forall x: Real;
+          real.less_or_equal(a, x) -> real.less_or_equal(x, b) ->
+          continuity.continuousAt(f, x)) ->
+          exists c: Real;
+          real.less_or_equal(a, c) and real.less_or_equal(c, b)
+          and apply(f, c) = top
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real;
+      real.less_or_equal(a, b) ->
+      (forall v: Real;
+      (exists x: Real;
+      real.less_or_equal(a, x) and real.less_or_equal(x, b) and v = apply(f, x)) ->
+      real.less_or_equal(v, top)) ->
+      approaches(f, top, a, b) ->
+      (forall x: Real;
+      real.less_or_equal(a, x) -> real.less_or_equal(x, b) -> continuity.continuousAt(f, x)) ->
+      exists c: Real;
+      real.less_or_equal(a, c) and real.less_or_equal(c, b) and apply(f, c) = top
     [by generalize generalize-f]
 qed
