@@ -1081,7 +1081,7 @@ also costs the invented name the definition block exists to avoid (`singleValued
 
 ---
 
-## 23f. `arithmetic` declined a goal over ℝ — is its reach really ℤ-only? UNVERIFIED
+## 23f. `arithmetic` DECIDES linear ℝ goals but can certify none of them — MEASURED
 
 Hit 2026-12-03 closing the Extreme Value Theorem. A goal over ℝ mixing `div` with the order:
 
@@ -1096,16 +1096,40 @@ SORT-AGNOSTIC (memory `arithmetic-pure-integer-engine`: variables range over ℤ
 is theory-supplied via a well-known `nonneg` pred, no sort filter) — so a LINEAR goal over ℝ
 may well be in reach, and the real limit here might be division alone.
 
-**What to probe when this is picked up:**
+**ANSWERED 2026-12-03, same session.** Probe 1 ran exactly as written — a purely linear ℝ goal,
+no `div`:
 
-1. A purely linear ℝ goal with no `div` — e.g. `a < b -> a + c < b + c` over `std/real.b4m`.
-   Does bare `arithmetic` take it? Does `arithmetic(real)`?
-2. If yes, the limit is `div`/`recip`, not the carrier — and then the question is whether a
-   goal can be pre-normalized (multiply through) into the fragment, the way
-   `theLowerGapIsTheHalfGap` does by hand for `polynomial`.
-3. Check what `std/real/*` already does: a grep for `using arithmetic` under `std/real/`
-   returned NOTHING earlier in this session, which is suggestive either way — either it does
-   not work, or nobody tried.
+```2b4m
+theorem addPreservesOrder: forall a, b, c: Real;
+  less_than(a, b) -> less_than(real.add(a, c), real.add(b, c))
+  [using arithmetic(real)]
+```
+
+- **`--fast`: PASSES.** The decision accepts it, so the engine really is sort-agnostic and a
+  linear ℝ goal IS in the fragment. The user's doubt was right; my "pure-ℤ, cannot help over ℝ"
+  reading was wrong.
+- **strict: FAILS**, and not on the fragment — on the CERTIFIERS. All four decline by shape:
+
+```
+'arithmetic' is valid but no certifier could prove it here:
+  - equation/order/exists: form not in certification scope
+  - mixed-skeleton: form not in certification scope
+  - farkas: form not in certification scope
+  - cooper: form not in certification scope
+```
+
+**So the limit is neither the carrier nor `div`** — it is that no certifier handles an ORDER goal
+over a non-ℕ/ℤ carrier. `div` was a red herring: the same decline appears with `div` nowhere in
+sight.
+
+**Consequence for the corpus:** `arithmetic` is unusable over ℝ in strict mode, which is the only
+mode that counts, so the hand-rolled ℝ order lemmas are NOT redundant after all — they are the
+only route. The grep finding no `using arithmetic` under `std/real/` was the first kind of
+suggestive, not the second.
+
+**What would close the gap:** a certifier for linear order goals over an ordered field, emitting
+the field's own order axioms (`lessThanAddBoth`, `lessThanSubRight`, transitivity) the way
+`farkas` emits ℤ's. The decision already says which goals it would serve.
 
 **Why it matters:** several ℝ order-arithmetic steps in `std/real/continuity/extreme-value.b4m`
 were written by hand (shift, rejoin, regroup, fold) that a working `arithmetic` would close in
