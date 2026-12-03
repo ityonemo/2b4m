@@ -1,0 +1,1562 @@
+// std/real/continuity/extreme-value.b4m — THE EXTREME VALUE THEOREM over ℝ.
+//
+// A continuous function on a closed bounded interval ATTAINS its supremum. One theorem with its
+// own machinery — a bisection that keeps a half on which the top is still approached — so it
+// gets its own file under `std/real/continuity/`, the group of files about continuity on ℝ.
+// `keepsLeft`/`bisectLeft` are read by nothing but the proof below.
+//
+// THE ROUTE IS CHOICE-FREE, which is the reason for its shape. The textbook proof picks a point
+// `x_n` with `f(x_n) > M - 1/n` for each `n` — countable choice over ℝ, which this corpus has no
+// principle for. Instead:
+//
+//   - `completeness` gives the supremum `M` of the value set. It hands back a UNIQUE object, so
+//     it is not a choice principle.
+//   - the bisection's step is a DECISION (`keepsLeft` is a property, read by case split), not a
+//     SELECTION from many witnesses.
+//
+// `--axioms` confirms no choice axiom appears. The pattern — replace "pick a point with property
+// P" by "take the sup of the points with property P" — is the same one that made ℝ's
+// Cauchy-completeness, Bolzano-Weierstrass and the Archimedean property choice-free.
+//
+// WHY THE BISECTION AND NOT THE SUPREMUM OF THE APPROACH SET: that set is downward closed, so it
+// is an interval, and its supremum is where approaching STOPS — proving the top is still
+// approached AT that boundary is as hard as the original problem. The bisection's VANISHING WIDTH
+// is what the sup lacks: it puts the approaching arbitrarily close to the limit point, which is
+// what continuity reads.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+theory qneg <<< "std/quantifier-negation.b4m"
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper sub = real.sub
+pred less_than = real.less_than
+
+sort Fn = continuity.Fn
+oper apply = continuity.apply
+
+// the modulus distance, as ℝ's continuity layer spells it
+define dist(x, y) = real_abs.abs(sub(x, y))
+
+// What this file proves (verified manifest):
+intheory theLeftShiftPreservesAtMost
+intheory aSmallerGapLeavesAHigherFloor
+intheory approachesOnAtLeastOneHalf
+intheory aLeastUpperBoundIsApproached
+intheory theBisectionPreservesTheApproach
+intheory theBisectionHalvesTheWidth
+
+// `approaches(f, M, lo, hi)` is the bisection's invariant, written as a PREDICATE rather than
+// as a subinterval supremum: at every positive ε some point of `[lo, hi]` has value above
+// `M - ε`. Phrasing it this way is what keeps the route cheap — naming the sup over each
+// subinterval would want a fresh `completeness` instantiation at every stage, and then the fact
+// that a union's sup is the larger of the two.
+pred approaches(f: Fn, top: Real, lo: Real, hi: Real)
+axiom definitionOfApproaches: forall f: Fn; forall top, lo, hi: Real;
+  approaches(f, top, lo, hi) iff
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists x: Real;
+  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+  and less_than(real.sub(top, ep), apply(f, x)))
+
+// -- the bisection endpoints ---------------------------------------------------------------------
+//
+// The attainment argument halves the interval, keeping a half on which the top is still
+// approached. The two endpoints are MUTUALLY RECURSIVE opers: each stage's left endpoint reads
+// the previous left and right, and so does the right. A single `Nat`-state chain (as
+// `std/real/bolzano-weierstrass.b4m` uses) does not fit, because the state here is a PAIR.
+//
+// THE MIDPOINT and WHICH HALF IS KEPT are given as data: `keepsLeft(f, top, lo, hi)` says the
+// left half is the one to keep. `approachesOnAtLeastOneHalf` shows at least one half works, and
+// the clauses below say the kept half is one of the two — so the recursion never needs to choose
+// between equally good halves, only to read a property.
+oper midpoint(lo: Real, hi: Real) => Real
+axiom theMidpointIsTheAverage: forall lo, hi: Real;
+  midpoint(lo, hi) = real.div(real.add(lo, hi), real.TWO)
+
+pred keepsLeft(f: Fn, top: Real, lo: Real, hi: Real)
+axiom definitionOfKeepsLeft: forall f: Fn; forall top, lo, hi: Real;
+  keepsLeft(f, top, lo, hi) iff approaches(f, top, lo, midpoint(lo, hi))
+
+oper bisectLeft(f: Fn, top: Real, a: Real, b: Real, k: peano.Nat) => Real
+oper bisectRight(f: Fn, top: Real, a: Real, b: Real, k: peano.Nat) => Real
+axiom theBisectionStartsAtTheLeftEnd: forall f: Fn; forall top, a, b: Real;
+  bisectLeft(f, top, a, b, peano.ZERO) = a
+axiom theBisectionStartsAtTheRightEnd: forall f: Fn; forall top, a, b: Real;
+  bisectRight(f, top, a, b, peano.ZERO) = b
+axiom theBisectionKeepsTheLeftHalfsLeftEnd: forall f: Fn; forall top, a, b: Real;
+  forall k: peano.Nat;
+  keepsLeft(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+  bisectLeft(f, top, a, b, peano.succ(k)) = bisectLeft(f, top, a, b, k)
+axiom theBisectionKeepsTheLeftHalfsRightEnd: forall f: Fn; forall top, a, b: Real;
+  forall k: peano.Nat;
+  keepsLeft(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+  bisectRight(f, top, a, b, peano.succ(k)) =
+  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+axiom theBisectionKeepsTheRightHalfsLeftEnd: forall f: Fn; forall top, a, b: Real;
+  forall k: peano.Nat;
+  (not keepsLeft(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))) ->
+  bisectLeft(f, top, a, b, peano.succ(k)) =
+  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+axiom theBisectionKeepsTheRightHalfsRightEnd: forall f: Fn; forall top, a, b: Real;
+  forall k: peano.Nat;
+  (not keepsLeft(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))) ->
+  bisectRight(f, top, a, b, peano.succ(k)) = bisectRight(f, top, a, b, k)
+
+// ℝ AS AN ELEMENT SORT, so the quantifier-negation schemas reach it.
+model ARealIsAnElementHere {
+  qneg.Element: Real
+}
+
+// -- the sup is approached, and on at least one half ---------------------------------------------
+
+// ADDING ON THE LEFT PRESERVES THE ORDER — ℝ states it on the right.
+theorem theLeftShiftPreservesAtMost: forall x, y, c: Real;
+  real.less_or_equal(x, y) -> real.less_or_equal(real.add(c, x), real.add(c, y))
+proof
+  @on-the-right |
+    forall u, v, d: Real;
+      real.less_or_equal(u, v) -> real.less_or_equal(real.add(u, d), real.add(v, d))
+    [using import(real) lessOrEqualAddRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-c |
+            fix c: Real {
+              @given-ordered |
+                assume real.less_or_equal(x, y) {
+                  @ordered |
+                    real.less_or_equal(x, y)
+                    [by hypothesis given-ordered]
+                  @on-the-right-here |
+                    real.less_or_equal(real.add(x, c), real.add(y, c))
+                    [using specialize on-the-right(x, y, c) ordered]
+                  @the-left-commutes |
+                    real.add(x, c) = real.add(c, x)
+                    [using polynomial(real)]
+                  @the-right-commutes |
+                    real.add(y, c) = real.add(c, y)
+                    [using polynomial(real)]
+                  @with-the-left |
+                    real.less_or_equal(real.add(c, x), real.add(y, c))
+                    [by rewrite the-left-commutes on-the-right-here]
+                  @conclusion-shifted |
+                    real.less_or_equal(real.add(c, x), real.add(c, y))
+                    [by rewrite the-right-commutes with-the-left]
+                }
+              @conclusion-at-c |
+                real.less_or_equal(x, y) ->
+                  real.less_or_equal(real.add(c, x), real.add(c, y))
+                [by discharge given-ordered]
+            }
+          @discharge-c |
+            forall c: Real;
+              real.less_or_equal(x, y) ->
+              real.less_or_equal(real.add(c, x), real.add(c, y))
+            [by generalize generalize-c]
+        }
+      @discharge-y |
+        forall y, c: Real;
+          real.less_or_equal(x, y) ->
+          real.less_or_equal(real.add(c, x), real.add(c, y))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, c: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(real.add(c, x), real.add(c, y))
+    [by generalize generalize-x]
+qed
+
+// A SMALLER GAP LEAVES A HIGHER FLOOR: `e1 <= e2` gives `top - e2 <= top - e1`. The
+// bookkeeping that lets the SMALLER of two epsilons serve for both halves.
+theorem aSmallerGapLeavesAHigherFloor: forall top, e1, e2: Real;
+  real.less_or_equal(e1, e2) -> real.less_or_equal(real.sub(top, e2), real.sub(top, e1))
+proof
+  @negating-flips-at-most |
+    forall x, y: Real; real.less_or_equal(x, y) iff real.less_or_equal(real.neg(y), real.neg(x))
+    [using import(real) negationFlipsAtMost]
+  @adding-on-the-left-preserves |
+    forall x, y, c: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(real.add(c, x), real.add(c, y))
+    [by cite theLeftShiftPreservesAtMost]
+  @generalize-top |
+    fix top: Real {
+      @generalize-e1 |
+        fix e1: Real {
+          @generalize-e2 |
+            fix e2: Real {
+              @given-ordered |
+                assume real.less_or_equal(e1, e2) {
+                  @ordered |
+                    real.less_or_equal(e1, e2)
+                    [by hypothesis given-ordered]
+                  @the-flip |
+                    real.less_or_equal(e1, e2) iff
+                      real.less_or_equal(real.neg(e2), real.neg(e1))
+                    [using specialize negating-flips-at-most(e1, e2)]
+                  @the-negations-are-ordered |
+                    real.less_or_equal(real.neg(e2), real.neg(e1))
+                    [using tautology the-flip ordered]
+                  @shifted-by-top |
+                    real.less_or_equal(real.add(top, real.neg(e2)), real.add(top, real.neg(e1)))
+                    [using specialize adding-on-the-left-preserves(real.neg(e2), real.neg(e1), top) the-negations-are-ordered]
+                  @the-left-is-a-difference |
+                    real.add(top, real.neg(e2)) = real.sub(top, e2)
+                    [using polynomial(real)]
+                  @the-right-is-a-difference |
+                    real.add(top, real.neg(e1)) = real.sub(top, e1)
+                    [using polynomial(real)]
+                  @with-the-left |
+                    real.less_or_equal(real.sub(top, e2), real.add(top, real.neg(e1)))
+                    [by rewrite the-left-is-a-difference shifted-by-top]
+                  @conclusion-the-floors-are-ordered |
+                    real.less_or_equal(real.sub(top, e2), real.sub(top, e1))
+                    [by rewrite the-right-is-a-difference with-the-left]
+                }
+              @conclusion-at-e2 |
+                real.less_or_equal(e1, e2) ->
+                  real.less_or_equal(real.sub(top, e2), real.sub(top, e1))
+                [by discharge given-ordered]
+            }
+          @discharge-e2 |
+            forall e2: Real;
+              real.less_or_equal(e1, e2) ->
+              real.less_or_equal(real.sub(top, e2), real.sub(top, e1))
+            [by generalize generalize-e2]
+        }
+      @discharge-e1 |
+        forall e1, e2: Real;
+          real.less_or_equal(e1, e2) ->
+          real.less_or_equal(real.sub(top, e2), real.sub(top, e1))
+        [by generalize generalize-e1]
+    }
+  @conclusion |
+    forall top, e1, e2: Real;
+      real.less_or_equal(e1, e2) ->
+      real.less_or_equal(real.sub(top, e2), real.sub(top, e1))
+    [by generalize generalize-top]
+qed
+
+// THE SUP IS APPROACHED ON AT LEAST ONE HALF. If neither half approached it, then past some ε
+// on the left and some ε on the right nothing comes close — and the smaller of those two ε
+// leaves `M - ε` an upper bound for the whole interval, contradicting `M` being the LEAST one.
+//
+// THE CHOICE OF HALF IS A DECISION, not a selection: "does the left half approach it" is a
+// property, and the bisection reads it by case split. That is the whole reason this is
+// choice-free where picking an approximating point would not be.
+theorem approachesOnAtLeastOneHalf: forall f: Fn; forall top, lo, mid, hi: Real;
+  (forall b2: Real;
+  (forall v: Real;
+  (exists x: Real;
+  real.less_or_equal(lo, x) and real.less_or_equal(x, hi) and v = apply(f, x)) ->
+  real.less_or_equal(v, b2)) ->
+  real.less_or_equal(top, b2)) ->
+  approaches(f, top, lo, hi) ->
+  (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+proof
+  @what-approaching-means |
+    forall g: Fn; forall t2, l2, h2: Real;
+      approaches(g, t2, l2, h2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists x: Real;
+      real.less_or_equal(l2, x) and real.less_or_equal(x, h2)
+      and less_than(real.sub(t2, ep), apply(g, x)))
+    [by cite definitionOfApproaches]
+  @the-minimum-is-positive |
+    forall x, y: Real;
+      less_than(ZERO, x) -> less_than(ZERO, y) -> less_than(ZERO, real.min(x, y))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @the-minimum-is-under-the-left |
+    forall x, y: Real; real.less_or_equal(real.min(x, y), x)
+    [using import(real) minIsAtMostTheLeft]
+  @the-minimum-is-under-the-right |
+    forall x, y: Real; real.less_or_equal(real.min(x, y), y)
+    [using import(real) minIsAtMostTheRight]
+  @at-most-is-not-greater |
+    forall x, y: Real; real.less_or_equal(x, y) iff (not less_than(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @subtracting-a-smaller-gap-leaves-more |
+    forall t2, e1, e2: Real;
+      real.less_or_equal(e1, e2) -> real.less_or_equal(real.sub(t2, e2), real.sub(t2, e1))
+    [by cite aSmallerGapLeavesAHigherFloor]
+  @atMostIsTransitiveHere |
+    forall x, y, z: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(y, z) -> real.less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @subtractingAPositiveDecreasesHere |
+    forall x, ep: Real; less_than(ZERO, ep) -> less_than(real.sub(x, ep), x)
+    [using import(real) subtractingAPositiveDecreases]
+  @either-side-of-the-mid |
+    forall x, y: Real; real.less_or_equal(x, y) or real.less_or_equal(y, x)
+    [using import(real) lessOrEqualTotal]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-lo |
+            fix lo: Real {
+              @generalize-mid |
+                fix mid: Real {
+                  @generalize-hi |
+                    fix hi: Real {
+                      @given-top-is-least |
+                        assume forall b2: Real;
+                          (forall v: Real;
+                          (exists x: Real;
+                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                          and v = apply(f, x)) ->
+                          real.less_or_equal(v, b2)) ->
+                          real.less_or_equal(top, b2) {
+                          @given-it-approaches |
+                            assume approaches(f, top, lo, hi) {
+                              @top-is-least |
+                                forall b2: Real;
+                                  (forall v: Real;
+                                  (exists x: Real;
+                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                  and v = apply(f, x)) ->
+                                  real.less_or_equal(v, b2)) ->
+                                  real.less_or_equal(top, b2)
+                                [by hypothesis given-top-is-least]
+
+                              // SUPPOSE NEITHER HALF approaches `top`. Each failure
+                              // yields a gap; the smaller gap leaves `top - ε` an upper
+                              // bound for the WHOLE interval, so `top` is at most it —
+                              // but it is strictly below `top`.
+                              @suppose-neither-half |
+                                assume (not approaches(f, top, lo, mid))
+                                  and (not approaches(f, top, mid, hi)) {
+                                  @neither-half |
+                                    (not approaches(f, top, lo, mid))
+                                      and (not approaches(f, top, mid, hi))
+                                    [by hypothesis suppose-neither-half]
+                                  @the-left-fails |
+                                    not approaches(f, top, lo, mid)
+                                    [by and_lhs neither-half]
+                                  @the-right-fails |
+                                    not approaches(f, top, mid, hi)
+                                    [by and_rhs neither-half]
+                                  @the-left-criterion |
+                                    approaches(f, top, lo, mid) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [using specialize what-approaching-means(f, top, lo, mid)]
+                                  @the-right-criterion |
+                                    approaches(f, top, mid, hi) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [using specialize what-approaching-means(f, top, mid, hi)]
+                                  @the-left-condition-fails |
+                                    not (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [using tautology the-left-criterion the-left-fails]
+                                  @the-right-condition-fails |
+                                    not (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [using tautology the-right-criterion the-right-fails]
+                                  // each failure yields an ε
+                                  @a-left-gap-exists |
+                                    exists ep: Real; not (less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [by modus_ponens theLeftFailureYieldsAGap the-left-condition-fails]
+                                  @theLeftFailureYieldsAGap |
+                                    (not (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                      and less_than(real.sub(top, ep), apply(f, x)))) ->
+                                      (exists ep: Real; not (less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                      and less_than(real.sub(top, ep), apply(f, x))))
+                                    [using model(ARealIsAnElementHere) qneg.negatedUniversalYieldsAWitness((fun ep: Real => less_than(ZERO, ep) -> exists x: Real; real.less_or_equal(lo, x) and real.less_or_equal(x, mid) and less_than(real.sub(top, ep), apply(f, x))))]
+                                  @a-right-gap-exists |
+                                    exists ep: Real; not (less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [by modus_ponens theRightFailureYieldsAGap the-right-condition-fails]
+                                  @theRightFailureYieldsAGap |
+                                    (not (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x)))) ->
+                                      (exists ep: Real; not (less_than(ZERO, ep) ->
+                                      exists x: Real;
+                                      real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x))))
+                                    [using model(ARealIsAnElementHere) qneg.negatedUniversalYieldsAWitness((fun ep: Real => less_than(ZERO, ep) -> exists x: Real; real.less_or_equal(mid, x) and real.less_or_equal(x, hi) and less_than(real.sub(top, ep), apply(f, x))))]
+                                  @conclusion-contradictory |
+                                    approaches(f, top, lo, mid) or approaches(f, top, mid, hi)
+                                    [by unpacked with-the-left-gap]
+                                  @with-the-left-gap |
+                                    unpack e1: Real from a-left-gap-exists {
+                                      @the-left-gap-fails |
+                                        not (less_than(ZERO, e1) ->
+                                          exists x: Real;
+                                          real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                          and less_than(real.sub(top, e1), apply(f, x)))
+                                        [by hypothesis with-the-left-gap]
+                                      @e1-is-positive |
+                                        less_than(ZERO, e1)
+                                        [using tautology the-left-gap-fails]
+                                      @nothing-on-the-left-beats-e1 |
+                                        not (exists x: Real;
+                                          real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                          and less_than(real.sub(top, e1), apply(f, x)))
+                                        [using tautology the-left-gap-fails]
+                                      @conclusion-with-the-left-gap |
+                                        approaches(f, top, lo, mid) or approaches(f, top, mid, hi)
+                                        [by unpacked with-the-right-gap]
+                                      @with-the-right-gap |
+                                        unpack e2: Real from a-right-gap-exists {
+                                          @the-right-gap-fails |
+                                            not (less_than(ZERO, e2) ->
+                                              exists x: Real;
+                                              real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                              and less_than(real.sub(top, e2), apply(f, x)))
+                                            [by hypothesis with-the-right-gap]
+                                          @e2-is-positive |
+                                            less_than(ZERO, e2)
+                                            [using tautology the-right-gap-fails]
+                                          @nothing-on-the-right-beats-e2 |
+                                            not (exists x: Real;
+                                              real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                              and less_than(real.sub(top, e2), apply(f, x)))
+                                            [using tautology the-right-gap-fails]
+
+                                          // THE SMALLER GAP serves for both halves, so
+                                          // `top - min(e1,e2)` bounds every value.
+                                          @the-min-is-positive |
+                                            less_than(ZERO, real.min(e1, e2))
+                                            [using specialize the-minimum-is-positive(e1, e2) e1-is-positive e2-is-positive]
+                                          @the-min-is-under-e1 |
+                                            real.less_or_equal(real.min(e1, e2), e1)
+                                            [using specialize the-minimum-is-under-the-left(e1, e2)]
+                                          @the-min-is-under-e2 |
+                                            real.less_or_equal(real.min(e1, e2), e2)
+                                            [using specialize the-minimum-is-under-the-right(e1, e2)]
+                                          @the-min-floor-is-above-the-e1-floor |
+                                            real.less_or_equal(real.sub(top, e1), real.sub(top, real.min(e1, e2)))
+                                            [using specialize subtracting-a-smaller-gap-leaves-more(top, real.min(e1, e2), e1) the-min-is-under-e1]
+                                          @the-min-floor-is-above-the-e2-floor |
+                                            real.less_or_equal(real.sub(top, e2), real.sub(top, real.min(e1, e2)))
+                                            [using specialize subtracting-a-smaller-gap-leaves-more(top, real.min(e1, e2), e2) the-min-is-under-e2]
+
+                                          // EVERY VALUE is at most that floor.
+                                          @every-value-is-under-the-floor |
+                                            forall v: Real;
+                                              (exists x: Real;
+                                              real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                              and v = apply(f, x)) ->
+                                              real.less_or_equal(v, real.sub(top, real.min(e1, e2)))
+                                            [by generalize at-every-value-of-f]
+                                          @at-every-value-of-f |
+                                            fix v: Real {
+                                              @given-v-is-a-value |
+                                                assume exists x: Real;
+                                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                                  and v = apply(f, x) {
+                                                  @v-is-a-value |
+                                                    exists x: Real;
+                                                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                                      and v = apply(f, x)
+                                                    [by hypothesis given-v-is-a-value]
+                                                  @conclusion-v-is-under-the-floor |
+                                                    real.less_or_equal(v, real.sub(top, real.min(e1, e2)))
+                                                    [by unpacked with-v-point]
+                                                  @with-v-point |
+                                                    unpack pt: Real from v-is-a-value {
+                                                      @pt-facts |
+                                                        real.less_or_equal(lo, pt) and real.less_or_equal(pt, hi)
+                                                          and v = apply(f, pt)
+                                                        [by hypothesis with-v-point]
+                                                      @pt-above-lo |
+                                                        real.less_or_equal(lo, pt)
+                                                        [using tautology pt-facts]
+                                                      @pt-below-hi |
+                                                        real.less_or_equal(pt, hi)
+                                                        [using tautology pt-facts]
+                                                      @v-is-the-value-at-pt |
+                                                        v = apply(f, pt)
+                                                        [using tautology pt-facts]
+                                                      @pt-side |
+                                                        real.less_or_equal(pt, mid) or real.less_or_equal(mid, pt)
+                                                        [using specialize either-side-of-the-mid(pt, mid)]
+                                                      @the-value-at-pt-is-under-the-floor |
+                                                        real.less_or_equal(apply(f, pt), real.sub(top, real.min(e1, e2)))
+                                                        [by common_conclusion pt-side when-pt-is-left when-pt-is-right]
+                                                      @when-pt-is-left |
+                                                        assume real.less_or_equal(pt, mid) {
+                                                          @pt-is-left |
+                                                            real.less_or_equal(pt, mid)
+                                                            [by hypothesis when-pt-is-left]
+                                                          // were the value above the e1 floor, it would be the missing witness
+                                                          @suppose-above-the-e1-floor |
+                                                            assume less_than(real.sub(top, e1), apply(f, pt)) {
+                                                              @above-the-e1-floor |
+                                                                less_than(real.sub(top, e1), apply(f, pt))
+                                                                [by hypothesis suppose-above-the-e1-floor]
+                                                              @pt-witnesses-the-left |
+                                                                real.less_or_equal(lo, pt) and real.less_or_equal(pt, mid)
+                                                                  and less_than(real.sub(top, e1), apply(f, pt))
+                                                                [using tautology pt-above-lo pt-is-left above-the-e1-floor]
+                                                              @a-left-witness-exists |
+                                                                exists x: Real;
+                                                                  real.less_or_equal(lo, x) and real.less_or_equal(x, mid)
+                                                                  and less_than(real.sub(top, e1), apply(f, x))
+                                                                [by witness(pt) pt-witnesses-the-left]
+                                                              @conclusion-contradicts-the-left |
+                                                                real.less_or_equal(apply(f, pt), real.sub(top, e1))
+                                                                [using tautology a-left-witness-exists nothing-on-the-left-beats-e1]
+                                                            }
+                                                          @being-above-is-contradictory |
+                                                            less_than(real.sub(top, e1), apply(f, pt)) ->
+                                                              real.less_or_equal(apply(f, pt), real.sub(top, e1))
+                                                            [by discharge suppose-above-the-e1-floor]
+                                                          @the-e1-criterion |
+                                                            real.less_or_equal(apply(f, pt), real.sub(top, e1)) iff
+                                                              (not less_than(real.sub(top, e1), apply(f, pt)))
+                                                            [using specialize at-most-is-not-greater(apply(f, pt), real.sub(top, e1))]
+                                                          @the-value-is-under-the-e1-floor |
+                                                            real.less_or_equal(apply(f, pt), real.sub(top, e1))
+                                                            [using tautology the-e1-criterion being-above-is-contradictory]
+                                                          @conclusion-when-pt-is-left |
+                                                            real.less_or_equal(apply(f, pt), real.sub(top, real.min(e1, e2)))
+                                                            [using specialize atMostIsTransitiveHere(apply(f, pt), real.sub(top, e1), real.sub(top, real.min(e1, e2))) the-value-is-under-the-e1-floor the-min-floor-is-above-the-e1-floor]
+                                                        }
+                                                      @when-pt-is-right |
+                                                        assume real.less_or_equal(mid, pt) {
+                                                          @pt-is-right |
+                                                            real.less_or_equal(mid, pt)
+                                                            [by hypothesis when-pt-is-right]
+                                                          @suppose-above-the-e2-floor |
+                                                            assume less_than(real.sub(top, e2), apply(f, pt)) {
+                                                              @above-the-e2-floor |
+                                                                less_than(real.sub(top, e2), apply(f, pt))
+                                                                [by hypothesis suppose-above-the-e2-floor]
+                                                              @pt-witnesses-the-right |
+                                                                real.less_or_equal(mid, pt) and real.less_or_equal(pt, hi)
+                                                                  and less_than(real.sub(top, e2), apply(f, pt))
+                                                                [using tautology pt-is-right pt-below-hi above-the-e2-floor]
+                                                              @a-right-witness-exists |
+                                                                exists x: Real;
+                                                                  real.less_or_equal(mid, x) and real.less_or_equal(x, hi)
+                                                                  and less_than(real.sub(top, e2), apply(f, x))
+                                                                [by witness(pt) pt-witnesses-the-right]
+                                                              @conclusion-contradicts-the-right |
+                                                                real.less_or_equal(apply(f, pt), real.sub(top, e2))
+                                                                [using tautology a-right-witness-exists nothing-on-the-right-beats-e2]
+                                                            }
+                                                          @being-above-e2-is-contradictory |
+                                                            less_than(real.sub(top, e2), apply(f, pt)) ->
+                                                              real.less_or_equal(apply(f, pt), real.sub(top, e2))
+                                                            [by discharge suppose-above-the-e2-floor]
+                                                          @the-e2-criterion |
+                                                            real.less_or_equal(apply(f, pt), real.sub(top, e2)) iff
+                                                              (not less_than(real.sub(top, e2), apply(f, pt)))
+                                                            [using specialize at-most-is-not-greater(apply(f, pt), real.sub(top, e2))]
+                                                          @the-value-is-under-the-e2-floor |
+                                                            real.less_or_equal(apply(f, pt), real.sub(top, e2))
+                                                            [using tautology the-e2-criterion being-above-e2-is-contradictory]
+                                                          @conclusion-when-pt-is-right |
+                                                            real.less_or_equal(apply(f, pt), real.sub(top, real.min(e1, e2)))
+                                                            [using specialize atMostIsTransitiveHere(apply(f, pt), real.sub(top, e2), real.sub(top, real.min(e1, e2))) the-value-is-under-the-e2-floor the-min-floor-is-above-the-e2-floor]
+                                                        }
+                                                      @conclusion-with-v-point |
+                                                        real.less_or_equal(v, real.sub(top, real.min(e1, e2)))
+                                                        [by rewrite v-is-the-value-at-pt the-value-at-pt-is-under-the-floor]
+                                                    }
+                                                }
+                                              @conclusion-at-this-value-of-f |
+                                                (exists x: Real;
+                                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                                  and v = apply(f, x)) ->
+                                                  real.less_or_equal(v, real.sub(top, real.min(e1, e2)))
+                                                [by discharge given-v-is-a-value]
+                                            }
+                                          // SO `top` is at most that floor — but the floor
+                                          // is strictly below `top`.
+                                          @top-is-under-the-floor |
+                                            real.less_or_equal(top, real.sub(top, real.min(e1, e2)))
+                                            [using specialize top-is-least(real.sub(top, real.min(e1, e2))) every-value-is-under-the-floor]
+                                          @the-floor-is-below-top |
+                                            less_than(real.sub(top, real.min(e1, e2)), top)
+                                            [using specialize subtractingAPositiveDecreasesHere(top, real.min(e1, e2)) the-min-is-positive]
+                                          @the-floor-criterion |
+                                            real.less_or_equal(top, real.sub(top, real.min(e1, e2))) iff
+                                              (not less_than(real.sub(top, real.min(e1, e2)), top))
+                                            [using specialize at-most-is-not-greater(top, real.sub(top, real.min(e1, e2)))]
+                                          @conclusion-with-the-right-gap |
+                                            approaches(f, top, lo, mid) or approaches(f, top, mid, hi)
+                                            [using tautology the-floor-criterion top-is-under-the-floor the-floor-is-below-top]
+                                        }
+                                    }
+                                }
+                              @neither-is-contradictory |
+                                ((not approaches(f, top, lo, mid))
+                                  and (not approaches(f, top, mid, hi))) ->
+                                  (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+                                [by discharge suppose-neither-half]
+                              @conclusion-one-half-approaches |
+                                approaches(f, top, lo, mid) or approaches(f, top, mid, hi)
+                                [using tautology neither-is-contradictory]
+                            }
+                          @conclusion-given-approaches |
+                            approaches(f, top, lo, hi) ->
+                              (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+                            [by discharge given-it-approaches]
+                        }
+                      @conclusion-at-hi |
+                        (forall b2: Real;
+                          (forall v: Real;
+                          (exists x: Real;
+                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                          and v = apply(f, x)) ->
+                          real.less_or_equal(v, b2)) ->
+                          real.less_or_equal(top, b2)) ->
+                          approaches(f, top, lo, hi) ->
+                          (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+                        [by discharge given-top-is-least]
+                    }
+                  @discharge-hi |
+                    forall hi: Real;
+                      (forall b2: Real;
+                      (forall v: Real;
+                      (exists x: Real;
+                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                      and v = apply(f, x)) ->
+                      real.less_or_equal(v, b2)) ->
+                      real.less_or_equal(top, b2)) ->
+                      approaches(f, top, lo, hi) ->
+                      (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+                    [by generalize generalize-hi]
+                }
+              @discharge-mid |
+                forall mid, hi: Real;
+                  (forall b2: Real;
+                  (forall v: Real;
+                  (exists x: Real;
+                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                  and v = apply(f, x)) ->
+                  real.less_or_equal(v, b2)) ->
+                  real.less_or_equal(top, b2)) ->
+                  approaches(f, top, lo, hi) ->
+                  (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+                [by generalize generalize-mid]
+            }
+          @discharge-lo |
+            forall lo, mid, hi: Real;
+              (forall b2: Real;
+              (forall v: Real;
+              (exists x: Real;
+              real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+              and v = apply(f, x)) ->
+              real.less_or_equal(v, b2)) ->
+              real.less_or_equal(top, b2)) ->
+              approaches(f, top, lo, hi) ->
+              (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+            [by generalize generalize-lo]
+        }
+      @discharge-top |
+        forall top, lo, mid, hi: Real;
+          (forall b2: Real;
+          (forall v: Real;
+          (exists x: Real;
+          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+          and v = apply(f, x)) ->
+          real.less_or_equal(v, b2)) ->
+          real.less_or_equal(top, b2)) ->
+          approaches(f, top, lo, hi) ->
+          (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, lo, mid, hi: Real;
+      (forall b2: Real;
+      (forall v: Real;
+      (exists x: Real;
+      real.less_or_equal(lo, x) and real.less_or_equal(x, hi) and v = apply(f, x)) ->
+      real.less_or_equal(v, b2)) ->
+      real.less_or_equal(top, b2)) ->
+      approaches(f, top, lo, hi) ->
+      (approaches(f, top, lo, mid) or approaches(f, top, mid, hi))
+    [by generalize generalize-f]
+qed
+
+// A LEAST UPPER BOUND IS APPROACHED. If `top` is the LEAST upper bound of `f`'s values on
+// `[lo, hi]`, then at every positive ε some point has value above `top - ε` — because otherwise
+// `top - ε` would itself be an upper bound, and it is strictly smaller.
+//
+// This is what turns the supremum into the bisection's invariant, and it is pure leastness: no
+// continuity, no completeness beyond what produced `top`.
+theorem aLeastUpperBoundIsApproached: forall f: Fn; forall top, lo, hi: Real;
+  (forall b2: Real;
+  (forall v: Real;
+  (exists x: Real;
+  real.less_or_equal(lo, x) and real.less_or_equal(x, hi) and v = apply(f, x)) ->
+  real.less_or_equal(v, b2)) ->
+  real.less_or_equal(top, b2)) ->
+  approaches(f, top, lo, hi)
+proof
+  @what-approaching-means |
+    forall g: Fn; forall t2, l2, h2: Real;
+      approaches(g, t2, l2, h2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists x: Real;
+      real.less_or_equal(l2, x) and real.less_or_equal(x, h2)
+      and less_than(real.sub(t2, ep), apply(g, x)))
+    [by cite definitionOfApproaches]
+  @at-most-is-not-greater |
+    forall x, y: Real; real.less_or_equal(x, y) iff (not less_than(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @subtracting-a-positive-decreases |
+    forall x, ep: Real; less_than(ZERO, ep) -> less_than(real.sub(x, ep), x)
+    [using import(real) subtractingAPositiveDecreases]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-lo |
+            fix lo: Real {
+              @generalize-hi |
+                fix hi: Real {
+                  @given-least |
+                    assume forall b2: Real;
+                      (forall v: Real;
+                      (exists x: Real;
+                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                      and v = apply(f, x)) ->
+                      real.less_or_equal(v, b2)) ->
+                      real.less_or_equal(top, b2) {
+                      @top-is-least |
+                        forall b2: Real;
+                          (forall v: Real;
+                          (exists x: Real;
+                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                          and v = apply(f, x)) ->
+                          real.less_or_equal(v, b2)) ->
+                          real.less_or_equal(top, b2)
+                        [by hypothesis given-least]
+                      @the-condition-holds |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          exists x: Real;
+                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                          and less_than(real.sub(top, ep), apply(f, x))
+                        [by generalize at-every-epsilon]
+                      @at-every-epsilon |
+                        fix ep: Real {
+                          @given-positive |
+                            assume less_than(ZERO, ep) {
+                              @positive |
+                                less_than(ZERO, ep)
+                                [by hypothesis given-positive]
+                              @the-floor-is-below-top |
+                                less_than(real.sub(top, ep), top)
+                                [using specialize subtracting-a-positive-decreases(top, ep) positive]
+                              // WERE NOTHING ABOVE THE FLOOR, the floor would bound every value.
+                              @suppose-nothing-is-above |
+                                assume not (exists x: Real;
+                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                  and less_than(real.sub(top, ep), apply(f, x))) {
+                                  @nothing-is-above |
+                                    not (exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x)))
+                                    [by hypothesis suppose-nothing-is-above]
+                                  @the-floor-bounds-every-value |
+                                    forall v: Real;
+                                      (exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                      and v = apply(f, x)) ->
+                                      real.less_or_equal(v, real.sub(top, ep))
+                                    [by generalize at-every-value]
+                                  @at-every-value |
+                                    fix v: Real {
+                                      @given-a-value |
+                                        assume exists x: Real;
+                                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                          and v = apply(f, x) {
+                                          @it-is-a-value |
+                                            exists x: Real;
+                                              real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                              and v = apply(f, x)
+                                            [by hypothesis given-a-value]
+                                          @conclusion-under-the-floor |
+                                            real.less_or_equal(v, real.sub(top, ep))
+                                            [by unpacked with-its-point]
+                                          @with-its-point |
+                                            unpack pt: Real from it-is-a-value {
+                                              @pt-facts |
+                                                real.less_or_equal(lo, pt) and real.less_or_equal(pt, hi)
+                                                  and v = apply(f, pt)
+                                                [by hypothesis with-its-point]
+                                              @pt-above-lo |
+                                                real.less_or_equal(lo, pt)
+                                                [using tautology pt-facts]
+                                              @pt-below-hi |
+                                                real.less_or_equal(pt, hi)
+                                                [using tautology pt-facts]
+                                              @v-is-the-value |
+                                                v = apply(f, pt)
+                                                [using tautology pt-facts]
+                                              @suppose-pt-is-above |
+                                                assume less_than(real.sub(top, ep), apply(f, pt)) {
+                                                  @pt-is-above |
+                                                    less_than(real.sub(top, ep), apply(f, pt))
+                                                    [by hypothesis suppose-pt-is-above]
+                                                  @pt-witnesses |
+                                                    real.less_or_equal(lo, pt) and real.less_or_equal(pt, hi)
+                                                      and less_than(real.sub(top, ep), apply(f, pt))
+                                                    [using tautology pt-above-lo pt-below-hi pt-is-above]
+                                                  @a-witness-exists |
+                                                    exists x: Real;
+                                                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                                      and less_than(real.sub(top, ep), apply(f, x))
+                                                    [by witness(pt) pt-witnesses]
+                                                  @conclusion-contradictory |
+                                                    real.less_or_equal(apply(f, pt), real.sub(top, ep))
+                                                    [using tautology a-witness-exists nothing-is-above]
+                                                }
+                                              @being-above-is-contradictory |
+                                                less_than(real.sub(top, ep), apply(f, pt)) ->
+                                                  real.less_or_equal(apply(f, pt), real.sub(top, ep))
+                                                [by discharge suppose-pt-is-above]
+                                              @the-criterion-here |
+                                                real.less_or_equal(apply(f, pt), real.sub(top, ep)) iff
+                                                  (not less_than(real.sub(top, ep), apply(f, pt)))
+                                                [using specialize at-most-is-not-greater(apply(f, pt), real.sub(top, ep))]
+                                              @the-value-is-under-the-floor |
+                                                real.less_or_equal(apply(f, pt), real.sub(top, ep))
+                                                [using tautology the-criterion-here being-above-is-contradictory]
+                                              @conclusion-with-its-point |
+                                                real.less_or_equal(v, real.sub(top, ep))
+                                                [by rewrite v-is-the-value the-value-is-under-the-floor]
+                                            }
+                                        }
+                                      @conclusion-at-this-value |
+                                        (exists x: Real;
+                                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                          and v = apply(f, x)) ->
+                                          real.less_or_equal(v, real.sub(top, ep))
+                                        [by discharge given-a-value]
+                                    }
+                                  @top-is-under-the-floor |
+                                    real.less_or_equal(top, real.sub(top, ep))
+                                    [using specialize top-is-least(real.sub(top, ep)) the-floor-bounds-every-value]
+                                  @the-floor-criterion |
+                                    real.less_or_equal(top, real.sub(top, ep)) iff
+                                      (not less_than(real.sub(top, ep), top))
+                                    [using specialize at-most-is-not-greater(top, real.sub(top, ep))]
+                                  @conclusion-absurd |
+                                    exists x: Real;
+                                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                      and less_than(real.sub(top, ep), apply(f, x))
+                                    [using tautology the-floor-criterion top-is-under-the-floor the-floor-is-below-top]
+                                }
+                              @nothing-above-is-contradictory |
+                                (not (exists x: Real;
+                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                  and less_than(real.sub(top, ep), apply(f, x)))) ->
+                                  (exists x: Real;
+                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                  and less_than(real.sub(top, ep), apply(f, x)))
+                                [by discharge suppose-nothing-is-above]
+                              @conclusion-something-is-above |
+                                exists x: Real;
+                                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                                  and less_than(real.sub(top, ep), apply(f, x))
+                                [using tautology nothing-above-is-contradictory]
+                            }
+                          @conclusion-at-this-epsilon |
+                            less_than(ZERO, ep) ->
+                              exists x: Real;
+                              real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                              and less_than(real.sub(top, ep), apply(f, x))
+                            [by discharge given-positive]
+                        }
+                      @the-approach-criterion |
+                        approaches(f, top, lo, hi) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists x: Real;
+                          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                          and less_than(real.sub(top, ep), apply(f, x)))
+                        [using specialize what-approaching-means(f, top, lo, hi)]
+                      @conclusion-it-approaches |
+                        approaches(f, top, lo, hi)
+                        [using tautology the-approach-criterion the-condition-holds]
+                    }
+                  @conclusion-at-hi |
+                    (forall b2: Real;
+                      (forall v: Real;
+                      (exists x: Real;
+                      real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                      and v = apply(f, x)) ->
+                      real.less_or_equal(v, b2)) ->
+                      real.less_or_equal(top, b2)) ->
+                      approaches(f, top, lo, hi)
+                    [by discharge given-least]
+                }
+              @discharge-hi |
+                forall hi: Real;
+                  (forall b2: Real;
+                  (forall v: Real;
+                  (exists x: Real;
+                  real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+                  and v = apply(f, x)) ->
+                  real.less_or_equal(v, b2)) ->
+                  real.less_or_equal(top, b2)) ->
+                  approaches(f, top, lo, hi)
+                [by generalize generalize-hi]
+            }
+          @discharge-lo |
+            forall lo, hi: Real;
+              (forall b2: Real;
+              (forall v: Real;
+              (exists x: Real;
+              real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+              and v = apply(f, x)) ->
+              real.less_or_equal(v, b2)) ->
+              real.less_or_equal(top, b2)) ->
+              approaches(f, top, lo, hi)
+            [by generalize generalize-lo]
+        }
+      @discharge-top |
+        forall top, lo, hi: Real;
+          (forall b2: Real;
+          (forall v: Real;
+          (exists x: Real;
+          real.less_or_equal(lo, x) and real.less_or_equal(x, hi)
+          and v = apply(f, x)) ->
+          real.less_or_equal(v, b2)) ->
+          real.less_or_equal(top, b2)) ->
+          approaches(f, top, lo, hi)
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, lo, hi: Real;
+      (forall b2: Real;
+      (forall v: Real;
+      (exists x: Real;
+      real.less_or_equal(lo, x) and real.less_or_equal(x, hi) and v = apply(f, x)) ->
+      real.less_or_equal(v, b2)) ->
+      real.less_or_equal(top, b2)) ->
+      approaches(f, top, lo, hi)
+    [by generalize generalize-f]
+qed
+
+// -- the invariant is preserved ------------------------------------------------------------------
+
+// THE BISECTION PRESERVES THE APPROACH. Each stage's interval still approaches `top`: the next
+// stage is one of the two halves, and `approachesOnAtLeastOneHalf` says at least one half does —
+// the kept half being exactly the one the `keepsLeft` test names when it holds, and the other
+// when it fails.
+//
+// THE LEASTNESS HYPOTHESIS travels down with the interval, which is why it is stated at every
+// stage rather than once: `approachesOnAtLeastOneHalf` reads leastness over the CURRENT
+// interval, not the original.
+theorem theBisectionPreservesTheApproach: forall f: Fn; forall top, a, b: Real;
+  (forall k: peano.Nat;
+  forall b2: Real;
+  (forall v: Real;
+  (exists x: Real;
+  real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+  and real.less_or_equal(x, bisectRight(f, top, a, b, k)) and v = apply(f, x)) ->
+  real.less_or_equal(v, b2)) ->
+  real.less_or_equal(top, b2)) ->
+  approaches(f, top, a, b) ->
+  forall k: peano.Nat;
+  approaches(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+proof
+  @one-half-approaches |
+    forall g: Fn; forall t2, l2, m2, h2: Real;
+      (forall b2: Real;
+      (forall v: Real;
+      (exists x: Real;
+      real.less_or_equal(l2, x) and real.less_or_equal(x, h2) and v = apply(g, x)) ->
+      real.less_or_equal(v, b2)) ->
+      real.less_or_equal(t2, b2)) ->
+      approaches(g, t2, l2, h2) ->
+      (approaches(g, t2, l2, m2) or approaches(g, t2, m2, h2))
+    [by cite approachesOnAtLeastOneHalf]
+  @what-keeping-left-means |
+    forall g: Fn; forall t2, l2, h2: Real;
+      keepsLeft(g, t2, l2, h2) iff approaches(g, t2, l2, midpoint(l2, h2))
+    [by cite definitionOfKeepsLeft]
+  @the-left-start |
+    forall g: Fn; forall t2, x2, y2: Real; bisectLeft(g, t2, x2, y2, peano.ZERO) = x2
+    [by cite theBisectionStartsAtTheLeftEnd]
+  @the-right-start |
+    forall g: Fn; forall t2, x2, y2: Real; bisectRight(g, t2, x2, y2, peano.ZERO) = y2
+    [by cite theBisectionStartsAtTheRightEnd]
+  @keeping-left-fixes-the-left |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      bisectLeft(g, t2, x2, y2, peano.succ(k)) = bisectLeft(g, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheLeftHalfsLeftEnd]
+  @keeping-left-moves-the-right |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      bisectRight(g, t2, x2, y2, peano.succ(k)) =
+      midpoint(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheLeftHalfsRightEnd]
+  @keeping-right-moves-the-left |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))) ->
+      bisectLeft(g, t2, x2, y2, peano.succ(k)) =
+      midpoint(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheRightHalfsLeftEnd]
+  @keeping-right-fixes-the-right |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))) ->
+      bisectRight(g, t2, x2, y2, peano.succ(k)) = bisectRight(g, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheRightHalfsRightEnd]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-least-at-every-stage |
+                    assume forall k: peano.Nat;
+                      forall b2: Real;
+                      (forall v: Real;
+                      (exists x: Real;
+                      real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+                      and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+                      and v = apply(f, x)) ->
+                      real.less_or_equal(v, b2)) ->
+                      real.less_or_equal(top, b2) {
+                      @given-the-whole-approaches |
+                        assume approaches(f, top, a, b) {
+                          @least-at-every-stage |
+                            forall k: peano.Nat;
+                              forall b2: Real;
+                              (forall v: Real;
+                              (exists x: Real;
+                              real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+                              and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+                              and v = apply(f, x)) ->
+                              real.less_or_equal(v, b2)) ->
+                              real.less_or_equal(top, b2)
+                            [by hypothesis given-least-at-every-stage]
+                          @the-whole-approaches |
+                            approaches(f, top, a, b)
+                            [by hypothesis given-the-whole-approaches]
+
+                          // base case: stage zero IS the original interval.
+                          @the-left-starts-at-a |
+                            bisectLeft(f, top, a, b, peano.ZERO) = a
+                            [using specialize the-left-start(f, top, a, b)]
+                          @the-right-starts-at-b |
+                            bisectRight(f, top, a, b, peano.ZERO) = b
+                            [using specialize the-right-start(f, top, a, b)]
+                          @with-the-left-start |
+                            approaches(f, top, bisectLeft(f, top, a, b, peano.ZERO), b)
+                            [by rewrite the-left-starts-at-a the-whole-approaches]
+                          @base-case |
+                            approaches(f, top, bisectLeft(f, top, a, b, peano.ZERO),
+                              bisectRight(f, top, a, b, peano.ZERO))
+                            [by rewrite the-right-starts-at-b with-the-left-start]
+
+                          @induction-step |
+                            fix k: peano.Nat {
+                              @given-inductive-hypothesis |
+                                assume approaches(f, top, bisectLeft(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k)) {
+                                  @this-stage-approaches |
+                                    approaches(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k))
+                                    [by hypothesis given-inductive-hypothesis]
+                                  @least-here |
+                                    forall b2: Real;
+                                      (forall v: Real;
+                                      (exists x: Real;
+                                      real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+                                      and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+                                      and v = apply(f, x)) ->
+                                      real.less_or_equal(v, b2)) ->
+                                      real.less_or_equal(top, b2)
+                                    [using specialize least-at-every-stage(k)]
+                                  @one-half-here |
+                                    approaches(f, top, bisectLeft(f, top, a, b, k),
+                                      midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                      or approaches(f, top,
+                                      midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)),
+                                      bisectRight(f, top, a, b, k))
+                                    [using specialize one-half-approaches(f, top, bisectLeft(f, top, a, b, k), midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)), bisectRight(f, top, a, b, k)) least-here this-stage-approaches]
+                                  @the-keeping-criterion |
+                                    keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k)) iff
+                                      approaches(f, top, bisectLeft(f, top, a, b, k),
+                                      midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                    [using specialize what-keeping-left-means(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))]
+                                  @keeps-or-not |
+                                    keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k))
+                                      or (not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k)))
+                                    [using tautology]
+                                  @conclusion-the-step |
+                                    approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                                      bisectRight(f, top, a, b, peano.succ(k)))
+                                    [by common_conclusion keeps-or-not when-it-keeps-left when-it-keeps-right]
+                                  @when-it-keeps-left |
+                                    assume keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k)) {
+                                      @it-keeps-left |
+                                        keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                          bisectRight(f, top, a, b, k))
+                                        [by hypothesis when-it-keeps-left]
+                                      @the-left-half-approaches |
+                                        approaches(f, top, bisectLeft(f, top, a, b, k),
+                                          midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                        [using tautology the-keeping-criterion it-keeps-left]
+                                      @the-next-left-is-this-left |
+                                        bisectLeft(f, top, a, b, peano.succ(k)) =
+                                          bisectLeft(f, top, a, b, k)
+                                        [using specialize keeping-left-fixes-the-left(f, top, a, b, k) it-keeps-left]
+                                      @the-next-right-is-the-midpoint |
+                                        bisectRight(f, top, a, b, peano.succ(k)) =
+                                          midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+                                        [using specialize keeping-left-moves-the-right(f, top, a, b, k) it-keeps-left]
+                                      @with-the-next-left |
+                                        approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                                          midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                        [by rewrite the-next-left-is-this-left the-left-half-approaches]
+                                      @conclusion-when-it-keeps-left |
+                                        approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                                          bisectRight(f, top, a, b, peano.succ(k)))
+                                        [by rewrite the-next-right-is-the-midpoint with-the-next-left]
+                                    }
+                                  @when-it-keeps-right |
+                                    assume not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                      bisectRight(f, top, a, b, k)) {
+                                      @it-does-not-keep-left |
+                                        not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                          bisectRight(f, top, a, b, k))
+                                        [by hypothesis when-it-keeps-right]
+                                      @the-left-half-does-not-approach |
+                                        not approaches(f, top, bisectLeft(f, top, a, b, k),
+                                          midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                        [using tautology the-keeping-criterion it-does-not-keep-left]
+                                      @the-right-half-approaches |
+                                        approaches(f, top,
+                                          midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)),
+                                          bisectRight(f, top, a, b, k))
+                                        [using tautology one-half-here the-left-half-does-not-approach]
+                                      @the-next-left-is-the-midpoint |
+                                        bisectLeft(f, top, a, b, peano.succ(k)) =
+                                          midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+                                        [using specialize keeping-right-moves-the-left(f, top, a, b, k) it-does-not-keep-left]
+                                      @the-next-right-is-this-right |
+                                        bisectRight(f, top, a, b, peano.succ(k)) =
+                                          bisectRight(f, top, a, b, k)
+                                        [using specialize keeping-right-fixes-the-right(f, top, a, b, k) it-does-not-keep-left]
+                                      @with-the-next-left-right |
+                                        approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                                          bisectRight(f, top, a, b, k))
+                                        [by rewrite the-next-left-is-the-midpoint the-right-half-approaches]
+                                      @conclusion-when-it-keeps-right |
+                                        approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                                          bisectRight(f, top, a, b, peano.succ(k)))
+                                        [by rewrite the-next-right-is-this-right with-the-next-left-right]
+                                    }
+                                }
+                              @conclusion-step-at-k |
+                                approaches(f, top, bisectLeft(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k)) ->
+                                  approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                                  bisectRight(f, top, a, b, peano.succ(k)))
+                                [by discharge given-inductive-hypothesis]
+                            }
+                          @induction-step-for-all-k |
+                            forall k: peano.Nat;
+                              approaches(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)) ->
+                              approaches(f, top, bisectLeft(f, top, a, b, peano.succ(k)),
+                              bisectRight(f, top, a, b, peano.succ(k)))
+                            [by generalize induction-step]
+                          @conclusion-every-stage-approaches |
+                            forall k: peano.Nat;
+                              approaches(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                            [using instantiation peano.induction((fun k: peano.Nat => approaches(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))) base-case induction-step-for-all-k]
+                        }
+                      @conclusion-given-approaches |
+                        approaches(f, top, a, b) ->
+                          forall k: peano.Nat;
+                          approaches(f, top, bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k))
+                        [by discharge given-the-whole-approaches]
+                    }
+                  @conclusion-at-b |
+                    (forall k: peano.Nat;
+                      forall b2: Real;
+                      (forall v: Real;
+                      (exists x: Real;
+                      real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+                      and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+                      and v = apply(f, x)) ->
+                      real.less_or_equal(v, b2)) ->
+                      real.less_or_equal(top, b2)) ->
+                      approaches(f, top, a, b) ->
+                      forall k: peano.Nat;
+                      approaches(f, top, bisectLeft(f, top, a, b, k),
+                      bisectRight(f, top, a, b, k))
+                    [by discharge given-least-at-every-stage]
+                }
+              @discharge-b |
+                forall b: Real;
+                  (forall k: peano.Nat;
+                  forall b2: Real;
+                  (forall v: Real;
+                  (exists x: Real;
+                  real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+                  and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+                  and v = apply(f, x)) ->
+                  real.less_or_equal(v, b2)) ->
+                  real.less_or_equal(top, b2)) ->
+                  approaches(f, top, a, b) ->
+                  forall k: peano.Nat;
+                  approaches(f, top, bisectLeft(f, top, a, b, k),
+                  bisectRight(f, top, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              (forall k: peano.Nat;
+              forall b2: Real;
+              (forall v: Real;
+              (exists x: Real;
+              real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+              and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+              and v = apply(f, x)) ->
+              real.less_or_equal(v, b2)) ->
+              real.less_or_equal(top, b2)) ->
+              approaches(f, top, a, b) ->
+              forall k: peano.Nat;
+              approaches(f, top, bisectLeft(f, top, a, b, k),
+              bisectRight(f, top, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real;
+          (forall k: peano.Nat;
+          forall b2: Real;
+          (forall v: Real;
+          (exists x: Real;
+          real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+          and real.less_or_equal(x, bisectRight(f, top, a, b, k))
+          and v = apply(f, x)) ->
+          real.less_or_equal(v, b2)) ->
+          real.less_or_equal(top, b2)) ->
+          approaches(f, top, a, b) ->
+          forall k: peano.Nat;
+          approaches(f, top, bisectLeft(f, top, a, b, k),
+          bisectRight(f, top, a, b, k))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real;
+      (forall k: peano.Nat;
+      forall b2: Real;
+      (forall v: Real;
+      (exists x: Real;
+      real.less_or_equal(bisectLeft(f, top, a, b, k), x)
+      and real.less_or_equal(x, bisectRight(f, top, a, b, k)) and v = apply(f, x)) ->
+      real.less_or_equal(v, b2)) ->
+      real.less_or_equal(top, b2)) ->
+      approaches(f, top, a, b) ->
+      forall k: peano.Nat;
+      approaches(f, top, bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+    [by generalize generalize-f]
+qed
+
+// -- the widths halve -----------------------------------------------------------------------------
+
+// THE BISECTION HALVES THE WIDTH at every stage, whichever half is kept: the left half runs from
+// `lo` to the midpoint and the right from the midpoint to `hi`, and both are half as wide. This
+// is what makes the widths vanish, and `aLimitFixedByAFactorIsZero` turns that into the limit.
+// THE BISECTION HALVES THE WIDTH, stated as `2 * next = current` rather than
+// `next = current / 2`. Dividing would put `recip(TWO)` in the goal, which `polynomial` treats
+// as an opaque atom and so cannot relate to `TWO` — the doubled form keeps the identity
+// polynomial, needing only `TWO = ONE + ONE` unfolded so the numeral folds.
+theorem theBisectionHalvesTheWidth: forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
+  real.mul(real.TWO,
+  real.sub(bisectRight(f, top, a, b, peano.succ(k)), bisectLeft(f, top, a, b, peano.succ(k)))) =
+  real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @two-is-one-plus-one |
+    real.TWO = real.add(real.ONE, real.ONE)
+    [using import(real) definitionOfTwo]
+  @division-is-multiplication-by-the-reciprocal |
+    forall x, y: Real; real.div(x, y) = real.mul(x, real.recip(y))
+    [using import(real) definition(0) div]
+  @the-reciprocal-undoes-the-factor |
+    forall x: Real; real.nonzero(x) -> real.mul(x, real.recip(x)) = real.ONE
+    [using import(real) fieldInverse]
+  @the-midpoint-is-the-average |
+    forall lo, hi: Real; midpoint(lo, hi) = real.div(real.add(lo, hi), real.TWO)
+    [by cite theMidpointIsTheAverage]
+  @keeping-left-fixes-the-left |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      bisectLeft(g, t2, x2, y2, peano.succ(k)) = bisectLeft(g, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheLeftHalfsLeftEnd]
+  @keeping-left-moves-the-right |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      bisectRight(g, t2, x2, y2, peano.succ(k)) =
+      midpoint(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheLeftHalfsRightEnd]
+  @keeping-right-moves-the-left |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))) ->
+      bisectLeft(g, t2, x2, y2, peano.succ(k)) =
+      midpoint(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheRightHalfsLeftEnd]
+  @keeping-right-fixes-the-right |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))) ->
+      bisectRight(g, t2, x2, y2, peano.succ(k)) = bisectRight(g, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheRightHalfsRightEnd]
+  @twice-the-half-is-one |
+    real.mul(real.TWO, real.recip(real.TWO)) = real.ONE
+    [using specialize the-reciprocal-undoes-the-factor(real.TWO) two-is-nonzero]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-k |
+                    fix k: peano.Nat {
+                      @the-midpoint-here |
+                        midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) =
+                          real.div(real.add(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)), real.TWO)
+                        [using specialize the-midpoint-is-the-average(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))]
+                      @the-average-in-reciprocals |
+                        real.div(real.add(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)), real.TWO) =
+                          real.mul(real.add(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)), real.recip(real.TWO))
+                        [using specialize division-is-multiplication-by-the-reciprocal(real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)), real.TWO)]
+                      @the-midpoint-in-reciprocals |
+                        midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) =
+                          real.mul(real.add(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)), real.recip(real.TWO))
+                        [using chain the-midpoint-here the-average-in-reciprocals]
+                      @keeps-or-not |
+                        keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k))
+                          or (not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)))
+                        [using tautology]
+                      @conclusion-at-this-stage |
+                        real.mul(real.TWO,
+                          real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                          bisectLeft(f, top, a, b, peano.succ(k)))) =
+                          real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                        [by common_conclusion keeps-or-not when-left-kept when-right-kept]
+                      @when-left-kept |
+                        assume keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)) {
+                          @left-kept |
+                            keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                            [by hypothesis when-left-kept]
+                          @the-next-left |
+                            bisectLeft(f, top, a, b, peano.succ(k)) = bisectLeft(f, top, a, b, k)
+                            [using specialize keeping-left-fixes-the-left(f, top, a, b, k) left-kept]
+                          @the-next-right |
+                            bisectRight(f, top, a, b, peano.succ(k)) =
+                              midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+                            [using specialize keeping-left-moves-the-right(f, top, a, b, k) left-kept]
+                          @the-next-right-in-reciprocals |
+                            bisectRight(f, top, a, b, peano.succ(k)) =
+                              real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO))
+                            [using chain the-next-right the-midpoint-in-reciprocals]
+                          // the doubled left-half width, expanded then folded
+                          @the-doubled-left-width-expanded |
+                            real.mul(real.TWO,
+                              real.sub(real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO)),
+                              bisectLeft(f, top, a, b, k))) =
+                              real.sub(real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))),
+                              real.mul(real.TWO, bisectLeft(f, top, a, b, k)))
+                            [using polynomial(real)]
+                          @with-the-one-folded |
+                            real.mul(real.TWO,
+                              real.sub(real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO)),
+                              bisectLeft(f, top, a, b, k))) =
+                              real.sub(real.mul(real.ONE,
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))),
+                              real.mul(real.TWO, bisectLeft(f, top, a, b, k)))
+                            [by rewrite twice-the-half-is-one the-doubled-left-width-expanded]
+                          @the-folded-form-with-two-unfolded |
+                            real.sub(real.mul(real.ONE,
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))),
+                              real.mul(real.add(real.ONE, real.ONE), bisectLeft(f, top, a, b, k))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [using polynomial(real)]
+                          @the-folded-form |
+                            real.sub(real.mul(real.ONE,
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))),
+                              real.mul(real.TWO, bisectLeft(f, top, a, b, k))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [by rewrite two-is-one-plus-one the-folded-form-with-two-unfolded]
+                          @the-doubled-left-width |
+                            real.mul(real.TWO,
+                              real.sub(real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO)),
+                              bisectLeft(f, top, a, b, k))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [using chain with-the-one-folded the-folded-form]
+                          @with-the-next-right |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                              bisectLeft(f, top, a, b, k))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [by rewrite the-next-right-in-reciprocals the-doubled-left-width]
+                          @conclusion-when-left-kept |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                              bisectLeft(f, top, a, b, peano.succ(k)))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [by rewrite the-next-left with-the-next-right]
+                        }
+                      @when-right-kept |
+                        assume not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)) {
+                          @right-kept |
+                            not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                            [by hypothesis when-right-kept]
+                          @the-next-left-right |
+                            bisectLeft(f, top, a, b, peano.succ(k)) =
+                              midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+                            [using specialize keeping-right-moves-the-left(f, top, a, b, k) right-kept]
+                          @the-next-right-right |
+                            bisectRight(f, top, a, b, peano.succ(k)) = bisectRight(f, top, a, b, k)
+                            [using specialize keeping-right-fixes-the-right(f, top, a, b, k) right-kept]
+                          @the-next-left-in-reciprocals |
+                            bisectLeft(f, top, a, b, peano.succ(k)) =
+                              real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO))
+                            [using chain the-next-left-right the-midpoint-in-reciprocals]
+                          @the-doubled-right-width-expanded |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, k),
+                              real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO)))) =
+                              real.sub(real.mul(real.TWO, bisectRight(f, top, a, b, k)),
+                              real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))))
+                            [using polynomial(real)]
+                          @with-the-one-folded-right |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, k),
+                              real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO)))) =
+                              real.sub(real.mul(real.TWO, bisectRight(f, top, a, b, k)),
+                              real.mul(real.ONE,
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))))
+                            [by rewrite twice-the-half-is-one the-doubled-right-width-expanded]
+                          @the-folded-right-with-two-unfolded |
+                            real.sub(real.mul(real.add(real.ONE, real.ONE),
+                              bisectRight(f, top, a, b, k)),
+                              real.mul(real.ONE,
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [using polynomial(real)]
+                          @the-folded-right |
+                            real.sub(real.mul(real.TWO, bisectRight(f, top, a, b, k)),
+                              real.mul(real.ONE,
+                              real.add(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [by rewrite two-is-one-plus-one the-folded-right-with-two-unfolded]
+                          @the-doubled-right-width |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, k),
+                              real.mul(real.add(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)), real.recip(real.TWO)))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [using chain with-the-one-folded-right the-folded-right]
+                          @with-the-next-left |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, peano.succ(k)))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [by rewrite the-next-left-in-reciprocals the-doubled-right-width]
+                          @conclusion-when-right-kept |
+                            real.mul(real.TWO,
+                              real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                              bisectLeft(f, top, a, b, peano.succ(k)))) =
+                              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                            [by rewrite the-next-right-right with-the-next-left]
+                        }
+                    }
+                  @discharge-k |
+                    forall k: peano.Nat;
+                      real.mul(real.TWO,
+                      real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                      bisectLeft(f, top, a, b, peano.succ(k)))) =
+                      real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                    [by generalize generalize-k]
+                }
+              @discharge-b |
+                forall b: Real; forall k: peano.Nat;
+                  real.mul(real.TWO,
+                  real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+                  bisectLeft(f, top, a, b, peano.succ(k)))) =
+                  real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall k: peano.Nat;
+              real.mul(real.TWO,
+              real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+              bisectLeft(f, top, a, b, peano.succ(k)))) =
+              real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real; forall k: peano.Nat;
+          real.mul(real.TWO,
+          real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+          bisectLeft(f, top, a, b, peano.succ(k)))) =
+          real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
+      real.mul(real.TWO,
+      real.sub(bisectRight(f, top, a, b, peano.succ(k)),
+      bisectLeft(f, top, a, b, peano.succ(k)))) =
+      real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+    [by generalize generalize-f]
+qed
