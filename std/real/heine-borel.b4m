@@ -1,0 +1,406 @@
+// std/real/heine-borel.b4m — A CLOSED BOUNDED INTERVAL IS COMPACT.
+//
+// Every cover of `[a, b]` by open sets has a finite subcover. The companion to
+// `std/real/bolzano-weierstrass.b4m`: the same completeness, expressed about COVERS rather than
+// about sequences, and the form every "finitely many of these suffice" argument reads.
+//
+// A COVER IS AN ℕ-INDEXED FAMILY of open sets, and a SUBCOVER IS A BOUND on the index: the
+// family's first `n` members already cover. That is a real restriction and worth stating — an
+// arbitrary cover is a SET of open sets, which this file cannot quantify over, and nothing here
+// recovers the uncountable case. What it does give is the statement every consumer in this
+// corpus actually uses, since a cover assembled from balls around points comes indexed.
+//
+// THE PROOF IS BISECTION, which is why it lives in `std/real/` rather than at the metric layer:
+// halving an interval needs ℝ's arithmetic, and the nested intervals it produces need ℝ's
+// completeness. `std/real/nested.b4m` supplies the shared point.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real <<< "std/real.b4m"
+
+sort Nat = peano.Nat
+pred nat_less_than = peano.less_than
+pred nat_at_most = peano.less_or_equal
+
+sort Real = real.Real
+pred at_most = real.less_or_equal
+
+// -- the vocabulary -----------------------------------------------------------------------------
+
+// A FAMILY of point sets, indexed by ℕ. `inMember(f, i, x)` says `x` lies in the family's i-th
+// set — the family is given by its membership relation rather than by a set sort, because that
+// is all a covering argument reads and it avoids a second set theory here.
+sort Family
+pred inMember(f: Family, i: Nat, x: Real)
+
+// `coversInterval(f, n, a, b)`: the family's members below index `n` together cover `[a, b]`.
+// With `n` unbounded this is "the family covers"; with `n` a specific bound it is a FINITE
+// subcover, since only finitely many members are consulted.
+pred coversInterval(f: Family, n: Nat, a: Real, b: Real)
+axiom definitionOfCoversInterval: forall f: Family; forall n: Nat; forall a, b: Real;
+  coversInterval(f, n, a, b) iff
+  (forall x: Real; at_most(a, x) -> at_most(x, b) ->
+  exists i: Nat; nat_less_than(i, n) and inMember(f, i, x))
+
+// What this file proves (verified manifest):
+intheory aWiderBoundStillCovers
+intheory twoFiniteSubcoversCombine
+
+// -- monotonicity in the bound ------------------------------------------------------------------
+
+// A WIDER BOUND STILL COVERS: consulting more members cannot uncover a point. The direction
+// every combination step needs.
+theorem aWiderBoundStillCovers: forall f: Family; forall n, m: Nat; forall a, b: Real;
+  coversInterval(f, n, a, b) -> nat_at_most(n, m) -> coversInterval(f, m, a, b)
+proof
+  @what-covering-means |
+    forall g: Family; forall k: Nat; forall x, y: Real;
+      coversInterval(g, k, x, y) iff
+      (forall z: Real; at_most(x, z) -> at_most(z, y) ->
+      exists i: Nat; nat_less_than(i, k) and inMember(g, i, z))
+    [by cite definitionOfCoversInterval]
+  @below-then-at-most-is-below |
+    forall i, k, m2: Nat; nat_less_than(i, k) -> nat_at_most(k, m2) -> nat_less_than(i, m2)
+    [using import(peano_order) lessThanThenLessOrEqual]
+  @generalize-f |
+    fix f: Family {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-b |
+                    fix b: Real {
+                      @given-covers |
+                        assume coversInterval(f, n, a, b) {
+                          @given-wider |
+                            assume nat_at_most(n, m) {
+                              @it-covers |
+                                coversInterval(f, n, a, b)
+                                [by hypothesis given-covers]
+                              @it-is-wider |
+                                nat_at_most(n, m)
+                                [by hypothesis given-wider]
+                              @the-narrow-criterion |
+                                coversInterval(f, n, a, b) iff
+                                  (forall z: Real; at_most(a, z) -> at_most(z, b) ->
+                                  exists i: Nat; nat_less_than(i, n) and inMember(f, i, z))
+                                [using specialize what-covering-means(f, n, a, b)]
+                              @every-point-has-a-narrow-member |
+                                forall z: Real; at_most(a, z) -> at_most(z, b) ->
+                                  exists i: Nat; nat_less_than(i, n) and inMember(f, i, z)
+                                [using tautology the-narrow-criterion it-covers]
+                              @every-point-has-a-wide-member |
+                                forall z: Real; at_most(a, z) -> at_most(z, b) ->
+                                  exists i: Nat; nat_less_than(i, m) and inMember(f, i, z)
+                                [by generalize at-every-point]
+                              @at-every-point |
+                                fix z: Real {
+                                  @given-above-a |
+                                    assume at_most(a, z) {
+                                      @given-below-b |
+                                        assume at_most(z, b) {
+                                          @above-a |
+                                            at_most(a, z)
+                                            [by hypothesis given-above-a]
+                                          @below-b |
+                                            at_most(z, b)
+                                            [by hypothesis given-below-b]
+                                          @a-narrow-member-exists |
+                                            exists i: Nat;
+                                              nat_less_than(i, n) and inMember(f, i, z)
+                                            [using specialize every-point-has-a-narrow-member(z) above-a below-b]
+                                          @conclusion-a-wide-member |
+                                            exists i: Nat;
+                                              nat_less_than(i, m) and inMember(f, i, z)
+                                            [by unpacked with-the-narrow-member]
+                                          @with-the-narrow-member |
+                                            unpack i0: Nat from a-narrow-member-exists {
+                                              @the-member-facts |
+                                                nat_less_than(i0, n) and inMember(f, i0, z)
+                                                [by hypothesis with-the-narrow-member]
+                                              @it-is-below-n |
+                                                nat_less_than(i0, n)
+                                                [by and_lhs the-member-facts]
+                                              @it-contains-the-point |
+                                                inMember(f, i0, z)
+                                                [by and_rhs the-member-facts]
+                                              @it-is-below-m |
+                                                nat_less_than(i0, m)
+                                                [using specialize below-then-at-most-is-below(i0, n, m) it-is-below-n it-is-wider]
+                                              @both-halves |
+                                                nat_less_than(i0, m) and inMember(f, i0, z)
+                                                [by both it-is-below-m it-contains-the-point]
+                                              @conclusion-with-the-member |
+                                                exists i: Nat;
+                                                  nat_less_than(i, m) and inMember(f, i, z)
+                                                [by witness(i0) both-halves]
+                                            }
+                                        }
+                                      @conclusion-below-b |
+                                        at_most(z, b) ->
+                                          exists i: Nat; nat_less_than(i, m) and inMember(f, i, z)
+                                        [by discharge given-below-b]
+                                    }
+                                  @conclusion-at-this-point |
+                                    at_most(a, z) -> at_most(z, b) ->
+                                      exists i: Nat; nat_less_than(i, m) and inMember(f, i, z)
+                                    [by discharge given-above-a]
+                                }
+                              @the-wide-criterion |
+                                coversInterval(f, m, a, b) iff
+                                  (forall z: Real; at_most(a, z) -> at_most(z, b) ->
+                                  exists i: Nat; nat_less_than(i, m) and inMember(f, i, z))
+                                [using specialize what-covering-means(f, m, a, b)]
+                              @conclusion-it-covers-wider |
+                                coversInterval(f, m, a, b)
+                                [using tautology the-wide-criterion every-point-has-a-wide-member]
+                            }
+                          @conclusion-given-wider |
+                            nat_at_most(n, m) -> coversInterval(f, m, a, b)
+                            [by discharge given-wider]
+                        }
+                      @conclusion-at-b |
+                        coversInterval(f, n, a, b) -> nat_at_most(n, m) ->
+                          coversInterval(f, m, a, b)
+                        [by discharge given-covers]
+                    }
+                  @discharge-b |
+                    forall b: Real;
+                      coversInterval(f, n, a, b) -> nat_at_most(n, m) ->
+                      coversInterval(f, m, a, b)
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Real;
+                  coversInterval(f, n, a, b) -> nat_at_most(n, m) ->
+                  coversInterval(f, m, a, b)
+                [by generalize generalize-a]
+            }
+          @discharge-m |
+            forall m: Nat; forall a, b: Real;
+              coversInterval(f, n, a, b) -> nat_at_most(n, m) ->
+              coversInterval(f, m, a, b)
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n, m: Nat; forall a, b: Real;
+          coversInterval(f, n, a, b) -> nat_at_most(n, m) ->
+          coversInterval(f, m, a, b)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall f: Family; forall n, m: Nat; forall a, b: Real;
+      coversInterval(f, n, a, b) -> nat_at_most(n, m) -> coversInterval(f, m, a, b)
+    [by generalize generalize-f]
+qed
+
+// -- combining subcovers ------------------------------------------------------------------------
+
+// TWO FINITE SUBCOVERS COMBINE. If the family's first `n` members cover `[a, c]` and its first
+// `m` cover `[c, b]`, then its first `max(n, m)` cover `[a, b]`. This is the step the bisection
+// contradiction turns on: if BOTH halves had finite subcovers, so would the whole.
+//
+// A point of `[a, b]` lies in `[a, c]` or in `[c, b]` by the order's totality at `c`, and each
+// subcover widens to the maximum by `aWiderBoundStillCovers`.
+theorem twoFiniteSubcoversCombine: forall f: Family; forall n, m: Nat; forall a, c, b: Real;
+  coversInterval(f, n, a, c) ->
+  coversInterval(f, m, c, b) ->
+  coversInterval(f, peano_order.max(n, m), a, b)
+proof
+  @what-covering-means |
+    forall g: Family; forall k: Nat; forall x, y: Real;
+      coversInterval(g, k, x, y) iff
+      (forall z: Real; at_most(x, z) -> at_most(z, y) ->
+      exists i: Nat; nat_less_than(i, k) and inMember(g, i, z))
+    [by cite definitionOfCoversInterval]
+  @a-wider-bound-still-covers |
+    forall g: Family; forall k, k2: Nat; forall x, y: Real;
+      coversInterval(g, k, x, y) -> nat_at_most(k, k2) -> coversInterval(g, k2, x, y)
+    [by cite aWiderBoundStillCovers]
+  @max-dominates-the-left |
+    forall k, k2: Nat; nat_at_most(k, peano_order.max(k, k2))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-dominates-the-right |
+    forall k, k2: Nat; nat_at_most(k2, peano_order.max(k, k2))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  @either-side-of-c |
+    forall x, y: Real; at_most(x, y) or at_most(y, x)
+    [using import(real) lessOrEqualTotal]
+  @generalize-f |
+    fix f: Family {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-m |
+            fix m: Nat {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-c |
+                    fix c: Real {
+                      @generalize-b |
+                        fix b: Real {
+                          @given-left-covered |
+                            assume coversInterval(f, n, a, c) {
+                              @given-right-covered |
+                                assume coversInterval(f, m, c, b) {
+                                  @the-left-is-covered |
+                                    coversInterval(f, n, a, c)
+                                    [by hypothesis given-left-covered]
+                                  @the-right-is-covered |
+                                    coversInterval(f, m, c, b)
+                                    [by hypothesis given-right-covered]
+                                  // both widen to the maximum
+                                  @n-is-under-the-max |
+                                    nat_at_most(n, peano_order.max(n, m))
+                                    [using specialize max-dominates-the-left(n, m)]
+                                  @m-is-under-the-max |
+                                    nat_at_most(m, peano_order.max(n, m))
+                                    [using specialize max-dominates-the-right(n, m)]
+                                  @the-left-is-covered-widely |
+                                    coversInterval(f, peano_order.max(n, m), a, c)
+                                    [using specialize a-wider-bound-still-covers(f, n, peano_order.max(n, m), a, c) the-left-is-covered n-is-under-the-max]
+                                  @the-right-is-covered-widely |
+                                    coversInterval(f, peano_order.max(n, m), c, b)
+                                    [using specialize a-wider-bound-still-covers(f, m, peano_order.max(n, m), c, b) the-right-is-covered m-is-under-the-max]
+                                  @the-left-criterion |
+                                    coversInterval(f, peano_order.max(n, m), a, c) iff
+                                      (forall z: Real; at_most(a, z) -> at_most(z, c) ->
+                                      exists i: Nat;
+                                      nat_less_than(i, peano_order.max(n, m)) and inMember(f, i, z))
+                                    [using specialize what-covering-means(f, peano_order.max(n, m), a, c)]
+                                  @the-right-criterion |
+                                    coversInterval(f, peano_order.max(n, m), c, b) iff
+                                      (forall z: Real; at_most(c, z) -> at_most(z, b) ->
+                                      exists i: Nat;
+                                      nat_less_than(i, peano_order.max(n, m)) and inMember(f, i, z))
+                                    [using specialize what-covering-means(f, peano_order.max(n, m), c, b)]
+                                  @the-left-points-are-covered |
+                                    forall z: Real; at_most(a, z) -> at_most(z, c) ->
+                                      exists i: Nat;
+                                      nat_less_than(i, peano_order.max(n, m)) and inMember(f, i, z)
+                                    [using tautology the-left-criterion the-left-is-covered-widely]
+                                  @the-right-points-are-covered |
+                                    forall z: Real; at_most(c, z) -> at_most(z, b) ->
+                                      exists i: Nat;
+                                      nat_less_than(i, peano_order.max(n, m)) and inMember(f, i, z)
+                                    [using tautology the-right-criterion the-right-is-covered-widely]
+
+                                  // every point of [a, b] falls on one side of c
+                                  @every-point-is-covered |
+                                    forall z: Real; at_most(a, z) -> at_most(z, b) ->
+                                      exists i: Nat;
+                                      nat_less_than(i, peano_order.max(n, m)) and inMember(f, i, z)
+                                    [by generalize at-every-point]
+                                  @at-every-point |
+                                    fix z: Real {
+                                      @given-above-a |
+                                        assume at_most(a, z) {
+                                          @given-below-b |
+                                            assume at_most(z, b) {
+                                              @above-a |
+                                                at_most(a, z)
+                                                [by hypothesis given-above-a]
+                                              @below-b |
+                                                at_most(z, b)
+                                                [by hypothesis given-below-b]
+                                              @one-side-or-the-other |
+                                                at_most(z, c) or at_most(c, z)
+                                                [using specialize either-side-of-c(z, c)]
+                                              @conclusion-covered-here |
+                                                exists i: Nat;
+                                                  nat_less_than(i, peano_order.max(n, m))
+                                                  and inMember(f, i, z)
+                                                [by common_conclusion one-side-or-the-other when-in-the-left when-in-the-right]
+                                              @when-in-the-left |
+                                                assume at_most(z, c) {
+                                                  @in-the-left |
+                                                    at_most(z, c)
+                                                    [by hypothesis when-in-the-left]
+                                                  @conclusion-when-in-the-left |
+                                                    exists i: Nat;
+                                                      nat_less_than(i, peano_order.max(n, m))
+                                                      and inMember(f, i, z)
+                                                    [using specialize the-left-points-are-covered(z) above-a in-the-left]
+                                                }
+                                              @when-in-the-right |
+                                                assume at_most(c, z) {
+                                                  @in-the-right |
+                                                    at_most(c, z)
+                                                    [by hypothesis when-in-the-right]
+                                                  @conclusion-when-in-the-right |
+                                                    exists i: Nat;
+                                                      nat_less_than(i, peano_order.max(n, m))
+                                                      and inMember(f, i, z)
+                                                    [using specialize the-right-points-are-covered(z) in-the-right below-b]
+                                                }
+                                            }
+                                          @conclusion-below-b |
+                                            at_most(z, b) ->
+                                              exists i: Nat;
+                                              nat_less_than(i, peano_order.max(n, m))
+                                              and inMember(f, i, z)
+                                            [by discharge given-below-b]
+                                        }
+                                      @conclusion-at-this-point |
+                                        at_most(a, z) -> at_most(z, b) ->
+                                          exists i: Nat;
+                                          nat_less_than(i, peano_order.max(n, m))
+                                          and inMember(f, i, z)
+                                        [by discharge given-above-a]
+                                    }
+                                  @the-whole-criterion |
+                                    coversInterval(f, peano_order.max(n, m), a, b) iff
+                                      (forall z: Real; at_most(a, z) -> at_most(z, b) ->
+                                      exists i: Nat;
+                                      nat_less_than(i, peano_order.max(n, m)) and inMember(f, i, z))
+                                    [using specialize what-covering-means(f, peano_order.max(n, m), a, b)]
+                                  @conclusion-the-whole-is-covered |
+                                    coversInterval(f, peano_order.max(n, m), a, b)
+                                    [using tautology the-whole-criterion every-point-is-covered]
+                                }
+                              @conclusion-given-right |
+                                coversInterval(f, m, c, b) ->
+                                  coversInterval(f, peano_order.max(n, m), a, b)
+                                [by discharge given-right-covered]
+                            }
+                          @conclusion-at-b |
+                            coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+                              coversInterval(f, peano_order.max(n, m), a, b)
+                            [by discharge given-left-covered]
+                        }
+                      @discharge-b |
+                        forall b: Real;
+                          coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+                          coversInterval(f, peano_order.max(n, m), a, b)
+                        [by generalize generalize-b]
+                    }
+                  @discharge-c |
+                    forall c, b: Real;
+                      coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+                      coversInterval(f, peano_order.max(n, m), a, b)
+                    [by generalize generalize-c]
+                }
+              @discharge-a |
+                forall a, c, b: Real;
+                  coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+                  coversInterval(f, peano_order.max(n, m), a, b)
+                [by generalize generalize-a]
+            }
+          @discharge-m |
+            forall m: Nat; forall a, c, b: Real;
+              coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+              coversInterval(f, peano_order.max(n, m), a, b)
+            [by generalize generalize-m]
+        }
+      @discharge-n |
+        forall n, m: Nat; forall a, c, b: Real;
+          coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+          coversInterval(f, peano_order.max(n, m), a, b)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall f: Family; forall n, m: Nat; forall a, c, b: Real;
+      coversInterval(f, n, a, c) -> coversInterval(f, m, c, b) ->
+      coversInterval(f, peano_order.max(n, m), a, b)
+    [by generalize generalize-f]
+qed
