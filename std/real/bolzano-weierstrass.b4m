@@ -22,6 +22,7 @@
 // `std/function/iterate.b4m` takes — the state at each stage is just the current index.
 theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
 theory real <<< "std/real.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory qneg <<< "std/quantifier-negation.b4m"
@@ -33,6 +34,7 @@ pred nat_less_than = peano.less_than
 pred nat_at_most = peano.less_or_equal
 
 sort Real = real.Real
+pred convergesTo = limit.convergesTo
 pred at_most = real.less_or_equal
 pred less_than = real.less_than
 
@@ -62,6 +64,7 @@ axiom definitionOfIsPeak: forall s: Seq; forall n: Nat;
   isPeak(s, n) iff (forall m: Nat; nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
 
 // What this file proves (verified manifest):
+intheory aSequenceWithoutPeaksPastACutHasAConvergentSubsequence
 intheory aRisingStepExistsPastTheCut
 intheory aChainFromTheCutStaysPastIt
 intheory aChainFromTheCutRises
@@ -1362,5 +1365,309 @@ proof
       forall n: Nat; nat_at_most(cut, n) ->
       (nat_less_than(n, indexAt(step, n))
       and less_than(at(s, n), at(s, indexAt(step, n))))
+    [by generalize generalize-s]
+qed
+
+// -- the nondecreasing branch, assembled --------------------------------------------------------
+
+// NO PEAKS PAST A CUT GIVES A CONVERGENT SUBSEQUENCE. The step rises past the cut, the chain
+// from the cut rises at every stage, so the chained index map is strictly increasing and its
+// subsequence is nondecreasing — and a nondecreasing sequence under the whole sequence's bound
+// converges.
+theorem aSequenceWithoutPeaksPastACutHasAConvergentSubsequence: forall s: Seq;
+  forall cut: Nat; forall bound: Real;
+  (forall i: Nat; at_most(at(s, i), bound)) ->
+  (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))) ->
+  exists u: Seq; exists g: IndexMap;
+  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+  and (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+  and (exists el: Real; convergesTo(u, el))
+proof
+  @a-rising-step-exists |
+    forall t: Seq; forall c2: Nat;
+      (forall n: Nat; nat_at_most(c2, n) -> (not isPeak(t, n))) ->
+      exists step: IndexMap;
+      forall n: Nat; nat_at_most(c2, n) ->
+      (nat_less_than(n, indexAt(step, n)) and less_than(at(t, n), at(t, indexAt(step, n))))
+    [by cite aRisingStepExistsPastTheCut]
+  @the-chain-rises |
+    forall t: Seq; forall step: IndexMap; forall c2: Nat;
+      (forall n: Nat; nat_at_most(c2, n) ->
+      (nat_less_than(n, indexAt(step, n)) and less_than(at(t, n), at(t, indexAt(step, n))))) ->
+      forall k: Nat;
+      nat_less_than(chain(step, c2, k), chain(step, c2, succ(k)))
+      and less_than(at(t, chain(step, c2, k)), at(t, chain(step, c2, succ(k))))
+    [by cite aChainFromTheCutRises]
+  @a-chain-is-an-index-map |
+    forall step: IndexMap; forall start: Nat;
+      exists g: IndexMap; forall n: Nat; indexAt(g, n) = chain(step, start, n)
+    [by cite aChainIsAnIndexMap]
+  @a-stepwise-rising-map-is-strictly-increasing |
+    forall g: IndexMap;
+      (forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k)))) ->
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+    [by cite aStepwiseStrictlyIncreasingMapIsStrictlyIncreasing]
+  @a-stepwise-rising-sequence-is-nondecreasing |
+    forall t: Seq;
+      (forall k: Nat; at_most(at(t, k), at(t, succ(k)))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j)))
+    [by cite aStepwiseNondecreasingSequenceIsNondecreasing]
+  @a-subsequence-exists |
+    forall t: Seq; forall g: IndexMap;
+      exists u: Seq; forall i: Nat; at(u, i) = at(t, indexAt(g, i))
+    [using import(sequence) aSubsequenceExists]
+  @a-bounded-rising-sequence-converges |
+    forall t: Seq; forall c2: Real;
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(t, i), at(t, j))) ->
+      (forall i: Nat; at_most(at(t, i), c2)) ->
+      (exists el: Real; convergesTo(t, el))
+    [using import(limit) aBoundedMonotoneSequenceConverges]
+  @strict-is-weak |
+    forall x, y: Real; less_than(x, y) -> at_most(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-cut |
+        fix cut: Nat {
+          @generalize-bound |
+            fix bound: Real {
+              @given-bounded |
+                assume forall i: Nat; at_most(at(s, i), bound) {
+                  @given-no-peaks |
+                    assume forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n)) {
+                      @the-sequence-is-bounded |
+                        forall i: Nat; at_most(at(s, i), bound)
+                        [by hypothesis given-bounded]
+                      @no-peaks-past-the-cut |
+                        forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))
+                        [by hypothesis given-no-peaks]
+                      @a-step-exists |
+                        exists step: IndexMap;
+                          forall n: Nat; nat_at_most(cut, n) ->
+                          (nat_less_than(n, indexAt(step, n))
+                          and less_than(at(s, n), at(s, indexAt(step, n))))
+                        [using specialize a-rising-step-exists(s, cut) no-peaks-past-the-cut]
+                      @conclusion-a-convergent-subsequence |
+                        exists u: Seq; exists g: IndexMap;
+                          (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                          and (forall i, j: Nat;
+                          nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                          and (exists el: Real; convergesTo(u, el))
+                        [by unpacked with-the-step]
+                      @with-the-step |
+                        unpack step0: IndexMap from a-step-exists {
+                          @step0-rises |
+                            forall n: Nat; nat_at_most(cut, n) ->
+                              (nat_less_than(n, indexAt(step0, n))
+                              and less_than(at(s, n), at(s, indexAt(step0, n))))
+                            [by hypothesis with-the-step]
+                          @the-chain-rises-here |
+                            forall k: Nat;
+                              nat_less_than(chain(step0, cut, k), chain(step0, cut, succ(k)))
+                              and less_than(at(s, chain(step0, cut, k)),
+                              at(s, chain(step0, cut, succ(k))))
+                            [using specialize the-chain-rises(s, step0, cut) step0-rises]
+                          @the-chain-map-exists |
+                            exists g: IndexMap;
+                              forall n: Nat; indexAt(g, n) = chain(step0, cut, n)
+                            [using specialize a-chain-is-an-index-map(step0, cut)]
+                          @conclusion-with-the-step |
+                            exists u: Seq; exists g: IndexMap;
+                              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                              and (forall i, j: Nat;
+                              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                              and (exists el: Real; convergesTo(u, el))
+                            [by unpacked with-the-chain-map]
+                          @with-the-chain-map |
+                            unpack g0: IndexMap from the-chain-map-exists {
+                              @g0-is-the-chain |
+                                forall n: Nat; indexAt(g0, n) = chain(step0, cut, n)
+                                [by hypothesis with-the-chain-map]
+                              // g0 rises stepwise, hence strictly increases
+                              @g0-rises-stepwise |
+                                forall k: Nat; nat_less_than(indexAt(g0, k), indexAt(g0, succ(k)))
+                                [by generalize g0-rises-at-k]
+                              @g0-rises-at-k |
+                                fix k: Nat {
+                                  @the-chain-rises-at-k |
+                                    nat_less_than(chain(step0, cut, k), chain(step0, cut, succ(k)))
+                                      and less_than(at(s, chain(step0, cut, k)),
+                                      at(s, chain(step0, cut, succ(k))))
+                                    [using specialize the-chain-rises-here(k)]
+                                  @the-indices-rise |
+                                    nat_less_than(chain(step0, cut, k), chain(step0, cut, succ(k)))
+                                    [by and_lhs the-chain-rises-at-k]
+                                  @g0-at-k |
+                                    indexAt(g0, k) = chain(step0, cut, k)
+                                    [using specialize g0-is-the-chain(k)]
+                                  @g0-at-succ-k |
+                                    indexAt(g0, succ(k)) = chain(step0, cut, succ(k))
+                                    [using specialize g0-is-the-chain(succ(k))]
+                                  @with-the-left-index |
+                                    nat_less_than(indexAt(g0, k), chain(step0, cut, succ(k)))
+                                    [by rewrite g0-at-k the-indices-rise]
+                                  @conclusion-g0-rises-here |
+                                    nat_less_than(indexAt(g0, k), indexAt(g0, succ(k)))
+                                    [by rewrite g0-at-succ-k with-the-left-index]
+                                }
+                              @g0-is-strictly-increasing |
+                                forall i, j: Nat;
+                                  nat_less_than(i, j) -> nat_less_than(indexAt(g0, i), indexAt(g0, j))
+                                [using specialize a-stepwise-rising-map-is-strictly-increasing(g0) g0-rises-stepwise]
+                              @the-subsequence-exists |
+                                exists u: Seq; forall i: Nat; at(u, i) = at(s, indexAt(g0, i))
+                                [using specialize a-subsequence-exists(s, g0)]
+                              @conclusion-with-the-chain-map |
+                                exists u: Seq; exists g: IndexMap;
+                                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                                  and (forall i, j: Nat;
+                                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                  and (exists el: Real; convergesTo(u, el))
+                                [by unpacked with-the-subsequence]
+                              @with-the-subsequence |
+                                unpack u0: Seq from the-subsequence-exists {
+                                  @u0-is-the-subsequence |
+                                    forall i: Nat; at(u0, i) = at(s, indexAt(g0, i))
+                                    [by hypothesis with-the-subsequence]
+                                  // u0 rises stepwise: its entries are s at chain values, which rise
+                                  @u0-rises-stepwise |
+                                    forall k: Nat; at_most(at(u0, k), at(u0, succ(k)))
+                                    [by generalize u0-rises-at-k]
+                                  @u0-rises-at-k |
+                                    fix k: Nat {
+                                      @the-chain-rises-at-k-again |
+                                        nat_less_than(chain(step0, cut, k), chain(step0, cut, succ(k)))
+                                          and less_than(at(s, chain(step0, cut, k)),
+                                          at(s, chain(step0, cut, succ(k))))
+                                        [using specialize the-chain-rises-here(k)]
+                                      @the-entries-rise |
+                                        less_than(at(s, chain(step0, cut, k)),
+                                          at(s, chain(step0, cut, succ(k))))
+                                        [by and_rhs the-chain-rises-at-k-again]
+                                      @the-entries-rise-weakly |
+                                        at_most(at(s, chain(step0, cut, k)),
+                                          at(s, chain(step0, cut, succ(k))))
+                                        [using specialize strict-is-weak(at(s, chain(step0, cut, k)), at(s, chain(step0, cut, succ(k)))) the-entries-rise]
+                                      @g0-at-k-again |
+                                        indexAt(g0, k) = chain(step0, cut, k)
+                                        [using specialize g0-is-the-chain(k)]
+                                      @g0-at-succ-k-again |
+                                        indexAt(g0, succ(k)) = chain(step0, cut, succ(k))
+                                        [using specialize g0-is-the-chain(succ(k))]
+                                      @u0-at-k |
+                                        at(u0, k) = at(s, indexAt(g0, k))
+                                        [using specialize u0-is-the-subsequence(k)]
+                                      @u0-at-succ-k |
+                                        at(u0, succ(k)) = at(s, indexAt(g0, succ(k)))
+                                        [using specialize u0-is-the-subsequence(succ(k))]
+                                      @u0-at-k-is-the-chain-entry |
+                                        at(u0, k) = at(s, chain(step0, cut, k))
+                                        [by rewrite g0-at-k-again u0-at-k]
+                                      @u0-at-succ-k-is-the-chain-entry |
+                                        at(u0, succ(k)) = at(s, chain(step0, cut, succ(k)))
+                                        [by rewrite g0-at-succ-k-again u0-at-succ-k]
+                                      @with-the-left-entry |
+                                        at_most(at(u0, k), at(s, chain(step0, cut, succ(k))))
+                                        [by rewrite u0-at-k-is-the-chain-entry the-entries-rise-weakly]
+                                      @conclusion-u0-rises-here |
+                                        at_most(at(u0, k), at(u0, succ(k)))
+                                        [by rewrite u0-at-succ-k-is-the-chain-entry with-the-left-entry]
+                                    }
+                                  @u0-is-nondecreasing |
+                                    forall i, j: Nat; nat_at_most(i, j) -> at_most(at(u0, i), at(u0, j))
+                                    [using specialize a-stepwise-rising-sequence-is-nondecreasing(u0) u0-rises-stepwise]
+                                  // u0 inherits the bound, entrywise
+                                  @u0-is-bounded |
+                                    forall i: Nat; at_most(at(u0, i), bound)
+                                    [by generalize u0-bounded-at-i]
+                                  @u0-bounded-at-i |
+                                    fix i: Nat {
+                                      @u0-at-i |
+                                        at(u0, i) = at(s, indexAt(g0, i))
+                                        [using specialize u0-is-the-subsequence(i)]
+                                      @s-is-bounded-there |
+                                        at_most(at(s, indexAt(g0, i)), bound)
+                                        [using specialize the-sequence-is-bounded(indexAt(g0, i))]
+                                      @conclusion-u0-bounded-here |
+                                        at_most(at(u0, i), bound)
+                                        [by rewrite u0-at-i s-is-bounded-there]
+                                    }
+                                  @u0-converges |
+                                    exists el: Real; convergesTo(u0, el)
+                                    [using specialize a-bounded-rising-sequence-converges(u0, bound) u0-is-nondecreasing u0-is-bounded]
+                                  @all-three |
+                                    (forall i: Nat; at(u0, i) = at(s, indexAt(g0, i)))
+                                      and (forall i, j: Nat;
+                                      nat_less_than(i, j) -> nat_less_than(indexAt(g0, i), indexAt(g0, j)))
+                                      and (exists el: Real; convergesTo(u0, el))
+                                    [using tautology u0-is-the-subsequence g0-is-strictly-increasing u0-converges]
+                                  @a-map-works |
+                                    exists g: IndexMap;
+                                      (forall i: Nat; at(u0, i) = at(s, indexAt(g, i)))
+                                      and (forall i, j: Nat;
+                                      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                      and (exists el: Real; convergesTo(u0, el))
+                                    [by witness(g0) all-three]
+                                  @conclusion-with-the-subsequence |
+                                    exists u: Seq; exists g: IndexMap;
+                                      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                                      and (forall i, j: Nat;
+                                      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                                      and (exists el: Real; convergesTo(u, el))
+                                    [by witness(u0) a-map-works]
+                                }
+                            }
+                        }
+                    }
+                  @conclusion-given-no-peaks |
+                    (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))) ->
+                      exists u: Seq; exists g: IndexMap;
+                      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                      and (forall i, j: Nat;
+                      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                      and (exists el: Real; convergesTo(u, el))
+                    [by discharge given-no-peaks]
+                }
+              @conclusion-at-bound |
+                (forall i: Nat; at_most(at(s, i), bound)) ->
+                  (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))) ->
+                  exists u: Seq; exists g: IndexMap;
+                  (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+                  and (forall i, j: Nat;
+                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+                  and (exists el: Real; convergesTo(u, el))
+                [by discharge given-bounded]
+            }
+          @discharge-bound |
+            forall bound: Real;
+              (forall i: Nat; at_most(at(s, i), bound)) ->
+              (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))) ->
+              exists u: Seq; exists g: IndexMap;
+              (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+              and (forall i, j: Nat;
+              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+              and (exists el: Real; convergesTo(u, el))
+            [by generalize generalize-bound]
+        }
+      @discharge-cut |
+        forall cut: Nat; forall bound: Real;
+          (forall i: Nat; at_most(at(s, i), bound)) ->
+          (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))) ->
+          exists u: Seq; exists g: IndexMap;
+          (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+          and (forall i, j: Nat;
+          nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+          and (exists el: Real; convergesTo(u, el))
+        [by generalize generalize-cut]
+    }
+  @conclusion |
+    forall s: Seq; forall cut: Nat; forall bound: Real;
+      (forall i: Nat; at_most(at(s, i), bound)) ->
+      (forall n: Nat; nat_at_most(cut, n) -> (not isPeak(s, n))) ->
+      exists u: Seq; exists g: IndexMap;
+      (forall i: Nat; at(u, i) = at(s, indexAt(g, i)))
+      and (forall i, j: Nat;
+      nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+      and (exists el: Real; convergesTo(u, el))
     [by generalize generalize-s]
 qed
