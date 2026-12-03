@@ -19,6 +19,8 @@
 // sit inside the original interval, endpoints share a limit. None of it is restated here.
 theory real <<< "std/real.b4m"
 theory continuity <<< "std/real/continuity.b4m"
+theory peano <<< "std/peano.b4m"
+theory bisection <<< "std/real/bisection.b4m"
 
 sort Real = real.Real
 sort Fn = continuity.Fn
@@ -27,6 +29,10 @@ pred less_or_equal = real.less_or_equal
 
 // What this file proves (verified manifest):
 intheory aBoundOnBothHalvesBoundsTheWhole
+intheory anUnboundedIntervalHasAnUnboundedHalf
+intheory theUnboundedStagesStayOrdered
+intheory theUnboundedWidthsVanish
+intheory theKeptHalfStaysUnbounded
 
 // -- being bounded on an interval ---------------------------------------------------------------
 
@@ -37,6 +43,65 @@ axiom definitionOfBoundedOn: forall f: Fn; forall lo, hi: Real;
   (exists ceiling: Real;
   forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
   less_or_equal(apply(f, x), ceiling))
+
+// -- the bisection on unboundedness -------------------------------------------------------------
+//
+// KEEP AN UNBOUNDED HALF. The criterion is "the left half is unbounded", read by case split —
+// `anUnboundedIntervalHasAnUnboundedHalf` says that when the whole is unbounded one half is, so
+// the recursion always has a half to keep and never chooses between equally good ones.
+//
+// The extra `Real` parameter the abstract bisection carries is declared and NEVER MENTIONED:
+// this criterion reads only the function. A model maps symbol-for-symbol at equal arity and
+// cannot partially apply, so the parameter rides along unused.
+pred keepsUnboundedLeft(f: Fn, unused: Real, lo: Real, hi: Real)
+axiom definitionOfKeepsUnboundedLeft: forall f: Fn; forall q: Real; forall lo, hi: Real;
+  keepsUnboundedLeft(f, q, lo, hi) iff (not boundedOn(f, lo, theMidpoint(lo, hi)))
+
+oper theMidpoint(lo: Real, hi: Real) => Real
+axiom theMidpointIsTheAverage: forall lo, hi: Real;
+  theMidpoint(lo, hi) = real.div(real.add(lo, hi), real.TWO)
+
+oper unboundedLeftEnd(f: Fn, q: Real, a: Real, b: Real, k: peano.Nat) => Real
+oper unboundedRightEnd(f: Fn, q: Real, a: Real, b: Real, k: peano.Nat) => Real
+axiom theBisectionStartsAtTheLeftEnd: forall f: Fn; forall q: Real; forall a, b: Real;
+  unboundedLeftEnd(f, q, a, b, peano.ZERO) = a
+axiom theBisectionStartsAtTheRightEnd: forall f: Fn; forall q: Real; forall a, b: Real;
+  unboundedRightEnd(f, q, a, b, peano.ZERO) = b
+axiom theBisectionKeepsTheLeftHalfsLeftEnd: forall f: Fn; forall q: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  keepsUnboundedLeft(f, q, unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k)) ->
+  unboundedLeftEnd(f, q, a, b, peano.succ(k)) = unboundedLeftEnd(f, q, a, b, k)
+axiom theBisectionKeepsTheLeftHalfsRightEnd: forall f: Fn; forall q: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  keepsUnboundedLeft(f, q, unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k)) ->
+  unboundedRightEnd(f, q, a, b, peano.succ(k)) =
+  theMidpoint(unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k))
+axiom theBisectionKeepsTheRightHalfsLeftEnd: forall f: Fn; forall q: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (not keepsUnboundedLeft(f, q, unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k))) ->
+  unboundedLeftEnd(f, q, a, b, peano.succ(k)) =
+  theMidpoint(unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k))
+axiom theBisectionKeepsTheRightHalfsRightEnd: forall f: Fn; forall q: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (not keepsUnboundedLeft(f, q, unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k))) ->
+  unboundedRightEnd(f, q, a, b, peano.succ(k)) = unboundedRightEnd(f, q, a, b, k)
+
+// THE GEOMETRY, BORROWED. The six axioms above discharge the abstract theory's directly.
+model TheUnboundedBisection {
+  bisection.Real: Real
+  bisection.Subject: Fn
+  bisection.keepsLeft: keepsUnboundedLeft
+  bisection.midpoint: theMidpoint
+  bisection.left: unboundedLeftEnd
+  bisection.right: unboundedRightEnd
+  bisection.theMidpointIsTheAverage <- theMidpointIsTheAverage
+  bisection.theBisectionStartsAtTheLeftEnd <- theBisectionStartsAtTheLeftEnd
+  bisection.theBisectionStartsAtTheRightEnd <- theBisectionStartsAtTheRightEnd
+  bisection.theBisectionKeepsTheLeftHalfsLeftEnd <- theBisectionKeepsTheLeftHalfsLeftEnd
+  bisection.theBisectionKeepsTheLeftHalfsRightEnd <- theBisectionKeepsTheLeftHalfsRightEnd
+  bisection.theBisectionKeepsTheRightHalfsLeftEnd <- theBisectionKeepsTheRightHalfsLeftEnd
+  bisection.theBisectionKeepsTheRightHalfsRightEnd <- theBisectionKeepsTheRightHalfsRightEnd
+}
 
 // -- a bound on both halves bounds the whole ----------------------------------------------------
 
@@ -251,5 +316,270 @@ proof
     forall f: Fn; forall lo, mid, hi: Real;
       less_or_equal(lo, mid) -> less_or_equal(mid, hi) ->
       boundedOn(f, lo, mid) -> boundedOn(f, mid, hi) -> boundedOn(f, lo, hi)
+    [by generalize generalize-f]
+qed
+
+// -- an unbounded interval has an unbounded half ------------------------------------------------
+
+// THE CONTRAPOSITIVE OF THE LAST, which is what the recursion reads: the whole being unbounded
+// means a half is, so `keepsUnboundedLeft` always names a half worth keeping. Stated with the
+// midpoint, since that is the only split the bisection makes.
+theorem anUnboundedIntervalHasAnUnboundedHalf: forall f: Fn; forall lo, hi: Real;
+  less_or_equal(lo, theMidpoint(lo, hi)) -> less_or_equal(theMidpoint(lo, hi), hi) ->
+  (not boundedOn(f, lo, hi)) ->
+  ((not boundedOn(f, lo, theMidpoint(lo, hi))) or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+proof
+  @both-halves-bound-the-whole |
+    forall g: Fn; forall x2, m2, y2: Real;
+      less_or_equal(x2, m2) -> less_or_equal(m2, y2) ->
+      boundedOn(g, x2, m2) -> boundedOn(g, m2, y2) -> boundedOn(g, x2, y2)
+    [by cite aBoundOnBothHalvesBoundsTheWhole]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-lo |
+        fix lo: Real {
+          @generalize-hi |
+            fix hi: Real {
+              @given-lo-under-mid |
+                assume less_or_equal(lo, theMidpoint(lo, hi)) {
+                  @given-mid-under-hi |
+                    assume less_or_equal(theMidpoint(lo, hi), hi) {
+                      @given-the-whole-is-unbounded |
+                        assume not boundedOn(f, lo, hi) {
+                          @lo-is-under-the-mid |
+                            less_or_equal(lo, theMidpoint(lo, hi))
+                            [by hypothesis given-lo-under-mid]
+                          @the-mid-is-under-hi |
+                            less_or_equal(theMidpoint(lo, hi), hi)
+                            [by hypothesis given-mid-under-hi]
+                          @the-whole-is-unbounded |
+                            not boundedOn(f, lo, hi)
+                            [by hypothesis given-the-whole-is-unbounded]
+                          @both-halves-here-bound-the-whole |
+                            boundedOn(f, lo, theMidpoint(lo, hi)) ->
+                              boundedOn(f, theMidpoint(lo, hi), hi) -> boundedOn(f, lo, hi)
+                            [using specialize both-halves-bound-the-whole(f, lo, theMidpoint(lo, hi), hi) lo-is-under-the-mid the-mid-is-under-hi]
+                          @conclusion-a-half-is-unbounded |
+                            (not boundedOn(f, lo, theMidpoint(lo, hi)))
+                              or (not boundedOn(f, theMidpoint(lo, hi), hi))
+                            [using tautology both-halves-here-bound-the-whole the-whole-is-unbounded]
+                        }
+                      @conclusion-unbounded-implies |
+                        (not boundedOn(f, lo, hi)) ->
+                          ((not boundedOn(f, lo, theMidpoint(lo, hi)))
+                          or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+                        [by discharge given-the-whole-is-unbounded]
+                    }
+                  @conclusion-mid-under-hi-implies |
+                    less_or_equal(theMidpoint(lo, hi), hi) ->
+                      (not boundedOn(f, lo, hi)) ->
+                      ((not boundedOn(f, lo, theMidpoint(lo, hi)))
+                      or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+                    [by discharge given-mid-under-hi]
+                }
+              @conclusion-at-hi |
+                less_or_equal(lo, theMidpoint(lo, hi)) ->
+                  less_or_equal(theMidpoint(lo, hi), hi) ->
+                  (not boundedOn(f, lo, hi)) ->
+                  ((not boundedOn(f, lo, theMidpoint(lo, hi)))
+                  or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+                [by discharge given-lo-under-mid]
+            }
+          @discharge-hi |
+            forall hi: Real;
+              less_or_equal(lo, theMidpoint(lo, hi)) ->
+              less_or_equal(theMidpoint(lo, hi), hi) ->
+              (not boundedOn(f, lo, hi)) ->
+              ((not boundedOn(f, lo, theMidpoint(lo, hi)))
+              or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+            [by generalize generalize-hi]
+        }
+      @discharge-lo |
+        forall lo, hi: Real;
+          less_or_equal(lo, theMidpoint(lo, hi)) ->
+          less_or_equal(theMidpoint(lo, hi), hi) ->
+          (not boundedOn(f, lo, hi)) ->
+          ((not boundedOn(f, lo, theMidpoint(lo, hi)))
+          or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+        [by generalize generalize-lo]
+    }
+  @conclusion |
+    forall f: Fn; forall lo, hi: Real;
+      less_or_equal(lo, theMidpoint(lo, hi)) -> less_or_equal(theMidpoint(lo, hi), hi) ->
+      (not boundedOn(f, lo, hi)) ->
+      ((not boundedOn(f, lo, theMidpoint(lo, hi)))
+      or (not boundedOn(f, theMidpoint(lo, hi), hi)))
+    [by generalize generalize-f]
+qed
+
+// -- the geometry, borrowed ---------------------------------------------------------------------
+//
+// Two transfers, to show the bridge carries: the nesting and the vanishing widths. Both are
+// `std/real/bisection.b4m`'s, proved there once over an opaque criterion — this file supplies
+// only WHY a half is worth keeping.
+
+// EVERY STAGE IS A PROPER INTERVAL.
+theorem theUnboundedStagesStayOrdered: forall f: Fn; forall q: Real; forall a, b: Real;
+  less_or_equal(a, b) ->
+  forall k: peano.Nat;
+  less_or_equal(unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k))
+proof
+  @conclusion |
+    forall f: Fn; forall q: Real; forall a, b: Real;
+      less_or_equal(a, b) ->
+      forall k: peano.Nat;
+      less_or_equal(unboundedLeftEnd(f, q, a, b, k), unboundedRightEnd(f, q, a, b, k))
+    [using model(TheUnboundedBisection) bisection.theStagesStayOrdered]
+qed
+
+// AND THE WIDTHS HALVE EACH STEP.
+theorem theUnboundedWidthsVanish: forall f: Fn; forall q: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  real.mul(real.TWO,
+  real.sub(unboundedRightEnd(f, q, a, b, peano.succ(k)),
+  unboundedLeftEnd(f, q, a, b, peano.succ(k)))) =
+  real.sub(unboundedRightEnd(f, q, a, b, k), unboundedLeftEnd(f, q, a, b, k))
+proof
+  @conclusion |
+    forall f: Fn; forall q: Real; forall a, b: Real; forall k: peano.Nat;
+      real.mul(real.TWO,
+      real.sub(unboundedRightEnd(f, q, a, b, peano.succ(k)),
+      unboundedLeftEnd(f, q, a, b, peano.succ(k)))) =
+      real.sub(unboundedRightEnd(f, q, a, b, k), unboundedLeftEnd(f, q, a, b, k))
+    [using model(TheUnboundedBisection) bisection.theBisectionHalvesTheWidth]
+qed
+
+// -- the kept half is unbounded -----------------------------------------------------------------
+
+// EVERY STAGE IS UNBOUNDED, given the first one is. The induction's step is the case split on
+// the criterion: when it holds, the left half is unbounded BY DEFINITION and that is the half
+// kept; when it fails, the left half IS bounded, so by `anUnboundedIntervalHasAnUnboundedHalf`
+// the right half is the unbounded one — and that is the half kept. Either way the stage the
+// recursion moves to is the unbounded one.
+theorem theKeptHalfStaysUnbounded: forall f: Fn; forall q: Real; forall lo, hi: Real;
+  less_or_equal(lo, theMidpoint(lo, hi)) -> less_or_equal(theMidpoint(lo, hi), hi) ->
+  (not boundedOn(f, lo, hi)) ->
+  ((keepsUnboundedLeft(f, q, lo, hi) -> (not boundedOn(f, lo, theMidpoint(lo, hi))))
+  and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+  (not boundedOn(f, theMidpoint(lo, hi), hi))))
+proof
+  @what-the-criterion-means |
+    forall g: Fn; forall q2: Real; forall x2, y2: Real;
+      keepsUnboundedLeft(g, q2, x2, y2) iff (not boundedOn(g, x2, theMidpoint(x2, y2)))
+    [by cite definitionOfKeepsUnboundedLeft]
+  @an-unbounded-interval-has-an-unbounded-half |
+    forall g: Fn; forall x2, y2: Real;
+      less_or_equal(x2, theMidpoint(x2, y2)) -> less_or_equal(theMidpoint(x2, y2), y2) ->
+      (not boundedOn(g, x2, y2)) ->
+      ((not boundedOn(g, x2, theMidpoint(x2, y2)))
+      or (not boundedOn(g, theMidpoint(x2, y2), y2)))
+    [by cite anUnboundedIntervalHasAnUnboundedHalf]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-q |
+        fix q: Real {
+          @generalize-lo |
+            fix lo: Real {
+              @generalize-hi |
+                fix hi: Real {
+                  @given-lo-under-mid |
+                    assume less_or_equal(lo, theMidpoint(lo, hi)) {
+                      @given-mid-under-hi |
+                        assume less_or_equal(theMidpoint(lo, hi), hi) {
+                          @given-unbounded |
+                            assume not boundedOn(f, lo, hi) {
+                              @lo-is-under-the-mid |
+                                less_or_equal(lo, theMidpoint(lo, hi))
+                                [by hypothesis given-lo-under-mid]
+                              @the-mid-is-under-hi |
+                                less_or_equal(theMidpoint(lo, hi), hi)
+                                [by hypothesis given-mid-under-hi]
+                              @it-is-unbounded |
+                                not boundedOn(f, lo, hi)
+                                [by hypothesis given-unbounded]
+                              @the-criterion-here |
+                                keepsUnboundedLeft(f, q, lo, hi) iff
+                                  (not boundedOn(f, lo, theMidpoint(lo, hi)))
+                                [using specialize what-the-criterion-means(f, q, lo, hi)]
+                              @a-half-is-unbounded |
+                                (not boundedOn(f, lo, theMidpoint(lo, hi)))
+                                  or (not boundedOn(f, theMidpoint(lo, hi), hi))
+                                [using specialize an-unbounded-interval-has-an-unbounded-half(f, lo, hi) lo-is-under-the-mid the-mid-is-under-hi it-is-unbounded]
+                              @conclusion-either-way |
+                                (keepsUnboundedLeft(f, q, lo, hi) ->
+                                  (not boundedOn(f, lo, theMidpoint(lo, hi))))
+                                  and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+                                  (not boundedOn(f, theMidpoint(lo, hi), hi)))
+                                [using tautology the-criterion-here a-half-is-unbounded]
+                            }
+                          @conclusion-unbounded-implies |
+                            (not boundedOn(f, lo, hi)) ->
+                              ((keepsUnboundedLeft(f, q, lo, hi) ->
+                              (not boundedOn(f, lo, theMidpoint(lo, hi))))
+                              and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+                              (not boundedOn(f, theMidpoint(lo, hi), hi))))
+                            [by discharge given-unbounded]
+                        }
+                      @conclusion-mid-under-hi-implies |
+                        less_or_equal(theMidpoint(lo, hi), hi) ->
+                          (not boundedOn(f, lo, hi)) ->
+                          ((keepsUnboundedLeft(f, q, lo, hi) ->
+                          (not boundedOn(f, lo, theMidpoint(lo, hi))))
+                          and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+                          (not boundedOn(f, theMidpoint(lo, hi), hi))))
+                        [by discharge given-mid-under-hi]
+                    }
+                  @conclusion-at-hi |
+                    less_or_equal(lo, theMidpoint(lo, hi)) ->
+                      less_or_equal(theMidpoint(lo, hi), hi) ->
+                      (not boundedOn(f, lo, hi)) ->
+                      ((keepsUnboundedLeft(f, q, lo, hi) ->
+                      (not boundedOn(f, lo, theMidpoint(lo, hi))))
+                      and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+                      (not boundedOn(f, theMidpoint(lo, hi), hi))))
+                    [by discharge given-lo-under-mid]
+                }
+              @discharge-hi |
+                forall hi: Real;
+                  less_or_equal(lo, theMidpoint(lo, hi)) ->
+                  less_or_equal(theMidpoint(lo, hi), hi) ->
+                  (not boundedOn(f, lo, hi)) ->
+                  ((keepsUnboundedLeft(f, q, lo, hi) ->
+                  (not boundedOn(f, lo, theMidpoint(lo, hi))))
+                  and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+                  (not boundedOn(f, theMidpoint(lo, hi), hi))))
+                [by generalize generalize-hi]
+            }
+          @discharge-lo |
+            forall lo, hi: Real;
+              less_or_equal(lo, theMidpoint(lo, hi)) ->
+              less_or_equal(theMidpoint(lo, hi), hi) ->
+              (not boundedOn(f, lo, hi)) ->
+              ((keepsUnboundedLeft(f, q, lo, hi) ->
+              (not boundedOn(f, lo, theMidpoint(lo, hi))))
+              and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+              (not boundedOn(f, theMidpoint(lo, hi), hi))))
+            [by generalize generalize-lo]
+        }
+      @discharge-q |
+        forall q: Real; forall lo, hi: Real;
+          less_or_equal(lo, theMidpoint(lo, hi)) ->
+          less_or_equal(theMidpoint(lo, hi), hi) ->
+          (not boundedOn(f, lo, hi)) ->
+          ((keepsUnboundedLeft(f, q, lo, hi) ->
+          (not boundedOn(f, lo, theMidpoint(lo, hi))))
+          and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+          (not boundedOn(f, theMidpoint(lo, hi), hi))))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall f: Fn; forall q: Real; forall lo, hi: Real;
+      less_or_equal(lo, theMidpoint(lo, hi)) ->
+      less_or_equal(theMidpoint(lo, hi), hi) ->
+      (not boundedOn(f, lo, hi)) ->
+      ((keepsUnboundedLeft(f, q, lo, hi) ->
+      (not boundedOn(f, lo, theMidpoint(lo, hi))))
+      and ((not keepsUnboundedLeft(f, q, lo, hi)) ->
+      (not boundedOn(f, theMidpoint(lo, hi), hi))))
     [by generalize generalize-f]
 qed
