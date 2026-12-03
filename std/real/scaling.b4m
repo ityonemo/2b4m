@@ -4,6 +4,7 @@
 // equal to toReal(n)·θ.
 
 theory real <<< "std/real.b4m"
+theory qneg <<< "std/quantifier-negation.b4m"
 theory peano <<< "std/peano.b4m"
 
 sort Real = real.Real
@@ -44,6 +45,10 @@ intheory scaleSwap
 intheory scaleOfZero
 intheory toRealNonneg
 intheory toRealOfSuccIsPositive
+intheory theImageSetIsNonempty
+intheory theSuccessorIsAnImage
+intheory theOneShiftMovesAcross
+intheory theRealsAreArchimedean
 
 // n·θ = toReal(n)·θ.
 theorem scaleIsProduct: forall t: Real; forall n: Nat; scale(n, t) = mul(toReal(n), t)
@@ -381,4 +386,367 @@ proof
   @conclusion |
     forall n: Nat; less_than(ZERO, toReal(succ(n)))
     [by generalize generalize-n]
+qed
+
+// ℝ AS AN ELEMENT SORT, so the quantifier-negation schemas reach it.
+model ARealIsAnElement {
+  qneg.Element: Real
+}
+
+// -- what the Archimedean argument reads --------------------------------------------------------
+
+// THE IMAGE SET IS NONEMPTY — zero is `toReal(0)`.
+theorem theImageSetIsNonempty: exists x: Real; exists k: Nat; x = toReal(k)
+proof
+  @zero-is-the-zeroth-image |
+    toReal(NAT_ZERO) = ZERO
+    [by cite toRealZero]
+  @zero-is-an-image-at-zero |
+    exists k: Nat; ZERO = toReal(k)
+    [by witness(NAT_ZERO) theFlippedZeroImage]
+  @theFlippedZeroImage |
+    ZERO = toReal(NAT_ZERO)
+    [by symmetry zero-is-the-zeroth-image]
+  @conclusion |
+    exists x: Real; exists k: Nat; x = toReal(k)
+    [by witness(ZERO) zero-is-an-image-at-zero]
+qed
+
+// EVERY `toReal(n)` IS AN IMAGE — reflexivity, needed because the set is written with an
+// existential rather than as a range.
+theorem theSuccessorIsAnImage: forall n: Nat; exists k: Nat; toReal(n) = toReal(k)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @it-is-itself |
+        toReal(n) = toReal(n)
+        [by reflexivity]
+      @conclusion-at-n |
+        exists k: Nat; toReal(n) = toReal(k)
+        [by witness(n) it-is-itself]
+    }
+  @conclusion |
+    forall n: Nat; exists k: Nat; toReal(n) = toReal(k)
+    [by generalize generalize-n]
+qed
+
+// MOVING A ONE ACROSS: `y - 1 < x` gives `y < x + 1`. A ring rearrangement under the order.
+theorem theOneShiftMovesAcross: forall x, y: Real;
+  real.less_than(real.sub(y, ONE), x) -> real.less_than(y, real.add(x, ONE))
+proof
+  @adding-on-the-right-preserves |
+    forall u, v, c: Real; real.less_than(u, v) -> real.less_than(real.add(u, c), real.add(v, c))
+    [using import(real) lessThanAddRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-below |
+            assume real.less_than(real.sub(y, ONE), x) {
+              @below |
+                real.less_than(real.sub(y, ONE), x)
+                [by hypothesis given-below]
+              @shifted-by-one |
+                real.less_than(real.add(real.sub(y, ONE), ONE), real.add(x, ONE))
+                [using specialize adding-on-the-right-preserves(real.sub(y, ONE), x, ONE) below]
+              @the-shift-cancels |
+                real.add(real.sub(y, ONE), ONE) = y
+                [using polynomial(real)]
+              @conclusion-moved |
+                real.less_than(y, real.add(x, ONE))
+                [by rewrite the-shift-cancels shifted-by-one]
+            }
+          @conclusion-at-y |
+            real.less_than(real.sub(y, ONE), x) -> real.less_than(y, real.add(x, ONE))
+            [by discharge given-below]
+        }
+      @discharge-y |
+        forall y: Real;
+          real.less_than(real.sub(y, ONE), x) -> real.less_than(y, real.add(x, ONE))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real;
+      real.less_than(real.sub(y, ONE), x) -> real.less_than(y, real.add(x, ONE))
+    [by generalize generalize-x]
+qed
+
+// -- the Archimedean property -------------------------------------------------------------------
+
+// THE REALS ARE ARCHIMEDEAN: no real bounds every `toReal(n)`. Derived, not assumed — from
+// COMPLETENESS, which is the only axiom that could give it. Suppose `m` bounded them all: the
+// set of `toReal(n)` is nonempty and bounded above, so it has a least upper bound `L`. Then
+// `L - 1` is NOT an upper bound (it is below `L`, and `L` is least), so some `toReal(k)` exceeds
+// it — whence `toReal(succ(k)) = toReal(k) + 1` exceeds `L`, contradicting `L`'s being an upper
+// bound at all.
+//
+// WHAT IT IS FOR: any argument that beats a fixed bound by going far enough out. The Extreme
+// Value Theorem's boundedness half is the first consumer — a sequence whose n-th image exceeds
+// `n` cannot be bounded, and this is why.
+theorem theRealsAreArchimedean: forall m: Real; exists n: Nat; real.less_than(m, toReal(n))
+proof
+  @the-successor-adds-one |
+    forall k: Nat; toReal(succ(k)) = real.add(toReal(k), ONE)
+    [by cite toRealSucc]
+  @not-at-most-means-greater |
+    forall x, y: Real; (not real.less_or_equal(x, y)) -> real.less_than(y, x)
+    [using import(real) notLessOrEqualImpliesLessThan]
+  @at-most-is-not-greater |
+    forall x, y: Real; real.less_or_equal(x, y) iff (not real.less_than(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @subtracting-a-positive-decreases |
+    forall x, ep: Real; real.less_than(ZERO, ep) -> real.less_than(real.sub(x, ep), x)
+    [using import(real) subtractingAPositiveDecreases]
+  @one-is-positive |
+    real.less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @adding-one-to-a-big-enough-value |
+    forall x, y: Real;
+      real.less_than(real.sub(y, ONE), x) -> real.less_than(y, real.add(x, ONE))
+    [by cite theOneShiftMovesAcross]
+  @generalize-m |
+    fix m: Real {
+      // SUPPOSE `m` bounds every image.
+      @suppose-m-bounds-them-all |
+        assume not (exists n: Nat; real.less_than(m, toReal(n))) {
+          @no-image-exceeds-m |
+            not (exists n: Nat; real.less_than(m, toReal(n)))
+            [by hypothesis suppose-m-bounds-them-all]
+          @every-image-is-at-most-m |
+            forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, m)
+            [by generalize at-every-image]
+          @at-every-image |
+            fix x: Real {
+              @given-an-image |
+                assume exists k: Nat; x = toReal(k) {
+                  @it-is-an-image |
+                    exists k: Nat; x = toReal(k)
+                    [by hypothesis given-an-image]
+                  @conclusion-it-is-under-m |
+                    real.less_or_equal(x, m)
+                    [by unpacked with-the-index]
+                  @with-the-index |
+                    unpack k0: Nat from it-is-an-image {
+                      @x-is-the-image |
+                        x = toReal(k0)
+                        [by hypothesis with-the-index]
+                      // were it above m, it would be the missing witness
+                      @suppose-x-exceeds-m |
+                        assume real.less_than(m, toReal(k0)) {
+                          @it-exceeds-m |
+                            real.less_than(m, toReal(k0))
+                            [by hypothesis suppose-x-exceeds-m]
+                          @a-witness-exists |
+                            exists n: Nat; real.less_than(m, toReal(n))
+                            [by witness(k0) it-exceeds-m]
+                          @conclusion-contradictory |
+                            real.less_or_equal(toReal(k0), m)
+                            [using tautology a-witness-exists no-image-exceeds-m]
+                        }
+                      @exceeding-is-contradictory |
+                        real.less_than(m, toReal(k0)) -> real.less_or_equal(toReal(k0), m)
+                        [by discharge suppose-x-exceeds-m]
+                      @the-image-criterion |
+                        real.less_or_equal(toReal(k0), m) iff (not real.less_than(m, toReal(k0)))
+                        [using specialize at-most-is-not-greater(toReal(k0), m)]
+                      @the-image-is-under-m |
+                        real.less_or_equal(toReal(k0), m)
+                        [using tautology the-image-criterion exceeding-is-contradictory]
+                      @conclusion-with-the-index |
+                        real.less_or_equal(x, m)
+                        [by rewrite x-is-the-image the-image-is-under-m]
+                    }
+                }
+              @conclusion-at-this-value |
+                (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, m)
+                [by discharge given-an-image]
+            }
+          @zero-is-an-image |
+            exists x: Real; exists k: Nat; x = toReal(k)
+            [by cite theImageSetIsNonempty]
+          @m-bounds-the-set |
+            exists bound: Real;
+              forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, bound)
+            [by witness(m) every-image-is-at-most-m]
+          @a-supremum-exists |
+            exists sup: Real;
+              (forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, sup))
+              and (forall b2: Real;
+              (forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, b2)) ->
+              real.less_or_equal(sup, b2))
+            [using instantiation real.completeness((fun x: Real => exists k: Nat; x = toReal(k))) zero-is-an-image m-bounds-the-set]
+          @conclusion-contradictory-overall |
+            exists n: Nat; real.less_than(m, toReal(n))
+            [by unpacked with-the-supremum]
+          @with-the-supremum |
+            unpack sup0: Real from a-supremum-exists {
+              @the-supremum-facts |
+                (forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, sup0))
+                  and (forall b2: Real;
+                  (forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, b2)) ->
+                  real.less_or_equal(sup0, b2))
+                [by hypothesis with-the-supremum]
+              @sup0-bounds-the-images |
+                forall x: Real; (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, sup0)
+                [by and_lhs the-supremum-facts]
+              @sup0-is-least |
+                forall b2: Real;
+                  (forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, b2)) ->
+                  real.less_or_equal(sup0, b2)
+                [by and_rhs the-supremum-facts]
+              // `sup0 - 1` is below `sup0`, so it is NOT an upper bound.
+              @one-less-is-below |
+                real.less_than(real.sub(sup0, ONE), sup0)
+                [using specialize subtracting-a-positive-decreases(sup0, ONE) one-is-positive]
+              @suppose-one-less-bounds |
+                assume forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE)) {
+                  @one-less-bounds |
+                    forall x: Real;
+                      (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE))
+                    [by hypothesis suppose-one-less-bounds]
+                  @sup0-is-under-one-less |
+                    real.less_or_equal(sup0, real.sub(sup0, ONE))
+                    [using specialize sup0-is-least(real.sub(sup0, ONE)) one-less-bounds]
+                  @the-criterion-here |
+                    real.less_or_equal(sup0, real.sub(sup0, ONE)) iff
+                      (not real.less_than(real.sub(sup0, ONE), sup0))
+                    [using specialize at-most-is-not-greater(sup0, real.sub(sup0, ONE))]
+                  @conclusion-contradictory-bound |
+                    exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k))
+                    [using tautology the-criterion-here sup0-is-under-one-less one-less-is-below]
+                }
+              @one-less-cannot-bound |
+                (forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE))) ->
+                  (exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k)))
+                [by discharge suppose-one-less-bounds]
+              // so SOME image exceeds `sup0 - 1`
+              // `one-less-cannot-bound` says: IF one-less bounds every image THEN some image
+              // exceeds it — vacuously absurd, so the bound must already fail. Reaching the
+              // witness needs the quantifier-negation schema, since `tautology` reads the
+              // universal as an atom.
+              @either-one-less-bounds-or-not |
+                (forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE)))
+                  or (not (forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE))))
+                [using tautology]
+              @an-image-exceeds-one-less |
+                exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k))
+                [by common_conclusion either-one-less-bounds-or-not when-it-bounds when-it-fails]
+              @when-it-bounds |
+                assume forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE)) {
+                  @it-bounds |
+                    forall x: Real;
+                      (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE))
+                    [by hypothesis when-it-bounds]
+                  @conclusion-when-it-bounds |
+                    exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k))
+                    [by modus_ponens one-less-cannot-bound it-bounds]
+                }
+              @when-it-fails |
+                assume not (forall x: Real;
+                  (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE))) {
+                  @it-fails |
+                    not (forall x: Real;
+                      (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE)))
+                    [by hypothesis when-it-fails]
+                  @a-counterexample-exists |
+                    exists x: Real;
+                      not ((exists k: Nat; x = toReal(k)) ->
+                      real.less_or_equal(x, real.sub(sup0, ONE)))
+                    [by modus_ponens theFailedBoundYieldsAValue it-fails]
+                  @theFailedBoundYieldsAValue |
+                    (not (forall x: Real;
+                      (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE)))) ->
+                      (exists x: Real;
+                      not ((exists k: Nat; x = toReal(k)) ->
+                      real.less_or_equal(x, real.sub(sup0, ONE))))
+                    [using model(ARealIsAnElement) qneg.negatedUniversalYieldsAWitness((fun x: Real => (exists k: Nat; x = toReal(k)) -> real.less_or_equal(x, real.sub(sup0, ONE))))]
+                  @conclusion-when-it-fails |
+                    exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k))
+                    [by unpacked with-the-counterexample]
+                  @with-the-counterexample |
+                    unpack bad0: Real from a-counterexample-exists {
+                      @it-is-a-counterexample |
+                        not ((exists k: Nat; bad0 = toReal(k)) ->
+                          real.less_or_equal(bad0, real.sub(sup0, ONE)))
+                        [by hypothesis with-the-counterexample]
+                      @it-is-an-image |
+                        exists k: Nat; bad0 = toReal(k)
+                        [using tautology it-is-a-counterexample]
+                      @it-is-not-under |
+                        not real.less_or_equal(bad0, real.sub(sup0, ONE))
+                        [using tautology it-is-a-counterexample]
+                      @it-exceeds-one-less |
+                        real.less_than(real.sub(sup0, ONE), bad0)
+                        [using specialize not-at-most-means-greater(bad0, real.sub(sup0, ONE)) it-is-not-under]
+                      @conclusion-with-the-counterexample |
+                        exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k))
+                        [by unpacked with-its-index]
+                      @with-its-index |
+                        unpack idx0: Nat from it-is-an-image {
+                          @bad0-is-that-image |
+                            bad0 = toReal(idx0)
+                            [by hypothesis with-its-index]
+                          @that-image-exceeds |
+                            real.less_than(real.sub(sup0, ONE), toReal(idx0))
+                            [by rewrite bad0-is-that-image it-exceeds-one-less]
+                          @conclusion-with-its-index |
+                            exists k: Nat; real.less_than(real.sub(sup0, ONE), toReal(k))
+                            [by witness(idx0) that-image-exceeds]
+                        }
+                    }
+                }
+              @conclusion-with-the-supremum |
+                exists n: Nat; real.less_than(m, toReal(n))
+                [by unpacked with-the-big-image]
+              @with-the-big-image |
+                unpack big0: Nat from an-image-exceeds-one-less {
+                  @big0-exceeds-one-less |
+                    real.less_than(real.sub(sup0, ONE), toReal(big0))
+                    [by hypothesis with-the-big-image]
+                  @the-successor-exceeds-sup0 |
+                    real.less_than(sup0, real.add(toReal(big0), ONE))
+                    [using specialize adding-one-to-a-big-enough-value(toReal(big0), sup0) big0-exceeds-one-less]
+                  @the-successor-image |
+                    toReal(succ(big0)) = real.add(toReal(big0), ONE)
+                    [using specialize the-successor-adds-one(big0)]
+                  @the-successor-image-exceeds-sup0 |
+                    real.less_than(sup0, toReal(succ(big0)))
+                    [by rewrite the-successor-image the-successor-exceeds-sup0]
+                  // but sup0 bounds every image
+                  @every-image-is-an-image |
+                    forall n: Nat; exists k: Nat; toReal(n) = toReal(k)
+                    [by cite theSuccessorIsAnImage]
+                  @the-successor-is-an-image |
+                    exists k: Nat; toReal(succ(big0)) = toReal(k)
+                    [using specialize every-image-is-an-image(succ(big0))]
+                  @the-successor-is-under-sup0 |
+                    real.less_or_equal(toReal(succ(big0)), sup0)
+                    [using specialize sup0-bounds-the-images(toReal(succ(big0))) the-successor-is-an-image]
+                  @the-bound-criterion |
+                    real.less_or_equal(toReal(succ(big0)), sup0) iff
+                      (not real.less_than(sup0, toReal(succ(big0))))
+                    [using specialize at-most-is-not-greater(toReal(succ(big0)), sup0)]
+                  @conclusion-with-the-big-image |
+                    exists n: Nat; real.less_than(m, toReal(n))
+                    [using tautology the-bound-criterion the-successor-is-under-sup0 the-successor-image-exceeds-sup0]
+                }
+            }
+        }
+      @assuming-a-bound-is-contradictory |
+        (not (exists n: Nat; real.less_than(m, toReal(n)))) ->
+          (exists n: Nat; real.less_than(m, toReal(n)))
+        [by discharge suppose-m-bounds-them-all]
+      @conclusion-at-m |
+        exists n: Nat; real.less_than(m, toReal(n))
+        [using tautology assuming-a-bound-is-contradictory]
+    }
+  @conclusion |
+    forall m: Real; exists n: Nat; real.less_than(m, toReal(n))
+    [by generalize generalize-m]
 qed
