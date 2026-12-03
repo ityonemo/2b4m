@@ -325,6 +325,12 @@ citation; `[by cite I.thm]` is the same effect but a plain re-checked obligation
 - `specialize HEAD(args) hyps…` — apply a `forall`-quantified fact in one step (∀-elim at args + modus_ponens each hyp; emits the kernel chain). `HEAD` may be a declared THEOREM/AXIOM name **or a LOCAL STEP LABEL** (a `forall`-shaped assumed/derived step) — no need to hand-roll `apply_at`+`modus_ponens` for a local universal.
 - `ext` — extensionality reduction (sets/functions) → propositional residue.
 - `tautology refs…` — propositional consequence (decides iff goals; consumes iff/`and`/`or`/`->` hyps). Atom cap 16. **Every non-propositional subformula is an OPAQUE ATOM** — see the gotcha below.
+- `quantifier_negation premise` — move a negation across a quantifier (De Morgan). ONE cited
+  premise, whose shape picks the direction: `not (forall x; B)`→`exists x; not B`,
+  `not (exists x; B)`→`forall x; not B`, and both converses (rows 3/4 need the body headed by
+  `not`). Blind to the body, so a bounded quantifier works — this is how every "not a peak" /
+  "not bounded" / "not continuous" hypothesis unfolds. `tautology` cannot do it: a quantifier
+  is one opaque atom to it.
 - `arithmetic refs…` — linear arithmetic over Nat (Presburger). `arithmetic(module)` / `fallback(thm)` variants. `fallback(thm)` cites a proven theorem for a decide-but-can't-certify goal; the goal may be `thm` VERBATIM or a SPECIALIZED INSTANCE (the matcher infers the ∀-witnesses and discharges `thm`'s `->` antecedents from the step's refs, emitting a kernel-checked apply_at+mp chain).
 - **Inputs are NAMED; guard obligations are FOUND.** The list after a tactic is exactly
   what the inference consumes — `[using <tactic> <args>(…) input1 input2 …]`: the hyps

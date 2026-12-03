@@ -87,6 +87,7 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 | `assoc` (+`_q`) | the lemma ARGUMENT's statement and its `f(f(a,b),c) = f(a,f(b,c))` shape; **both sides right-nested to one normal form** | `finishReorder`'s certificate |
 | `assoc_commut` (+`_q`) | arg count (0 or 3); cited rule statements; distribution pre-pass; **both sides sorted to the same summand multiset** | `finishReorder`'s certificate |
 | `tautology` | premise step resolution; **`smt.tautology` — the goal is a propositional consequence** | the `TautAst` certificate |
+| `quantifier_negation` | premise step resolution; **the whole check — the premise is one of the four De Morgan shapes AND the goal is the dual that shape licenses** (a term-id comparison, so alpha) | emitting the move's skeleton. The decision is TOTAL, so nothing a strict run would reject is admitted here: both modes refuse with the same diagnostic |
 | `chain` | goal is an equation; ≥1 cited equation; each equation's statement and eq-shape; **the BFS connects the goal's two sides** | the path's rewrite-step certificate |
 | `extensionality` (+`_q`) | the ext lemma and every unfold lemma resolve; **`emitExtSetResidue`'s `smt.tautology` closes the pointwise obligation** — reached by running the emitter and discarding its steps, since the decision lives inside it | packaging the emitted steps as the synthetic schema |
 | `model` | the model name resolves and is a model; exactly one cited theorem; **the transferred statement α-matches the claim** | the per-axiom OBLIGATION COVERAGE check (below) |
@@ -268,6 +269,7 @@ only strict notices.
 | `assoc` | `Accelerants/Assoc.zig` | right-nest both sides by the cited lemma (confluent + terminating, so right-nesting is canonical), emit the chain | the operator is associative. The lemma is still resolved, since it identifies the operator |
 | `simplify` | `Accelerants/Simplify.zig` | normalize both sides by the cited rules to a shared form, emit the `EqCert` join | the cited rules hold — statements are read, proofs are not |
 | `chain` | `Accelerants/Chain.zig` | BFS a rewrite path between the goal's two sides, emit it | as `simplify` |
+| `quantifier_negation` | `Accelerants/QuantifierNegation.zig` | one of four skeletons, picked by the premise's shape: three constructive (`witness`/`apply_at` into a `contradiction`), and the classical `not (forall …)` via a double-negation detour | nothing beyond the emission. The premise-and-goal match IS the check, so the word buys `--fast` only the skeleton it skips |
 | `specialize` | `Accelerants/Specialize.zig` | instantiate the head at the args, emit `cite_ref → apply_at → modus_ponens` | the head's statement (the claim is still α-matched) |
 | `model` / `import` | engine words, not term builders | re-prove the source under the mapping / cite the imported fact | the α-match only |
 

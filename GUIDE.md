@@ -72,6 +72,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `TACTIC: polynomial` | nonlinear `add`/`mul` polynomial identities |
 | `TACTIC: extensionality` | extensionality-reduction (sets/functions) |
 | `TACTIC: tautology` | propositional consequence |
+| `TACTIC: quantifier_negation` | move a negation across a quantifier (De Morgan), the premise picking the direction |
 | `TACTIC: arithmetic` | linear arithmetic over Nat |
 
 (The `_quantified` variant of a tactic — `simplify_quantified`, `assoc_commut_quantified`,
@@ -1422,7 +1423,8 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
   accelerant tactics — `simplify`, `simplify_quantified`, `assoc_commut`,
   `assoc_commut_quantified`, `assoc`, `assoc_quantified`, `polynomial`,
   `polynomial_quantified`, `tautology`, `arithmetic`, `arithmetic_quantified`,
-  `specialize`, `chain`, `extensionality`, `extensionality_quantified`.
+  `specialize`, `chain`, `extensionality`, `extensionality_quantified`,
+  `quantifier_negation`.
 
 | Rule | Meaning |
 |---|---|
@@ -2133,7 +2135,9 @@ look obviously true:
   `g = E`, `discharge`, and THEN hand the implication plus `g != E` to `tautology`.
 - **A quantified statement is one atom.** `forall x: T; p(x)` does not yield `p(a)`.
   Reasoning INSIDE a quantifier wants `fix` + `specialize` (or `apply_at`), and only
-  the resulting quantifier-free facts are `tautology`'s business.
+  the resulting quantifier-free facts are `tautology`'s business. For the one move the
+  atom view blocks most often — pushing a negation across a quantifier — use
+  `quantifier_negation`, which reads the binder `tautology` cannot see.
 - **`f(a) = b` says nothing about `f`.** Congruence, injectivity and function
   application are all invisible to it; those are `rewrite`, `symmetry`, and the
   relevant lemma.
@@ -2143,6 +2147,55 @@ the step you still owe. What `tautology` IS for: collapsing a modus-ponens ladde
 combining `and`/`or`/`->`/`iff` hypotheses, and closing a goal from a derived
 implication plus its refuting fact — the apply-a-lemma idiom, once the
 non-propositional work is already done as its own steps.
+
+### TACTIC: quantifier_negation
+
+Move a negation across a quantifier (De Morgan for binders).
+
+`[using quantifier_negation premise]` takes exactly ONE cited premise, and **the premise's
+shape picks the direction.** One word, four moves:
+
+| cited premise | goal it licenses |
+|---|---|
+| `not (forall x: S; B)` | `exists x: S; not B` |
+| `not (exists x: S; B)` | `forall x: S; not B` |
+| `exists x: S; not B` | `not (forall x: S; B)` |
+| `forall x: S; not B` | `not (exists x: S; B)` |
+
+So a consumer writes the conclusion it wants and cites the hypothesis it has; there is no
+direction argument to get wrong.
+
+```2b4m
+@the-bound-fails |
+  not (forall m: Real; less_or_equal(n, m) -> less_or_equal(apply(f, m), bound))
+  [by hypothesis given-the-bound-fails]
+@a-counterexample |
+  exists m: Real; not (less_or_equal(n, m) -> less_or_equal(apply(f, m), bound))
+  [using quantifier_negation the-bound-fails]
+```
+
+**The tactic is blind to the body, which is the point.** It moves the negation across the
+BINDER and negates whatever body it finds — an atom, an implication, a nested quantifier,
+anything. The bounded-quantifier shape above is what nearly every real use looks like (`n`
+is not a peak, `f` is not bounded, `f` is not continuous at `x`), and the consumer takes the
+resulting implication apart itself.
+
+**Rows 3 and 4 need the body headed by `not`.** `exists x: S; p(x)` licenses nothing —
+there is no negation to move — and is refused.
+
+**What it checks, and when.** The DECISION reads the premise, computes the single conclusion
+that shape licenses, and compares it with the goal. Both halves must match: an unrecognised
+premise is refused (`the cited premise '…' is not a negated quantifier …`), and a recognised
+premise whose dual is not the stated goal is refused with both printed (`the premise '…'
+gives '…', but the step claims '…'`). That decision is the WHOLE check — it is total, never
+admitting a move it could not certify — so `--fast` and strict refuse identically. The
+certificate it then emits is mechanical: three of the moves are constructive, and
+`not (forall …)` takes the classical double-negation detour, since there is no witness to
+produce.
+
+**Why it is a word at all:** `tautology` cannot make these moves. A quantified formula is
+one opaque atom to it, so a negated quantifier and its dual are two unrelated atoms (see
+`### TACTIC: tautology`). Hand-rolling one move costs about fifty lines.
 
 ### TACTIC: arithmetic
 

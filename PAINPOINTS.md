@@ -698,7 +698,7 @@ Fix: do the non-propositional step yourself, then let `tautology` close it.
 
 An `iff` axiom likewise needs explicit elimination before either direction is usable.
 
-## 21b. `tautology` cannot push NEGATION THROUGH A QUANTIFIER, and no primitive does
+## 21b. `tautology` cannot push NEGATION THROUGH A QUANTIFIER — CLOSED by `quantifier_negation`
 
 A `forall` is ONE ATOM to `tautology`, so `not (forall x; P(x))` and `exists x; not P(x)` are
 two unrelated atoms and neither yields the other. Same for `not (exists x; P(x))` versus
@@ -726,21 +726,28 @@ the universal by `generalize` over a `fix`, proving each instance by a NESTED co
 then `both` that universal against the hypothesis's negated universal and `tautology` the
 outer contradiction. Two nested contradiction blocks for one De Morgan step.
 
-**MITIGATED, not closed.** `std/quantifier-negation.b4m` carries all four directions as theorem
-SCHEMAS over `Element`, so each use is one `instantiation` instead of fifty lines — measured on
-the first consumer. A carrier with its own sort reaches them through a one-line model block
-(`Element: Nat`), which works now that a model-transferred schema's argument can capture a local
-binder (see the ledger).
+**CLOSED 2026-12-03 by the `quantifier_negation` accelerant** (`ddd6b78`). One word covers all
+four directions, and the CITED PREMISE's shape picks which — so the unfolding above is one step:
 
-So the ENTRY STAYS, because the language still cannot make the move: the schemas are a library
-workaround, and a reader who does not know they exist still writes the fifty lines. What would
-close it:
+```2b4m
+@a-counterexample |
+  exists m: Nat; not (less_or_equal(n, m) -> less_or_equal(at(s, m), at(s, n)))
+  [using quantifier_negation the-peak-fails]
+```
 
-1. A kernel primitive pair, which is what the rules table is missing.
-2. Teaching `tautology` to look under a binder, which it is not built to do.
+The route this entry proposed (a kernel primitive pair, or teaching `tautology` to look under a
+binder) is not the route taken. An accelerant is the right layer: the move is decidable from the
+premise's shape alone, so the decision is a term-shape match and the certificate is one of four
+fixed skeletons — no search, and nothing added to the kernel's 26 rules.
 
-Until then, reach for `std/quantifier-negation.b4m` whenever a hypothesis arrives as a negated
-quantifier — every unfolding of a "not a peak" / "not bounded" / "not continuous" hypothesis.
+The decision checks BOTH halves (the premise is one of the four shapes, and the goal is the dual
+that shape licenses), which makes it total: it never admits a move it could not certify, so
+`--fast` and strict refuse identically. See `### TACTIC: quantifier_negation` in GUIDE.md.
+
+`std/quantifier-negation.b4m` is deleted with its examples file: the word subsumes it, and the
+five consumer sites across three files each collapsed to one step — dropping two model blocks
+and the `Element`-sort indirection they existed to cross.
+
 
 ## 22. `polynomial` is a SCALAR-layer tactic
 
