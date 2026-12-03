@@ -49,11 +49,11 @@ pub const SchemaSlot = enum {
 /// How a call site's premises line up against the instance's `->` antecedents (phase 3).
 /// Declared by each tactic as `pub const premise_shape`.
 pub const PremiseShape = enum {
-    /// the LOCAL equation refs are the antecedents — minus any the producer DROPPED (recorded
-    /// in `producer_premise_refs`); globals are cited inside the certificate
+    /// the LOCAL refs are the antecedents — minus any the producer DROPPED (recorded in
+    /// `producer_premise_refs`); a GLOBAL fact is cited inside the certificate instead. THE
+    /// DEFAULT, and what every word but `specialize` uses: it is what lets a ref slot take a
+    /// fact or a step alike.
     local_refs_kept,
-    /// no head: the antecedents ARE the cited refs, in order (tautology)
-    refs_in_order,
     /// a LOCAL head is the first antecedent, then the hyp refs (specialize)
     head_then_refs,
 };

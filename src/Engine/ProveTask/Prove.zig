@@ -2703,9 +2703,8 @@ fn produceAccelerant(self: *Prove, st: *Site, w: *const Walk, e: *Elab, goal: Te
 
 /// The premise refs an accelerant's `schema_instance` discharges, in the synthetic body's
 /// antecedent order. Each accelerant's body has a matching antecedent order:
-///   - tautology: exactly the cited refs (the schema body's `prem0 -> … -> goal`), no head.
-///   - simplify(_quantified): only the LOCAL cited rules (a global rule is cited INSIDE the
-///     synthetic proof, not discharged here) — matching `produceSimplify`'s antecedents.
+///   - every word but specialize: only the LOCAL cited refs (a global fact is cited INSIDE the
+///     synthetic proof, not discharged here) — matching each producer's antecedents.
 ///   - specialize: the head-cite step (only when the head is LOCAL — a global head is cited
 ///     inside the synthetic proof, not discharged here) followed by the hyps.
 fn accelerantPremises(self: *Prove, w: *const Walk, c: ast.Step.Claim) Error![]const kernel.SRef {
@@ -2718,12 +2717,6 @@ fn accelerantPremises(self: *Prove, w: *const Walk, c: ast.Step.Claim) Error![]c
         .local_refs_kept => {
             if (self.producer_premise_refs) |kept| return self.localRefsToSteps(w, kept);
             return self.localRefsToSteps(w, c.refs);
-        },
-        // no head: the antecedents ARE the cited refs, in order.
-        .refs_in_order => {
-            const out = try self.ctx.arena.alloc(kernel.SRef, c.refs.len);
-            for (c.refs, out) |r, *o| o.* = try self.resolveStepRef(w, r);
-            return out;
         },
         // head in `c.schema`, hyps in `c.refs`. A LOCAL head becomes the FIRST premise (its
         // formula is the synthetic schema's first antecedent); a GLOBAL head is not a premise.

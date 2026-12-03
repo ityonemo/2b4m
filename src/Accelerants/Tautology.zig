@@ -21,7 +21,9 @@ const Error = Site.Error;
 const common = @import("common.zig");
 
 pub const schema_slot: Accelerants.SchemaSlot = .none;
-pub const premise_shape: Accelerants.PremiseShape = .refs_in_order;
+/// a LOCAL cited premise is an antecedent the call site discharges; a GLOBAL fact is cited
+/// inside the certificate instead (so the word reads a fact or a step alike)
+pub const premise_shape: Accelerants.PremiseShape = .local_refs_kept;
 /// `Claim.args` name LEMMAS (not value terms): demanded as facts, never elaborated as terms
 pub const lemma_args = false;
 
@@ -66,20 +68,36 @@ pub fn produceTautology(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: 
     // own comment below says "no --fast escape", which the early admit here silently undid.
     var b: Accelerants.Builder = .{ .arena = site.ctx.arena, .interner = site.ctx.interner, .pool = site.pool, .loc = c.rule.start };
 
-    // premises = the cited LOCAL steps' formulae (in ref order — the body's antecedent order).
-    const prems = try site.ctx.arena.alloc(common.TautAst.Prem, c.refs.len);
-    for (c.refs, prems) |r, *out| {
-        const sref = try site.resolveStepRef(w, r);
-        out.* = .{
-            .formula = site.producerPremiseFormula(sref),
-            .label = try site.freshNamed("prem"), // the restated-hypothesis step (in the block)
-            .blk_label = try site.freshNamed("assume-prem"), // the assume block itself
-        };
+    // A PREMISE IS A STEP OR A FACT, split ONCE here so nothing downstream re-decides. A live
+    // local step label becomes one of the synthetic's antecedents (an `assume` block the call
+    // site discharges); a GLOBAL axiom/theorem is already proved, so it is cited as a flat step
+    // inside the certificate and is NOT an antecedent. Phase 1 demanded both kinds.
+    var prem_list: std.ArrayList(common.TautAst.Prem) = .empty;
+    const Cited = struct { ref: @TypeOf(c.refs[0]), label: StrId, formula: TermId };
+    var cited: std.ArrayList(Cited) = .empty;
+    for (c.refs) |r| {
+        if (r.qualifier == InternPool.Index.none and w.findStep(Site.tokName(r)) != null) {
+            try prem_list.append(site.ctx.arena, .{
+                .formula = site.producerPremiseFormula(try site.resolveStepRef(w, r)),
+                .label = try site.freshNamed("prem"), // the restated-hypothesis step (in the block)
+                .blk_label = try site.freshNamed("assume-prem"), // the assume block itself
+            });
+        } else {
+            try cited.append(site.ctx.arena, .{
+                .ref = r,
+                .label = try site.freshNamed("prem"),
+                .formula = (try common.citedFactFormula(site, r)).formula,
+            });
+        }
     }
+    const prems = prem_list.items;
 
     // DECIDE. A non-consequence / over-cap is a HARD failure (strict-only — no --fast escape).
-    const prem_formulae = try site.ctx.arena.alloc(TermId, prems.len);
-    for (prems, prem_formulae) |p, *out| out.* = p.formula;
+    // the decision reads EVERY premise — a cited fact constrains the truth table exactly as an
+    // assumed step does; only the certificate treats them differently.
+    const prem_formulae = try site.ctx.arena.alloc(TermId, prems.len + cited.items.len);
+    for (prems, prem_formulae[0..prems.len]) |p, *out| out.* = p.formula;
+    for (cited.items, prem_formulae[prems.len..]) |p, *out| out.* = p.formula;
     const verdict = smt.tautology(site.ctx.arena, site.pool, prem_formulae, goal) catch return error.OutOfMemory;
     switch (verdict) {
         .valid => {},
@@ -116,11 +134,22 @@ pub fn produceTautology(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: 
     const abs = abstracted.abs;
     const goal_p = abstracted.goal_p;
     // rewrite each premise's formula into param space (the cert + the schema antecedents use it).
-    const prems_p = try site.ctx.arena.alloc(common.TautAst.Prem, prems.len);
-    for (prems, prems_p) |src, *out| {
+    // The cert sees LOCAL premises first, then CITED facts — it reads the list only to find a
+    // refuted premise at a leaf, where a cited fact's step serves exactly as an assumed one's.
+    const prems_p = try site.ctx.arena.alloc(common.TautAst.Prem, prems.len + cited.items.len);
+    for (prems, prems_p[0..prems.len]) |src, *out| {
         out.* = src;
         out.formula = try common.substFvarsToParams(site, src.formula, abs);
     }
+    for (cited.items, prems_p[prems.len..]) |src, *out| {
+        out.* = .{
+            .formula = try common.substFvarsToParams(site, src.formula, abs),
+            .label = src.label,
+            .blk_label = src.label, // never used: a cited fact is not wrapped in a block
+        };
+    }
+    // the LOCAL premises alone are the synthetic's antecedents (what the call site discharges).
+    const local_prems_p = prems_p[0..prems.len];
 
     // GENERATE the certificate over the param-space goal/premises. Collect the atoms once (the
     // cert's split order), then replay.
@@ -146,15 +175,22 @@ pub fn produceTautology(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: 
     var inner: std.ArrayList(ast.Step) = .empty;
     try cert.deriveGoal(&inner);
 
+    // CITE each global premise as a flat step, innermost — already proved, so no `assume`.
+    var with_cites: std.ArrayList(ast.Step) = .empty;
+    for (cited.items, prems_p[prems.len..]) |src, pr| {
+        try with_cites.append(site.ctx.arena, try b.claimStep(pr.label, try b.termExpr(pr.formula), .by, try site.internStr("cite"), &.{}, try common.headRef(site, src.ref)));
+    }
+    try with_cites.appendSlice(site.ctx.arena, inner.items);
+
     // wrap in nested `assume prem_i { restate hyp; … }` blocks, exporting each `->` back out.
-    const steps = try common.wrapTautologyPremises(site, &b, prems_p, goal_p, inner.items);
+    const steps = try common.wrapTautologyPremises(site, &b, local_prems_p, goal_p, with_cites.items);
 
     // schema body = `prem0 -> … -> goal` (an ordinary proof with no premises just = goal).
     var body_expr = try b.termExpr(goal_p);
-    var i: usize = prems_p.len;
+    var i: usize = local_prems_p.len;
     while (i > 0) {
         i -= 1;
-        body_expr = try b.implies(try b.termExpr(prems_p[i].formula), body_expr);
+        body_expr = try b.implies(try b.termExpr(local_prems_p[i].formula), body_expr);
     }
 
     // deterministic hash-name from the FULL proposition `prem0 -> … -> goal` (re-entry stable).
@@ -162,8 +198,8 @@ pub fn produceTautology(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: 
     // positionally against the call site's refs, so two steps with the same premises in a
     // different order are DIFFERENT schemas (an order-blind XOR combine once conflated them —
     // set.b4m's forward/backward union-commutativity halves).
-    const prem_formulae_p = try site.ctx.arena.alloc(TermId, prems_p.len);
-    for (prems_p, prem_formulae_p) |p, *f| f.* = p.formula;
+    const prem_formulae_p = try site.ctx.arena.alloc(TermId, local_prems_p.len);
+    for (local_prems_p, prem_formulae_p) |p, *f| f.* = p.formula;
     const full_prop = try common.impliesChain(site, goal_p, prem_formulae_p);
     const hash = Schema.termHash(site.ctx.interner, site.pool, full_prop);
     const name = try b.intern(try std.fmt.allocPrint(site.ctx.arena, "tautology{{{x}}}", .{hash}));

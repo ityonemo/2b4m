@@ -4,6 +4,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
+const lexer = @import("../lexer.zig");
 const InternPool = @import("../InternPool.zig");
 const StrId = InternPool.StrId;
 const term = @import("../term.zig");
@@ -18,8 +19,9 @@ const Error = Site.Error;
 const common = @import("common.zig");
 
 pub const schema_slot: Accelerants.SchemaSlot = .none;
-/// no head: the one cited premise IS the antecedent
-pub const premise_shape: Accelerants.PremiseShape = .refs_in_order;
+/// the cited premise is the antecedent when it is a LOCAL step; a GLOBAL fact is cited
+/// inside the certificate instead (so the word reads a fact or a step alike)
+pub const premise_shape: Accelerants.PremiseShape = .local_refs_kept;
 /// `Claim.args` name LEMMAS (not value terms): the word takes none
 pub const lemma_args = false;
 
@@ -142,8 +144,16 @@ pub fn produceQuantifierNegation(site: *Site, w: *const Walk, e: *Elab, goal: Te
     }
     var b: Accelerants.Builder = .{ .arena = site.ctx.arena, .interner = site.ctx.interner, .pool = site.pool, .loc = c.rule.start };
 
-    const sref = try site.resolveStepRef(w, c.refs[0]);
-    const premise = site.producerPremiseFormula(sref);
+    // THE PREMISE IS A STEP OR A FACT. A live local step label becomes the synthetic's
+    // antecedent, discharged by the call site; a global axiom/theorem is cited INSIDE the
+    // certificate (phase 1 already demanded it). Every other accelerant reads its refs this
+    // way, so the word takes a fact or a step alike.
+    const ref = c.refs[0];
+    const local = ref.qualifier == InternPool.Index.none and w.findStep(Site.tokName(ref)) != null;
+    const premise = if (local)
+        site.producerPremiseFormula(try site.resolveStepRef(w, ref))
+    else
+        (try common.citedFactFormula(site, ref)).formula;
 
     // DECIDE (the structural check, run in BOTH modes). Read the premise's shape; a shape none
     // of the four moves recognises is an author error — the word's whole contract is that the
@@ -183,29 +193,48 @@ pub fn produceQuantifierNegation(site: *Site, w: *const Walk, e: *Elab, goal: Te
 
     const blk_label = try site.freshNamed("assume-premise");
     const hyp_label = try site.freshNamed("premise");
-    var inner: std.ArrayList(ast.Step) = .empty;
-    try inner.append(site.ctx.arena, try b.claimStep(
-        hyp_label,
-        try b.termExpr(premise_p),
-        .by,
-        try common.internStrRt(site, "hypothesis"),
-        &.{},
-        try b.oneRef(blk_label),
-    ));
-    try emitMove(site, &b, r_p, premise_p, goal_p, hyp_label, blk_label, &inner);
 
-    // the schema body is `premise -> goal`, proved by assuming the premise.
-    const steps = try site.ctx.arena.alloc(ast.Step, 2);
-    steps[0] = try b.assumeTerm(blk_label, premise_p, inner.items);
-    const body_prop = try common.impliesChain(site, goal_p, &.{premise_p});
-    steps[1] = try b.claimStep(
-        try b.intern("conclusion"),
-        try b.termExpr(body_prop),
-        .by,
-        try common.internStrRt(site, "discharge"),
-        &.{},
-        try b.oneRef(blk_label),
-    );
+    // A LOCAL premise is an antecedent: the proof assumes it, restates the hypothesis, runs the
+    // move, and discharges — so the body is `premise -> goal`. A GLOBAL one is already proved:
+    // the proof cites it and runs the move directly, so the body is just `goal`.
+    var steps: []ast.Step = undefined;
+    var body_prop: TermId = undefined;
+    if (local) {
+        var inner: std.ArrayList(ast.Step) = .empty;
+        try inner.append(site.ctx.arena, try b.claimStep(
+            hyp_label,
+            try b.termExpr(premise_p),
+            .by,
+            try common.internStrRt(site, "hypothesis"),
+            &.{},
+            try b.oneRef(blk_label),
+        ));
+        try emitMove(site, &b, r_p, premise_p, goal_p, hyp_label, .{ .hypothesis = blk_label }, &inner);
+        body_prop = try common.impliesChain(site, goal_p, &.{premise_p});
+        steps = try site.ctx.arena.alloc(ast.Step, 2);
+        steps[0] = try b.assumeTerm(blk_label, premise_p, inner.items);
+        steps[1] = try b.claimStep(
+            try b.intern("conclusion"),
+            try b.termExpr(body_prop),
+            .by,
+            try common.internStrRt(site, "discharge"),
+            &.{},
+            try b.oneRef(blk_label),
+        );
+    } else {
+        var inner: std.ArrayList(ast.Step) = .empty;
+        try inner.append(site.ctx.arena, try b.claimStep(
+            hyp_label,
+            try b.termExpr(premise_p),
+            .by,
+            try common.internStrRt(site, "cite"),
+            &.{},
+            try common.headRef(site, ref),
+        ));
+        try emitMove(site, &b, r_p, premise_p, goal_p, hyp_label, .{ .cite = ref }, &inner);
+        body_prop = goal_p;
+        steps = inner.items;
+    }
 
     const hash = Schema.termHash(site.ctx.interner, site.pool, body_prop);
     const name = try b.intern(try std.fmt.allocPrint(site.ctx.arena, "quantifier_negation{{{x}}}", .{hash}));
@@ -232,14 +261,25 @@ pub fn produceQuantifierNegation(site: *Site, w: *const Walk, e: *Elab, goal: Te
 // `premise_label` restates the premise. All four were written by hand against the kernel
 // first; these emit those proofs with the binder sort/hint and body term substituted in.
 
-fn emitMove(site: *Site, b: *Accelerants.Builder, r: Read, premise: TermId, goal: TermId, premise_label: StrId, premise_blk: StrId, out: *std.ArrayList(ast.Step)) Error!void {
+fn emitMove(site: *Site, b: *Accelerants.Builder, r: Read, premise: TermId, goal: TermId, premise_label: StrId, prov: Provenance, out: *std.ArrayList(ast.Step)) Error!void {
     return switch (r.move) {
         .negated_universal => emitNegatedUniversal(site, b, r, premise, goal, premise_label, out),
         .negated_existential => emitNegatedExistential(site, b, r, goal, premise_label, out),
         .witnessed_negation => emitWitnessedNegation(site, b, r, premise, goal, premise_label, out),
-        .universal_negation => emitUniversalNegation(site, b, r, premise, goal, premise_blk, out),
+        .universal_negation => emitUniversalNegation(site, b, r, premise, goal, prov, out),
     };
 }
+
+/// HOW A SKELETON RE-DERIVES THE PREMISE inside a nested block. Only move 4 needs this: a
+/// `contradiction`'s pair must both live in its own block, so that move restates the premise
+/// one level in. A LOCAL premise is the enclosing `assume`'s hypothesis; a GLOBAL one is cited
+/// again, which is legal at any depth.
+const Provenance = union(enum) {
+    /// restate `[by hypothesis <block>]`
+    hypothesis: StrId,
+    /// re-cite `[by cite <fact>]`
+    cite: lexer.Token,
+};
 
 /// A `fix <hint>: <sort> { steps }` block over the move's binder. The binder is written with
 /// the eigenvariable's DISPLAY name (`#`-trimmed): a delaborated fvar renders that way, so the
@@ -396,7 +436,7 @@ fn emitWitnessedNegation(site: *Site, b: *Accelerants.Builder, r: Read, premise:
 /// `contradiction`'s pair must both live INSIDE its block, so the unpack cannot export half of
 /// one. It exports the NEGATION OF THE PREMISE instead (anything follows from the witness
 /// contradiction), which the premise restated inside the assume then contradicts.
-fn emitUniversalNegation(site: *Site, b: *Accelerants.Builder, r: Read, premise: TermId, goal: TermId, premise_blk: StrId, out: *std.ArrayList(ast.Step)) Error!void {
+fn emitUniversalNegation(site: *Site, b: *Accelerants.Builder, r: Read, premise: TermId, goal: TermId, prov: Provenance, out: *std.ArrayList(ast.Step)) Error!void {
     const exists_blk = try site.freshNamed("assume-a-witness");
     const exists_label = try site.freshNamed("a-witness-exists");
     const premise_inner = try site.freshNamed("premise-holds");
@@ -421,7 +461,10 @@ fn emitUniversalNegation(site: *Site, b: *Accelerants.Builder, r: Read, premise:
     var exists_steps: std.ArrayList(ast.Step) = .empty;
     try exists_steps.append(site.ctx.arena, try step(site, b, exists_label, the_existential, "hypothesis", &.{}, &.{exists_blk}));
     // the premise again, INSIDE this block: `contradiction` requires both of its pair here.
-    try exists_steps.append(site.ctx.arena, try step(site, b, premise_inner, premise, "hypothesis", &.{}, &.{premise_blk}));
+    try exists_steps.append(site.ctx.arena, switch (prov) {
+        .hypothesis => |blk| try step(site, b, premise_inner, premise, "hypothesis", &.{}, &.{blk}),
+        .cite => |fact| try b.claimStep(premise_inner, try b.termExpr(premise), .by, try common.internStrRt(site, "cite"), &.{}, try common.headRef(site, fact)),
+    });
     try exists_steps.append(site.ctx.arena, try unpackBlock(site, b, r, eigen, unpack_label, exists_label, unpack_steps.items));
     try exists_steps.append(site.ctx.arena, try step(site, b, premise_fails_out, neg_premise, "unpacked", &.{}, &.{unpack_label}));
 
