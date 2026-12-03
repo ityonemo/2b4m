@@ -1,0 +1,619 @@
+// std/real/bolzano-weierstrass.b4m — EVERY BOUNDED REAL SEQUENCE HAS A CONVERGENT SUBSEQUENCE.
+//
+// The compactness of a closed bounded interval, in sequence form. It is what the EXTREME VALUE
+// THEOREM runs on, and therefore what Rolle, the mean value theorem and the fundamental theorem
+// of calculus rest on in turn.
+//
+// THE ROUTE IS THE MONOTONE SUBSEQUENCE. `std/real/sequence/limit.b4m` already proves both
+// halves of monotone convergence, so the whole content here is: every sequence has a monotone
+// subsequence. The alternative route — bisect, keep a half with infinitely many terms, repeat —
+// needs "infinitely many terms in an interval" as a predicate on top of nested intervals, which
+// is more machinery for the same conclusion.
+//
+// A PEAK is an entry no later entry exceeds. The construction splits on how many there are, and
+// the split is not avoidable:
+//
+//   - INFINITELY MANY PEAKS: stepping from peak to peak gives a NONINCREASING subsequence,
+//     because each peak dominates everything after it, the next peak included.
+//   - FINITELY MANY PEAKS: past the last one every index has a later index with a strictly
+//     larger entry, so stepping along those gives a NONDECREASING subsequence.
+//
+// THE INDEX MAP IS BUILT BY RECURSION on a "next index" step, which is the shape
+// `std/function/iterate.b4m` takes — the state at each stage is just the current index.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real <<< "std/real.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory nat_qneg <<< "std/peano/quantifier-negation.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+pred nat_less_than = peano.less_than
+pred nat_at_most = peano.less_or_equal
+
+sort Real = real.Real
+pred at_most = real.less_or_equal
+pred less_than = real.less_than
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+sort IndexMap = sequence.IndexMap
+oper indexAt = sequence.indexAt
+
+// A PEAK is an index whose entry no later entry exceeds. The two branches of the construction
+// are about how many peaks there are, so the predicate is declared rather than defined inline.
+pred isPeak(s: Seq, n: Nat)
+axiom definitionOfIsPeak: forall s: Seq; forall n: Nat;
+  isPeak(s, n) iff (forall m: Nat; nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
+
+// What this file proves (verified manifest):
+intheory aStepwiseStrictlyIncreasingMapIsStrictlyIncreasing
+intheory pastANonPeakSomeLaterEntryIsStrictlyLarger
+intheory aLeastRisingIndexExistsPastANonPeak
+intheory atMostTheSuccessorSplits
+intheory onlyZeroIsAtMostZero
+intheory aStepwiseNondecreasingSequenceIsNondecreasing
+
+// -- index maps that advance --------------------------------------------------------------------
+
+// A MAP ADVANCING AT EVERY STEP IS STRICTLY INCREASING. The recursion builds the index map one
+// step at a time, and `aSubsequenceOfAConvergentSequenceHasTheSameLimit` wants the general
+// comparison; this bridges them, by induction on the gap.
+theorem aStepwiseStrictlyIncreasingMapIsStrictlyIncreasing: forall g: IndexMap;
+  (forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k)))) ->
+  (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+proof
+  @below-the-successor-splits |
+    forall a, b: Nat; nat_less_than(a, succ(b)) -> nat_at_most(a, b)
+    [using import(peano_order) lessThanSuccToLessOrEqual]
+  @at-most-splits |
+    forall a, b: Nat; nat_at_most(a, b) -> (nat_less_than(a, b) or a = b)
+    [using import(peano_order) lessOrEqualSplit]
+  @nothing-is-below-any-zero |
+    forall a: Nat; not nat_less_than(a, NAT_ZERO)
+    [using import(peano_order) notLessThanZero]
+  @nat-order-is-transitive |
+    forall a, b, c: Nat;
+      nat_less_than(a, b) -> nat_less_than(b, c) -> nat_less_than(a, c)
+    [using import(peano_order) lessThanTransitive]
+  @generalize-g |
+    fix g: IndexMap {
+      @given-stepwise |
+        assume forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k))) {
+          @it-advances-stepwise |
+            forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k)))
+            [by hypothesis given-stepwise]
+
+          // induction on j: every i strictly below j has a strictly smaller image.
+          @base-case |
+            forall i: Nat; nat_less_than(i, NAT_ZERO) ->
+              nat_less_than(indexAt(g, i), indexAt(g, NAT_ZERO))
+            [by generalize nothing-is-below-zero]
+          @nothing-is-below-zero |
+            fix i: Nat {
+              @given-below-zero |
+                assume nat_less_than(i, NAT_ZERO) {
+                  @below-zero |
+                    nat_less_than(i, NAT_ZERO)
+                    [by hypothesis given-below-zero]
+                  @nothing-is-below-zero-fact |
+                    not nat_less_than(i, NAT_ZERO)
+                    [using specialize nothing-is-below-any-zero(i)]
+                  @conclusion-vacuous |
+                    nat_less_than(indexAt(g, i), indexAt(g, NAT_ZERO))
+                    [by ex_falso below-zero nothing-is-below-zero-fact]
+                }
+              @conclusion-at-i |
+                nat_less_than(i, NAT_ZERO) ->
+                  nat_less_than(indexAt(g, i), indexAt(g, NAT_ZERO))
+                [by discharge given-below-zero]
+            }
+
+          @induction-step |
+            fix j: Nat {
+              @given-inductive-hypothesis |
+                assume forall i: Nat; nat_less_than(i, j) ->
+                  nat_less_than(indexAt(g, i), indexAt(g, j)) {
+                  @inductive-hypothesis |
+                    forall i: Nat; nat_less_than(i, j) ->
+                      nat_less_than(indexAt(g, i), indexAt(g, j))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-step-at-j |
+                    nat_less_than(indexAt(g, j), indexAt(g, succ(j)))
+                    [using specialize it-advances-stepwise(j)]
+                  @conclusion-the-step |
+                    forall i: Nat; nat_less_than(i, succ(j)) ->
+                      nat_less_than(indexAt(g, i), indexAt(g, succ(j)))
+                    [by generalize below-the-successor]
+                  @below-the-successor |
+                    fix i: Nat {
+                      @given-below-successor |
+                        assume nat_less_than(i, succ(j)) {
+                          @below-successor |
+                            nat_less_than(i, succ(j))
+                            [by hypothesis given-below-successor]
+                          @at-most-j |
+                            nat_at_most(i, j)
+                            [using specialize below-the-successor-splits(i, j) below-successor]
+                          @below-or-equal |
+                            nat_less_than(i, j) or i = j
+                            [using specialize at-most-splits(i, j) at-most-j]
+                          @conclusion-below-the-image |
+                            nat_less_than(indexAt(g, i), indexAt(g, succ(j)))
+                            [by common_conclusion below-or-equal when-strictly-below when-equal]
+                          @when-strictly-below |
+                            assume nat_less_than(i, j) {
+                              @strictly-below |
+                                nat_less_than(i, j)
+                                [by hypothesis when-strictly-below]
+                              @the-image-is-below-j |
+                                nat_less_than(indexAt(g, i), indexAt(g, j))
+                                [using specialize inductive-hypothesis(i) strictly-below]
+                              @conclusion-when-strictly-below |
+                                nat_less_than(indexAt(g, i), indexAt(g, succ(j)))
+                                [using specialize nat-order-is-transitive(indexAt(g, i), indexAt(g, j), indexAt(g, succ(j))) the-image-is-below-j the-step-at-j]
+                            }
+                          @when-equal |
+                            assume i = j {
+                              @they-are-equal |
+                                i = j
+                                [by hypothesis when-equal]
+                              @conclusion-when-equal |
+                                nat_less_than(indexAt(g, i), indexAt(g, succ(j)))
+                                [by rewrite they-are-equal the-step-at-j]
+                            }
+                        }
+                      @conclusion-at-i |
+                        nat_less_than(i, succ(j)) ->
+                          nat_less_than(indexAt(g, i), indexAt(g, succ(j)))
+                        [by discharge given-below-successor]
+                    }
+                }
+              @conclusion-step-at-j |
+                (forall i: Nat; nat_less_than(i, j) ->
+                  nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+                  (forall i: Nat; nat_less_than(i, succ(j)) ->
+                  nat_less_than(indexAt(g, i), indexAt(g, succ(j))))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-j |
+            forall j: Nat;
+              (forall i: Nat; nat_less_than(i, j) ->
+              nat_less_than(indexAt(g, i), indexAt(g, j))) ->
+              (forall i: Nat; nat_less_than(i, succ(j)) ->
+              nat_less_than(indexAt(g, i), indexAt(g, succ(j))))
+            [by generalize induction-step]
+          @the-image-comparison-holds |
+            forall j: Nat; forall i: Nat;
+              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+            [using instantiation peano.induction((fun j: Nat => forall i: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))) base-case induction-step-for-all-j]
+          @conclusion-strictly-increasing |
+            forall i, j: Nat;
+              nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+            [by generalize swap-the-binders]
+          @swap-the-binders |
+            fix i: Nat {
+              @conclusion-at-this-i |
+                forall j: Nat;
+                  nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+                [by generalize at-this-pair]
+              @at-this-pair |
+                fix j: Nat {
+                  @the-comparison-at-j |
+                    forall i2: Nat;
+                      nat_less_than(i2, j) -> nat_less_than(indexAt(g, i2), indexAt(g, j))
+                    [using specialize the-image-comparison-holds(j)]
+                  @conclusion-at-the-pair |
+                    nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j))
+                    [using specialize the-comparison-at-j(i)]
+                }
+            }
+        }
+      @conclusion-at-g |
+        (forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k)))) ->
+          (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+        [by discharge given-stepwise]
+    }
+  @conclusion |
+    forall g: IndexMap;
+      (forall k: Nat; nat_less_than(indexAt(g, k), indexAt(g, succ(k)))) ->
+      (forall i, j: Nat; nat_less_than(i, j) -> nat_less_than(indexAt(g, i), indexAt(g, j)))
+    [by generalize generalize-g]
+qed
+
+// -- two ℕ facts the inductions read ------------------------------------------------------------
+
+// `i <= succ(j)` SPLITS as `i <= j` or `i = succ(j)` — the induction's case analysis at the step.
+theorem atMostTheSuccessorSplits: forall a, b: Nat;
+  nat_at_most(a, succ(b)) -> (nat_at_most(a, b) or a = succ(b))
+proof
+  @at-most-splits |
+    forall x, y: Nat; nat_at_most(x, y) -> (nat_less_than(x, y) or x = y)
+    [using import(peano_order) lessOrEqualSplit]
+  @below-the-successor-is-at-most |
+    forall x, y: Nat; nat_less_than(x, succ(y)) -> nat_at_most(x, y)
+    [using import(peano_order) lessThanSuccToLessOrEqual]
+  @generalize-a |
+    fix a: Nat {
+      @generalize-b |
+        fix b: Nat {
+          @given-at-most-the-successor |
+            assume nat_at_most(a, succ(b)) {
+              @at-most-the-successor |
+                nat_at_most(a, succ(b))
+                [by hypothesis given-at-most-the-successor]
+              @below-or-equal-the-successor |
+                nat_less_than(a, succ(b)) or a = succ(b)
+                [using specialize at-most-splits(a, succ(b)) at-most-the-successor]
+              @conclusion-it-splits |
+                nat_at_most(a, b) or a = succ(b)
+                [by common_conclusion below-or-equal-the-successor when-below when-equal]
+              @when-below |
+                assume nat_less_than(a, succ(b)) {
+                  @below |
+                    nat_less_than(a, succ(b))
+                    [by hypothesis when-below]
+                  @at-most-b |
+                    nat_at_most(a, b)
+                    [using specialize below-the-successor-is-at-most(a, b) below]
+                  @conclusion-when-below |
+                    nat_at_most(a, b) or a = succ(b)
+                    [by either_lhs at-most-b]
+                }
+              @when-equal |
+                assume a = succ(b) {
+                  @equal |
+                    a = succ(b)
+                    [by hypothesis when-equal]
+                  @conclusion-when-equal |
+                    nat_at_most(a, b) or a = succ(b)
+                    [by either_rhs equal]
+                }
+            }
+          @conclusion-at-b |
+            nat_at_most(a, succ(b)) -> (nat_at_most(a, b) or a = succ(b))
+            [by discharge given-at-most-the-successor]
+        }
+      @discharge-b |
+        forall b: Nat; nat_at_most(a, succ(b)) -> (nat_at_most(a, b) or a = succ(b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Nat; nat_at_most(a, succ(b)) -> (nat_at_most(a, b) or a = succ(b))
+    [by generalize generalize-a]
+qed
+
+// ONLY ZERO IS AT MOST ZERO — the induction's base case.
+theorem onlyZeroIsAtMostZero: forall a: Nat; nat_at_most(a, NAT_ZERO) -> a = NAT_ZERO
+proof
+  @at-most-splits |
+    forall x, y: Nat; nat_at_most(x, y) -> (nat_less_than(x, y) or x = y)
+    [using import(peano_order) lessOrEqualSplit]
+  @nothing-is-below-zero |
+    forall x: Nat; not nat_less_than(x, NAT_ZERO)
+    [using import(peano_order) notLessThanZero]
+  @generalize-a |
+    fix a: Nat {
+      @given-at-most-zero |
+        assume nat_at_most(a, NAT_ZERO) {
+          @at-most-zero |
+            nat_at_most(a, NAT_ZERO)
+            [by hypothesis given-at-most-zero]
+          @below-or-equal-zero |
+            nat_less_than(a, NAT_ZERO) or a = NAT_ZERO
+            [using specialize at-most-splits(a, NAT_ZERO) at-most-zero]
+          @not-below-zero |
+            not nat_less_than(a, NAT_ZERO)
+            [using specialize nothing-is-below-zero(a)]
+          @conclusion-it-is-zero |
+            a = NAT_ZERO
+            [using tautology below-or-equal-zero not-below-zero]
+        }
+      @conclusion-at-a |
+        nat_at_most(a, NAT_ZERO) -> a = NAT_ZERO
+        [by discharge given-at-most-zero]
+    }
+  @conclusion |
+    forall a: Nat; nat_at_most(a, NAT_ZERO) -> a = NAT_ZERO
+    [by generalize generalize-a]
+qed
+
+// A SEQUENCE RISING AT EVERY STEP IS NONDECREASING, the ℕ-indexed analogue of the index-map
+// bridge above and what the nondecreasing branch below delivers its subsequence as. By induction
+// on the gap.
+theorem aStepwiseNondecreasingSequenceIsNondecreasing: forall s: Seq;
+  (forall k: Nat; at_most(at(s, k), at(s, succ(k)))) ->
+  (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j)))
+proof
+  @below-the-successor-splits |
+    forall a, b: Nat; nat_at_most(a, succ(b)) -> (nat_at_most(a, b) or a = succ(b))
+    [by cite atMostTheSuccessorSplits]
+  @at-most-is-transitive |
+    forall x, y, z: Real; at_most(x, y) -> at_most(y, z) -> at_most(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @at-most-is-reflexive |
+    forall x: Real; at_most(x, x)
+    [using import(real) lessOrEqualRefl]
+  @generalize-s |
+    fix s: Seq {
+      @given-stepwise |
+        assume forall k: Nat; at_most(at(s, k), at(s, succ(k))) {
+          @it-rises-stepwise |
+            forall k: Nat; at_most(at(s, k), at(s, succ(k)))
+            [by hypothesis given-stepwise]
+
+          // induction on j: every i at most j has an entry at most s_j.
+          @base-case |
+            forall i: Nat; nat_at_most(i, NAT_ZERO) -> at_most(at(s, i), at(s, NAT_ZERO))
+            [by generalize only-zero-is-under-zero]
+          @only-zero-is-under-zero |
+            fix i: Nat {
+              @given-under-zero |
+                assume nat_at_most(i, NAT_ZERO) {
+                  @under-zero |
+                    nat_at_most(i, NAT_ZERO)
+                    [by hypothesis given-under-zero]
+                  @it-is-zero |
+                    i = NAT_ZERO
+                    [using specialize onlyZeroIsAtMostZero(i) under-zero]
+                  @reflexive-here |
+                    at_most(at(s, NAT_ZERO), at(s, NAT_ZERO))
+                    [using specialize at-most-is-reflexive(at(s, NAT_ZERO))]
+                  @conclusion-at-zero |
+                    at_most(at(s, i), at(s, NAT_ZERO))
+                    [by rewrite it-is-zero reflexive-here]
+                }
+              @conclusion-at-i |
+                nat_at_most(i, NAT_ZERO) -> at_most(at(s, i), at(s, NAT_ZERO))
+                [by discharge given-under-zero]
+            }
+
+          @induction-step |
+            fix j: Nat {
+              @given-inductive-hypothesis |
+                assume forall i: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j)) {
+                  @inductive-hypothesis |
+                    forall i: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-step-at-j |
+                    at_most(at(s, j), at(s, succ(j)))
+                    [using specialize it-rises-stepwise(j)]
+                  @conclusion-the-step |
+                    forall i: Nat; nat_at_most(i, succ(j)) ->
+                      at_most(at(s, i), at(s, succ(j)))
+                    [by generalize under-the-successor]
+                  @under-the-successor |
+                    fix i: Nat {
+                      @given-under-successor |
+                        assume nat_at_most(i, succ(j)) {
+                          @under-successor |
+                            nat_at_most(i, succ(j))
+                            [by hypothesis given-under-successor]
+                          @under-j-or-the-successor |
+                            nat_at_most(i, j) or i = succ(j)
+                            [using specialize below-the-successor-splits(i, j) under-successor]
+                          @conclusion-under-the-entry |
+                            at_most(at(s, i), at(s, succ(j)))
+                            [by common_conclusion under-j-or-the-successor when-under-j when-the-successor]
+                          @when-under-j |
+                            assume nat_at_most(i, j) {
+                              @under-j |
+                                nat_at_most(i, j)
+                                [by hypothesis when-under-j]
+                              @the-entry-is-under-j |
+                                at_most(at(s, i), at(s, j))
+                                [using specialize inductive-hypothesis(i) under-j]
+                              @conclusion-when-under-j |
+                                at_most(at(s, i), at(s, succ(j)))
+                                [using specialize at-most-is-transitive(at(s, i), at(s, j), at(s, succ(j))) the-entry-is-under-j the-step-at-j]
+                            }
+                          @when-the-successor |
+                            assume i = succ(j) {
+                              @it-is-the-successor |
+                                i = succ(j)
+                                [by hypothesis when-the-successor]
+                              @reflexive-at-the-successor |
+                                at_most(at(s, succ(j)), at(s, succ(j)))
+                                [using specialize at-most-is-reflexive(at(s, succ(j)))]
+                              @conclusion-when-the-successor |
+                                at_most(at(s, i), at(s, succ(j)))
+                                [by rewrite it-is-the-successor reflexive-at-the-successor]
+                            }
+                        }
+                      @conclusion-at-i |
+                        nat_at_most(i, succ(j)) -> at_most(at(s, i), at(s, succ(j)))
+                        [by discharge given-under-successor]
+                    }
+                }
+              @conclusion-step-at-j |
+                (forall i: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j))) ->
+                  (forall i: Nat; nat_at_most(i, succ(j)) -> at_most(at(s, i), at(s, succ(j))))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-j |
+            forall j: Nat;
+              (forall i: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j))) ->
+              (forall i: Nat; nat_at_most(i, succ(j)) -> at_most(at(s, i), at(s, succ(j))))
+            [by generalize induction-step]
+          @the-comparison-holds |
+            forall j: Nat; forall i: Nat;
+              nat_at_most(i, j) -> at_most(at(s, i), at(s, j))
+            [using instantiation peano.induction((fun j: Nat => forall i: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j)))) base-case induction-step-for-all-j]
+          @conclusion-nondecreasing |
+            forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j))
+            [by generalize swap-the-binders]
+          @swap-the-binders |
+            fix i: Nat {
+              @conclusion-at-this-i |
+                forall j: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j))
+                [by generalize at-this-pair]
+              @at-this-pair |
+                fix j: Nat {
+                  @the-comparison-at-j |
+                    forall i2: Nat; nat_at_most(i2, j) -> at_most(at(s, i2), at(s, j))
+                    [using specialize the-comparison-holds(j)]
+                  @conclusion-at-the-pair |
+                    nat_at_most(i, j) -> at_most(at(s, i), at(s, j))
+                    [using specialize the-comparison-at-j(i)]
+                }
+            }
+        }
+      @conclusion-at-s |
+        (forall k: Nat; at_most(at(s, k), at(s, succ(k)))) ->
+          (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j)))
+        [by discharge given-stepwise]
+    }
+  @conclusion |
+    forall s: Seq;
+      (forall k: Nat; at_most(at(s, k), at(s, succ(k)))) ->
+      (forall i, j: Nat; nat_at_most(i, j) -> at_most(at(s, i), at(s, j)))
+    [by generalize generalize-s]
+qed
+
+// -- what a non-peak gives ----------------------------------------------------------------------
+
+// PAST A NON-PEAK SOME LATER ENTRY IS STRICTLY LARGER. That is the whole content of "not a peak",
+// unfolded into the form the nondecreasing branch steps along: the negated bounded quantifier
+// yields a witness, and `not (x <= y)` on ℝ is `y < x`.
+theorem pastANonPeakSomeLaterEntryIsStrictlyLarger: forall s: Seq; forall n: Nat;
+  (not isPeak(s, n)) ->
+  exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+proof
+  @what-a-peak-is |
+    forall t: Seq; forall k: Nat;
+      isPeak(t, k) iff (forall m: Nat; nat_at_most(k, m) -> at_most(at(t, m), at(t, k)))
+    [by cite definitionOfIsPeak]
+  @at-most-is-not-greater |
+    forall x, y: Real; at_most(x, y) iff (not less_than(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-n |
+        fix n: Nat {
+          @the-criterion |
+            isPeak(s, n) iff
+              (forall m: Nat; nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
+            [using specialize what-a-peak-is(s, n)]
+          @given-not-a-peak |
+            assume not isPeak(s, n) {
+              @not-a-peak |
+                not isPeak(s, n)
+                [by hypothesis given-not-a-peak]
+              @the-bound-fails |
+                not (forall m: Nat; nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
+                [using tautology the-criterion not-a-peak]
+              // THE NEGATED UNIVERSAL YIELDS A WITNESS, from ℕ's own quantifier-negation
+              // theorem — `tautology` reads a `forall` as one atom and cannot make the move.
+              @a-counterexample-exists |
+                exists m: Nat; not (nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
+                [using instantiation nat_qneg.negatedUniversalYieldsAWitness((fun m: Nat => nat_at_most(n, m) -> at_most(at(s, m), at(s, n))))]
+              @conclusion-a-larger-later-entry |
+                exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+                [by unpacked with-the-counterexample]
+              @with-the-counterexample |
+                unpack m0: Nat from a-counterexample-exists {
+                  @it-is-a-counterexample |
+                    not (nat_at_most(n, m0) -> at_most(at(s, m0), at(s, n)))
+                    [by hypothesis with-the-counterexample]
+                  @it-is-later |
+                    nat_at_most(n, m0)
+                    [using tautology it-is-a-counterexample]
+                  @its-entry-is-not-under |
+                    not at_most(at(s, m0), at(s, n))
+                    [using tautology it-is-a-counterexample]
+                  @not-greater-is-at-most |
+                    at_most(at(s, m0), at(s, n)) iff (not less_than(at(s, n), at(s, m0)))
+                    [using specialize at-most-is-not-greater(at(s, m0), at(s, n))]
+                  @its-entry-is-larger |
+                    less_than(at(s, n), at(s, m0))
+                    [using tautology not-greater-is-at-most its-entry-is-not-under]
+                  @both-halves |
+                    nat_at_most(n, m0) and less_than(at(s, n), at(s, m0))
+                    [by both it-is-later its-entry-is-larger]
+                  @conclusion-with-the-counterexample |
+                    exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+                    [by witness(m0) both-halves]
+                }
+            }
+          @conclusion-at-n |
+            (not isPeak(s, n)) ->
+              exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+            [by discharge given-not-a-peak]
+        }
+      @discharge-n |
+        forall n: Nat;
+          (not isPeak(s, n)) ->
+          exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Seq; forall n: Nat;
+      (not isPeak(s, n)) ->
+      exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+    [by generalize generalize-s]
+qed
+
+// -- the nondecreasing branch: stepping to strictly larger entries ------------------------------
+
+// A LEAST RISING INDEX EXISTS past a non-peak. The witness
+// `pastANonPeakSomeLaterEntryIsStrictlyLarger` gives is not unique — many later indices have
+// larger entries — and `indexMapFromSpec` needs a SINGLE-VALUED spec. ℕ's well-ordering supplies
+// uniqueness by taking the LEAST such index, which is how the construction avoids choice.
+theorem aLeastRisingIndexExistsPastANonPeak: forall s: Seq; forall n: Nat;
+  (not isPeak(s, n)) ->
+  exists least: Nat;
+  (nat_at_most(n, least) and less_than(at(s, n), at(s, least)))
+  and (forall m: Nat;
+  (nat_at_most(n, m) and less_than(at(s, n), at(s, m))) -> nat_at_most(least, m))
+proof
+  @a-larger-later-entry-exists |
+    forall t: Seq; forall k: Nat;
+      (not isPeak(t, k)) ->
+      exists m: Nat; nat_at_most(k, m) and less_than(at(t, k), at(t, m))
+    [by cite pastANonPeakSomeLaterEntryIsStrictlyLarger]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-n |
+        fix n: Nat {
+          @given-not-a-peak |
+            assume not isPeak(s, n) {
+              @not-a-peak |
+                not isPeak(s, n)
+                [by hypothesis given-not-a-peak]
+              @a-rising-index-exists |
+                exists m: Nat; nat_at_most(n, m) and less_than(at(s, n), at(s, m))
+                [using specialize a-larger-later-entry-exists(s, n) not-a-peak]
+              @conclusion-a-least-one-exists |
+                exists least: Nat;
+                  (nat_at_most(n, least) and less_than(at(s, n), at(s, least)))
+                  and (forall m: Nat;
+                  (nat_at_most(n, m) and less_than(at(s, n), at(s, m))) -> nat_at_most(least, m))
+                [using instantiation peano_order.wellOrdering((fun m: Nat => nat_at_most(n, m) and less_than(at(s, n), at(s, m)))) a-rising-index-exists]
+            }
+          @conclusion-at-n |
+            (not isPeak(s, n)) ->
+              exists least: Nat;
+              (nat_at_most(n, least) and less_than(at(s, n), at(s, least)))
+              and (forall m: Nat;
+              (nat_at_most(n, m) and less_than(at(s, n), at(s, m))) -> nat_at_most(least, m))
+            [by discharge given-not-a-peak]
+        }
+      @discharge-n |
+        forall n: Nat;
+          (not isPeak(s, n)) ->
+          exists least: Nat;
+          (nat_at_most(n, least) and less_than(at(s, n), at(s, least)))
+          and (forall m: Nat;
+          (nat_at_most(n, m) and less_than(at(s, n), at(s, m))) -> nat_at_most(least, m))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Seq; forall n: Nat;
+      (not isPeak(s, n)) ->
+      exists least: Nat;
+      (nat_at_most(n, least) and less_than(at(s, n), at(s, least)))
+      and (forall m: Nat;
+      (nat_at_most(n, m) and less_than(at(s, n), at(s, m))) -> nat_at_most(least, m))
+    [by generalize generalize-s]
+qed

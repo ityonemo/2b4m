@@ -739,6 +739,43 @@ Option 1 costs one file and removes the workaround everywhere. Until it exists, 
 50 lines whenever a hypothesis arrives as a negated quantifier — which is every time a
 "not a peak" / "not bounded" / "not continuous" hypothesis is unfolded.
 
+## 21c. A MODEL-TRANSFERRED schema's predicate argument cannot CAPTURE a local binder
+
+Direct instantiation captures fine; transferring the same schema through a model does not, so a
+schema written over an abstract sort is unusable at exactly the sites that motivate it.
+
+Isolated 2026-12-03 with a byte-aligned pair. Both files instantiate
+`negatedUniversalYieldsAWitness` at `(fun m => related(n, m))` inside `fix n: Nat`:
+
+```
+// direct — sort is an ALIAS of Element, `[using instantiation qneg.…]`      OK
+// through a model — `qneg.Element: Nat`, `[using model(M) qneg.…]`
+//   error: unknown identifier 'n'
+```
+
+The predicate argument is elaborated in the model's scope, which does not see the proof's
+`fix`/`assume` binders. A CLOSED argument transfers (the firetest with a nullary `isBig`
+passes), so the defect is precisely capture.
+
+**Why it bites hard.** The quantifier-negation schemas of entry 21b are over `Element`, the
+shared abstract sort, because they are pure logic and belong to no carrier. Any carrier with its
+own sort — `Nat`, `Real`, `Complex` — reaches them only through a model, and every real use
+captures: the predicate always mentions the index, sequence or bound currently fixed. So the
+schemas verify, transfer at closed arguments, and cannot be used where entry 21b's fifty-line
+workaround is actually paid.
+
+**The three ways out, and what each costs:**
+
+1. **Restate per carrier.** A four-theorem file over each concrete sort, each proved by the
+   fifty-line classical argument once rather than per use. Costs four proofs per carrier and
+   loses the genericity, but it works today and the cost is paid once.
+2. **Fix the capture.** Elaborate a model-transferred schema's arguments in the CITE's scope,
+   not the model's. The right fix; unknown cost in the engine.
+3. **Make the abstract sort an alias at the carrier.** Not available — `Nat` is its own sort and
+   `sort Nat = element.Element` would re-root Peano.
+
+Until (2), (1) is the honest route, and the generic file stays as the thing (2) would unlock.
+
 ## 22. `polynomial` is a SCALAR-layer tactic
 
 It binds `add`/`mul`/`ZERO`/`succ` by WELL-KNOWN NAME, so over a polynomial carrier whose

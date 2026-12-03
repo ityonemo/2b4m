@@ -1,0 +1,248 @@
+// std/quantifier-negation.b4m — DE MORGAN FOR QUANTIFIERS.
+//
+// `not (forall x; P(x))` yields a witness with `not P(x)`, and `not (exists x; P(x))` is
+// `forall x; not P(x)`. Classically these are equivalences, and they are the two moves nothing
+// else in the language makes: a quantified formula is ONE ATOM to `tautology`, so it reads a
+// negated universal and the matching existential as unrelated propositions and derives neither
+// from the other. The kernel has no quantifier-negation rule either.
+//
+// WITHOUT THESE the move costs about fifty lines each time — assume the negation of the target,
+// rebuild the quantified formula by `generalize` over a `fix` with a nested contradiction at
+// each instance, then contradict the hypothesis. Two nested contradiction blocks for one De
+// Morgan step. Every unfolding of a "not bounded", "not a peak", "not continuous" hypothesis
+// pays it.
+//
+// THE SORT IS `Element`, the shared abstract sort, and these are THEOREM schemas — so they
+// transfer through a model with no entry in the model block, cited with the predicate argument
+// at the cite site. A carrier that aliases `Element` instantiates them directly.
+//
+// THE PROOFS ARE CLASSICAL, and they have to be: each runs through a contradiction, because
+// producing a witness from a negated universal is exactly the step constructive logic refuses.
+theory element <<< "std/element.b4m"
+
+sort Element = element.Element
+
+// What this file proves (verified manifest):
+intheory negatedUniversalYieldsAWitness
+intheory negatedExistentialIsAUniversalNegation
+intheory aUniversalNegationIsANegatedExistential
+intheory aWitnessedNegationIsANegatedUniversal
+
+// -- the hard direction -------------------------------------------------------------------------
+
+// A NEGATED UNIVERSAL YIELDS A WITNESS. The one that costs the fifty lines, and the one that
+// needs classical reasoning: suppose no witness exists, then every instance holds — each by its
+// own contradiction, since an instance failing would BE the missing witness — and that universal
+// contradicts the hypothesis.
+theorem negatedUniversalYieldsAWitness(prop(Element)):
+  (not (forall x: Element; prop(x))) -> (exists x: Element; not prop(x))
+proof
+  @given-the-universal-fails |
+    assume not (forall x: Element; prop(x)) {
+      @the-universal-fails |
+        not (forall x: Element; prop(x))
+        [by hypothesis given-the-universal-fails]
+      @suppose-no-witness |
+        assume not (exists x: Element; not prop(x)) {
+          @no-witness |
+            not (exists x: Element; not prop(x))
+            [by hypothesis suppose-no-witness]
+          @every-instance-holds |
+            forall x: Element; prop(x)
+            [by generalize at-every-element]
+          @at-every-element |
+            fix x: Element {
+              // were this instance to fail, it would be the missing witness
+              @suppose-this-fails |
+                assume not prop(x) {
+                  @this-fails |
+                    not prop(x)
+                    [by hypothesis suppose-this-fails]
+                  @a-witness-exists |
+                    exists x2: Element; not prop(x2)
+                    [by witness(x) this-fails]
+                  @conclusion-contradictory |
+                    (exists x2: Element; not prop(x2))
+                      and (not (exists x2: Element; not prop(x2)))
+                    [by both a-witness-exists no-witness]
+                }
+              @failing-is-contradictory |
+                (not prop(x)) ->
+                  ((exists x2: Element; not prop(x2))
+                  and (not (exists x2: Element; not prop(x2))))
+                [by discharge suppose-this-fails]
+              @conclusion-this-holds |
+                prop(x)
+                [using tautology failing-is-contradictory]
+            }
+          @conclusion-contradicts-the-hypothesis |
+            (forall x: Element; prop(x)) and (not (forall x: Element; prop(x)))
+            [by both every-instance-holds the-universal-fails]
+        }
+      @assuming-no-witness-is-contradictory |
+        (not (exists x: Element; not prop(x))) ->
+          ((forall x: Element; prop(x)) and (not (forall x: Element; prop(x))))
+        [by discharge suppose-no-witness]
+      @conclusion-a-witness-exists |
+        exists x: Element; not prop(x)
+        [using tautology assuming-no-witness-is-contradictory]
+    }
+  @conclusion |
+    (not (forall x: Element; prop(x))) -> (exists x: Element; not prop(x))
+    [by discharge given-the-universal-fails]
+qed
+
+// -- the easy direction, and the two converses --------------------------------------------------
+
+// A NEGATED EXISTENTIAL IS A UNIVERSAL NEGATION. Constructive, and the mirror the first schema
+// uses internally — stated here so a consumer need not rebuild it.
+theorem negatedExistentialIsAUniversalNegation(prop(Element)):
+  (not (exists x: Element; prop(x))) -> (forall x: Element; not prop(x))
+proof
+  @given-no-witness |
+    assume not (exists x: Element; prop(x)) {
+      @no-witness |
+        not (exists x: Element; prop(x))
+        [by hypothesis given-no-witness]
+      @conclusion-every-instance-fails |
+        forall x: Element; not prop(x)
+        [by generalize at-every-element]
+      @at-every-element |
+        fix x: Element {
+          @suppose-this-holds |
+            assume prop(x) {
+              @this-holds |
+                prop(x)
+                [by hypothesis suppose-this-holds]
+              @a-witness-exists |
+                exists x2: Element; prop(x2)
+                [by witness(x) this-holds]
+              @conclusion-contradictory |
+                (exists x2: Element; prop(x2)) and (not (exists x2: Element; prop(x2)))
+                [by both a-witness-exists no-witness]
+            }
+          @holding-is-contradictory |
+            prop(x) ->
+              ((exists x2: Element; prop(x2)) and (not (exists x2: Element; prop(x2))))
+            [by discharge suppose-this-holds]
+          @conclusion-this-fails |
+            not prop(x)
+            [using tautology holding-is-contradictory]
+        }
+    }
+  @conclusion |
+    (not (exists x: Element; prop(x))) -> (forall x: Element; not prop(x))
+    [by discharge given-no-witness]
+qed
+
+// A UNIVERSAL NEGATION IS A NEGATED EXISTENTIAL — the converse, which a consumer holding
+// `forall x; not P(x)` needs to refute an existential.
+theorem aUniversalNegationIsANegatedExistential(prop(Element)):
+  (forall x: Element; not prop(x)) -> (not (exists x: Element; prop(x)))
+proof
+  @given-every-instance-fails |
+    assume forall x: Element; not prop(x) {
+      @every-instance-fails |
+        forall x: Element; not prop(x)
+        [by hypothesis given-every-instance-fails]
+      @suppose-a-witness |
+        assume exists x: Element; prop(x) {
+          @a-witness-exists |
+            exists x: Element; prop(x)
+            [by hypothesis suppose-a-witness]
+          // the two halves, each a step, since `contradiction` pairs two steps
+          @a-tagged-element-is-untagged |
+            forall x: Element; prop(x)
+            [by unpacked with-the-witness]
+          @with-the-witness |
+            unpack x0: Element from a-witness-exists {
+              @it-holds |
+                prop(x0)
+                [by hypothesis with-the-witness]
+              @it-fails |
+                not prop(x0)
+                [using specialize every-instance-fails(x0)]
+              @conclusion-with-the-witness |
+                forall x: Element; prop(x)
+                [using tautology it-holds it-fails]
+            }
+          @the-negation-also-holds |
+            not (forall x: Element; prop(x))
+            [by unpacked with-the-witness-again]
+          @with-the-witness-again |
+            unpack x1: Element from a-witness-exists {
+              @it-holds-again |
+                prop(x1)
+                [by hypothesis with-the-witness-again]
+              @it-fails-again |
+                not prop(x1)
+                [using specialize every-instance-fails(x1)]
+              @conclusion-with-the-witness-again |
+                not (forall x: Element; prop(x))
+                [using tautology it-holds-again it-fails-again]
+            }
+        }
+      @conclusion-no-witness |
+        not (exists x: Element; prop(x))
+        [by contradiction suppose-a-witness a-tagged-element-is-untagged the-negation-also-holds]
+    }
+  @conclusion |
+    (forall x: Element; not prop(x)) -> (not (exists x: Element; prop(x)))
+    [by discharge given-every-instance-fails]
+qed
+
+// A WITNESSED NEGATION IS A NEGATED UNIVERSAL — the converse of the first schema, constructive:
+// one failing instance refutes the universal outright.
+theorem aWitnessedNegationIsANegatedUniversal(prop(Element)):
+  (exists x: Element; not prop(x)) -> (not (forall x: Element; prop(x)))
+proof
+  @given-a-failing-instance |
+    assume exists x: Element; not prop(x) {
+      @a-failing-instance-exists |
+        exists x: Element; not prop(x)
+        [by hypothesis given-a-failing-instance]
+      @suppose-the-universal |
+        assume forall x: Element; prop(x) {
+          @every-instance-holds |
+            forall x: Element; prop(x)
+            [by hypothesis suppose-the-universal]
+          // the two halves, each a step, since `contradiction` pairs two steps
+          @a-witness-exists-after-all |
+            exists x: Element; prop(x)
+            [by unpacked with-the-failing-instance]
+          @with-the-failing-instance |
+            unpack x0: Element from a-failing-instance-exists {
+              @it-fails |
+                not prop(x0)
+                [by hypothesis with-the-failing-instance]
+              @it-holds |
+                prop(x0)
+                [using specialize every-instance-holds(x0)]
+              @conclusion-with-the-failing-instance |
+                exists x: Element; prop(x)
+                [using tautology it-holds it-fails]
+            }
+          @no-witness-exists |
+            not (exists x: Element; prop(x))
+            [by unpacked with-the-failing-instance-again]
+          @with-the-failing-instance-again |
+            unpack x1: Element from a-failing-instance-exists {
+              @it-fails-again |
+                not prop(x1)
+                [by hypothesis with-the-failing-instance-again]
+              @it-holds-again |
+                prop(x1)
+                [using specialize every-instance-holds(x1)]
+              @conclusion-with-the-failing-instance-again |
+                not (exists x: Element; prop(x))
+                [using tautology it-holds-again it-fails-again]
+            }
+        }
+      @conclusion-the-universal-fails |
+        not (forall x: Element; prop(x))
+        [by contradiction suppose-the-universal a-witness-exists-after-all no-witness-exists]
+    }
+  @conclusion |
+    (exists x: Element; not prop(x)) -> (not (forall x: Element; prop(x)))
+    [by discharge given-a-failing-instance]
+qed
