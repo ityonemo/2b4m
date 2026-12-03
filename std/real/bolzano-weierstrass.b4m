@@ -43,11 +43,28 @@ oper indexAt = sequence.indexAt
 
 // A PEAK is an index whose entry no later entry exceeds. The two branches of the construction
 // are about how many peaks there are, so the predicate is declared rather than defined inline.
+// THE CHAIN of a step map from a start: `chain(step, start, 0) = start` and each successor
+// applies the step. This is how a RECURSIVELY BUILT index map is formed — `indexMapFromSpec`
+// realizes a spec at each index independently and cannot express a recursion, so the recursion
+// lives in an `oper` on ℕ and the spec `m = chain(step, start, n)` packages it afterwards.
+//
+// THE STEP IS AN `IndexMap` ARGUMENT, not a `=> Prop` parameter, so an `oper` can take it. That
+// matters because the step this file builds arrives from an existential (the LEAST rising index),
+// and an existential over a single-valued spec yields an `IndexMap` but never a total `oper`.
+oper chain(step: IndexMap, start: Nat, k: Nat) => Nat
+axiom theChainStartsAtTheStart: forall step: IndexMap; forall start: Nat;
+  chain(step, start, NAT_ZERO) = start
+axiom theChainStepsOnce: forall step: IndexMap; forall start: Nat; forall k: Nat;
+  chain(step, start, succ(k)) = indexAt(step, chain(step, start, k))
+
 pred isPeak(s: Seq, n: Nat)
 axiom definitionOfIsPeak: forall s: Seq; forall n: Nat;
   isPeak(s, n) iff (forall m: Nat; nat_at_most(n, m) -> at_most(at(s, m), at(s, n)))
 
 // What this file proves (verified manifest):
+intheory aChainFromTheCutStaysPastIt
+intheory aChainFromTheCutRises
+intheory aChainIsAnIndexMap
 intheory aStepwiseStrictlyIncreasingMapIsStrictlyIncreasing
 intheory pastANonPeakSomeLaterEntryIsStrictlyLarger
 intheory aLeastRisingIndexExistsPastANonPeak
@@ -625,5 +642,306 @@ proof
       (nat_at_most(n, least) and less_than(at(s, n), at(s, least)))
       and (forall m: Nat;
       (nat_at_most(n, m) and less_than(at(s, n), at(s, m))) -> nat_at_most(least, m))
+    [by generalize generalize-s]
+qed
+
+// -- packaging the recursion --------------------------------------------------------------------
+
+// A CHAIN IS AN INDEX MAP. Its spec `m = chain(step, start, n)` is single-valued because equality
+// is, so `indexMapFromSpec` realizes it — and what comes back satisfies the recursion, since it
+// agrees with `chain` at every index.
+theorem aChainIsAnIndexMap: forall step: IndexMap; forall start: Nat;
+  exists g: IndexMap; forall n: Nat; indexAt(g, n) = chain(step, start, n)
+proof
+  @generalize-step |
+    fix step: IndexMap {
+      @generalize-start |
+        fix start: Nat {
+          @generalize-n |
+            fix n: Nat {
+              @the-value-is-itself |
+                chain(step, start, n) = chain(step, start, n)
+                [by reflexivity]
+              @generalize-m2 |
+                fix m2: Nat {
+                  @given-it-matches |
+                    assume m2 = chain(step, start, n) {
+                      @it-matches |
+                        m2 = chain(step, start, n)
+                        [by hypothesis given-it-matches]
+                      @conclusion-they-agree |
+                        chain(step, start, n) = m2
+                        [by symmetry it-matches]
+                    }
+                  @conclusion-at-m2 |
+                    m2 = chain(step, start, n) -> chain(step, start, n) = m2
+                    [by discharge given-it-matches]
+                }
+              @only-one-value |
+                forall m2: Nat;
+                  m2 = chain(step, start, n) -> chain(step, start, n) = m2
+                [by generalize generalize-m2]
+              @both-halves |
+                chain(step, start, n) = chain(step, start, n)
+                  and (forall m2: Nat;
+                  m2 = chain(step, start, n) -> chain(step, start, n) = m2)
+                [by both the-value-is-itself only-one-value]
+              @conclusion-a-witness-at-n |
+                exists m: Nat;
+                  m = chain(step, start, n)
+                  and (forall m2: Nat; m2 = chain(step, start, n) -> m = m2)
+                [by witness(chain(step, start, n)) both-halves]
+            }
+          @the-spec-is-single-valued |
+            forall n: Nat; exists m: Nat;
+              m = chain(step, start, n)
+              and (forall m2: Nat; m2 = chain(step, start, n) -> m = m2)
+            [by generalize generalize-n]
+          @conclusion-the-map-exists |
+            exists g: IndexMap; forall n: Nat; indexAt(g, n) = chain(step, start, n)
+            [using instantiation sequence.indexMapFromSpec((fun n: Nat, m: Nat => m = chain(step, start, n))) the-spec-is-single-valued]
+        }
+      @discharge-start |
+        forall start: Nat;
+          exists g: IndexMap; forall n: Nat; indexAt(g, n) = chain(step, start, n)
+        [by generalize generalize-start]
+    }
+  @conclusion |
+    forall step: IndexMap; forall start: Nat;
+      exists g: IndexMap; forall n: Nat; indexAt(g, n) = chain(step, start, n)
+    [by generalize generalize-step]
+qed
+
+// -- the nondecreasing branch -------------------------------------------------------------------
+//
+// Past the last peak every index has a strictly later one with a strictly larger entry. Chaining
+// those gives a strictly increasing index map whose subsequence rises, and a rising bounded
+// sequence converges.
+
+// THE CHAIN FROM THE CUT STAYS PAST IT, which is the invariant the step's hypothesis reads: the
+// step is only known to rise at indices at or past `cut`, so the chain must never fall back
+// below it. By induction, since each step lands strictly later.
+theorem aChainFromTheCutStaysPastIt: forall s: Seq; forall step: IndexMap; forall cut: Nat;
+  (forall n: Nat; nat_at_most(cut, n) ->
+  (nat_less_than(n, indexAt(step, n)) and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+  forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+proof
+  @the-chain-starts |
+    forall t: IndexMap; forall start: Nat; chain(t, start, NAT_ZERO) = start
+    [by cite theChainStartsAtTheStart]
+  @the-chain-steps |
+    forall t: IndexMap; forall start: Nat; forall k: Nat;
+      chain(t, start, succ(k)) = indexAt(t, chain(t, start, k))
+    [by cite theChainStepsOnce]
+  @at-most-is-reflexive |
+    forall a: Nat; nat_at_most(a, a)
+    [using import(peano_order) lessOrEqualRefl]
+  @strict-is-weak |
+    forall a, b: Nat; nat_less_than(a, b) -> nat_at_most(a, b)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @at-most-is-transitive |
+    forall a, b, c: Nat; nat_at_most(a, b) -> nat_at_most(b, c) -> nat_at_most(a, c)
+    [using import(peano_order) lessOrEqualTransitive]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-step |
+        fix step: IndexMap {
+          @generalize-cut |
+            fix cut: Nat {
+              @given-the-step-rises |
+                assume forall n: Nat; nat_at_most(cut, n) ->
+                  (nat_less_than(n, indexAt(step, n))
+                  and less_than(at(s, n), at(s, indexAt(step, n)))) {
+                  @the-step-rises |
+                    forall n: Nat; nat_at_most(cut, n) ->
+                      (nat_less_than(n, indexAt(step, n))
+                      and less_than(at(s, n), at(s, indexAt(step, n))))
+                    [by hypothesis given-the-step-rises]
+
+                  // base case: the chain starts AT the cut.
+                  @the-chain-starts-at-the-cut |
+                    chain(step, cut, NAT_ZERO) = cut
+                    [using specialize the-chain-starts(step, cut)]
+                  @the-cut-is-at-most-itself |
+                    nat_at_most(cut, cut)
+                    [using specialize at-most-is-reflexive(cut)]
+                  @base-case |
+                    nat_at_most(cut, chain(step, cut, NAT_ZERO))
+                    [by rewrite the-chain-starts-at-the-cut the-cut-is-at-most-itself]
+
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume nat_at_most(cut, chain(step, cut, k)) {
+                          @inductive-hypothesis |
+                            nat_at_most(cut, chain(step, cut, k))
+                            [by hypothesis given-inductive-hypothesis]
+                          @the-step-rises-here |
+                            nat_less_than(chain(step, cut, k), indexAt(step, chain(step, cut, k)))
+                              and less_than(at(s, chain(step, cut, k)),
+                              at(s, indexAt(step, chain(step, cut, k))))
+                            [using specialize the-step-rises(chain(step, cut, k)) inductive-hypothesis]
+                          @it-lands-later |
+                            nat_less_than(chain(step, cut, k), indexAt(step, chain(step, cut, k)))
+                            [by and_lhs the-step-rises-here]
+                          @it-lands-weakly-later |
+                            nat_at_most(chain(step, cut, k), indexAt(step, chain(step, cut, k)))
+                            [using specialize strict-is-weak(chain(step, cut, k), indexAt(step, chain(step, cut, k))) it-lands-later]
+                          @the-landing-is-past-the-cut |
+                            nat_at_most(cut, indexAt(step, chain(step, cut, k)))
+                            [using specialize at-most-is-transitive(cut, chain(step, cut, k), indexAt(step, chain(step, cut, k))) inductive-hypothesis it-lands-weakly-later]
+                          @the-next-chain-value |
+                            chain(step, cut, succ(k)) = indexAt(step, chain(step, cut, k))
+                            [using specialize the-chain-steps(step, cut, k)]
+                          @conclusion-the-step |
+                            nat_at_most(cut, chain(step, cut, succ(k)))
+                            [by rewrite the-next-chain-value the-landing-is-past-the-cut]
+                        }
+                      @conclusion-step-at-k |
+                        nat_at_most(cut, chain(step, cut, k)) ->
+                          nat_at_most(cut, chain(step, cut, succ(k)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      nat_at_most(cut, chain(step, cut, k)) ->
+                      nat_at_most(cut, chain(step, cut, succ(k)))
+                    [by generalize induction-step]
+                  @conclusion-it-stays-past-the-cut |
+                    forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+                    [using instantiation peano.induction((fun k: Nat => nat_at_most(cut, chain(step, cut, k)))) base-case induction-step-for-all-k]
+                }
+              @conclusion-at-cut |
+                (forall n: Nat; nat_at_most(cut, n) ->
+                  (nat_less_than(n, indexAt(step, n))
+                  and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+                  forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+                [by discharge given-the-step-rises]
+            }
+          @discharge-cut |
+            forall cut: Nat;
+              (forall n: Nat; nat_at_most(cut, n) ->
+              (nat_less_than(n, indexAt(step, n))
+              and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+              forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+            [by generalize generalize-cut]
+        }
+      @discharge-step |
+        forall step: IndexMap; forall cut: Nat;
+          (forall n: Nat; nat_at_most(cut, n) ->
+          (nat_less_than(n, indexAt(step, n))
+          and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+          forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+        [by generalize generalize-step]
+    }
+  @conclusion |
+    forall s: Seq; forall step: IndexMap; forall cut: Nat;
+      (forall n: Nat; nat_at_most(cut, n) ->
+      (nat_less_than(n, indexAt(step, n))
+      and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+      forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+    [by generalize generalize-s]
+qed
+
+// THE CHAIN RISES at every step, in BOTH senses: the index strictly increases (so the chain is a
+// strictly increasing index map, hence a genuine subsequence) and the entry strictly increases
+// (so the subsequence is nondecreasing). Both read straight off the step at a chain value, which
+// `aChainFromTheCutStaysPastIt` keeps in the step's domain.
+theorem aChainFromTheCutRises: forall s: Seq; forall step: IndexMap; forall cut: Nat;
+  (forall n: Nat; nat_at_most(cut, n) ->
+  (nat_less_than(n, indexAt(step, n)) and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+  forall k: Nat;
+  nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+  and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
+proof
+  @the-chain-steps |
+    forall t: IndexMap; forall start: Nat; forall k: Nat;
+      chain(t, start, succ(k)) = indexAt(t, chain(t, start, k))
+    [by cite theChainStepsOnce]
+  @the-chain-stays-past-the-cut |
+    forall t: Seq; forall u: IndexMap; forall c2: Nat;
+      (forall n: Nat; nat_at_most(c2, n) ->
+      (nat_less_than(n, indexAt(u, n)) and less_than(at(t, n), at(t, indexAt(u, n))))) ->
+      forall k: Nat; nat_at_most(c2, chain(u, c2, k))
+    [by cite aChainFromTheCutStaysPastIt]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-step |
+        fix step: IndexMap {
+          @generalize-cut |
+            fix cut: Nat {
+              @given-the-step-rises |
+                assume forall n: Nat; nat_at_most(cut, n) ->
+                  (nat_less_than(n, indexAt(step, n))
+                  and less_than(at(s, n), at(s, indexAt(step, n)))) {
+                  @the-step-rises |
+                    forall n: Nat; nat_at_most(cut, n) ->
+                      (nat_less_than(n, indexAt(step, n))
+                      and less_than(at(s, n), at(s, indexAt(step, n))))
+                    [by hypothesis given-the-step-rises]
+                  @it-stays-past-the-cut |
+                    forall k: Nat; nat_at_most(cut, chain(step, cut, k))
+                    [using specialize the-chain-stays-past-the-cut(s, step, cut) the-step-rises]
+                  @conclusion-it-rises |
+                    forall k: Nat;
+                      nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+                      and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
+                    [by generalize at-every-stage]
+                  @at-every-stage |
+                    fix k: Nat {
+                      @this-value-is-past-the-cut |
+                        nat_at_most(cut, chain(step, cut, k))
+                        [using specialize it-stays-past-the-cut(k)]
+                      @the-step-rises-here |
+                        nat_less_than(chain(step, cut, k), indexAt(step, chain(step, cut, k)))
+                          and less_than(at(s, chain(step, cut, k)),
+                          at(s, indexAt(step, chain(step, cut, k))))
+                        [using specialize the-step-rises(chain(step, cut, k)) this-value-is-past-the-cut]
+                      @the-next-chain-value |
+                        chain(step, cut, succ(k)) = indexAt(step, chain(step, cut, k))
+                        [using specialize the-chain-steps(step, cut, k)]
+                      @conclusion-at-this-stage |
+                        nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+                          and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
+                        [by rewrite the-next-chain-value the-step-rises-here]
+                    }
+                }
+              @conclusion-at-cut |
+                (forall n: Nat; nat_at_most(cut, n) ->
+                  (nat_less_than(n, indexAt(step, n))
+                  and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+                  forall k: Nat;
+                  nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+                  and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
+                [by discharge given-the-step-rises]
+            }
+          @discharge-cut |
+            forall cut: Nat;
+              (forall n: Nat; nat_at_most(cut, n) ->
+              (nat_less_than(n, indexAt(step, n))
+              and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+              forall k: Nat;
+              nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+              and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
+            [by generalize generalize-cut]
+        }
+      @discharge-step |
+        forall step: IndexMap; forall cut: Nat;
+          (forall n: Nat; nat_at_most(cut, n) ->
+          (nat_less_than(n, indexAt(step, n))
+          and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+          forall k: Nat;
+          nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+          and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
+        [by generalize generalize-step]
+    }
+  @conclusion |
+    forall s: Seq; forall step: IndexMap; forall cut: Nat;
+      (forall n: Nat; nat_at_most(cut, n) ->
+      (nat_less_than(n, indexAt(step, n))
+      and less_than(at(s, n), at(s, indexAt(step, n))))) ->
+      forall k: Nat;
+      nat_less_than(chain(step, cut, k), chain(step, cut, succ(k)))
+      and less_than(at(s, chain(step, cut, k)), at(s, chain(step, cut, succ(k))))
     [by generalize generalize-s]
 qed
