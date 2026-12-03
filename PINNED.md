@@ -243,3 +243,26 @@ iterate operator — a closed form through `iterate` satisfies a spec-based buil
 `std/normed/` is now an area: `std/normed/series.b4m` (absolute convergence, moved there from
 `std/function/sequence/series/normed.b4m`, where it was misfiled — it is a property of the
 carrier, not of series) and eventually `std/normed/integral.b4m`.
+
+## 10. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
+
+`std/real/heine-borel.b4m` carries the cover vocabulary and two monotonicity facts; the theorem
+is not proved and should NOT be proved in its current form.
+
+THE PROOF IS UNBLOCKED, and each part was checked rather than assumed: the midpoint ordering is
+ℝ arithmetic; the recursive interval choice is two mutually recursive `oper`s (firetested — the
+state is a PAIR of reals, so Bolzano-Weierstrass's single-`Nat`-state `chain` does not transfer);
+the widths vanish by `aLimitFixedByAFactorIsZero`, since halving fixes the limit by a factor; the
+contradiction at the shared point reads `isOpen` once, for a ball, which
+`std/real/metric/open.b4m` has.
+
+THE STATEMENT IS THE BLOCKER. A cover is a SET of open sets. `std/set.b4m` carries only BINARY
+union — no union over a family — and there is no sort of sets of sets, so "every open cover" is
+unwritable. The file's `Family` + `inMember` encoding (an ℕ-indexed family given by its
+membership relation) is a workaround that does not recover the uncountable case.
+
+ORDER OF WORK: family unions in `std/set.b4m`, then the theorem stated generally. Proving the
+indexed version first would mean writing the bisection twice.
+
+WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
+from Bolzano-Weierstrass with no cover machinery at all.
