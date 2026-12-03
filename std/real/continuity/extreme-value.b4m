@@ -27,6 +27,7 @@ theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory continuity <<< "std/real/continuity.b4m"
+theory sequence <<< "std/real/sequence.b4m"
 theory qneg <<< "std/quantifier-negation.b4m"
 
 sort Real = real.Real
@@ -41,6 +42,13 @@ oper apply = continuity.apply
 define dist(x, y) = real_abs.abs(sub(x, y))
 
 // What this file proves (verified manifest):
+intheory aNonnegativeDifferenceOrders
+intheory theLowerGapIsTheHalfGap
+intheory theUpperGapIsTheHalfGap
+intheory theMidpointIsBetween
+intheory theEndpointSequencesExist
+intheory theLeftEndpointRisesStepwise
+intheory theRightEndpointFallsStepwise
 intheory theLeftShiftPreservesAtMost
 intheory aSmallerGapLeavesAHigherFloor
 intheory approachesOnAtLeastOneHalf
@@ -1558,5 +1566,799 @@ proof
       real.sub(bisectRight(f, top, a, b, peano.succ(k)),
       bisectLeft(f, top, a, b, peano.succ(k)))) =
       real.sub(bisectRight(f, top, a, b, k), bisectLeft(f, top, a, b, k))
+    [by generalize generalize-f]
+qed
+
+// A NONNEGATIVE DIFFERENCE ORDERS: `0 <= y - x` gives `x <= y`. The converse of
+// `lessOrEqualSubRight`'s shifted form, by shifting back.
+theorem aNonnegativeDifferenceOrders: forall x, y: Real;
+  real.less_or_equal(real.ZERO, real.sub(y, x)) -> real.less_or_equal(x, y)
+proof
+  @shifting-preserves |
+    forall u, v, c: Real;
+      real.less_or_equal(u, v) -> real.less_or_equal(real.add(u, c), real.add(v, c))
+    [using import(real) lessOrEqualAddRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-nonnegative |
+            assume real.less_or_equal(real.ZERO, real.sub(y, x)) {
+              @nonnegative |
+                real.less_or_equal(real.ZERO, real.sub(y, x))
+                [by hypothesis given-nonnegative]
+              @shifted-by-x |
+                real.less_or_equal(real.add(real.ZERO, x), real.add(real.sub(y, x), x))
+                [using specialize shifting-preserves(real.ZERO, real.sub(y, x), x) nonnegative]
+              @zero-plus-x-is-x |
+                real.add(real.ZERO, x) = x
+                [using polynomial(real)]
+              @the-difference-rejoins |
+                real.add(real.sub(y, x), x) = y
+                [using polynomial(real)]
+              @with-the-left |
+                real.less_or_equal(x, real.add(real.sub(y, x), x))
+                [by rewrite zero-plus-x-is-x shifted-by-x]
+              @conclusion-ordered |
+                real.less_or_equal(x, y)
+                [by rewrite the-difference-rejoins with-the-left]
+            }
+          @conclusion-at-y |
+            real.less_or_equal(real.ZERO, real.sub(y, x)) -> real.less_or_equal(x, y)
+            [by discharge given-nonnegative]
+        }
+      @discharge-y |
+        forall y: Real;
+          real.less_or_equal(real.ZERO, real.sub(y, x)) -> real.less_or_equal(x, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real;
+      real.less_or_equal(real.ZERO, real.sub(y, x)) -> real.less_or_equal(x, y)
+    [by generalize generalize-x]
+qed
+
+// THE TWO HALF-GAPS. `(lo+hi)/2 - lo` and `hi - (lo+hi)/2` are both `(hi-lo)/2`.
+//
+// THE TRICK that makes these polynomial: `recip(TWO)` is an opaque atom to `polynomial`, so a
+// goal mixing it with `TWO` is not an identity it can see. Substituting `ONE = TWO * recip(TWO)`
+// turns every bare endpoint into a scaled product, and then the goal IS a polynomial identity in
+// the opaque `recip(TWO)` — with `TWO` unfolded to `ONE + ONE` so the numeral folds.
+theorem theLowerGapIsTheHalfGap: forall lo, hi: Real;
+  real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)), lo) =
+  real.mul(real.sub(hi, lo), real.recip(real.TWO))
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @two-unfolds |
+    real.TWO = real.add(real.ONE, real.ONE)
+    [using import(real) definitionOfTwo]
+  @the-reciprocal-undoes-the-factor |
+    forall x: Real; real.nonzero(x) -> real.mul(x, real.recip(x)) = real.ONE
+    [using import(real) fieldInverse]
+  @twice-the-half-is-one |
+    real.mul(real.TWO, real.recip(real.TWO)) = real.ONE
+    [using specialize the-reciprocal-undoes-the-factor(real.TWO) two-is-nonzero]
+  @one-is-twice-the-half |
+    real.ONE = real.mul(real.TWO, real.recip(real.TWO))
+    [by symmetry twice-the-half-is-one]
+  @generalize-lo |
+    fix lo: Real {
+      @generalize-hi |
+        fix hi: Real {
+          @lo-times-one |
+            lo = real.mul(lo, real.ONE)
+            [using polynomial(real)]
+          @lo-as-a-scaled-product |
+            lo = real.mul(lo, real.mul(real.TWO, real.recip(real.TWO)))
+            [by rewrite one-is-twice-the-half lo-times-one]
+          @the-identity-unfolded |
+            real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)),
+              real.mul(lo, real.mul(real.add(real.ONE, real.ONE), real.recip(real.TWO)))) =
+              real.mul(real.sub(hi, lo), real.recip(real.TWO))
+            [using polynomial(real)]
+          @the-identity-with-two |
+            real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)),
+              real.mul(lo, real.mul(real.TWO, real.recip(real.TWO)))) =
+              real.mul(real.sub(hi, lo), real.recip(real.TWO))
+            [by rewrite two-unfolds the-identity-unfolded]
+          @conclusion-at-hi |
+            real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)), lo) =
+              real.mul(real.sub(hi, lo), real.recip(real.TWO))
+            [by rewrite lo-as-a-scaled-product the-identity-with-two]
+        }
+      @discharge-hi |
+        forall hi: Real;
+          real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)), lo) =
+          real.mul(real.sub(hi, lo), real.recip(real.TWO))
+        [by generalize generalize-hi]
+    }
+  @conclusion |
+    forall lo, hi: Real;
+      real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)), lo) =
+      real.mul(real.sub(hi, lo), real.recip(real.TWO))
+    [by generalize generalize-lo]
+qed
+
+theorem theUpperGapIsTheHalfGap: forall lo, hi: Real;
+  real.sub(hi, real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+  real.mul(real.sub(hi, lo), real.recip(real.TWO))
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @two-unfolds |
+    real.TWO = real.add(real.ONE, real.ONE)
+    [using import(real) definitionOfTwo]
+  @the-reciprocal-undoes-the-factor |
+    forall x: Real; real.nonzero(x) -> real.mul(x, real.recip(x)) = real.ONE
+    [using import(real) fieldInverse]
+  @twice-the-half-is-one |
+    real.mul(real.TWO, real.recip(real.TWO)) = real.ONE
+    [using specialize the-reciprocal-undoes-the-factor(real.TWO) two-is-nonzero]
+  @one-is-twice-the-half |
+    real.ONE = real.mul(real.TWO, real.recip(real.TWO))
+    [by symmetry twice-the-half-is-one]
+  @generalize-lo |
+    fix lo: Real {
+      @generalize-hi |
+        fix hi: Real {
+          @hi-times-one |
+            hi = real.mul(hi, real.ONE)
+            [using polynomial(real)]
+          @hi-as-a-scaled-product |
+            hi = real.mul(hi, real.mul(real.TWO, real.recip(real.TWO)))
+            [by rewrite one-is-twice-the-half hi-times-one]
+          @the-identity-unfolded |
+            real.sub(real.mul(hi, real.mul(real.add(real.ONE, real.ONE), real.recip(real.TWO))),
+              real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+              real.mul(real.sub(hi, lo), real.recip(real.TWO))
+            [using polynomial(real)]
+          @the-identity-with-two |
+            real.sub(real.mul(hi, real.mul(real.TWO, real.recip(real.TWO))),
+              real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+              real.mul(real.sub(hi, lo), real.recip(real.TWO))
+            [by rewrite two-unfolds the-identity-unfolded]
+          @conclusion-at-hi |
+            real.sub(hi, real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+              real.mul(real.sub(hi, lo), real.recip(real.TWO))
+            [by rewrite hi-as-a-scaled-product the-identity-with-two]
+        }
+      @discharge-hi |
+        forall hi: Real;
+          real.sub(hi, real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+          real.mul(real.sub(hi, lo), real.recip(real.TWO))
+        [by generalize generalize-hi]
+    }
+  @conclusion |
+    forall lo, hi: Real;
+      real.sub(hi, real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+      real.mul(real.sub(hi, lo), real.recip(real.TWO))
+    [by generalize generalize-lo]
+qed
+
+// THE MIDPOINT LIES BETWEEN its endpoints, when they are ordered. Both halves at once, since
+// the two bisection branches each need one of them.
+theorem theMidpointIsBetween: forall lo, hi: Real;
+  real.less_or_equal(lo, hi) ->
+  (real.less_or_equal(lo, midpoint(lo, hi)) and real.less_or_equal(midpoint(lo, hi), hi))
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @the-midpoint-is-the-average |
+    forall x, y: Real; midpoint(x, y) = real.div(real.add(x, y), real.TWO)
+    [by cite theMidpointIsTheAverage]
+  @division-is-multiplication-by-the-reciprocal |
+    forall x, y: Real; real.div(x, y) = real.mul(x, real.recip(y))
+    [using import(real) definition(0) div]
+  @shifting-preserves-at-most |
+    forall x, y, c: Real;
+      real.less_or_equal(x, y) -> real.less_or_equal(real.sub(x, c), real.sub(y, c))
+    [using import(real) lessOrEqualSubRight]
+  @the-self-difference-is-zero |
+    forall x: Real; real.sub(x, x) = real.ZERO
+    [using polynomial_quantified(real)]
+  @a-positive-scaling-preserves |
+    forall x, r: Real;
+      real.less_or_equal(real.ZERO, x) -> real.less_or_equal(real.ZERO, r) ->
+      real.less_or_equal(real.ZERO, real.mul(x, r))
+    [using import(real) mulNonneg]
+  @theLowerGapAnywhere |
+    forall x, y: Real;
+      real.sub(real.mul(real.add(x, y), real.recip(real.TWO)), x) =
+      real.mul(real.sub(y, x), real.recip(real.TWO))
+    [by cite theLowerGapIsTheHalfGap]
+  @theUpperGapAnywhere |
+    forall x, y: Real;
+      real.sub(y, real.mul(real.add(x, y), real.recip(real.TWO))) =
+      real.mul(real.sub(y, x), real.recip(real.TWO))
+    [by cite theUpperGapIsTheHalfGap]
+  @aNonnegativeDifferenceOrdersHere |
+    forall x, y: Real;
+      real.less_or_equal(real.ZERO, real.sub(y, x)) -> real.less_or_equal(x, y)
+    [by cite aNonnegativeDifferenceOrders]
+  @two-is-positive |
+    real.less_than(real.ZERO, real.TWO)
+    [using import(real) twoIsPositive]
+  @a-reciprocal-of-a-positive-is-positive |
+    forall x: Real;
+      real.nonzero(x) -> real.less_than(real.ZERO, x) ->
+      real.less_than(real.ZERO, real.recip(x))
+    [using import(real) recipOfPositiveIsPositive]
+  @strict-is-weak |
+    forall x, y: Real; real.less_than(x, y) -> real.less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @the-half-is-positive |
+    real.less_than(real.ZERO, real.recip(real.TWO))
+    [using specialize a-reciprocal-of-a-positive-is-positive(real.TWO) two-is-nonzero two-is-positive]
+  @the-half-is-nonnegative |
+    real.less_or_equal(real.ZERO, real.recip(real.TWO))
+    [using specialize strict-is-weak(real.ZERO, real.recip(real.TWO)) the-half-is-positive]
+
+  @generalize-lo |
+    fix lo: Real {
+      @generalize-hi |
+        fix hi: Real {
+          @given-ordered |
+            assume real.less_or_equal(lo, hi) {
+              @ordered |
+                real.less_or_equal(lo, hi)
+                [by hypothesis given-ordered]
+              @shifted-by-lo |
+                real.less_or_equal(real.sub(lo, lo), real.sub(hi, lo))
+                [using specialize shifting-preserves-at-most(lo, hi, lo) ordered]
+              @lo-minus-lo-is-zero |
+                real.sub(lo, lo) = real.ZERO
+                [using specialize the-self-difference-is-zero(lo)]
+              @the-gap-is-nonnegative |
+                real.less_or_equal(real.ZERO, real.sub(hi, lo))
+                [by rewrite lo-minus-lo-is-zero shifted-by-lo]
+              @the-half-gap-is-nonnegative |
+                real.less_or_equal(real.ZERO,
+                  real.mul(real.sub(hi, lo), real.recip(real.TWO)))
+                [using specialize a-positive-scaling-preserves(real.sub(hi, lo), real.recip(real.TWO)) the-gap-is-nonnegative the-half-is-nonnegative]
+              @this-midpoint-is-the-average |
+                midpoint(lo, hi) = real.div(real.add(lo, hi), real.TWO)
+                [using specialize the-midpoint-is-the-average(lo, hi)]
+              @the-average-in-reciprocals |
+                real.div(real.add(lo, hi), real.TWO) =
+                  real.mul(real.add(lo, hi), real.recip(real.TWO))
+                [using specialize division-is-multiplication-by-the-reciprocal(real.add(lo, hi), real.TWO)]
+              @the-midpoint-in-reciprocals |
+                midpoint(lo, hi) = real.mul(real.add(lo, hi), real.recip(real.TWO))
+                [using chain this-midpoint-is-the-average the-average-in-reciprocals]
+              // the LOWER half: mid - lo = (hi - lo)/2, nonnegative
+              // the lower half-gap IS the half of the gap, hence nonnegative, hence orders.
+              @the-lower-gap-is-the-half-gap |
+                real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)), lo) =
+                  real.mul(real.sub(hi, lo), real.recip(real.TWO))
+                [using specialize theLowerGapAnywhere(lo, hi)]
+              @the-lower-gap-is-nonnegative |
+                real.less_or_equal(real.ZERO,
+                  real.sub(real.mul(real.add(lo, hi), real.recip(real.TWO)), lo))
+                [by rewrite the-lower-gap-is-the-half-gap the-half-gap-is-nonnegative]
+              @the-lower-half-orders |
+                real.less_or_equal(lo, real.mul(real.add(lo, hi), real.recip(real.TWO)))
+                [using specialize aNonnegativeDifferenceOrdersHere(lo, real.mul(real.add(lo, hi), real.recip(real.TWO))) the-lower-gap-is-nonnegative]
+              // the upper half, mirror-image.
+              @the-upper-gap-is-the-half-gap |
+                real.sub(hi, real.mul(real.add(lo, hi), real.recip(real.TWO))) =
+                  real.mul(real.sub(hi, lo), real.recip(real.TWO))
+                [using specialize theUpperGapAnywhere(lo, hi)]
+              @the-upper-gap-is-nonnegative |
+                real.less_or_equal(real.ZERO,
+                  real.sub(hi, real.mul(real.add(lo, hi), real.recip(real.TWO))))
+                [by rewrite the-upper-gap-is-the-half-gap the-half-gap-is-nonnegative]
+              @the-upper-half-orders |
+                real.less_or_equal(real.mul(real.add(lo, hi), real.recip(real.TWO)), hi)
+                [using specialize aNonnegativeDifferenceOrdersHere(real.mul(real.add(lo, hi), real.recip(real.TWO)), hi) the-upper-gap-is-nonnegative]
+              @both-in-reciprocals |
+                real.less_or_equal(lo, real.mul(real.add(lo, hi), real.recip(real.TWO)))
+                  and real.less_or_equal(real.mul(real.add(lo, hi), real.recip(real.TWO)), hi)
+                [by both the-lower-half-orders the-upper-half-orders]
+              @conclusion-both-halves |
+                real.less_or_equal(lo, midpoint(lo, hi))
+                  and real.less_or_equal(midpoint(lo, hi), hi)
+                [by rewrite the-midpoint-in-reciprocals both-in-reciprocals]
+            }
+          @conclusion-at-hi |
+            real.less_or_equal(lo, hi) ->
+              (real.less_or_equal(lo, midpoint(lo, hi))
+              and real.less_or_equal(midpoint(lo, hi), hi))
+            [by discharge given-ordered]
+        }
+      @discharge-hi |
+        forall hi: Real;
+          real.less_or_equal(lo, hi) ->
+          (real.less_or_equal(lo, midpoint(lo, hi))
+          and real.less_or_equal(midpoint(lo, hi), hi))
+        [by generalize generalize-hi]
+    }
+  @conclusion |
+    forall lo, hi: Real;
+      real.less_or_equal(lo, hi) ->
+      (real.less_or_equal(lo, midpoint(lo, hi))
+      and real.less_or_equal(midpoint(lo, hi), hi))
+    [by generalize generalize-lo]
+qed
+
+// -- the endpoints as sequences ------------------------------------------------------------------
+//
+// `bisectLeft`/`bisectRight` are operations on the stage index; `std/real/nested.b4m` wants
+// `Seq`. Each spec `v = bisectLeft(f, top, a, b, k)` is single-valued because equality is, so
+// `sequenceFromSpec` packages them — the same move `aChainIsAnIndexMap` makes for ℕ.
+
+// THE ENDPOINT SEQUENCES EXIST, both at once, so a consumer unpacks one pair.
+theorem theEndpointSequencesExist: forall f: Fn; forall top, a, b: Real;
+  exists l: sequence.Seq; exists r: sequence.Seq;
+  (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+  and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  // the LEFT spec is single-valued
+                  @the-left-spec-is-single-valued |
+                    forall k: peano.Nat; exists v: Real;
+                      v = bisectLeft(f, top, a, b, k)
+                      and (forall v2: Real; v2 = bisectLeft(f, top, a, b, k) -> v = v2)
+                    [by generalize left-at-every-stage]
+                  @left-at-every-stage |
+                    fix k: peano.Nat {
+                      @the-left-value-is-itself |
+                        bisectLeft(f, top, a, b, k) = bisectLeft(f, top, a, b, k)
+                        [by reflexivity]
+                      @left-only-one |
+                        forall v2: Real;
+                          v2 = bisectLeft(f, top, a, b, k) ->
+                          bisectLeft(f, top, a, b, k) = v2
+                        [by generalize left-any-other]
+                      @left-any-other |
+                        fix v2: Real {
+                          @given-left-matches |
+                            assume v2 = bisectLeft(f, top, a, b, k) {
+                              @left-matches |
+                                v2 = bisectLeft(f, top, a, b, k)
+                                [by hypothesis given-left-matches]
+                              @conclusion-left-agrees |
+                                bisectLeft(f, top, a, b, k) = v2
+                                [by symmetry left-matches]
+                            }
+                          @conclusion-left-at-v2 |
+                            v2 = bisectLeft(f, top, a, b, k) ->
+                              bisectLeft(f, top, a, b, k) = v2
+                            [by discharge given-left-matches]
+                        }
+                      @left-both-halves |
+                        bisectLeft(f, top, a, b, k) = bisectLeft(f, top, a, b, k)
+                          and (forall v2: Real;
+                          v2 = bisectLeft(f, top, a, b, k) -> bisectLeft(f, top, a, b, k) = v2)
+                        [by both the-left-value-is-itself left-only-one]
+                      @conclusion-left-witness |
+                        exists v: Real;
+                          v = bisectLeft(f, top, a, b, k)
+                          and (forall v2: Real; v2 = bisectLeft(f, top, a, b, k) -> v = v2)
+                        [by witness(bisectLeft(f, top, a, b, k)) left-both-halves]
+                    }
+                  @the-left-sequence-exists |
+                    exists l: sequence.Seq;
+                      forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k)
+                    [using instantiation sequence.sequenceFromSpec((fun k: peano.Nat, v: Real => v = bisectLeft(f, top, a, b, k))) the-left-spec-is-single-valued]
+                  // the RIGHT spec, likewise
+                  @the-right-spec-is-single-valued |
+                    forall k: peano.Nat; exists v: Real;
+                      v = bisectRight(f, top, a, b, k)
+                      and (forall v2: Real; v2 = bisectRight(f, top, a, b, k) -> v = v2)
+                    [by generalize right-at-every-stage]
+                  @right-at-every-stage |
+                    fix k: peano.Nat {
+                      @the-right-value-is-itself |
+                        bisectRight(f, top, a, b, k) = bisectRight(f, top, a, b, k)
+                        [by reflexivity]
+                      @right-only-one |
+                        forall v2: Real;
+                          v2 = bisectRight(f, top, a, b, k) ->
+                          bisectRight(f, top, a, b, k) = v2
+                        [by generalize right-any-other]
+                      @right-any-other |
+                        fix v2: Real {
+                          @given-right-matches |
+                            assume v2 = bisectRight(f, top, a, b, k) {
+                              @right-matches |
+                                v2 = bisectRight(f, top, a, b, k)
+                                [by hypothesis given-right-matches]
+                              @conclusion-right-agrees |
+                                bisectRight(f, top, a, b, k) = v2
+                                [by symmetry right-matches]
+                            }
+                          @conclusion-right-at-v2 |
+                            v2 = bisectRight(f, top, a, b, k) ->
+                              bisectRight(f, top, a, b, k) = v2
+                            [by discharge given-right-matches]
+                        }
+                      @right-both-halves |
+                        bisectRight(f, top, a, b, k) = bisectRight(f, top, a, b, k)
+                          and (forall v2: Real;
+                          v2 = bisectRight(f, top, a, b, k) -> bisectRight(f, top, a, b, k) = v2)
+                        [by both the-right-value-is-itself right-only-one]
+                      @conclusion-right-witness |
+                        exists v: Real;
+                          v = bisectRight(f, top, a, b, k)
+                          and (forall v2: Real; v2 = bisectRight(f, top, a, b, k) -> v = v2)
+                        [by witness(bisectRight(f, top, a, b, k)) right-both-halves]
+                    }
+                  @the-right-sequence-exists |
+                    exists r: sequence.Seq;
+                      forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k)
+                    [using instantiation sequence.sequenceFromSpec((fun k: peano.Nat, v: Real => v = bisectRight(f, top, a, b, k))) the-right-spec-is-single-valued]
+                  @conclusion-both-exist |
+                    exists l: sequence.Seq; exists r: sequence.Seq;
+                      (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+                      and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                    [by unpacked with-the-left-sequence]
+                  @with-the-left-sequence |
+                    unpack l0: sequence.Seq from the-left-sequence-exists {
+                      @l0-is-the-left |
+                        forall k: peano.Nat; sequence.at(l0, k) = bisectLeft(f, top, a, b, k)
+                        [by hypothesis with-the-left-sequence]
+                      @conclusion-with-the-left |
+                        exists l: sequence.Seq; exists r: sequence.Seq;
+                          (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+                          and (forall k: peano.Nat;
+                          sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                        [by unpacked with-the-right-sequence]
+                      @with-the-right-sequence |
+                        unpack r0: sequence.Seq from the-right-sequence-exists {
+                          @r0-is-the-right |
+                            forall k: peano.Nat; sequence.at(r0, k) = bisectRight(f, top, a, b, k)
+                            [by hypothesis with-the-right-sequence]
+                          @both-sequences |
+                            (forall k: peano.Nat; sequence.at(l0, k) = bisectLeft(f, top, a, b, k))
+                              and (forall k: peano.Nat;
+                              sequence.at(r0, k) = bisectRight(f, top, a, b, k))
+                            [by both l0-is-the-left r0-is-the-right]
+                          @a-right-works |
+                            exists r: sequence.Seq;
+                              (forall k: peano.Nat;
+                              sequence.at(l0, k) = bisectLeft(f, top, a, b, k))
+                              and (forall k: peano.Nat;
+                              sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                            [by witness(r0) both-sequences]
+                          @conclusion-with-the-right |
+                            exists l: sequence.Seq; exists r: sequence.Seq;
+                              (forall k: peano.Nat;
+                              sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+                              and (forall k: peano.Nat;
+                              sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                            [by witness(l0) a-right-works]
+                        }
+                    }
+                }
+              @discharge-b |
+                forall b: Real;
+                  exists l: sequence.Seq; exists r: sequence.Seq;
+                  (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+                  and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              exists l: sequence.Seq; exists r: sequence.Seq;
+              (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+              and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real;
+          exists l: sequence.Seq; exists r: sequence.Seq;
+          (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+          and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real;
+      exists l: sequence.Seq; exists r: sequence.Seq;
+      (forall k: peano.Nat; sequence.at(l, k) = bisectLeft(f, top, a, b, k))
+      and (forall k: peano.Nat; sequence.at(r, k) = bisectRight(f, top, a, b, k))
+    [by generalize generalize-f]
+qed
+
+// -- the endpoints move inward -------------------------------------------------------------------
+//
+// The left endpoint never decreases and the right never increases, which is what
+// `std/real/nested.b4m` asks of a nested family. Each is a case split on `keepsLeft`: the kept
+// half shares one endpoint with its parent and replaces the other by the midpoint, and the
+// midpoint lies between — which needs `lo <= hi` at that stage, carried as a hypothesis.
+
+// THE LEFT ENDPOINT RISES STEPWISE.
+theorem theLeftEndpointRisesStepwise: forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
+  real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+  real.less_or_equal(bisectLeft(f, top, a, b, k), bisectLeft(f, top, a, b, peano.succ(k)))
+proof
+  @the-midpoint-is-between |
+    forall lo, hi: Real;
+      real.less_or_equal(lo, hi) ->
+      (real.less_or_equal(lo, midpoint(lo, hi)) and real.less_or_equal(midpoint(lo, hi), hi))
+    [by cite theMidpointIsBetween]
+  @keeping-left-fixes-the-left |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      bisectLeft(g, t2, x2, y2, peano.succ(k)) = bisectLeft(g, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheLeftHalfsLeftEnd]
+  @keeping-right-moves-the-left |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))) ->
+      bisectLeft(g, t2, x2, y2, peano.succ(k)) =
+      midpoint(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheRightHalfsLeftEnd]
+  @at-most-is-reflexive |
+    forall x: Real; real.less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-k |
+                    fix k: peano.Nat {
+                      @given-ordered |
+                        assume real.less_or_equal(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)) {
+                          @ordered-here |
+                            real.less_or_equal(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                            [by hypothesis given-ordered]
+                          @keeps-or-not |
+                            keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                              or (not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)))
+                            [using tautology]
+                          @conclusion-the-left-rises |
+                            real.less_or_equal(bisectLeft(f, top, a, b, k),
+                              bisectLeft(f, top, a, b, peano.succ(k)))
+                            [by common_conclusion keeps-or-not when-left-kept when-right-kept]
+                          @when-left-kept |
+                            assume keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)) {
+                              @left-kept |
+                                keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k))
+                                [by hypothesis when-left-kept]
+                              @the-next-left-is-this-one |
+                                bisectLeft(f, top, a, b, peano.succ(k)) =
+                                  bisectLeft(f, top, a, b, k)
+                                [using specialize keeping-left-fixes-the-left(f, top, a, b, k) left-kept]
+                              @reflexive-here |
+                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                  bisectLeft(f, top, a, b, k))
+                                [using specialize at-most-is-reflexive(bisectLeft(f, top, a, b, k))]
+                              @conclusion-when-left-kept |
+                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                  bisectLeft(f, top, a, b, peano.succ(k)))
+                                [by rewrite the-next-left-is-this-one reflexive-here]
+                            }
+                          @when-right-kept |
+                            assume not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)) {
+                              @right-kept |
+                                not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k))
+                                [by hypothesis when-right-kept]
+                              @the-next-left-is-the-midpoint |
+                                bisectLeft(f, top, a, b, peano.succ(k)) =
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+                                [using specialize keeping-right-moves-the-left(f, top, a, b, k) right-kept]
+                              @both-midpoint-bounds |
+                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                  and real.less_or_equal(
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)),
+                                  bisectRight(f, top, a, b, k))
+                                [using specialize the-midpoint-is-between(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ordered-here]
+                              @the-midpoint-is-above |
+                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                [by and_lhs both-midpoint-bounds]
+                              @conclusion-when-right-kept |
+                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                  bisectLeft(f, top, a, b, peano.succ(k)))
+                                [by rewrite the-next-left-is-the-midpoint the-midpoint-is-above]
+                            }
+                        }
+                      @conclusion-at-this-stage |
+                        real.less_or_equal(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)) ->
+                          real.less_or_equal(bisectLeft(f, top, a, b, k),
+                          bisectLeft(f, top, a, b, peano.succ(k)))
+                        [by discharge given-ordered]
+                    }
+                  @discharge-k |
+                    forall k: peano.Nat;
+                      real.less_or_equal(bisectLeft(f, top, a, b, k),
+                      bisectRight(f, top, a, b, k)) ->
+                      real.less_or_equal(bisectLeft(f, top, a, b, k),
+                      bisectLeft(f, top, a, b, peano.succ(k)))
+                    [by generalize generalize-k]
+                }
+              @discharge-b |
+                forall b: Real; forall k: peano.Nat;
+                  real.less_or_equal(bisectLeft(f, top, a, b, k),
+                  bisectRight(f, top, a, b, k)) ->
+                  real.less_or_equal(bisectLeft(f, top, a, b, k),
+                  bisectLeft(f, top, a, b, peano.succ(k)))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall k: peano.Nat;
+              real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+              real.less_or_equal(bisectLeft(f, top, a, b, k),
+              bisectLeft(f, top, a, b, peano.succ(k)))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real; forall k: peano.Nat;
+          real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+          real.less_or_equal(bisectLeft(f, top, a, b, k),
+          bisectLeft(f, top, a, b, peano.succ(k)))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
+      real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+      real.less_or_equal(bisectLeft(f, top, a, b, k), bisectLeft(f, top, a, b, peano.succ(k)))
+    [by generalize generalize-f]
+qed
+// THE RIGHT ENDPOINT FALLS STEPWISE — the mirror, with the midpoint below instead of above.
+theorem theRightEndpointFallsStepwise: forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
+  real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+  real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)), bisectRight(f, top, a, b, k))
+proof
+  @the-midpoint-is-below-the-right |
+    forall lo, hi: Real;
+      real.less_or_equal(lo, hi) ->
+      (real.less_or_equal(lo, midpoint(lo, hi)) and real.less_or_equal(midpoint(lo, hi), hi))
+    [by cite theMidpointIsBetween]
+  @keeping-left-moves-the-right |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k)) ->
+      bisectRight(g, t2, x2, y2, peano.succ(k)) =
+      midpoint(bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheLeftHalfsRightEnd]
+  @keeping-right-fixes-the-right |
+    forall g: Fn; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(g, t2, bisectLeft(g, t2, x2, y2, k), bisectRight(g, t2, x2, y2, k))) ->
+      bisectRight(g, t2, x2, y2, peano.succ(k)) = bisectRight(g, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheRightHalfsRightEnd]
+  @at-most-is-reflexive |
+    forall x: Real; real.less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-top |
+        fix top: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-k |
+                    fix k: peano.Nat {
+                      @given-ordered |
+                        assume real.less_or_equal(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)) {
+                          @ordered-here |
+                            real.less_or_equal(bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                            [by hypothesis given-ordered]
+                          @keeps-or-not |
+                            keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k))
+                              or (not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)))
+                            [using tautology]
+                          @conclusion-the-right-falls |
+                            real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+                              bisectRight(f, top, a, b, k))
+                            [by common_conclusion keeps-or-not when-left-kept when-right-kept]
+                          @when-left-kept |
+                            assume keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)) {
+                              @left-kept |
+                                keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k))
+                                [by hypothesis when-left-kept]
+                              @the-next-right-is-the-midpoint |
+                                bisectRight(f, top, a, b, peano.succ(k)) =
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k))
+                                [using specialize keeping-left-moves-the-right(f, top, a, b, k) left-kept]
+                              @both-midpoint-bounds |
+                                real.less_or_equal(bisectLeft(f, top, a, b, k),
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)))
+                                  and real.less_or_equal(
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)),
+                                  bisectRight(f, top, a, b, k))
+                                [using specialize the-midpoint-is-below-the-right(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ordered-here]
+                              @the-midpoint-is-below |
+                                real.less_or_equal(
+                                  midpoint(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)),
+                                  bisectRight(f, top, a, b, k))
+                                [by and_rhs both-midpoint-bounds]
+                              @conclusion-when-left-kept |
+                                real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+                                  bisectRight(f, top, a, b, k))
+                                [by rewrite the-next-right-is-the-midpoint the-midpoint-is-below]
+                            }
+                          @when-right-kept |
+                            assume not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                              bisectRight(f, top, a, b, k)) {
+                              @right-kept |
+                                not keepsLeft(f, top, bisectLeft(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k))
+                                [by hypothesis when-right-kept]
+                              @the-next-right-is-this-one |
+                                bisectRight(f, top, a, b, peano.succ(k)) =
+                                  bisectRight(f, top, a, b, k)
+                                [using specialize keeping-right-fixes-the-right(f, top, a, b, k) right-kept]
+                              @reflexive-here |
+                                real.less_or_equal(bisectRight(f, top, a, b, k),
+                                  bisectRight(f, top, a, b, k))
+                                [using specialize at-most-is-reflexive(bisectRight(f, top, a, b, k))]
+                              @conclusion-when-right-kept |
+                                real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+                                  bisectRight(f, top, a, b, k))
+                                [by rewrite the-next-right-is-this-one reflexive-here]
+                            }
+                        }
+                      @conclusion-at-this-stage |
+                        real.less_or_equal(bisectLeft(f, top, a, b, k),
+                          bisectRight(f, top, a, b, k)) ->
+                          real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+                          bisectRight(f, top, a, b, k))
+                        [by discharge given-ordered]
+                    }
+                  @discharge-k |
+                    forall k: peano.Nat;
+                      real.less_or_equal(bisectLeft(f, top, a, b, k),
+                      bisectRight(f, top, a, b, k)) ->
+                      real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+                      bisectRight(f, top, a, b, k))
+                    [by generalize generalize-k]
+                }
+              @discharge-b |
+                forall b: Real; forall k: peano.Nat;
+                  real.less_or_equal(bisectLeft(f, top, a, b, k),
+                  bisectRight(f, top, a, b, k)) ->
+                  real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+                  bisectRight(f, top, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall k: peano.Nat;
+              real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+              real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+              bisectRight(f, top, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall top, a, b: Real; forall k: peano.Nat;
+          real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+          real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)),
+          bisectRight(f, top, a, b, k))
+        [by generalize generalize-top]
+    }
+  @conclusion |
+    forall f: Fn; forall top, a, b: Real; forall k: peano.Nat;
+      real.less_or_equal(bisectLeft(f, top, a, b, k), bisectRight(f, top, a, b, k)) ->
+      real.less_or_equal(bisectRight(f, top, a, b, peano.succ(k)), bisectRight(f, top, a, b, k))
     [by generalize generalize-f]
 qed
