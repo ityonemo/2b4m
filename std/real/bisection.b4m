@@ -1,0 +1,460 @@
+// std/real/bisection.b4m — INTERVAL BISECTION over ℝ, abstract in which half is kept.
+//
+// A bisection halves an interval repeatedly, keeping one half at each stage. Which half it keeps
+// is a PROPERTY of the current interval, read by case split — `keepsLeft(subject, t, lo, hi)`
+// says the left half is the one to keep. The property is OPAQUE here: every theorem below splits on it and
+// cites the matching stage axiom, and none looks inside. That is what makes this theory reusable:
+// the geometry of halving is the same whatever the halves are chosen for.
+//
+// THE TWO PARAMETERS `subject: Subject` and `t: Real` ride along unread. They carry whatever the
+// keeping-criterion is about — for the Extreme Value Theorem, the function and the supremum being
+// approached. They exist because a model maps symbol-for-symbol at EQUAL ARITY and cannot
+// partially apply (mapping `left` onto `bisectLeft(f, top)` is rejected: `(…)` on the right of
+// `:` is the guard-witness form and wants a const). A consumer needing only one of them declares
+// the other and never mentions it.
+//
+// WHAT A CONSUMER OWES: the six stage axioms, instantiated at its own endpoints and criterion,
+// plus the midpoint equation. In return it gets the interval geometry, proved once.
+//
+// WHAT IT DOES NOT COVER: why some half always satisfies the criterion. That is the consumer's
+// mathematics, not the bisection's, and it is where each use differs.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+
+sort Real = real.Real
+oper add = real.add
+
+// What this file proves (verified manifest):
+intheory theStageIsOneOfTwo
+intheory theBisectionHalvesTheWidth
+
+// -- the bisection ------------------------------------------------------------------------------
+//
+// WHAT THE CRITERION IS ABOUT — opaque: no operations, no axioms, and the geometry never reads
+// it. A concrete bisection carries data alongside its endpoints (for the Extreme Value Theorem,
+// the function and the supremum being approached), and these two parameters hold it. They exist
+// because a model maps symbol-for-symbol at EQUAL ARITY and cannot partially apply, so the
+// abstract signature must carry what the concrete one does. A consumer needing only one of them
+// declares the other and never mentions it.
+sort Subject
+
+// WHICH HALF TO KEEP, as a property of the interval. Opaque: read only by case split.
+pred keepsLeft(subject: Subject, t: Real, lo: Real, hi: Real)
+
+oper midpoint(lo: Real, hi: Real) => Real
+axiom theMidpointIsTheAverage: forall lo, hi: Real;
+  midpoint(lo, hi) = real.div(add(lo, hi), real.TWO)
+
+// The two endpoints are MUTUALLY RECURSIVE: each stage's left endpoint reads the previous left
+// AND right, and so does the right. The state is a PAIR, so a single-value chain does not fit.
+oper left(subject: Subject, t: Real, a: Real, b: Real, k: peano.Nat) => Real
+oper right(subject: Subject, t: Real, a: Real, b: Real, k: peano.Nat) => Real
+
+axiom theBisectionStartsAtTheLeftEnd: forall subject: Subject; forall t: Real; forall a, b: Real;
+  left(subject, t, a, b, peano.ZERO) = a
+axiom theBisectionStartsAtTheRightEnd: forall subject: Subject; forall t: Real; forall a, b: Real;
+  right(subject, t, a, b, peano.ZERO) = b
+axiom theBisectionKeepsTheLeftHalfsLeftEnd: forall subject: Subject; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k)) ->
+  left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+axiom theBisectionKeepsTheLeftHalfsRightEnd: forall subject: Subject; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k)) ->
+  right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+axiom theBisectionKeepsTheRightHalfsLeftEnd: forall subject: Subject; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (not keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k))) ->
+  left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+axiom theBisectionKeepsTheRightHalfsRightEnd: forall subject: Subject; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (not keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k))) ->
+  right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k)
+
+// -- the stage dichotomy ------------------------------------------------------------------------
+
+// EVERY STAGE IS ONE OF THE TWO HALVES. The one fact that reads `keepsLeft` at all: split on
+// it, and each branch's pair of axioms says where the endpoints went. Every theorem below
+// consumes this instead of splitting again, so `keepsLeft` is opaque from here on.
+theorem theStageIsOneOfTwo: forall subject: Subject; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+  and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+  or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+  and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+proof
+  @generalize-subject |
+    fix subject: Subject {
+      @generalize-t |
+        fix t: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-k |
+                    fix k: peano.Nat {
+                      @the-half-is-kept-or-not |
+                        keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k))
+                          or (not keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k)))
+                        [using tautology]
+                      @conclusion-one-of-two |
+                        (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                          and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+                          or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                          and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+                        case the-half-is-kept-or-not {
+                          @when-the-left-half-is-kept |
+                            assume keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k)) {
+                              @the-left-half-is-kept |
+                                keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                [by hypothesis when-the-left-half-is-kept]
+                              @the-left-end-stays |
+                                left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                                [using specialize theBisectionKeepsTheLeftHalfsLeftEnd(subject, t, a, b, k) the-left-half-is-kept]
+                              @the-right-end-moves-to-the-midpoint |
+                                right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                [using specialize theBisectionKeepsTheLeftHalfsRightEnd(subject, t, a, b, k) the-left-half-is-kept]
+                              @the-left-half-stage |
+                                left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                                  and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                [by both the-left-end-stays the-right-end-moves-to-the-midpoint]
+                              @conclusion-when-the-left-half-is-kept |
+                                (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                                  and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+                                  or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                  and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+                                [by either_lhs the-left-half-stage]
+                            }
+                          @when-the-right-half-is-kept |
+                            assume not keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k)) {
+                              @the-left-half-is-not-kept |
+                                not keepsLeft(subject, t, left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                [by hypothesis when-the-right-half-is-kept]
+                              @the-left-end-moves-to-the-midpoint |
+                                left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                [using specialize theBisectionKeepsTheRightHalfsLeftEnd(subject, t, a, b, k) the-left-half-is-not-kept]
+                              @the-right-end-stays |
+                                right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k)
+                                [using specialize theBisectionKeepsTheRightHalfsRightEnd(subject, t, a, b, k) the-left-half-is-not-kept]
+                              @the-right-half-stage |
+                                left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                  and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k)
+                                [by both the-left-end-moves-to-the-midpoint the-right-end-stays]
+                              @conclusion-when-the-right-half-is-kept |
+                                (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                                  and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+                                  or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                                  and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+                                [by either_rhs the-right-half-stage]
+                            }
+                        }
+                    }
+                  @discharge-k |
+                    forall k: peano.Nat;
+                      (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                      and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+                      or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                      and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+                    [by generalize generalize-k]
+                }
+              @discharge-b |
+                forall b: Real; forall k: peano.Nat;
+                  (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                  and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+                  or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                  and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall k: peano.Nat;
+              (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+              and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+              or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+              and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-t |
+        forall t: Real; forall a, b: Real; forall k: peano.Nat;
+          (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+          and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+          or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+          and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall subject: Subject; forall t: Real; forall a, b: Real; forall k: peano.Nat;
+      (left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+      and right(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)))
+      or (left(subject, t, a, b, peano.succ(k)) = midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+      and right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k))
+    [by generalize generalize-subject]
+qed
+
+// -- the width recursion ------------------------------------------------------------------------
+
+// EACH STAGE IS HALF AS WIDE. Stated as `2 * width(k+1) = width(k)` rather than
+// `width(k+1) = width(k)/2`, so no division guard is owed at the use site.
+theorem theBisectionHalvesTheWidth: forall subject: Subject; forall t: Real; forall a, b: Real; forall k: peano.Nat;
+  real.mul(real.TWO,
+  real.sub(right(subject, t, a, b, peano.succ(k)), left(subject, t, a, b, peano.succ(k)))) =
+  real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @two-is-one-plus-one |
+    real.TWO = real.add(real.ONE, real.ONE)
+    [using import(real) definitionOfTwo]
+  @division-is-multiplication-by-the-reciprocal |
+    forall x, y: Real; real.div(x, y) = real.mul(x, real.recip(y))
+    [using import(real) definition(0) div]
+  @the-reciprocal-undoes-the-factor |
+    forall x: Real; real.nonzero(x) -> real.mul(x, real.recip(x)) = real.ONE
+    [using import(real) fieldInverse]
+  @the-midpoint-is-the-average |
+    forall lo, hi: Real; midpoint(lo, hi) = real.div(real.add(lo, hi), real.TWO)
+    [by cite theMidpointIsTheAverage]
+  @keeping-left-fixes-the-left |
+    forall subject2: Subject; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(subject2, t2, left(subject2, t2, x2, y2, k), right(subject2, t2, x2, y2, k)) ->
+      left(subject2, t2, x2, y2, peano.succ(k)) = left(subject2, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheLeftHalfsLeftEnd]
+  @keeping-left-moves-the-right |
+    forall subject2: Subject; forall t2, x2, y2: Real; forall k: peano.Nat;
+      keepsLeft(subject2, t2, left(subject2, t2, x2, y2, k), right(subject2, t2, x2, y2, k)) ->
+      right(subject2, t2, x2, y2, peano.succ(k)) =
+      midpoint(left(subject2, t2, x2, y2, k), right(subject2, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheLeftHalfsRightEnd]
+  @keeping-right-moves-the-left |
+    forall subject2: Subject; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(subject2, t2, left(subject2, t2, x2, y2, k), right(subject2, t2, x2, y2, k))) ->
+      left(subject2, t2, x2, y2, peano.succ(k)) =
+      midpoint(left(subject2, t2, x2, y2, k), right(subject2, t2, x2, y2, k))
+    [by cite theBisectionKeepsTheRightHalfsLeftEnd]
+  @keeping-right-fixes-the-right |
+    forall subject2: Subject; forall t2, x2, y2: Real; forall k: peano.Nat;
+      (not keepsLeft(subject2, t2, left(subject2, t2, x2, y2, k), right(subject2, t2, x2, y2, k))) ->
+      right(subject2, t2, x2, y2, peano.succ(k)) = right(subject2, t2, x2, y2, k)
+    [by cite theBisectionKeepsTheRightHalfsRightEnd]
+  @twice-the-half-is-one |
+    real.mul(real.TWO, real.recip(real.TWO)) = real.ONE
+    [using specialize the-reciprocal-undoes-the-factor(real.TWO) two-is-nonzero]
+  @generalize-subject |
+    fix subject: Subject {
+      @generalize-t |
+        fix t: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @generalize-k |
+                    fix k: peano.Nat {
+                      @the-midpoint-here |
+                        midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)) =
+                          real.div(real.add(left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)), real.TWO)
+                        [using specialize the-midpoint-is-the-average(left(subject, t, a, b, k), right(subject, t, a, b, k))]
+                      @the-average-in-reciprocals |
+                        real.div(real.add(left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)), real.TWO) =
+                          real.mul(real.add(left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)), real.recip(real.TWO))
+                        [using specialize division-is-multiplication-by-the-reciprocal(real.add(left(subject, t, a, b, k), right(subject, t, a, b, k)), real.TWO)]
+                      @the-midpoint-in-reciprocals |
+                        midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k)) =
+                          real.mul(real.add(left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)), real.recip(real.TWO))
+                        [using chain the-midpoint-here the-average-in-reciprocals]
+                      @keeps-or-not |
+                        keepsLeft(subject, t, left(subject, t, a, b, k),
+                          right(subject, t, a, b, k))
+                          or (not keepsLeft(subject, t, left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)))
+                        [using tautology]
+                      @conclusion-at-this-stage |
+                        real.mul(real.TWO,
+                          real.sub(right(subject, t, a, b, peano.succ(k)),
+                          left(subject, t, a, b, peano.succ(k)))) =
+                          real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                        [by common_conclusion keeps-or-not when-left-kept when-right-kept]
+                      @when-left-kept |
+                        assume keepsLeft(subject, t, left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)) {
+                          @left-kept |
+                            keepsLeft(subject, t, left(subject, t, a, b, k),
+                              right(subject, t, a, b, k))
+                            [by hypothesis when-left-kept]
+                          @the-next-left |
+                            left(subject, t, a, b, peano.succ(k)) = left(subject, t, a, b, k)
+                            [using specialize keeping-left-fixes-the-left(subject, t, a, b, k) left-kept]
+                          @the-next-right |
+                            right(subject, t, a, b, peano.succ(k)) =
+                              midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                            [using specialize keeping-left-moves-the-right(subject, t, a, b, k) left-kept]
+                          @the-next-right-in-reciprocals |
+                            right(subject, t, a, b, peano.succ(k)) =
+                              real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO))
+                            [using chain the-next-right the-midpoint-in-reciprocals]
+                          // the doubled left-half width, expanded then folded
+                          @the-doubled-left-width-expanded |
+                            real.mul(real.TWO,
+                              real.sub(real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO)),
+                              left(subject, t, a, b, k))) =
+                              real.sub(real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k))),
+                              real.mul(real.TWO, left(subject, t, a, b, k)))
+                            [using polynomial(real)]
+                          @with-the-one-folded |
+                            real.mul(real.TWO,
+                              real.sub(real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO)),
+                              left(subject, t, a, b, k))) =
+                              real.sub(real.mul(real.ONE,
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k))),
+                              real.mul(real.TWO, left(subject, t, a, b, k)))
+                            [by rewrite twice-the-half-is-one the-doubled-left-width-expanded]
+                          @the-folded-form-with-two-unfolded |
+                            real.sub(real.mul(real.ONE,
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k))),
+                              real.mul(real.add(real.ONE, real.ONE), left(subject, t, a, b, k))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [using polynomial(real)]
+                          @the-folded-form |
+                            real.sub(real.mul(real.ONE,
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k))),
+                              real.mul(real.TWO, left(subject, t, a, b, k))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [by rewrite two-is-one-plus-one the-folded-form-with-two-unfolded]
+                          @the-doubled-left-width |
+                            real.mul(real.TWO,
+                              real.sub(real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO)),
+                              left(subject, t, a, b, k))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [using chain with-the-one-folded the-folded-form]
+                          @with-the-next-right |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, peano.succ(k)),
+                              left(subject, t, a, b, k))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [by rewrite the-next-right-in-reciprocals the-doubled-left-width]
+                          @conclusion-when-left-kept |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, peano.succ(k)),
+                              left(subject, t, a, b, peano.succ(k)))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [by rewrite the-next-left with-the-next-right]
+                        }
+                      @when-right-kept |
+                        assume not keepsLeft(subject, t, left(subject, t, a, b, k),
+                          right(subject, t, a, b, k)) {
+                          @right-kept |
+                            not keepsLeft(subject, t, left(subject, t, a, b, k),
+                              right(subject, t, a, b, k))
+                            [by hypothesis when-right-kept]
+                          @the-next-left-right |
+                            left(subject, t, a, b, peano.succ(k)) =
+                              midpoint(left(subject, t, a, b, k), right(subject, t, a, b, k))
+                            [using specialize keeping-right-moves-the-left(subject, t, a, b, k) right-kept]
+                          @the-next-right-right |
+                            right(subject, t, a, b, peano.succ(k)) = right(subject, t, a, b, k)
+                            [using specialize keeping-right-fixes-the-right(subject, t, a, b, k) right-kept]
+                          @the-next-left-in-reciprocals |
+                            left(subject, t, a, b, peano.succ(k)) =
+                              real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO))
+                            [using chain the-next-left-right the-midpoint-in-reciprocals]
+                          @the-doubled-right-width-expanded |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, k),
+                              real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO)))) =
+                              real.sub(real.mul(real.TWO, right(subject, t, a, b, k)),
+                              real.mul(real.mul(real.TWO, real.recip(real.TWO)),
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k))))
+                            [using polynomial(real)]
+                          @with-the-one-folded-right |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, k),
+                              real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO)))) =
+                              real.sub(real.mul(real.TWO, right(subject, t, a, b, k)),
+                              real.mul(real.ONE,
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k))))
+                            [by rewrite twice-the-half-is-one the-doubled-right-width-expanded]
+                          @the-folded-right-with-two-unfolded |
+                            real.sub(real.mul(real.add(real.ONE, real.ONE),
+                              right(subject, t, a, b, k)),
+                              real.mul(real.ONE,
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k)))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [using polynomial(real)]
+                          @the-folded-right |
+                            real.sub(real.mul(real.TWO, right(subject, t, a, b, k)),
+                              real.mul(real.ONE,
+                              real.add(left(subject, t, a, b, k), right(subject, t, a, b, k)))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [by rewrite two-is-one-plus-one the-folded-right-with-two-unfolded]
+                          @the-doubled-right-width |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, k),
+                              real.mul(real.add(left(subject, t, a, b, k),
+                              right(subject, t, a, b, k)), real.recip(real.TWO)))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [using chain with-the-one-folded-right the-folded-right]
+                          @with-the-next-left |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, k),
+                              left(subject, t, a, b, peano.succ(k)))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [by rewrite the-next-left-in-reciprocals the-doubled-right-width]
+                          @conclusion-when-right-kept |
+                            real.mul(real.TWO,
+                              real.sub(right(subject, t, a, b, peano.succ(k)),
+                              left(subject, t, a, b, peano.succ(k)))) =
+                              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                            [by rewrite the-next-right-right with-the-next-left]
+                        }
+                    }
+                  @discharge-k |
+                    forall k: peano.Nat;
+                      real.mul(real.TWO,
+                      real.sub(right(subject, t, a, b, peano.succ(k)),
+                      left(subject, t, a, b, peano.succ(k)))) =
+                      real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                    [by generalize generalize-k]
+                }
+              @discharge-b |
+                forall b: Real; forall k: peano.Nat;
+                  real.mul(real.TWO,
+                  real.sub(right(subject, t, a, b, peano.succ(k)),
+                  left(subject, t, a, b, peano.succ(k)))) =
+                  real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real; forall k: peano.Nat;
+              real.mul(real.TWO,
+              real.sub(right(subject, t, a, b, peano.succ(k)),
+              left(subject, t, a, b, peano.succ(k)))) =
+              real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+            [by generalize generalize-a]
+        }
+      @discharge-top |
+        forall t: Real; forall a, b: Real; forall k: peano.Nat;
+          real.mul(real.TWO,
+          real.sub(right(subject, t, a, b, peano.succ(k)),
+          left(subject, t, a, b, peano.succ(k)))) =
+          real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall subject: Subject; forall t: Real; forall a, b: Real; forall k: peano.Nat;
+      real.mul(real.TWO,
+      real.sub(right(subject, t, a, b, peano.succ(k)),
+      left(subject, t, a, b, peano.succ(k)))) =
+      real.sub(right(subject, t, a, b, k), left(subject, t, a, b, k))
+    [by generalize generalize-subject]
+qed

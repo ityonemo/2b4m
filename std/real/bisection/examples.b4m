@@ -1,0 +1,141 @@
+// Worked examples for `std/real/bisection.b4m` — and its model entry point.
+//
+// Why this file exists, two reasons:
+//
+// 1. THE STARTING AXIOMS need exercising. `theBisectionStartsAtTheLeftEnd` and its right twin
+//    fix stage zero to the given interval; the geometry theorems are all about the STEP, so
+//    none of them reads a starting value. An axiom no theorem rests on is an axiom whose
+//    direction has never been checked, and `--library` says so.
+//
+// 2. A MODEL SOURCE WANTS ITS ENTRY POINT SHOWN. `std/real/bisection.b4m` is a theory to be
+//    interpreted, not called: its symbols are opaque and its results reach a consumer through
+//    a `model` block. Written nowhere, that entry point is invisible — the file reads as dead
+//    code while passing every gate. The model below is the one a consumer copies.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory bisection <<< "std/real/bisection.b4m"
+
+sort Real = real.Real
+
+// What this file proves (verified manifest):
+intheory theFirstStageIsTheGivenInterval
+intheory aHalvedWidthTransfers
+
+// -- the model entry point ----------------------------------------------------------------------
+//
+// A SYNTHETIC CONSUMER: its own endpoints, its own criterion, its own six axioms. This is the
+// shape every real consumer has, at the smallest scale that shows it — the criterion here is an
+// opaque `pred` because WHY a half is kept is the consumer's mathematics, not the bisection's.
+sort Thing
+pred keepsTheLeftHalf(x: Thing, t: Real, lo: Real, hi: Real)
+oper theMidpoint(lo: Real, hi: Real) => Real
+oper theLeftEnd(x: Thing, t: Real, a: Real, b: Real, k: peano.Nat) => Real
+oper theRightEnd(x: Thing, t: Real, a: Real, b: Real, k: peano.Nat) => Real
+
+axiom theMidpointIsTheAverage: forall lo, hi: Real;
+  theMidpoint(lo, hi) = real.div(real.add(lo, hi), real.TWO)
+axiom itStartsAtTheLeftEnd: forall x: Thing; forall t: Real; forall a, b: Real;
+  theLeftEnd(x, t, a, b, peano.ZERO) = a
+axiom itStartsAtTheRightEnd: forall x: Thing; forall t: Real; forall a, b: Real;
+  theRightEnd(x, t, a, b, peano.ZERO) = b
+axiom keepingLeftFixesTheLeftEnd: forall x: Thing; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  keepsTheLeftHalf(x, t, theLeftEnd(x, t, a, b, k), theRightEnd(x, t, a, b, k)) ->
+  theLeftEnd(x, t, a, b, peano.succ(k)) = theLeftEnd(x, t, a, b, k)
+axiom keepingLeftPullsTheRightEndIn: forall x: Thing; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  keepsTheLeftHalf(x, t, theLeftEnd(x, t, a, b, k), theRightEnd(x, t, a, b, k)) ->
+  theRightEnd(x, t, a, b, peano.succ(k)) =
+  theMidpoint(theLeftEnd(x, t, a, b, k), theRightEnd(x, t, a, b, k))
+axiom keepingRightPushesTheLeftEndIn: forall x: Thing; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (not keepsTheLeftHalf(x, t, theLeftEnd(x, t, a, b, k), theRightEnd(x, t, a, b, k))) ->
+  theLeftEnd(x, t, a, b, peano.succ(k)) =
+  theMidpoint(theLeftEnd(x, t, a, b, k), theRightEnd(x, t, a, b, k))
+axiom keepingRightFixesTheRightEnd: forall x: Thing; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  (not keepsTheLeftHalf(x, t, theLeftEnd(x, t, a, b, k), theRightEnd(x, t, a, b, k))) ->
+  theRightEnd(x, t, a, b, peano.succ(k)) = theRightEnd(x, t, a, b, k)
+
+model ThisBisection {
+  bisection.Real: Real
+  bisection.Subject: Thing
+  bisection.keepsLeft: keepsTheLeftHalf
+  bisection.midpoint: theMidpoint
+  bisection.left: theLeftEnd
+  bisection.right: theRightEnd
+  bisection.theMidpointIsTheAverage <- theMidpointIsTheAverage
+  bisection.theBisectionStartsAtTheLeftEnd <- itStartsAtTheLeftEnd
+  bisection.theBisectionStartsAtTheRightEnd <- itStartsAtTheRightEnd
+  bisection.theBisectionKeepsTheLeftHalfsLeftEnd <- keepingLeftFixesTheLeftEnd
+  bisection.theBisectionKeepsTheLeftHalfsRightEnd <- keepingLeftPullsTheRightEndIn
+  bisection.theBisectionKeepsTheRightHalfsLeftEnd <- keepingRightPushesTheLeftEndIn
+  bisection.theBisectionKeepsTheRightHalfsRightEnd <- keepingRightFixesTheRightEnd
+}
+
+// -- the starting values ------------------------------------------------------------------------
+
+// STAGE ZERO IS THE INTERVAL YOU HANDED IN. Both starting axioms, at one interval.
+theorem theFirstStageIsTheGivenInterval: forall subject: bisection.Subject; forall t: Real;
+  forall a, b: Real;
+  bisection.left(subject, t, a, b, peano.ZERO) = a
+  and bisection.right(subject, t, a, b, peano.ZERO) = b
+proof
+  @generalize-subject |
+    fix subject: bisection.Subject {
+      @generalize-t |
+        fix t: Real {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @the-left-end-starts-at-a |
+                    bisection.left(subject, t, a, b, peano.ZERO) = a
+                    [using specialize bisection.theBisectionStartsAtTheLeftEnd(subject, t, a, b)]
+                  @the-right-end-starts-at-b |
+                    bisection.right(subject, t, a, b, peano.ZERO) = b
+                    [using specialize bisection.theBisectionStartsAtTheRightEnd(subject, t, a, b)]
+                  @conclusion-both-ends |
+                    bisection.left(subject, t, a, b, peano.ZERO) = a
+                      and bisection.right(subject, t, a, b, peano.ZERO) = b
+                    [by both the-left-end-starts-at-a the-right-end-starts-at-b]
+                }
+              @discharge-b |
+                forall b: Real;
+                  bisection.left(subject, t, a, b, peano.ZERO) = a
+                  and bisection.right(subject, t, a, b, peano.ZERO) = b
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              bisection.left(subject, t, a, b, peano.ZERO) = a
+              and bisection.right(subject, t, a, b, peano.ZERO) = b
+            [by generalize generalize-a]
+        }
+      @discharge-t |
+        forall t: Real; forall a, b: Real;
+          bisection.left(subject, t, a, b, peano.ZERO) = a
+          and bisection.right(subject, t, a, b, peano.ZERO) = b
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall subject: bisection.Subject; forall t: Real; forall a, b: Real;
+      bisection.left(subject, t, a, b, peano.ZERO) = a
+      and bisection.right(subject, t, a, b, peano.ZERO) = b
+    [by generalize generalize-subject]
+qed
+
+// THE WIDTH RECURSION, TRANSFERRED — one line, where the consumer would otherwise write 264.
+theorem aHalvedWidthTransfers: forall x: Thing; forall t: Real; forall a, b: Real;
+  forall k: peano.Nat;
+  real.mul(real.TWO,
+  real.sub(theRightEnd(x, t, a, b, peano.succ(k)), theLeftEnd(x, t, a, b, peano.succ(k)))) =
+  real.sub(theRightEnd(x, t, a, b, k), theLeftEnd(x, t, a, b, k))
+proof
+  @conclusion |
+    forall x: Thing; forall t: Real; forall a, b: Real; forall k: peano.Nat;
+      real.mul(real.TWO,
+      real.sub(theRightEnd(x, t, a, b, peano.succ(k)), theLeftEnd(x, t, a, b, peano.succ(k)))) =
+      real.sub(theRightEnd(x, t, a, b, k), theLeftEnd(x, t, a, b, k))
+    [using model(ThisBisection) bisection.theBisectionHalvesTheWidth]
+qed
