@@ -6,8 +6,11 @@
 // This file assembles them.
 //
 // THE SUM RUNS FROM 1, so the term at index i uses n = i + 1. That is what keeps the base
-// POSITIVE — `pow` requires it, and `toRealOfSuccIsPositive` supplies it — and it is also the
-// mathematics: the series has no n = 0 term.
+// POSITIVE — `pow` requires a positive-real base, and `toRealOfSuccIsPositive` supplies it —
+// and it is also the mathematics: the series has no n = 0 term.
+//
+// THE BASE IS EMBEDDED: `pow` is ℂ-ℂ, so the real `i+1` enters as `fromReal(toReal(succ i))`,
+// and the guard is read off that embedding's components.
 //
 // CONVERGENCE IS NOT PROVED HERE. `L(χ, s)` is `sum(lSeries(s))`, guarded by
 // `summable(lSeries(s))`, so a consumer owes summability at the call site — which is exactly
@@ -37,17 +40,15 @@ oper div = complex.div
 oper pow = complex_exp.pow
 pred nonzero = complex.nonzero
 oper extendedChi = extended.extendedChi
+oper fromReal = complex.fromReal
+oper re = complex.re
+oper im = complex.im
 
 sort Series = series.Series
 oper term = series.term
 
 // What this file proves (verified manifest):
 intheory theLSeriesExists
-
-// -- the term -----------------------------------------------------------------------------------
-//
-// At index i the term is χ̃(i+1) / (i+1)ˢ. Both guards — `pow`'s positive base and `div`'s
-// nonzero divisor — are discharged by the two theorems below, which is why the term is writable.
 
 // THE BASE IS POSITIVE at every index, because the sum runs from 1.
 lemma theIndexedBaseIsPositive: forall i: Nat; real_less_than(REAL_ZERO, toReal(succ(i)))
@@ -57,33 +58,77 @@ proof
     [using import(real_scaling) toRealOfSuccIsPositive]
 qed
 
+// THE EMBEDDED BASE SATISFIES `pow`'s GUARD: its imaginary part vanishes and its real part is
+// the positive `i+1`. Stated as the conjunction `pow` asks for, so a call site discharges it in
+// one step.
+lemma theEmbeddedBaseIsAPositiveReal: forall i: Nat;
+  im(fromReal(toReal(succ(i)))) = REAL_ZERO
+    and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+proof
+  @the-real-part-of-an-embedding |
+    forall r: Real; re(fromReal(r)) = r
+    [using import(complex) reOfReal]
+  @the-imaginary-part-of-an-embedding |
+    forall r: Real; im(fromReal(r)) = REAL_ZERO
+    [using import(complex) imOfReal]
+  @generalize-i |
+    fix i: Nat {
+      @the-base-is-positive |
+        real_less_than(REAL_ZERO, toReal(succ(i)))
+        [using specialize theIndexedBaseIsPositive(i)]
+      @the-imaginary-part-vanishes |
+        im(fromReal(toReal(succ(i)))) = REAL_ZERO
+        [using specialize the-imaginary-part-of-an-embedding(toReal(succ(i)))]
+      @the-real-part-is-the-base |
+        re(fromReal(toReal(succ(i)))) = toReal(succ(i))
+        [using specialize the-real-part-of-an-embedding(toReal(succ(i)))]
+      @the-real-part-is-positive |
+        real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+        [by rewrite the-real-part-is-the-base the-base-is-positive]
+      @conclusion-at-i |
+        im(fromReal(toReal(succ(i)))) = REAL_ZERO
+          and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+        [by both the-imaginary-part-vanishes the-real-part-is-positive]
+    }
+  @conclusion |
+    forall i: Nat;
+      im(fromReal(toReal(succ(i)))) = REAL_ZERO
+        and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+    [by generalize generalize-i]
+qed
+
 // SO THE POWER IS NONZERO, which is what `div` needs.
 lemma theIndexedPowerIsNonzero: forall i: Nat; forall s: Complex;
-  nonzero(pow(toReal(succ(i)), s))
+  nonzero(pow(fromReal(toReal(succ(i))), s))
 proof
   @pow-nonzero |
-    forall x: Real; forall s2: Complex;
-      real_less_than(REAL_ZERO, x) -> nonzero(pow(x, s2))
+    forall z: Complex;
+      (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+      forall w: Complex; nonzero(pow(z, w))
     [using import(complex_exp) aComplexPowerIsNonzero]
   @generalize-i |
     fix i: Nat {
       // the guard FIRST: `@discharge-s`'s statement mentions `pow` outside the inner `fix`,
-      // so the positivity has to be in scope at this level, not only within it.
-      @the-base-is-positive |
-        real_less_than(REAL_ZERO, toReal(succ(i)))
-        [using specialize theIndexedBaseIsPositive(i)]
+      // so it has to be in scope at this level, not only within it.
+      @the-base-is-a-positive-real |
+        im(fromReal(toReal(succ(i)))) = REAL_ZERO
+          and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+        [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+      @nonzero-at-every-exponent |
+        forall w: Complex; nonzero(pow(fromReal(toReal(succ(i))), w))
+        [using specialize pow-nonzero(fromReal(toReal(succ(i)))) the-base-is-a-positive-real]
       @generalize-s |
         fix s: Complex {
           @conclusion-nonzero |
-            nonzero(pow(toReal(succ(i)), s))
-            [using specialize pow-nonzero(toReal(succ(i)), s) the-base-is-positive]
+            nonzero(pow(fromReal(toReal(succ(i))), s))
+            [using specialize nonzero-at-every-exponent(s)]
         }
       @discharge-s |
-        forall s: Complex; nonzero(pow(toReal(succ(i)), s))
+        forall s: Complex; nonzero(pow(fromReal(toReal(succ(i))), s))
         [by generalize generalize-s]
     }
   @conclusion |
-    forall i: Nat; forall s: Complex; nonzero(pow(toReal(succ(i)), s))
+    forall i: Nat; forall s: Complex; nonzero(pow(fromReal(toReal(succ(i))), s))
     [by generalize generalize-i]
 qed
 
@@ -95,70 +140,71 @@ qed
 // the witness and names it.
 theorem theLSeriesExists: forall s: Complex;
   exists ell: Series; forall i: Nat;
-  term(ell, i) = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+  term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
 proof
   @generalize-s |
     fix s: Complex {
       @generalize-i |
         fix i: Nat {
-          @the-base-is-positive |
-            real_less_than(REAL_ZERO, toReal(succ(i)))
-            [using specialize theIndexedBaseIsPositive(i)]
-          @the-pow-is-nonzero |
-            nonzero(pow(toReal(succ(i)), s))
+          @the-base-is-a-positive-real |
+            im(fromReal(toReal(succ(i)))) = REAL_ZERO
+              and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+            [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+          @the-power-is-nonzero |
+            nonzero(pow(fromReal(toReal(succ(i))), s))
             [using specialize theIndexedPowerIsNonzero(i, s)]
           @the-value-is-itself |
-            div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
-              = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+            div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+              = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
             [by reflexivity]
           @generalize-v2 |
             fix v2: Complex {
               @given-it-matches |
-                assume v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) {
+                assume v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) {
                   @it-matches |
-                    v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+                    v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
                     [by hypothesis given-it-matches]
                   @conclusion-they-agree |
-                    div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) = v2
+                    div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) = v2
                     [by symmetry it-matches]
                 }
               @conclusion-at-v2 |
-                v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
-                  -> div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) = v2
+                v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+                  -> div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) = v2
                 [by discharge given-it-matches]
             }
           @only-one-value |
             forall v2: Complex;
-              v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
-              -> div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) = v2
+              v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+              -> div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) = v2
             [by generalize generalize-v2]
           @both-halves |
-            div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
-              = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+            div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+              = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
               and (forall v2: Complex;
-              v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
-              -> div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) = v2)
+              v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+              -> div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) = v2)
             [by both the-value-is-itself only-one-value]
           @conclusion-a-witness-at-i |
             exists v: Complex;
-              v = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+              v = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
               and (forall v2: Complex;
-              v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) -> v = v2)
-            [by witness(div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))) both-halves]
+              v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) -> v = v2)
+            [by witness(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) both-halves]
         }
       @the-spec-is-single-valued |
         forall i: Nat; exists v: Complex;
-          v = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+          v = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
           and (forall v2: Complex;
-          v2 = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)) -> v = v2)
+          v2 = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) -> v = v2)
         [by generalize generalize-i]
       @conclusion-the-series-exists |
         exists ell: Series; forall i: Nat;
-          term(ell, i) = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
-        [using instantiation series.seriesFromSpec((fun i: Nat, v: Complex => v = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s)))) the-spec-is-single-valued]
+          term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+        [using instantiation series.seriesFromSpec((fun i: Nat, v: Complex => v = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)))) the-spec-is-single-valued]
     }
   @conclusion |
     forall s: Complex; exists ell: Series; forall i: Nat;
-      term(ell, i) = div(extendedChi(toInt(succ(i))), pow(toReal(succ(i)), s))
+      term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
     [by generalize generalize-s]
 qed

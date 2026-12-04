@@ -31,6 +31,7 @@ const REAL_ONE = real.ONE
 oper real_add = real.add
 oper real_mul = real.mul
 oper exp = real_exp.exp
+oper real_pow = real_exp.pow
 oper log = real_exp.log
 pred real_less_than = real.less_than
 pred real_at_most = real.less_or_equal
@@ -53,20 +54,32 @@ define cis(t) = polar.cis(t)
 // carry all the content.
 define cexp(z) = mul(fromReal(exp(re(z))), cis(im(z)))
 
-// x^s for a POSITIVE REAL base x and a COMPLEX exponent s. Guarded, since `log x` is.
-oper pow(x: Real, s: Complex) => Complex requires real_less_than(REAL_ZERO, x)
+// z^w for a COMPLEX base and exponent, GUARDED on the base being a POSITIVE REAL.
+//
+// THE GUARD IS WRITTEN ON THE COMPONENTS — `im(z) = 0` and `0 < re(z)` — rather than through
+// `isReal`, which is an existential `define` and so awkward to discharge at a call site. The
+// components are directly checkable, and they are also the hypotheses the ℝ bridge below takes.
+//
+// WHY NOT A GENERAL BASE. A total z^w needs a branch of the complex logarithm and no branch is
+// canonical, so it would invent a choice. On the positive reals `log(re z)` is the real
+// logarithm and the value is unambiguous — and n^s for a positive integer n is the case a
+// Dirichlet series needs.
+oper pow(z: Complex, w: Complex) => Complex
+  requires im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))
 
 // What this file proves (verified manifest):
 intheory aComplexPowerIsNonzero
 intheory aComplexPowerOfOneIsOne
 intheory aComplexPowerOfASumOfExponentsIsTheProduct
+intheory aComplexPowerOfARealIsTheRealPower
 
 // -- the definition of a complex power --------------------------------------------------------
 
 // x^s = e^(s · log x). The defining axiom; everything below is a consequence of it and of
 // `cexp`'s own laws.
-axiom definitionOfAComplexPower: forall x: Real; forall s: Complex;
-  real_less_than(REAL_ZERO, x) -> pow(x, s) = cexp(mul(s, fromReal(log(x))))
+axiom definitionOfAComplexPower: forall z, w: Complex;
+  im(z) = REAL_ZERO -> real_less_than(REAL_ZERO, re(z)) ->
+  pow(z, w) = cexp(mul(w, fromReal(log(re(z)))))
 
 // -- two facts about the modulus this file needs ----------------------------------------------
 
@@ -366,143 +379,319 @@ proof
     [by generalize generalize-z]
 qed
 
+
 // -- complex powers ---------------------------------------------------------------------------
 
-// 1^s = 1 for every complex s: log 1 = 0, so the exponent is 0.
-theorem aComplexPowerOfOneIsOne: forall s: Complex; pow(REAL_ONE, s) = ONE
+// 1^w = 1 for every complex w: log 1 = 0, so the exponent is 0.
+theorem aComplexPowerOfOneIsOne: forall w: Complex; pow(ONE, w) = ONE
 proof
   @one-is-positive |
     real_less_than(REAL_ZERO, REAL_ONE)
     [using import(real) zeroLessThanOne]
-  @generalize-s |
-    fix s: Complex {
+  // re(1) = 1 and im(1) = 0, through the embedding: 1 = fromReal(1).
+  @one-is-the-embedded-one |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @the-real-part-of-the-embedded-one |
+    re(fromReal(REAL_ONE)) = REAL_ONE
+    [using specialize complex.reOfReal(REAL_ONE)]
+  @the-imaginary-part-of-the-embedded-one |
+    im(fromReal(REAL_ONE)) = REAL_ZERO
+    [using specialize complex.imOfReal(REAL_ONE)]
+  @the-real-part-of-one |
+    re(ONE) = REAL_ONE
+    [by rewrite one-is-the-embedded-one the-real-part-of-the-embedded-one]
+  @the-imaginary-part-of-one |
+    im(ONE) = REAL_ZERO
+    [by rewrite one-is-the-embedded-one the-imaginary-part-of-the-embedded-one]
+  @ones-real-part-is-positive |
+    real_less_than(REAL_ZERO, re(ONE))
+    [by rewrite the-real-part-of-one one-is-positive]
+  // the GUARD as one conjunction, in scope before any `pow(ONE, ...)` term is elaborated
+  @one-is-a-positive-real |
+    im(ONE) = REAL_ZERO and real_less_than(REAL_ZERO, re(ONE))
+    [by both the-imaginary-part-of-one ones-real-part-is-positive]
+  @generalize-w |
+    fix w: Complex {
       @the-definition |
-        pow(REAL_ONE, s) = cexp(mul(s, fromReal(log(REAL_ONE))))
-        [using specialize definitionOfAComplexPower(REAL_ONE, s) one-is-positive]
+        pow(ONE, w) = cexp(mul(w, fromReal(log(re(ONE)))))
+        [using specialize definitionOfAComplexPower(ONE, w) the-imaginary-part-of-one ones-real-part-is-positive]
+      @at-the-real-part |
+        pow(ONE, w) = cexp(mul(w, fromReal(log(REAL_ONE))))
+        [by rewrite the-real-part-of-one the-definition]
       @the-logarithm-of-one |
         log(REAL_ONE) = REAL_ZERO
         [using import(real_exp) logOfOneIsZero]
       @with-the-logarithm |
-        pow(REAL_ONE, s) = cexp(mul(s, fromReal(REAL_ZERO)))
-        [by rewrite the-logarithm-of-one the-definition]
-      @the-real-zero-is-zero |
+        pow(ONE, w) = cexp(mul(w, fromReal(REAL_ZERO)))
+        [by rewrite the-logarithm-of-one at-the-real-part]
+      @the-embedded-zero |
         fromReal(REAL_ZERO) = ZERO
         [using import(complex) fromRealZero]
-      @with-the-zero |
-        pow(REAL_ONE, s) = cexp(mul(s, ZERO))
-        [by rewrite the-real-zero-is-zero with-the-logarithm]
-      @the-product-vanishes |
-        mul(s, ZERO) = ZERO
-        [using polynomial(complex)]
+      @with-the-embedded-zero |
+        pow(ONE, w) = cexp(mul(w, ZERO))
+        [by rewrite the-embedded-zero with-the-logarithm]
       @the-exponent-vanishes |
-        pow(REAL_ONE, s) = cexp(ZERO)
-        [by rewrite the-product-vanishes with-the-zero]
-      @the-exponential-at-zero |
-        cexp(ZERO) = ONE
-        [by cite theComplexExponentialAtZeroIsOne]
-      @conclusion-a-pow-of-one |
-        pow(REAL_ONE, s) = ONE
-        [using chain the-exponent-vanishes the-exponential-at-zero]
+        mul(w, ZERO) = ZERO
+        [using polynomial(complex)]
+      @at-the-zero-exponent |
+        pow(ONE, w) = cexp(ZERO)
+        [by rewrite the-exponent-vanishes with-the-embedded-zero]
+      @conclusion-a-power-of-one |
+        pow(ONE, w) = ONE
+        [using chain at-the-zero-exponent theComplexExponentialAtZeroIsOne]
     }
   @conclusion |
-    forall s: Complex; pow(REAL_ONE, s) = ONE
-    [by generalize generalize-s]
+    forall w: Complex; pow(ONE, w) = ONE
+    [by generalize generalize-w]
 qed
 
-// x^(s+t) = x^s · x^t: the exponents distribute over log x, and `cexp` splits the sum.
-theorem aComplexPowerOfASumOfExponentsIsTheProduct: forall x: Real; forall s, t: Complex;
-  real_less_than(REAL_ZERO, x) -> pow(x, add(s, t)) = mul(pow(x, s), pow(x, t))
+// A COMPLEX POWER IS NONZERO — `cexp` never vanishes, and a power is a `cexp`.
+//
+// THE GUARD IS ONE CONJOINED ANTECEDENT, not two arrows. The conclusion mentions `pow(z, w)`,
+// which is elaborated in the PARENT block — outside any `assume` — so the obligation has to
+// arrive through the antecedent, and it arrives as the single conjunction the `requires` asks
+// for. Two separate arrows would leave the parent with only half of it.
+theorem aComplexPowerIsNonzero: forall z: Complex;
+  (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+  forall w: Complex; nonzero(pow(z, w))
 proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-s |
-        fix s: Complex {
-          @generalize-t |
-            fix t: Complex {
-              @given-x-positive |
-                assume real_less_than(REAL_ZERO, x) {
-                  @x-is-positive |
-                    real_less_than(REAL_ZERO, x)
-                    [by hypothesis given-x-positive]
-                  @the-definition-at-the-sum |
-                    pow(x, add(s, t)) = cexp(mul(add(s, t), fromReal(log(x))))
-                    [using specialize definitionOfAComplexPower(x, add(s, t)) x-is-positive]
-                  @the-exponent-distributes |
-                    mul(add(s, t), fromReal(log(x))) = add(mul(s, fromReal(log(x))), mul(t, fromReal(log(x))))
-                    [using polynomial(complex)]
-                  @with-the-exponent-split |
-                    pow(x, add(s, t)) = cexp(add(mul(s, fromReal(log(x))), mul(t, fromReal(log(x)))))
-                    [by rewrite the-exponent-distributes the-definition-at-the-sum]
-                  @the-exponential-splits |
-                    cexp(add(mul(s, fromReal(log(x))), mul(t, fromReal(log(x)))))
-                      = mul(cexp(mul(s, fromReal(log(x)))), cexp(mul(t, fromReal(log(x)))))
-                    [using specialize theComplexExponentialOfASumIsTheProduct(mul(s, fromReal(log(x))), mul(t, fromReal(log(x))))]
-                  @as-a-product-of-exponentials |
-                    pow(x, add(s, t)) = mul(cexp(mul(s, fromReal(log(x)))), cexp(mul(t, fromReal(log(x)))))
-                    [using chain with-the-exponent-split the-exponential-splits]
-                  @the-definition-at-s |
-                    pow(x, s) = cexp(mul(s, fromReal(log(x))))
-                    [using specialize definitionOfAComplexPower(x, s) x-is-positive]
-                  @the-definition-at-t |
-                    pow(x, t) = cexp(mul(t, fromReal(log(x))))
-                    [using specialize definitionOfAComplexPower(x, t) x-is-positive]
-                  @with-the-first-factor |
-                    pow(x, add(s, t)) = mul(pow(x, s), cexp(mul(t, fromReal(log(x)))))
-                    [by rewrite the-definition-at-s as-a-product-of-exponentials]
-                  @conclusion-a-pow-of-a-sum |
-                    pow(x, add(s, t)) = mul(pow(x, s), pow(x, t))
-                    [by rewrite the-definition-at-t with-the-first-factor]
-                }
-              @conclusion-for-positive-x |
-                real_less_than(REAL_ZERO, x) -> pow(x, add(s, t)) = mul(pow(x, s), pow(x, t))
-                [by discharge given-x-positive]
-            }
-          @discharge-t |
-            forall t: Complex; real_less_than(REAL_ZERO, x) -> pow(x, add(s, t)) = mul(pow(x, s), pow(x, t))
-            [by generalize generalize-t]
-        }
-      @discharge-s |
-        forall s, t: Complex; real_less_than(REAL_ZERO, x) -> pow(x, add(s, t)) = mul(pow(x, s), pow(x, t))
-        [by generalize generalize-s]
-    }
-  @conclusion |
-    forall x: Real; forall s, t: Complex; real_less_than(REAL_ZERO, x) -> pow(x, add(s, t)) = mul(pow(x, s), pow(x, t))
-    [by generalize generalize-x]
-qed
-
-// A COMPLEX POWER IS NEVER ZERO: it is `cexp` of something, and the exponential never vanishes.
-// This is what discharges `div`'s guard in an L-series term `chi(n) / n^s`.
-theorem aComplexPowerIsNonzero: forall x: Real; forall s: Complex;
-  real_less_than(REAL_ZERO, x) -> nonzero(pow(x, s))
-proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-s |
-        fix s: Complex {
-          @given-x-positive |
-            assume real_less_than(REAL_ZERO, x) {
-              @x-is-positive |
-                real_less_than(REAL_ZERO, x)
-                [by hypothesis given-x-positive]
+  @the-exponential-is-nonzero |
+    forall v: Complex; nonzero(cexp(v))
+    [by cite theComplexExponentialIsNonzero]
+  @generalize-z |
+    fix z: Complex {
+      @given-z-is-a-positive-real |
+        assume im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z)) {
+          @z-is-a-positive-real |
+            im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))
+            [by hypothesis given-z-is-a-positive-real]
+          @imaginary-vanishes |
+            im(z) = REAL_ZERO
+            [by and_lhs z-is-a-positive-real]
+          @real-positive |
+            real_less_than(REAL_ZERO, re(z))
+            [by and_rhs z-is-a-positive-real]
+          @generalize-w |
+            fix w: Complex {
               @the-definition |
-                pow(x, s) = cexp(mul(s, fromReal(log(x))))
-                [using specialize definitionOfAComplexPower(x, s) x-is-positive]
-              @the-exponential-is-nonzero |
-                nonzero(cexp(mul(s, fromReal(log(x)))))
-                [using specialize theComplexExponentialIsNonzero(mul(s, fromReal(log(x))))]
+                pow(z, w) = cexp(mul(w, fromReal(log(re(z)))))
+                [using specialize definitionOfAComplexPower(z, w) imaginary-vanishes real-positive]
+              @the-value-is-nonzero |
+                nonzero(cexp(mul(w, fromReal(log(re(z))))))
+                [using specialize the-exponential-is-nonzero(mul(w, fromReal(log(re(z)))))]
               @conclusion-nonzero |
-                nonzero(pow(x, s))
-                [by rewrite the-definition the-exponential-is-nonzero]
+                nonzero(pow(z, w))
+                [by rewrite the-definition the-value-is-nonzero]
             }
-          @conclusion-for-positive-x |
-            real_less_than(REAL_ZERO, x) -> nonzero(pow(x, s))
-            [by discharge given-x-positive]
+          @conclusion-for-all-w |
+            forall w: Complex; nonzero(pow(z, w))
+            [by generalize generalize-w]
         }
-      @discharge-s |
-        forall s: Complex; real_less_than(REAL_ZERO, x) -> nonzero(pow(x, s))
-        [by generalize generalize-s]
+      @conclusion-at-z |
+        (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+          forall w: Complex; nonzero(pow(z, w))
+        [by discharge given-z-is-a-positive-real]
     }
   @conclusion |
-    forall x: Real; forall s: Complex; real_less_than(REAL_ZERO, x) -> nonzero(pow(x, s))
-    [by generalize generalize-x]
+    forall z: Complex;
+      (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+      forall w: Complex; nonzero(pow(z, w))
+    [by generalize generalize-z]
+qed
+
+// z^(v+w) = z^v · z^w — inherited from `cexp`'s addition law.
+theorem aComplexPowerOfASumOfExponentsIsTheProduct: forall z: Complex;
+  (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+  forall v, w: Complex; pow(z, add(v, w)) = mul(pow(z, v), pow(z, w))
+proof
+  @the-exponential-splits |
+    forall a, b: Complex; cexp(add(a, b)) = mul(cexp(a), cexp(b))
+    [by cite theComplexExponentialOfASumIsTheProduct]
+  @generalize-z |
+    fix z: Complex {
+      @given-z-is-a-positive-real |
+        assume im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z)) {
+          @z-is-a-positive-real |
+            im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))
+            [by hypothesis given-z-is-a-positive-real]
+          @imaginary-vanishes |
+            im(z) = REAL_ZERO
+            [by and_lhs z-is-a-positive-real]
+          @real-positive |
+            real_less_than(REAL_ZERO, re(z))
+            [by and_rhs z-is-a-positive-real]
+          @generalize-v |
+            fix v: Complex {
+              @generalize-w |
+                fix w: Complex {
+                  @the-sum-unfolds |
+                    pow(z, add(v, w)) = cexp(mul(add(v, w), fromReal(log(re(z)))))
+                    [using specialize definitionOfAComplexPower(z, add(v, w)) imaginary-vanishes real-positive]
+                  @the-exponent-distributes |
+                    mul(add(v, w), fromReal(log(re(z))))
+                      = add(mul(v, fromReal(log(re(z)))), mul(w, fromReal(log(re(z)))))
+                    [using polynomial(complex)]
+                  @the-sum-with-the-split |
+                    pow(z, add(v, w))
+                      = cexp(add(mul(v, fromReal(log(re(z)))), mul(w, fromReal(log(re(z))))))
+                    [by rewrite the-exponent-distributes the-sum-unfolds]
+                  @the-split-exponential |
+                    cexp(add(mul(v, fromReal(log(re(z)))), mul(w, fromReal(log(re(z))))))
+                      = mul(cexp(mul(v, fromReal(log(re(z))))), cexp(mul(w, fromReal(log(re(z))))))
+                    [using specialize the-exponential-splits(mul(v, fromReal(log(re(z)))), mul(w, fromReal(log(re(z)))))]
+                  @the-sum-as-a-product |
+                    pow(z, add(v, w))
+                      = mul(cexp(mul(v, fromReal(log(re(z))))), cexp(mul(w, fromReal(log(re(z))))))
+                    [using chain the-sum-with-the-split the-split-exponential]
+                  @v-unfolds |
+                    pow(z, v) = cexp(mul(v, fromReal(log(re(z)))))
+                    [using specialize definitionOfAComplexPower(z, v) imaginary-vanishes real-positive]
+                  @w-unfolds |
+                    pow(z, w) = cexp(mul(w, fromReal(log(re(z)))))
+                    [using specialize definitionOfAComplexPower(z, w) imaginary-vanishes real-positive]
+                  @with-the-first |
+                    pow(z, add(v, w)) = mul(pow(z, v), cexp(mul(w, fromReal(log(re(z))))))
+                    [by rewrite v-unfolds the-sum-as-a-product]
+                  @conclusion-at-w |
+                    pow(z, add(v, w)) = mul(pow(z, v), pow(z, w))
+                    [by rewrite w-unfolds with-the-first]
+                }
+              @discharge-w |
+                forall w: Complex; pow(z, add(v, w)) = mul(pow(z, v), pow(z, w))
+                [by generalize generalize-w]
+            }
+          @conclusion-for-all-exponents |
+            forall v, w: Complex; pow(z, add(v, w)) = mul(pow(z, v), pow(z, w))
+            [by generalize generalize-v]
+        }
+      @conclusion-at-z |
+        (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+          forall v, w: Complex; pow(z, add(v, w)) = mul(pow(z, v), pow(z, w))
+        [by discharge given-z-is-a-positive-real]
+    }
+  @conclusion |
+    forall z: Complex;
+      (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+      forall v, w: Complex; pow(z, add(v, w)) = mul(pow(z, v), pow(z, w))
+    [by generalize generalize-z]
+qed
+
+// -- the bridge to ℝ's analytic power ----------------------------------------------------------
+//
+// `pow(z, w) = fromReal(real_pow(re z, re w))` when BOTH arguments have no imaginary part —
+// the ℂ-ℂ power RESTRICTS to ℝ's on real arguments, which is the fact that makes the two
+// operations one notion rather than two.
+//
+// The route: with `im w = 0` the exponent is `fromReal(re w)`, so the product
+// `w · fromReal(log(re z))` is `fromReal(re w · log(re z))` by `fromRealMul`, and `cexp` of an
+// embedded real is the embedded real exponential — which is ℝ's `pow` by its own definition.
+theorem aComplexPowerOfARealIsTheRealPower: forall z: Complex;
+  (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+  forall w: Complex;
+  im(w) = REAL_ZERO -> pow(z, w) = fromReal(real_pow(re(z), re(w)))
+proof
+  @the-complex-exponential-of-a-real |
+    forall r: Real; cexp(fromReal(r)) = fromReal(exp(r))
+    [by cite theComplexExponentialOfARealIsTheRealExponential]
+  @an-embedded-product |
+    forall r, s: Real; fromReal(real_mul(r, s)) = mul(fromReal(r), fromReal(s))
+    [using import(complex) fromRealMul]
+  @a-real-complex-is-embedded |
+    forall v: Complex; im(v) = REAL_ZERO -> v = fromReal(re(v))
+    [using import(complex) aComplexWithoutAnImaginaryPartIsEmbedded]
+  @the-real-definition |
+    forall a, b: Real;
+      real_less_than(REAL_ZERO, a) -> real_pow(a, b) = exp(real_mul(b, log(a)))
+    [using import(real_exp) definitionOfTheAnalyticPower]
+  @generalize-z |
+    fix z: Complex {
+      @given-z-is-a-positive-real |
+        assume im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z)) {
+          @z-is-a-positive-real |
+            im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))
+            [by hypothesis given-z-is-a-positive-real]
+          @imaginary-vanishes |
+            im(z) = REAL_ZERO
+            [by and_lhs z-is-a-positive-real]
+          @real-positive |
+            real_less_than(REAL_ZERO, re(z))
+            [by and_rhs z-is-a-positive-real]
+          @generalize-w |
+            fix w: Complex {
+              @given-w-is-real |
+                assume im(w) = REAL_ZERO {
+                  @w-is-real |
+                    im(w) = REAL_ZERO
+                    [by hypothesis given-w-is-real]
+                  @w-is-embedded |
+                    w = fromReal(re(w))
+                    [using specialize a-real-complex-is-embedded(w) w-is-real]
+                  // the definition, with the exponent rewritten as an embedded real
+                  @the-definition |
+                    pow(z, w) = cexp(mul(w, fromReal(log(re(z)))))
+                    [using specialize definitionOfAComplexPower(z, w) imaginary-vanishes real-positive]
+                  @with-the-embedded-exponent |
+                    pow(z, w) = cexp(mul(fromReal(re(w)), fromReal(log(re(z)))))
+                    [by rewrite w-is-embedded the-definition]
+                  // the product of two embedded reals is the embedded product
+                  @the-embedded-product |
+                    fromReal(real_mul(re(w), log(re(z))))
+                      = mul(fromReal(re(w)), fromReal(log(re(z))))
+                    [using specialize an-embedded-product(re(w), log(re(z)))]
+                  @the-embedded-product-flipped |
+                    mul(fromReal(re(w)), fromReal(log(re(z))))
+                      = fromReal(real_mul(re(w), log(re(z))))
+                    [by symmetry the-embedded-product]
+                  @with-the-embedded-product |
+                    pow(z, w) = cexp(fromReal(real_mul(re(w), log(re(z)))))
+                    [by rewrite the-embedded-product-flipped with-the-embedded-exponent]
+                  // cexp of an embedded real is the embedded real exponential
+                  @the-exponential-of-the-embedded |
+                    cexp(fromReal(real_mul(re(w), log(re(z)))))
+                      = fromReal(exp(real_mul(re(w), log(re(z)))))
+                    [using specialize the-complex-exponential-of-a-real(real_mul(re(w), log(re(z))))]
+                  @as-an-embedded-exponential |
+                    pow(z, w) = fromReal(exp(real_mul(re(w), log(re(z)))))
+                    [using chain with-the-embedded-product the-exponential-of-the-embedded]
+                  // and that embedded value IS ℝ's own analytic power
+                  @the-real-power-unfolds |
+                    real_pow(re(z), re(w)) = exp(real_mul(re(w), log(re(z))))
+                    [using specialize the-real-definition(re(z), re(w)) real-positive]
+                  @the-real-power-flipped |
+                    exp(real_mul(re(w), log(re(z)))) = real_pow(re(z), re(w))
+                    [by symmetry the-real-power-unfolds]
+                  @the-embedded-values-agree |
+                    fromReal(exp(real_mul(re(w), log(re(z)))))
+                      = fromReal(real_pow(re(z), re(w)))
+                    [by rewrite the-real-power-flipped reflexivity-of-the-embedded]
+                  @reflexivity-of-the-embedded |
+                    fromReal(exp(real_mul(re(w), log(re(z)))))
+                      = fromReal(exp(real_mul(re(w), log(re(z)))))
+                    [by reflexivity]
+                  @conclusion-agrees |
+                    pow(z, w) = fromReal(real_pow(re(z), re(w)))
+                    [using chain as-an-embedded-exponential the-embedded-values-agree]
+                }
+              @conclusion-at-w |
+                im(w) = REAL_ZERO -> pow(z, w) = fromReal(real_pow(re(z), re(w)))
+                [by discharge given-w-is-real]
+            }
+          @conclusion-for-all-w |
+            forall w: Complex;
+              im(w) = REAL_ZERO -> pow(z, w) = fromReal(real_pow(re(z), re(w)))
+            [by generalize generalize-w]
+        }
+      @conclusion-at-z |
+        (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+          forall w: Complex;
+          im(w) = REAL_ZERO -> pow(z, w) = fromReal(real_pow(re(z), re(w)))
+        [by discharge given-z-is-a-positive-real]
+    }
+  @conclusion |
+    forall z: Complex;
+      (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
+      forall w: Complex;
+      im(w) = REAL_ZERO -> pow(z, w) = fromReal(real_pow(re(z), re(w)))
+    [by generalize generalize-z]
 qed
