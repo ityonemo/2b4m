@@ -806,6 +806,25 @@ one `[using polynomial(rational)]` step, and there is no `polynomial(ring)` over
 a tactic step ports as a tactic step. Budget explicit algebra for every scalar-tactic step in
 the proof being moved.
 
+**`power` IS AN OPAQUE ATOM TO IT, even at a literal exponent (user, 2026-12-04).** The tactic
+canonicalizes to sorted sums of sorted monomials over `add`/`mul` (plus `sub`/`neg` in a ring),
+and `power` is simply not in that vocabulary — so `power(x, 2) = mul(x, x)` does not certify:
+
+    polynomial: sides expand differently: 'power(x, succ(succ(ZERO)))' vs 'mul(x, x)'
+
+This is worth fixing rather than working around, because `power` IS in the base vocabulary of
+the files that want the tactic — ℕ, ℤ, ℚ, ℝ, ℂ and the field/polynomial layers all declare or
+alias it (see the exponent convention in `.claude/rules/std-guide.md`), so a goal mixing
+`power` with `mul` is ordinary, not exotic. The shape of the fix is small: at a NUMERAL
+exponent, expand `power(t, n)` into `n` copies of `t` in the monomial before sorting — the same
+move the tactic already makes for numeral COEFFICIENTS, where a `succ`-tower expands into
+repeated addition. A symbolic exponent stays opaque, as it must.
+
+NOT SCOPED, and deliberately not built when found (user: "we don't need to add power to
+polynomial now"). Recorded so the next person reaching for `polynomial` over a `power` term
+reads the diagnostic correctly: the goal is a ring identity, the tactic is right to decline,
+and the gap is in the tactic's vocabulary rather than in the proof.
+
 ## 23. Smaller language facts, each of which cost a round
 
 - **A step cannot carry its own `proof … qed`.** An inner universal needing its own induction
