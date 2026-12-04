@@ -66,12 +66,9 @@ axiom qSeqConcatExists: forall s, t: QSeq; forall j, k: Nat;
   rational.mul(qProductUpTo(s, j), qProductUpTo(t, k))
 
 // What this file proves (verified manifest):
-intheory theReciprocalSequenceExists
 intheory theOneEntryProduct
 intheory aBoundedChoiceIsRealizedByASequence
 intheory aMaximalDivisorGivesCoprimeQuotients
-intheory theReducedFractionIsCoprime
-intheory aPolynomialMatchesASequence
 intheory theIntegerDecompositionExists
 intheory theNumeratorDividesTheConstantTerm
 intheory theDenominatorDividesTheLeadingCoefficient
@@ -99,14 +96,6 @@ axiom maximalCommonDivisorMeaning: forall d: Q; forall s: QSeq; forall n: Nat;
   isACommonDivisorUpTo(d, s, n) and
   (forall e: Q; isInteger(e) -> isACommonDivisorUpTo(e, s, n) ->
   dividesIntegrally(e, d)))
-
-axiom pairDivisorMeaning: forall g, a, b: Q;
-  isAMaximalCommonDivisorOfThePair(g, a, b) iff
-  (isInteger(g) and less_than(ZERO, g) and
-  rational.nonzero(g) and
-  dividesIntegrally(g, a) and dividesIntegrally(g, b) and
-  (forall e: Q; isInteger(e) -> dividesIntegrally(e, a) ->
-  dividesIntegrally(e, b) -> dividesIntegrally(e, g)))
 
 axiom quotientSequenceMeaning: forall d: Q; forall s, q: QSeq; forall n: Nat;
   aQuotientSequenceFor(d, s, q, n) iff
@@ -255,250 +244,6 @@ proof
       exists u: QSeq;
       (forall i: Nat; nat_less_than(i, j) -> qat(u, i) = qat(s, i))
       and (forall i: Nat; nat_less_than(i, k) -> qat(u, nat_add(j, i)) = qat(t, i))
-    [by generalize generalize-s]
-qed
-
-// `std/indexed.b4m`'s mapped-list construction at ℚ: for any map f and sequence s there is a
-// sequence whose first m entries are f(s_0), …, f(s_{m-1}). Its proof there is the index-pinned
-// induction (grow by concatenating a singleton at the TOP) — exactly what the
-// denominator-clearing construction below needs and what prepend cannot do.
-// The instance needed here: the sequence of RECIPROCALS of a given sequence's entries.
-// Proved by the index-pinned induction DIRECTLY rather than by transferring
-// `indexed.mappedListExists`. A theorem-schema will not come across a model: mapping it is
-// rejected ("model maps only axioms … it materializes through the mapped axioms"), while
-// citing it through the model is rejected as an undischarged schema obligation, and the `<-`
-// form the diagnostic suggests needs a POSITED local schema — an axiom, which the
-// axiomatization rule forbids for something provable. So the induction is redone here, on the
-// ℚ construction axioms the model already discharges.
-//
-// Strategy: induction on m. Base: nothing below NAT_ZERO, the singleton serves. Step: take the
-// sequence good below k, append a one-entry sequence carrying recip(qat(s,k)) at position k
-// via concat — clause 1 keeps the entries below k, clause 2 puts the new one at k + 0 = k.
-// The sequence must be nonzero WHERE IT IS INVERTED, as a hypothesis rather than a
-// per-conclusion guard: the construction inverts every entry below m eagerly, so it must know
-// they are nonzero BEFORE building. With a total `recip` this would build silently with junk
-// at a zero entry — the unverifiable-division case the no-totalizing rule exists to prevent.
-theorem theReciprocalSequenceExists: forall s: QSeq;
-  (forall i: Nat; rational.nonzero(qat(s, i))) ->
-  (forall m: Nat; exists t: QSeq; forall i: Nat;
-  nat_less_than(i, m) -> qat(t, i) = recip(qat(s, i)))
-proof
-  @generalize-s |
-    fix s: QSeq {
-      @given-every-entry-is-nonzero |
-        assume forall i: Nat; rational.nonzero(qat(s, i)) {
-          @every-entry-is-nonzero |
-            forall i: Nat; rational.nonzero(qat(s, i))
-            [by hypothesis given-every-entry-is-nonzero]
-          // base: any sequence serves below NAT_ZERO — and it is witnessed at ZERO rather than at
-          // a reciprocal, because `recip` is GUARDED and nothing here knows `qat(s, ZERO)` is
-          // nonzero. The value is never read: no index is below ZERO.
-          @some-sequence-exists |
-            exists t: QSeq; qat(t, NAT_ZERO) = ZERO
-            [using specialize qSeqSingletonOnly(ZERO)]
-          @base-case |
-            unpack t0: QSeq from some-sequence-exists {
-              @nothing-below-zero |
-                fix i: Nat {
-                  // the guard BEFORE the assume: the discharged conclusion writes
-                  // `recip(qat(s, i))` outside it, so the obligation must be met from here.
-                  @this-entry-is-nonzero |
-                    rational.nonzero(qat(s, i))
-                    [using specialize every-entry-is-nonzero(i)]
-                  @given-i-below-zero |
-                    assume nat_less_than(i, NAT_ZERO) {
-                      @i-below-zero |
-                        nat_less_than(i, NAT_ZERO)
-                        [by hypothesis given-i-below-zero]
-                      @nothing-is-below-zero |
-                        not nat_less_than(i, NAT_ZERO)
-                        [using specialize peano_order.notLessThanZero(i)]
-                      @conclusion-vacuous |
-                        qat(t0, i) = recip(qat(s, i))
-                        [by ex_falso i-below-zero nothing-is-below-zero]
-                    }
-                  @below-zero-implies |
-                    nat_less_than(i, NAT_ZERO) -> qat(t0, i) = recip(qat(s, i))
-                    [by discharge given-i-below-zero]
-                }
-              @all-below-zero |
-                forall i: Nat; nat_less_than(i, NAT_ZERO) -> qat(t0, i) = recip(qat(s, i))
-                [by generalize nothing-below-zero]
-              @conclusion-base-inner |
-                exists t: QSeq; forall i: Nat;
-                  nat_less_than(i, NAT_ZERO) -> qat(t, i) = recip(qat(s, i))
-                [by witness(t0) all-below-zero]
-            }
-          @base-case-exported |
-            exists t: QSeq; forall i: Nat;
-              nat_less_than(i, NAT_ZERO) -> qat(t, i) = recip(qat(s, i))
-            [by unpacked base-case]
-
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume exists t: QSeq; forall i: Nat;
-                  nat_less_than(i, k) -> qat(t, i) = recip(qat(s, i)) {
-                  @inductive-hypothesis |
-                    exists t: QSeq; forall i: Nat;
-                      nat_less_than(i, k) -> qat(t, i) = recip(qat(s, i))
-                    [by hypothesis given-inductive-hypothesis]
-                  @conclusion-the-step |
-                    unpack tk: QSeq from inductive-hypothesis {
-                      @with-previous-tk |
-                        forall i: Nat; nat_less_than(i, k) -> qat(tk, i) = recip(qat(s, i))
-                        [by hypothesis conclusion-the-step]
-                      // the k-th entry is nonzero, so its reciprocal is a writable term — this is
-                      // the step a TOTAL `recip` would let through with junk.
-                      @the-k-th-entry-is-nonzero |
-                        rational.nonzero(qat(s, k))
-                        [using specialize every-entry-is-nonzero(k)]
-                      // a one-entry sequence carrying the k-th image
-                      @the-new-entry-exists |
-                        exists w: QSeq; qat(w, NAT_ZERO) = recip(qat(s, k))
-                        [using specialize qSeqSingletonOnly(recip(qat(s, k)))]
-                      @with-the-new-entry |
-                        unpack w: QSeq from the-new-entry-exists {
-                          @the-new-entry |
-                            qat(w, NAT_ZERO) = recip(qat(s, k))
-                            [by hypothesis with-the-new-entry]
-                          @the-concat-exists |
-                            exists u: QSeq;
-                              (forall i: Nat; nat_less_than(i, k) -> qat(u, i) = qat(tk, i))
-                              and (forall i: Nat; nat_less_than(i, nat_succ(NAT_ZERO)) ->
-                              qat(u, nat_add(k, i)) = qat(w, i))
-                            [using specialize qSeqConcatOnly(tk, w, k, nat_succ(NAT_ZERO))]
-                          @with-the-concat |
-                            unpack u: QSeq from the-concat-exists {
-                              @with-concat-u |
-                                (forall i: Nat; nat_less_than(i, k) -> qat(u, i) = qat(tk, i))
-                                  and (forall i: Nat; nat_less_than(i, nat_succ(NAT_ZERO)) ->
-                                  qat(u, nat_add(k, i)) = qat(w, i))
-                                [by hypothesis with-the-concat]
-                              @below-k-unchanged |
-                                forall i: Nat; nat_less_than(i, k) -> qat(u, i) = qat(tk, i)
-                                [by and_lhs with-concat-u]
-                              @at-k-is-the-new-entry |
-                                forall i: Nat; nat_less_than(i, nat_succ(NAT_ZERO)) ->
-                                  qat(u, nat_add(k, i)) = qat(w, i)
-                                [by and_rhs with-concat-u]
-                              // index k + 0 = k carries the new entry
-                              @zero-below-one |
-                                nat_less_than(NAT_ZERO, nat_succ(NAT_ZERO))
-                                [using specialize peano_order.lessThanSelf(NAT_ZERO)]
-                              @at-k-plus-zero |
-                                qat(u, nat_add(k, NAT_ZERO)) = qat(w, NAT_ZERO)
-                                [using specialize at-k-is-the-new-entry(NAT_ZERO) zero-below-one]
-                              @k-plus-zero |
-                                nat_add(k, NAT_ZERO) = k
-                                [using specialize peano.addZeroRight(k)]
-                              @at-k |
-                                qat(u, k) = qat(w, NAT_ZERO)
-                                [by rewrite k-plus-zero at-k-plus-zero]
-                              @at-k-is-the-image |
-                                qat(u, k) = recip(qat(s, k))
-                                [by rewrite the-new-entry at-k]
-                              @good-below-succ-k |
-                                fix i: Nat {
-                                  @entry-i-is-nonzero |
-                                    rational.nonzero(qat(s, i))
-                                    [using specialize every-entry-is-nonzero(i)]
-                                  @given-i-below-succ-k |
-                                    assume nat_less_than(i, nat_succ(k)) {
-                                      @i-below-succ-k |
-                                        nat_less_than(i, nat_succ(k))
-                                        [by hypothesis given-i-below-succ-k]
-                                      @the-split |
-                                        nat_less_than(i, k) or i = k
-                                        [using specialize peano_order.lessThanSuccSplit(i, k) i-below-succ-k]
-                                      @conclusion-this-entry |
-                                        qat(u, i) = recip(qat(s, i))
-                                        case the-split {
-                                          @when-i-below-k |
-                                            assume nat_less_than(i, k) {
-                                              @i-below-k |
-                                                nat_less_than(i, k)
-                                                [by hypothesis when-i-below-k]
-                                              @unchanged-at-i |
-                                                qat(u, i) = qat(tk, i)
-                                                [using specialize below-k-unchanged(i) i-below-k]
-                                              @the-old-image |
-                                                qat(tk, i) = recip(qat(s, i))
-                                                [using specialize with-previous-tk(i) i-below-k]
-                                              @conclusion-below-k |
-                                                qat(u, i) = recip(qat(s, i))
-                                                [using simplify unchanged-at-i the-old-image]
-                                            }
-                                          @when-i-is-k |
-                                            assume i = k {
-                                              @i-is-k |
-                                                i = k
-                                                [by hypothesis when-i-is-k]
-                                              @conclusion-at-k |
-                                                qat(u, i) = recip(qat(s, i))
-                                                [by rewrite i-is-k at-k-is-the-image]
-                                            }
-                                        }
-                                    }
-                                  @below-succ-k-implies |
-                                    nat_less_than(i, nat_succ(k)) -> qat(u, i) = recip(qat(s, i))
-                                    [by discharge given-i-below-succ-k]
-                                }
-                              @all-good-below-succ-k |
-                                forall i: Nat;
-                                  nat_less_than(i, nat_succ(k)) -> qat(u, i) = recip(qat(s, i))
-                                [by generalize good-below-succ-k]
-                              @conclusion-the-extended |
-                                exists t: QSeq; forall i: Nat;
-                                  nat_less_than(i, nat_succ(k)) -> qat(t, i) = recip(qat(s, i))
-                                [by witness(u) all-good-below-succ-k]
-                            }
-                          @conclusion-concat-exported |
-                            exists t: QSeq; forall i: Nat;
-                              nat_less_than(i, nat_succ(k)) -> qat(t, i) = recip(qat(s, i))
-                            [by unpacked with-the-concat]
-                        }
-                      @conclusion-entry-exported |
-                        exists t: QSeq; forall i: Nat;
-                          nat_less_than(i, nat_succ(k)) -> qat(t, i) = recip(qat(s, i))
-                        [by unpacked with-the-new-entry]
-                    }
-                  @the-step-exported |
-                    exists t: QSeq; forall i: Nat;
-                      nat_less_than(i, nat_succ(k)) -> qat(t, i) = recip(qat(s, i))
-                    [by unpacked conclusion-the-step]
-                }
-              @induction-step-at-k |
-                (exists t: QSeq; forall i: Nat;
-                  nat_less_than(i, k) -> qat(t, i) = recip(qat(s, i))) ->
-                  (exists t: QSeq; forall i: Nat;
-                  nat_less_than(i, nat_succ(k)) -> qat(t, i) = recip(qat(s, i)))
-                [by discharge given-inductive-hypothesis]
-            }
-          @induction-step-for-all-k |
-            forall k: Nat;
-              (exists t: QSeq; forall i: Nat;
-              nat_less_than(i, k) -> qat(t, i) = recip(qat(s, i))) ->
-              (exists t: QSeq; forall i: Nat;
-              nat_less_than(i, nat_succ(k)) -> qat(t, i) = recip(qat(s, i)))
-            [by generalize induction-step]
-          @all-bounds |
-            forall m: Nat;
-              exists t: QSeq; forall i: Nat;
-              nat_less_than(i, m) -> qat(t, i) = recip(qat(s, i))
-            [using instantiation peano.induction((fun z: Nat => (exists t: QSeq; forall i: Nat; nat_less_than(i, z) -> qat(t, i) = recip(qat(s, i))))) base-case-exported induction-step-for-all-k]
-        }
-      @nonzero-implies-the-sequence |
-        (forall i: Nat; rational.nonzero(qat(s, i))) ->
-          (forall m: Nat; exists t: QSeq; forall i: Nat;
-          nat_less_than(i, m) -> qat(t, i) = recip(qat(s, i)))
-        [by discharge given-every-entry-is-nonzero]
-    }
-  @conclusion |
-    forall s: QSeq;
-      (forall i: Nat; rational.nonzero(qat(s, i))) ->
-      (forall m: Nat; exists t: QSeq; forall i: Nat;
-      nat_less_than(i, m) -> qat(t, i) = recip(qat(s, i)))
     [by generalize generalize-s]
 qed
 
@@ -1351,10 +1096,9 @@ proof
 qed
 
 // -- INDEX-PINNED CHOICE: the general form ------------------------------------------------
-// `theReciprocalSequenceExists` MAPS a given sequence; the denominator-clearing construction
-// must CHOOSE one — a denominator per coefficient, pinned at that coefficient's index, from a
-// non-unique existential. That is this theorem, and it is the last construction the
-// decomposition needs.
+// The denominator-clearing construction must CHOOSE a denominator per coefficient, pinned at
+// that coefficient's index, from a non-unique existential. That is this theorem, and it is
+// the last construction the decomposition needs.
 //
 // Same induction as the mapped case (append a one-entry sequence at position k via concat),
 // but the k-th entry comes from the hypothesis's existential rather than from f. The spec is
@@ -2951,116 +2695,6 @@ proof
     [by generalize generalize-d]
 qed
 
-// The single-value core of `theScaledDivisorDividesTheScaledEntries`: if e | v and w = g·v,
-// then g·e | w. Used by both the sequence version (step 3) and the pair version (step 4).
-lemma theScaledDivisorDividesAScaledValue: forall g, e, v, w: Q;
-  dividesIntegrally(e, v) -> w = rational.mul(g, v) ->
-  dividesIntegrally(rational.mul(g, e), w)
-proof
-  @generalize-g |
-    fix g: Q {
-      @generalize-e |
-        fix e: Q {
-          @generalize-v |
-            fix v: Q {
-              @generalize-w |
-                fix w: Q {
-                  @given-e-divides-v |
-                    assume dividesIntegrally(e, v) {
-                      @e-divides-v |
-                        dividesIntegrally(e, v)
-                        [by hypothesis given-e-divides-v]
-                      @the-divides-meaning |
-                        dividesIntegrally(e, v) iff
-                          (exists k: Q; isInteger(k) and
-                          v = rational.mul(e, k))
-                        [using specialize dividesIntegrallyMeaning(e, v)]
-                      @a-quotient-exists |
-                        exists k: Q; isInteger(k) and v = rational.mul(e, k)
-                        [using tautology the-divides-meaning e-divides-v]
-                      @given-w-is-scaled |
-                        assume w = rational.mul(g, v) {
-                          @w-is-scaled |
-                            w = rational.mul(g, v)
-                            [by hypothesis given-w-is-scaled]
-                          @with-the-quotient |
-                            unpack m: Q from a-quotient-exists {
-                              @with-quotient-m |
-                                isInteger(m) and v = rational.mul(e, m)
-                                [by hypothesis with-the-quotient]
-                              @m-is-an-integer |
-                                isInteger(m)
-                                [by and_lhs with-quotient-m]
-                              @v-is-e-times-m |
-                                v = rational.mul(e, m)
-                                [by and_rhs with-quotient-m]
-                              // w = g·(e·m) = (g·e)·m
-                              @w-expanded |
-                                w = rational.mul(g, rational.mul(e, m))
-                                [by rewrite v-is-e-times-m w-is-scaled]
-                              @reassociate |
-                                rational.mul(rational.mul(g, e), m) =
-                                  rational.mul(g, rational.mul(e, m))
-                                [using specialize rational.mulIsAssociative(g, e, m)]
-                              @w-regrouped |
-                                w = rational.mul(rational.mul(g, e), m)
-                                [by rewrite reassociate w-expanded]
-                              @the-witness-works |
-                                isInteger(m) and
-                                  w = rational.mul(rational.mul(g, e), m)
-                                [by both m-is-an-integer w-regrouped]
-                              @the-scaled-quotient-exists |
-                                exists k: Q; isInteger(k) and
-                                  w = rational.mul(rational.mul(g, e), k)
-                                [by witness(m) the-witness-works]
-                              @the-scaled-meaning |
-                                dividesIntegrally(rational.mul(g, e), w) iff
-                                  (exists k: Q; isInteger(k) and
-                                  w = rational.mul(rational.mul(g, e), k))
-                                [using specialize dividesIntegrallyMeaning(rational.mul(g, e), w)]
-                              @conclusion-scaled-divides |
-                                dividesIntegrally(rational.mul(g, e), w)
-                                [using tautology the-scaled-meaning the-scaled-quotient-exists]
-                            }
-                          @conclusion-divides |
-                            dividesIntegrally(rational.mul(g, e), w)
-                            [by unpacked with-the-quotient]
-                        }
-                      @scaled-implies |
-                        w = rational.mul(g, v) ->
-                          dividesIntegrally(rational.mul(g, e), w)
-                        [by discharge given-w-is-scaled]
-                    }
-                  @divides-implies |
-                    dividesIntegrally(e, v) -> w = rational.mul(g, v) ->
-                      dividesIntegrally(rational.mul(g, e), w)
-                    [by discharge given-e-divides-v]
-                }
-              @discharge-w |
-                forall w9: Q;
-                  dividesIntegrally(e, v) -> w9 = rational.mul(g, v) ->
-                  dividesIntegrally(rational.mul(g, e), w9)
-                [by generalize generalize-w]
-            }
-          @discharge-v |
-            forall v9: Q; forall w9: Q;
-              dividesIntegrally(e, v9) -> w9 = rational.mul(g, v9) ->
-              dividesIntegrally(rational.mul(g, e), w9)
-            [by generalize generalize-v]
-        }
-      @discharge-e |
-        forall e9: Q; forall v9: Q; forall w9: Q;
-          dividesIntegrally(e9, v9) -> w9 = rational.mul(g, v9) ->
-          dividesIntegrally(rational.mul(g, e9), w9)
-        [by generalize generalize-e]
-    }
-  @conclusion |
-    forall g, e, v, w: Q;
-      dividesIntegrally(e, v) -> w = rational.mul(g, v) ->
-      dividesIntegrally(rational.mul(g, e), w)
-    [by generalize generalize-g]
-qed
-
 // -- STEP 4: REDUCING A FRACTION TO LOWEST TERMS ------------------------------------------
 // Reducing d/(c_0 ⋯ c_n) to its lowest terms, p(x) can be written r/s(a_0 + … + a_n x^n),
 // where gcd(r, s) = 1.
@@ -3069,219 +2703,6 @@ qed
 // a maximal common divisor and the quotients share no factor beyond a unit. The argument is
 // identical — a common divisor of the quotients, scaled by the divisor, divides the original
 // pair, hence divides the maximal one, hence is a unit.
-
-// `isAMaximalCommonDivisorOfThePair(g, a, b)` — g is a nonzero integer dividing both, and
-// every integer common divisor divides g.
-pred isAMaximalCommonDivisorOfThePair(g: Q, a: Q, b: Q)
-// The quotients of a pair by their maximal common divisor are COPRIME.
-// Strategy: e divides both quotients, so g·e divides both originals (original = g·quotient),
-// so g·e | g by maximality, so e | ONE by `cancellingTheDivisorLeavesAUnit`.
-lemma theReducedFractionIsInLowestTerms: forall g, a, b, r, s, e: Q;
-  isAMaximalCommonDivisorOfThePair(g, a, b) ->
-  a = rational.mul(g, r) -> b = rational.mul(g, s) ->
-  isInteger(e) -> dividesIntegrally(e, r) -> dividesIntegrally(e, s) ->
-  dividesIntegrally(e, ONE)
-proof
-  @generalize-g |
-    fix g: Q {
-      @generalize-a |
-        fix a: Q {
-          @generalize-b |
-            fix b: Q {
-              @generalize-r |
-                fix r: Q {
-                  @generalize-s |
-                    fix s: Q {
-                      @generalize-e |
-                        fix e: Q {
-                          @given-g-is-maximal |
-                            assume isAMaximalCommonDivisorOfThePair(g, a, b) {
-                              @g-is-maximal |
-                                isAMaximalCommonDivisorOfThePair(g, a, b)
-                                [by hypothesis given-g-is-maximal]
-                              @the-pair-meaning |
-                                isAMaximalCommonDivisorOfThePair(g, a, b) iff
-                                  (isInteger(g) and less_than(ZERO, g) and
-                                  rational.nonzero(g) and
-                                  dividesIntegrally(g, a) and
-                                  dividesIntegrally(g, b) and
-                                  (forall e2: Q; isInteger(e2) ->
-                                  dividesIntegrally(e2, a) ->
-                                  dividesIntegrally(e2, b) ->
-                                  dividesIntegrally(e2, g)))
-                                [using specialize pairDivisorMeaning(g, a, b)]
-                              @the-pair-parts |
-                                isInteger(g) and less_than(ZERO, g) and
-                                  rational.nonzero(g) and
-                                  dividesIntegrally(g, a) and
-                                  dividesIntegrally(g, b) and
-                                  (forall e2: Q; isInteger(e2) ->
-                                  dividesIntegrally(e2, a) ->
-                                  dividesIntegrally(e2, b) ->
-                                  dividesIntegrally(e2, g))
-                                [using tautology the-pair-meaning g-is-maximal]
-                              @g-is-an-integer |
-                                isInteger(g)
-                                [using tautology the-pair-parts]
-                              @g-is-nonzero |
-                                rational.nonzero(g)
-                                [using tautology the-pair-parts]
-                              @pair-maximality |
-                                forall e2: Q; isInteger(e2) ->
-                                  dividesIntegrally(e2, a) ->
-                                  dividesIntegrally(e2, b) ->
-                                  dividesIntegrally(e2, g)
-                                [using tautology the-pair-parts]
-                              @given-a-factors |
-                                assume a = rational.mul(g, r) {
-                                  @a-factors |
-                                    a = rational.mul(g, r)
-                                    [by hypothesis given-a-factors]
-                                  @given-b-factors |
-                                    assume b = rational.mul(g, s) {
-                                      @b-factors |
-                                        b = rational.mul(g, s)
-                                        [by hypothesis given-b-factors]
-                                      @given-e-is-an-integer |
-                                        assume isInteger(e) {
-                                          @e-is-an-integer |
-                                            isInteger(e)
-                                            [by hypothesis given-e-is-an-integer]
-                                          @given-e-divides-r |
-                                            assume dividesIntegrally(e, r) {
-                                              @e-divides-r |
-                                                dividesIntegrally(e, r)
-                                                [by hypothesis given-e-divides-r]
-                                              @given-e-divides-s |
-                                                assume dividesIntegrally(e, s) {
-                                                  @e-divides-s |
-                                                    dividesIntegrally(e, s)
-                                                    [by hypothesis given-e-divides-s]
-                                                  @g-times-e-is-an-integer |
-                                                    isInteger(rational.mul(g, e))
-                                                    [using specialize rational.isIntegerMul(g, e) g-is-an-integer e-is-an-integer]
-                                                  // g·e divides a and b
-                                                  @g-times-e-divides-a |
-                                                    dividesIntegrally(rational.mul(g, e), a)
-                                                    [using specialize theScaledDivisorDividesAScaledValue(g, e, r, a) e-divides-r a-factors]
-                                                  @g-times-e-divides-b |
-                                                    dividesIntegrally(rational.mul(g, e), b)
-                                                    [using specialize theScaledDivisorDividesAScaledValue(g, e, s, b) e-divides-s b-factors]
-                                                  @g-times-e-divides-g |
-                                                    dividesIntegrally(rational.mul(g, e), g)
-                                                    [using specialize pair-maximality(rational.mul(g, e)) g-times-e-is-an-integer g-times-e-divides-a g-times-e-divides-b]
-                                                  @conclusion-e-is-a-unit |
-                                                    dividesIntegrally(e, ONE)
-                                                    [using specialize cancellingTheDivisorLeavesAUnit(g, e) g-is-nonzero g-times-e-divides-g]
-                                                }
-                                              @divides-s-implies |
-                                                dividesIntegrally(e, s) ->
-                                                  dividesIntegrally(e, ONE)
-                                                [by discharge given-e-divides-s]
-                                            }
-                                          @divides-r-implies |
-                                            dividesIntegrally(e, r) ->
-                                              dividesIntegrally(e, s) ->
-                                              dividesIntegrally(e, ONE)
-                                            [by discharge given-e-divides-r]
-                                        }
-                                      @integer-implies |
-                                        isInteger(e) ->
-                                          dividesIntegrally(e, r) ->
-                                          dividesIntegrally(e, s) ->
-                                          dividesIntegrally(e, ONE)
-                                        [by discharge given-e-is-an-integer]
-                                    }
-                                  @b-factors-implies |
-                                    b = rational.mul(g, s) ->
-                                      isInteger(e) ->
-                                      dividesIntegrally(e, r) ->
-                                      dividesIntegrally(e, s) ->
-                                      dividesIntegrally(e, ONE)
-                                    [by discharge given-b-factors]
-                                }
-                              @a-factors-implies |
-                                a = rational.mul(g, r) ->
-                                  b = rational.mul(g, s) ->
-                                  isInteger(e) ->
-                                  dividesIntegrally(e, r) ->
-                                  dividesIntegrally(e, s) ->
-                                  dividesIntegrally(e, ONE)
-                                [by discharge given-a-factors]
-                            }
-                          @maximal-implies |
-                            isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                              a = rational.mul(g, r) ->
-                              b = rational.mul(g, s) ->
-                              isInteger(e) ->
-                              dividesIntegrally(e, r) ->
-                              dividesIntegrally(e, s) ->
-                              dividesIntegrally(e, ONE)
-                            [by discharge given-g-is-maximal]
-                        }
-                      @discharge-e |
-                        forall e9: Q;
-                          isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                          a = rational.mul(g, r) ->
-                          b = rational.mul(g, s) ->
-                          isInteger(e9) ->
-                          dividesIntegrally(e9, r) ->
-                          dividesIntegrally(e9, s) ->
-                          dividesIntegrally(e9, ONE)
-                        [by generalize generalize-e]
-                    }
-                  @discharge-s |
-                    forall s9: Q; forall e9: Q;
-                      isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                      a = rational.mul(g, r) ->
-                      b = rational.mul(g, s9) ->
-                      isInteger(e9) ->
-                      dividesIntegrally(e9, r) ->
-                      dividesIntegrally(e9, s9) ->
-                      dividesIntegrally(e9, ONE)
-                    [by generalize generalize-s]
-                }
-              @discharge-r |
-                forall r9: Q; forall s9: Q; forall e9: Q;
-                  isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                  a = rational.mul(g, r9) ->
-                  b = rational.mul(g, s9) ->
-                  isInteger(e9) ->
-                  dividesIntegrally(e9, r9) ->
-                  dividesIntegrally(e9, s9) ->
-                  dividesIntegrally(e9, ONE)
-                [by generalize generalize-r]
-            }
-          @discharge-b |
-            forall b9: Q; forall r9: Q; forall s9: Q; forall e9: Q;
-              isAMaximalCommonDivisorOfThePair(g, a, b9) ->
-              a = rational.mul(g, r9) ->
-              b9 = rational.mul(g, s9) ->
-              isInteger(e9) ->
-              dividesIntegrally(e9, r9) ->
-              dividesIntegrally(e9, s9) ->
-              dividesIntegrally(e9, ONE)
-            [by generalize generalize-b]
-        }
-      @discharge-a |
-        forall a9: Q; forall b9: Q; forall r9: Q; forall s9: Q; forall e9: Q;
-          isAMaximalCommonDivisorOfThePair(g, a9, b9) ->
-          a9 = rational.mul(g, r9) ->
-          b9 = rational.mul(g, s9) ->
-          isInteger(e9) ->
-          dividesIntegrally(e9, r9) ->
-          dividesIntegrally(e9, s9) ->
-          dividesIntegrally(e9, ONE)
-        [by generalize generalize-a]
-    }
-  @conclusion |
-    forall g, a, b, r, s, e: Q;
-      isAMaximalCommonDivisorOfThePair(g, a, b) ->
-      a = rational.mul(g, r) -> b = rational.mul(g, s) ->
-      isInteger(e) -> dividesIntegrally(e, r) -> dividesIntegrally(e, s) ->
-      dividesIntegrally(e, ONE)
-    [by generalize generalize-g]
-qed
 
 // -- THE EXISTENCE OBLIGATION: A DIVISOR WHOSE QUOTIENTS ARE COPRIME ----------------------
 // Steps 3 and 4 take their divisor as a HYPOTHESIS. This is its existence, and it is what
@@ -5670,174 +5091,6 @@ proof
     [by generalize generalize-p]
 qed
 
-// -- STEP 4 IN THE DECOMPOSITION'S OWN TERMS ----------------------------------------------
-// `theReducedFractionIsInLowestTerms` is stated per-candidate-divisor `e`; the decomposition
-// asks for the generalized form. Generalizing over `e` IS `arePairwiseRelativelyPrime(r, s)`,
-// since `qpoly.dividesOnTheCut` is a `define` with exactly `dividesIntegrally`'s body.
-//
-// (Before the 2026-10-31 correction this conjunct was a polynomial condition and would have
-// needed a bridge; it is a pair condition now, so it does not.)
-theorem theReducedFractionIsCoprime: forall g, a, b, r, s: Q;
-  isAMaximalCommonDivisorOfThePair(g, a, b) ->
-  a = rational.mul(g, r) -> b = rational.mul(g, s) ->
-  qpoly.arePairwiseRelativelyPrime(r, s)
-proof
-  @generalize-g |
-    fix g: Q {
-      @generalize-a |
-        fix a: Q {
-          @generalize-b |
-            fix b: Q {
-              @generalize-r |
-                fix r: Q {
-                  @generalize-s |
-                    fix s: Q {
-                      @given-the-setup |
-                        assume isAMaximalCommonDivisorOfThePair(g, a, b) and
-                          a = rational.mul(g, r) and
-                          b = rational.mul(g, s) {
-                          @the-setup |
-                            isAMaximalCommonDivisorOfThePair(g, a, b) and
-                              a = rational.mul(g, r) and
-                              b = rational.mul(g, s)
-                            [by hypothesis given-the-setup]
-                          @g-is-maximal |
-                            isAMaximalCommonDivisorOfThePair(g, a, b)
-                            [using tautology the-setup]
-                          @a-factors |
-                            a = rational.mul(g, r)
-                            [using tautology the-setup]
-                          @b-factors |
-                            b = rational.mul(g, s)
-                            [using tautology the-setup]
-                          @each-candidate |
-                            fix e: Q {
-                              @given-e-is-an-integer |
-                                assume isInteger(e) {
-                                  @e-is-an-integer |
-                                    isInteger(e)
-                                    [by hypothesis given-e-is-an-integer]
-                                  @given-e-divides-r |
-                                    assume exists k: Q; isInteger(k) and
-                                      r = rational.mul(e, k) {
-                                      @the-r-quotient |
-                                        exists k: Q; isInteger(k) and
-                                          r = rational.mul(e, k)
-                                        [by hypothesis given-e-divides-r]
-                                      @the-r-meaning |
-                                        dividesIntegrally(e, r) iff
-                                          (exists k: Q; isInteger(k) and
-                                          r = rational.mul(e, k))
-                                        [using specialize dividesIntegrallyMeaning(e, r)]
-                                      @e-divides-r |
-                                        dividesIntegrally(e, r)
-                                        [using tautology the-r-meaning the-r-quotient]
-                                      @given-e-divides-s |
-                                        assume exists k: Q; isInteger(k) and
-                                          s = rational.mul(e, k) {
-                                          @the-s-quotient |
-                                            exists k: Q; isInteger(k) and
-                                              s = rational.mul(e, k)
-                                            [by hypothesis given-e-divides-s]
-                                          @the-s-meaning |
-                                            dividesIntegrally(e, s) iff
-                                              (exists k: Q; isInteger(k) and
-                                              s = rational.mul(e, k))
-                                            [using specialize dividesIntegrallyMeaning(e, s)]
-                                          @e-divides-s |
-                                            dividesIntegrally(e, s)
-                                            [using tautology the-s-meaning the-s-quotient]
-                                          @e-divides-one |
-                                            dividesIntegrally(e, ONE)
-                                            [using specialize theReducedFractionIsInLowestTerms(g, a, b, r, s, e) g-is-maximal a-factors b-factors e-is-an-integer e-divides-r e-divides-s]
-                                          @the-unit-meaning |
-                                            dividesIntegrally(e, ONE) iff
-                                              (exists k: Q; isInteger(k) and
-                                              ONE = rational.mul(e, k))
-                                            [using specialize dividesIntegrallyMeaning(e, ONE)]
-                                          @conclusion-e-is-a-unit |
-                                            exists k: Q; isInteger(k) and
-                                              ONE = rational.mul(e, k)
-                                            [using tautology the-unit-meaning e-divides-one]
-                                        }
-                                      @s-implies |
-                                        (exists k: Q; isInteger(k) and
-                                          s = rational.mul(e, k)) ->
-                                          (exists k: Q; isInteger(k) and
-                                          ONE = rational.mul(e, k))
-                                        [by discharge given-e-divides-s]
-                                    }
-                                  @r-implies |
-                                    (exists k: Q; isInteger(k) and
-                                      r = rational.mul(e, k)) ->
-                                      (exists k: Q; isInteger(k) and
-                                      s = rational.mul(e, k)) ->
-                                      (exists k: Q; isInteger(k) and
-                                      ONE = rational.mul(e, k))
-                                    [by discharge given-e-divides-r]
-                                }
-                              @integer-implies |
-                                isInteger(e) ->
-                                  (exists k: Q; isInteger(k) and
-                                  r = rational.mul(e, k)) ->
-                                  (exists k: Q; isInteger(k) and
-                                  s = rational.mul(e, k)) ->
-                                  (exists k: Q; isInteger(k) and
-                                  ONE = rational.mul(e, k))
-                                [by discharge given-e-is-an-integer]
-                            }
-                          @conclusion-coprime |
-                            qpoly.arePairwiseRelativelyPrime(r, s)
-                            [by generalize each-candidate]
-                        }
-                      @the-implication |
-                        (isAMaximalCommonDivisorOfThePair(g, a, b) and
-                          a = rational.mul(g, r) and
-                          b = rational.mul(g, s)) ->
-                          qpoly.arePairwiseRelativelyPrime(r, s)
-                        [by discharge given-the-setup]
-                      @curried |
-                        isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                          a = rational.mul(g, r) -> b = rational.mul(g, s) ->
-                          qpoly.arePairwiseRelativelyPrime(r, s)
-                        [using tautology the-implication]
-                    }
-                  @discharge-s |
-                    forall s9: Q;
-                      isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                      a = rational.mul(g, r) -> b = rational.mul(g, s9) ->
-                      qpoly.arePairwiseRelativelyPrime(r, s9)
-                    [by generalize generalize-s]
-                }
-              @discharge-r |
-                forall r9: Q; forall s9: Q;
-                  isAMaximalCommonDivisorOfThePair(g, a, b) ->
-                  a = rational.mul(g, r9) -> b = rational.mul(g, s9) ->
-                  qpoly.arePairwiseRelativelyPrime(r9, s9)
-                [by generalize generalize-r]
-            }
-          @discharge-b |
-            forall b9: Q; forall r9: Q; forall s9: Q;
-              isAMaximalCommonDivisorOfThePair(g, a, b9) ->
-              a = rational.mul(g, r9) -> b9 = rational.mul(g, s9) ->
-              qpoly.arePairwiseRelativelyPrime(r9, s9)
-            [by generalize generalize-b]
-        }
-      @discharge-a |
-        forall a9: Q; forall b9: Q; forall r9: Q; forall s9: Q;
-          isAMaximalCommonDivisorOfThePair(g, a9, b9) ->
-          a9 = rational.mul(g, r9) -> b9 = rational.mul(g, s9) ->
-          qpoly.arePairwiseRelativelyPrime(r9, s9)
-        [by generalize generalize-a]
-    }
-  @conclusion |
-    forall g, a, b, r, s: Q;
-      isAMaximalCommonDivisorOfThePair(g, a, b) ->
-      a = rational.mul(g, r) -> b = rational.mul(g, s) ->
-      qpoly.arePairwiseRelativelyPrime(r, s)
-    [by generalize generalize-g]
-qed
-
 // The extension step: a polynomial matching `t` below `k` can be corrected to match below
 // `succ(k)` by adding the monomial `(t_k - p_k) · x^k`.
 //
@@ -6071,112 +5324,6 @@ proof
       qpoly.qcoeff(qpoly.qaddP(p,
       qpoly.qmonomial(rational.add(qat(t, k),
       rational.neg(qpoly.qcoeff(p, k))), k)), i) = qat(t, i))
-    [by generalize generalize-t]
-qed
-
-// -- A POLYNOMIAL FROM A SEQUENCE ---------------------------------------------------------
-// The bridges take `qcoeff(p, i) = qat(t, i)` as a HYPOTHESIS; something must supply it, and
-// nothing in std did — there was no construction of a polynomial from a sequence at all.
-//
-// `qmonomial` and `qaddP` suffice: build it by induction on the bound, adding the monomial
-// `t_k · x^k` at each step. Below k the new monomial contributes ZERO (it lives at index k),
-// so earlier coefficients are untouched; at k the previous polynomial contributes ZERO if its
-// own coefficients vanish there — which they need not, so the induction carries the match as
-// its invariant rather than claiming the polynomials are equal.
-theorem aPolynomialMatchesASequence: forall t: QSeq; forall n: Nat;
-  exists p: qpoly.QPoly; forall i: Nat;
-  nat_less_than(i, n) -> qpoly.qcoeff(p, i) = qat(t, i)
-proof
-  @generalize-t |
-    fix t: QSeq {
-      // base: nothing below ZERO, so the zero polynomial serves
-      @nothing-below-zero |
-        fix i: Nat {
-          @given-i-below-zero |
-            assume nat_less_than(i, NAT_ZERO) {
-              @i-below-zero |
-                nat_less_than(i, NAT_ZERO)
-                [by hypothesis given-i-below-zero]
-              @nothing-is-below-zero |
-                not nat_less_than(i, NAT_ZERO)
-                [using specialize peano_order.notLessThanZero(i)]
-              @conclusion-vacuous |
-                qpoly.qcoeff(qpoly.QZEROP, i) = qat(t, i)
-                [by ex_falso i-below-zero nothing-is-below-zero]
-            }
-          @below-zero-implies |
-            nat_less_than(i, NAT_ZERO) ->
-              qpoly.qcoeff(qpoly.QZEROP, i) = qat(t, i)
-            [by discharge given-i-below-zero]
-        }
-      @all-below-zero |
-        forall i: Nat; nat_less_than(i, NAT_ZERO) ->
-          qpoly.qcoeff(qpoly.QZEROP, i) = qat(t, i)
-        [by generalize nothing-below-zero]
-      @base-case |
-        exists p: qpoly.QPoly; forall i: Nat;
-          nat_less_than(i, NAT_ZERO) -> qpoly.qcoeff(p, i) = qat(t, i)
-        [by witness(qpoly.QZEROP) all-below-zero]
-
-      @induction-step |
-        fix k: Nat {
-          @given-inductive-hypothesis |
-            assume exists p: qpoly.QPoly; forall i: Nat;
-              nat_less_than(i, k) -> qpoly.qcoeff(p, i) = qat(t, i) {
-              @inductive-hypothesis |
-                exists p: qpoly.QPoly; forall i: Nat;
-                  nat_less_than(i, k) -> qpoly.qcoeff(p, i) = qat(t, i)
-                [by hypothesis given-inductive-hypothesis]
-              @conclusion-the-step |
-                unpack p: qpoly.QPoly from inductive-hypothesis {
-                  @the-match-below-k |
-                    forall i: Nat; nat_less_than(i, k) ->
-                      qpoly.qcoeff(p, i) = qat(t, i)
-                    [by hypothesis conclusion-the-step]
-                  @the-extended-match |
-                    forall i: Nat; nat_less_than(i, nat_succ(k)) ->
-                      qpoly.qcoeff(qpoly.qaddP(p,
-                      qpoly.qmonomial(rational.add(qat(t, k),
-                      rational.neg(qpoly.qcoeff(p, k))), k)), i) = qat(t, i)
-                    [using specialize theMonomialMatchesOneMoreIndex(t, p, k) the-match-below-k]
-                  @conclusion-extended |
-                    exists p2: qpoly.QPoly; forall i: Nat;
-                      nat_less_than(i, nat_succ(k)) ->
-                      qpoly.qcoeff(p2, i) = qat(t, i)
-                    [by witness(qpoly.qaddP(p, qpoly.qmonomial(rational.add(qat(t, k), rational.neg(qpoly.qcoeff(p, k))), k))) the-extended-match]
-                }
-              @the-step-exported |
-                exists p2: qpoly.QPoly; forall i: Nat;
-                  nat_less_than(i, nat_succ(k)) ->
-                  qpoly.qcoeff(p2, i) = qat(t, i)
-                [by unpacked conclusion-the-step]
-            }
-          @induction-step-at-k |
-            (exists p: qpoly.QPoly; forall i: Nat;
-              nat_less_than(i, k) -> qpoly.qcoeff(p, i) = qat(t, i)) ->
-              (exists p2: qpoly.QPoly; forall i: Nat;
-              nat_less_than(i, nat_succ(k)) ->
-              qpoly.qcoeff(p2, i) = qat(t, i))
-            [by discharge given-inductive-hypothesis]
-        }
-      @induction-step-for-all-k |
-        forall k: Nat;
-          (exists p: qpoly.QPoly; forall i: Nat;
-          nat_less_than(i, k) -> qpoly.qcoeff(p, i) = qat(t, i)) ->
-          (exists p2: qpoly.QPoly; forall i: Nat;
-          nat_less_than(i, nat_succ(k)) ->
-          qpoly.qcoeff(p2, i) = qat(t, i))
-        [by generalize induction-step]
-      @all-bounds |
-        forall n: Nat;
-          exists p: qpoly.QPoly; forall i: Nat;
-          nat_less_than(i, n) -> qpoly.qcoeff(p, i) = qat(t, i)
-        [using instantiation peano.induction((fun z: Nat => (exists p: qpoly.QPoly; forall i: Nat; nat_less_than(i, z) -> qpoly.qcoeff(p, i) = qat(t, i)))) base-case induction-step-for-all-k]
-    }
-  @conclusion |
-    forall t: QSeq; forall n: Nat;
-      exists p: qpoly.QPoly; forall i: Nat;
-      nat_less_than(i, n) -> qpoly.qcoeff(p, i) = qat(t, i)
     [by generalize generalize-t]
 qed
 
@@ -7010,13 +6157,15 @@ proof
     [by generalize generalize-u]
 qed
 
-// -- STAGES D-F -----------------------------------------------------------------------------
-// From a common denominator C that clears every coefficient, produce the divisor and the
-// quotient polynomial:
+// -- STAGES D-E -----------------------------------------------------------------------------
+// From a common denominator C that clears every coefficient, produce the divisor:
 //
 //   D  the cleared numerators u        `theClearedNumeratorSequenceExists`
 //   E  the least first quotient        `aLeastFirstQuotientExists`, giving the divisor d
-//   F  q with q's coefficients the quotients  `aPolynomialMatchesASequence`
+//
+// (A planned Stage F — matching a polynomial's coefficients to the quotient sequence — was
+// not needed: the coprimality route below uses the pair case directly, without constructing
+// that polynomial.)
 //
 // AN HONEST HYPOTHESIS: `less_than(ZERO, rational.mul(C, qcoeff(theSubject, NAT_ZERO)))` —
 // the descent needs a POSITIVE first cleared numerator to have a floor, and `theSubject`'s
@@ -7263,20 +6412,15 @@ proof
     [by generalize generalize-whole]
 qed
 
-// -- A MAXIMAL COMMON DIVISOR OF A PAIR EXISTS --------------------------------------------
-// Step 4 (`theReducedFractionIsInLowestTerms`) takes its `g` as a HYPOTHESIS; every occurrence
-// of `isAMaximalCommonDivisorOfThePair` in this file is a premise, never a conclusion. This is
-// its existence, and it is the last thing the packaging needs.
-//
+// -- A DIVISOR OF A PAIR WHOSE QUOTIENTS ARE COPRIME EXISTS -------------------------------
 // A PAIR IS A TWO-ELEMENT SEQUENCE, so the sequence descent applies verbatim rather than
 // being redone: build `[a, b]` with `qSeqConcatOnly` on two singletons, take the least first
 // quotient (`aLeastFirstQuotientExists`), and the divisor achieving it has coprime quotients.
 //
-// What this yields is the WEAKER relational form the statement actually needs — a divisor
-// whose quotients are coprime — not a constructed gcd. `isAMaximalCommonDivisorOfThePair`
-// asks for maximality, which is strictly stronger; the pair version below is phrased in the
-// coprime-quotients form to match what step 4 consumes through
-// `theReducedFractionIsCoprime`.
+// This is the WEAKER relational form the pair case actually needs — a divisor whose
+// quotients are coprime — not a constructed gcd with a maximality property; the pair version
+// below is phrased in the coprime-quotients form to match what the coprimality route below
+// consumes.
 lemma aTwoElementSequenceExists: forall a, b: Q;
   exists s: QSeq;
   qat(s, NAT_ZERO) = a and qat(s, nat_succ(NAT_ZERO)) = b
@@ -9031,8 +8175,7 @@ qed
 // -- THE PAIR CASE ------------------------------------------------------------------------
 // `isTheIntegerDecomposition` needs `arePairwiseRelativelyPrime(r, s)` for the reduced
 // fraction. A pair is a TWO-ELEMENT SEQUENCE, so `aCoprimeDivisorOfASequenceExists` covers it
-// — no separate descent, and no need for `isAMaximalCommonDivisorOfThePair`, whose existence
-// is unproved and whose maximality is strictly stronger than anything used.
+// directly — no separate descent needed.
 //
 // The index range is enumerated by `peano_order.belowTwoMeansZeroOrOne`.
 
@@ -9417,7 +8560,7 @@ qed
 // reducing d/(c_0 ⋯ c_n) to its lowest terms.
 //
 // The pair is read as a two-element sequence and `aCoprimeDivisorOfASequenceExists` does the
-// work — no separate descent, and `isAMaximalCommonDivisorOfThePair` is never needed.
+// work directly — no separate descent needed.
 lemma aReducedFractionExists: forall a, b: Q;
   isInteger(a) -> isInteger(b) -> less_than(ZERO, a) ->
   (exists g, r, s: Q;
@@ -9926,10 +9069,9 @@ proof
 qed
 
 // -- THE CONSTRUCTED POLYNOMIAL IS DEGREE-BOUNDED -----------------------------------------
-// `aPolynomialMatchesASequence` pins the coefficients BELOW n and says nothing above, but
-// `isTheIntegerDecomposition`'s last conjunct is an UNBOUNDED polynomial equation: to read
-// `p = (r/s)·q` off a per-index identity that only holds below n, both sides must vanish
-// above n. For `theSubject` that is the hypothesis `qdegreeAtMost`; for the CONSTRUCTED
+// A per-index identity that only holds below n pins the coefficients BELOW n and says nothing
+// above, but `isTheIntegerDecomposition`'s last conjunct is an UNBOUNDED polynomial equation:
+// to read `p = (r/s)·q` off it, both sides must vanish above n. For `theSubject` that is the hypothesis `qdegreeAtMost`; for the CONSTRUCTED
 // polynomial it is a fact, since the construction starts at QZEROP and adds one monomial per
 // index — but the induction above does not carry it, so it is carried here.
 //
