@@ -12,12 +12,25 @@
 // WHAT IS ABSENT, deliberately: everything reading an ORDER on the values. Monotone convergence,
 // the squeeze theorem and boundedness are ℝ facts and stay in `std/real/sequence/limit.b4m`; ℂ
 // is not ordered, so they have no analogue here.
+//
+// COMPLETENESS IS ALSO LOCAL, and is the longest thing here. It is not a metric property — `dist`
+// alone never forces a Cauchy sequence to have a limit — so `std/real/metric.b4m`, which carries
+// only the four metric axioms, has nothing to transfer. ℝ proves it from the least-upper-bound
+// axiom; ℂ gets it from ℝ's COMPONENTWISE, in seven lemmas: both component sequences exist, each
+// is Cauchy (because `|re z| <= |z|`, read through `reOfSub`), ℝ's completeness gives each a
+// limit, and an ε/2 argument fusing the two thresholds with `max` on ℕ recombines them.
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory complex <<< "std/complex.b4m"
 theory complex_modulus <<< "std/complex/modulus.b4m"
 theory sequence <<< "std/complex/sequence.b4m"
 theory metric <<< "std/real/metric.b4m"
+theory real_sequence <<< "std/real/sequence.b4m"
+theory real_abs_theory <<< "std/real/abs.b4m"
+theory real_limit <<< "std/real/sequence/limit.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+
+
 
 sort Nat = peano.Nat
 pred nat_less_than = peano.less_than
@@ -26,6 +39,10 @@ pred nat_less_than = peano.less_than
 sort Real = real.Real
 const REAL_ZERO = real.ZERO
 oper real_add = real.add
+oper real_mul = real.mul
+oper real_div = real.div
+const REAL_TWO = real.TWO
+oper nat_max = peano_order.max
 pred real_less_than = real.less_than
 pred real_at_most = real.less_or_equal
 
@@ -37,8 +54,20 @@ oper neg = complex.neg
 oper sub = complex.sub
 oper abs = complex_modulus.abs
 
+oper re = complex.re
+oper im = complex.im
+oper real_abs = real_abs_theory.abs
+oper real_sub = real.sub
+oper real_neg = real.neg
+
 sort Seq = sequence.Seq
 oper at = sequence.at
+
+// the REAL sequence layer, for the component sequences a completeness argument builds.
+sort RealSeq = real_sequence.Seq
+oper real_at = real_sequence.at
+pred real_isCauchy = real_limit.isCauchy
+pred real_convergesTo = real_limit.convergesTo
 
 // What this file proves (verified manifest):
 intheory theModulusOfZeroIsZero
@@ -52,6 +81,7 @@ intheory theLimitIsTheValueConvergedTo
 intheory pastSomeIndexEveryEntryIsNearTheLimit
 intheory aConstantSequenceConvergesToItsValue
 intheory aConvergentSequenceIsCauchy
+intheory aCauchySequenceConverges
 
 // THE DISTANCE on ℂ. A `define`, so it unfolds on contact and the metric layer's `dist` maps
 // straight onto it.
@@ -368,4 +398,1295 @@ proof
   @conclusion |
     forall s: Seq; forall a: Complex; convergesTo(s, a) -> isCauchy(s)
     [using model(ComplexIsAMetricSpace) metric.aConvergentSequenceIsCauchy]
+qed
+
+// -- ℂ IS COMPLETE, componentwise ---------------------------------------------------------------
+//
+// Completeness is NOT a metric property — `dist` alone never forces a Cauchy sequence to have a
+// limit — so it cannot transfer from `std/real/metric.b4m`, which carries only the four metric
+// axioms. ℝ proves it from the least-upper-bound axiom; ℂ gets it from ℝ's, one component at a
+// time.
+//
+// THE ROUTE. `re` and `im` of a Cauchy complex sequence are Cauchy real sequences, because
+// `|re z - re w| <= |z - w|` (the component bounds in `std/complex/modulus.b4m`, read through
+// `reOfSub`). ℝ's completeness gives each a limit, and the complex number with those parts is
+// the limit of the original — by an ε/2 argument fusing the two component thresholds with
+// `max` on ℕ.
+
+// THE COMPONENT SEQUENCES EXIST. `v = re(at(s, i))` is single-valued because equality is, so the
+// real spec construction realizes it.
+lemma theRealPartSequenceExists: forall s: Seq;
+  exists p: RealSeq; forall i: Nat; real_at(p, i) = re(at(s, i))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-i |
+        fix i: Nat {
+          @the-value-is-itself |
+            re(at(s, i)) = re(at(s, i))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-it-matches |
+                assume v2 = re(at(s, i)) {
+                  @it-matches |
+                    v2 = re(at(s, i))
+                    [by hypothesis given-it-matches]
+                  @conclusion-they-agree |
+                    re(at(s, i)) = v2
+                    [by symmetry it-matches]
+                }
+              @conclusion-at-v2 |
+                v2 = re(at(s, i)) -> re(at(s, i)) = v2
+                [by discharge given-it-matches]
+            }
+          @only-one-value |
+            forall v2: Real; v2 = re(at(s, i)) -> re(at(s, i)) = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            re(at(s, i)) = re(at(s, i))
+              and (forall v2: Real; v2 = re(at(s, i)) -> re(at(s, i)) = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness-at-i |
+            exists v: Real;
+              v = re(at(s, i)) and (forall v2: Real; v2 = re(at(s, i)) -> v = v2)
+            [by witness(re(at(s, i))) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall i: Nat; exists v: Real;
+          v = re(at(s, i)) and (forall v2: Real; v2 = re(at(s, i)) -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-at-s |
+        exists p: RealSeq; forall i: Nat; real_at(p, i) = re(at(s, i))
+        [using instantiation real_sequence.sequenceFromSpec((fun i: Nat, v: Real => v = re(at(s, i)))) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall s: Seq; exists p: RealSeq; forall i: Nat; real_at(p, i) = re(at(s, i))
+    [by generalize generalize-s]
+qed
+
+// the imaginary half, identically.
+lemma theImaginaryPartSequenceExists: forall s: Seq;
+  exists p: RealSeq; forall i: Nat; real_at(p, i) = im(at(s, i))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-i |
+        fix i: Nat {
+          @the-value-is-itself |
+            im(at(s, i)) = im(at(s, i))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-it-matches |
+                assume v2 = im(at(s, i)) {
+                  @it-matches |
+                    v2 = im(at(s, i))
+                    [by hypothesis given-it-matches]
+                  @conclusion-they-agree |
+                    im(at(s, i)) = v2
+                    [by symmetry it-matches]
+                }
+              @conclusion-at-v2 |
+                v2 = im(at(s, i)) -> im(at(s, i)) = v2
+                [by discharge given-it-matches]
+            }
+          @only-one-value |
+            forall v2: Real; v2 = im(at(s, i)) -> im(at(s, i)) = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            im(at(s, i)) = im(at(s, i))
+              and (forall v2: Real; v2 = im(at(s, i)) -> im(at(s, i)) = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness-at-i |
+            exists v: Real;
+              v = im(at(s, i)) and (forall v2: Real; v2 = im(at(s, i)) -> v = v2)
+            [by witness(im(at(s, i))) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall i: Nat; exists v: Real;
+          v = im(at(s, i)) and (forall v2: Real; v2 = im(at(s, i)) -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-at-s |
+        exists p: RealSeq; forall i: Nat; real_at(p, i) = im(at(s, i))
+        [using instantiation real_sequence.sequenceFromSpec((fun i: Nat, v: Real => v = im(at(s, i)))) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall s: Seq; exists p: RealSeq; forall i: Nat; real_at(p, i) = im(at(s, i))
+    [by generalize generalize-s]
+qed
+
+// A COMPONENT'S MAGNITUDE IS AT MOST THE MODULUS. The modulus layer proves the two-sided pair
+// `re z <= |z|` and `-re z <= |z|`; ℝ's `abs` is one of those two signs
+// (`absIsOneOfTheTwoSigns`), so a case split delivers `|re z| <= |z|`.
+//
+// This cannot live in `std/complex/modulus.b4m`: that file's own `abs` IS the modulus, so it
+// cannot also import ℝ's.
+lemma theRealPartsMagnitudeIsAtMostTheModulus: forall z: Complex;
+  real_at_most(real_abs(re(z)), abs(z))
+proof
+  @one-of-two-signs |
+    forall x: Real; real_abs(x) = x or real_abs(x) = real_neg(x)
+    [using import(real_abs_theory) absIsOneOfTheTwoSigns]
+  @the-two-sided-bound |
+    forall z2: Complex;
+      real_at_most(re(z2), abs(z2)) and real_at_most(real_neg(re(z2)), abs(z2))
+    [using import(complex_modulus) theRealPartIsTwoSidedlyBoundedByTheModulus]
+  @generalize-z |
+    fix z: Complex {
+      @the-pair |
+        real_at_most(re(z), abs(z)) and real_at_most(real_neg(re(z)), abs(z))
+        [using specialize the-two-sided-bound(z)]
+      @the-upper |
+        real_at_most(re(z), abs(z))
+        [by and_lhs the-pair]
+      @the-lower |
+        real_at_most(real_neg(re(z)), abs(z))
+        [by and_rhs the-pair]
+      @which-sign |
+        real_abs(re(z)) = re(z) or real_abs(re(z)) = real_neg(re(z))
+        [using specialize one-of-two-signs(re(z))]
+      @conclusion-at-z |
+        real_at_most(real_abs(re(z)), abs(z))
+        case which-sign {
+          @when-positive |
+            assume real_abs(re(z)) = re(z) {
+              @positive |
+                real_abs(re(z)) = re(z)
+                [by hypothesis when-positive]
+              @conclusion-when-positive |
+                real_at_most(real_abs(re(z)), abs(z))
+                [by rewrite positive the-upper]
+            }
+          @when-negative |
+            assume real_abs(re(z)) = real_neg(re(z)) {
+              @negative |
+                real_abs(re(z)) = real_neg(re(z))
+                [by hypothesis when-negative]
+              @conclusion-when-negative |
+                real_at_most(real_abs(re(z)), abs(z))
+                [by rewrite negative the-lower]
+            }
+        }
+    }
+  @conclusion |
+    forall z: Complex; real_at_most(real_abs(re(z)), abs(z))
+    [by generalize generalize-z]
+qed
+
+// the imaginary half.
+lemma theImaginaryPartsMagnitudeIsAtMostTheModulus: forall z: Complex;
+  real_at_most(real_abs(im(z)), abs(z))
+proof
+  @one-of-two-signs |
+    forall x: Real; real_abs(x) = x or real_abs(x) = real_neg(x)
+    [using import(real_abs_theory) absIsOneOfTheTwoSigns]
+  @the-two-sided-bound |
+    forall z2: Complex;
+      real_at_most(im(z2), abs(z2)) and real_at_most(real_neg(im(z2)), abs(z2))
+    [using import(complex_modulus) theImaginaryPartIsTwoSidedlyBoundedByTheModulus]
+  @generalize-z |
+    fix z: Complex {
+      @the-pair |
+        real_at_most(im(z), abs(z)) and real_at_most(real_neg(im(z)), abs(z))
+        [using specialize the-two-sided-bound(z)]
+      @the-upper |
+        real_at_most(im(z), abs(z))
+        [by and_lhs the-pair]
+      @the-lower |
+        real_at_most(real_neg(im(z)), abs(z))
+        [by and_rhs the-pair]
+      @which-sign |
+        real_abs(im(z)) = im(z) or real_abs(im(z)) = real_neg(im(z))
+        [using specialize one-of-two-signs(im(z))]
+      @conclusion-at-z |
+        real_at_most(real_abs(im(z)), abs(z))
+        case which-sign {
+          @when-positive |
+            assume real_abs(im(z)) = im(z) {
+              @positive |
+                real_abs(im(z)) = im(z)
+                [by hypothesis when-positive]
+              @conclusion-when-positive |
+                real_at_most(real_abs(im(z)), abs(z))
+                [by rewrite positive the-upper]
+            }
+          @when-negative |
+            assume real_abs(im(z)) = real_neg(im(z)) {
+              @negative |
+                real_abs(im(z)) = real_neg(im(z))
+                [by hypothesis when-negative]
+              @conclusion-when-negative |
+                real_at_most(real_abs(im(z)), abs(z))
+                [by rewrite negative the-lower]
+            }
+        }
+    }
+  @conclusion |
+    forall z: Complex; real_at_most(real_abs(im(z)), abs(z))
+    [by generalize generalize-z]
+qed
+
+// THE REAL-PART SEQUENCE IS CAUCHY. At each ε the complex sequence's own index works: the
+// component difference `re(s_i) - re(s_j)` is `re(s_i - s_j)` (`reOfSub`), whose magnitude is at
+// most `|s_i - s_j| = dist(s_i, s_j)`, which is already below ε.
+lemma theRealPartSequenceIsCauchy: forall s: Seq; forall p: RealSeq;
+  (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+  isCauchy(s) ->
+  real_isCauchy(p)
+proof
+  @complex-cauchy-unfolds |
+    forall s2: Seq;
+      isCauchy(s2) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i, j: Nat;
+      nat_less_than(n, i) -> nat_less_than(n, j) ->
+      real_less_than(dist(at(s2, i), at(s2, j)), ep))
+    [by cite theMeaningOfCauchy]
+  @real-cauchy-unfolds |
+    forall p2: RealSeq;
+      real_isCauchy(p2) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i, j: Nat;
+      nat_less_than(n, i) -> nat_less_than(n, j) ->
+      real_less_than(real_abs(real_sub(real_at(p2, i), real_at(p2, j))), ep))
+    [using import(real_limit) theMeaningOfCauchy]
+  @the-component-bound |
+    forall z: Complex; real_at_most(real_abs(re(z)), abs(z))
+    [by cite theRealPartsMagnitudeIsAtMostTheModulus]
+  @the-part-of-a-difference |
+    forall z, w: Complex; re(sub(z, w)) = real_sub(re(z), re(w))
+    [using import(complex) reOfSub]
+  @at-most-then-less-than |
+    forall x, y, z: Real;
+      real_at_most(x, y) -> real_less_than(y, z) -> real_less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-p |
+        fix p: RealSeq {
+          @given-the-entries |
+            assume forall i: Nat; real_at(p, i) = re(at(s, i)) {
+              @the-entries |
+                forall i: Nat; real_at(p, i) = re(at(s, i))
+                [by hypothesis given-the-entries]
+              @given-s-cauchy |
+                assume isCauchy(s) {
+                  @s-cauchy |
+                    isCauchy(s)
+                    [by hypothesis given-s-cauchy]
+                  @the-complex-equivalence |
+                    isCauchy(s) iff
+                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(dist(at(s, i), at(s, j)), ep))
+                    [using specialize complex-cauchy-unfolds(s)]
+                  @s-is-cauchy-unfolded |
+                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(dist(at(s, i), at(s, j)), ep)
+                    [using tautology the-complex-equivalence s-cauchy]
+                  @the-parts-are-cauchy-unfolded |
+                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                    [by generalize at-each-epsilon]
+                  @at-each-epsilon |
+                    fix ep: Real {
+                      @given-ep-positive |
+                        assume real_less_than(REAL_ZERO, ep) {
+                          @ep-positive |
+                            real_less_than(REAL_ZERO, ep)
+                            [by hypothesis given-ep-positive]
+                          @an-index-exists |
+                            exists n: Nat; forall i, j: Nat;
+                              nat_less_than(n, i) -> nat_less_than(n, j) ->
+                              real_less_than(dist(at(s, i), at(s, j)), ep)
+                            [using specialize s-is-cauchy-unfolded(ep) ep-positive]
+                          @with-the-index |
+                            unpack n: Nat from an-index-exists {
+                              @past-n-the-entries-are-close |
+                                forall i, j: Nat;
+                                  nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                  real_less_than(dist(at(s, i), at(s, j)), ep)
+                                [by hypothesis with-the-index]
+                              @past-n-the-parts-are-close |
+                                forall i, j: Nat;
+                                  nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                  real_less_than(
+                                  real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                [by generalize parts-at-i]
+                              @parts-at-i |
+                                fix i: Nat {
+                                  @parts-at-j |
+                                    fix j: Nat {
+                                      @given-i-past |
+                                        assume nat_less_than(n, i) {
+                                          @given-j-past |
+                                            assume nat_less_than(n, j) {
+                                              @i-past |
+                                                nat_less_than(n, i)
+                                                [by hypothesis given-i-past]
+                                              @j-past |
+                                                nat_less_than(n, j)
+                                                [by hypothesis given-j-past]
+                                              @the-entries-are-close |
+                                                real_less_than(
+                                                  dist(at(s, i), at(s, j)), ep)
+                                                [using specialize past-n-the-entries-are-close(i, j) i-past j-past]
+                                              // |re(s_i - s_j)| <= |s_i - s_j| = dist
+                                              @the-component-at-the-difference |
+                                                real_at_most(
+                                                  real_abs(re(sub(at(s, i), at(s, j)))),
+                                                  abs(sub(at(s, i), at(s, j))))
+                                                [using specialize the-component-bound(sub(at(s, i), at(s, j)))]
+                                              @the-part-splits |
+                                                re(sub(at(s, i), at(s, j)))
+                                                  = real_sub(re(at(s, i)), re(at(s, j)))
+                                                [using specialize the-part-of-a-difference(at(s, i), at(s, j))]
+                                              @the-split-component-is-bounded |
+                                                real_at_most(
+                                                  real_abs(real_sub(re(at(s, i)), re(at(s, j)))),
+                                                  abs(sub(at(s, i), at(s, j))))
+                                                [by rewrite the-part-splits the-component-at-the-difference]
+                                              @the-split-component-is-below-ep |
+                                                real_less_than(
+                                                  real_abs(real_sub(re(at(s, i)), re(at(s, j)))), ep)
+                                                [using specialize at-most-then-less-than(real_abs(real_sub(re(at(s, i)), re(at(s, j)))), abs(sub(at(s, i), at(s, j))), ep) the-split-component-is-bounded the-entries-are-close]
+                                              // read the two parts back as entries of p
+                                              @entry-at-i |
+                                                real_at(p, i) = re(at(s, i))
+                                                [using specialize the-entries(i)]
+                                              @entry-at-j |
+                                                real_at(p, j) = re(at(s, j))
+                                                [using specialize the-entries(j)]
+                                              @with-the-first-entry |
+                                                real_less_than(
+                                                  real_abs(real_sub(real_at(p, i), re(at(s, j)))), ep)
+                                                [by rewrite entry-at-i the-split-component-is-below-ep]
+                                              @conclusion-parts-close |
+                                                real_less_than(
+                                                  real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                                [by rewrite entry-at-j with-the-first-entry]
+                                            }
+                                          @j-past-gives-it |
+                                            nat_less_than(n, j) ->
+                                              real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                            [by discharge given-j-past]
+                                        }
+                                      @both-past-give-it |
+                                        nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                          real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                        [by discharge given-i-past]
+                                    }
+                                  @discharge-parts-j |
+                                    forall j: Nat;
+                                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                      real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                    [by generalize parts-at-j]
+                                }
+                              @conclusion-the-index-works |
+                                exists n2: Nat; forall i, j: Nat;
+                                  nat_less_than(n2, i) -> nat_less_than(n2, j) ->
+                                  real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                [by witness(n) past-n-the-parts-are-close]
+                            }
+                          @conclusion-at-ep |
+                            exists n2: Nat; forall i, j: Nat;
+                              nat_less_than(n2, i) -> nat_less_than(n2, j) ->
+                              real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                            [by unpacked with-the-index]
+                        }
+                      @ep-positive-gives-it |
+                        real_less_than(REAL_ZERO, ep) ->
+                          exists n2: Nat; forall i, j: Nat;
+                          nat_less_than(n2, i) -> nat_less_than(n2, j) ->
+                          real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                        [by discharge given-ep-positive]
+                    }
+                  @the-real-equivalence |
+                    real_isCauchy(p) iff
+                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep))
+                    [using specialize real-cauchy-unfolds(p)]
+                  @conclusion-p-cauchy |
+                    real_isCauchy(p)
+                    [using tautology the-real-equivalence the-parts-are-cauchy-unfolded]
+                }
+              @s-cauchy-gives-it |
+                isCauchy(s) -> real_isCauchy(p)
+                [by discharge given-s-cauchy]
+            }
+          @conclusion-at-p |
+            (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+              isCauchy(s) -> real_isCauchy(p)
+            [by discharge given-the-entries]
+        }
+      @discharge-p |
+        forall p: RealSeq;
+          (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+          isCauchy(s) -> real_isCauchy(p)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall s: Seq; forall p: RealSeq;
+      (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+      isCauchy(s) -> real_isCauchy(p)
+    [by generalize generalize-s]
+qed
+
+// THE IMAGINARY-PART SEQUENCE IS CAUCHY. At each ε the complex sequence's own index works: the
+// component difference `im(s_i) - im(s_j)` is `im(s_i - s_j)` (`imOfSub`), whose magnitude is at
+// most `|s_i - s_j| = dist(s_i, s_j)`, which is already below ε.
+lemma theImaginaryPartSequenceIsCauchy: forall s: Seq; forall p: RealSeq;
+  (forall i: Nat; real_at(p, i) = im(at(s, i))) ->
+  isCauchy(s) ->
+  real_isCauchy(p)
+proof
+  @complex-cauchy-unfolds |
+    forall s2: Seq;
+      isCauchy(s2) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i, j: Nat;
+      nat_less_than(n, i) -> nat_less_than(n, j) ->
+      real_less_than(dist(at(s2, i), at(s2, j)), ep))
+    [by cite theMeaningOfCauchy]
+  @real-cauchy-unfolds |
+    forall p2: RealSeq;
+      real_isCauchy(p2) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i, j: Nat;
+      nat_less_than(n, i) -> nat_less_than(n, j) ->
+      real_less_than(real_abs(real_sub(real_at(p2, i), real_at(p2, j))), ep))
+    [using import(real_limit) theMeaningOfCauchy]
+  @the-component-bound |
+    forall z: Complex; real_at_most(real_abs(im(z)), abs(z))
+    [by cite theImaginaryPartsMagnitudeIsAtMostTheModulus]
+  @the-im-part-of-a-difference |
+    forall z, w: Complex; im(sub(z, w)) = real_sub(im(z), im(w))
+    [using import(complex) imOfSub]
+  @at-most-then-less-than |
+    forall x, y, z: Real;
+      real_at_most(x, y) -> real_less_than(y, z) -> real_less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-p |
+        fix p: RealSeq {
+          @given-the-entries |
+            assume forall i: Nat; real_at(p, i) = im(at(s, i)) {
+              @the-entries |
+                forall i: Nat; real_at(p, i) = im(at(s, i))
+                [by hypothesis given-the-entries]
+              @given-s-cauchy |
+                assume isCauchy(s) {
+                  @s-cauchy |
+                    isCauchy(s)
+                    [by hypothesis given-s-cauchy]
+                  @the-complex-equivalence |
+                    isCauchy(s) iff
+                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(dist(at(s, i), at(s, j)), ep))
+                    [using specialize complex-cauchy-unfolds(s)]
+                  @s-is-cauchy-unfolded |
+                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(dist(at(s, i), at(s, j)), ep)
+                    [using tautology the-complex-equivalence s-cauchy]
+                  @the-parts-are-cauchy-unfolded |
+                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                    [by generalize at-each-epsilon]
+                  @at-each-epsilon |
+                    fix ep: Real {
+                      @given-ep-positive |
+                        assume real_less_than(REAL_ZERO, ep) {
+                          @ep-positive |
+                            real_less_than(REAL_ZERO, ep)
+                            [by hypothesis given-ep-positive]
+                          @an-index-exists |
+                            exists n: Nat; forall i, j: Nat;
+                              nat_less_than(n, i) -> nat_less_than(n, j) ->
+                              real_less_than(dist(at(s, i), at(s, j)), ep)
+                            [using specialize s-is-cauchy-unfolded(ep) ep-positive]
+                          @with-the-index |
+                            unpack n: Nat from an-index-exists {
+                              @past-n-the-entries-are-close |
+                                forall i, j: Nat;
+                                  nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                  real_less_than(dist(at(s, i), at(s, j)), ep)
+                                [by hypothesis with-the-index]
+                              @past-n-the-parts-are-close |
+                                forall i, j: Nat;
+                                  nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                  real_less_than(
+                                  real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                [by generalize parts-at-i]
+                              @parts-at-i |
+                                fix i: Nat {
+                                  @parts-at-j |
+                                    fix j: Nat {
+                                      @given-i-past |
+                                        assume nat_less_than(n, i) {
+                                          @given-j-past |
+                                            assume nat_less_than(n, j) {
+                                              @i-past |
+                                                nat_less_than(n, i)
+                                                [by hypothesis given-i-past]
+                                              @j-past |
+                                                nat_less_than(n, j)
+                                                [by hypothesis given-j-past]
+                                              @the-entries-are-close |
+                                                real_less_than(
+                                                  dist(at(s, i), at(s, j)), ep)
+                                                [using specialize past-n-the-entries-are-close(i, j) i-past j-past]
+                                              // |im(s_i - s_j)| <= |s_i - s_j| = dist
+                                              @the-component-at-the-difference |
+                                                real_at_most(
+                                                  real_abs(im(sub(at(s, i), at(s, j)))),
+                                                  abs(sub(at(s, i), at(s, j))))
+                                                [using specialize the-component-bound(sub(at(s, i), at(s, j)))]
+                                              @the-part-splits |
+                                                im(sub(at(s, i), at(s, j)))
+                                                  = real_sub(im(at(s, i)), im(at(s, j)))
+                                                [using specialize the-im-part-of-a-difference(at(s, i), at(s, j))]
+                                              @the-split-component-is-bounded |
+                                                real_at_most(
+                                                  real_abs(real_sub(im(at(s, i)), im(at(s, j)))),
+                                                  abs(sub(at(s, i), at(s, j))))
+                                                [by rewrite the-part-splits the-component-at-the-difference]
+                                              @the-split-component-is-below-ep |
+                                                real_less_than(
+                                                  real_abs(real_sub(im(at(s, i)), im(at(s, j)))), ep)
+                                                [using specialize at-most-then-less-than(real_abs(real_sub(im(at(s, i)), im(at(s, j)))), abs(sub(at(s, i), at(s, j))), ep) the-split-component-is-bounded the-entries-are-close]
+                                              // read the two parts back as entries of p
+                                              @entry-at-i |
+                                                real_at(p, i) = im(at(s, i))
+                                                [using specialize the-entries(i)]
+                                              @entry-at-j |
+                                                real_at(p, j) = im(at(s, j))
+                                                [using specialize the-entries(j)]
+                                              @with-the-first-entry |
+                                                real_less_than(
+                                                  real_abs(real_sub(real_at(p, i), im(at(s, j)))), ep)
+                                                [by rewrite entry-at-i the-split-component-is-below-ep]
+                                              @conclusion-parts-close |
+                                                real_less_than(
+                                                  real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                                [by rewrite entry-at-j with-the-first-entry]
+                                            }
+                                          @j-past-gives-it |
+                                            nat_less_than(n, j) ->
+                                              real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                            [by discharge given-j-past]
+                                        }
+                                      @both-past-give-it |
+                                        nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                          real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                        [by discharge given-i-past]
+                                    }
+                                  @discharge-parts-j |
+                                    forall j: Nat;
+                                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                      real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                    [by generalize parts-at-j]
+                                }
+                              @conclusion-the-index-works |
+                                exists n2: Nat; forall i, j: Nat;
+                                  nat_less_than(n2, i) -> nat_less_than(n2, j) ->
+                                  real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                                [by witness(n) past-n-the-parts-are-close]
+                            }
+                          @conclusion-at-ep |
+                            exists n2: Nat; forall i, j: Nat;
+                              nat_less_than(n2, i) -> nat_less_than(n2, j) ->
+                              real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                            [by unpacked with-the-index]
+                        }
+                      @ep-positive-gives-it |
+                        real_less_than(REAL_ZERO, ep) ->
+                          exists n2: Nat; forall i, j: Nat;
+                          nat_less_than(n2, i) -> nat_less_than(n2, j) ->
+                          real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep)
+                        [by discharge given-ep-positive]
+                    }
+                  @the-real-equivalence |
+                    real_isCauchy(p) iff
+                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      real_less_than(real_abs(real_sub(real_at(p, i), real_at(p, j))), ep))
+                    [using specialize real-cauchy-unfolds(p)]
+                  @conclusion-p-cauchy |
+                    real_isCauchy(p)
+                    [using tautology the-real-equivalence the-parts-are-cauchy-unfolded]
+                }
+              @s-cauchy-gives-it |
+                isCauchy(s) -> real_isCauchy(p)
+                [by discharge given-s-cauchy]
+            }
+          @conclusion-at-p |
+            (forall i: Nat; real_at(p, i) = im(at(s, i))) ->
+              isCauchy(s) -> real_isCauchy(p)
+            [by discharge given-the-entries]
+        }
+      @discharge-p |
+        forall p: RealSeq;
+          (forall i: Nat; real_at(p, i) = im(at(s, i))) ->
+          isCauchy(s) -> real_isCauchy(p)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall s: Seq; forall p: RealSeq;
+      (forall i: Nat; real_at(p, i) = im(at(s, i))) ->
+      isCauchy(s) -> real_isCauchy(p)
+    [by generalize generalize-s]
+qed
+
+// THE REVERSE BOUND: |z| <= |re z| + |im z|. This is the direction a RECOMBINATION needs — two
+// small component errors make a small complex error — and it is where the triangle inequality on
+// ℂ would otherwise be re-derived.
+//
+// `squareBoundGivesBound` again, now in the other direction. `(|re| + |im|)²` expands to
+// `re² + 2|re||im| + im²` (using `theSquareOfAMagnitudeIsTheSquare` to turn each `|·|²` back into
+// a square), and the cross term is nonnegative, so it dominates `re² + im² = |z|²`.
+lemma theModulusIsAtMostTheSumOfComponentMagnitudes: forall z: Complex;
+  real_at_most(abs(z), real_add(real_abs(re(z)), real_abs(im(z))))
+proof
+  @square-bound-gives-bound |
+    forall x, y: Real;
+      real_at_most(REAL_ZERO, y) -> real_at_most(real_mul(x, x), real_mul(y, y)) ->
+      real_at_most(x, y)
+    [using import(real) squareBoundGivesBound]
+  @the-magnitude-squared-is-the-square |
+    forall x: Real; real_mul(real_abs(x), real_abs(x)) = real_mul(x, x)
+    [using import(real_abs_theory) theSquareOfAMagnitudeIsTheSquare]
+  @a-magnitude-is-nonneg |
+    forall x: Real; not real_less_than(real_abs(x), REAL_ZERO)
+    [using import(real_abs_theory) absIsNonnegative]
+  @at-most-is-not-greater |
+    forall x, y: Real; real_at_most(x, y) iff (not real_less_than(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @sums-of-nonnegs-are-nonneg |
+    forall x, y: Real;
+      real_at_most(REAL_ZERO, x) -> real_at_most(REAL_ZERO, y) ->
+      real_at_most(REAL_ZERO, real_add(x, y))
+    [using import(real) addNonneg]
+  @products-of-nonnegs-are-nonneg |
+    forall x, y: Real;
+      real_at_most(REAL_ZERO, x) -> real_at_most(REAL_ZERO, y) ->
+      real_at_most(REAL_ZERO, real_mul(x, y))
+    [using import(real) mulNonneg]
+  @adding-a-nonneg-does-not-decrease |
+    forall x, y: Real;
+      real_at_most(REAL_ZERO, y) -> real_at_most(x, real_add(x, y))
+    [using import(real) addingANonnegativeDoesNotDecrease]
+  @generalize-z |
+    fix z: Complex {
+      // both component magnitudes are nonnegative, hence so is their sum
+      @the-real-magnitude-is-not-negative |
+        not real_less_than(real_abs(re(z)), REAL_ZERO)
+        [using specialize a-magnitude-is-nonneg(re(z))]
+      @the-real-bridge |
+        real_at_most(REAL_ZERO, real_abs(re(z)))
+          iff (not real_less_than(real_abs(re(z)), REAL_ZERO))
+        [using specialize at-most-is-not-greater(REAL_ZERO, real_abs(re(z)))]
+      @the-real-magnitude-is-nonneg |
+        real_at_most(REAL_ZERO, real_abs(re(z)))
+        [using tautology the-real-bridge the-real-magnitude-is-not-negative]
+      @the-imaginary-magnitude-is-not-negative |
+        not real_less_than(real_abs(im(z)), REAL_ZERO)
+        [using specialize a-magnitude-is-nonneg(im(z))]
+      @the-imaginary-bridge |
+        real_at_most(REAL_ZERO, real_abs(im(z)))
+          iff (not real_less_than(real_abs(im(z)), REAL_ZERO))
+        [using specialize at-most-is-not-greater(REAL_ZERO, real_abs(im(z)))]
+      @the-imaginary-magnitude-is-nonneg |
+        real_at_most(REAL_ZERO, real_abs(im(z)))
+        [using tautology the-imaginary-bridge the-imaginary-magnitude-is-not-negative]
+      @the-sum-is-nonneg |
+        real_at_most(REAL_ZERO, real_add(real_abs(re(z)), real_abs(im(z))))
+        [using specialize sums-of-nonnegs-are-nonneg(real_abs(re(z)), real_abs(im(z))) the-real-magnitude-is-nonneg the-imaginary-magnitude-is-nonneg]
+      // |z|² = re² + im²
+      @the-modulus-squared |
+        real_mul(abs(z), abs(z))
+          = real_add(real_mul(re(z), re(z)), real_mul(im(z), im(z)))
+        [using specialize complex_modulus.absSquared(z)]
+      // (|re| + |im|)² = re² + im² + 2|re||im|, as a polynomial identity over the magnitudes
+      @the-sum-squared |
+        real_mul(real_add(real_abs(re(z)), real_abs(im(z))),
+          real_add(real_abs(re(z)), real_abs(im(z))))
+          = real_add(real_add(real_mul(real_abs(re(z)), real_abs(re(z))),
+          real_mul(real_abs(im(z)), real_abs(im(z)))),
+          real_add(real_mul(real_abs(re(z)), real_abs(im(z))),
+          real_mul(real_abs(re(z)), real_abs(im(z)))))
+        [using polynomial(real)]
+      @the-real-square |
+        real_mul(real_abs(re(z)), real_abs(re(z))) = real_mul(re(z), re(z))
+        [using specialize the-magnitude-squared-is-the-square(re(z))]
+      @the-imaginary-square |
+        real_mul(real_abs(im(z)), real_abs(im(z))) = real_mul(im(z), im(z))
+        [using specialize the-magnitude-squared-is-the-square(im(z))]
+      @the-sum-squared-with-the-real |
+        real_mul(real_add(real_abs(re(z)), real_abs(im(z))),
+          real_add(real_abs(re(z)), real_abs(im(z))))
+          = real_add(real_add(real_mul(re(z), re(z)),
+          real_mul(real_abs(im(z)), real_abs(im(z)))),
+          real_add(real_mul(real_abs(re(z)), real_abs(im(z))),
+          real_mul(real_abs(re(z)), real_abs(im(z)))))
+        [by rewrite the-real-square the-sum-squared]
+      @the-sum-squared-expanded |
+        real_mul(real_add(real_abs(re(z)), real_abs(im(z))),
+          real_add(real_abs(re(z)), real_abs(im(z))))
+          = real_add(real_add(real_mul(re(z), re(z)), real_mul(im(z), im(z))),
+          real_add(real_mul(real_abs(re(z)), real_abs(im(z))),
+          real_mul(real_abs(re(z)), real_abs(im(z)))))
+        [by rewrite the-imaginary-square the-sum-squared-with-the-real]
+      // the cross term is nonnegative, so the expansion dominates |z|²
+      @the-cross-term-is-nonneg |
+        real_at_most(REAL_ZERO, real_mul(real_abs(re(z)), real_abs(im(z))))
+        [using specialize products-of-nonnegs-are-nonneg(real_abs(re(z)), real_abs(im(z))) the-real-magnitude-is-nonneg the-imaginary-magnitude-is-nonneg]
+      @the-doubled-cross-term-is-nonneg |
+        real_at_most(REAL_ZERO,
+          real_add(real_mul(real_abs(re(z)), real_abs(im(z))),
+          real_mul(real_abs(re(z)), real_abs(im(z)))))
+        [using specialize sums-of-nonnegs-are-nonneg(real_mul(real_abs(re(z)), real_abs(im(z))), real_mul(real_abs(re(z)), real_abs(im(z)))) the-cross-term-is-nonneg the-cross-term-is-nonneg]
+      @the-squares-are-at-most-the-expansion |
+        real_at_most(real_add(real_mul(re(z), re(z)), real_mul(im(z), im(z))),
+          real_add(real_add(real_mul(re(z), re(z)), real_mul(im(z), im(z))),
+          real_add(real_mul(real_abs(re(z)), real_abs(im(z))),
+          real_mul(real_abs(re(z)), real_abs(im(z))))))
+        [using specialize adding-a-nonneg-does-not-decrease(real_add(real_mul(re(z), re(z)), real_mul(im(z), im(z))), real_add(real_mul(real_abs(re(z)), real_abs(im(z))), real_mul(real_abs(re(z)), real_abs(im(z))))) the-doubled-cross-term-is-nonneg]
+      @the-squares-are-at-most-the-sum-squared |
+        real_at_most(real_add(real_mul(re(z), re(z)), real_mul(im(z), im(z))),
+          real_mul(real_add(real_abs(re(z)), real_abs(im(z))),
+          real_add(real_abs(re(z)), real_abs(im(z)))))
+        [by rewrite the-sum-squared-expanded the-squares-are-at-most-the-expansion]
+      @the-modulus-squared-is-at-most-the-sum-squared |
+        real_at_most(real_mul(abs(z), abs(z)),
+          real_mul(real_add(real_abs(re(z)), real_abs(im(z))),
+          real_add(real_abs(re(z)), real_abs(im(z)))))
+        [by rewrite the-modulus-squared the-squares-are-at-most-the-sum-squared]
+      @conclusion-at-z |
+        real_at_most(abs(z), real_add(real_abs(re(z)), real_abs(im(z))))
+        [using specialize square-bound-gives-bound(abs(z), real_add(real_abs(re(z)), real_abs(im(z)))) the-sum-is-nonneg the-modulus-squared-is-at-most-the-sum-squared]
+    }
+  @conclusion |
+    forall z: Complex; real_at_most(abs(z), real_add(real_abs(re(z)), real_abs(im(z))))
+    [by generalize generalize-z]
+qed
+
+// THE RECOMBINATION. Given component limits `a` and `b`, the complex number `a + b·i` is the
+// limit of the original sequence.
+//
+// THE ε/2 ARGUMENT. `|s_i - L| <= |re(s_i - L)| + |im(s_i - L)|` (the reverse bound), and
+// `re(s_i - L) = re(s_i) - a` because `re(L) = a` (`theRealPartOfACombination`). Each component
+// is within ε/2 past its own index, so past the LARGER of the two (`max` on ℕ) both are, and the
+// sum is below ε/2 + ε/2 = ε.
+lemma aSequenceWhoseComponentsConvergeConverges: forall s: Seq; forall p, q: RealSeq;
+  forall a, b: Real;
+  (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+  (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+  real_convergesTo(p, a) ->
+  real_convergesTo(q, b) ->
+  convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+proof
+  @real-converges-unfolds |
+    forall p2: RealSeq; forall el: Real;
+      real_convergesTo(p2, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> real_less_than(real_abs(real_sub(real_at(p2, i), el)), ep))
+    [using import(real_limit) convergesToMeaning]
+  @complex-converges-unfolds |
+    forall s2: Seq; forall el: Complex;
+      convergesTo(s2, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> real_less_than(dist(at(s2, i), el), ep))
+    [by cite theMeaningOfConvergence]
+  @the-reverse-bound |
+    forall z: Complex; real_at_most(abs(z), real_add(real_abs(re(z)), real_abs(im(z))))
+    [by cite theModulusIsAtMostTheSumOfComponentMagnitudes]
+  @the-real-part-of-the-combination |
+    forall x, y: Real;
+      re(add(complex.fromReal(x), complex.mul(complex.fromReal(y), complex.i))) = x
+    [using import(complex) theRealPartOfACombination]
+  @the-imaginary-part-of-the-combination |
+    forall x, y: Real;
+      im(add(complex.fromReal(x), complex.mul(complex.fromReal(y), complex.i))) = y
+    [using import(complex) theImaginaryPartOfACombination]
+  @the-real-part-of-a-difference |
+    forall z, w: Complex; re(sub(z, w)) = real_sub(re(z), re(w))
+    [using import(complex) reOfSub]
+  @the-imaginary-part-of-a-difference |
+    forall z, w: Complex; im(sub(z, w)) = real_sub(im(z), im(w))
+    [using import(complex) imOfSub]
+  // `real_div` is guarded, so every `ep/2` below owes this; hoisted to the top so it serves the
+  // whole nesting rather than being re-proved inside each block.
+  @two-is-nonzero |
+    real.nonzero(REAL_TWO)
+    [using import(real) twoIsNonzero]
+  @halves-make-a-whole |
+    forall ep: Real; real_add(real_div(ep, REAL_TWO), real_div(ep, REAL_TWO)) = ep
+    [using import(real) twoHalvesMakeAWhole]
+  @a-half-is-positive |
+    forall ep: Real;
+      real_less_than(REAL_ZERO, ep) -> real_less_than(REAL_ZERO, real_div(ep, REAL_TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @max-at-least-left |
+    forall x, y: Nat; peano.less_or_equal(x, nat_max(x, y))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-at-least-right |
+    forall y, x: Nat; peano.less_or_equal(x, nat_max(y, x))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  @past-the-max-is-past-each |
+    forall m, n, k: Nat;
+      peano.less_or_equal(m, n) -> nat_less_than(n, k) -> nat_less_than(m, k)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @strict-bounds-add |
+    forall x, y, u, v: Real;
+      real_less_than(x, y) -> real_less_than(u, v) ->
+      real_less_than(real_add(x, u), real_add(y, v))
+    [using import(real) lessThanAddBoth]
+  @at-most-then-less-than |
+    forall x, y, z: Real;
+      real_at_most(x, y) -> real_less_than(y, z) -> real_less_than(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-p |
+        fix p: RealSeq {
+          @generalize-q |
+            fix q: RealSeq {
+              @generalize-a |
+                fix a: Real {
+                  @generalize-b |
+                    fix b: Real {
+                      @given-p-entries |
+                        assume forall i: Nat; real_at(p, i) = re(at(s, i)) {
+                          @p-entries |
+                            forall i: Nat; real_at(p, i) = re(at(s, i))
+                            [by hypothesis given-p-entries]
+                          @given-q-entries |
+                            assume forall i: Nat; real_at(q, i) = im(at(s, i)) {
+                              @q-entries |
+                                forall i: Nat; real_at(q, i) = im(at(s, i))
+                                [by hypothesis given-q-entries]
+                              @given-p-converges |
+                                assume real_convergesTo(p, a) {
+                                  @p-converges |
+                                    real_convergesTo(p, a)
+                                    [by hypothesis given-p-converges]
+                                  @given-q-converges |
+                                    assume real_convergesTo(q, b) {
+                                      @q-converges |
+                                        real_convergesTo(q, b)
+                                        [by hypothesis given-q-converges]
+                                      @the-p-equivalence |
+                                        real_convergesTo(p, a) iff
+                                          (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(real_abs(real_sub(real_at(p, i), a)), ep))
+                                        [using specialize real-converges-unfolds(p, a)]
+                                      @p-converges-unfolded |
+                                        forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(real_abs(real_sub(real_at(p, i), a)), ep)
+                                        [using tautology the-p-equivalence p-converges]
+                                      @the-q-equivalence |
+                                        real_convergesTo(q, b) iff
+                                          (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(real_abs(real_sub(real_at(q, i), b)), ep))
+                                        [using specialize real-converges-unfolds(q, b)]
+                                      @q-converges-unfolded |
+                                        forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(real_abs(real_sub(real_at(q, i), b)), ep)
+                                        [using tautology the-q-equivalence q-converges]
+                                      @the-complex-condition |
+                                        forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(dist(at(s, i),
+                                          add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                        [by generalize at-each-epsilon]
+                                      @at-each-epsilon |
+                                        fix ep: Real {
+                                          @given-ep-positive |
+                                            assume real_less_than(REAL_ZERO, ep) {
+                                              @ep-positive |
+                                                real_less_than(REAL_ZERO, ep)
+                                                [by hypothesis given-ep-positive]
+                                              @the-half-is-positive |
+                                                real_less_than(REAL_ZERO, real_div(ep, REAL_TWO))
+                                                [using specialize a-half-is-positive(ep) ep-positive]
+                                              @a-p-index-exists |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) ->
+                                                  real_less_than(real_abs(real_sub(real_at(p, i), a)),
+                                                  real_div(ep, REAL_TWO))
+                                                [using specialize p-converges-unfolded(real_div(ep, REAL_TWO)) the-half-is-positive]
+                                              @with-the-p-index |
+                                                unpack np: Nat from a-p-index-exists {
+                                                  @past-np |
+                                                    forall i: Nat;
+                                                      nat_less_than(np, i) ->
+                                                      real_less_than(real_abs(real_sub(real_at(p, i), a)),
+                                                      real_div(ep, REAL_TWO))
+                                                    [by hypothesis with-the-p-index]
+                                                  @a-q-index-exists |
+                                                    exists n: Nat; forall i: Nat;
+                                                      nat_less_than(n, i) ->
+                                                      real_less_than(real_abs(real_sub(real_at(q, i), b)),
+                                                      real_div(ep, REAL_TWO))
+                                                    [using specialize q-converges-unfolded(real_div(ep, REAL_TWO)) the-half-is-positive]
+                                                  @with-the-q-index |
+                                                    unpack nq: Nat from a-q-index-exists {
+                                                      @past-nq |
+                                                        forall i: Nat;
+                                                          nat_less_than(nq, i) ->
+                                                          real_less_than(real_abs(real_sub(real_at(q, i), b)),
+                                                          real_div(ep, REAL_TWO))
+                                                        [by hypothesis with-the-q-index]
+                                                      @past-the-max |
+                                                        forall i: Nat;
+                                                          nat_less_than(nat_max(np, nq), i) ->
+                                                          real_less_than(dist(at(s, i),
+                                                          add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                                        [by generalize at-i]
+                                                      @at-i |
+                                                        fix i: Nat {
+                                                          @given-i-past-the-max |
+                                                            assume nat_less_than(nat_max(np, nq), i) {
+                                                              @i-past-the-max |
+                                                                nat_less_than(nat_max(np, nq), i)
+                                                                [by hypothesis given-i-past-the-max]
+                                                              // past the max is past each
+                                                              @np-at-most-the-max |
+                                                                peano.less_or_equal(np, nat_max(np, nq))
+                                                                [using specialize max-at-least-left(np, nq)]
+                                                              @nq-at-most-the-max |
+                                                                peano.less_or_equal(nq, nat_max(np, nq))
+                                                                [using specialize max-at-least-right(np, nq)]
+                                                              @i-past-np |
+                                                                nat_less_than(np, i)
+                                                                [using specialize past-the-max-is-past-each(np, nat_max(np, nq), i) np-at-most-the-max i-past-the-max]
+                                                              @i-past-nq |
+                                                                nat_less_than(nq, i)
+                                                                [using specialize past-the-max-is-past-each(nq, nat_max(np, nq), i) nq-at-most-the-max i-past-the-max]
+                                                              @the-real-component-is-close |
+                                                                real_less_than(real_abs(real_sub(real_at(p, i), a)),
+                                                                  real_div(ep, REAL_TWO))
+                                                                [using specialize past-np(i) i-past-np]
+                                                              @the-imaginary-component-is-close |
+                                                                real_less_than(real_abs(real_sub(real_at(q, i), b)),
+                                                                  real_div(ep, REAL_TWO))
+                                                                [using specialize past-nq(i) i-past-nq]
+                                                              // rewrite the entries as the components of s
+                                                              @p-at-i |
+                                                                real_at(p, i) = re(at(s, i))
+                                                                [using specialize p-entries(i)]
+                                                              @q-at-i |
+                                                                real_at(q, i) = im(at(s, i))
+                                                                [using specialize q-entries(i)]
+                                                              @the-real-part-close |
+                                                                real_less_than(real_abs(real_sub(re(at(s, i)), a)),
+                                                                  real_div(ep, REAL_TWO))
+                                                                [by rewrite p-at-i the-real-component-is-close]
+                                                              @the-imaginary-part-close |
+                                                                real_less_than(real_abs(real_sub(im(at(s, i)), b)),
+                                                                  real_div(ep, REAL_TWO))
+                                                                [by rewrite q-at-i the-imaginary-component-is-close]
+                                                              // the two halves add to below ep
+                                                              @the-sum-is-below |
+                                                                real_less_than(
+                                                                  real_add(real_abs(real_sub(re(at(s, i)), a)),
+                                                                  real_abs(real_sub(im(at(s, i)), b))),
+                                                                  real_add(real_div(ep, REAL_TWO), real_div(ep, REAL_TWO)))
+                                                                [using specialize strict-bounds-add(real_abs(real_sub(re(at(s, i)), a)), real_div(ep, REAL_TWO), real_abs(real_sub(im(at(s, i)), b)), real_div(ep, REAL_TWO)) the-real-part-close the-imaginary-part-close]
+                                                              @the-halves |
+                                                                real_add(real_div(ep, REAL_TWO), real_div(ep, REAL_TWO)) = ep
+                                                                [using specialize halves-make-a-whole(ep)]
+                                                              @the-sum-is-below-ep |
+                                                                real_less_than(
+                                                                  real_add(real_abs(real_sub(re(at(s, i)), a)),
+                                                                  real_abs(real_sub(im(at(s, i)), b))), ep)
+                                                                [by rewrite the-halves the-sum-is-below]
+                                                              // the reverse bound at the difference, with the built limit's parts read off
+                                                              @the-bound-at-the-difference |
+                                                                real_at_most(
+                                                                  abs(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))),
+                                                                  real_add(real_abs(re(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))),
+                                                                  real_abs(im(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))))))
+                                                                [using specialize the-reverse-bound(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))]
+                                                              @the-real-part-splits |
+                                                                re(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))
+                                                                  = real_sub(re(at(s, i)), re(add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))
+                                                                [using specialize the-real-part-of-a-difference(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))]
+                                                              @the-imaginary-part-splits |
+                                                                im(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))
+                                                                  = real_sub(im(at(s, i)), im(add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))
+                                                                [using specialize the-imaginary-part-of-a-difference(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))]
+                                                              @the-built-real-part |
+                                                                re(add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))) = a
+                                                                [using specialize the-real-part-of-the-combination(a, b)]
+                                                              @the-built-imaginary-part |
+                                                                im(add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))) = b
+                                                                [using specialize the-imaginary-part-of-the-combination(a, b)]
+                                                              @the-real-split-at-a |
+                                                                re(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))
+                                                                  = real_sub(re(at(s, i)), a)
+                                                                [by rewrite the-built-real-part the-real-part-splits]
+                                                              @the-imaginary-split-at-b |
+                                                                im(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))))
+                                                                  = real_sub(im(at(s, i)), b)
+                                                                [by rewrite the-built-imaginary-part the-imaginary-part-splits]
+                                                              @the-bound-with-the-real |
+                                                                real_at_most(
+                                                                  abs(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))),
+                                                                  real_add(real_abs(real_sub(re(at(s, i)), a)),
+                                                                  real_abs(im(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))))))
+                                                                [by rewrite the-real-split-at-a the-bound-at-the-difference]
+                                                              @the-bound-with-both |
+                                                                real_at_most(
+                                                                  abs(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))),
+                                                                  real_add(real_abs(real_sub(re(at(s, i)), a)),
+                                                                  real_abs(real_sub(im(at(s, i)), b))))
+                                                                [by rewrite the-imaginary-split-at-b the-bound-with-the-real]
+                                                              @conclusion-close-at-i |
+                                                                real_less_than(dist(at(s, i),
+                                                                  add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                                                [using specialize at-most-then-less-than(abs(sub(at(s, i), add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))), real_add(real_abs(real_sub(re(at(s, i)), a)), real_abs(real_sub(im(at(s, i)), b))), ep) the-bound-with-both the-sum-is-below-ep]
+                                                            }
+                                                          @conclusion-at-i |
+                                                            nat_less_than(nat_max(np, nq), i) ->
+                                                              real_less_than(dist(at(s, i),
+                                                              add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                                            [by discharge given-i-past-the-max]
+                                                        }
+                                                      @conclusion-an-index-works |
+                                                        exists n: Nat; forall i: Nat;
+                                                          nat_less_than(n, i) ->
+                                                          real_less_than(dist(at(s, i),
+                                                          add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                                        [by witness(nat_max(np, nq)) past-the-max]
+                                                    }
+                                                  @conclusion-from-q |
+                                                    exists n: Nat; forall i: Nat;
+                                                      nat_less_than(n, i) ->
+                                                      real_less_than(dist(at(s, i),
+                                                      add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                                    [by unpacked with-the-q-index]
+                                                }
+                                              @conclusion-from-p |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) ->
+                                                  real_less_than(dist(at(s, i),
+                                                  add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                                [by unpacked with-the-p-index]
+                                            }
+                                          @conclusion-at-ep |
+                                            real_less_than(REAL_ZERO, ep) ->
+                                              exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) ->
+                                              real_less_than(dist(at(s, i),
+                                              add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep)
+                                            [by discharge given-ep-positive]
+                                        }
+                                      @the-complex-equivalence |
+                                        convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))) iff
+                                          (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                          exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(dist(at(s, i),
+                                          add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))), ep))
+                                        [using specialize complex-converges-unfolds(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))]
+                                      @conclusion-converges |
+                                        convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                                        [using tautology the-complex-equivalence the-complex-condition]
+                                    }
+                                  @q-converges-gives-it |
+                                    real_convergesTo(q, b) ->
+                                      convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                                    [by discharge given-q-converges]
+                                }
+                              @p-converges-gives-it |
+                                real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+                                  convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                                [by discharge given-p-converges]
+                            }
+                          @q-entries-give-it |
+                            (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+                              real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+                              convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                            [by discharge given-q-entries]
+                        }
+                      @conclusion-at-b |
+                        (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+                          (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+                          real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+                          convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                        [by discharge given-p-entries]
+                    }
+                  @discharge-b |
+                    forall b: Real;
+                      (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+                      (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+                      real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+                      convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Real;
+                  (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+                  (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+                  real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+                  convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                [by generalize generalize-a]
+            }
+          @discharge-q |
+            forall q: RealSeq; forall a, b: Real;
+              (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+              (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+              real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+              convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+            [by generalize generalize-q]
+        }
+      @discharge-p |
+        forall p, q: RealSeq; forall a, b: Real;
+          (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+          (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+          real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+          convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall s: Seq; forall p, q: RealSeq; forall a, b: Real;
+      (forall i: Nat; real_at(p, i) = re(at(s, i))) ->
+      (forall i: Nat; real_at(q, i) = im(at(s, i))) ->
+      real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+      convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+    [by generalize generalize-s]
+qed
+
+// ℂ IS CAUCHY-COMPLETE. Build both component sequences, note each is Cauchy, take their limits
+// from ℝ's completeness, and recombine.
+theorem aCauchySequenceConverges: forall s: Seq;
+  isCauchy(s) -> exists el: Complex; convergesTo(s, el)
+proof
+  @the-real-sequence-exists |
+    forall s2: Seq; exists p: RealSeq; forall i: Nat; real_at(p, i) = re(at(s2, i))
+    [by cite theRealPartSequenceExists]
+  @the-imaginary-sequence-exists |
+    forall s2: Seq; exists p: RealSeq; forall i: Nat; real_at(p, i) = im(at(s2, i))
+    [by cite theImaginaryPartSequenceExists]
+  @the-real-sequence-is-cauchy |
+    forall s2: Seq; forall p: RealSeq;
+      (forall i: Nat; real_at(p, i) = re(at(s2, i))) -> isCauchy(s2) -> real_isCauchy(p)
+    [by cite theRealPartSequenceIsCauchy]
+  @the-imaginary-sequence-is-cauchy |
+    forall s2: Seq; forall p: RealSeq;
+      (forall i: Nat; real_at(p, i) = im(at(s2, i))) -> isCauchy(s2) -> real_isCauchy(p)
+    [by cite theImaginaryPartSequenceIsCauchy]
+  @real-completeness |
+    forall p: RealSeq; real_isCauchy(p) -> exists el: Real; real_convergesTo(p, el)
+    [using import(real_limit) aCauchySequenceConverges]
+  @the-recombination |
+    forall s2: Seq; forall p, q: RealSeq; forall a, b: Real;
+      (forall i: Nat; real_at(p, i) = re(at(s2, i))) ->
+      (forall i: Nat; real_at(q, i) = im(at(s2, i))) ->
+      real_convergesTo(p, a) -> real_convergesTo(q, b) ->
+      convergesTo(s2, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+    [by cite aSequenceWhoseComponentsConvergeConverges]
+  @generalize-s |
+    fix s: Seq {
+      @given-s-cauchy |
+        assume isCauchy(s) {
+          @s-cauchy |
+            isCauchy(s)
+            [by hypothesis given-s-cauchy]
+          @a-real-sequence-exists |
+            exists p: RealSeq; forall i: Nat; real_at(p, i) = re(at(s, i))
+            [using specialize the-real-sequence-exists(s)]
+          @with-the-real-sequence |
+            unpack p: RealSeq from a-real-sequence-exists {
+              @the-real-entries |
+                forall i: Nat; real_at(p, i) = re(at(s, i))
+                [by hypothesis with-the-real-sequence]
+              @p-is-cauchy |
+                real_isCauchy(p)
+                [using specialize the-real-sequence-is-cauchy(s, p) the-real-entries s-cauchy]
+              @a-real-limit-exists |
+                exists el: Real; real_convergesTo(p, el)
+                [using specialize real-completeness(p) p-is-cauchy]
+              @with-the-real-limit |
+                unpack a: Real from a-real-limit-exists {
+                  @p-converges |
+                    real_convergesTo(p, a)
+                    [by hypothesis with-the-real-limit]
+                  @an-imaginary-sequence-exists |
+                    exists q: RealSeq; forall i: Nat; real_at(q, i) = im(at(s, i))
+                    [using specialize the-imaginary-sequence-exists(s)]
+                  @with-the-imaginary-sequence |
+                    unpack q: RealSeq from an-imaginary-sequence-exists {
+                      @the-imaginary-entries |
+                        forall i: Nat; real_at(q, i) = im(at(s, i))
+                        [by hypothesis with-the-imaginary-sequence]
+                      @q-is-cauchy |
+                        real_isCauchy(q)
+                        [using specialize the-imaginary-sequence-is-cauchy(s, q) the-imaginary-entries s-cauchy]
+                      @an-imaginary-limit-exists |
+                        exists el: Real; real_convergesTo(q, el)
+                        [using specialize real-completeness(q) q-is-cauchy]
+                      @with-the-imaginary-limit |
+                        unpack b: Real from an-imaginary-limit-exists {
+                          @q-converges |
+                            real_convergesTo(q, b)
+                            [by hypothesis with-the-imaginary-limit]
+                          @s-converges-to-the-combination |
+                            convergesTo(s, add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i)))
+                            [using specialize the-recombination(s, p, q, a, b) the-real-entries the-imaginary-entries p-converges q-converges]
+                          @conclusion-a-limit-exists |
+                            exists el: Complex; convergesTo(s, el)
+                            [by witness(add(complex.fromReal(a), complex.mul(complex.fromReal(b), complex.i))) s-converges-to-the-combination]
+                        }
+                      @conclusion-from-the-imaginary-limit |
+                        exists el: Complex; convergesTo(s, el)
+                        [by unpacked with-the-imaginary-limit]
+                    }
+                  @conclusion-from-the-imaginary-sequence |
+                    exists el: Complex; convergesTo(s, el)
+                    [by unpacked with-the-imaginary-sequence]
+                }
+              @conclusion-from-the-real-limit |
+                exists el: Complex; convergesTo(s, el)
+                [by unpacked with-the-real-limit]
+            }
+          @conclusion-from-the-real-sequence |
+            exists el: Complex; convergesTo(s, el)
+            [by unpacked with-the-real-sequence]
+        }
+      @conclusion-at-s |
+        isCauchy(s) -> exists el: Complex; convergesTo(s, el)
+        [by discharge given-s-cauchy]
+    }
+  @conclusion |
+    forall s: Seq; isCauchy(s) -> exists el: Complex; convergesTo(s, el)
+    [by generalize generalize-s]
 qed
