@@ -22,6 +22,9 @@ theory complex <<< "std/complex.b4m"
 theory sequence <<< "std/complex/sequence.b4m"
 theory limit <<< "std/complex/sequence/limit.b4m"
 theory abstract_series <<< "std/function/sequence/series.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory real <<< "std/real.b4m"
+theory normed_series <<< "std/normed/series.b4m"
 
 sort Nat = peano.Nat
 sort Complex = complex.Complex
@@ -66,6 +69,17 @@ axiom theMeaningOfSummable: forall s: Series;
 oper sum(s: Series) => Complex requires summable(s)
 axiom theTotalIsSummedTo: forall s: Series; summable(s) -> summableTo(s, sum(s))
 
+// -- the MAGNITUDE fold -------------------------------------------------------------------------
+//
+// `magSumUpTo(s, k)` is the sum of the first k terms' MODULI — a real number, which is why it is
+// its own operation rather than `sumUpTo` at another sort. It is what an absolute-convergence
+// hypothesis is stated over: a complex series converges once its magnitudes' sums are Cauchy.
+oper magSumUpTo(s: Series, k: Nat) => real.Real
+axiom theEmptyMagnitudeSumIsZero: forall s: Series; magSumUpTo(s, peano.ZERO) = real.ZERO
+axiom aMagnitudePartialSumAppendsTheNextTerm: forall s: Series; forall k: Nat;
+  magSumUpTo(s, peano.succ(k))
+    = real.add(magSumUpTo(s, k), complex_modulus.abs(term(s, k)))
+
 // What this file proves (verified manifest):
 intheory aSeriesIsItsTerms
 intheory aSummableSeriesHasOneTotal
@@ -74,6 +88,7 @@ intheory theTotalIsTheValueSummedTo
 intheory thePartialSumSequenceExists
 intheory theEmptySumIsTheFirstPartialSum
 intheory eachPartialSumAddsOneTerm
+intheory absoluteConvergenceImpliesConvergence
 
 model AComplexSeriesIsASeries {
   abstract_series.Value: Complex
@@ -170,4 +185,62 @@ proof
       (forall j: Nat; at(p, j) = sumUpTo(s, j)) ->
       at(p, peano.succ(k)) = complex.add(at(p, k), term(s, k))
     [using model(AComplexSeriesIsASeries) abstract_series.eachPartialSumAddsOneTerm]
+qed
+
+// -- ℂ as a NORMED series carrier ---------------------------------------------------------------
+//
+// `std/normed/series.b4m` proves absolute convergence over an opaque `Value` with a magnitude;
+// this is that theory at `Value = Complex`. Every obligation is already proved: the modulus facts
+// in `std/complex/modulus.b4m`, `dist`'s symmetry/triangle inequality and the shift-to-magnitude
+// tie in `std/complex/sequence/limit.b4m`, and COMPLETENESS from that file's
+// `aCauchySequenceConverges` — the one that is not a metric property and had to be proved
+// componentwise from ℝ's.
+model AComplexSeriesIsNormed {
+  normed_series.Value: Complex
+  normed_series.ZERO: complex.ZERO
+  normed_series.add: complex.add
+  normed_series.abs: complex_modulus.abs
+  normed_series.dist: limit.dist
+  normed_series.Nat: Nat
+  normed_series.Seq: Seq
+  normed_series.at: at
+  normed_series.isCauchy: limit.isCauchy
+  normed_series.convergesTo: convergesTo
+  normed_series.Series: Series
+  normed_series.term: term
+  normed_series.sumUpTo: sumUpTo
+  normed_series.summableTo: summableTo
+  normed_series.magSumUpTo: magSumUpTo
+  normed_series.theDistanceToAShiftedPointIsTheShiftsMagnitude <- limit.theDistanceToAShiftedPointIsTheShiftsMagnitude
+  normed_series.theMeaningOfCauchy <- limit.theMeaningOfCauchy
+  normed_series.theMagnitudeOfZeroIsZero <- limit.theModulusOfZeroIsZero
+  normed_series.theTriangleInequality <- complex_modulus.triangleInequality
+  normed_series.theZeroIsAdditivelyNeutral <- complex.addZeroRight
+  normed_series.theDistanceTriangleInequality <- limit.theTriangleInequalityForDistances
+  normed_series.theDistanceIsSymmetric <- limit.theDistanceIsSymmetric
+  normed_series.cauchySequencesConverge <- limit.aCauchySequenceConverges
+  normed_series.theEmptySumIsZero <- theEmptySumIsZero
+  normed_series.aPartialSumAppendsTheNextTerm <- aPartialSumAppendsTheNextTerm
+  normed_series.theEmptyMagnitudeSumIsZero <- theEmptyMagnitudeSumIsZero
+  normed_series.aMagnitudePartialSumAppendsTheNextTerm <- aMagnitudePartialSumAppendsTheNextTerm
+  normed_series.theMeaningOfSummableTo <- theMeaningOfSummableTo
+  normed_series.thePartialSumSequenceExists <- thePartialSumSequenceExists
+}
+
+// ABSOLUTE CONVERGENCE, transferred. If the magnitude sums are Cauchy, the series has a total.
+theorem absoluteConvergenceImpliesConvergence: forall a: Series;
+  (forall ep: real.Real; real.less_than(real.ZERO, ep) ->
+    exists n: Nat; forall x, y: Nat;
+    peano.less_than(n, x) -> peano.less_than(n, y) ->
+    real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))) ->
+  exists total: Complex; summableTo(a, total)
+proof
+  @conclusion |
+    forall a: Series;
+      (forall ep: real.Real; real.less_than(real.ZERO, ep) ->
+        exists n: Nat; forall x, y: Nat;
+        peano.less_than(n, x) -> peano.less_than(n, y) ->
+        real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))) ->
+      exists total: Complex; summableTo(a, total)
+    [using model(AComplexSeriesIsNormed) normed_series.absoluteConvergenceImpliesConvergence]
 qed

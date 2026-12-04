@@ -22,7 +22,6 @@ theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory element <<< "std/element.b4m"
-theory abstract_series <<< "std/function/sequence/series.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -45,22 +44,27 @@ oper add(a: Value, b: Value) => Value
 oper abs(a: Value) => Real
 
 // THE DISTANCE, which is what `isCauchy` is stated in terms of up in the metric layer. It is
-// carrier vocabulary rather than a `define` here because `Value` has no subtraction: the
-// abstract series theory gives `add` and `ZERO` only, so `abs(sub(a, b))` is not writable.
+// carrier vocabulary rather than a `define` here because `Value` has no subtraction: this layer
+// has `add` and `ZERO` only, so `abs(sub(a, b))` is not writable.
 // One axiom ties it to the magnitude, in the form a partial-sum argument consumes — the
 // distance from a point to that point plus an increment IS the increment's magnitude.
 oper dist(a: Value, b: Value) => Real
 axiom theDistanceToAShiftedPointIsTheShiftsMagnitude: forall a, t: Value;
   dist(a, add(a, t)) = abs(t)
 
-sort Seq = abstract_series.Seq
-oper at = abstract_series.at
-pred convergesTo = abstract_series.convergesTo
+// DECLARED, not aliased from `std/function/sequence/series.b4m`. That theory is parameterized
+// over the SAME `Value`, so aliasing its `Seq`/`Series` would bind this layer's values twice —
+// a carrier mapping `Value: Complex` would leave the borrowed sorts still over the abstract
+// `Element`, and a transferred proof fails on the mismatch. Declaring them here keeps ONE
+// parameter, and a carrier discharges the fold axioms from its own series theory.
+sort Seq
+oper at(p: Seq, i: Nat) => Value
+pred convergesTo(p: Seq, el: Value)
 
-sort Series = abstract_series.Series
-oper term = abstract_series.term
-oper sumUpTo = abstract_series.sumUpTo
-pred summableTo = abstract_series.summableTo
+sort Series
+oper term(s: Series, i: Nat) => Value
+oper sumUpTo(s: Series, k: Nat) => Value
+pred summableTo(s: Series, total: Value)
 
 // CAUCHY on the carrier, in `dist` terms — the same ε–N shape `std/real/metric.b4m` states, so a
 // carrier that is a metric space discharges it by its own `theMeaningOfCauchy`.
@@ -83,9 +87,8 @@ axiom theMagnitudeOfZeroIsZero: abs(ZERO) = REAL_ZERO
 axiom theTriangleInequality: forall a, b: Value;
   real_at_most(abs(add(a, b)), real_add(abs(a), abs(b)))
 
-// THE ZERO IS ADDITIVELY NEUTRAL. The abstract series theory declares `ZERO` and `add` without
-// relating them — it never needs to, since `theEmptySumIsZero` and `aPartialSumAppendsTheNextTerm`
-// pin the fold on their own. The tail bound DOES need it, to read the empty shift.
+// THE ZERO IS ADDITIVELY NEUTRAL. The fold axioms below pin `sumUpTo` without ever relating
+// `ZERO` to `add`; the tail bound DOES need it, to read the empty shift.
 axiom theZeroIsAdditivelyNeutral: forall a: Value; add(a, ZERO) = a
 
 // THE DISTANCE'S OWN TRIANGLE INEQUALITY, over three points. This does not follow from the
@@ -98,6 +101,16 @@ axiom theDistanceTriangleInequality: forall a, b, c: Value;
 // tail bound only covers half of them; this is what carries it to the other half.
 axiom theDistanceIsSymmetric: forall a, b: Value; dist(a, b) = dist(b, a)
 
+// WHAT `summableTo` MEANS, and that the partial sums form a sequence. Both are THEOREMS of
+// `std/function/sequence/series.b4m` over its own `Value`; they are obligations here because this
+// layer declares its own `Series` (see above), so a carrier discharges them from its own series
+// theory, where they are already proved.
+axiom theMeaningOfSummableTo: forall s: Series; forall total: Value;
+  summableTo(s, total) iff
+  (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, total))
+axiom thePartialSumSequenceExists: forall s: Series;
+  exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+
 // COMPLETENESS, the one obligation this file cannot discharge. It is not a metric property —
 // `dist` alone never forces a Cauchy sequence to have a limit — so it is the carrier's to supply:
 // ℝ proves it from the least-upper-bound axiom (`std/real/sequence/limit.b4m`'s
@@ -105,8 +118,7 @@ axiom theDistanceIsSymmetric: forall a, b: Value; dist(a, b) = dist(b, a)
 axiom cauchySequencesConverge: forall p: Seq;
   isCauchy(p) -> exists el: Value; convergesTo(p, el)
 
-// THE PARTIAL SUMS, read through the abstract series theory's own recursion — stated here so
-// this file can induct on them without re-deriving the fold.
+// THE FOLD, as this layer's own recursion so it can induct on partial sums directly.
 axiom theEmptySumIsZero: forall s: Series; sumUpTo(s, NAT_ZERO) = ZERO
 axiom aPartialSumAppendsTheNextTerm: forall s: Series; forall k: Nat;
   sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
@@ -777,10 +789,10 @@ proof
     forall s: Series; forall t: Value;
       summableTo(s, t) iff
       (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t))
-    [using import(abstract_series) theMeaningOfSummableTo]
+    [by cite theMeaningOfSummableTo]
   @the-partial-sums-exist |
     forall s: Series; exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
-    [using import(abstract_series) thePartialSumSequenceExists]
+    [by cite thePartialSumSequenceExists]
   @generalize-a |
     fix a: Series {
       @given-the-magnitudes-are-cauchy |
