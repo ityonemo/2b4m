@@ -138,8 +138,8 @@ pub fn addTests(
 
     // group powers (std/group/power.b4m): g^n over a Nat exponent, layered over
     // std/group.b4m + std/peano.b4m (keeping the core group theory import-free).
-    // Defines pow(g,n) recursively and proves the exponent-addition law
-    // powAdd: pow(g, m+n) = op(pow(g,m), pow(g,n)) by induction on n.
+    // Defines power(g,n) recursively and proves the exponent-addition law
+    // powerAdd: power(g, m+n) = op(power(g,m), power(g,n)) by induction on n.
     ctx.okSilent(&.{ "check", "std/group/power.b4m" });
 
     // finite group products (std/group/sequence.b4m): models std/sequence.b4m's

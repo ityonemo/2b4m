@@ -143,6 +143,41 @@ take it.
 - Keep theorem counts IDENTICAL across a naming commit — that is the signal it carried no
   mathematics. `check std --library` and `check aata` both report them.
 
+## Exponents: `power`, `pow`, `exp` are THREE OPERATIONS, not three spellings
+
+Settled by the user 2026-12-04, after the corpus had drifted into six spellings (`pow`,
+`ipow`, `rpower`, `cpow`, `cpowc`, `power`) for what are really three distinct notions.
+
+| name | exponent | domain | how it is defined |
+|---|---|---|---|
+| `power` | `Nat` or `Int` | total for `Nat`; `x != 0` for `Int` | ITERATION — recursion on the exponent (`Nat`), or three axioms zero/succ/prev (`Int`, where two-directional recursion has no honest termination story) |
+| `pow` | `Real` or `Complex` | `0 < base` | ANALYTIC — `e^(b · log a)` |
+| `exp` | — | total | `e^x` |
+
+**The guards are the mathematics, not caution.** `power` reaches negative and zero bases
+(`(-2)^3 = -8`, `0^3 = 0`, `0^0 = 1`); `pow` cannot, because a non-integer exponent of a
+negative base has no canonical value — in ℂ it needs a branch of the log and no branch is
+canonical, and even where a real root exists (`(-8)^(1/3) = -2`) it DISAGREES with the
+principal complex one. Conversely `pow` reaches non-integer exponents, which `power` cannot.
+Neither subsumes the other; both extend a common overlap.
+
+**`pow` is NOT widened to `0 <= base`.** `0^b = 0` for `b > 0` is universally accepted, so a
+total `pow` there would be admissible under the no-totalization test — but `e^(b · log 0)`
+cannot produce it, so it would need a second clause, and then every downstream fact carries a
+case split. Monotonicity in the exponent is simply false at base 0. The zero base is
+`power`'s job; a caller who needs `0^b` case-splits where it knows the branch, as with `sub`
+on ℕ and `recip`.
+
+**Two bridges are OWED** (neither built yet): `pow(a, b) = power(a, b)` for `b : Nat` and
+`0 < a` — induction on `b` with `expAdd` as the step; and `pow(e, x) = exp(x)` through
+`log e = 1`. Until they exist, do not assume a proof can move between the two operations.
+
+**The slip to watch for.** `exp` is what most libraries call `e^x` and `pow` is what most call
+iteration, so the names are convention-matching in isolation but the pair invites crossing.
+The SORT SIGNATURE is the guard: a `Nat`/`Int` exponent means `power`, a `Real`/`Complex` one
+means `pow`, and writing the wrong one is a type error rather than a silent rebind — except
+where a bare numeral could satisfy either, which is the one place to read twice.
+
 ## Aliasing, not re-declaring
 
 **ALIAS what exists; declare bare only what is NEW.** 47 files declare a bare `sort X`
