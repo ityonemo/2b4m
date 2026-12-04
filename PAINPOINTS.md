@@ -820,10 +820,11 @@ exponent, expand `power(t, n)` into `n` copies of `t` in the monomial before sor
 move the tactic already makes for numeral COEFFICIENTS, where a `succ`-tower expands into
 repeated addition. A symbolic exponent stays opaque, as it must.
 
-NOT SCOPED, and deliberately not built when found (user: "we don't need to add power to
-polynomial now"). Recorded so the next person reaching for `polynomial` over a `power` term
-reads the diagnostic correctly: the goal is a ring identity, the tactic is right to decline,
-and the gap is in the tactic's vocabulary rather than in the proof.
+**WANTED (user, 2026-12-04): `polynomial` should DETECT `power(...)` and do the right thing.**
+Deferred rather than declined — not built when found, but it is a gap in the tactic, not a
+rule about how to write proofs. Until it lands, read the diagnostic correctly: the goal is a
+ring identity, the tactic is right to decline, and what is missing is the tactic's vocabulary
+rather than anything in the proof.
 
 ## 23. Smaller language facts, each of which cost a round
 
