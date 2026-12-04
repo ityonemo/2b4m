@@ -14,7 +14,17 @@
 // WHAT IT IS FOR. A complex power n^s = exp(s·log n) needs a real `log` on the base and a
 // complex `exp` on the product; this file is the real half. A Dirichlet series ∑ χ(n)/n^s is
 // what wants it.
+//
+// THE ANALYTIC POWER `pow(a, b) = exp(b · log a)` lives here too, GUARDED on `0 < a` — the
+// guard `log` already carries. It is a DIFFERENT OPERATION from `std/real/units.b4m`'s
+// `power(x, n: Nat)`, which iterates: `power` reaches zero and negative bases that `pow`
+// cannot, `pow` reaches non-integer exponents that `power` cannot, and they AGREE on the
+// overlap (`theAnalyticPowerAgreesWithIteration` below). See the exponent convention in
+// `.claude/rules/std-guide.md`.
 theory real <<< "std/real.b4m"
+theory peano <<< "std/peano.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -29,6 +39,32 @@ pred nonzero = real.nonzero
 
 oper exp(x: Real) => Real
 oper log(x: Real) => Real requires less_than(ZERO, x)
+
+// THE ANALYTIC POWER, a^b for a POSITIVE base and ANY real exponent. Guarded exactly as `log`
+// is: `e^(b · log a)` is meaningless where `log a` is.
+//
+// NOT widened to `0 <= a`. `0^b = 0` for `b > 0` is universally accepted, so a total `pow`
+// there would pass the no-totalization test — but `exp(b · log 0)` cannot produce it, so it
+// would need a second clause, and then every fact below carries a case split while
+// monotonicity in the exponent becomes false at the zero base. A caller wanting `0^b` uses
+// `power`, which is total.
+oper pow(a: Real, b: Real) => Real requires less_than(ZERO, a)
+// a^b = e^(b · log a). The defining axiom — stated rather than a definition block because the
+// right side mentions the GUARDED `log`, so the clause would owe its obligation where the
+// block is read rather than where a caller applies it.
+axiom definitionOfTheAnalyticPower: forall a, b: Real;
+  less_than(ZERO, a) -> pow(a, b) = exp(mul(b, log(a)))
+
+// EULER'S NUMBER, lowercase by the named-constant convention (`pi`/`e`/`i` keep their
+// conventional notation). A `define`, not an axiom: `exp` is total, so `e` is just its value
+// at 1 and adds no assumption.
+define e = exp(ONE)
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper nat_succ = peano.succ
+oper power = real_units.power
+oper toReal = real.toReal
 
 // -- defining identities ----------------------------------------------------------------------
 
@@ -50,6 +86,12 @@ intheory logOfAProductIsTheSum
 intheory expIsInjective
 intheory logIsInjective
 intheory logOfAReciprocalIsTheNegation
+intheory anAnalyticPowerIsPositive
+intheory theAnalyticPowerOfZeroIsOne
+intheory theAnalyticPowerOfASumOfExponentsIsTheProduct
+intheory theAnalyticPowerAgreesWithIteration
+intheory theLogarithmOfEulersNumberIsOne
+intheory anAnalyticPowerOfEulersNumberIsTheExponential
 
 // -- consequences -----------------------------------------------------------------------------
 
@@ -422,5 +464,332 @@ proof
     }
   @conclusion |
     forall x: Real; nonzero(x) -> less_than(ZERO, x) -> less_than(ZERO, recip(x)) -> log(recip(x)) = neg(log(x))
+    [by generalize generalize-x]
+qed
+
+// -- the analytic power ------------------------------------------------------------------------
+
+// `definitionOfTheAnalyticPower` is the AXIOM above; this file's other `pow` facts all rest
+// on it.
+
+// A POWER OF A POSITIVE IS POSITIVE — immediate, since `exp` is.
+theorem anAnalyticPowerIsPositive: forall a, b: Real;
+  less_than(ZERO, a) -> less_than(ZERO, pow(a, b))
+proof
+  @the-definition |
+    forall x, y: Real; less_than(ZERO, x) -> pow(x, y) = exp(mul(y, log(x)))
+    [by cite definitionOfTheAnalyticPower]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @given-a-positive |
+            assume less_than(ZERO, a) {
+              @a-positive |
+                less_than(ZERO, a)
+                [by hypothesis given-a-positive]
+              @unfolds |
+                pow(a, b) = exp(mul(b, log(a)))
+                [using specialize the-definition(a, b) a-positive]
+              @the-exponential-is-positive |
+                less_than(ZERO, exp(mul(b, log(a))))
+                [using specialize expIsPositive(mul(b, log(a)))]
+              @conclusion-positive |
+                less_than(ZERO, pow(a, b))
+                [by rewrite unfolds the-exponential-is-positive]
+            }
+          @conclusion-at-b |
+            less_than(ZERO, a) -> less_than(ZERO, pow(a, b))
+            [by discharge given-a-positive]
+        }
+      @discharge-b |
+        forall b: Real; less_than(ZERO, a) -> less_than(ZERO, pow(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; less_than(ZERO, a) -> less_than(ZERO, pow(a, b))
+    [by generalize generalize-a]
+qed
+
+// a^0 = 1.
+theorem theAnalyticPowerOfZeroIsOne: forall a: Real;
+  less_than(ZERO, a) -> pow(a, ZERO) = ONE
+proof
+  @the-definition |
+    forall x, y: Real; less_than(ZERO, x) -> pow(x, y) = exp(mul(y, log(x)))
+    [by cite definitionOfTheAnalyticPower]
+  @generalize-a |
+    fix a: Real {
+      @given-a-positive |
+        assume less_than(ZERO, a) {
+          @a-positive |
+            less_than(ZERO, a)
+            [by hypothesis given-a-positive]
+          @unfolds |
+            pow(a, ZERO) = exp(mul(ZERO, log(a)))
+            [using specialize the-definition(a, ZERO) a-positive]
+          @the-exponent-vanishes |
+            mul(ZERO, log(a)) = ZERO
+            [using polynomial(real)]
+          @at-the-zero-exponent |
+            pow(a, ZERO) = exp(ZERO)
+            [by rewrite the-exponent-vanishes unfolds]
+          @conclusion-is-one |
+            pow(a, ZERO) = ONE
+            [using chain at-the-zero-exponent expZero]
+        }
+      @conclusion-at-a |
+        less_than(ZERO, a) -> pow(a, ZERO) = ONE
+        [by discharge given-a-positive]
+    }
+  @conclusion |
+    forall a: Real; less_than(ZERO, a) -> pow(a, ZERO) = ONE
+    [by generalize generalize-a]
+qed
+
+// a^(b+c) = a^b · a^c — the addition law, inherited from `exp`'s.
+theorem theAnalyticPowerOfASumOfExponentsIsTheProduct: forall a: Real;
+  less_than(ZERO, a) ->
+  forall b, c: Real; pow(a, add(b, c)) = mul(pow(a, b), pow(a, c))
+proof
+  @the-definition |
+    forall x, y: Real; less_than(ZERO, x) -> pow(x, y) = exp(mul(y, log(x)))
+    [by cite definitionOfTheAnalyticPower]
+  @generalize-a |
+    fix a: Real {
+      @given-a-positive |
+        assume less_than(ZERO, a) {
+          @a-positive |
+            less_than(ZERO, a)
+            [by hypothesis given-a-positive]
+          @generalize-b |
+            fix b: Real {
+              @generalize-c |
+                fix c: Real {
+                  @the-sum-unfolds |
+                    pow(a, add(b, c)) = exp(mul(add(b, c), log(a)))
+                    [using specialize the-definition(a, add(b, c)) a-positive]
+                  @the-exponent-distributes |
+                    mul(add(b, c), log(a)) = add(mul(b, log(a)), mul(c, log(a)))
+                    [using polynomial(real)]
+                  @the-sum-with-the-split-exponent |
+                    pow(a, add(b, c)) = exp(add(mul(b, log(a)), mul(c, log(a))))
+                    [by rewrite the-exponent-distributes the-sum-unfolds]
+                  @the-exponential-splits |
+                    exp(add(mul(b, log(a)), mul(c, log(a))))
+                      = mul(exp(mul(b, log(a))), exp(mul(c, log(a))))
+                    [using specialize expAdd(mul(b, log(a)), mul(c, log(a)))]
+                  @the-sum-as-a-product |
+                    pow(a, add(b, c)) = mul(exp(mul(b, log(a))), exp(mul(c, log(a))))
+                    [using chain the-sum-with-the-split-exponent the-exponential-splits]
+                  @b-unfolds |
+                    pow(a, b) = exp(mul(b, log(a)))
+                    [using specialize the-definition(a, b) a-positive]
+                  @c-unfolds |
+                    pow(a, c) = exp(mul(c, log(a)))
+                    [using specialize the-definition(a, c) a-positive]
+                  @with-the-first-factor |
+                    pow(a, add(b, c)) = mul(pow(a, b), exp(mul(c, log(a))))
+                    [by rewrite b-unfolds the-sum-as-a-product]
+                  @conclusion-at-c |
+                    pow(a, add(b, c)) = mul(pow(a, b), pow(a, c))
+                    [by rewrite c-unfolds with-the-first-factor]
+                }
+              @discharge-c |
+                forall c: Real; pow(a, add(b, c)) = mul(pow(a, b), pow(a, c))
+                [by generalize generalize-c]
+            }
+          @conclusion-for-all-exponents |
+            forall b, c: Real; pow(a, add(b, c)) = mul(pow(a, b), pow(a, c))
+            [by generalize generalize-b]
+        }
+      @conclusion-at-a |
+        less_than(ZERO, a) ->
+          forall b, c: Real; pow(a, add(b, c)) = mul(pow(a, b), pow(a, c))
+        [by discharge given-a-positive]
+    }
+  @conclusion |
+    forall a: Real;
+      less_than(ZERO, a) ->
+      forall b, c: Real; pow(a, add(b, c)) = mul(pow(a, b), pow(a, c))
+    [by generalize generalize-a]
+qed
+
+// -- the bridge to ITERATION -------------------------------------------------------------------
+//
+// `pow(a, b) = power(a, b)` where the exponent is a NATURAL and the base is POSITIVE — the one
+// place the analytic and iterated powers overlap, and the fact that lets a proof move between
+// them. Induction on the exponent: at zero both are 1, and the step is `power`'s recursion
+// against `pow`'s addition law at `b + 1`.
+//
+// THE HYPOTHESIS `0 < a` CANNOT BE DROPPED, and that asymmetry is the point: `power(-2, 3)` is
+// `-8` while `pow(-2, 3)` is not defined at all. `power` extends `pow` to non-positive bases;
+// `pow` extends `power` to non-integer exponents; neither subsumes the other.
+theorem theAnalyticPowerAgreesWithIteration: forall a: Real;
+  less_than(ZERO, a) -> forall n: Nat; pow(a, toReal(n)) = power(a, n)
+proof
+  @the-sum-law |
+    forall x: Real;
+      less_than(ZERO, x) ->
+      forall y, z: Real; pow(x, add(y, z)) = mul(pow(x, y), pow(x, z))
+    [by cite theAnalyticPowerOfASumOfExponentsIsTheProduct]
+  @the-zero-exponent |
+    forall x: Real; less_than(ZERO, x) -> pow(x, ZERO) = ONE
+    [by cite theAnalyticPowerOfZeroIsOne]
+  @iteration-at-zero |
+    forall x: Real; power(x, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @iteration-steps |
+    forall x: Real; forall k: Nat; power(x, nat_succ(k)) = mul(power(x, k), x)
+    [using import(real_units) powerSucc]
+  @the-embedding-at-zero |
+    toReal(NAT_ZERO) = ZERO
+    [using import(real_scaling) toRealZero]
+  @the-embedding-steps |
+    forall k: Nat; toReal(nat_succ(k)) = add(toReal(k), ONE)
+    [using import(real_scaling) toRealSucc]
+  @generalize-a |
+    fix a: Real {
+      @given-a-positive |
+        assume less_than(ZERO, a) {
+          @a-positive |
+            less_than(ZERO, a)
+            [by hypothesis given-a-positive]
+          @the-sum-law-at-a |
+            forall y, z: Real; pow(a, add(y, z)) = mul(pow(a, y), pow(a, z))
+            [using specialize the-sum-law(a) a-positive]
+          // base: a^(toReal 0) = a^0 = 1 = power(a, 0)
+          @the-analytic-at-zero |
+            pow(a, ZERO) = ONE
+            [using specialize the-zero-exponent(a) a-positive]
+          @the-iterated-at-zero |
+            power(a, NAT_ZERO) = ONE
+            [using specialize iteration-at-zero(a)]
+          @the-iterated-at-zero-flipped |
+            ONE = power(a, NAT_ZERO)
+            [by symmetry the-iterated-at-zero]
+          @the-analytic-is-the-iterated-at-zero |
+            pow(a, ZERO) = power(a, NAT_ZERO)
+            [using chain the-analytic-at-zero the-iterated-at-zero-flipped]
+          @base-case |
+            pow(a, toReal(NAT_ZERO)) = power(a, NAT_ZERO)
+            [by rewrite the-embedding-at-zero the-analytic-is-the-iterated-at-zero]
+          // step
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume pow(a, toReal(k)) = power(a, k) {
+                  @inductive-hypothesis |
+                    pow(a, toReal(k)) = power(a, k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-exponent-advances |
+                    toReal(nat_succ(k)) = add(toReal(k), ONE)
+                    [using specialize the-embedding-steps(k)]
+                  @the-analytic-splits |
+                    pow(a, add(toReal(k), ONE))
+                      = mul(pow(a, toReal(k)), pow(a, ONE))
+                    [using specialize the-sum-law-at-a(toReal(k), ONE)]
+                  // a^1 = a: the exponent is ONE, so the definition gives exp(log a) = a
+                  @the-first-power-unfolds |
+                    pow(a, ONE) = exp(mul(ONE, log(a)))
+                    [using specialize definitionOfTheAnalyticPower(a, ONE) a-positive]
+                  @the-exponent-collapses |
+                    mul(ONE, log(a)) = log(a)
+                    [using polynomial(real)]
+                  @the-first-power-is-the-exponential-of-the-log |
+                    pow(a, ONE) = exp(log(a))
+                    [by rewrite the-exponent-collapses the-first-power-unfolds]
+                  @the-round-trip |
+                    exp(log(a)) = a
+                    [using specialize expOfLog(a) a-positive]
+                  @the-first-power-is-the-base |
+                    pow(a, ONE) = a
+                    [using chain the-first-power-is-the-exponential-of-the-log the-round-trip]
+                  @the-analytic-with-the-base |
+                    pow(a, add(toReal(k), ONE)) = mul(pow(a, toReal(k)), a)
+                    [by rewrite the-first-power-is-the-base the-analytic-splits]
+                  @the-analytic-with-the-hypothesis |
+                    pow(a, add(toReal(k), ONE)) = mul(power(a, k), a)
+                    [by rewrite inductive-hypothesis the-analytic-with-the-base]
+                  @the-iterated-at-the-successor |
+                    power(a, nat_succ(k)) = mul(power(a, k), a)
+                    [using specialize iteration-steps(a, k)]
+                  @the-iterated-flipped |
+                    mul(power(a, k), a) = power(a, nat_succ(k))
+                    [by symmetry the-iterated-at-the-successor]
+                  @the-analytic-is-the-iterated-at-the-sum |
+                    pow(a, add(toReal(k), ONE)) = power(a, nat_succ(k))
+                    [using chain the-analytic-with-the-hypothesis the-iterated-flipped]
+                  @conclusion-step |
+                    pow(a, toReal(nat_succ(k))) = power(a, nat_succ(k))
+                    [by rewrite the-exponent-advances the-analytic-is-the-iterated-at-the-sum]
+                }
+              @conclusion-at-k |
+                pow(a, toReal(k)) = power(a, k) ->
+                  pow(a, toReal(nat_succ(k))) = power(a, nat_succ(k))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              pow(a, toReal(k)) = power(a, k) ->
+              pow(a, toReal(nat_succ(k))) = power(a, nat_succ(k))
+            [by generalize induction-step]
+          @conclusion-for-all-n |
+            forall n: Nat; pow(a, toReal(n)) = power(a, n)
+            [using instantiation peano.induction((fun n: Nat => pow(a, toReal(n)) = power(a, n))) base-case induction-step-for-all-k]
+        }
+      @conclusion-at-a |
+        less_than(ZERO, a) -> forall n: Nat; pow(a, toReal(n)) = power(a, n)
+        [by discharge given-a-positive]
+    }
+  @conclusion |
+    forall a: Real;
+      less_than(ZERO, a) -> forall n: Nat; pow(a, toReal(n)) = power(a, n)
+    [by generalize generalize-a]
+qed
+
+// -- the bridge to `exp` -----------------------------------------------------------------------
+
+// log e = 1, straight from the round trip at 1.
+// THE POSITIVITY LEADS, because `e` is a `define` expanding to `exp(ONE)`: the statement's own
+// `log(e)` owes `0 < exp(ONE)` where it is elaborated, which is the parent block.
+theorem theLogarithmOfEulersNumberIsOne: log(e) = ONE
+proof
+  @e-is-positive |
+    less_than(ZERO, exp(ONE))
+    [using specialize expIsPositive(ONE)]
+  @conclusion |
+    log(e) = ONE
+    [using specialize logOfExp(ONE)]
+qed
+
+// e^x = exp(x) — the third bridge: the analytic power at base `e` IS the exponential. Without
+// it a proof could not move between `pow(e, x)` and `exp(x)`, which look interchangeable and
+// are not until this is stated.
+theorem anAnalyticPowerOfEulersNumberIsTheExponential: forall x: Real; pow(e, x) = exp(x)
+proof
+  @e-is-positive |
+    less_than(ZERO, e)
+    [using specialize expIsPositive(ONE)]
+  @the-log-of-e |
+    log(e) = ONE
+    [by cite theLogarithmOfEulersNumberIsOne]
+  @generalize-x |
+    fix x: Real {
+      @unfolds |
+        pow(e, x) = exp(mul(x, log(e)))
+        [using specialize definitionOfTheAnalyticPower(e, x) e-is-positive]
+      @with-the-log |
+        pow(e, x) = exp(mul(x, ONE))
+        [by rewrite the-log-of-e unfolds]
+      @the-exponent-collapses |
+        mul(x, ONE) = x
+        [using polynomial(real)]
+      @conclusion-at-x |
+        pow(e, x) = exp(x)
+        [by rewrite the-exponent-collapses with-the-log]
+    }
+  @conclusion |
+    forall x: Real; pow(e, x) = exp(x)
     [by generalize generalize-x]
 qed
