@@ -1333,6 +1333,55 @@ the prover's `#<n>` disambiguation suffix whose numbering follows the demand sch
 runs, three hashes. Stable under `-j1 --sync-io`. So a hash quoted from a parallel run may be
 undecodable in principle, not merely unmatched.
 
+## 35. "Nothing cites this" does not mean dead — three distinct ways a dead-theorem sweep
+misfires, found doing a corpus-wide audit
+
+Measured 2026-12-03/04. A mechanical "no citation found" scan is NECESSARY but not SUFFICIENT
+for deletion. Three separate failure modes, each caught only by reading the file's own prose or
+by the FULL corpus check catching a break the sweep's own per-file discipline could not see:
+
+1. **Headline framing.** A theorem the file's own header or a preceding comment names as part
+   of "N facts," "both halves," "PAYOFF," or an explicitly-enumerated documented set, even with
+   zero citations. `std/real/units.b4m`'s `unitsCancelLeft`/`recipIsUnique` were both labeled
+   "PAYOFF: the group corpus on ℝ*" — exactly the point of the model construction above them,
+   deleted anyway because nothing happened to cite them yet. Same pattern independently in
+   `std/permutation/power.b4m` (`permPowerOne` labeled "PAYOFF: the exponent laws"),
+   `std/group/isomorphism.b4m` (`abelianTransfers`, the one half of the header's stated
+   "abelian/cyclic structure transfers" promise that was actually proved), and
+   `std/group/size.b4m` (all 5 theorems deleted, leaving a file whose header exists entirely to
+   state what they prove with zero theorems left).
+2. **The library's-own-axiom-exercise theorem.** A theorem whose entire purpose is satisfying
+   `--library`'s "every axiom/definition-clause must be exercised" rule — by design nothing else
+   will ever cite it, so citation count cannot distinguish it from genuine dead code. Tell:
+   comments like "the library's demonstration that this definition says what it should," versus
+   headline framing's "this file proves X." Confirmed instances: `std/group.b4m`'s
+   `theIdentityIsNotNonzero`, `std/ring/polynomial.b4m`'s `monusFloorsAtZero`.
+3. **A bare-name collision hides a REAL cross-file citer from a same-file-only check.** The
+   single most reliable signal this session for catching a wrongful deletion was a stale
+   `> NB: This theorem exists in std in 'path:line:name'` cross-reference from an `aata/*.md`
+   literate translation — it caught the majority of restorations (6+ of the confirmed cases).
+   But it is not the ONLY shape: `std/rational/integer-product.b4m` cited
+   `std/rational/polynomial.b4m`'s `qAddPolyCoeff` via `[using import(qpoly) qAddPolyCoeff]`,
+   invisible to any check scoped to the declaring file alone — only the full `check std
+   --library` sweep surfaced it, as `reference not found`.
+
+**A fourth, procedural lesson, costlier than any single misfire:** counting bare OCCURRENCES of
+a name (`grep -c`) as a proxy for "has a real citer" is unreliable — a name can appear exactly
+twice (declaration + manifest line) and still be dead, or appear exactly twice and have one of
+those two be a REAL citation inside a sibling theorem's proof. The only trustworthy test is
+reading what surrounds each occurrence, or — cheaper and in the end what actually caught both
+misses in this session — running the real `check`, which fails precisely and immediately
+(`reference not found: 'qEvalZero'`) when a citer survives a deletion that should not have
+happened. **Treat `./2b4m check` as the adjudicator, not a confirmation step** run once at the
+end: run it after EVERY file's batch of deletions, not after the whole sweep.
+
+**What this implies for any future sweep, mechanical or by-hand:** before deleting a
+zero-citation theorem, check (a) the file's own header for an enumerated/headline promise naming
+it, (b) whether its comment reads as a definition-exerciser rather than a deliverable, and (c)
+the FULL corpus (not just the declaring file) for both a prose cross-reference and a real
+`using import(...)`/`using model(...)` citation. Then run the real checker on the file
+immediately — never batch several files' deletions before checking any of them.
+
 **Two shape facts.** An accelerant instance is named `specialize{A}{B}` — TWO brace groups,
 because the synthetic schema is itself `specialize{A}` and `instanceHash` wraps that; the LAST
 group is the instance hash. And which instances exist depends on what the run demanded, so a
