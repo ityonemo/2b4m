@@ -20,6 +20,7 @@ theory abstract_series <<< "std/function/sequence/series.b4m"
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
+oper nat_add = peano.add
 
 // ℝ is the magnitude's codomain and ε's sort. FIXED: a model maps `Value`, never this.
 sort Real = real.Real
@@ -34,12 +35,22 @@ const ZERO: Value
 oper add(a: Value, b: Value) => Value
 oper abs(a: Value) => Real
 
+// THE DISTANCE, which is what `isCauchy` is stated in terms of up in the metric layer. It is
+// carrier vocabulary rather than a `define` here because `Value` has no subtraction: the
+// abstract series theory gives `add` and `ZERO` only, so `abs(sub(a, b))` is not writable.
+// One axiom ties it to the magnitude, in the form a partial-sum argument consumes — the
+// distance from a point to that point plus an increment IS the increment's magnitude.
+oper dist(a: Value, b: Value) => Real
+axiom theDistanceToAShiftedPointIsTheShiftsMagnitude: forall a, t: Value;
+  dist(a, add(a, t)) = abs(t)
+
 sort Series = abstract_series.Series
 oper term = abstract_series.term
 oper sumUpTo = abstract_series.sumUpTo
 
 // What this file proves (verified manifest):
 intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
+intheory aLaterPartialSumIsWithinTheMagnitudeGap
 
 // -- what the carrier owes ----------------------------------------------------------------------
 
@@ -47,6 +58,17 @@ intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
 axiom theMagnitudeOfZeroIsZero: abs(ZERO) = REAL_ZERO
 axiom theTriangleInequality: forall a, b: Value;
   real_at_most(abs(add(a, b)), real_add(abs(a), abs(b)))
+
+// THE ZERO IS ADDITIVELY NEUTRAL. The abstract series theory declares `ZERO` and `add` without
+// relating them — it never needs to, since `theEmptySumIsZero` and `aPartialSumAppendsTheNextTerm`
+// pin the fold on their own. The tail bound DOES need it, to read the empty shift.
+axiom theZeroIsAdditivelyNeutral: forall a: Value; add(a, ZERO) = a
+
+// THE DISTANCE'S OWN TRIANGLE INEQUALITY, over three points. This does not follow from the
+// magnitude's: `dist` is only tied to `abs` along a SHIFT, and recovering the general
+// `dist(a, c)` from magnitudes would need the subtraction `Value` does not have.
+axiom theDistanceTriangleInequality: forall a, b, c: Value;
+  real_at_most(dist(a, c), real_add(dist(a, b), dist(b, c)))
 
 // THE PARTIAL SUMS, read through the abstract series theory's own recursion — stated here so
 // this file can induct on them without re-deriving the fold.
@@ -158,5 +180,186 @@ proof
     }
   @conclusion |
     forall s: Series; forall k: Nat; real_at_most(abs(sumUpTo(s, k)), magSumUpTo(s, k))
+    [by generalize generalize-s]
+qed
+
+// -- the tail bound ------------------------------------------------------------------------------
+//
+// `dist(S_i, S_{i+g}) + T_i <= T_{i+g}`, which is the CAUCHY INPUT: when the magnitude sums are
+// themselves Cauchy, `T_{i+g} - T_i` is small, so the partial sums are close.
+//
+// STATED ADDITIVELY, with the `T_i` moved to the left, because `Real`'s `sub` is total but the
+// subtracted form reads as a difference that must be shown nonnegative before it means anything.
+// `d + T_i <= T_{i+g}` says the same thing and needs no side condition.
+//
+// THE INDUCTION IS ON THE GAP `g`, not on the index — the index stays fixed throughout, which is
+// what makes the step a single triangle inequality. At `g = 0` the two sums coincide and the
+// distance is zero; the step goes from `i+g` to `i+g+1` through the triangle inequality at the
+// three points `S_i`, `S_{i+g}`, `S_{i+g+1}`, whose last leg is one term's magnitude.
+theorem aLaterPartialSumIsWithinTheMagnitudeGap: forall s: Series; forall i, g: Nat;
+  real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))), magSumUpTo(s, i)),
+    magSumUpTo(s, nat_add(i, g)))
+proof
+  @at-most-reflexive |
+    forall x: Real; real_at_most(x, x)
+    [using import(real) lessOrEqualRefl]
+  @at-most-transitive |
+    forall x, y, z: Real; real_at_most(x, y) -> real_at_most(y, z) -> real_at_most(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @at-most-adds-on-the-right |
+    forall x, y, z: Real; real_at_most(x, y) -> real_at_most(real_add(x, z), real_add(y, z))
+    [using import(real) lessOrEqualAddRight]
+  @the-triangle-on-distances |
+    forall a, b, c: Value; real_at_most(dist(a, c), real_add(dist(a, b), dist(b, c)))
+    [by cite theDistanceTriangleInequality]
+  @generalize-s |
+    fix s: Series {
+      @generalize-i |
+        fix i: Nat {
+          // base: at g = 0 the far index IS i, so the distance is to the same point.
+          @the-gap-collapses-at-i |
+            nat_add(i, NAT_ZERO) = i
+            [using specialize peano.addZeroRight(i)]
+          @the-same-point-is-a-shift-by-zero |
+            dist(sumUpTo(s, i), add(sumUpTo(s, i), ZERO)) = abs(ZERO)
+            [using specialize theDistanceToAShiftedPointIsTheShiftsMagnitude(sumUpTo(s, i), ZERO)]
+          @adding-zero-changes-nothing |
+            add(sumUpTo(s, i), ZERO) = sumUpTo(s, i)
+            [using specialize theZeroIsAdditivelyNeutral(sumUpTo(s, i))]
+          @the-distance-to-itself-is-the-zero-magnitude |
+            dist(sumUpTo(s, i), sumUpTo(s, i)) = abs(ZERO)
+            [by rewrite adding-zero-changes-nothing the-same-point-is-a-shift-by-zero]
+          @the-distance-to-itself-vanishes |
+            dist(sumUpTo(s, i), sumUpTo(s, i)) = REAL_ZERO
+            [using chain the-distance-to-itself-is-the-zero-magnitude theMagnitudeOfZeroIsZero]
+          @the-magnitude-sum-bounds-itself |
+            real_at_most(magSumUpTo(s, i), magSumUpTo(s, i))
+            [using specialize at-most-reflexive(magSumUpTo(s, i))]
+          @zero-plus-the-sum-is-the-sum-here |
+            real_add(REAL_ZERO, magSumUpTo(s, i)) = magSumUpTo(s, i)
+            [using specialize real.addZeroLeft(magSumUpTo(s, i))]
+          @the-base-with-zero-distance |
+            real_at_most(real_add(REAL_ZERO, magSumUpTo(s, i)), magSumUpTo(s, i))
+            [by rewrite zero-plus-the-sum-is-the-sum-here the-magnitude-sum-bounds-itself]
+          @the-base-at-i |
+            real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, i)), magSumUpTo(s, i)),
+              magSumUpTo(s, i))
+            [by rewrite the-distance-to-itself-vanishes the-base-with-zero-distance]
+          @base-case |
+            real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, NAT_ZERO))),
+              magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, NAT_ZERO)))
+            [by rewrite the-gap-collapses-at-i the-base-at-i]
+          // step: extend the gap by one and go through S_{i+g} with the triangle inequality.
+          @induction-step |
+            fix g: Nat {
+              @given-inductive-hypothesis |
+                assume real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                  magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g))) {
+                  @inductive-hypothesis |
+                    real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g)))
+                    [by hypothesis given-inductive-hypothesis]
+                  // the far index advances by one
+                  @the-gap-advances-here |
+                    nat_add(i, succ(g)) = succ(nat_add(i, g))
+                    [using specialize peano.addSuccRight(i, g)]
+                  // the last leg of the walk is one term's magnitude
+                  @the-sum-appends |
+                    sumUpTo(s, succ(nat_add(i, g)))
+                      = add(sumUpTo(s, nat_add(i, g)), term(s, nat_add(i, g)))
+                    [using specialize aPartialSumAppendsTheNextTerm(s, nat_add(i, g))]
+                  @the-last-leg-is-a-shift |
+                    dist(sumUpTo(s, nat_add(i, g)),
+                      add(sumUpTo(s, nat_add(i, g)), term(s, nat_add(i, g))))
+                      = abs(term(s, nat_add(i, g)))
+                    [using specialize theDistanceToAShiftedPointIsTheShiftsMagnitude(sumUpTo(s, nat_add(i, g)), term(s, nat_add(i, g)))]
+                  @the-last-leg |
+                    dist(sumUpTo(s, nat_add(i, g)), sumUpTo(s, succ(nat_add(i, g))))
+                      = abs(term(s, nat_add(i, g)))
+                    [by rewrite the-sum-appends the-last-leg-is-a-shift]
+                  // triangle through S_{i+g}
+                  @the-triangle |
+                    real_at_most(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))),
+                      real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      dist(sumUpTo(s, nat_add(i, g)), sumUpTo(s, succ(nat_add(i, g))))))
+                    [using specialize the-triangle-on-distances(sumUpTo(s, i), sumUpTo(s, nat_add(i, g)), sumUpTo(s, succ(nat_add(i, g))))]
+                  @the-triangle-with-the-leg |
+                    real_at_most(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))),
+                      real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      abs(term(s, nat_add(i, g)))))
+                    [by rewrite the-last-leg the-triangle]
+                  // add T_i to both sides of the triangle, then regroup to use the hypothesis
+                  @the-triangle-plus-the-sum |
+                    real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))),
+                      magSumUpTo(s, i)),
+                      real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      abs(term(s, nat_add(i, g)))), magSumUpTo(s, i)))
+                    [using specialize at-most-adds-on-the-right(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))), real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))), abs(term(s, nat_add(i, g)))), magSumUpTo(s, i)) the-triangle-with-the-leg]
+                  @the-regrouping |
+                    real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      abs(term(s, nat_add(i, g)))), magSumUpTo(s, i))
+                      = real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      magSumUpTo(s, i)), abs(term(s, nat_add(i, g))))
+                    [using assoc_commut(real.addIsAssociative, real.addIsCommutative, real.addLeftSwap)]
+                  @the-triangle-regrouped |
+                    real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))),
+                      magSumUpTo(s, i)),
+                      real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      magSumUpTo(s, i)), abs(term(s, nat_add(i, g)))))
+                    [by rewrite the-regrouping the-triangle-plus-the-sum]
+                  // the hypothesis bounds the inner pair, so the whole right side drops to T_{i+g+1}
+                  @the-hypothesis-plus-the-term |
+                    real_at_most(real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      magSumUpTo(s, i)), abs(term(s, nat_add(i, g)))),
+                      real_add(magSumUpTo(s, nat_add(i, g)), abs(term(s, nat_add(i, g)))))
+                    [using specialize at-most-adds-on-the-right(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))), magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g)), abs(term(s, nat_add(i, g)))) inductive-hypothesis]
+                  @the-magnitude-sum-appends |
+                    magSumUpTo(s, succ(nat_add(i, g)))
+                      = real_add(magSumUpTo(s, nat_add(i, g)), abs(term(s, nat_add(i, g))))
+                    [using specialize aMagnitudePartialSumAppendsTheNextTerm(s, nat_add(i, g))]
+                  @the-right-side-is-the-next-sum |
+                    real_at_most(real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                      magSumUpTo(s, i)), abs(term(s, nat_add(i, g)))),
+                      magSumUpTo(s, succ(nat_add(i, g))))
+                    [by rewrite the-magnitude-sum-appends the-hypothesis-plus-the-term]
+                  @chained-at-the-successor |
+                    real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))),
+                      magSumUpTo(s, i)), magSumUpTo(s, succ(nat_add(i, g))))
+                    [using specialize at-most-transitive(real_add(dist(sumUpTo(s, i), sumUpTo(s, succ(nat_add(i, g)))), magSumUpTo(s, i)), real_add(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))), magSumUpTo(s, i)), abs(term(s, nat_add(i, g)))), magSumUpTo(s, succ(nat_add(i, g)))) the-triangle-regrouped the-right-side-is-the-next-sum]
+                  @conclusion-step |
+                    real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, succ(g)))),
+                      magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, succ(g))))
+                    [by rewrite the-gap-advances-here chained-at-the-successor]
+                }
+              @conclusion-at-g |
+                real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                  magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g))) ->
+                  real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, succ(g)))),
+                  magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, succ(g))))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-g |
+            forall g: Nat;
+              real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g))) ->
+              real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, succ(g)))),
+                magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, succ(g))))
+            [by generalize induction-step]
+          @conclusion-for-all-g |
+            forall g: Nat;
+              real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+                magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g)))
+            [using instantiation peano.induction((fun g: Nat => real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))), magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g))))) base-case induction-step-for-all-g]
+        }
+      @discharge-i |
+        forall i, g: Nat;
+          real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))),
+            magSumUpTo(s, i)), magSumUpTo(s, nat_add(i, g)))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall s: Series; forall i, g: Nat;
+      real_at_most(real_add(dist(sumUpTo(s, i), sumUpTo(s, nat_add(i, g))), magSumUpTo(s, i)),
+        magSumUpTo(s, nat_add(i, g)))
     [by generalize generalize-s]
 qed
