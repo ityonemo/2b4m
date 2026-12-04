@@ -12,6 +12,8 @@ theory field_order <<< "std/field/order.b4m"
 theory field_units <<< "std/field/units.b4m"
 theory real <<< "std/real.b4m"
 theory peano <<< "std/peano.b4m"
+theory peano_power <<< "std/peano/power.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -67,6 +69,7 @@ intheory unitsInverseLeft
 intheory unitsCancelLeft
 intheory recipIsUnique
 intheory finiteOrderIsPlusOrMinusOne
+intheory theEmbeddingCommutesWithIteration
 
 // -- ℝ models the ordered field together with its multiplicative theory ------------------
 model RealUnits {
@@ -215,4 +218,166 @@ proof
   @conclusion |
     forall x: Real; (exists n: Nat; nat_less_than(NAT_ZERO, n) and power(x, n) = ONE) iff (x = ONE or x = neg(ONE))
     [using model(RealUnits) field_units.finiteOrderIsPlusOrMinusOne]
+qed
+
+// -- the ℕ-power bridge ------------------------------------------------------------------------
+//
+// `power(toReal(n), k) = toReal(peano.power(n, k))` — ℝ's iterated power of an embedded natural
+// IS the embedding of ℕ's own. `peano.power` is a SEPARATE declaration from this file's, so
+// nothing relates them until this is stated, and a proof that computes in ℕ and then crosses
+// into ℝ needs exactly it.
+//
+// Induction on the exponent: both sides are 1 at zero (`toReal` of ℕ's ONE is ℝ's, through
+// `toRealSucc` and `toRealZero`), and the step is each layer's own recursion against
+// `theEmbeddingIsMultiplicative`.
+theorem theEmbeddingCommutesWithIteration: forall n, k: Nat;
+  power(real_scaling.toReal(n), k) = real_scaling.toReal(peano_power.power(n, k))
+proof
+  @nat-power-at-zero |
+    forall b: Nat; peano_power.power(b, peano.ZERO) = peano.ONE
+    [using import(peano_power) powerZero]
+  @nat-one-is-succ-zero |
+    peano.ONE = peano.succ(peano.ZERO)
+    [using import(peano) oneIsSuccZero]
+  @nat-power-steps |
+    forall b, e: Nat;
+      peano_power.power(b, peano.succ(e)) = peano.mul(b, peano_power.power(b, e))
+    [using import(peano_power) powerSucc]
+  @the-embedding-is-multiplicative |
+    forall b, a: Nat;
+      real_scaling.toReal(peano.mul(a, b))
+        = mul(real_scaling.toReal(a), real_scaling.toReal(b))
+    [using import(real_scaling) theEmbeddingIsMultiplicative]
+  @the-embedding-at-zero |
+    real_scaling.toReal(peano.ZERO) = ZERO
+    [using import(real_scaling) toRealZero]
+  @the-embedding-steps |
+    forall a: Nat;
+      real_scaling.toReal(peano.succ(a)) = add(real_scaling.toReal(a), ONE)
+    [using import(real_scaling) toRealSucc]
+  @generalize-n |
+    fix n: Nat {
+      // base: both sides are ONE
+      @the-real-power-at-zero |
+        power(real_scaling.toReal(n), peano.ZERO) = ONE
+        [using specialize powerZero(real_scaling.toReal(n))]
+      @the-nat-power-at-nat-one |
+        peano_power.power(n, peano.ZERO) = peano.ONE
+        [using specialize nat-power-at-zero(n)]
+      @the-nat-power-at-zero |
+        peano_power.power(n, peano.ZERO) = peano.succ(peano.ZERO)
+        [by rewrite nat-one-is-succ-zero the-nat-power-at-nat-one]
+      @the-embedding-of-nat-one |
+        real_scaling.toReal(peano.succ(peano.ZERO))
+          = add(real_scaling.toReal(peano.ZERO), ONE)
+        [using specialize the-embedding-steps(peano.ZERO)]
+      @the-embedding-of-nat-one-at-zero |
+        real_scaling.toReal(peano.succ(peano.ZERO)) = add(ZERO, ONE)
+        [by rewrite the-embedding-at-zero the-embedding-of-nat-one]
+      @zero-plus-one |
+        add(ZERO, ONE) = ONE
+        [using polynomial(real)]
+      @the-embedding-of-nat-one-is-one |
+        real_scaling.toReal(peano.succ(peano.ZERO)) = ONE
+        [using chain the-embedding-of-nat-one-at-zero zero-plus-one]
+      @reflexivity-of-the-right-at-zero |
+        real_scaling.toReal(peano_power.power(n, peano.ZERO))
+          = real_scaling.toReal(peano_power.power(n, peano.ZERO))
+        [by reflexivity]
+      @the-right-at-zero |
+        real_scaling.toReal(peano_power.power(n, peano.ZERO))
+          = real_scaling.toReal(peano.succ(peano.ZERO))
+        [by rewrite the-nat-power-at-zero reflexivity-of-the-right-at-zero]
+      @the-right-at-zero-is-one |
+        real_scaling.toReal(peano_power.power(n, peano.ZERO)) = ONE
+        [using chain the-right-at-zero the-embedding-of-nat-one-is-one]
+      @the-right-at-zero-flipped |
+        ONE = real_scaling.toReal(peano_power.power(n, peano.ZERO))
+        [by symmetry the-right-at-zero-is-one]
+      @base-case |
+        power(real_scaling.toReal(n), peano.ZERO)
+          = real_scaling.toReal(peano_power.power(n, peano.ZERO))
+        [using chain the-real-power-at-zero the-right-at-zero-flipped]
+      // step
+      @induction-step |
+        fix j: Nat {
+          @given-inductive-hypothesis |
+            assume power(real_scaling.toReal(n), j)
+              = real_scaling.toReal(peano_power.power(n, j)) {
+              @inductive-hypothesis |
+                power(real_scaling.toReal(n), j)
+                  = real_scaling.toReal(peano_power.power(n, j))
+                [by hypothesis given-inductive-hypothesis]
+              @the-real-power-steps |
+                power(real_scaling.toReal(n), peano.succ(j))
+                  = mul(power(real_scaling.toReal(n), j), real_scaling.toReal(n))
+                [using specialize powerSucc(real_scaling.toReal(n), j)]
+              @the-left-with-the-hypothesis |
+                power(real_scaling.toReal(n), peano.succ(j))
+                  = mul(real_scaling.toReal(peano_power.power(n, j)), real_scaling.toReal(n))
+                [by rewrite inductive-hypothesis the-real-power-steps]
+              // the right side: toReal(n · n^j) = toReal n · toReal(n^j)
+              @the-nat-power-steps-here |
+                peano_power.power(n, peano.succ(j))
+                  = peano.mul(n, peano_power.power(n, j))
+                [using specialize nat-power-steps(n, j)]
+              @reflexivity-of-the-right |
+                real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+                  = real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+                [by reflexivity]
+              @the-right-steps |
+                real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+                  = real_scaling.toReal(peano.mul(n, peano_power.power(n, j)))
+                [by rewrite the-nat-power-steps-here reflexivity-of-the-right]
+              @the-right-splits |
+                real_scaling.toReal(peano.mul(n, peano_power.power(n, j)))
+                  = mul(real_scaling.toReal(n), real_scaling.toReal(peano_power.power(n, j)))
+                [using specialize the-embedding-is-multiplicative(peano_power.power(n, j), n)]
+              @the-right-as-a-product |
+                real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+                  = mul(real_scaling.toReal(n), real_scaling.toReal(peano_power.power(n, j)))
+                [using chain the-right-steps the-right-splits]
+              // the two products differ only in order
+              @the-factors-commute |
+                mul(real_scaling.toReal(peano_power.power(n, j)), real_scaling.toReal(n))
+                  = mul(real_scaling.toReal(n), real_scaling.toReal(peano_power.power(n, j)))
+                [using polynomial(real)]
+              @the-left-reordered |
+                power(real_scaling.toReal(n), peano.succ(j))
+                  = mul(real_scaling.toReal(n), real_scaling.toReal(peano_power.power(n, j)))
+                [using chain the-left-with-the-hypothesis the-factors-commute]
+              @the-right-flipped |
+                mul(real_scaling.toReal(n), real_scaling.toReal(peano_power.power(n, j)))
+                  = real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+                [by symmetry the-right-as-a-product]
+              @conclusion-step |
+                power(real_scaling.toReal(n), peano.succ(j))
+                  = real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+                [using chain the-left-reordered the-right-flipped]
+            }
+          @conclusion-at-j |
+            power(real_scaling.toReal(n), j)
+              = real_scaling.toReal(peano_power.power(n, j)) ->
+              power(real_scaling.toReal(n), peano.succ(j))
+              = real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-j |
+        forall j: Nat;
+          power(real_scaling.toReal(n), j)
+            = real_scaling.toReal(peano_power.power(n, j)) ->
+          power(real_scaling.toReal(n), peano.succ(j))
+            = real_scaling.toReal(peano_power.power(n, peano.succ(j)))
+        [by generalize induction-step]
+      @conclusion-for-all-k |
+        forall k: Nat;
+          power(real_scaling.toReal(n), k)
+            = real_scaling.toReal(peano_power.power(n, k))
+        [using instantiation peano.induction((fun k: Nat => power(real_scaling.toReal(n), k) = real_scaling.toReal(peano_power.power(n, k)))) base-case induction-step-for-all-j]
+    }
+  @conclusion |
+    forall n, k: Nat;
+      power(real_scaling.toReal(n), k)
+        = real_scaling.toReal(peano_power.power(n, k))
+    [by generalize generalize-n]
 qed
