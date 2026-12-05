@@ -22,6 +22,8 @@ oper add = real.add
 oper neg = real.neg
 oper abs = real_abs.abs
 pred nat_less_than = peano.less_than
+const NAT_ZERO = peano.ZERO
+oper nat_add = peano.add
 
 sort Seq = sequence.Seq
 oper at = sequence.at
@@ -38,6 +40,7 @@ define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 
 // What this file proves (verified manifest):
 intheory aNonnegativeSeriesWithBoundedPartialSumsIsSummable
+intheory everyIndexPastAThresholdIsTheThresholdPlusAGap
 intheory theComparisonTest
 intheory absoluteConvergenceImpliesConvergence
 
@@ -1700,4 +1703,74 @@ proof
       summable(m) ->
       summable(a)
     [by generalize generalize-a]
+qed
+
+// -- domination from an index onward -----------------------------------------------------------
+
+// AN INDEX AT OR PAST `n` IS `n` PLUS A GAP, and conversely every such sum is at or past `n`.
+// Both directions are wanted: the forward one turns a `nat_less_or_equal(n, i)` hypothesis into
+// a gap an induction can run on, the backward one supplies that hypothesis at `nat_add(n, g)`
+// so the domination can be applied there.
+theorem everyIndexPastAThresholdIsTheThresholdPlusAGap: forall n: Nat;
+  (forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i))
+  and (forall d: Nat; nat_less_or_equal(n, nat_add(n, d)))
+proof
+  @the-gap-characterization |
+    forall x, y: Nat;
+      nat_less_or_equal(x, y) iff (exists d: Nat; nat_add(x, d) = y)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @zero-is-least |
+    forall x: Nat; nat_less_or_equal(NAT_ZERO, x)
+    [using import(peano_order) zeroIsAtMostAnything]
+  @addition-preserves |
+    forall x, y, c: Nat;
+      nat_less_or_equal(x, y) -> nat_less_or_equal(nat_add(c, x), nat_add(c, y))
+    [using import(peano_order) additionPreservesAtMost]
+  @adding-zero |
+    forall x: Nat; nat_add(x, NAT_ZERO) = x
+    [using import(peano) addZeroRight]
+  @generalize-n |
+    fix n: Nat {
+      // forward: a bound gives a gap
+      @the-forward-half |
+        forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i)
+        [by generalize forward-at-i]
+      @forward-at-i |
+        fix i: Nat {
+          @the-characterization-at-i |
+            nat_less_or_equal(n, i) iff (exists d: Nat; nat_add(n, d) = i)
+            [using specialize the-gap-characterization(n, i)]
+          @conclusion-forward |
+            nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i)
+            [using tautology the-characterization-at-i]
+        }
+      // backward: n + d is at or past n, since 0 <= d and addition is monotone
+      @the-backward-half |
+        forall d: Nat; nat_less_or_equal(n, nat_add(n, d))
+        [by generalize backward-at-d]
+      @backward-at-d |
+        fix d: Nat {
+          @zero-at-most-d |
+            nat_less_or_equal(NAT_ZERO, d)
+            [using specialize zero-is-least(d)]
+          @monotone-at-n |
+            nat_less_or_equal(nat_add(n, NAT_ZERO), nat_add(n, d))
+            [using specialize addition-preserves(NAT_ZERO, d, n) zero-at-most-d]
+          @the-left-collapses |
+            nat_add(n, NAT_ZERO) = n
+            [using specialize adding-zero(n)]
+          @conclusion-backward |
+            nat_less_or_equal(n, nat_add(n, d))
+            [by rewrite the-left-collapses monotone-at-n]
+        }
+      @conclusion-both |
+        (forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i))
+          and (forall d: Nat; nat_less_or_equal(n, nat_add(n, d)))
+        [by both the-forward-half the-backward-half]
+    }
+  @conclusion |
+    forall n: Nat;
+      (forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i))
+      and (forall d: Nat; nat_less_or_equal(n, nat_add(n, d)))
+    [by generalize generalize-n]
 qed
