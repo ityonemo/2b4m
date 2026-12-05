@@ -40,6 +40,7 @@ define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 sort Series = series.Series
 oper term = series.term
 oper sumUpTo = series.sumUpTo
+pred summableTo = series.summableTo
 
 // What this file proves (verified manifest):
 intheory theGeometricClosedForm
@@ -47,6 +48,7 @@ intheory thePowerSequenceOfASubUnitConvergesToZero
 intheory theGapToOneIsPositive
 intheory aPartialSumIsTheScaledGap
 intheory theGapSequenceConvergesToOne
+intheory aSubUnitGeometricSeriesSumsToTheClosedForm
 
 // -- the closed form --------------------------------------------------------------------------
 
@@ -1016,4 +1018,406 @@ proof
       (forall i: Nat; at(d, i) = sub(ONE, at(p, i))) ->
       less_or_equal(ZERO, r) -> less_than(r, ONE) -> convergesTo(d, ONE)
     [by generalize generalize-p]
+qed
+
+// -- the two sequences the assembly builds -----------------------------------------------------
+//
+// Each from the spec construction: a value per index, single-valued because equality is.
+// Lemmas rather than theorems — nothing outside this file wants them.
+
+// the powers `rⁱ`.
+lemma thePowersSequenceExists: forall r: Real;
+  exists s: Seq; forall i: Nat; at(s, i) = power(r, i)
+proof
+  @generalize-r |
+    fix r: Real {
+      @the-spec-is-single-valued |
+        forall i: Nat; exists v: Real;
+          v = power(r, i) and (forall v2: Real; v2 = power(r, i) -> v = v2)
+        [by generalize at-index-i]
+      @at-index-i |
+        fix i: Nat {
+          @the-value-is-itself |
+            power(r, i) = power(r, i)
+            [by reflexivity]
+          @only-one-value |
+            forall v2: Real; v2 = power(r, i) -> power(r, i) = v2
+            [by generalize at-candidate]
+          @at-candidate |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = power(r, i) {
+                  @matches |
+                    v2 = power(r, i)
+                    [by hypothesis given-matches]
+                  @conclusion-agree |
+                    power(r, i) = v2
+                    [by symmetry matches]
+                }
+              @conclusion-at-candidate |
+                v2 = power(r, i) -> power(r, i) = v2
+                [by discharge given-matches]
+            }
+          @both-halves |
+            power(r, i) = power(r, i)
+              and (forall v2: Real; v2 = power(r, i) -> power(r, i) = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness |
+            exists v: Real;
+              v = power(r, i) and (forall v2: Real; v2 = power(r, i) -> v = v2)
+            [by witness(power(r, i)) both-halves]
+        }
+      @conclusion-at-r |
+        exists s: Seq; forall i: Nat; at(s, i) = power(r, i)
+        [using instantiation sequence.sequenceFromSpec((fun i: Nat, v: Real => v = power(r, i))) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall r: Real; exists s: Seq; forall i: Nat; at(s, i) = power(r, i)
+    [by generalize generalize-r]
+qed
+
+// the gaps `1 − at(p, i)`.
+lemma theGapsSequenceExists: forall p: Seq;
+  exists s: Seq; forall i: Nat; at(s, i) = sub(ONE, at(p, i))
+proof
+  @generalize-p |
+    fix p: Seq {
+      @the-spec-is-single-valued |
+        forall i: Nat; exists v: Real;
+          v = sub(ONE, at(p, i))
+          and (forall v2: Real; v2 = sub(ONE, at(p, i)) -> v = v2)
+        [by generalize at-index-i]
+      @at-index-i |
+        fix i: Nat {
+          @the-value-is-itself |
+            sub(ONE, at(p, i)) = sub(ONE, at(p, i))
+            [by reflexivity]
+          @only-one-value |
+            forall v2: Real; v2 = sub(ONE, at(p, i)) -> sub(ONE, at(p, i)) = v2
+            [by generalize at-candidate]
+          @at-candidate |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = sub(ONE, at(p, i)) {
+                  @matches |
+                    v2 = sub(ONE, at(p, i))
+                    [by hypothesis given-matches]
+                  @conclusion-agree |
+                    sub(ONE, at(p, i)) = v2
+                    [by symmetry matches]
+                }
+              @conclusion-at-candidate |
+                v2 = sub(ONE, at(p, i)) -> sub(ONE, at(p, i)) = v2
+                [by discharge given-matches]
+            }
+          @both-halves |
+            sub(ONE, at(p, i)) = sub(ONE, at(p, i))
+              and (forall v2: Real;
+              v2 = sub(ONE, at(p, i)) -> sub(ONE, at(p, i)) = v2)
+            [by both the-value-is-itself only-one-value]
+          @conclusion-a-witness |
+            exists v: Real;
+              v = sub(ONE, at(p, i))
+              and (forall v2: Real; v2 = sub(ONE, at(p, i)) -> v = v2)
+            [by witness(sub(ONE, at(p, i))) both-halves]
+        }
+      @conclusion-at-p |
+        exists s: Seq; forall i: Nat; at(s, i) = sub(ONE, at(p, i))
+        [using instantiation sequence.sequenceFromSpec((fun i: Nat, v: Real => v = sub(ONE, at(p, i)))) the-spec-is-single-valued]
+    }
+  @conclusion |
+    forall p: Seq; exists s: Seq; forall i: Nat; at(s, i) = sub(ONE, at(p, i))
+    [by generalize generalize-p]
+qed
+
+// `1 + r + r² + … = 1/(1 − r)` for `0 <= r < 1` — the assembly this file's two halves were
+// built for, and the foundation every comparison against a geometric tail rests on.
+//
+// NO QUOTIENT RULE IS NEEDED, which is why the route is this one. The limit layer has a product
+// rule but no quotient rule, so rather than divide the closed form by `(1 − r)` the partial sums
+// are exhibited as a POINTWISE PRODUCT of two convergent sequences:
+//
+//     S_k = (1 − rᵏ) · recip(1 − r)
+//
+// `aPartialSumIsTheScaledGap` is that identity, `theGapSequenceConvergesToOne` the left factor's
+// limit, and the right factor is constant. The product rule gives `1 · recip(1 − r)`, and the
+// sequence it produces is identified with the partial-sum sequence by extensionality.
+//
+// `nonzero(1 − r)` IS AN EXPLICIT ANTECEDENT even though `r < 1` implies it
+// (`theGapToOneIsPositive`): the conclusion mentions `recip(1 − r)`, which is elaborated in the
+// PARENT block, outside every `assume` — so the guard has to arrive through the antecedent or
+// the statement is not writable. A caller discharges it from `r < 1` in one step.
+theorem aSubUnitGeometricSeriesSumsToTheClosedForm: forall g: Series; forall r: Real;
+  nonzero(sub(ONE, r)) ->
+  (forall i: Nat; term(g, i) = power(r, i)) ->
+  less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+  summableTo(g, mul(ONE, recip(sub(ONE, r))))
+proof
+  @the-scaled-gap |
+    forall g2: Series; forall r2: Real;
+      (forall i: Nat; term(g2, i) = power(r2, i)) ->
+      nonzero(sub(ONE, r2)) ->
+      (forall k: Nat; sumUpTo(g2, k) = mul(sub(ONE, power(r2, k)), recip(sub(ONE, r2))))
+    [by cite aPartialSumIsTheScaledGap]
+  @the-gap-converges |
+    forall p2, d2: Seq; forall r2: Real;
+      (forall i: Nat; at(p2, i) = power(r2, i)) ->
+      (forall i: Nat; at(d2, i) = sub(ONE, at(p2, i))) ->
+      less_or_equal(ZERO, r2) -> less_than(r2, ONE) ->
+      convergesTo(d2, ONE)
+    [by cite theGapSequenceConvergesToOne]
+  @summable-to-unfolds |
+    forall s: Series; forall total: Real;
+      summableTo(s, total) iff
+      (exists q: Seq; (forall k: Nat; at(q, k) = sumUpTo(s, k)) and convergesTo(q, total))
+    [using import(series) theMeaningOfSummableTo]
+  @the-partial-sums-exist |
+    forall s: Series; exists q: Seq; forall k: Nat; at(q, k) = sumUpTo(s, k)
+    [using import(series) thePartialSumSequenceExists]
+  @a-constant-exists |
+    forall c: Real; exists s: Seq; forall i: Nat; at(s, i) = c
+    [using import(sequence) aConstantSequenceExists]
+  @a-constant-converges |
+    forall s: Seq; forall c: Real; (forall i: Nat; at(s, i) = c) -> convergesTo(s, c)
+    [using import(limit) aConstantSequenceConvergesToItsValue]
+  @a-product-converges |
+    forall s, t: Seq; forall a, b: Real;
+      convergesTo(s, a) -> convergesTo(t, b) ->
+      (exists u: Seq; (forall i: Nat; at(u, i) = mul(at(s, i), at(t, i)))
+      and convergesTo(u, mul(a, b)))
+    [using import(limit) twoConvergentSequencesHaveAConvergentProduct]
+  @sequences-are-their-entries |
+    forall s, t: Seq; (forall i: Nat; at(s, i) = at(t, i)) iff s = t
+    [using import(sequence) aSequenceIsItsEntries]
+  @powers-exist-at |
+    forall r2: Real; exists s: Seq; forall i: Nat; at(s, i) = power(r2, i)
+    [by cite thePowersSequenceExists]
+  @gaps-exist-at |
+    forall p2: Seq; exists s: Seq; forall i: Nat; at(s, i) = sub(ONE, at(p2, i))
+    [by cite theGapsSequenceExists]
+  @generalize-g |
+    fix g: Series {
+      @generalize-r |
+        fix r: Real {
+          @given-gap-nonzero |
+            assume nonzero(sub(ONE, r)) {
+              @gap-nonzero |
+                nonzero(sub(ONE, r))
+                [by hypothesis given-gap-nonzero]
+              @given-terms |
+                assume forall i: Nat; term(g, i) = power(r, i) {
+                  @the-terms |
+                    forall i: Nat; term(g, i) = power(r, i)
+                    [by hypothesis given-terms]
+                  @the-sums-are-scaled-gaps |
+                    forall k: Nat;
+                      sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r)))
+                    [using specialize the-scaled-gap(g, r) the-terms gap-nonzero]
+                  @given-r-nonneg |
+                    assume less_or_equal(ZERO, r) {
+                      @r-nonneg |
+                        less_or_equal(ZERO, r)
+                        [by hypothesis given-r-nonneg]
+                      @given-r-below-one |
+                        assume less_than(r, ONE) {
+                          @r-below-one |
+                            less_than(r, ONE)
+                            [by hypothesis given-r-below-one]
+                          @powers-exist |
+                            exists s: Seq; forall i: Nat; at(s, i) = power(r, i)
+                            [using specialize powers-exist-at(r)]
+                          @with-powers |
+                            unpack p: Seq from powers-exist {
+                              @power-entries |
+                                forall i: Nat; at(p, i) = power(r, i)
+                                [by hypothesis with-powers]
+                              @gaps-exist |
+                                exists s: Seq; forall i: Nat; at(s, i) = sub(ONE, at(p, i))
+                                [using specialize gaps-exist-at(p)]
+                              @with-gaps |
+                                unpack d: Seq from gaps-exist {
+                                  @gap-entries |
+                                    forall i: Nat; at(d, i) = sub(ONE, at(p, i))
+                                    [by hypothesis with-gaps]
+                                  @d-converges |
+                                    convergesTo(d, ONE)
+                                    [using specialize the-gap-converges(p, d, r) power-entries gap-entries r-nonneg r-below-one]
+                                  @constants-exist |
+                                    exists s: Seq;
+                                      forall i: Nat; at(s, i) = recip(sub(ONE, r))
+                                    [using specialize a-constant-exists(recip(sub(ONE, r)))]
+                                  @with-constants |
+                                    unpack c: Seq from constants-exist {
+                                      @constant-entries |
+                                        forall i: Nat; at(c, i) = recip(sub(ONE, r))
+                                        [by hypothesis with-constants]
+                                      @c-converges |
+                                        convergesTo(c, recip(sub(ONE, r)))
+                                        [using specialize a-constant-converges(c, recip(sub(ONE, r))) constant-entries]
+                                      @a-product-exists |
+                                        exists u: Seq;
+                                          (forall i: Nat; at(u, i) = mul(at(d, i), at(c, i)))
+                                          and convergesTo(u, mul(ONE, recip(sub(ONE, r))))
+                                        [using specialize a-product-converges(d, c, ONE, recip(sub(ONE, r))) d-converges c-converges]
+                                      @with-the-product |
+                                        unpack u: Seq from a-product-exists {
+                                          @the-product-facts |
+                                            (forall i: Nat;
+                                              at(u, i) = mul(at(d, i), at(c, i)))
+                                              and convergesTo(u,
+                                              mul(ONE, recip(sub(ONE, r))))
+                                            [by hypothesis with-the-product]
+                                          @product-entries |
+                                            forall i: Nat; at(u, i) = mul(at(d, i), at(c, i))
+                                            [by and_lhs the-product-facts]
+                                          @u-converges |
+                                            convergesTo(u, mul(ONE, recip(sub(ONE, r))))
+                                            [by and_rhs the-product-facts]
+                                          @sums-exist |
+                                            exists q: Seq;
+                                              forall k: Nat; at(q, k) = sumUpTo(g, k)
+                                            [using specialize the-partial-sums-exist(g)]
+                                          @with-sums |
+                                            unpack q: Seq from sums-exist {
+                                              @sum-entries |
+                                                forall k: Nat; at(q, k) = sumUpTo(g, k)
+                                                [by hypothesis with-sums]
+                                              @q-agrees-with-u |
+                                                forall i: Nat; at(q, i) = at(u, i)
+                                                [by generalize agree-at-i]
+                                              @agree-at-i |
+                                                fix i: Nat {
+                                                  @q-at-i |
+                                                    at(q, i) = sumUpTo(g, i)
+                                                    [using specialize sum-entries(i)]
+                                                  @the-sum-at-i |
+                                                    sumUpTo(g, i)
+                                                      = mul(sub(ONE, power(r, i)),
+                                                      recip(sub(ONE, r)))
+                                                    [using specialize the-sums-are-scaled-gaps(i)]
+                                                  @u-at-i |
+                                                    at(u, i) = mul(at(d, i), at(c, i))
+                                                    [using specialize product-entries(i)]
+                                                  @d-at-i |
+                                                    at(d, i) = sub(ONE, at(p, i))
+                                                    [using specialize gap-entries(i)]
+                                                  @p-at-i |
+                                                    at(p, i) = power(r, i)
+                                                    [using specialize power-entries(i)]
+                                                  @c-at-i |
+                                                    at(c, i) = recip(sub(ONE, r))
+                                                    [using specialize constant-entries(i)]
+                                                  @d-at-i-expanded |
+                                                    at(d, i) = sub(ONE, power(r, i))
+                                                    [by rewrite p-at-i d-at-i]
+                                                  @u-with-the-gap |
+                                                    at(u, i)
+                                                      = mul(sub(ONE, power(r, i)), at(c, i))
+                                                    [by rewrite d-at-i-expanded u-at-i]
+                                                  @u-expanded |
+                                                    at(u, i)
+                                                      = mul(sub(ONE, power(r, i)),
+                                                      recip(sub(ONE, r)))
+                                                    [by rewrite c-at-i u-with-the-gap]
+                                                  @u-expanded-flipped |
+                                                    mul(sub(ONE, power(r, i)),
+                                                      recip(sub(ONE, r))) = at(u, i)
+                                                    [by symmetry u-expanded]
+                                                  @the-sum-is-u |
+                                                    sumUpTo(g, i) = at(u, i)
+                                                    [using chain the-sum-at-i u-expanded-flipped]
+                                                  @conclusion-agree |
+                                                    at(q, i) = at(u, i)
+                                                    [using chain q-at-i the-sum-is-u]
+                                                }
+                                              @the-extensionality |
+                                                (forall i: Nat; at(q, i) = at(u, i)) iff q = u
+                                                [using specialize sequences-are-their-entries(q, u)]
+                                              @q-is-u |
+                                                q = u
+                                                [using tautology the-extensionality q-agrees-with-u]
+                                              @q-converges |
+                                                convergesTo(q, mul(ONE, recip(sub(ONE, r))))
+                                                [by rewrite q-is-u u-converges]
+                                              @the-witness-pair |
+                                                (forall k: Nat; at(q, k) = sumUpTo(g, k))
+                                                  and convergesTo(q,
+                                                  mul(ONE, recip(sub(ONE, r))))
+                                                [by both sum-entries q-converges]
+                                              @a-converging-sum-sequence-exists |
+                                                exists q2: Seq;
+                                                  (forall k: Nat; at(q2, k) = sumUpTo(g, k))
+                                                  and convergesTo(q2,
+                                                  mul(ONE, recip(sub(ONE, r))))
+                                                [by witness(q) the-witness-pair]
+                                              @the-summable-equivalence |
+                                                summableTo(g,
+                                                  mul(ONE, recip(sub(ONE, r)))) iff
+                                                  (exists q2: Seq;
+                                                  (forall k: Nat; at(q2, k) = sumUpTo(g, k))
+                                                  and convergesTo(q2,
+                                                  mul(ONE, recip(sub(ONE, r)))))
+                                                [using specialize summable-to-unfolds(g, mul(ONE, recip(sub(ONE, r))))]
+                                              @conclusion-summable-inner |
+                                                summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                                                [using tautology the-summable-equivalence a-converging-sum-sequence-exists]
+                                            }
+                                          @conclusion-from-sums |
+                                            summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                                            [by unpacked with-sums]
+                                        }
+                                      @conclusion-from-the-product |
+                                        summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                                        [by unpacked with-the-product]
+                                    }
+                                  @conclusion-from-constants |
+                                    summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                                    [by unpacked with-constants]
+                                }
+                              @conclusion-from-gaps |
+                                summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                                [by unpacked with-gaps]
+                            }
+                          @conclusion-summable |
+                            summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                            [by unpacked with-powers]
+                        }
+                      @r-below-one-gives-it |
+                        less_than(r, ONE) ->
+                          summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                        [by discharge given-r-below-one]
+                    }
+                  @r-nonneg-gives-it |
+                    less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+                      summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                    [by discharge given-r-nonneg]
+                }
+              @terms-give-it |
+                (forall i: Nat; term(g, i) = power(r, i)) ->
+                  less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+                  summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                [by discharge given-terms]
+            }
+          @conclusion-at-r |
+            nonzero(sub(ONE, r)) ->
+              (forall i: Nat; term(g, i) = power(r, i)) ->
+              less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+              summableTo(g, mul(ONE, recip(sub(ONE, r))))
+            [by discharge given-gap-nonzero]
+        }
+      @discharge-r |
+        forall r: Real;
+          nonzero(sub(ONE, r)) ->
+          (forall i: Nat; term(g, i) = power(r, i)) ->
+          less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+          summableTo(g, mul(ONE, recip(sub(ONE, r))))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall g: Series; forall r: Real;
+      nonzero(sub(ONE, r)) ->
+      (forall i: Nat; term(g, i) = power(r, i)) ->
+      less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+      summableTo(g, mul(ONE, recip(sub(ONE, r))))
+    [by generalize generalize-g]
 qed
