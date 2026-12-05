@@ -240,9 +240,13 @@ Bolzano-Weierstrass approach to Cauchy-completeness, had `completeness` not offe
 one. GENERAL LESSON: before concluding that recursion blocks a construction, check for an
 iterate operator — a closed form through `iterate` satisfies a spec-based builder.
 
-`std/normed/` is now an area: `std/normed/series.b4m` (absolute convergence, moved there from
-`std/function/sequence/series/normed.b4m`, where it was misfiled — it is a property of the
-carrier, not of series) and eventually `std/normed/integral.b4m`.
+The normed layer is `std/real/normed-series.b4m` (absolute convergence) and
+`std/real/normed-integral.b4m` (the Riemann integral of a `Value`-valued function). It sits
+under `std/real/` because `abs` and `dist` map into `Real` — a theory ABOUT ℝ parameterized
+over a carrier, the same reason `std/real/metric.b4m` sits where it does. The `normed-` prefix
+rather than a `sequence/series/` or bare `integral` path: these are the abstractions ℝ and ℂ
+both MODEL, not members of either carrier's own development, and `std/real/integral.b4m` stays
+free for the ℝ instance (which needs the order on values the abstract theory lacks).
 
 ## 10. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
 
