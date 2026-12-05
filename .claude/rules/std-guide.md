@@ -221,6 +221,26 @@ where a bare numeral could satisfy either, which is the one place to read twice.
 
 ## Aliasing, not re-declaring
 
+**A MODEL SOURCE'S DEFINITION BLOCK CANNOT BE AN ALIAS.** Where a carrier discharges a symbol
+arm-for-arm with `<-` (the definitional-discharge form), the source must hold a real definition
+block: an alias is a symbol with no clauses, and there is nothing for `<-` to pair against —
+`'X' is a symbol with no definition clauses, so there is nothing to discharge — map it with
+`:`, not `<-``. Switching to `:` does not rescue it, because the transferred facts that prove
+themselves `[by definition(N) X]` need exactly the clause correspondence that `<-` was
+supplying.
+
+So a definition block duplicated across model-source layers is FORCED, not sloppiness, and the
+alias-not-redeclare rule below does not reach it. `monus` is the worked case: byte-identical in
+`std/ring/polynomial.b4m` and `std/field/polynomial.b4m`, because three carriers
+(`real`/`rational`/`complex` polynomial) discharge it arm-for-arm from each. Collapsing them
+means redesigning those model blocks, not editing a declaration.
+
+That is distinct from the same operation living in the theory that OWNS it, for consumers who
+want the function rather than the model machinery — `std/peano/subtraction.b4m` holds `monus`
+for ℕ's own arithmetic, and a caller with no model in sight should reach for that one.
+
+
+
 **ALIAS what exists; declare bare only what is NEW.** 47 files declare a bare `sort X`
 (61 declarations as of 2026-11-05). Most are legitimate — a root theory with nothing above it
 (`peano`, `set`, `integer`, `real`, `group`, `function`, `field`, `ring`), a schema's opaque

@@ -18,6 +18,7 @@ theory ordering <<< "std/peano/order.b4m"
 sort Nat = peano.Nat
 const ZERO = peano.ZERO
 oper succ = peano.succ
+oper prev = peano.prev
 oper add = peano.add
 oper mul = peano.mul
 fact induction = peano.induction
@@ -60,6 +61,24 @@ axiom subZeroRight: forall a: Nat; sub(a, ZERO) = a
 axiom subSuccSucc: forall a, b: Nat;
   ordering.less_or_equal(b, a) -> sub(succ(a), succ(b)) = sub(a, b)
 
+// -- truncated subtraction --------------------------------------------------
+
+// `monus` is the standard name for truncated subtraction (`i ∸ j`), with three arms:
+// `monus(i, ZERO) = i`, a `succ`/`succ` descent step, and the FLOOR `monus(ZERO, j) = ZERO
+// when j != ZERO`. The floor is load-bearing: without it, `i < j` matches neither of the other
+// two clauses, leaving the symbol undetermined exactly where the flooring needs to happen —
+// which is what the `termination:` obligation below enforces, by forcing every case onto the
+// descent.
+//
+// The recursion descends by `prev` rather than matching `succ` on the left, which the l-value
+// rule requires of a recursive definition — the descent must be readable on the RIGHT. `prev`
+// is guarded (`requires n != ZERO`), and each arm's own condition discharges it.
+oper monus(i: Nat, j: Nat) => Nat:
+  monus(i, ZERO) = i;
+  monus(i, j) = monus(prev(i), prev(j)) when i != ZERO and j != ZERO;
+  monus(ZERO, j) = ZERO when j != ZERO.
+  termination(peano): _, {monusIsGrounded, monusGrounded}, _
+
 // -- forwarded theorems -----------------------------------------------------
 
 intheory subSelf
@@ -74,6 +93,11 @@ intheory aDifferenceIsAtMostItsMinuend
 intheory succOfSubLeft
 intheory aCommonAmountCancelsUnderNestedSubtraction
 intheory aSumBelowGivesADifferenceAbove
+intheory monusFloorsAtZero
+intheory monusIsGrounded
+intheory monusSelfVanishes
+intheory monusAtZero
+intheory monusSteps
 
 // -- theorems ---------------------------------------------------------------
 
@@ -1834,4 +1858,240 @@ proof
       less_or_equal(j, i) ->
       less_than(x, sub(i, j))
     [by generalize generalize-x]
+qed
+
+theorem monusAtZero:
+  forall i: Nat; monus(i, ZERO) = i
+proof
+  @conclusion |
+    forall i: Nat; monus(i, ZERO) = i
+    [by definition(0) monus]
+qed
+
+// The `succ`/`succ` step, DERIVED rather than a clause: the definition descends by `prev`
+// (the l-value rule keeps patterns off the left), so this restates it at a successor pair,
+// where `prevOfSucc` collapses both `prev`s. All four call sites below cite this theorem, not
+// the clause, so the clause's guard never reaches them.
+theorem monusSteps:
+  forall i, j: Nat;
+  monus(succ(i), succ(j)) = monus(i, j)
+proof
+  @the-recursive-clause |
+    forall i2: Nat; forall j2: Nat;
+      (i2 != ZERO and j2 != ZERO) -> monus(i2, j2) = monus(prev(i2), prev(j2))
+    [by definition(1) monus]
+  @prev-undoes-succ |
+    forall n: Nat; prev(succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall a: Nat; succ(a) != ZERO
+    [using import(peano) succNotZero]
+  @generalize-i |
+    fix i: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @succ-i-is-nonzero |
+            succ(i) != ZERO
+            [using specialize a-successor-is-never-zero(i)]
+          @succ-j-is-nonzero |
+            succ(j) != ZERO
+            [using specialize a-successor-is-never-zero(j)]
+          @both-are-nonzero |
+            succ(i) != ZERO and succ(j) != ZERO
+            [by both succ-i-is-nonzero succ-j-is-nonzero]
+          @clause-at-the-successor-pair |
+            monus(succ(i), succ(j)) = monus(prev(succ(i)), prev(succ(j)))
+            [using specialize the-recursive-clause(succ(i), succ(j)) both-are-nonzero]
+          @prev-of-succ-i |
+            prev(succ(i)) = i
+            [using specialize prev-undoes-succ(i)]
+          @prev-of-succ-j |
+            prev(succ(j)) = j
+            [using specialize prev-undoes-succ(j)]
+          @first-prev-collapsed |
+            monus(succ(i), succ(j)) = monus(i, prev(succ(j)))
+            [by rewrite prev-of-succ-i clause-at-the-successor-pair]
+          @conclusion-step-at-i-j |
+            monus(succ(i), succ(j)) = monus(i, j)
+            [by rewrite prev-of-succ-j first-prev-collapsed]
+        }
+      @discharge-j |
+        forall j: Nat; monus(succ(i), succ(j)) = monus(i, j)
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall i, j: Nat;
+      monus(succ(i), succ(j)) = monus(i, j)
+    [by generalize generalize-i]
+qed
+
+// The FLOOR arm, exposed as a theorem like the other two. `monus` is truncated
+// subtraction, so once the first argument runs out the result stays at ZERO however much is
+// left to subtract. This arm did not exist before the termination work: the two-clause version
+// left `i < j` matching no clause at all.
+theorem monusFloorsAtZero:
+  forall j: Nat; j != ZERO -> monus(ZERO, j) = ZERO
+proof
+  @conclusion |
+    forall j: Nat; j != ZERO -> monus(ZERO, j) = ZERO
+    [by definition(2) monus]
+qed
+
+// Strategy: induction on the SECOND argument, split by the clause's own disjuncts. The one
+// subtlety is that `prev(i) != ZERO` does NOT follow from `i != ZERO` (take i = 1), so the
+// inductive hypothesis is not applicable at `prev(i)` — and does not need to be, because that
+// is exactly the case the second disjunct covers. `tautology` picks whichever disjunct holds.
+lemma monusReachesABaseFromAPredecessor: forall k: Nat;
+  (forall i2: Nat; (i2 != ZERO and k != ZERO) -> monusGrounded(i2, k))
+  -> (forall i: Nat; (i != ZERO and succ(k) != ZERO) -> monusGrounded(i, succ(k)))
+proof
+  @the-generated-clause |
+    forall i3: Nat; forall j3: Nat;
+      monusGrounded(i3, j3) iff
+      (monusGrounded(prev(i3), prev(j3)) or prev(i3) = ZERO or prev(j3) = ZERO)
+    [by definition monusGrounded]
+  @prev-undoes-succ |
+    forall n: Nat; prev(succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall a: Nat; succ(a) != ZERO
+    [using import(peano) succNotZero]
+  @generalize-k |
+    fix k: Nat {
+      @given-the-inductive-hypothesis |
+        assume forall i2: Nat; (i2 != ZERO and k != ZERO) -> monusGrounded(i2, k) {
+          @inductive-hypothesis |
+            forall i2: Nat; (i2 != ZERO and k != ZERO) -> monusGrounded(i2, k)
+            [by hypothesis given-the-inductive-hypothesis]
+          // `prev` is guarded, so this must precede every term that writes `prev(succ(k))`.
+          @succ-k-is-nonzero |
+            succ(k) != ZERO
+            [using specialize a-successor-is-never-zero(k)]
+          @prev-of-succ-k-is-k |
+            prev(succ(k)) = k
+            [using specialize prev-undoes-succ(k)]
+          @generalize-i |
+            fix i: Nat {
+              @given-i-nonzero-and-succ-k-nonzero |
+                assume i != ZERO and succ(k) != ZERO {
+                  @i-is-nonzero-and-so-is-succ-k |
+                    i != ZERO and succ(k) != ZERO
+                    [by hypothesis given-i-nonzero-and-succ-k-nonzero]
+                  @i-is-nonzero |
+                    i != ZERO
+                    [by and_lhs i-is-nonzero-and-so-is-succ-k]
+                  @clause-at-i-and-succ-k |
+                    monusGrounded(i, succ(k)) iff
+                      (monusGrounded(prev(i), prev(succ(k))) or prev(i) = ZERO
+                      or prev(succ(k)) = ZERO)
+                    [using specialize the-generated-clause(i, succ(k))]
+                  @clause-with-the-predecessor-collapsed |
+                    monusGrounded(i, succ(k)) iff
+                      (monusGrounded(prev(i), k) or prev(i) = ZERO or k = ZERO)
+                    [by rewrite prev-of-succ-k-is-k clause-at-i-and-succ-k]
+                  @the-inductive-hypothesis-at-the-predecessor |
+                    (prev(i) != ZERO and k != ZERO) -> monusGrounded(prev(i), k)
+                    [using specialize inductive-hypothesis(prev(i))]
+                  @conclusion-grounded-at-succ-k |
+                    monusGrounded(i, succ(k))
+                    [using tautology clause-with-the-predecessor-collapsed
+                      the-inductive-hypothesis-at-the-predecessor]
+                }
+              @nonzero-implies-grounded-at-succ-k |
+                (i != ZERO and succ(k) != ZERO) -> monusGrounded(i, succ(k))
+                [by discharge given-i-nonzero-and-succ-k-nonzero]
+            }
+          @conclusion-for-all-i |
+            forall i: Nat; (i != ZERO and succ(k) != ZERO) -> monusGrounded(i, succ(k))
+            [by generalize generalize-i]
+        }
+      @the-hypothesis-implies-the-step |
+        (forall i2: Nat; (i2 != ZERO and k != ZERO) -> monusGrounded(i2, k))
+          -> (forall i: Nat; (i != ZERO and succ(k) != ZERO) -> monusGrounded(i, succ(k)))
+        [by discharge given-the-inductive-hypothesis]
+    }
+  @conclusion |
+    forall k: Nat;
+      (forall i2: Nat; (i2 != ZERO and k != ZERO) -> monusGrounded(i2, k))
+      -> (forall i: Nat; (i != ZERO and succ(k) != ZERO) -> monusGrounded(i, succ(k)))
+    [by generalize generalize-k]
+qed
+
+// Strategy: `peano.induction` on the second argument. The base is VACUOUS — at j = ZERO the
+// antecedent demands `ZERO != ZERO` — so every bit of content is in the step above.
+theorem monusIsGrounded: forall i: Nat; forall j: Nat;
+  (i != ZERO and j != ZERO) -> monusGrounded(i, j)
+proof
+  @zero-is-itself |
+    ZERO = ZERO
+    [by reflexivity]
+  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
+  // vacuous antecedent can be refuted inside it.
+  @base-case-proof |
+    fix i: Nat {
+      @conclusion-vacuously-grounded-at-zero |
+        (i != ZERO and ZERO != ZERO) -> monusGrounded(i, ZERO)
+        [using tautology zero-is-itself]
+    }
+  @base-case |
+    forall i: Nat; (i != ZERO and ZERO != ZERO) -> monusGrounded(i, ZERO)
+    [by generalize base-case-proof]
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall i2: Nat; (i2 != ZERO and k != ZERO) -> monusGrounded(i2, k))
+      -> (forall i: Nat; (i != ZERO and succ(k) != ZERO) -> monusGrounded(i, succ(k)))
+    [by cite monusReachesABaseFromAPredecessor]
+  @grounded-for-every-second-argument |
+    forall j: Nat; forall i: Nat; (i != ZERO and j != ZERO) -> monusGrounded(i, j)
+    [using instantiation peano.induction((fun j: Nat => (forall i: Nat; (i != ZERO and j != ZERO) -> monusGrounded(i, j)))) base-case induction-step-for-all-k]
+  @generalize-i |
+    fix i: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @grounded-at-j-and-i |
+            (i != ZERO and j != ZERO) -> monusGrounded(i, j)
+            [using specialize grounded-for-every-second-argument(j, i)]
+        }
+      @discharge-j |
+        forall j: Nat; (i != ZERO and j != ZERO) -> monusGrounded(i, j)
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall i: Nat; forall j: Nat; (i != ZERO and j != ZERO) -> monusGrounded(i, j)
+    [by generalize generalize-i]
+qed
+
+// monus(n, n) = ZERO: no slack remains when the index reaches the total. This is what
+// makes the (n+1)-st row empty at bound n, so the shortened rows stop growing exactly where
+// the triangle does.
+theorem monusSelfVanishes: forall n: Nat; monus(n, n) = ZERO
+proof
+  @base-case |
+    monus(ZERO, ZERO) = ZERO
+    [using specialize monusAtZero(ZERO)]
+  @induction-step |
+    fix k: Nat {
+      @given-the-hypothesis |
+        assume monus(k, k) = ZERO {
+          @the-hypothesis |
+            monus(k, k) = ZERO
+            [by hypothesis given-the-hypothesis]
+          @the-gap-steps-down |
+            monus(succ(k), succ(k)) = monus(k, k)
+            [using specialize monusSteps(k, k)]
+          @conclusion-at-succ-k |
+            monus(succ(k), succ(k)) = ZERO
+            [using chain the-gap-steps-down the-hypothesis]
+        }
+      @induction-step-at-k |
+        (monus(k, k) = ZERO) -> (monus(succ(k), succ(k)) = ZERO)
+        [by discharge given-the-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (monus(k, k) = ZERO) -> (monus(succ(k), succ(k)) = ZERO)
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; monus(n, n) = ZERO
+    [using instantiation peano.induction((fun z: Nat => monus(z, z) = ZERO)) base-case induction-step-for-all-k]
 qed
