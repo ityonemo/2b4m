@@ -1556,6 +1556,38 @@ fixture AND a negative control, in `tests/cases/sorts/`.
 
 ---
 
+## 36. An AXIOM may write a guarded term unguarded; a PROOF instantiating it may not
+
+`std/nested-sum.b4m` states its own recurrence with an unguarded guarded operation:
+
+```2b4m
+oper sub(a: Nat, b: Nat) => Nat requires ordering.less_or_equal(b, a)   // std/peano/subtraction.b4m
+axiom shortenedRowsSucc: forall m, n: Nat;
+  shortenedRows(succ(m), n) = combine(shortenedRows(m, n), rowUpTo(m, sub(n, m)))
+```
+
+`sub(n, m)` owes `m <= n`, which is false for `m > n`. The axiom declares fine — nothing
+discharges a guard inside an axiom's STATEMENT — and the file's own proofs are fine, because
+each one has the bound in hand from the rearrangement's `m <= succ(n)` guard.
+
+**What bites is a CONSUMER whose induction instantiates the recurrence at a free row count.**
+Carrying the same shape into `std/real/sequence/series/cauchy-product.b4m` produced
+`unproved obligation: 'less_than(k, n) or k = n'` at the instantiation site — twice, in two
+different lemmas, because the guard is owed per use and the induction has no such bound.
+
+**THE FIX IS `monus`, AND IT IS THE CORRECT OPERATOR, not a workaround.** Past the diagonal a
+row genuinely contributes nothing, which is exactly what the flooring `monus(n, m) = ZERO` for
+`m > n` expresses; and `monus` agrees with `sub` on `m <= n`, where the rearrangement lives. The
+counterparts needed are already proved and guard-free on the term: `monusRisesWithItsMinuend`
+replaces `succOfSubLeft` (and takes ONE hypothesis rather than two), `monusSelfVanishes`
+replaces `subSelf`.
+
+**The general lesson:** a guarded operation inside an axiom is a debt deferred to every
+instantiation, not a discharged one. When writing a recurrence over an index that may run past
+its bound, reach for the TOTAL operation at declaration time — the guard buys nothing there and
+costs every consumer. Same judgement as `binomialSum`'s truncated exponent in
+`std/real/binomial.b4m`.
+
 ## Source files
 
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.
