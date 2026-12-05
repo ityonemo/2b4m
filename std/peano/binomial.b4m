@@ -1,0 +1,293 @@
+// std/peano/binomial.b4m — the BINOMIAL COEFFICIENT C(n, k), by PASCAL'S RECURRENCE.
+//
+// `choose(n, k)` counts the k-subsets of an n-set. Pinned by the recurrence rather than by
+// `n!/(k!(n−k)!)`: the quotient form needs ℕ division and a divisibility proof before it is
+// even well-defined, while the recurrence is total and needs neither.
+//
+// THE THREE CLAUSES are axioms rather than a definition block for the reason
+// `std/peano/factorial.b4m` gives — a bare constant on a clause's right-hand side reads as a
+// clause variable. They recurse on the FIRST index with the second free, which is a single-index
+// recursion and so needs no termination story beyond ℕ's own.
+//
+// `choose(0, k+1) = 0` is the edge that makes the coefficient vanish above the diagonal, and it
+// is what lets the binomial theorem's sum stop at n rather than running forever.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+
+sort Nat = peano.Nat
+const ZERO = peano.ZERO
+const ONE = peano.ONE
+oper succ = peano.succ
+oper add = peano.add
+pred less_than = peano_order.less_than
+fact induction = peano.induction
+
+oper choose(n: Nat, k: Nat) => Nat
+axiom chooseZeroRight: forall n: Nat; choose(n, ZERO) = ONE
+axiom chooseZeroLeft: forall k: Nat; choose(ZERO, succ(k)) = ZERO
+axiom chooseSucc: forall n, k: Nat;
+  choose(succ(n), succ(k)) = add(choose(n, k), choose(n, succ(k)))
+
+// What this file proves (verified manifest):
+intheory chooseAboveTheDiagonalVanishes
+intheory chooseOnTheDiagonalIsOne
+
+// C(n, k) = 0 once k exceeds n — the vanishing that bounds the binomial theorem's sum.
+// Induction on n with k universally quantified inside, since the recurrence's step consults
+// BOTH C(n, k) and C(n, succ k).
+theorem chooseAboveTheDiagonalVanishes: forall n: Nat;
+  forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO
+proof
+  @zero-case |
+    forall k: Nat; choose(ZERO, succ(k)) = ZERO
+    [by cite chooseZeroLeft]
+  @step-case |
+    forall n2, k2: Nat;
+      choose(succ(n2), succ(k2)) = add(choose(n2, k2), choose(n2, succ(k2)))
+    [by cite chooseSucc]
+  @nothing-below-zero |
+    forall k: Nat; not less_than(k, ZERO)
+    [using import(peano_order) notLessThanZero]
+  @a-positive-is-a-successor |
+    forall k: Nat; k = ZERO or (exists j: Nat; k = succ(j))
+    [using import(peano) zeroOrSucc]
+  @successor-order |
+    forall x, y: Nat; less_than(succ(x), succ(y)) -> less_than(x, y)
+    [using import(peano_order) succReflectsOrder]
+  @below-succ-from-below |
+    forall x, y: Nat; less_than(x, y) -> less_than(x, succ(y))
+    [using import(peano_order) lessThanSuccRight]
+  @add-zero-left |
+    forall b: Nat; add(ZERO, b) = b
+    [using import(peano) addZeroLeft]
+  @zeros-add |
+    add(ZERO, ZERO) = ZERO
+    [using specialize add-zero-left(ZERO)]
+  @base-case |
+    forall k: Nat; less_than(ZERO, k) -> choose(ZERO, k) = ZERO
+    [by generalize base-at-k]
+  @base-at-k |
+    fix k: Nat {
+      @given-zero-below-k |
+        assume less_than(ZERO, k) {
+          @zero-below-k |
+            less_than(ZERO, k)
+            [by hypothesis given-zero-below-k]
+          @k-is-zero-or-succ |
+            k = ZERO or (exists j: Nat; k = succ(j))
+            [using specialize a-positive-is-a-successor(k)]
+          @conclusion-base-at-k |
+            choose(ZERO, k) = ZERO
+            case k-is-zero-or-succ {
+              @when-k-is-zero |
+                assume k = ZERO {
+                  @k-is-zero |
+                    k = ZERO
+                    [by hypothesis when-k-is-zero]
+                  @zero-below-zero |
+                    less_than(ZERO, ZERO)
+                    [by rewrite k-is-zero zero-below-k]
+                  @nothing-below-zero-here |
+                    not less_than(ZERO, ZERO)
+                    [using specialize nothing-below-zero(ZERO)]
+                  @conclusion-vacuous |
+                    choose(ZERO, k) = ZERO
+                    [using tautology zero-below-zero nothing-below-zero-here]
+                }
+              @when-k-is-succ |
+                assume exists j: Nat; k = succ(j) {
+                  @k-is-a-succ |
+                    exists j: Nat; k = succ(j)
+                    [by hypothesis when-k-is-succ]
+                  @with-the-predecessor |
+                    unpack j: Nat from k-is-a-succ {
+                      @k-is-succ-j |
+                        k = succ(j)
+                        [by hypothesis with-the-predecessor]
+                      @choose-at-succ-j |
+                        choose(ZERO, succ(j)) = ZERO
+                        [using specialize zero-case(j)]
+                      @conclusion-at-succ |
+                        choose(ZERO, k) = ZERO
+                        [by rewrite k-is-succ-j choose-at-succ-j]
+                    }
+                  @conclusion-from-the-predecessor |
+                    choose(ZERO, k) = ZERO
+                    [by unpacked with-the-predecessor]
+                }
+            }
+        }
+      @conclusion-base-implication |
+        less_than(ZERO, k) -> choose(ZERO, k) = ZERO
+        [by discharge given-zero-below-k]
+    }
+  @induction-step-for-all-n |
+    forall n: Nat;
+      (forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO) ->
+      (forall k: Nat; less_than(succ(n), k) -> choose(succ(n), k) = ZERO)
+    [by generalize induction-step]
+  @induction-step |
+    fix n: Nat {
+      @given-the-hypothesis |
+        assume forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO {
+          @the-hypothesis |
+            forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO
+            [by hypothesis given-the-hypothesis]
+          @the-step-at-every-k |
+            forall k: Nat; less_than(succ(n), k) -> choose(succ(n), k) = ZERO
+            [by generalize step-at-k]
+          @step-at-k |
+            fix k: Nat {
+              @given-succ-n-below-k |
+                assume less_than(succ(n), k) {
+                  @succ-n-below-k |
+                    less_than(succ(n), k)
+                    [by hypothesis given-succ-n-below-k]
+                  @k-is-zero-or-succ |
+                    k = ZERO or (exists j: Nat; k = succ(j))
+                    [using specialize a-positive-is-a-successor(k)]
+                  @conclusion-step-at-k |
+                    choose(succ(n), k) = ZERO
+                    case k-is-zero-or-succ {
+                      @when-k-is-zero |
+                        assume k = ZERO {
+                          @k-is-zero |
+                            k = ZERO
+                            [by hypothesis when-k-is-zero]
+                          @succ-n-below-zero |
+                            less_than(succ(n), ZERO)
+                            [by rewrite k-is-zero succ-n-below-k]
+                          @nothing-below-zero-here |
+                            not less_than(succ(n), ZERO)
+                            [using specialize nothing-below-zero(succ(n))]
+                          @conclusion-vacuous-step |
+                            choose(succ(n), k) = ZERO
+                            [using tautology succ-n-below-zero nothing-below-zero-here]
+                        }
+                      @when-k-is-succ |
+                        assume exists j: Nat; k = succ(j) {
+                          @k-is-a-succ |
+                            exists j: Nat; k = succ(j)
+                            [by hypothesis when-k-is-succ]
+                          @with-the-predecessor |
+                            unpack j: Nat from k-is-a-succ {
+                              @k-is-succ-j |
+                                k = succ(j)
+                                [by hypothesis with-the-predecessor]
+                              @succ-n-below-succ-j |
+                                less_than(succ(n), succ(j))
+                                [by rewrite k-is-succ-j succ-n-below-k]
+                              @n-below-j |
+                                less_than(n, j)
+                                [using specialize successor-order(n, j) succ-n-below-succ-j]
+                              @n-below-succ-j |
+                                less_than(n, succ(j))
+                                [using specialize below-succ-from-below(n, j) n-below-j]
+                              @the-left-vanishes |
+                                choose(n, j) = ZERO
+                                [using specialize the-hypothesis(j) n-below-j]
+                              @the-right-vanishes |
+                                choose(n, succ(j)) = ZERO
+                                [using specialize the-hypothesis(succ(j)) n-below-succ-j]
+                              @the-recurrence |
+                                choose(succ(n), succ(j))
+                                  = add(choose(n, j), choose(n, succ(j)))
+                                [using specialize step-case(n, j)]
+                              @with-the-left |
+                                choose(succ(n), succ(j)) = add(ZERO, choose(n, succ(j)))
+                                [by rewrite the-left-vanishes the-recurrence]
+                              @with-both |
+                                choose(succ(n), succ(j)) = add(ZERO, ZERO)
+                                [by rewrite the-right-vanishes with-the-left]
+                              @the-sum-vanishes |
+                                choose(succ(n), succ(j)) = ZERO
+                                [using chain with-both zeros-add]
+                              @conclusion-at-succ-j |
+                                choose(succ(n), k) = ZERO
+                                [by rewrite k-is-succ-j the-sum-vanishes]
+                            }
+                          @conclusion-from-the-predecessor |
+                            choose(succ(n), k) = ZERO
+                            [by unpacked with-the-predecessor]
+                        }
+                    }
+                }
+              @conclusion-step-implication |
+                less_than(succ(n), k) -> choose(succ(n), k) = ZERO
+                [by discharge given-succ-n-below-k]
+            }
+        }
+      @conclusion-step-discharged |
+        (forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO) ->
+          (forall k: Nat; less_than(succ(n), k) -> choose(succ(n), k) = ZERO)
+        [by discharge given-the-hypothesis]
+    }
+  @conclusion |
+    forall n: Nat; forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO
+    [using instantiation induction((fun n: Nat => forall k: Nat; less_than(n, k) -> choose(n, k) = ZERO)) base-case induction-step-for-all-n]
+qed
+
+// C(n, n) = 1 — the diagonal. Induction on n: at zero it is `chooseZeroRight`, and the step
+// splits `C(n+1, n+1)` into `C(n, n) + C(n, n+1)`, where the first is the hypothesis and the
+// second vanishes by `chooseAboveTheDiagonalVanishes`.
+theorem chooseOnTheDiagonalIsOne: forall n: Nat; choose(n, n) = ONE
+proof
+  @at-zero-right |
+    forall n2: Nat; choose(n2, ZERO) = ONE
+    [by cite chooseZeroRight]
+  @the-recurrence |
+    forall n2, k2: Nat;
+      choose(succ(n2), succ(k2)) = add(choose(n2, k2), choose(n2, succ(k2)))
+    [by cite chooseSucc]
+  @above-the-diagonal |
+    forall n2: Nat; forall k2: Nat; less_than(n2, k2) -> choose(n2, k2) = ZERO
+    [by cite chooseAboveTheDiagonalVanishes]
+  @below-its-successor |
+    forall x: Nat; less_than(x, succ(x))
+    [using import(peano_order) lessThanSelf]
+  @adding-zero |
+    forall b: Nat; add(b, ZERO) = b
+    [using import(peano) addZeroRight]
+  @base-case |
+    choose(ZERO, ZERO) = ONE
+    [using specialize at-zero-right(ZERO)]
+  @induction-step-for-all-n |
+    forall n: Nat; choose(n, n) = ONE -> choose(succ(n), succ(n)) = ONE
+    [by generalize induction-step]
+  @induction-step |
+    fix n: Nat {
+      @given-the-hypothesis |
+        assume choose(n, n) = ONE {
+          @the-hypothesis |
+            choose(n, n) = ONE
+            [by hypothesis given-the-hypothesis]
+          @the-split |
+            choose(succ(n), succ(n)) = add(choose(n, n), choose(n, succ(n)))
+            [using specialize the-recurrence(n, n)]
+          @n-below-its-successor |
+            less_than(n, succ(n))
+            [using specialize below-its-successor(n)]
+          @the-upper-term-vanishes |
+            choose(n, succ(n)) = ZERO
+            [using specialize above-the-diagonal(n, succ(n)) n-below-its-successor]
+          @with-the-upper-gone |
+            choose(succ(n), succ(n)) = add(choose(n, n), ZERO)
+            [by rewrite the-upper-term-vanishes the-split]
+          @the-sum-collapses |
+            add(choose(n, n), ZERO) = choose(n, n)
+            [using specialize adding-zero(choose(n, n))]
+          @at-the-hypothesis |
+            choose(succ(n), succ(n)) = choose(n, n)
+            [using chain with-the-upper-gone the-sum-collapses]
+          @conclusion-step |
+            choose(succ(n), succ(n)) = ONE
+            [using chain at-the-hypothesis the-hypothesis]
+        }
+      @conclusion-at-n |
+        choose(n, n) = ONE -> choose(succ(n), succ(n)) = ONE
+        [by discharge given-the-hypothesis]
+    }
+  @conclusion |
+    forall n: Nat; choose(n, n) = ONE
+    [using instantiation induction((fun n: Nat => choose(n, n) = ONE)) base-case induction-step-for-all-n]
+qed
