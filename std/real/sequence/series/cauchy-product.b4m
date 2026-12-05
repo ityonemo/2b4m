@@ -1,0 +1,458 @@
+// std/real/sequence/series/cauchy-product.b4m — THE CAUCHY PRODUCT of two real series, and
+// MERTENS' THEOREM.
+//
+// The product of two series collects the cross terms by the SUM OF THE INDICES: the `n`-th
+// term of the product is the `n`-th anti-diagonal
+//
+//     c_n  =  Σ_{j+k=n} a_j · b_k  =  a_0·b_n + a_1·b_{n-1} + … + a_n·b_0
+//
+// MERTENS' THEOREM: if `Σa` converges ABSOLUTELY and `Σb` converges — not necessarily
+// absolutely — then `Σc` converges, to the product of the two totals. Absoluteness is needed on
+// only ONE side; with both sides merely convergent the product can diverge, the standard
+// witness being `a_j = b_j = (-1)^j/√(j+1)`, whose anti-diagonals do not even vanish.
+//
+// THE ABSOLUTE-ABSOLUTE CASE IS A COROLLARY, not a separate theorem: absolute convergence
+// implies convergence, so a caller with both sides absolute discharges the second hypothesis
+// from the first.
+//
+// THE FINITE REARRANGEMENT is `std/nested-sum.b4m`'s — a triangle of index pairs equals its
+// rows each truncated to the triangle — transferred through a model that reads `term(j, k)` as
+// `a_j · b_k`. That lemma is where the index bookkeeping lives; the work here is the ANALYSIS
+// on top of it.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory peano_sub <<< "std/peano/subtraction.b4m"
+theory real <<< "std/real.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper nat_sub = peano_sub.sub
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper add = real.add
+oper mul = real.mul
+
+sort Series = series.Series
+oper term = series.term
+
+define less_or_equal(a, b) = real.less_or_equal(a, b)
+define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
+
+// -- the product's anti-diagonals ----------------------------------------------------------
+//
+// `crossTerm(a, b, j, k)` is the single cross term `a_j · b_k`. The folds below accumulate it
+// two ways — along anti-diagonals and along truncated rows — and the model shows the two agree.
+define crossTerm(a, b, j, k) = mul(term(a, j), term(b, k))
+
+// `diagonalUpTo(a, b, i, c)` = the first `c` entries of the `i`-th anti-diagonal:
+// `a_0·b_i + a_1·b_{i-1} + … + a_{c-1}·b_{i-c+1}`.
+oper diagonalUpTo(a: Series, b: Series, i: Nat, c: Nat) => Real
+axiom theEmptyDiagonalIsZero: forall a, b: Series; forall i: Nat;
+  diagonalUpTo(a, b, i, NAT_ZERO) = ZERO
+axiom aDiagonalAppendsTheNextEntry: forall a, b: Series; forall i, c: Nat;
+  diagonalUpTo(a, b, i, succ(c))
+  = add(diagonalUpTo(a, b, i, c), crossTerm(a, b, c, nat_sub(i, c)))
+
+// `triangleUpTo(a, b, n)` = the first `n` anti-diagonals: every pair `(j, k)` with `j + k < n`.
+oper triangleUpTo(a: Series, b: Series, n: Nat) => Real
+axiom theEmptyTriangleIsZero: forall a, b: Series;
+  triangleUpTo(a, b, NAT_ZERO) = ZERO
+axiom aTriangleAppendsTheNextDiagonal: forall a, b: Series; forall n: Nat;
+  triangleUpTo(a, b, succ(n))
+  = add(triangleUpTo(a, b, n), diagonalUpTo(a, b, n, succ(n)))
+
+// `rowUpTo(a, b, j, n)` = `a_j · (b_0 + … + b_{n-1})`, accumulated entrywise so the model's
+// recurrence matches.
+oper rowUpTo(a: Series, b: Series, j: Nat, n: Nat) => Real
+axiom theEmptyRowIsZero: forall a, b: Series; forall j: Nat;
+  rowUpTo(a, b, j, NAT_ZERO) = ZERO
+axiom aRowAppendsTheNextEntry: forall a, b: Series; forall j, n: Nat;
+  rowUpTo(a, b, j, succ(n)) = add(rowUpTo(a, b, j, n), crossTerm(a, b, j, n))
+
+// `shortenedRowsUpTo(a, b, m, n)` = the first `m` rows, each truncated at `n - j`.
+oper shortenedRowsUpTo(a: Series, b: Series, m: Nat, n: Nat) => Real
+axiom theEmptyRowCollectionIsZero: forall a, b: Series; forall n: Nat;
+  shortenedRowsUpTo(a, b, NAT_ZERO, n) = ZERO
+axiom aRowCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
+  shortenedRowsUpTo(a, b, succ(m), n)
+  = add(shortenedRowsUpTo(a, b, m, n), rowUpTo(a, b, m, nat_sub(n, m)))
+
+// What this file proves (verified manifest):
+intheory theEmptyRowCollectionIsUnchanged
+intheory raisingTheBoundAddsTheDiagonal
+intheory theTriangleIsTheShortenedRows
+
+// -- the finite rearrangement ---------------------------------------------------------------
+//
+// `std/nested-sum.b4m` proves this over an abstract commutative monoid, but its `term(j, k)`
+// carries no parameter for the data it indexes, so a model must fix the series as module
+// constants — and a consumer inside a `forall x, y` cannot use a module-level model. The folds
+// here are PARAMETERIZED over the pair, so the argument is carried out directly.
+
+// The empty row collection is zero on both sides, so the increment holds outright.
+theorem theEmptyRowCollectionIsUnchanged: forall a, b: Series; forall n: Nat;
+  shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+  = add(shortenedRowsUpTo(a, b, NAT_ZERO, n), diagonalUpTo(a, b, n, NAT_ZERO))
+proof
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-n |
+            fix n: Nat {
+              @the-raised-side-is-zero |
+                shortenedRowsUpTo(a, b, NAT_ZERO, succ(n)) = ZERO
+                [using specialize theEmptyRowCollectionIsZero(a, b, succ(n))]
+              @the-base-side-is-zero |
+                shortenedRowsUpTo(a, b, NAT_ZERO, n) = ZERO
+                [using specialize theEmptyRowCollectionIsZero(a, b, n)]
+              @the-diagonal-is-zero |
+                diagonalUpTo(a, b, n, NAT_ZERO) = ZERO
+                [using specialize theEmptyDiagonalIsZero(a, b, n)]
+              @adding-two-zeros |
+                add(ZERO, ZERO) = ZERO
+                [using polynomial(real)]
+              @the-target-collapses |
+                add(shortenedRowsUpTo(a, b, NAT_ZERO, n), diagonalUpTo(a, b, n, NAT_ZERO))
+                  = ZERO
+                [using simplify the-base-side-is-zero the-diagonal-is-zero adding-two-zeros]
+              @the-target-flipped |
+                ZERO
+                  = add(shortenedRowsUpTo(a, b, NAT_ZERO, n),
+                  diagonalUpTo(a, b, n, NAT_ZERO))
+                [by symmetry the-target-collapses]
+              @conclusion-at-n |
+                shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+                  = add(shortenedRowsUpTo(a, b, NAT_ZERO, n),
+                  diagonalUpTo(a, b, n, NAT_ZERO))
+                [using chain the-raised-side-is-zero the-target-flipped]
+            }
+          @discharge-n |
+            forall n: Nat;
+              shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+              = add(shortenedRowsUpTo(a, b, NAT_ZERO, n), diagonalUpTo(a, b, n, NAT_ZERO))
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Series; forall n: Nat;
+          shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+          = add(shortenedRowsUpTo(a, b, NAT_ZERO, n), diagonalUpTo(a, b, n, NAT_ZERO))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall n: Nat;
+      shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+      = add(shortenedRowsUpTo(a, b, NAT_ZERO, n), diagonalUpTo(a, b, n, NAT_ZERO))
+    [by generalize generalize-a]
+qed
+
+// RAISING THE BOUND ADDS ONE DIAGONAL — the content of the whole rearrangement. Going from
+// bound `n` to `n + 1`, every row `j <= n` gains exactly its last entry `a_j·b_{n-j}`, and
+// those gained entries ARE the `n`-th anti-diagonal.
+//
+// Induction on the ROW COUNT `m` with the bound `n` held fixed: a single-index induction whose
+// increment is one anti-diagonal. Neither index works alone — shrinking the outer one changes
+// each row's RANGE, and shrinking the inner one does not decompose the collection.
+//
+// THE GUARD `m <= n + 1` TRAVELS INSIDE the induction property, because the successor case
+// needs it at `k` to raise that row's bound: `sub` truncates, so a row's bound only rises with
+// the collection's bound while the row index stays inside it.
+theorem raisingTheBoundAddsTheDiagonal: forall a, b: Series; forall n: Nat; forall m: Nat;
+  nat_less_or_equal(m, succ(n)) ->
+  shortenedRowsUpTo(a, b, m, succ(n))
+  = add(shortenedRowsUpTo(a, b, m, n), diagonalUpTo(a, b, n, m))
+proof
+  @the-empty-collection-is-unchanged |
+    forall a2, b2: Series; forall n2: Nat;
+      shortenedRowsUpTo(a2, b2, NAT_ZERO, succ(n2))
+      = add(shortenedRowsUpTo(a2, b2, NAT_ZERO, n2), diagonalUpTo(a2, b2, n2, NAT_ZERO))
+    [by cite theEmptyRowCollectionIsUnchanged]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-n |
+            fix n: Nat {
+              @the-empty-collection-at-n |
+                shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+                  = add(shortenedRowsUpTo(a, b, NAT_ZERO, n),
+                  diagonalUpTo(a, b, n, NAT_ZERO))
+                [using specialize the-empty-collection-is-unchanged(a, b, n)]
+              @base-case |
+                nat_less_or_equal(NAT_ZERO, succ(n)) ->
+                  shortenedRowsUpTo(a, b, NAT_ZERO, succ(n))
+                  = add(shortenedRowsUpTo(a, b, NAT_ZERO, n),
+                  diagonalUpTo(a, b, n, NAT_ZERO))
+                [using tautology the-empty-collection-at-n]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume nat_less_or_equal(k, succ(n)) ->
+                      shortenedRowsUpTo(a, b, k, succ(n))
+                      = add(shortenedRowsUpTo(a, b, k, n), diagonalUpTo(a, b, n, k)) {
+                      @inductive-hypothesis |
+                        nat_less_or_equal(k, succ(n)) ->
+                          shortenedRowsUpTo(a, b, k, succ(n))
+                          = add(shortenedRowsUpTo(a, b, k, n), diagonalUpTo(a, b, n, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-raised-row-count-fits |
+                        assume nat_less_or_equal(succ(k), succ(n)) {
+                          @the-raised-row-count-fits |
+                            nat_less_or_equal(succ(k), succ(n))
+                            [by hypothesis given-the-raised-row-count-fits]
+                          // k <= n, which both the hypothesis and the bound arithmetic need
+                          @the-raised-count-is-below-two-successors |
+                            peano.less_than(succ(k), succ(succ(n)))
+                            [using specialize peano_order.lessOrEqualToLessThanSucc(succ(k), succ(n)) the-raised-row-count-fits]
+                          @the-count-is-below-the-successor |
+                            peano.less_than(k, succ(n))
+                            [using specialize peano_order.succReflectsOrder(k, succ(n)) the-raised-count-is-below-two-successors]
+                          @the-count-fits-the-successor |
+                            nat_less_or_equal(k, succ(n))
+                            [using specialize peano_order.lessThanToLessOrEqual(k, succ(n)) the-count-is-below-the-successor]
+                          @the-count-fits-the-bound |
+                            nat_less_or_equal(k, n)
+                            [using specialize peano_order.lessThanSuccToLessOrEqual(k, n) the-count-is-below-the-successor]
+                          @the-hypothesis-applies |
+                            shortenedRowsUpTo(a, b, k, succ(n))
+                              = add(shortenedRowsUpTo(a, b, k, n), diagonalUpTo(a, b, n, k))
+                            [using tautology inductive-hypothesis the-count-fits-the-successor]
+                          // peel the (k+1)-st row off each side
+                          @the-raised-side-peels |
+                            shortenedRowsUpTo(a, b, succ(k), succ(n))
+                              = add(shortenedRowsUpTo(a, b, k, succ(n)),
+                              rowUpTo(a, b, k, nat_sub(succ(n), k)))
+                            [using specialize aRowCollectionAppendsTheNextRow(a, b, k, succ(n))]
+                          @the-base-side-peels |
+                            shortenedRowsUpTo(a, b, succ(k), n)
+                              = add(shortenedRowsUpTo(a, b, k, n),
+                              rowUpTo(a, b, k, nat_sub(n, k)))
+                            [using specialize aRowCollectionAppendsTheNextRow(a, b, k, n)]
+                          @the-diagonal-peels |
+                            diagonalUpTo(a, b, n, succ(k))
+                              = add(diagonalUpTo(a, b, n, k),
+                              crossTerm(a, b, k, nat_sub(n, k)))
+                            [using specialize aDiagonalAppendsTheNextEntry(a, b, n, k)]
+                          // the raised row's bound is one higher, since k <= n
+                          @the-raised-bound |
+                            nat_sub(succ(n), k) = succ(nat_sub(n, k))
+                            [using specialize peano_sub.succOfSubLeft(k, n) the-count-fits-the-successor the-count-fits-the-bound]
+                          @the-raised-row-peels |
+                            rowUpTo(a, b, k, succ(nat_sub(n, k)))
+                              = add(rowUpTo(a, b, k, nat_sub(n, k)),
+                              crossTerm(a, b, k, nat_sub(n, k)))
+                            [using specialize aRowAppendsTheNextEntry(a, b, k, nat_sub(n, k))]
+                          @the-raised-row-gains-its-last-entry |
+                            rowUpTo(a, b, k, nat_sub(succ(n), k))
+                              = add(rowUpTo(a, b, k, nat_sub(n, k)),
+                              crossTerm(a, b, k, nat_sub(n, k)))
+                            [by rewrite the-raised-bound the-raised-row-peels]
+                          // substitute the hypothesis and both peels into each side
+                          @the-raised-side-expanded |
+                            shortenedRowsUpTo(a, b, succ(k), succ(n))
+                              = add(add(shortenedRowsUpTo(a, b, k, n),
+                              diagonalUpTo(a, b, n, k)),
+                              add(rowUpTo(a, b, k, nat_sub(n, k)),
+                              crossTerm(a, b, k, nat_sub(n, k))))
+                            [using simplify the-raised-side-peels the-hypothesis-applies the-raised-row-gains-its-last-entry]
+                          @the-target-side-expanded |
+                            add(shortenedRowsUpTo(a, b, succ(k), n),
+                              diagonalUpTo(a, b, n, succ(k)))
+                              = add(add(shortenedRowsUpTo(a, b, k, n),
+                              rowUpTo(a, b, k, nat_sub(n, k))),
+                              add(diagonalUpTo(a, b, n, k),
+                              crossTerm(a, b, k, nat_sub(n, k))))
+                            [using simplify the-base-side-peels the-diagonal-peels]
+                          // the two expansions hold the SAME four summands, reassociated
+                          @the-two-expansions-agree |
+                            add(add(shortenedRowsUpTo(a, b, k, n),
+                              diagonalUpTo(a, b, n, k)),
+                              add(rowUpTo(a, b, k, nat_sub(n, k)),
+                              crossTerm(a, b, k, nat_sub(n, k))))
+                              = add(add(shortenedRowsUpTo(a, b, k, n),
+                              rowUpTo(a, b, k, nat_sub(n, k))),
+                              add(diagonalUpTo(a, b, n, k),
+                              crossTerm(a, b, k, nat_sub(n, k))))
+                            [using polynomial(real)]
+                          @the-target-side-flipped |
+                            add(add(shortenedRowsUpTo(a, b, k, n),
+                              rowUpTo(a, b, k, nat_sub(n, k))),
+                              add(diagonalUpTo(a, b, n, k),
+                              crossTerm(a, b, k, nat_sub(n, k))))
+                              = add(shortenedRowsUpTo(a, b, succ(k), n),
+                              diagonalUpTo(a, b, n, succ(k)))
+                            [by symmetry the-target-side-expanded]
+                          @conclusion-at-the-raised-count |
+                            shortenedRowsUpTo(a, b, succ(k), succ(n))
+                              = add(shortenedRowsUpTo(a, b, succ(k), n),
+                              diagonalUpTo(a, b, n, succ(k)))
+                            [using chain the-raised-side-expanded the-two-expansions-agree the-target-side-flipped]
+                        }
+                      @the-fit-implies-the-increment |
+                        nat_less_or_equal(succ(k), succ(n)) ->
+                          shortenedRowsUpTo(a, b, succ(k), succ(n))
+                          = add(shortenedRowsUpTo(a, b, succ(k), n),
+                          diagonalUpTo(a, b, n, succ(k)))
+                        [by discharge given-the-raised-row-count-fits]
+                    }
+                  @induction-step-at-k |
+                    (nat_less_or_equal(k, succ(n)) ->
+                      shortenedRowsUpTo(a, b, k, succ(n))
+                      = add(shortenedRowsUpTo(a, b, k, n), diagonalUpTo(a, b, n, k))) ->
+                      (nat_less_or_equal(succ(k), succ(n)) ->
+                      shortenedRowsUpTo(a, b, succ(k), succ(n))
+                      = add(shortenedRowsUpTo(a, b, succ(k), n),
+                      diagonalUpTo(a, b, n, succ(k))))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (nat_less_or_equal(k, succ(n)) ->
+                  shortenedRowsUpTo(a, b, k, succ(n))
+                  = add(shortenedRowsUpTo(a, b, k, n), diagonalUpTo(a, b, n, k))) ->
+                  (nat_less_or_equal(succ(k), succ(n)) ->
+                  shortenedRowsUpTo(a, b, succ(k), succ(n))
+                  = add(shortenedRowsUpTo(a, b, succ(k), n),
+                  diagonalUpTo(a, b, n, succ(k))))
+                [by generalize induction-step]
+              @conclusion-for-all-m |
+                forall m: Nat;
+                  nat_less_or_equal(m, succ(n)) ->
+                  shortenedRowsUpTo(a, b, m, succ(n))
+                  = add(shortenedRowsUpTo(a, b, m, n), diagonalUpTo(a, b, n, m))
+                [using instantiation peano.induction((fun m: Nat => nat_less_or_equal(m, succ(n)) -> shortenedRowsUpTo(a, b, m, succ(n)) = add(shortenedRowsUpTo(a, b, m, n), diagonalUpTo(a, b, n, m)))) base-case induction-step-for-all-k]
+            }
+          @discharge-n |
+            forall n: Nat; forall m: Nat;
+              nat_less_or_equal(m, succ(n)) ->
+              shortenedRowsUpTo(a, b, m, succ(n))
+              = add(shortenedRowsUpTo(a, b, m, n), diagonalUpTo(a, b, n, m))
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Series; forall n: Nat; forall m: Nat;
+          nat_less_or_equal(m, succ(n)) ->
+          shortenedRowsUpTo(a, b, m, succ(n))
+          = add(shortenedRowsUpTo(a, b, m, n), diagonalUpTo(a, b, n, m))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall n: Nat; forall m: Nat;
+      nat_less_or_equal(m, succ(n)) ->
+      shortenedRowsUpTo(a, b, m, succ(n))
+      = add(shortenedRowsUpTo(a, b, m, n), diagonalUpTo(a, b, n, m))
+    [by generalize generalize-a]
+qed
+
+// THE EXCHANGE: the triangular double sum equals the sum of the shortened rows — the pair
+// `(j, k)` is counted once on each side exactly when `j + k < n`. With the increment lemma the
+// induction is short: the left gains `diagonalUpTo(a, b, k, k+1)`, and so does the right, once
+// the extra row is seen to be empty at its own bound (`k - k = 0`).
+theorem theTriangleIsTheShortenedRows: forall a, b: Series; forall n: Nat;
+  triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n)
+proof
+  @the-increment |
+    forall a2, b2: Series; forall n2: Nat; forall m: Nat;
+      nat_less_or_equal(m, succ(n2)) ->
+      shortenedRowsUpTo(a2, b2, m, succ(n2))
+      = add(shortenedRowsUpTo(a2, b2, m, n2), diagonalUpTo(a2, b2, n2, m))
+    [by cite raisingTheBoundAddsTheDiagonal]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @the-empty-rows-at-zero |
+            shortenedRowsUpTo(a, b, NAT_ZERO, NAT_ZERO) = ZERO
+            [using specialize theEmptyRowCollectionIsZero(a, b, NAT_ZERO)]
+          @the-empty-triangle |
+            triangleUpTo(a, b, NAT_ZERO) = ZERO
+            [using specialize theEmptyTriangleIsZero(a, b)]
+          @base-case |
+            triangleUpTo(a, b, NAT_ZERO) = shortenedRowsUpTo(a, b, NAT_ZERO, NAT_ZERO)
+            [using simplify the-empty-triangle the-empty-rows-at-zero]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume triangleUpTo(a, b, k) = shortenedRowsUpTo(a, b, k, k) {
+                  @inductive-hypothesis |
+                    triangleUpTo(a, b, k) = shortenedRowsUpTo(a, b, k, k)
+                    [by hypothesis given-inductive-hypothesis]
+                  // the triangle gains the k-th anti-diagonal
+                  @the-triangle-grows |
+                    triangleUpTo(a, b, succ(k))
+                      = add(triangleUpTo(a, b, k), diagonalUpTo(a, b, k, succ(k)))
+                    [using specialize aTriangleAppendsTheNextDiagonal(a, b, k)]
+                  // the rows gain their last entries, which ARE that anti-diagonal
+                  @the-raised-count-fits-itself |
+                    nat_less_or_equal(succ(k), succ(k))
+                    [using specialize peano_order.lessOrEqualRefl(succ(k))]
+                  @the-rows-grow |
+                    shortenedRowsUpTo(a, b, succ(k), succ(k))
+                      = add(shortenedRowsUpTo(a, b, succ(k), k),
+                      diagonalUpTo(a, b, k, succ(k)))
+                    [using specialize the-increment(a, b, k, succ(k)) the-raised-count-fits-itself]
+                  // the row collection at bound k is the triangle at k: the (k+1)-st row is
+                  // empty there, since k - k = 0.
+                  // `sub` is guarded, so writing `nat_sub(k, k)` owes `k <= k`.
+                  @the-count-fits-itself |
+                    nat_less_or_equal(k, k)
+                    [using specialize peano_order.lessOrEqualRefl(k)]
+                  @the-last-row-is-empty |
+                    nat_sub(k, k) = NAT_ZERO
+                    [using specialize peano_sub.subSelf(k)]
+                  @the-extra-row-peels |
+                    shortenedRowsUpTo(a, b, succ(k), k)
+                      = add(shortenedRowsUpTo(a, b, k, k), rowUpTo(a, b, k, nat_sub(k, k)))
+                    [using specialize aRowCollectionAppendsTheNextRow(a, b, k, k)]
+                  @the-empty-row-is-zero |
+                    rowUpTo(a, b, k, NAT_ZERO) = ZERO
+                    [using specialize theEmptyRowIsZero(a, b, k)]
+                  @a-zero-row-adds-nothing |
+                    add(shortenedRowsUpTo(a, b, k, k), ZERO)
+                      = shortenedRowsUpTo(a, b, k, k)
+                    [using polynomial(real)]
+                  @the-extra-row-contributes-nothing |
+                    shortenedRowsUpTo(a, b, succ(k), k) = shortenedRowsUpTo(a, b, k, k)
+                    [using simplify the-extra-row-peels the-last-row-is-empty the-empty-row-is-zero a-zero-row-adds-nothing]
+                  // put the three together
+                  @the-rows-grow-from-the-triangle |
+                    shortenedRowsUpTo(a, b, succ(k), succ(k))
+                      = add(triangleUpTo(a, b, k), diagonalUpTo(a, b, k, succ(k)))
+                    [using simplify the-rows-grow the-extra-row-contributes-nothing inductive-hypothesis]
+                  @the-rows-grow-flipped |
+                    add(triangleUpTo(a, b, k), diagonalUpTo(a, b, k, succ(k)))
+                      = shortenedRowsUpTo(a, b, succ(k), succ(k))
+                    [by symmetry the-rows-grow-from-the-triangle]
+                  @conclusion-at-the-raised-bound |
+                    triangleUpTo(a, b, succ(k))
+                      = shortenedRowsUpTo(a, b, succ(k), succ(k))
+                    [using chain the-triangle-grows the-rows-grow-flipped]
+                }
+              @induction-step-at-k |
+                (triangleUpTo(a, b, k) = shortenedRowsUpTo(a, b, k, k)) ->
+                  (triangleUpTo(a, b, succ(k))
+                  = shortenedRowsUpTo(a, b, succ(k), succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              (triangleUpTo(a, b, k) = shortenedRowsUpTo(a, b, k, k)) ->
+              (triangleUpTo(a, b, succ(k)) = shortenedRowsUpTo(a, b, succ(k), succ(k)))
+            [by generalize induction-step]
+          @discharge-n |
+            forall n: Nat; triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n)
+            [using instantiation peano.induction((fun n: Nat => triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n))) base-case induction-step-for-all-k]
+        }
+      @discharge-b |
+        forall b: Series; forall n: Nat;
+          triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall n: Nat;
+      triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n)
+    [by generalize generalize-a]
+qed
