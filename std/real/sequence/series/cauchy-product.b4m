@@ -37,6 +37,7 @@ sort Real = real.Real
 const ZERO = real.ZERO
 oper add = real.add
 oper mul = real.mul
+oper sub = real.sub
 
 sort Seq = sequence.Seq
 oper at = sequence.at
@@ -119,6 +120,7 @@ intheory aRowIsItsFactorTimesAPartialSum
 intheory theShortenedRowsAreTheWeightedPartialSums
 intheory theTriangleIsTheWeightedPartialSums
 intheory boundedWeightsBoundTheWeightedSum
+intheory boundedWeightsBoundAWeightedSegment
 
 // -- the finite rearrangement ---------------------------------------------------------------
 //
@@ -1000,5 +1002,427 @@ proof
       ((forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
       (forall m: Nat;
       less_or_equal(abs(boundedWeightSum(a, w, m)), mul(c, magSumUpTo(a, m)))))
+    [by generalize generalize-a]
+qed
+
+// THE SAME BOUND ON A SEGMENT: for `m <= p`,
+//
+//     |Σ_{m<=j<p} a_j·w_j|  <=  c · (T_p − T_m)
+//
+// written with the folds rather than a segment operator — the left side is the DIFFERENCE of two
+// prefix sums, which is what a segment is here.
+//
+// Mertens' far half is exactly this at `m = n − N`: only `N` terms, each weight bounded crudely,
+// and the smallness comes from the magnitude-sum gap `T_p − T_m` being a tail of a convergent
+// sum. Induction on `p` above the fixed `m`, the increment being one term on each side.
+theorem boundedWeightsBoundAWeightedSegment:
+  forall a: Series; forall w: Seq; forall c: Real;
+  less_or_equal(ZERO, c) ->
+  (forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
+  (forall m, g: Nat;
+  less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)),
+  boundedWeightSum(a, w, m))),
+  mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m)))))
+proof
+  @the-weight-sum-steps |
+    forall a2: Series; forall w2: Seq; forall m2: Nat;
+      boundedWeightSum(a2, w2, succ(m2))
+      = add(boundedWeightSum(a2, w2, m2), mul(term(a2, m2), at(w2, m2)))
+    [by cite aWeightSumAppendsTheNextProduct]
+  @the-magnitude-sum-steps |
+    forall s: Series; forall k: Nat;
+      magSumUpTo(s, succ(k)) = add(magSumUpTo(s, k), abs(term(s, k)))
+    [using import(series_convergence) aMagnitudePartialSumAppendsTheNextTerm]
+  @the-triangle-inequality |
+    forall x, y: Real; less_or_equal(abs(add(x, y)), add(abs(x), abs(y)))
+    [using import(real_abs) triangleInequality]
+  @the-magnitude-of-a-product |
+    forall x, y: Real; abs(mul(x, y)) = mul(abs(x), abs(y))
+    [using import(real_abs) absOfAProduct]
+  @a-magnitude-is-never-below-zero |
+    forall x: Real; not real.less_than(abs(x), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-gives-at-least |
+    forall x, y: Real; (not real.less_than(x, y)) -> less_or_equal(y, x)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @multiplying-by-a-nonnegative-preserves-at-most |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(ZERO, z) -> less_or_equal(mul(x, z), mul(y, z))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @at-most-adds |
+    forall x, y, z, v: Real;
+      less_or_equal(x, y) -> less_or_equal(z, v) -> less_or_equal(add(x, z), add(y, v))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-is-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @at-most-is-reflexive |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @the-sum-grows-by-the-gap |
+    forall x, g: Nat; peano.add(x, succ(g)) = succ(peano.add(x, g))
+    [using import(peano) addSuccRight]
+  @adding-nothing-changes-nothing |
+    forall x: Nat; peano.add(x, NAT_ZERO) = x
+    [using import(peano) addZeroRight]
+  // (X + t) − Y = (X − Y) + t, over plain variables where nothing is opaque to `polynomial`.
+  @a-term-moves-out-of-a-difference |
+    forall x, t, y: Real; sub(add(x, t), y) = add(sub(x, y), t)
+    [by generalize generalize-move-x]
+  @generalize-move-x |
+    fix x: Real {
+      @generalize-move-t |
+        fix t: Real {
+          @generalize-move-y |
+            fix y: Real {
+              @conclusion-move |
+                sub(add(x, t), y) = add(sub(x, y), t)
+                [using polynomial(real)]
+            }
+          @discharge-move-y |
+            forall y: Real; sub(add(x, t), y) = add(sub(x, y), t)
+            [by generalize generalize-move-y]
+        }
+      @discharge-move-t |
+        forall t, y: Real; sub(add(x, t), y) = add(sub(x, y), t)
+        [by generalize generalize-move-t]
+    }
+  // c·((X + x) − Y) = c·(X − Y) + c·x, likewise over plain variables.
+  @a-scaled-difference-splits-off-a-term |
+    forall cc, x, t, y: Real;
+      mul(cc, sub(add(x, t), y)) = add(mul(cc, sub(x, y)), mul(cc, t))
+    [by generalize generalize-scale-c]
+  @generalize-scale-c |
+    fix cc: Real {
+      @generalize-scale-x |
+        fix x: Real {
+          @generalize-scale-t |
+            fix t: Real {
+              @generalize-scale-y |
+                fix y: Real {
+                  @conclusion-scale |
+                    mul(cc, sub(add(x, t), y)) = add(mul(cc, sub(x, y)), mul(cc, t))
+                    [using polynomial(real)]
+                }
+              @discharge-scale-y |
+                forall y: Real;
+                  mul(cc, sub(add(x, t), y)) = add(mul(cc, sub(x, y)), mul(cc, t))
+                [by generalize generalize-scale-y]
+            }
+          @discharge-scale-t |
+            forall t, y: Real;
+              mul(cc, sub(add(x, t), y)) = add(mul(cc, sub(x, y)), mul(cc, t))
+            [by generalize generalize-scale-t]
+        }
+      @discharge-scale-x |
+        forall x, t, y: Real;
+          mul(cc, sub(add(x, t), y)) = add(mul(cc, sub(x, y)), mul(cc, t))
+        [by generalize generalize-scale-x]
+    }
+  @a-self-difference-vanishes |
+    forall x: Real; sub(x, x) = ZERO
+    [by generalize generalize-self-difference]
+  @generalize-self-difference |
+    fix x: Real {
+      @conclusion-self-difference |
+        sub(x, x) = ZERO
+        [using polynomial(real)]
+    }
+  @generalize-a |
+    fix a: Series {
+      @generalize-w |
+        fix w: Seq {
+          @generalize-c |
+            fix c: Real {
+              @given-the-bound-is-nonnegative |
+                assume less_or_equal(ZERO, c) {
+                  @given-the-weights-are-bounded |
+                    assume forall j: Nat; less_or_equal(abs(at(w, j)), c) {
+                      @the-weights-are-bounded |
+                        forall j: Nat; less_or_equal(abs(at(w, j)), c)
+                        [by hypothesis given-the-weights-are-bounded]
+                      @generalize-m |
+                        fix m: Nat {
+                          // base case: a segment of length zero is empty on both sides.
+                          @the-empty-gap |
+                            peano.add(m, NAT_ZERO) = m
+                            [using specialize adding-nothing-changes-nothing(m)]
+                          @the-empty-left-difference |
+                            sub(boundedWeightSum(a, w, m), boundedWeightSum(a, w, m)) = ZERO
+                            [using specialize a-self-difference-vanishes(boundedWeightSum(a, w, m))]
+                          @the-empty-right-difference |
+                            sub(magSumUpTo(a, m), magSumUpTo(a, m)) = ZERO
+                            [using specialize a-self-difference-vanishes(magSumUpTo(a, m))]
+                          @the-magnitude-of-zero |
+                            abs(ZERO) = ZERO
+                            [using import(real_abs) absOfZeroIsZero]
+                          @the-empty-left-magnitude |
+                            abs(sub(boundedWeightSum(a, w, m),
+                              boundedWeightSum(a, w, m))) = ZERO
+                            [using simplify the-empty-left-difference the-magnitude-of-zero]
+                          @the-bound-times-nothing |
+                            mul(c, ZERO) = ZERO
+                            [using polynomial(real)]
+                          @the-empty-right-side |
+                            mul(c, sub(magSumUpTo(a, m), magSumUpTo(a, m))) = ZERO
+                            [using simplify the-empty-right-difference the-bound-times-nothing]
+                          @zero-is-at-most-zero |
+                            less_or_equal(ZERO, ZERO)
+                            [using specialize at-most-is-reflexive(ZERO)]
+                          @the-empty-left-is-at-most-zero |
+                            less_or_equal(abs(sub(boundedWeightSum(a, w, m),
+                              boundedWeightSum(a, w, m))), ZERO)
+                            [by rewrite the-empty-left-magnitude zero-is-at-most-zero]
+                          @the-empty-segment-is-bounded |
+                            less_or_equal(abs(sub(boundedWeightSum(a, w, m),
+                              boundedWeightSum(a, w, m))),
+                              mul(c, sub(magSumUpTo(a, m), magSumUpTo(a, m))))
+                            [by rewrite the-empty-right-side the-empty-left-is-at-most-zero]
+                          @base-case |
+                            less_or_equal(abs(sub(boundedWeightSum(a, w,
+                              peano.add(m, NAT_ZERO)), boundedWeightSum(a, w, m))),
+                              mul(c, sub(magSumUpTo(a, peano.add(m, NAT_ZERO)),
+                              magSumUpTo(a, m))))
+                            [by rewrite the-empty-gap the-empty-segment-is-bounded]
+                          // inductive step on the GAP: one more term on each side.
+                          @induction-step |
+                            fix k: Nat {
+                              @given-inductive-hypothesis |
+                                assume less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                  peano.add(m, k)), boundedWeightSum(a, w, m))),
+                                  mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                  magSumUpTo(a, m)))) {
+                                  @inductive-hypothesis |
+                                    less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                      peano.add(m, k)), boundedWeightSum(a, w, m))),
+                                      mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                      magSumUpTo(a, m))))
+                                    [by hypothesis given-inductive-hypothesis]
+                                  // the index at the top of the segment
+                                  @the-raised-gap |
+                                    peano.add(m, succ(k)) = succ(peano.add(m, k))
+                                    [using specialize the-sum-grows-by-the-gap(m, k)]
+                                  // the new term's magnitude is at most c·|a_top|
+                                  @the-new-weight-is-bounded |
+                                    less_or_equal(abs(at(w, peano.add(m, k))), c)
+                                    [using specialize the-weights-are-bounded(peano.add(m, k))]
+                                  @the-new-magnitude-is-never-below-zero |
+                                    not real.less_than(abs(term(a, peano.add(m, k))), ZERO)
+                                    [using specialize a-magnitude-is-never-below-zero(term(a, peano.add(m, k)))]
+                                  @the-new-magnitude-is-nonnegative |
+                                    less_or_equal(ZERO, abs(term(a, peano.add(m, k))))
+                                    [using specialize not-below-gives-at-least(abs(term(a, peano.add(m, k))), ZERO) the-new-magnitude-is-never-below-zero]
+                                  @the-new-term-splits |
+                                    abs(mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))
+                                      = mul(abs(term(a, peano.add(m, k))),
+                                      abs(at(w, peano.add(m, k))))
+                                    [using specialize the-magnitude-of-a-product(term(a, peano.add(m, k)), at(w, peano.add(m, k)))]
+                                  @the-new-weight-scaled |
+                                    less_or_equal(mul(abs(at(w, peano.add(m, k))),
+                                      abs(term(a, peano.add(m, k)))),
+                                      mul(c, abs(term(a, peano.add(m, k)))))
+                                    [using specialize multiplying-by-a-nonnegative-preserves-at-most(abs(at(w, peano.add(m, k))), c, abs(term(a, peano.add(m, k)))) the-new-weight-is-bounded the-new-magnitude-is-nonnegative]
+                                  @the-factors-commute |
+                                    mul(abs(term(a, peano.add(m, k))),
+                                      abs(at(w, peano.add(m, k))))
+                                      = mul(abs(at(w, peano.add(m, k))),
+                                      abs(term(a, peano.add(m, k))))
+                                    [using polynomial(real)]
+                                  @the-commuted-product-is-bounded |
+                                    less_or_equal(mul(abs(term(a, peano.add(m, k))),
+                                      abs(at(w, peano.add(m, k)))),
+                                      mul(c, abs(term(a, peano.add(m, k)))))
+                                    [by rewrite the-factors-commute the-new-weight-scaled]
+                                  @the-new-term-is-bounded |
+                                    less_or_equal(abs(mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k)))),
+                                      mul(c, abs(term(a, peano.add(m, k)))))
+                                    [by rewrite the-new-term-splits the-commuted-product-is-bounded]
+                                  // both differences gain one term
+                                  @the-left-grows |
+                                    boundedWeightSum(a, w, succ(peano.add(m, k)))
+                                      = add(boundedWeightSum(a, w, peano.add(m, k)),
+                                      mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))
+                                    [using specialize the-weight-sum-steps(a, w, peano.add(m, k))]
+                                  @the-left-difference-grows |
+                                    sub(boundedWeightSum(a, w, succ(peano.add(m, k))),
+                                      boundedWeightSum(a, w, m))
+                                      = add(sub(boundedWeightSum(a, w, peano.add(m, k)),
+                                      boundedWeightSum(a, w, m)),
+                                      mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))
+                                    [using simplify the-left-grows the-left-difference-regroups]
+                                  @the-left-difference-regroups |
+                                    sub(add(boundedWeightSum(a, w, peano.add(m, k)),
+                                      mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k)))),
+                                      boundedWeightSum(a, w, m))
+                                      = add(sub(boundedWeightSum(a, w, peano.add(m, k)),
+                                      boundedWeightSum(a, w, m)),
+                                      mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))
+                                    [using specialize a-term-moves-out-of-a-difference(boundedWeightSum(a, w, peano.add(m, k)), mul(term(a, peano.add(m, k)), at(w, peano.add(m, k))), boundedWeightSum(a, w, m))]
+                                  @the-grown-difference-splits |
+                                    less_or_equal(abs(add(
+                                      sub(boundedWeightSum(a, w, peano.add(m, k)),
+                                      boundedWeightSum(a, w, m)),
+                                      mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))),
+                                      add(abs(sub(boundedWeightSum(a, w, peano.add(m, k)),
+                                      boundedWeightSum(a, w, m))),
+                                      abs(mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))))
+                                    [using specialize the-triangle-inequality(sub(boundedWeightSum(a, w, peano.add(m, k)), boundedWeightSum(a, w, m)), mul(term(a, peano.add(m, k)), at(w, peano.add(m, k))))]
+                                  @the-two-bounds-add |
+                                    less_or_equal(
+                                      add(abs(sub(boundedWeightSum(a, w, peano.add(m, k)),
+                                      boundedWeightSum(a, w, m))),
+                                      abs(mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))),
+                                      add(mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                      magSumUpTo(a, m))),
+                                      mul(c, abs(term(a, peano.add(m, k))))))
+                                    [using specialize at-most-adds(abs(sub(boundedWeightSum(a, w, peano.add(m, k)), boundedWeightSum(a, w, m))), mul(c, sub(magSumUpTo(a, peano.add(m, k)), magSumUpTo(a, m))), abs(mul(term(a, peano.add(m, k)), at(w, peano.add(m, k)))), mul(c, abs(term(a, peano.add(m, k))))) inductive-hypothesis the-new-term-is-bounded]
+                                  @the-grown-difference-is-bounded |
+                                    less_or_equal(abs(add(
+                                      sub(boundedWeightSum(a, w, peano.add(m, k)),
+                                      boundedWeightSum(a, w, m)),
+                                      mul(term(a, peano.add(m, k)),
+                                      at(w, peano.add(m, k))))),
+                                      add(mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                      magSumUpTo(a, m))),
+                                      mul(c, abs(term(a, peano.add(m, k))))))
+                                    [using specialize at-most-is-transitive(abs(add(sub(boundedWeightSum(a, w, peano.add(m, k)), boundedWeightSum(a, w, m)), mul(term(a, peano.add(m, k)), at(w, peano.add(m, k))))), add(abs(sub(boundedWeightSum(a, w, peano.add(m, k)), boundedWeightSum(a, w, m))), abs(mul(term(a, peano.add(m, k)), at(w, peano.add(m, k))))), add(mul(c, sub(magSumUpTo(a, peano.add(m, k)), magSumUpTo(a, m))), mul(c, abs(term(a, peano.add(m, k)))))) the-grown-difference-splits the-two-bounds-add]
+                                  // fold the left side back to the raised gap
+                                  @the-left-at-the-raised-gap |
+                                    less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                      succ(peano.add(m, k))),
+                                      boundedWeightSum(a, w, m))),
+                                      add(mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                      magSumUpTo(a, m))),
+                                      mul(c, abs(term(a, peano.add(m, k))))))
+                                    [by rewrite the-left-difference-grows the-grown-difference-is-bounded]
+                                  // and fold the right side
+                                  @the-magnitude-sum-grows |
+                                    magSumUpTo(a, succ(peano.add(m, k)))
+                                      = add(magSumUpTo(a, peano.add(m, k)),
+                                      abs(term(a, peano.add(m, k))))
+                                    [using specialize the-magnitude-sum-steps(a, peano.add(m, k))]
+                                  @the-right-side-regroups |
+                                    mul(c, sub(add(magSumUpTo(a, peano.add(m, k)),
+                                      abs(term(a, peano.add(m, k)))),
+                                      magSumUpTo(a, m)))
+                                      = add(mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                      magSumUpTo(a, m))),
+                                      mul(c, abs(term(a, peano.add(m, k)))))
+                                    [using specialize a-scaled-difference-splits-off-a-term(c, magSumUpTo(a, peano.add(m, k)), abs(term(a, peano.add(m, k))), magSumUpTo(a, m))]
+                                  @the-right-side-at-the-raised-gap |
+                                    mul(c, sub(magSumUpTo(a, succ(peano.add(m, k))),
+                                      magSumUpTo(a, m)))
+                                      = add(mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                      magSumUpTo(a, m))),
+                                      mul(c, abs(term(a, peano.add(m, k)))))
+                                    [using simplify the-magnitude-sum-grows the-right-side-regroups]
+                                  @the-segment-at-the-raised-gap |
+                                    less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                      succ(peano.add(m, k))),
+                                      boundedWeightSum(a, w, m))),
+                                      mul(c, sub(magSumUpTo(a, succ(peano.add(m, k))),
+                                      magSumUpTo(a, m))))
+                                    [by rewrite the-right-side-at-the-raised-gap the-left-at-the-raised-gap]
+                                  @conclusion-at-the-raised-gap |
+                                    less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                      peano.add(m, succ(k))),
+                                      boundedWeightSum(a, w, m))),
+                                      mul(c, sub(magSumUpTo(a, peano.add(m, succ(k))),
+                                      magSumUpTo(a, m))))
+                                    [by rewrite the-raised-gap the-segment-at-the-raised-gap]
+                                }
+                              @induction-step-at-k |
+                                less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                  peano.add(m, k)), boundedWeightSum(a, w, m))),
+                                  mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                                  magSumUpTo(a, m)))) ->
+                                  less_or_equal(abs(sub(boundedWeightSum(a, w,
+                                  peano.add(m, succ(k))), boundedWeightSum(a, w, m))),
+                                  mul(c, sub(magSumUpTo(a, peano.add(m, succ(k))),
+                                  magSumUpTo(a, m))))
+                                [by discharge given-inductive-hypothesis]
+                            }
+                          @induction-step-for-all-k |
+                            forall k: Nat;
+                              less_or_equal(abs(sub(boundedWeightSum(a, w,
+                              peano.add(m, k)), boundedWeightSum(a, w, m))),
+                              mul(c, sub(magSumUpTo(a, peano.add(m, k)),
+                              magSumUpTo(a, m)))) ->
+                              less_or_equal(abs(sub(boundedWeightSum(a, w,
+                              peano.add(m, succ(k))), boundedWeightSum(a, w, m))),
+                              mul(c, sub(magSumUpTo(a, peano.add(m, succ(k))),
+                              magSumUpTo(a, m))))
+                            [by generalize induction-step]
+                          @conclusion-for-all-g |
+                            forall g: Nat;
+                              less_or_equal(abs(sub(boundedWeightSum(a, w,
+                              peano.add(m, g)), boundedWeightSum(a, w, m))),
+                              mul(c, sub(magSumUpTo(a, peano.add(m, g)),
+                              magSumUpTo(a, m))))
+                            [using instantiation peano.induction((fun g: Nat => less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)), boundedWeightSum(a, w, m))), mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m)))))) base-case induction-step-for-all-k]
+                        }
+                      @conclusion-for-all-m-and-g |
+                        forall m, g: Nat;
+                          less_or_equal(abs(sub(boundedWeightSum(a, w,
+                          peano.add(m, g)), boundedWeightSum(a, w, m))),
+                          mul(c, sub(magSumUpTo(a, peano.add(m, g)),
+                          magSumUpTo(a, m))))
+                        [by generalize generalize-m]
+                    }
+                  @the-weights-bound-the-segment |
+                    (forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
+                      (forall m, g: Nat;
+                      less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)),
+                      boundedWeightSum(a, w, m))),
+                      mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m)))))
+                    [by discharge given-the-weights-are-bounded]
+                }
+              @conclusion-at-c |
+                less_or_equal(ZERO, c) ->
+                  ((forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
+                  (forall m, g: Nat;
+                  less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)),
+                  boundedWeightSum(a, w, m))),
+                  mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m))))))
+                [by discharge given-the-bound-is-nonnegative]
+            }
+          @discharge-c |
+            forall c: Real;
+              less_or_equal(ZERO, c) ->
+              ((forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
+              (forall m, g: Nat;
+              less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)),
+              boundedWeightSum(a, w, m))),
+              mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m))))))
+            [by generalize generalize-c]
+        }
+      @discharge-w |
+        forall w: Seq; forall c: Real;
+          less_or_equal(ZERO, c) ->
+          ((forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
+          (forall m, g: Nat;
+          less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)),
+          boundedWeightSum(a, w, m))),
+          mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m))))))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall a: Series; forall w: Seq; forall c: Real;
+      less_or_equal(ZERO, c) ->
+      ((forall j: Nat; less_or_equal(abs(at(w, j)), c)) ->
+      (forall m, g: Nat;
+      less_or_equal(abs(sub(boundedWeightSum(a, w, peano.add(m, g)),
+      boundedWeightSum(a, w, m))),
+      mul(c, sub(magSumUpTo(a, peano.add(m, g)), magSumUpTo(a, m))))))
     [by generalize generalize-a]
 qed
