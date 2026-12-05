@@ -1588,6 +1588,57 @@ its bound, reach for the TOTAL operation at declaration time — the guard buys 
 costs every consumer. Same judgement as `binomialSum`'s truncated exponent in
 `std/real/binomial.b4m`.
 
+## 37. `polynomial(<theory>)` DESCENDS INTO AN OPAQUE OPERAND'S FOREIGN-SORT ARGUMENT — decides, then fails to certify
+
+**Live.** Fixture: `tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m`.
+
+A goal that is a pure ℝ identity, whose operands are opaque `oper`s taking a ℕ argument,
+certifies only when that argument is a BARE VARIABLE. Give it an arithmetic ℕ subterm and
+`polynomial(real)` reaches inside and tries to certify the ℕ `add` as an ℝ one:
+
+```2b4m
+oper fold(i: Nat) => Real
+
+// A — certifies, strict and fast
+mul(b, fold(i)) = mul(fold(i), b)                                  [using polynomial(real)]
+
+// B — passes --fast, FAILS strict: expected sort 'Nat', got 'Real'
+mul(b, sub(fold(peano.add(i, g)), fold(i)))
+  = mul(sub(fold(peano.add(i, g)), fold(i)), b)                    [using polynomial(real)]
+```
+
+Both goals are the same ℝ commutation `x·y = y·x`; the ℕ index arithmetic is irrelevant to it
+and should be opaque. The error points at the `polynomial(real)` site itself, not at a subterm.
+
+**THIS IS THE `--fast` TRUST BOUNDARY, in the form that surprises** (cheat-sheet failure mode
+1): the DECISION is right — the identity is true, both sides really do normalize alike — and the
+CERTIFICATE is what cannot be built. So the step is admitted under `--fast` and rejected by
+plain `check`, with nothing in the fast output hinting which steps are at risk.
+
+**THE WORKAROUND, which is cheap:** state the identity over PLAIN VARIABLES in the theory's own
+sort and `specialize` it at the opaque terms.
+
+```2b4m
+@a-product-commutes |
+  forall x, y: Real; mul(x, y) = mul(y, x)
+  [by generalize generalize-commute-x]          // proved by polynomial(real) at variables
+...
+[using specialize a-product-commutes(bnd, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))]
+```
+
+`std/real/sequence/series/cauchy-product.b4m` carries three such hoisted identities
+(`a-product-commutes`, `a-term-moves-out-of-a-difference`,
+`a-scaled-difference-splits-off-a-term`) for exactly this reason, and
+`std/real/sequence/series/convergence.b4m` repeats one of them.
+
+**NOT to be confused with** `polynomial`'s documented fragment limits (entry 22: `power` is an
+opaque atom to it). That is a DECISION limit — it declines. This is a CERTIFICATION bug — it
+accepts and then cannot discharge, which is strictly worse because `--fast` hides it.
+
+**Fix direction:** `polynomial` should treat a term whose sort is not the theory's carrier as an
+atom WITHOUT recursing into its arguments. The arguments cannot contribute to a carrier-sorted
+identity, so visiting them is pure cost even where it does not misfire.
+
 ## Source files
 
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.
