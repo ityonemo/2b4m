@@ -26,6 +26,9 @@ oper add = real.add
 oper sub = real.sub
 oper mul = real.mul
 oper power = real_units.power
+oper recip = real.recip
+pred nonzero = real.nonzero
+pred less_than = real.less_than
 
 sort Seq = sequence.Seq
 oper at = sequence.at
@@ -41,6 +44,8 @@ oper sumUpTo = series.sumUpTo
 // What this file proves (verified manifest):
 intheory theGeometricClosedForm
 intheory thePowerSequenceOfASubUnitConvergesToZero
+intheory theGapToOneIsPositive
+intheory aPartialSumIsTheScaledGap
 
 // -- the closed form --------------------------------------------------------------------------
 
@@ -613,4 +618,176 @@ proof
       less_or_equal(ZERO, r) -> less_or_equal(r, ONE) -> r != ONE ->
       convergesTo(p, ZERO)
     [by generalize generalize-p]
+qed
+
+// -- summability -------------------------------------------------------------------------------
+
+// `1 − r` is POSITIVE, hence nonzero, when `r < 1`. Its own fact because every
+// `recip(sub(ONE, r))` term below owes the nonzero guard, and a guard in a discharged
+// conclusion has to come from the antecedent — so it must be derivable wherever the
+// conclusion is elaborated.
+theorem theGapToOneIsPositive: forall r: Real;
+  less_than(r, ONE) -> (less_than(ZERO, sub(ONE, r)) and nonzero(sub(ONE, r)))
+proof
+  @a-positive-difference |
+    forall x, y: Real; less_than(y, x) -> less_than(ZERO, sub(x, y))
+    [using import(real) aPositiveDifferenceMeansGreater]
+  @a-positive-is-nonzero |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @generalize-r |
+    fix r: Real {
+      @given-r-below-one |
+        assume less_than(r, ONE) {
+          @r-below-one |
+            less_than(r, ONE)
+            [by hypothesis given-r-below-one]
+          @the-gap-is-positive |
+            less_than(ZERO, sub(ONE, r))
+            [using specialize a-positive-difference(ONE, r) r-below-one]
+          @the-gap-is-nonzero |
+            nonzero(sub(ONE, r))
+            [using specialize a-positive-is-nonzero(sub(ONE, r)) the-gap-is-positive]
+          @conclusion-both |
+            less_than(ZERO, sub(ONE, r)) and nonzero(sub(ONE, r))
+            [by both the-gap-is-positive the-gap-is-nonzero]
+        }
+      @conclusion-at-r |
+        less_than(r, ONE) -> (less_than(ZERO, sub(ONE, r)) and nonzero(sub(ONE, r)))
+        [by discharge given-r-below-one]
+    }
+  @conclusion |
+    forall r: Real;
+      less_than(r, ONE) -> (less_than(ZERO, sub(ONE, r)) and nonzero(sub(ONE, r)))
+    [by generalize generalize-r]
+qed
+
+// THE PARTIAL SUM, SOLVED FOR. The closed form reads `(1 − r)·S_k = 1 − rᵏ`; multiplying both
+// sides by `recip(1 − r)` and cancelling on the left gives `S_k` alone:
+//
+//     S_k = (1 − rᵏ) · recip(1 − r)
+//
+// Separated from the convergence argument because it is pure algebra at a FIXED index, and
+// keeping it apart lets the limit argument below unpack witnesses without also carrying this.
+theorem aPartialSumIsTheScaledGap: forall g: Series; forall r: Real;
+  (forall i: Nat; term(g, i) = power(r, i)) ->
+  nonzero(sub(ONE, r)) ->
+  (forall k: Nat; sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r))))
+proof
+  @the-closed-form |
+    forall g2: Series; forall r2: Real;
+      (forall i: Nat; term(g2, i) = power(r2, i)) ->
+      (forall k: Nat; mul(sub(ONE, r2), sumUpTo(g2, k)) = sub(ONE, power(r2, k)))
+    [by cite theGeometricClosedForm]
+  @cancel-the-inverse |
+    forall a: Real; nonzero(a) -> mul(a, recip(a)) = ONE
+    [using import(real) fieldInverse]
+  @generalize-g |
+    fix g: Series {
+      @generalize-r |
+        fix r: Real {
+          @given-terms |
+            assume forall i: Nat; term(g, i) = power(r, i) {
+              @the-terms |
+                forall i: Nat; term(g, i) = power(r, i)
+                [by hypothesis given-terms]
+              @given-gap-nonzero |
+                assume nonzero(sub(ONE, r)) {
+                  @gap-nonzero |
+                    nonzero(sub(ONE, r))
+                    [by hypothesis given-gap-nonzero]
+                  // `polynomial(real)` EXPANDS `sub` into `add`/`neg`, so the `recip` guard it
+                  // re-raises is in the expanded form; the `sub`-shaped hypothesis does not
+                  // match it. Supply the same fact under the expanded spelling.
+                  @the-subtraction-clause |
+                    forall x, y: Real; sub(x, y) = add(x, real.neg(y))
+                    [using import(real) definition(0) sub]
+                  @the-subtraction-unfolds |
+                    sub(ONE, r) = add(ONE, real.neg(r))
+                    [using specialize the-subtraction-clause(ONE, r)]
+                  @gap-nonzero-expanded |
+                    nonzero(add(ONE, real.neg(r)))
+                    [by rewrite the-subtraction-unfolds gap-nonzero]
+                  @the-gap-cancels |
+                    mul(sub(ONE, r), recip(sub(ONE, r))) = ONE
+                    [using specialize cancel-the-inverse(sub(ONE, r)) gap-nonzero]
+                  @the-form-at-r |
+                    forall k: Nat;
+                      mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, power(r, k))
+                    [using specialize the-closed-form(g, r) the-terms]
+                  @at-every-index |
+                    fix k: Nat {
+                      @the-form-at-k |
+                        mul(sub(ONE, r), sumUpTo(g, k)) = sub(ONE, power(r, k))
+                        [using specialize the-form-at-r(k)]
+                      // multiply both sides by recip(1 - r)
+                      @scaled |
+                        mul(mul(sub(ONE, r), sumUpTo(g, k)), recip(sub(ONE, r)))
+                          = mul(sub(ONE, power(r, k)), recip(sub(ONE, r)))
+                        [by rewrite the-form-at-k reflexivity-of-the-scaled-left]
+                      @reflexivity-of-the-scaled-left |
+                        mul(mul(sub(ONE, r), sumUpTo(g, k)), recip(sub(ONE, r)))
+                          = mul(mul(sub(ONE, r), sumUpTo(g, k)), recip(sub(ONE, r)))
+                        [by reflexivity]
+                      // regroup so the cancelling pair meets
+                      @regrouped |
+                        mul(mul(sub(ONE, r), sumUpTo(g, k)), recip(sub(ONE, r)))
+                          = mul(mul(sub(ONE, r), recip(sub(ONE, r))), sumUpTo(g, k))
+                        [using polynomial(real)]
+                      @with-the-cancelling-pair |
+                        mul(mul(sub(ONE, r), recip(sub(ONE, r))), sumUpTo(g, k))
+                          = mul(ONE, sumUpTo(g, k))
+                        [by rewrite the-gap-cancels reflexivity-of-the-regrouped]
+                      @reflexivity-of-the-regrouped |
+                        mul(mul(sub(ONE, r), recip(sub(ONE, r))), sumUpTo(g, k))
+                          = mul(mul(sub(ONE, r), recip(sub(ONE, r))), sumUpTo(g, k))
+                        [by reflexivity]
+                      @one-times-the-sum |
+                        mul(ONE, sumUpTo(g, k)) = sumUpTo(g, k)
+                        [using polynomial(real)]
+                      @the-left-is-the-sum |
+                        mul(mul(sub(ONE, r), sumUpTo(g, k)), recip(sub(ONE, r)))
+                          = sumUpTo(g, k)
+                        [using chain regrouped with-the-cancelling-pair one-times-the-sum]
+                      @the-left-flipped |
+                        sumUpTo(g, k)
+                          = mul(mul(sub(ONE, r), sumUpTo(g, k)), recip(sub(ONE, r)))
+                        [by symmetry the-left-is-the-sum]
+                      @conclusion-at-k |
+                        sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r)))
+                        [using chain the-left-flipped scaled]
+                    }
+                  @conclusion-for-all-k |
+                    forall k: Nat;
+                      sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r)))
+                    [by generalize at-every-index]
+                }
+              @gap-nonzero-gives-it |
+                nonzero(sub(ONE, r)) ->
+                  (forall k: Nat;
+                  sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r))))
+                [by discharge given-gap-nonzero]
+            }
+          @conclusion-at-r |
+            (forall i: Nat; term(g, i) = power(r, i)) ->
+              nonzero(sub(ONE, r)) ->
+              (forall k: Nat;
+              sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r))))
+            [by discharge given-terms]
+        }
+      @discharge-r |
+        forall r: Real;
+          (forall i: Nat; term(g, i) = power(r, i)) ->
+          nonzero(sub(ONE, r)) ->
+          (forall k: Nat;
+          sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r))))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall g: Series; forall r: Real;
+      (forall i: Nat; term(g, i) = power(r, i)) ->
+      nonzero(sub(ONE, r)) ->
+      (forall k: Nat;
+      sumUpTo(g, k) = mul(sub(ONE, power(r, k)), recip(sub(ONE, r))))
+    [by generalize generalize-g]
 qed
