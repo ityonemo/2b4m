@@ -83,6 +83,24 @@ write and check that it reads.
 (When a lemma's own name is already an assertion — `addIsCommutative` — its kebab
 form is a fine content label: `@add-is-commutative`.)
 
+## NO HISTORY IN FILE TEXT — absolute, corpus-wide
+
+**A checked file documents WHAT IS, never what happened.** No comment, header or label in any
+`.b4m` or literate `.md` narrates the corpus's past: not what a previous version did, not what
+was tried and abandoned, not a finding as a story ("measured", "confirmed by probe", "turned
+out to be", "I had assumed"), not dates or commit hashes or who decided what. A defect's
+biography never appears — state the live constraint and stop.
+
+Decisions go in the COMMIT MESSAGE. Live defects and traps go in `PAINPOINTS.md`. Rulings and
+preferences go in memory. Unbuilt routes go in a plan doc. The file header carries only what a
+caller must know to USE the file: its guards, its obligations, what is deliberately absent and
+why that absence is mathematical rather than pending.
+
+**The test for every comment you write:** would it still be worth reading in five years by
+someone who never saw the change that produced it? If it only makes sense as a report of recent
+work, it does not go in the file. `.claude/rules/std-guide.md` has the full rule and the
+prohibited-forms list.
+
 ## The other conventions — quick reminders (design/conventions.md has the detail)
 
 - **Strategy comment** before every theorem (one or two lines: the proof idea).

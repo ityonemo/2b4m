@@ -11,6 +11,47 @@ kernel-checked proof and a vocabulary a caller can trust. `design/conventions.md
 and labels corpus-wide; `agents/style-guide.md` covers the drift-prone parts. This file is
 what is specific to `std/`.
 
+## NO HISTORY IN FILE TEXT — the other hard rule
+
+**A `.b4m` file documents WHAT IS, never what happened.** Comments, headers and labels describe
+the mathematics and the decisions a reader needs in order to use or extend the file. They do
+NOT narrate the corpus's past. This is absolute: there is no instance where session history
+belongs in `std/`.
+
+**PROHIBITED in any `.b4m` file** — header, inline comment, or label:
+
+- what a previous version did, or that there was one: "this used to be an axiom", "previously
+  adjoined", "the old route needed", "formerly `cpowc`", "now that X landed"
+- what was tried and abandoned: "an earlier attempt", "the first diagnosis was wrong",
+  "two inductions failed before this shape"
+- findings as narrative: "measured 2026-12-04", "confirmed by probe", "I had assumed X",
+  "turned out to be", "it was discovered that"
+- session or process residue: dates, commit hashes, "the user said", counts of how many
+  attempts something took, who decided what and when
+- a defect's biography. State the live constraint; say nothing about how it was found.
+
+**WHERE EACH THING GOES INSTEAD:**
+
+| what you want to record | where it belongs |
+|---|---|
+| why a decision was made, for the next reader of the diff | the COMMIT MESSAGE |
+| a live defect, gap, or trap that will bite again | `PAINPOINTS.md` |
+| a ruling, preference, or architectural decision to carry forward | memory |
+| a planned-but-unbuilt route | the relevant plan doc, or `PAINPOINTS.md` |
+| what a file assumes, provides, and requires of a caller | the file HEADER |
+
+**THE TEST, applied to every comment line you write in `std/`:** would this sentence still be
+worth reading in five years, to someone who has never seen the change that produced it? If it
+only makes sense as a report of recent work, it does not go in the file. A header earns its
+length by telling a reader what they must know to USE the file — the guards it carries, the
+obligations it owes, what is deliberately absent and why that is a mathematical fact rather
+than a to-do.
+
+**The one legitimate forward-looking remark** is a stated limitation of the CURRENT content,
+phrased as a property rather than a plan: "these identities do not determine `exp`, so growth
+facts do not follow from them" is about the mathematics and belongs. "These are axioms until
+the series construction lands" is a progress report and does not.
+
 ## NO TOTALIZATION — the hard rule
 
 **A `std` `oper` that invents a value where the mathematics has none is forbidden.**
