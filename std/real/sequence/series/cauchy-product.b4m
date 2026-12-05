@@ -27,6 +27,7 @@ theory series <<< "std/real/sequence/series.b4m"
 theory series_convergence <<< "std/real/sequence/series/convergence.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -134,6 +135,7 @@ intheory theShiftedTailSequenceExists
 intheory theWeightedPartialSumsSplitOffTheTotal
 intheory theSplitPointLeavesRoomBelowIt
 intheory theShiftedTailsAreSmallBelowTheSplit
+intheory aTotalIsApproachedByItsPartialSums
 
 // -- the finite rearrangement ---------------------------------------------------------------
 //
@@ -3436,5 +3438,172 @@ proof
       (forall j: Nat;
       peano.less_than(j, monus(n, succ(bigN))) ->
       less_or_equal(abs(at(w, j)), bnd))))
+    [by generalize generalize-b]
+qed
+
+// A TOTAL IS APPROACHED BY ITS PARTIAL SUMS, in the ε–N form the split consumes: past some
+// index every partial sum is within `ep` of the total. `summableTo` says the partial-sum
+// SEQUENCE converges there; this reads that off as a statement about `sumUpTo` directly, which
+// is what a fold-level argument can use.
+theorem aTotalIsApproachedByItsPartialSums: forall b: Series; forall tot: Real;
+  series.summableTo(b, tot) ->
+  (forall ep: Real; real.less_than(ZERO, ep) ->
+  exists bigN: Nat; forall k: Nat; peano.less_than(bigN, k) ->
+  real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
+proof
+  @summable-to-unfolds |
+    forall s: Series; forall total: Real;
+      series.summableTo(s, total) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k))
+      and limit.convergesTo(p, total))
+    [using import(series) theMeaningOfSummableTo]
+  @converges-to-unfolds |
+    forall p: Seq; forall el: Real;
+      limit.convergesTo(p, el) iff
+      (forall ep: Real; real.less_than(ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      peano.less_than(n, i) -> real.less_than(abs(sub(at(p, i), el)), ep))
+    [using import(limit) convergesToMeaning]
+  @generalize-b |
+    fix b: Series {
+      @generalize-tot |
+        fix tot: Real {
+          @given-b-sums-to-tot |
+            assume series.summableTo(b, tot) {
+              @b-sums-to-tot |
+                series.summableTo(b, tot)
+                [by hypothesis given-b-sums-to-tot]
+              @the-unfolding-here |
+                series.summableTo(b, tot) iff
+                  (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(b, k))
+                  and limit.convergesTo(p, tot))
+                [using specialize summable-to-unfolds(b, tot)]
+              @a-partial-sum-sequence-exists |
+                exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(b, k))
+                  and limit.convergesTo(p, tot)
+                [using tautology the-unfolding-here b-sums-to-tot]
+              @with-partial-sums |
+                unpack p: Seq from a-partial-sum-sequence-exists {
+                  @p-is-the-sums-and-converges |
+                    (forall k: Nat; at(p, k) = sumUpTo(b, k))
+                      and limit.convergesTo(p, tot)
+                    [by hypothesis with-partial-sums]
+                  @p-is-the-sums |
+                    forall k: Nat; at(p, k) = sumUpTo(b, k)
+                    [by and_lhs p-is-the-sums-and-converges]
+                  @p-converges |
+                    limit.convergesTo(p, tot)
+                    [by and_rhs p-is-the-sums-and-converges]
+                  @the-epsilon-condition-here |
+                    limit.convergesTo(p, tot) iff
+                      (forall ep: Real; real.less_than(ZERO, ep) ->
+                      exists n: Nat; forall i: Nat;
+                      peano.less_than(n, i) ->
+                      real.less_than(abs(sub(at(p, i), tot)), ep))
+                    [using specialize converges-to-unfolds(p, tot)]
+                  @the-epsilon-condition |
+                    forall ep: Real; real.less_than(ZERO, ep) ->
+                      exists n: Nat; forall i: Nat;
+                      peano.less_than(n, i) ->
+                      real.less_than(abs(sub(at(p, i), tot)), ep)
+                    [using tautology the-epsilon-condition-here p-converges]
+                  @generalize-ep |
+                    fix ep: Real {
+                      @given-ep-positive |
+                        assume real.less_than(ZERO, ep) {
+                          @ep-positive |
+                            real.less_than(ZERO, ep)
+                            [by hypothesis given-ep-positive]
+                          @a-threshold-exists |
+                            exists n: Nat; forall i: Nat;
+                              peano.less_than(n, i) ->
+                              real.less_than(abs(sub(at(p, i), tot)), ep)
+                            [using specialize the-epsilon-condition(ep) ep-positive]
+                          @with-threshold |
+                            unpack bigN: Nat from a-threshold-exists {
+                              @past-bigN-the-entries-are-near |
+                                forall i: Nat; peano.less_than(bigN, i) ->
+                                  real.less_than(abs(sub(at(p, i), tot)), ep)
+                                [by hypothesis with-threshold]
+                              @generalize-k |
+                                fix k: Nat {
+                                  @given-k-past-bigN |
+                                    assume peano.less_than(bigN, k) {
+                                      @k-past-bigN |
+                                        peano.less_than(bigN, k)
+                                        [by hypothesis given-k-past-bigN]
+                                      @the-entry-is-near |
+                                        real.less_than(abs(sub(at(p, k), tot)), ep)
+                                        [using specialize past-bigN-the-entries-are-near(k) k-past-bigN]
+                                      @the-entry-is-the-sum |
+                                        at(p, k) = sumUpTo(b, k)
+                                        [using specialize p-is-the-sums(k)]
+                                      @conclusion-the-sum-is-near |
+                                        real.less_than(abs(sub(sumUpTo(b, k), tot)), ep)
+                                        [by rewrite the-entry-is-the-sum the-entry-is-near]
+                                    }
+                                  @conclusion-at-k |
+                                    peano.less_than(bigN, k) ->
+                                      real.less_than(abs(sub(sumUpTo(b, k), tot)), ep)
+                                    [by discharge given-k-past-bigN]
+                                }
+                              @the-sums-are-near-past-bigN |
+                                forall k: Nat; peano.less_than(bigN, k) ->
+                                  real.less_than(abs(sub(sumUpTo(b, k), tot)), ep)
+                                [by generalize generalize-k]
+                              @a-sum-threshold-exists |
+                                exists bigN2: Nat; forall k: Nat;
+                                  peano.less_than(bigN2, k) ->
+                                  real.less_than(abs(sub(sumUpTo(b, k), tot)), ep)
+                                [by witness(bigN) the-sums-are-near-past-bigN]
+                            }
+                          @conclusion-a-threshold-exists |
+                            exists bigN2: Nat; forall k: Nat;
+                              peano.less_than(bigN2, k) ->
+                              real.less_than(abs(sub(sumUpTo(b, k), tot)), ep)
+                            [by unpacked with-threshold]
+                        }
+                      @conclusion-at-ep |
+                        real.less_than(ZERO, ep) ->
+                          (exists bigN2: Nat; forall k: Nat;
+                          peano.less_than(bigN2, k) ->
+                          real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
+                        [by discharge given-ep-positive]
+                    }
+                  @the-sums-approach-for-every-ep |
+                    forall ep: Real; real.less_than(ZERO, ep) ->
+                      (exists bigN2: Nat; forall k: Nat;
+                      peano.less_than(bigN2, k) ->
+                      real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
+                    [by generalize generalize-ep]
+                }
+              @conclusion-from-the-sequence |
+                forall ep: Real; real.less_than(ZERO, ep) ->
+                  (exists bigN2: Nat; forall k: Nat;
+                  peano.less_than(bigN2, k) ->
+                  real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
+                [by unpacked with-partial-sums]
+            }
+          @conclusion-at-tot |
+            series.summableTo(b, tot) ->
+              (forall ep: Real; real.less_than(ZERO, ep) ->
+              exists bigN: Nat; forall k: Nat; peano.less_than(bigN, k) ->
+              real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
+            [by discharge given-b-sums-to-tot]
+        }
+      @discharge-tot |
+        forall tot: Real;
+          series.summableTo(b, tot) ->
+          (forall ep: Real; real.less_than(ZERO, ep) ->
+          exists bigN: Nat; forall k: Nat; peano.less_than(bigN, k) ->
+          real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
+        [by generalize generalize-tot]
+    }
+  @conclusion |
+    forall b: Series; forall tot: Real;
+      series.summableTo(b, tot) ->
+      (forall ep: Real; real.less_than(ZERO, ep) ->
+      exists bigN: Nat; forall k: Nat; peano.less_than(bigN, k) ->
+      real.less_than(abs(sub(sumUpTo(b, k), tot)), ep))
     [by generalize generalize-b]
 qed
