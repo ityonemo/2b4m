@@ -61,11 +61,27 @@ axiom shiftedSumSucc: forall a, b: Real; forall n, c: Nat;
   = add(shiftedSum(a, b, n, c),
   scale(choose(n, c), mul(power(a, c), power(b, monus(succ(n), c)))))
 
+// MULTIPLYING THE EXPANSION BY `a` RAISES EVERY `a`-EXPONENT, at every bound:
+//
+//     binomialSum(a, b, n, c) · a  =  Σ_{k<c} C(n,k)·a⁽ᵏ⁺¹⁾·bⁿ⁻ᵏ
+//
+// `raisedSum` names the right-hand side. Unlike the `b` half this needs no bound guard — the
+// `a`-exponent is a plain successor, and `monus` is untouched.
+oper raisedSum(a: Real, b: Real, n: Nat, c: Nat) => Real
+axiom raisedSumZero: forall a, b: Real; forall n: Nat;
+  raisedSum(a, b, n, NAT_ZERO) = ZERO
+axiom raisedSumSucc: forall a, b: Real; forall n, c: Nat;
+  raisedSum(a, b, n, succ(c))
+  = add(raisedSum(a, b, n, c),
+  scale(choose(n, c), mul(power(a, succ(c)), power(b, monus(n, c)))))
+
 // What this file proves (verified manifest):
 intheory aSingleTermIsItsOwnScaling
 intheory theBinomialSumAtZeroExponent
 intheory aTermAbsorbsASecondBaseFactor
+intheory aTermAbsorbsAFirstBaseFactor
 intheory multiplyingTheExpansionByTheSecondBaseRaisesItsExponent
+intheory multiplyingTheExpansionByTheFirstBaseRaisesItsExponent
 
 // `scale(1, x) = x` — one copy of `x`. Used wherever a coefficient is 1, which is both ends of
 // every expansion.
@@ -500,5 +516,231 @@ proof
     forall a, b: Real; forall n, c: Nat;
       peano_order.less_or_equal(c, n) ->
       mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+    [by generalize generalize-a]
+qed
+
+// A TERM'S `a`-FACTOR ABSORBS ONE MORE `a`, unconditionally:
+//
+//     C(n,k)·aᵏ·bⁿ⁻ᵏ · a  =  C(n,k)·a⁽ᵏ⁺¹⁾·bⁿ⁻ᵏ
+//
+// No index guard here — `power(a, succ(k))` steps at every `k`, and the `b`-exponent does not
+// move. The reindexing this half needs happens at the assembly, not in the term.
+theorem aTermAbsorbsAFirstBaseFactor: forall a, b: Real; forall n, k: Nat;
+  mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+  = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+proof
+  @power-steps |
+    forall x: Real; forall m: Nat; power(x, succ(m)) = mul(power(x, m), x)
+    [using import(real_units) powerSucc]
+  @scale-is-a-product |
+    forall t: Real; forall m: Nat; scale(m, t) = mul(toReal(m), t)
+    [using import(real_scaling) scaleIsProduct]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @the-risen-power |
+                    power(a, succ(k)) = mul(power(a, k), a)
+                    [using specialize power-steps(a, k)]
+                  // both sides as explicit products, then one polynomial identity
+                  @the-left-coefficient |
+                    scale(choose(n, k), mul(power(a, k), power(b, monus(n, k))))
+                      = mul(toReal(choose(n, k)), mul(power(a, k), power(b, monus(n, k))))
+                    [using specialize scale-is-a-product(mul(power(a, k), power(b, monus(n, k))), choose(n, k))]
+                  @the-right-coefficient |
+                    scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+                      = mul(toReal(choose(n, k)),
+                      mul(power(a, succ(k)), power(b, monus(n, k))))
+                    [using specialize scale-is-a-product(mul(power(a, succ(k)), power(b, monus(n, k))), choose(n, k))]
+                  @the-right-coefficient-opened |
+                    scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+                      = mul(toReal(choose(n, k)),
+                      mul(mul(power(a, k), a), power(b, monus(n, k))))
+                    [by rewrite the-risen-power the-right-coefficient]
+                  @the-left-reflexive |
+                    mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+                      = mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+                    [by reflexivity]
+                  @the-left-multiplied |
+                    mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+                      = mul(mul(toReal(choose(n, k)),
+                      mul(power(a, k), power(b, monus(n, k)))), a)
+                    [by rewrite the-left-coefficient the-left-reflexive]
+                  @the-products-agree |
+                    mul(mul(toReal(choose(n, k)),
+                      mul(power(a, k), power(b, monus(n, k)))), a)
+                      = mul(toReal(choose(n, k)),
+                      mul(mul(power(a, k), a), power(b, monus(n, k))))
+                    [using polynomial(real)]
+                  @the-left-reaches-the-opened-form |
+                    mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+                      = mul(toReal(choose(n, k)),
+                      mul(mul(power(a, k), a), power(b, monus(n, k))))
+                    [using chain the-left-multiplied the-products-agree]
+                  @the-opened-form-is-the-right |
+                    mul(toReal(choose(n, k)),
+                      mul(mul(power(a, k), a), power(b, monus(n, k))))
+                      = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+                    [by symmetry the-right-coefficient-opened]
+                  @conclusion-the-term-absorbs |
+                    mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+                      = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+                    [using chain the-left-reaches-the-opened-form the-opened-form-is-the-right]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+                  = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n, k: Nat;
+              mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+              = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Real; forall n, k: Nat;
+          mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+          = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; forall n, k: Nat;
+      mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), a)
+      = scale(choose(n, k), mul(power(a, succ(k)), power(b, monus(n, k))))
+    [by generalize generalize-a]
+qed
+
+theorem multiplyingTheExpansionByTheFirstBaseRaisesItsExponent:
+  forall a, b: Real; forall n, c: Nat;
+  mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c)
+proof
+  @the-expansion-steps |
+    forall a2, b2: Real; forall n2, c2: Nat;
+      binomialSum(a2, b2, n2, succ(c2))
+      = add(binomialSum(a2, b2, n2, c2),
+      scale(choose(n2, c2), mul(power(a2, c2), power(b2, monus(n2, c2)))))
+    [by cite binomialSumSucc]
+  @the-raised-steps |
+    forall a2, b2: Real; forall n2, c2: Nat;
+      raisedSum(a2, b2, n2, succ(c2))
+      = add(raisedSum(a2, b2, n2, c2),
+      scale(choose(n2, c2), mul(power(a2, succ(c2)), power(b2, monus(n2, c2)))))
+    [by cite raisedSumSucc]
+  @a-term-absorbs |
+    forall a2, b2: Real; forall n2, k: Nat;
+      mul(scale(choose(n2, k), mul(power(a2, k), power(b2, monus(n2, k)))), a2)
+      = scale(choose(n2, k), mul(power(a2, succ(k)), power(b2, monus(n2, k))))
+    [by cite aTermAbsorbsAFirstBaseFactor]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-n |
+            fix n: Nat {
+              // base case: both folds are empty, and ZERO·a = ZERO.
+              @the-expansion-is-empty |
+                binomialSum(a, b, n, NAT_ZERO) = ZERO
+                [using specialize binomialSumZero(a, b, n)]
+              @the-raised-is-empty |
+                raisedSum(a, b, n, NAT_ZERO) = ZERO
+                [using specialize raisedSumZero(a, b, n)]
+              @the-empty-product-vanishes |
+                mul(ZERO, a) = ZERO
+                [using polynomial(real)]
+              @the-empty-product-is-the-raised |
+                mul(ZERO, a) = raisedSum(a, b, n, NAT_ZERO)
+                [using simplify the-empty-product-vanishes the-raised-is-empty]
+              @base-case |
+                mul(binomialSum(a, b, n, NAT_ZERO), a) = raisedSum(a, b, n, NAT_ZERO)
+                [using simplify the-empty-product-is-the-raised the-expansion-is-empty]
+              // inductive step: the fold grows by one term, which absorbs the `a`.
+              @induction-step |
+                fix c: Nat {
+                  @given-inductive-hypothesis |
+                    assume mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c) {
+                      @inductive-hypothesis |
+                        mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-new-term-absorbs |
+                        mul(scale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))), a)
+                          = scale(choose(n, c),
+                          mul(power(a, succ(c)), power(b, monus(n, c))))
+                        [using specialize a-term-absorbs(a, b, n, c)]
+                      @the-expansion-opens |
+                        binomialSum(a, b, n, succ(c))
+                          = add(binomialSum(a, b, n, c),
+                          scale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))))
+                        [using specialize the-expansion-steps(a, b, n, c)]
+                      @the-raised-opens |
+                        raisedSum(a, b, n, succ(c))
+                          = add(raisedSum(a, b, n, c),
+                          scale(choose(n, c),
+                          mul(power(a, succ(c)), power(b, monus(n, c)))))
+                        [using specialize the-raised-steps(a, b, n, c)]
+                      // distribute the `a` over the two summands, then rewrite each.
+                      @the-product-distributes |
+                        mul(add(binomialSum(a, b, n, c),
+                          scale(choose(n, c), mul(power(a, c), power(b, monus(n, c))))), a)
+                          = add(mul(binomialSum(a, b, n, c), a),
+                          mul(scale(choose(n, c),
+                          mul(power(a, c), power(b, monus(n, c)))), a))
+                        [using polynomial(real)]
+                      @the-grown-product-distributes |
+                        mul(binomialSum(a, b, n, succ(c)), a)
+                          = add(mul(binomialSum(a, b, n, c), a),
+                          mul(scale(choose(n, c),
+                          mul(power(a, c), power(b, monus(n, c)))), a))
+                        [by rewrite the-expansion-opens the-product-distributes]
+                      @the-summands-become-the-raised-ones |
+                        mul(binomialSum(a, b, n, succ(c)), a)
+                          = add(raisedSum(a, b, n, c),
+                          scale(choose(n, c),
+                          mul(power(a, succ(c)), power(b, monus(n, c)))))
+                        [using simplify the-grown-product-distributes inductive-hypothesis the-new-term-absorbs]
+                      @the-raised-opens-flipped |
+                        add(raisedSum(a, b, n, c),
+                          scale(choose(n, c),
+                          mul(power(a, succ(c)), power(b, monus(n, c)))))
+                          = raisedSum(a, b, n, succ(c))
+                        [by symmetry the-raised-opens]
+                      @conclusion-the-grown-folds-agree |
+                        mul(binomialSum(a, b, n, succ(c)), a)
+                          = raisedSum(a, b, n, succ(c))
+                        [using chain the-summands-become-the-raised-ones the-raised-opens-flipped]
+                    }
+                  @induction-step-at-k |
+                    mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c) ->
+                      mul(binomialSum(a, b, n, succ(c)), a) = raisedSum(a, b, n, succ(c))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall c: Nat;
+                  mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c) ->
+                  mul(binomialSum(a, b, n, succ(c)), a) = raisedSum(a, b, n, succ(c))
+                [by generalize induction-step]
+              @discharge-c |
+                forall c: Nat;
+                  mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c)
+                [using instantiation peano.induction((fun c: Nat => mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c))) base-case induction-step-for-all-k]
+            }
+          @discharge-n |
+            forall n, c: Nat;
+              mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c)
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Real; forall n, c: Nat;
+          mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; forall n, c: Nat;
+      mul(binomialSum(a, b, n, c), a) = raisedSum(a, b, n, c)
     [by generalize generalize-a]
 qed
