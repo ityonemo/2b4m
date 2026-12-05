@@ -28,7 +28,7 @@ theory series <<< "std/real/sequence/series.b4m"
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
-oper nat_sub = peano_sub.sub
+oper monus = peano_sub.monus
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -55,7 +55,7 @@ axiom theEmptyDiagonalIsZero: forall a, b: Series; forall i: Nat;
   diagonalUpTo(a, b, i, NAT_ZERO) = ZERO
 axiom aDiagonalAppendsTheNextEntry: forall a, b: Series; forall i, c: Nat;
   diagonalUpTo(a, b, i, succ(c))
-  = add(diagonalUpTo(a, b, i, c), crossTerm(a, b, c, nat_sub(i, c)))
+  = add(diagonalUpTo(a, b, i, c), crossTerm(a, b, c, monus(i, c)))
 
 // `triangleUpTo(a, b, n)` = the first `n` anti-diagonals: every pair `(j, k)` with `j + k < n`.
 oper triangleUpTo(a: Series, b: Series, n: Nat) => Real
@@ -79,13 +79,26 @@ axiom theEmptyRowCollectionIsZero: forall a, b: Series; forall n: Nat;
   shortenedRowsUpTo(a, b, NAT_ZERO, n) = ZERO
 axiom aRowCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
   shortenedRowsUpTo(a, b, succ(m), n)
-  = add(shortenedRowsUpTo(a, b, m, n), rowUpTo(a, b, m, nat_sub(n, m)))
+  = add(shortenedRowsUpTo(a, b, m, n), rowUpTo(a, b, m, monus(n, m)))
+
+// `weightedPartialSums(a, b, m, n)` = Σ_{j<m} a_j · B_{n-j}: the rows, each already recognized
+// as a factor times a partial sum of `b`. This is the form Mertens' estimate reads — the
+// triangle `C_n` written as `Σ_{j<n} a_j · B_{n-j}`, which splits into `A_n·B` plus an error.
+oper weightedPartialSums(a: Series, b: Series, m: Nat, n: Nat) => Real
+axiom theEmptyWeightedCollectionIsZero: forall a, b: Series; forall n: Nat;
+  weightedPartialSums(a, b, NAT_ZERO, n) = ZERO
+axiom aWeightedCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
+  weightedPartialSums(a, b, succ(m), n)
+  = add(weightedPartialSums(a, b, m, n),
+  mul(term(a, m), sumUpTo(b, monus(n, m))))
 
 // What this file proves (verified manifest):
 intheory theEmptyRowCollectionIsUnchanged
 intheory raisingTheBoundAddsTheDiagonal
 intheory theTriangleIsTheShortenedRows
 intheory aRowIsItsFactorTimesAPartialSum
+intheory theShortenedRowsAreTheWeightedPartialSums
+intheory theTriangleIsTheWeightedPartialSums
 
 // -- the finite rearrangement ---------------------------------------------------------------
 //
@@ -226,64 +239,64 @@ proof
                           @the-raised-side-peels |
                             shortenedRowsUpTo(a, b, succ(k), succ(n))
                               = add(shortenedRowsUpTo(a, b, k, succ(n)),
-                              rowUpTo(a, b, k, nat_sub(succ(n), k)))
+                              rowUpTo(a, b, k, monus(succ(n), k)))
                             [using specialize aRowCollectionAppendsTheNextRow(a, b, k, succ(n))]
                           @the-base-side-peels |
                             shortenedRowsUpTo(a, b, succ(k), n)
                               = add(shortenedRowsUpTo(a, b, k, n),
-                              rowUpTo(a, b, k, nat_sub(n, k)))
+                              rowUpTo(a, b, k, monus(n, k)))
                             [using specialize aRowCollectionAppendsTheNextRow(a, b, k, n)]
                           @the-diagonal-peels |
                             diagonalUpTo(a, b, n, succ(k))
                               = add(diagonalUpTo(a, b, n, k),
-                              crossTerm(a, b, k, nat_sub(n, k)))
+                              crossTerm(a, b, k, monus(n, k)))
                             [using specialize aDiagonalAppendsTheNextEntry(a, b, n, k)]
                           // the raised row's bound is one higher, since k <= n
                           @the-raised-bound |
-                            nat_sub(succ(n), k) = succ(nat_sub(n, k))
-                            [using specialize peano_sub.succOfSubLeft(k, n) the-count-fits-the-successor the-count-fits-the-bound]
+                            monus(succ(n), k) = succ(monus(n, k))
+                            [using specialize peano_sub.monusRisesWithItsMinuend(k, n) the-count-fits-the-bound]
                           @the-raised-row-peels |
-                            rowUpTo(a, b, k, succ(nat_sub(n, k)))
-                              = add(rowUpTo(a, b, k, nat_sub(n, k)),
-                              crossTerm(a, b, k, nat_sub(n, k)))
-                            [using specialize aRowAppendsTheNextEntry(a, b, k, nat_sub(n, k))]
+                            rowUpTo(a, b, k, succ(monus(n, k)))
+                              = add(rowUpTo(a, b, k, monus(n, k)),
+                              crossTerm(a, b, k, monus(n, k)))
+                            [using specialize aRowAppendsTheNextEntry(a, b, k, monus(n, k))]
                           @the-raised-row-gains-its-last-entry |
-                            rowUpTo(a, b, k, nat_sub(succ(n), k))
-                              = add(rowUpTo(a, b, k, nat_sub(n, k)),
-                              crossTerm(a, b, k, nat_sub(n, k)))
+                            rowUpTo(a, b, k, monus(succ(n), k))
+                              = add(rowUpTo(a, b, k, monus(n, k)),
+                              crossTerm(a, b, k, monus(n, k)))
                             [by rewrite the-raised-bound the-raised-row-peels]
                           // substitute the hypothesis and both peels into each side
                           @the-raised-side-expanded |
                             shortenedRowsUpTo(a, b, succ(k), succ(n))
                               = add(add(shortenedRowsUpTo(a, b, k, n),
                               diagonalUpTo(a, b, n, k)),
-                              add(rowUpTo(a, b, k, nat_sub(n, k)),
-                              crossTerm(a, b, k, nat_sub(n, k))))
+                              add(rowUpTo(a, b, k, monus(n, k)),
+                              crossTerm(a, b, k, monus(n, k))))
                             [using simplify the-raised-side-peels the-hypothesis-applies the-raised-row-gains-its-last-entry]
                           @the-target-side-expanded |
                             add(shortenedRowsUpTo(a, b, succ(k), n),
                               diagonalUpTo(a, b, n, succ(k)))
                               = add(add(shortenedRowsUpTo(a, b, k, n),
-                              rowUpTo(a, b, k, nat_sub(n, k))),
+                              rowUpTo(a, b, k, monus(n, k))),
                               add(diagonalUpTo(a, b, n, k),
-                              crossTerm(a, b, k, nat_sub(n, k))))
+                              crossTerm(a, b, k, monus(n, k))))
                             [using simplify the-base-side-peels the-diagonal-peels]
                           // the two expansions hold the SAME four summands, reassociated
                           @the-two-expansions-agree |
                             add(add(shortenedRowsUpTo(a, b, k, n),
                               diagonalUpTo(a, b, n, k)),
-                              add(rowUpTo(a, b, k, nat_sub(n, k)),
-                              crossTerm(a, b, k, nat_sub(n, k))))
+                              add(rowUpTo(a, b, k, monus(n, k)),
+                              crossTerm(a, b, k, monus(n, k))))
                               = add(add(shortenedRowsUpTo(a, b, k, n),
-                              rowUpTo(a, b, k, nat_sub(n, k))),
+                              rowUpTo(a, b, k, monus(n, k))),
                               add(diagonalUpTo(a, b, n, k),
-                              crossTerm(a, b, k, nat_sub(n, k))))
+                              crossTerm(a, b, k, monus(n, k))))
                             [using polynomial(real)]
                           @the-target-side-flipped |
                             add(add(shortenedRowsUpTo(a, b, k, n),
-                              rowUpTo(a, b, k, nat_sub(n, k))),
+                              rowUpTo(a, b, k, monus(n, k))),
                               add(diagonalUpTo(a, b, n, k),
-                              crossTerm(a, b, k, nat_sub(n, k))))
+                              crossTerm(a, b, k, monus(n, k))))
                               = add(shortenedRowsUpTo(a, b, succ(k), n),
                               diagonalUpTo(a, b, n, succ(k)))
                             [by symmetry the-target-side-expanded]
@@ -398,16 +411,12 @@ proof
                     [using specialize the-increment(a, b, k, succ(k)) the-raised-count-fits-itself]
                   // the row collection at bound k is the triangle at k: the (k+1)-st row is
                   // empty there, since k - k = 0.
-                  // `sub` is guarded, so writing `nat_sub(k, k)` owes `k <= k`.
-                  @the-count-fits-itself |
-                    nat_less_or_equal(k, k)
-                    [using specialize peano_order.lessOrEqualRefl(k)]
                   @the-last-row-is-empty |
-                    nat_sub(k, k) = NAT_ZERO
-                    [using specialize peano_sub.subSelf(k)]
+                    monus(k, k) = NAT_ZERO
+                    [using specialize peano_sub.monusSelfVanishes(k)]
                   @the-extra-row-peels |
                     shortenedRowsUpTo(a, b, succ(k), k)
-                      = add(shortenedRowsUpTo(a, b, k, k), rowUpTo(a, b, k, nat_sub(k, k)))
+                      = add(shortenedRowsUpTo(a, b, k, k), rowUpTo(a, b, k, monus(k, k)))
                     [using specialize aRowCollectionAppendsTheNextRow(a, b, k, k)]
                   @the-empty-row-is-zero |
                     rowUpTo(a, b, k, NAT_ZERO) = ZERO
@@ -574,5 +583,159 @@ proof
   @conclusion |
     forall a, b: Series; forall j, n: Nat;
       rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n))
+    [by generalize generalize-a]
+qed
+
+// THE SHORTENED ROWS ARE THE WEIGHTED PARTIAL SUMS — the two folds have the same increment
+// once each row is recognized, so a single induction on the row count relates them.
+theorem theShortenedRowsAreTheWeightedPartialSums: forall a, b: Series; forall n, m: Nat;
+  shortenedRowsUpTo(a, b, m, n) = weightedPartialSums(a, b, m, n)
+proof
+  @a-row-is-a-weighted-partial-sum |
+    forall a2, b2: Series; forall j, n2: Nat;
+      rowUpTo(a2, b2, j, n2) = mul(term(a2, j), sumUpTo(b2, n2))
+    [by cite aRowIsItsFactorTimesAPartialSum]
+  @the-rows-step |
+    forall a2, b2: Series; forall m2, n2: Nat;
+      shortenedRowsUpTo(a2, b2, succ(m2), n2)
+      = add(shortenedRowsUpTo(a2, b2, m2, n2), rowUpTo(a2, b2, m2, monus(n2, m2)))
+    [by cite aRowCollectionAppendsTheNextRow]
+  @the-weighted-rows-step |
+    forall a2, b2: Series; forall m2, n2: Nat;
+      weightedPartialSums(a2, b2, succ(m2), n2)
+      = add(weightedPartialSums(a2, b2, m2, n2),
+      mul(term(a2, m2), sumUpTo(b2, monus(n2, m2))))
+    [by cite aWeightedCollectionAppendsTheNextRow]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-n |
+            fix n: Nat {
+              @the-rows-are-empty |
+                shortenedRowsUpTo(a, b, NAT_ZERO, n) = ZERO
+                [using specialize theEmptyRowCollectionIsZero(a, b, n)]
+              @the-weighted-rows-are-empty |
+                weightedPartialSums(a, b, NAT_ZERO, n) = ZERO
+                [using specialize theEmptyWeightedCollectionIsZero(a, b, n)]
+              @base-case |
+                shortenedRowsUpTo(a, b, NAT_ZERO, n)
+                  = weightedPartialSums(a, b, NAT_ZERO, n)
+                [using simplify the-rows-are-empty the-weighted-rows-are-empty]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume shortenedRowsUpTo(a, b, k, n)
+                      = weightedPartialSums(a, b, k, n) {
+                      @inductive-hypothesis |
+                        shortenedRowsUpTo(a, b, k, n) = weightedPartialSums(a, b, k, n)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-rows-grow |
+                        shortenedRowsUpTo(a, b, succ(k), n)
+                          = add(shortenedRowsUpTo(a, b, k, n),
+                          rowUpTo(a, b, k, monus(n, k)))
+                        [using specialize the-rows-step(a, b, k, n)]
+                      @the-new-row-is-recognized |
+                        rowUpTo(a, b, k, monus(n, k))
+                          = mul(term(a, k), sumUpTo(b, monus(n, k)))
+                        [using specialize a-row-is-a-weighted-partial-sum(a, b, k, monus(n, k))]
+                      @the-rows-grow-recognized |
+                        shortenedRowsUpTo(a, b, succ(k), n)
+                          = add(weightedPartialSums(a, b, k, n),
+                          mul(term(a, k), sumUpTo(b, monus(n, k))))
+                        [using simplify the-rows-grow inductive-hypothesis the-new-row-is-recognized]
+                      @the-weighted-rows-grow |
+                        weightedPartialSums(a, b, succ(k), n)
+                          = add(weightedPartialSums(a, b, k, n),
+                          mul(term(a, k), sumUpTo(b, monus(n, k))))
+                        [using specialize the-weighted-rows-step(a, b, k, n)]
+                      @the-weighted-rows-grow-flipped |
+                        add(weightedPartialSums(a, b, k, n),
+                          mul(term(a, k), sumUpTo(b, monus(n, k))))
+                          = weightedPartialSums(a, b, succ(k), n)
+                        [by symmetry the-weighted-rows-grow]
+                      @conclusion-at-the-raised-count |
+                        shortenedRowsUpTo(a, b, succ(k), n)
+                          = weightedPartialSums(a, b, succ(k), n)
+                        [using chain the-rows-grow-recognized the-weighted-rows-grow-flipped]
+                    }
+                  @induction-step-at-k |
+                    (shortenedRowsUpTo(a, b, k, n) = weightedPartialSums(a, b, k, n)) ->
+                      (shortenedRowsUpTo(a, b, succ(k), n)
+                      = weightedPartialSums(a, b, succ(k), n))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (shortenedRowsUpTo(a, b, k, n) = weightedPartialSums(a, b, k, n)) ->
+                  (shortenedRowsUpTo(a, b, succ(k), n)
+                  = weightedPartialSums(a, b, succ(k), n))
+                [by generalize induction-step]
+              @discharge-m |
+                forall m: Nat;
+                  shortenedRowsUpTo(a, b, m, n) = weightedPartialSums(a, b, m, n)
+                [using instantiation peano.induction((fun m: Nat => shortenedRowsUpTo(a, b, m, n) = weightedPartialSums(a, b, m, n))) base-case induction-step-for-all-k]
+            }
+          @discharge-n |
+            forall n: Nat; forall m: Nat;
+              shortenedRowsUpTo(a, b, m, n) = weightedPartialSums(a, b, m, n)
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Series; forall n: Nat; forall m: Nat;
+          shortenedRowsUpTo(a, b, m, n) = weightedPartialSums(a, b, m, n)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall n, m: Nat;
+      shortenedRowsUpTo(a, b, m, n) = weightedPartialSums(a, b, m, n)
+    [by generalize generalize-a]
+qed
+
+// THE FORM MERTENS' ESTIMATE READS: the `n`-th partial sum of the product series is
+//
+//     C_n  =  Σ_{j<n} a_j · B_{n-j}
+//
+// the exchange composed with the row recognition. Everything downstream is analysis on this
+// identity — splitting `B_{n-j}` as `B + (B_{n-j} - B)` turns it into `A_n·B` plus an error.
+theorem theTriangleIsTheWeightedPartialSums: forall a, b: Series; forall n: Nat;
+  triangleUpTo(a, b, n) = weightedPartialSums(a, b, n, n)
+proof
+  @the-triangle-is-the-rows |
+    forall a2, b2: Series; forall n2: Nat;
+      triangleUpTo(a2, b2, n2) = shortenedRowsUpTo(a2, b2, n2, n2)
+    [by cite theTriangleIsTheShortenedRows]
+  @the-rows-are-the-weighted-sums |
+    forall a2, b2: Series; forall n2, m2: Nat;
+      shortenedRowsUpTo(a2, b2, m2, n2) = weightedPartialSums(a2, b2, m2, n2)
+    [by cite theShortenedRowsAreTheWeightedPartialSums]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-n |
+            fix n: Nat {
+              @the-triangle-at-n |
+                triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n)
+                [using specialize the-triangle-is-the-rows(a, b, n)]
+              @the-rows-at-n |
+                shortenedRowsUpTo(a, b, n, n) = weightedPartialSums(a, b, n, n)
+                [using specialize the-rows-are-the-weighted-sums(a, b, n, n)]
+              @conclusion-at-n |
+                triangleUpTo(a, b, n) = weightedPartialSums(a, b, n, n)
+                [using chain the-triangle-at-n the-rows-at-n]
+            }
+          @discharge-n |
+            forall n: Nat; triangleUpTo(a, b, n) = weightedPartialSums(a, b, n, n)
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Series; forall n: Nat;
+          triangleUpTo(a, b, n) = weightedPartialSums(a, b, n, n)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall n: Nat;
+      triangleUpTo(a, b, n) = weightedPartialSums(a, b, n, n)
     [by generalize generalize-a]
 qed
