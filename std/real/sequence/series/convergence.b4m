@@ -60,6 +60,7 @@ axiom aMagnitudePartialSumAppendsTheNextTerm: forall s: Series; forall k: Nat;
 intheory aNonnegativeSeriesWithBoundedPartialSumsIsSummable
 intheory everyIndexPastAThresholdIsTheThresholdPlusAGap
 intheory termwiseBoundsBoundThePartialSums
+intheory thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal
 intheory theComparisonTest
 intheory absoluteConvergenceImpliesConvergence
 intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
@@ -67,6 +68,7 @@ intheory aLaterPartialSumIsWithinTheMagnitudeGap
 intheory cauchyMagnitudeSumsGiveATotal
 intheory theMagnitudeFoldIsTheCompanionsPartialSum
 intheory aSummableSeriesHasSmallLateGaps
+intheory theMagnitudeFoldIsNondecreasing
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -553,7 +555,7 @@ qed
 // A NONNEGATIVE SERIES' PARTIAL SUMS NEVER EXCEED ITS TOTAL. The partial-sum sequence is
 // nondecreasing and converges to the total, so the total dominates every entry — which is
 // `theLimitOfANondecreasingSequenceDominatesEveryEntry`, the sup property.
-lemma thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal: forall s: Series; forall total: Real;
+theorem thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal: forall s: Series; forall total: Real;
   (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
   summableTo(s, total) ->
   (forall k: Nat; less_or_equal(sumUpTo(s, k), total))
@@ -2205,4 +2207,154 @@ proof
       exists n: Nat; forall i, g: Nat; nat_less_than(n, i) ->
       less_than(abs(sub(sumUpTo(s, peano.add(i, g)), sumUpTo(s, i))), ep))
     [by generalize generalize-s]
+qed
+
+// THE MAGNITUDE FOLD IS NONDECREASING: each step adds `|a_k|`, which is never negative, so the
+// gap `T_{i+g} − T_i` is nonnegative. Needed wherever a magnitude gap stands in for its own
+// absolute value.
+theorem theMagnitudeFoldIsNondecreasing: forall a: Series; forall i, g: Nat;
+  less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
+proof
+  @the-fold-steps |
+    forall s: Series; forall k: Nat;
+      magSumUpTo(s, peano.succ(k)) = add(magSumUpTo(s, k), abs(term(s, k)))
+    [by cite aMagnitudePartialSumAppendsTheNextTerm]
+  @a-magnitude-is-never-below-zero |
+    forall x: Real; not less_than(abs(x), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-gives-at-least |
+    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @the-sum-grows-by-the-gap |
+    forall x, g2: Nat; peano.add(x, peano.succ(g2)) = peano.succ(peano.add(x, g2))
+    [using import(peano) addSuccRight]
+  @adding-nothing-changes-nothing |
+    forall x: Nat; peano.add(x, NAT_ZERO) = x
+    [using import(peano) addZeroRight]
+  // 0 <= d  and  0 <= t  give  0 <= (d + t), with the gap written through `sub`
+  @at-most-is-reflexive |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @a-gap-grows-by-a-nonnegative |
+    forall d, t: Real;
+      less_or_equal(ZERO, d) -> less_or_equal(ZERO, t) -> less_or_equal(ZERO, add(d, t))
+    [using import(real) addNonneg]
+  // (X + t) − Y = (X − Y) + t, over plain variables where nothing is opaque to `polynomial`.
+  @a-term-moves-out-of-a-difference |
+    forall x, t, y: Real; sub(add(x, t), y) = add(sub(x, y), t)
+    [by generalize generalize-move-x]
+  @generalize-move-x |
+    fix x: Real {
+      @generalize-move-t |
+        fix t: Real {
+          @generalize-move-y |
+            fix y: Real {
+              @conclusion-move |
+                sub(add(x, t), y) = add(sub(x, y), t)
+                [using polynomial(real)]
+            }
+          @discharge-move-y |
+            forall y: Real; sub(add(x, t), y) = add(sub(x, y), t)
+            [by generalize generalize-move-y]
+        }
+      @discharge-move-t |
+        forall t, y: Real; sub(add(x, t), y) = add(sub(x, y), t)
+        [by generalize generalize-move-t]
+    }
+  @generalize-a |
+    fix a: Series {
+      @generalize-i |
+        fix i: Nat {
+          // base: the gap at zero length is zero.
+          @the-empty-gap |
+            peano.add(i, NAT_ZERO) = i
+            [using specialize adding-nothing-changes-nothing(i)]
+          @a-self-difference-vanishes |
+            sub(magSumUpTo(a, i), magSumUpTo(a, i)) = ZERO
+            [using polynomial(real)]
+          @zero-is-at-least-zero |
+            less_or_equal(ZERO, ZERO)
+            [using specialize at-most-is-reflexive(ZERO)]
+          @the-empty-gap-is-nonnegative |
+            less_or_equal(ZERO, sub(magSumUpTo(a, i), magSumUpTo(a, i)))
+            [by rewrite a-self-difference-vanishes zero-is-at-least-zero]
+          @base-case |
+            less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, NAT_ZERO)),
+              magSumUpTo(a, i)))
+            [by rewrite the-empty-gap the-empty-gap-is-nonnegative]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
+                  magSumUpTo(a, i))) {
+                  @inductive-hypothesis |
+                    less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
+                      magSumUpTo(a, i)))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-raised-gap |
+                    peano.add(i, peano.succ(k)) = peano.succ(peano.add(i, k))
+                    [using specialize the-sum-grows-by-the-gap(i, k)]
+                  @the-fold-grows |
+                    magSumUpTo(a, peano.succ(peano.add(i, k)))
+                      = add(magSumUpTo(a, peano.add(i, k)), abs(term(a, peano.add(i, k))))
+                    [using specialize the-fold-steps(a, peano.add(i, k))]
+                  @the-new-term-is-never-negative |
+                    not less_than(abs(term(a, peano.add(i, k))), ZERO)
+                    [using specialize a-magnitude-is-never-below-zero(term(a, peano.add(i, k)))]
+                  @the-new-term-is-nonnegative |
+                    less_or_equal(ZERO, abs(term(a, peano.add(i, k))))
+                    [using specialize not-below-gives-at-least(abs(term(a, peano.add(i, k))), ZERO) the-new-term-is-never-negative]
+                  // the raised gap is the old gap plus the new term
+                  @the-raised-gap-splits |
+                    sub(add(magSumUpTo(a, peano.add(i, k)),
+                      abs(term(a, peano.add(i, k)))), magSumUpTo(a, i))
+                      = add(sub(magSumUpTo(a, peano.add(i, k)), magSumUpTo(a, i)),
+                      abs(term(a, peano.add(i, k))))
+                    [using specialize a-term-moves-out-of-a-difference(magSumUpTo(a, peano.add(i, k)), abs(term(a, peano.add(i, k))), magSumUpTo(a, i))]
+                  @the-split-gap-is-nonnegative |
+                    less_or_equal(ZERO,
+                      add(sub(magSumUpTo(a, peano.add(i, k)), magSumUpTo(a, i)),
+                      abs(term(a, peano.add(i, k)))))
+                    [using specialize a-gap-grows-by-a-nonnegative(sub(magSumUpTo(a, peano.add(i, k)), magSumUpTo(a, i)), abs(term(a, peano.add(i, k)))) inductive-hypothesis the-new-term-is-nonnegative]
+                  @the-unsplit-gap-is-nonnegative |
+                    less_or_equal(ZERO, sub(add(magSumUpTo(a, peano.add(i, k)),
+                      abs(term(a, peano.add(i, k)))), magSumUpTo(a, i)))
+                    [by rewrite the-raised-gap-splits the-split-gap-is-nonnegative]
+                  @the-folded-gap-is-nonnegative |
+                    less_or_equal(ZERO,
+                      sub(magSumUpTo(a, peano.succ(peano.add(i, k))), magSumUpTo(a, i)))
+                    [by rewrite the-fold-grows the-unsplit-gap-is-nonnegative]
+                  @conclusion-at-the-raised-gap |
+                    less_or_equal(ZERO,
+                      sub(magSumUpTo(a, peano.add(i, peano.succ(k))), magSumUpTo(a, i)))
+                    [by rewrite the-raised-gap the-folded-gap-is-nonnegative]
+                }
+              @induction-step-at-k |
+                less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
+                  magSumUpTo(a, i))) ->
+                  less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, peano.succ(k))),
+                  magSumUpTo(a, i)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
+              magSumUpTo(a, i))) ->
+              less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, peano.succ(k))),
+              magSumUpTo(a, i)))
+            [by generalize induction-step]
+          @discharge-g |
+            forall g: Nat;
+              less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
+            [using instantiation peano.induction((fun g: Nat => less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i))))) base-case induction-step-for-all-k]
+        }
+      @discharge-i |
+        forall i, g: Nat;
+          less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall a: Series; forall i, g: Nat;
+      less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
+    [by generalize generalize-a]
 qed
