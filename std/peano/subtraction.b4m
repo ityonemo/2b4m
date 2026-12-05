@@ -99,6 +99,7 @@ intheory monusSelfVanishes
 intheory monusAtZero
 intheory monusSteps
 intheory monusRisesWithItsMinuend
+intheory monusThenAddRecoversTheMinuend
 
 // -- theorems ---------------------------------------------------------------
 
@@ -2270,4 +2271,214 @@ proof
     forall j: Nat;
       forall i: Nat; less_or_equal(j, i) -> monus(succ(i), j) = succ(monus(i, j))
     [using instantiation induction((fun j: Nat => forall i: Nat; less_or_equal(j, i) -> monus(succ(i), j) = succ(monus(i, j)))) base-case induction-step-for-all-j]
+qed
+
+// THE MONUS/ADD ROUND TRIP: subtracting `k` and adding it back recovers `n`, provided `k` was
+// there to subtract. Without the guard it fails — `monus(2, 5) + 5 = 5`, not 2.
+//
+// Induction on `k`, with the bound travelling inside the property: the step needs it at `k` to
+// know the predecessor is still reachable.
+theorem monusThenAddRecoversTheMinuend: forall n: Nat; forall k: Nat;
+  ordering.less_or_equal(k, n) -> add(monus(n, k), k) = n
+proof
+  @the-monus-base |
+    forall i: Nat; monus(i, ZERO) = i
+    [by cite monusAtZero]
+  @the-monus-step |
+    forall i, j: Nat; monus(succ(i), succ(j)) = monus(i, j)
+    [by cite monusSteps]
+  @adding-nothing |
+    forall x: Nat; add(x, ZERO) = x
+    [using import(peano) addZeroRight]
+  @adding-a-successor |
+    forall x, y: Nat; add(x, succ(y)) = succ(add(x, y))
+    [using import(peano) addSuccRight]
+  @a-raised-bound-reflects |
+    forall x, y: Nat;
+      ordering.less_or_equal(succ(x), succ(y)) -> ordering.less_or_equal(x, y)
+    [using import(ordering) succReflectsAtMost]
+  @no-successor-fits-under-zero |
+    forall x: Nat; not ordering.less_or_equal(succ(x), ZERO)
+    [using import(ordering) noSuccessorIsAtMostZero]
+  @zero-or-succ |
+    forall x: Nat; x = ZERO or (exists y: Nat; x = succ(y))
+    [by cite zeroOrSucc]
+  // INDUCTION ON THE MINUEND with the SUBTRAHEND QUANTIFIED INSIDE: the step peels both
+  // indices, so it needs the hypothesis at the predecessor `k2`, not at the `k` it is given.
+  @base-case |
+    forall k: Nat; ordering.less_or_equal(k, ZERO) -> add(monus(ZERO, k), k) = ZERO
+    [by generalize generalize-k-at-base]
+  @generalize-k-at-base |
+    fix k: Nat {
+      @given-k-under-zero |
+        assume ordering.less_or_equal(k, ZERO) {
+          @k-under-zero |
+            ordering.less_or_equal(k, ZERO)
+            [by hypothesis given-k-under-zero]
+          // k <= 0 forces k = 0: a successor cannot fit under zero.
+          @k-is-zero-or-a-successor-at-base |
+            k = ZERO or (exists k2: Nat; k = succ(k2))
+            [using specialize zero-or-succ(k)]
+          @k-is-zero |
+            k = ZERO
+            [by common_conclusion k-is-zero-or-a-successor-at-base when-already-zero when-a-successor-is-impossible]
+          @when-already-zero |
+            assume k = ZERO {
+              @conclusion-already-zero |
+                k = ZERO
+                [by hypothesis when-already-zero]
+            }
+          @when-a-successor-is-impossible |
+            assume exists k2: Nat; k = succ(k2) {
+              @k-has-a-predecessor-at-base |
+                exists k2: Nat; k = succ(k2)
+                [by hypothesis when-a-successor-is-impossible]
+              @with-predecessor-at-base |
+                unpack k3: Nat from k-has-a-predecessor-at-base {
+                  @k-is-succ-k3 |
+                    k = succ(k3)
+                    [by hypothesis with-predecessor-at-base]
+                  @succ-k3-under-zero |
+                    ordering.less_or_equal(succ(k3), ZERO)
+                    [by rewrite k-is-succ-k3 k-under-zero]
+                  @succ-k3-cannot-fit |
+                    not ordering.less_or_equal(succ(k3), ZERO)
+                    [using specialize no-successor-fits-under-zero(k3)]
+                  @conclusion-impossible |
+                    k = ZERO
+                    [by ex_falso succ-k3-under-zero succ-k3-cannot-fit]
+                }
+              @conclusion-when-a-successor |
+                k = ZERO
+                [by unpacked with-predecessor-at-base]
+            }
+          @monus-zero-zero |
+            monus(ZERO, ZERO) = ZERO
+            [using specialize the-monus-base(ZERO)]
+          @add-zero-zero |
+            add(ZERO, ZERO) = ZERO
+            [using specialize adding-nothing(ZERO)]
+          @the-round-trip-at-zero |
+            add(monus(ZERO, ZERO), ZERO) = ZERO
+            [using simplify monus-zero-zero add-zero-zero]
+          @conclusion-base |
+            add(monus(ZERO, k), k) = ZERO
+            [by rewrite k-is-zero the-round-trip-at-zero]
+        }
+      @conclusion-at-k-base |
+        ordering.less_or_equal(k, ZERO) -> add(monus(ZERO, k), k) = ZERO
+        [by discharge given-k-under-zero]
+    }
+  @induction-step |
+    fix m: Nat {
+      @given-inductive-hypothesis |
+        assume forall k: Nat;
+          ordering.less_or_equal(k, m) -> add(monus(m, k), k) = m {
+          @inductive-hypothesis |
+            forall k: Nat; ordering.less_or_equal(k, m) -> add(monus(m, k), k) = m
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-k-at-step |
+            fix k: Nat {
+              @given-k-under-succ-m |
+                assume ordering.less_or_equal(k, succ(m)) {
+                  @k-under-succ-m |
+                    ordering.less_or_equal(k, succ(m))
+                    [by hypothesis given-k-under-succ-m]
+                  @k-is-zero-or-a-successor |
+                    k = ZERO or (exists k2: Nat; k = succ(k2))
+                    [using specialize zero-or-succ(k)]
+                  @the-two-cases |
+                    add(monus(succ(m), k), k) = succ(m)
+                    [by common_conclusion k-is-zero-or-a-successor when-k-is-zero when-k-is-a-successor]
+                  @when-k-is-zero |
+                    assume k = ZERO {
+                      @k-vanishes |
+                        k = ZERO
+                        [by hypothesis when-k-is-zero]
+                      @monus-by-nothing |
+                        monus(succ(m), ZERO) = succ(m)
+                        [using specialize the-monus-base(succ(m))]
+                      @add-nothing-back |
+                        add(succ(m), ZERO) = succ(m)
+                        [using specialize adding-nothing(succ(m))]
+                      @the-round-trip-at-nothing |
+                        add(monus(succ(m), ZERO), ZERO) = succ(m)
+                        [using simplify monus-by-nothing add-nothing-back]
+                      @conclusion-when-zero |
+                        add(monus(succ(m), k), k) = succ(m)
+                        [by rewrite k-vanishes the-round-trip-at-nothing]
+                    }
+                  @when-k-is-a-successor |
+                    assume exists k2: Nat; k = succ(k2) {
+                      @k-has-a-predecessor |
+                        exists k2: Nat; k = succ(k2)
+                        [by hypothesis when-k-is-a-successor]
+                      @with-predecessor |
+                        unpack k4: Nat from k-has-a-predecessor {
+                          @k-is-succ-k4 |
+                            k = succ(k4)
+                            [by hypothesis with-predecessor]
+                          // the bound descends to k4 <= m
+                          @succ-k4-under-succ-m |
+                            ordering.less_or_equal(succ(k4), succ(m))
+                            [by rewrite k-is-succ-k4 k-under-succ-m]
+                          @k4-under-m |
+                            ordering.less_or_equal(k4, m)
+                            [using specialize a-raised-bound-reflects(k4, m) succ-k4-under-succ-m]
+                          @the-hypothesis-applies |
+                            add(monus(m, k4), k4) = m
+                            [using specialize inductive-hypothesis(k4) k4-under-m]
+                          // both sides peel one successor
+                          @the-monus-peels |
+                            monus(succ(m), succ(k4)) = monus(m, k4)
+                            [using specialize the-monus-step(m, k4)]
+                          @the-add-peels |
+                            add(monus(m, k4), succ(k4)) = succ(add(monus(m, k4), k4))
+                            [using specialize adding-a-successor(monus(m, k4), k4)]
+                          @the-peeled-round-trip |
+                            add(monus(m, k4), succ(k4)) = succ(m)
+                            [using simplify the-add-peels the-hypothesis-applies]
+                          @the-round-trip-at-succ-k4 |
+                            add(monus(succ(m), succ(k4)), succ(k4)) = succ(m)
+                            [by rewrite the-monus-peels the-peeled-round-trip]
+                          @conclusion-with-predecessor |
+                            add(monus(succ(m), k), k) = succ(m)
+                            [by rewrite k-is-succ-k4 the-round-trip-at-succ-k4]
+                        }
+                      @conclusion-when-successor |
+                        add(monus(succ(m), k), k) = succ(m)
+                        [by unpacked with-predecessor]
+                    }
+                }
+              @conclusion-at-k-step |
+                ordering.less_or_equal(k, succ(m)) ->
+                  add(monus(succ(m), k), k) = succ(m)
+                [by discharge given-k-under-succ-m]
+            }
+          @the-step-holds-for-all-k |
+            forall k: Nat;
+              ordering.less_or_equal(k, succ(m)) ->
+              add(monus(succ(m), k), k) = succ(m)
+            [by generalize generalize-k-at-step]
+        }
+      @induction-step-at-m |
+        (forall k: Nat;
+          ordering.less_or_equal(k, m) -> add(monus(m, k), k) = m) ->
+          (forall k: Nat;
+          ordering.less_or_equal(k, succ(m)) ->
+          add(monus(succ(m), k), k) = succ(m))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-m |
+    forall m: Nat;
+      (forall k: Nat;
+      ordering.less_or_equal(k, m) -> add(monus(m, k), k) = m) ->
+      (forall k: Nat;
+      ordering.less_or_equal(k, succ(m)) ->
+      add(monus(succ(m), k), k) = succ(m))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall k: Nat;
+      ordering.less_or_equal(k, n) -> add(monus(n, k), k) = n
+    [using instantiation peano.induction((fun n: Nat => forall k: Nat; ordering.less_or_equal(k, n) -> add(monus(n, k), k) = n)) base-case induction-step-for-all-m]
 qed
