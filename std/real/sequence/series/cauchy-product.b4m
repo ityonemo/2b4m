@@ -49,6 +49,11 @@ oper magSumUpTo = series_convergence.magSumUpTo
 oper abs = real_abs.abs
 
 define less_or_equal(a, b) = real.less_or_equal(a, b)
+
+// `assoc_commut` resolves its A/C lemmas by BARE name in local scope, so they are aliased here.
+fact addIsAssociative = real.addIsAssociative
+fact addIsCommutative = real.addIsCommutative
+fact addLeftSwap = real.addLeftSwap
 define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 
 // -- the product's anti-diagonals ----------------------------------------------------------
@@ -125,6 +130,8 @@ intheory aLateWeightedSegmentIsSmall
 intheory aUniformlySmallWeightMakesThePrefixSmall
 intheory aWeightedSumSplitsAtAnyPoint
 intheory twoSmallHalvesMakeASmallWeightedSum
+intheory theShiftedTailSequenceExists
+intheory theWeightedPartialSumsSplitOffTheTotal
 
 // -- the finite rearrangement ---------------------------------------------------------------
 //
@@ -2765,5 +2772,384 @@ proof
       (real.less_than(abs(sub(boundedWeightSum(a, w, peano.add(p, g)),
       boundedWeightSum(a, w, p))), real.div(ep, real.TWO)) ->
       real.less_than(abs(boundedWeightSum(a, w, peano.add(p, g))), ep))
+    [by generalize generalize-a]
+qed
+
+// -- the shifted tails, as a sequence ----------------------------------------------------------
+//
+// MERTENS' WEIGHTS ARE THE SHIFTED TAILS `β_{n−j} = B_{n−j} − B`, one sequence per `n`. They
+// exist by `sequenceFromSpec`: the spec is an equation, so it is single-valued outright.
+//
+// THE INDEX IS `monus(n, j)`, total rather than guarded — past `j = n` it floors at zero, where
+// the weight is `B_0 − B = −B`. Those entries are never read: the fold only reaches `j < n`.
+theorem theShiftedTailSequenceExists: forall b: Series; forall tot: Real; forall n: Nat;
+  exists w: Seq; forall j: Nat;
+  at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)
+proof
+  @generalize-b |
+    fix b: Series {
+      @generalize-tot |
+        fix tot: Real {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-j |
+                fix j: Nat {
+                  @the-value-is-its-own-witness |
+                    sub(sumUpTo(b, monus(n, j)), tot)
+                      = sub(sumUpTo(b, monus(n, j)), tot)
+                      and (forall v2: Real;
+                      v2 = sub(sumUpTo(b, monus(n, j)), tot) ->
+                      sub(sumUpTo(b, monus(n, j)), tot) = v2)
+                    [by both the-value-equals-itself the-value-is-unique]
+                  @the-value-equals-itself |
+                    sub(sumUpTo(b, monus(n, j)), tot)
+                      = sub(sumUpTo(b, monus(n, j)), tot)
+                    [by reflexivity]
+                  @the-value-is-unique |
+                    forall v2: Real;
+                      v2 = sub(sumUpTo(b, monus(n, j)), tot) ->
+                      sub(sumUpTo(b, monus(n, j)), tot) = v2
+                    [by generalize generalize-candidate]
+                  @generalize-candidate |
+                    fix v2: Real {
+                      @given-the-candidate-matches |
+                        assume v2 = sub(sumUpTo(b, monus(n, j)), tot) {
+                          @the-candidate-matches |
+                            v2 = sub(sumUpTo(b, monus(n, j)), tot)
+                            [by hypothesis given-the-candidate-matches]
+                          @conclusion-the-candidate-is-the-value |
+                            sub(sumUpTo(b, monus(n, j)), tot) = v2
+                            [by symmetry the-candidate-matches]
+                        }
+                      @conclusion-at-the-candidate |
+                        v2 = sub(sumUpTo(b, monus(n, j)), tot) ->
+                          sub(sumUpTo(b, monus(n, j)), tot) = v2
+                        [by discharge given-the-candidate-matches]
+                    }
+                  @conclusion-the-spec-holds-at-j |
+                    exists v: Real;
+                      v = sub(sumUpTo(b, monus(n, j)), tot)
+                      and (forall v2: Real;
+                      v2 = sub(sumUpTo(b, monus(n, j)), tot) -> v = v2)
+                    [by witness(sub(sumUpTo(b, monus(n, j)), tot)) the-value-is-its-own-witness]
+                }
+              @the-spec-is-single-valued |
+                forall j: Nat; exists v: Real;
+                  v = sub(sumUpTo(b, monus(n, j)), tot)
+                  and (forall v2: Real;
+                  v2 = sub(sumUpTo(b, monus(n, j)), tot) -> v = v2)
+                [by generalize generalize-j]
+              @conclusion-at-n |
+                exists w: Seq; forall j: Nat;
+                  at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)
+                [using instantiation sequence.sequenceFromSpec((fun j: Nat, v: Real => v = sub(sumUpTo(b, monus(n, j)), tot))) the-spec-is-single-valued]
+            }
+          @discharge-n |
+            forall n: Nat; exists w: Seq; forall j: Nat;
+              at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)
+            [by generalize generalize-n]
+        }
+      @discharge-tot |
+        forall tot: Real; forall n: Nat; exists w: Seq; forall j: Nat;
+          at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)
+        [by generalize generalize-tot]
+    }
+  @conclusion |
+    forall b: Series; forall tot: Real; forall n: Nat;
+      exists w: Seq; forall j: Nat;
+      at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)
+    [by generalize generalize-b]
+qed
+
+// THE DECOMPOSITION MERTENS TURNS ON. With `w` the shifted tails `B_{n−j} − B`,
+//
+//     Σ_{j<m} a_j·B_{n−j}  =  Σ_{j<m} a_j·(B_{n−j} − B)  +  B · Σ_{j<m} a_j
+//
+// i.e. `weightedPartialSums(a,b,m,n) = boundedWeightSum(a,w,m) + B·sumUpTo(a,m)`. At `m = n`
+// the left side is `C_n` and the right is `γ_n + B·A_n`, so `γ_n → 0` is exactly what makes
+// `C_n → A·B`.
+//
+// Induction on `m`; the step is one distributivity, `a_j·B_{n−j} = a_j·(B_{n−j} − B) + B·a_j`.
+theorem theWeightedPartialSumsSplitOffTheTotal:
+  forall a, b: Series; forall w: Seq; forall tot: Real; forall n: Nat;
+  (forall j: Nat; at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+  (forall m: Nat;
+  weightedPartialSums(a, b, m, n)
+  = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
+proof
+  @the-weighted-rows-step |
+    forall a2, b2: Series; forall m2, n2: Nat;
+      weightedPartialSums(a2, b2, succ(m2), n2)
+      = add(weightedPartialSums(a2, b2, m2, n2),
+      mul(term(a2, m2), sumUpTo(b2, monus(n2, m2))))
+    [by cite aWeightedCollectionAppendsTheNextRow]
+  @the-weight-sum-steps |
+    forall a2: Series; forall w2: Seq; forall m2: Nat;
+      boundedWeightSum(a2, w2, succ(m2))
+      = add(boundedWeightSum(a2, w2, m2), mul(term(a2, m2), at(w2, m2)))
+    [by cite aWeightSumAppendsTheNextProduct]
+  @the-partial-sum-steps |
+    forall s: Series; forall k: Nat;
+      sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @the-empty-weighted-rows |
+    forall a2, b2: Series; forall n2: Nat;
+      weightedPartialSums(a2, b2, NAT_ZERO, n2) = ZERO
+    [by cite theEmptyWeightedCollectionIsZero]
+  @the-empty-weight-sums |
+    forall a2: Series; forall w2: Seq;
+      boundedWeightSum(a2, w2, NAT_ZERO) = ZERO
+    [by cite theEmptyWeightSumIsZero]
+  @the-empty-partial-sums |
+    forall s: Series; sumUpTo(s, NAT_ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  // the step's algebra, at variables (PAINPOINTS 37)
+  @a-term-splits-off-the-total |
+    forall x, y, t: Real; mul(x, y) = add(mul(x, sub(y, t)), mul(t, x))
+    [by generalize generalize-split-x]
+  @generalize-split-x |
+    fix x: Real {
+      @generalize-split-y |
+        fix y: Real {
+          @generalize-split-t |
+            fix t: Real {
+              @conclusion-term-split |
+                mul(x, y) = add(mul(x, sub(y, t)), mul(t, x))
+                [using polynomial(real)]
+            }
+          @discharge-split-t |
+            forall t: Real; mul(x, y) = add(mul(x, sub(y, t)), mul(t, x))
+            [by generalize generalize-split-t]
+        }
+      @discharge-split-y |
+        forall y, t: Real; mul(x, y) = add(mul(x, sub(y, t)), mul(t, x))
+        [by generalize generalize-split-y]
+    }
+  @the-total-distributes-over-the-growing-sum |
+    forall t, x, y: Real; mul(t, add(x, y)) = add(mul(t, x), mul(t, y))
+    [by generalize generalize-dist-t]
+  @generalize-dist-t |
+    fix t: Real {
+      @generalize-dist-x |
+        fix x: Real {
+          @generalize-dist-y |
+            fix y: Real {
+              @conclusion-dist |
+                mul(t, add(x, y)) = add(mul(t, x), mul(t, y))
+                [using polynomial(real)]
+            }
+          @discharge-dist-y |
+            forall y: Real; mul(t, add(x, y)) = add(mul(t, x), mul(t, y))
+            [by generalize generalize-dist-y]
+        }
+      @discharge-dist-x |
+        forall x, y: Real; mul(t, add(x, y)) = add(mul(t, x), mul(t, y))
+        [by generalize generalize-dist-x]
+    }
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-w |
+            fix w: Seq {
+              @generalize-tot |
+                fix tot: Real {
+                  @generalize-n |
+                    fix n: Nat {
+                      @given-the-weights-are-the-shifted-tails |
+                        assume forall j: Nat;
+                          at(w, j) = sub(sumUpTo(b, monus(n, j)), tot) {
+                          @the-weights-are-the-shifted-tails |
+                            forall j: Nat;
+                              at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)
+                            [by hypothesis given-the-weights-are-the-shifted-tails]
+                          // base case: all three folds are empty.
+                          @the-rows-at-zero |
+                            weightedPartialSums(a, b, NAT_ZERO, n) = ZERO
+                            [using specialize the-empty-weighted-rows(a, b, n)]
+                          @the-weight-sum-at-zero |
+                            boundedWeightSum(a, w, NAT_ZERO) = ZERO
+                            [using specialize the-empty-weight-sums(a, w)]
+                          @the-a-sum-at-zero |
+                            sumUpTo(a, NAT_ZERO) = ZERO
+                            [using specialize the-empty-partial-sums(a)]
+                          @the-empty-right-side-collapses |
+                            add(ZERO, mul(tot, ZERO)) = ZERO
+                            [using polynomial(real)]
+                          @the-empty-right-side |
+                            add(boundedWeightSum(a, w, NAT_ZERO),
+                              mul(tot, sumUpTo(a, NAT_ZERO))) = ZERO
+                            [using simplify the-weight-sum-at-zero the-a-sum-at-zero the-empty-right-side-collapses]
+                          @the-empty-right-side-flipped |
+                            ZERO = add(boundedWeightSum(a, w, NAT_ZERO),
+                              mul(tot, sumUpTo(a, NAT_ZERO)))
+                            [by symmetry the-empty-right-side]
+                          @base-case |
+                            weightedPartialSums(a, b, NAT_ZERO, n)
+                              = add(boundedWeightSum(a, w, NAT_ZERO),
+                              mul(tot, sumUpTo(a, NAT_ZERO)))
+                            [using chain the-rows-at-zero the-empty-right-side-flipped]
+                          // inductive step
+                          @induction-step |
+                            fix k: Nat {
+                              @given-inductive-hypothesis |
+                                assume weightedPartialSums(a, b, k, n)
+                                  = add(boundedWeightSum(a, w, k),
+                                  mul(tot, sumUpTo(a, k))) {
+                                  @inductive-hypothesis |
+                                    weightedPartialSums(a, b, k, n)
+                                      = add(boundedWeightSum(a, w, k),
+                                      mul(tot, sumUpTo(a, k)))
+                                    [by hypothesis given-inductive-hypothesis]
+                                  // the left side gains a_k · B_{n-k}
+                                  @the-rows-grow |
+                                    weightedPartialSums(a, b, succ(k), n)
+                                      = add(weightedPartialSums(a, b, k, n),
+                                      mul(term(a, k), sumUpTo(b, monus(n, k))))
+                                    [using specialize the-weighted-rows-step(a, b, k, n)]
+                                  // that term splits into the weight term plus tot·a_k
+                                  @the-new-term-splits |
+                                    mul(term(a, k), sumUpTo(b, monus(n, k)))
+                                      = add(mul(term(a, k),
+                                      sub(sumUpTo(b, monus(n, k)), tot)),
+                                      mul(tot, term(a, k)))
+                                    [using specialize a-term-splits-off-the-total(term(a, k), sumUpTo(b, monus(n, k)), tot)]
+                                  @the-new-weight |
+                                    at(w, k) = sub(sumUpTo(b, monus(n, k)), tot)
+                                    [using specialize the-weights-are-the-shifted-tails(k)]
+                                  @the-new-term-in-weight-terms |
+                                    mul(term(a, k), sumUpTo(b, monus(n, k)))
+                                      = add(mul(term(a, k), at(w, k)),
+                                      mul(tot, term(a, k)))
+                                    [by rewrite the-new-weight the-new-term-splits]
+                                  // assemble the left side
+                                  @the-rows-grow-under-the-hypothesis |
+                                    weightedPartialSums(a, b, succ(k), n)
+                                      = add(add(boundedWeightSum(a, w, k),
+                                      mul(tot, sumUpTo(a, k))),
+                                      add(mul(term(a, k), at(w, k)),
+                                      mul(tot, term(a, k))))
+                                    [using simplify the-rows-grow inductive-hypothesis the-new-term-in-weight-terms]
+                                  // and the right side, grown
+                                  @the-weight-sum-grows |
+                                    boundedWeightSum(a, w, succ(k))
+                                      = add(boundedWeightSum(a, w, k),
+                                      mul(term(a, k), at(w, k)))
+                                    [using specialize the-weight-sum-steps(a, w, k)]
+                                  @the-a-sum-grows |
+                                    sumUpTo(a, succ(k)) = add(sumUpTo(a, k), term(a, k))
+                                    [using specialize the-partial-sum-steps(a, k)]
+                                  @the-total-times-the-grown-sum |
+                                    mul(tot, add(sumUpTo(a, k), term(a, k)))
+                                      = add(mul(tot, sumUpTo(a, k)), mul(tot, term(a, k)))
+                                    [using specialize the-total-distributes-over-the-growing-sum(tot, sumUpTo(a, k), term(a, k))]
+                                  @the-grown-right-side |
+                                    add(boundedWeightSum(a, w, succ(k)),
+                                      mul(tot, sumUpTo(a, succ(k))))
+                                      = add(add(boundedWeightSum(a, w, k),
+                                      mul(term(a, k), at(w, k))),
+                                      add(mul(tot, sumUpTo(a, k)),
+                                      mul(tot, term(a, k))))
+                                    [using simplify the-weight-sum-grows the-a-sum-grows the-total-times-the-grown-sum]
+                                  // the two expansions hold the same four summands
+                                  @the-two-expansions-agree |
+                                    add(add(boundedWeightSum(a, w, k),
+                                      mul(tot, sumUpTo(a, k))),
+                                      add(mul(term(a, k), at(w, k)),
+                                      mul(tot, term(a, k))))
+                                      = add(add(boundedWeightSum(a, w, k),
+                                      mul(term(a, k), at(w, k))),
+                                      add(mul(tot, sumUpTo(a, k)),
+                                      mul(tot, term(a, k))))
+                                    [using assoc_commut]
+                                  @the-grown-right-side-flipped |
+                                    add(add(boundedWeightSum(a, w, k),
+                                      mul(term(a, k), at(w, k))),
+                                      add(mul(tot, sumUpTo(a, k)),
+                                      mul(tot, term(a, k))))
+                                      = add(boundedWeightSum(a, w, succ(k)),
+                                      mul(tot, sumUpTo(a, succ(k))))
+                                    [by symmetry the-grown-right-side]
+                                  @conclusion-at-the-raised-bound |
+                                    weightedPartialSums(a, b, succ(k), n)
+                                      = add(boundedWeightSum(a, w, succ(k)),
+                                      mul(tot, sumUpTo(a, succ(k))))
+                                    [using chain the-rows-grow-under-the-hypothesis the-two-expansions-agree the-grown-right-side-flipped]
+                                }
+                              @induction-step-at-k |
+                                (weightedPartialSums(a, b, k, n)
+                                  = add(boundedWeightSum(a, w, k),
+                                  mul(tot, sumUpTo(a, k)))) ->
+                                  (weightedPartialSums(a, b, succ(k), n)
+                                  = add(boundedWeightSum(a, w, succ(k)),
+                                  mul(tot, sumUpTo(a, succ(k)))))
+                                [by discharge given-inductive-hypothesis]
+                            }
+                          @induction-step-for-all-k |
+                            forall k: Nat;
+                              (weightedPartialSums(a, b, k, n)
+                              = add(boundedWeightSum(a, w, k),
+                              mul(tot, sumUpTo(a, k)))) ->
+                              (weightedPartialSums(a, b, succ(k), n)
+                              = add(boundedWeightSum(a, w, succ(k)),
+                              mul(tot, sumUpTo(a, succ(k)))))
+                            [by generalize induction-step]
+                          @conclusion-for-all-m |
+                            forall m: Nat;
+                              weightedPartialSums(a, b, m, n)
+                              = add(boundedWeightSum(a, w, m),
+                              mul(tot, sumUpTo(a, m)))
+                            [using instantiation peano.induction((fun m: Nat => weightedPartialSums(a, b, m, n) = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))) base-case induction-step-for-all-k]
+                        }
+                      @conclusion-at-n |
+                        (forall j: Nat;
+                          at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+                          (forall m: Nat;
+                          weightedPartialSums(a, b, m, n)
+                          = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
+                        [by discharge given-the-weights-are-the-shifted-tails]
+                    }
+                  @discharge-n |
+                    forall n: Nat;
+                      (forall j: Nat;
+                      at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+                      (forall m: Nat;
+                      weightedPartialSums(a, b, m, n)
+                      = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
+                    [by generalize generalize-n]
+                }
+              @discharge-tot |
+                forall tot: Real; forall n: Nat;
+                  (forall j: Nat;
+                  at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+                  (forall m: Nat;
+                  weightedPartialSums(a, b, m, n)
+                  = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
+                [by generalize generalize-tot]
+            }
+          @discharge-w |
+            forall w: Seq; forall tot: Real; forall n: Nat;
+              (forall j: Nat;
+              at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+              (forall m: Nat;
+              weightedPartialSums(a, b, m, n)
+              = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
+            [by generalize generalize-w]
+        }
+      @discharge-b |
+        forall b: Series; forall w: Seq; forall tot: Real; forall n: Nat;
+          (forall j: Nat;
+          at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+          (forall m: Nat;
+          weightedPartialSums(a, b, m, n)
+          = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall w: Seq; forall tot: Real; forall n: Nat;
+      (forall j: Nat; at(w, j) = sub(sumUpTo(b, monus(n, j)), tot)) ->
+      (forall m: Nat;
+      weightedPartialSums(a, b, m, n)
+      = add(boundedWeightSum(a, w, m), mul(tot, sumUpTo(a, m))))
     [by generalize generalize-a]
 qed
