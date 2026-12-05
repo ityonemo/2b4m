@@ -1639,6 +1639,39 @@ accepts and then cannot discharge, which is strictly worse because `--fast` hide
 atom WITHOUT recursing into its arguments. The arguments cannot contribute to a carrier-sorted
 identity, so visiting them is pure cost even where it does not misfire.
 
+## 38. INTERMITTENT: `'dist' is a define` from `std/complex/sequence/series.b4m:203` during a full sweep
+
+**Live, not reproduced on demand.** Seen twice on 2026-12-05, both times during
+`check std --library`, both times on a sweep that passed on an immediate rerun with NOTHING
+changed in between:
+
+```
+std/complex/sequence/series.b4m:203:23: error: 'dist' is a define — it expands where it is used
+                                               and cannot be named here
+```
+
+Line 203 is `normed_series.dist: limit.dist` in the model block `AComplexSeriesIsNormed` — a
+qualified reference to ℂ's `define dist(z, w) = abs(sub(z, w))` as a model TARGET, which is
+legal and which `2b4m debug model` resolves correctly. Three consecutive reruns of the same
+command were green.
+
+**Why it matters more than a one-off:** the failure is in the SLOW GATE, so it reads as "your
+change broke ℂ" when nothing did. It cost a wrong diagnosis once already — the first sighting
+was attributed to an edit of `convergence.b4m` and chased for several steps before a rerun came
+up clean and the real error turned out to be an unresolved reference elsewhere in the same
+sweep.
+
+**What is NOT known:** whether it is order-dependent (the engine's run queue is a LIFO stack, so
+sweep order varies — see memory `engine-run-queue-is-a-stack`), a race on a side table during
+parallel proving (`side-table-lock-discipline` records four such reads found before), or
+something about `define` resolution specifically when the owning file is parsed after the
+citing one.
+
+**If it recurs:** capture the sweep order (`-j 1` to serialize) and whether `-j 1` ever
+reproduces it. A `define` reached by qualified name from another file is the narrow surface —
+ℂ's normed model is currently the ONLY site in the corpus that does this, which is consistent
+with it being a latent resolution race nothing else exercises.
+
 ## Source files
 
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.
