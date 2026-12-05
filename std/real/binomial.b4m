@@ -1,0 +1,187 @@
+// std/real/binomial.b4m — THE BINOMIAL THEOREM on ℝ: (a + b)ⁿ = Σ_{k<=n} C(n,k) aᵏ bⁿ⁻ᵏ.
+//
+// THE COEFFICIENTS ENTER BY REPEATED ADDITION. `scale(c, x)` is `x` added to itself `c` times
+// (`std/real/scaling.b4m`), so a ℕ binomial coefficient multiplies a real term without ℕ
+// needing a ring homomorphism into ℝ. `scaleIsProduct` rewrites it as `toReal(c)·x` for a
+// reader who prefers that form.
+//
+// THE EXPONENT `n − k` IS TRUNCATED (`monus`), which is what makes the summand writable at
+// every `k` rather than only below the diagonal. Past `k = n` the coefficient vanishes
+// (`chooseAboveTheDiagonalVanishes`), so those terms contribute nothing and the sum may be
+// taken to any bound at or above `n + 1`.
+//
+// `binomialSum(a, b, n, c)` is the first `c` terms at exponent `n`: a sum over `k < c` of
+// `C(n,k)·aᵏ·bⁿ⁻ᵏ`. The theorem is at `c = n + 1`.
+theory peano <<< "std/peano.b4m"
+theory peano_sub <<< "std/peano/subtraction.b4m"
+theory peano_binomial <<< "std/peano/binomial.b4m"
+theory real <<< "std/real.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+const NAT_ONE = peano.ONE
+oper succ = peano.succ
+oper monus = peano_sub.monus
+oper choose = peano_binomial.choose
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+oper add = real.add
+oper mul = real.mul
+oper power = real_units.power
+oper scale = real_scaling.scale
+
+// the first `c` terms of (a+b)ⁿ's expansion.
+oper binomialSum(a: Real, b: Real, n: Nat, c: Nat) => Real
+axiom binomialSumZero: forall a, b: Real; forall n: Nat;
+  binomialSum(a, b, n, NAT_ZERO) = ZERO
+axiom binomialSumSucc: forall a, b: Real; forall n, c: Nat;
+  binomialSum(a, b, n, succ(c))
+  = add(binomialSum(a, b, n, c),
+  scale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))))
+
+// What this file proves (verified manifest):
+intheory aSingleTermIsItsOwnScaling
+intheory theBinomialSumAtZeroExponent
+
+// `scale(1, x) = x` — one copy of `x`. Used wherever a coefficient is 1, which is both ends of
+// every expansion.
+theorem aSingleTermIsItsOwnScaling: forall x: Real; scale(succ(NAT_ZERO), x) = x
+proof
+  @scale-steps |
+    forall n: Nat; forall t: Real; scale(succ(n), t) = add(scale(n, t), t)
+    [using import(real_scaling) scaleSucc]
+  @scale-none |
+    forall t: Real; scale(NAT_ZERO, t) = ZERO
+    [using import(real_scaling) scaleZero]
+  @generalize-x |
+    fix x: Real {
+      @unfolds |
+        scale(succ(NAT_ZERO), x) = add(scale(NAT_ZERO, x), x)
+        [using specialize scale-steps(NAT_ZERO, x)]
+      @the-inner-vanishes |
+        scale(NAT_ZERO, x) = ZERO
+        [using specialize scale-none(x)]
+      @with-the-inner-gone |
+        scale(succ(NAT_ZERO), x) = add(ZERO, x)
+        [by rewrite the-inner-vanishes unfolds]
+      @zero-plus |
+        add(ZERO, x) = x
+        [using specialize real.addZeroLeft(x)]
+      @conclusion-at-x |
+        scale(succ(NAT_ZERO), x) = x
+        [using chain with-the-inner-gone zero-plus]
+    }
+  @conclusion |
+    forall x: Real; scale(succ(NAT_ZERO), x) = x
+    [by generalize generalize-x]
+qed
+
+// AT EXPONENT ZERO the expansion is the single term 1: `C(0,0) = 1`, `a⁰ = 1`, `b⁰ = 1`.
+theorem theBinomialSumAtZeroExponent: forall a, b: Real;
+  binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO)) = ONE
+proof
+  @the-empty-sum |
+    forall a2, b2: Real; forall n2: Nat; binomialSum(a2, b2, n2, NAT_ZERO) = ZERO
+    [by cite binomialSumZero]
+  @the-step |
+    forall a2, b2: Real; forall n2, c2: Nat;
+      binomialSum(a2, b2, n2, succ(c2))
+      = add(binomialSum(a2, b2, n2, c2),
+      scale(choose(n2, c2), mul(power(a2, c2), power(b2, monus(n2, c2)))))
+    [by cite binomialSumSucc]
+  @single-scaling |
+    forall x: Real; scale(succ(NAT_ZERO), x) = x
+    [by cite aSingleTermIsItsOwnScaling]
+  @choose-on-the-diagonal |
+    forall n2: Nat; choose(n2, n2) = NAT_ONE
+    [using import(peano_binomial) chooseOnTheDiagonalIsOne]
+  @nat-one-is-succ-zero |
+    NAT_ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @the-zeroth-power |
+    forall x: Real; power(x, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @monus-at-zero |
+    forall i: Nat; monus(i, NAT_ZERO) = i
+    [using import(peano_sub) monusAtZero]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @the-sum-unfolds |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO))
+              = add(binomialSum(a, b, NAT_ZERO, NAT_ZERO),
+              scale(choose(NAT_ZERO, NAT_ZERO),
+              mul(power(a, NAT_ZERO), power(b, monus(NAT_ZERO, NAT_ZERO)))))
+            [using specialize the-step(a, b, NAT_ZERO, NAT_ZERO)]
+          @the-head-vanishes |
+            binomialSum(a, b, NAT_ZERO, NAT_ZERO) = ZERO
+            [using specialize the-empty-sum(a, b, NAT_ZERO)]
+          @with-the-head-gone |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO))
+              = add(ZERO,
+              scale(choose(NAT_ZERO, NAT_ZERO),
+              mul(power(a, NAT_ZERO), power(b, monus(NAT_ZERO, NAT_ZERO)))))
+            [by rewrite the-head-vanishes the-sum-unfolds]
+          // the coefficient C(0,0) is 1
+          @the-coefficient-is-nat-one |
+            choose(NAT_ZERO, NAT_ZERO) = NAT_ONE
+            [using specialize choose-on-the-diagonal(NAT_ZERO)]
+          @the-coefficient |
+            choose(NAT_ZERO, NAT_ZERO) = succ(NAT_ZERO)
+            [using chain the-coefficient-is-nat-one nat-one-is-succ-zero]
+          @with-the-coefficient |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO))
+              = add(ZERO,
+              scale(succ(NAT_ZERO),
+              mul(power(a, NAT_ZERO), power(b, monus(NAT_ZERO, NAT_ZERO)))))
+            [by rewrite the-coefficient with-the-head-gone]
+          // the truncated exponent is zero, and both powers are 1
+          @the-exponent-collapses |
+            monus(NAT_ZERO, NAT_ZERO) = NAT_ZERO
+            [using specialize monus-at-zero(NAT_ZERO)]
+          @with-the-exponent |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO))
+              = add(ZERO,
+              scale(succ(NAT_ZERO), mul(power(a, NAT_ZERO), power(b, NAT_ZERO))))
+            [by rewrite the-exponent-collapses with-the-coefficient]
+          @a-to-zero |
+            power(a, NAT_ZERO) = ONE
+            [using specialize the-zeroth-power(a)]
+          @b-to-zero |
+            power(b, NAT_ZERO) = ONE
+            [using specialize the-zeroth-power(b)]
+          @with-a |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO))
+              = add(ZERO, scale(succ(NAT_ZERO), mul(ONE, power(b, NAT_ZERO))))
+            [by rewrite a-to-zero with-the-exponent]
+          @with-both |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO))
+              = add(ZERO, scale(succ(NAT_ZERO), mul(ONE, ONE)))
+            [by rewrite b-to-zero with-a]
+          // one copy of 1·1, plus nothing
+          @the-scaling |
+            scale(succ(NAT_ZERO), mul(ONE, ONE)) = mul(ONE, ONE)
+            [using specialize single-scaling(mul(ONE, ONE))]
+          @with-the-scaling |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO)) = add(ZERO, mul(ONE, ONE))
+            [by rewrite the-scaling with-both]
+          @the-arithmetic |
+            add(ZERO, mul(ONE, ONE)) = ONE
+            [using polynomial(real)]
+          @conclusion-at-a-b |
+            binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO)) = ONE
+            [using chain with-the-scaling the-arithmetic]
+        }
+      @discharge-b |
+        forall b: Real; binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO)) = ONE
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO)) = ONE
+    [by generalize generalize-a]
+qed
