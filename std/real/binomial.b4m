@@ -14,6 +14,7 @@
 // `C(n,k)·aᵏ·bⁿ⁻ᵏ`. The theorem is at `c = n + 1`.
 theory peano <<< "std/peano.b4m"
 theory peano_sub <<< "std/peano/subtraction.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 theory peano_binomial <<< "std/peano/binomial.b4m"
 theory real <<< "std/real.b4m"
 theory real_units <<< "std/real/units.b4m"
@@ -33,6 +34,7 @@ oper add = real.add
 oper mul = real.mul
 oper power = real_units.power
 oper scale = real_scaling.scale
+oper toReal = real_scaling.toReal
 
 // the first `c` terms of (a+b)ⁿ's expansion.
 oper binomialSum(a: Real, b: Real, n: Nat, c: Nat) => Real
@@ -43,9 +45,27 @@ axiom binomialSumSucc: forall a, b: Real; forall n, c: Nat;
   = add(binomialSum(a, b, n, c),
   scale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))))
 
+// MULTIPLYING THE EXPANSION BY `b` RAISES EVERY `b`-EXPONENT, as long as the bound stays at or
+// below the diagonal: for `c <= n`,
+//
+//     binomialSum(a, b, n, c) · b  =  Σ_{k<c} C(n,k)·aᵏ·b⁽ⁿ⁺¹⁾⁻ᵏ
+//
+// The right-hand side is NOT `binomialSum(a, b, succ(n), c)`, whose coefficients are
+// `C(n+1,k)`; only the exponents move here, and Pascal's recurrence supplies the coefficients
+// separately. `shiftedSum` names it so the induction has a fold to recurse on.
+oper shiftedSum(a: Real, b: Real, n: Nat, c: Nat) => Real
+axiom shiftedSumZero: forall a, b: Real; forall n: Nat;
+  shiftedSum(a, b, n, NAT_ZERO) = ZERO
+axiom shiftedSumSucc: forall a, b: Real; forall n, c: Nat;
+  shiftedSum(a, b, n, succ(c))
+  = add(shiftedSum(a, b, n, c),
+  scale(choose(n, c), mul(power(a, c), power(b, monus(succ(n), c)))))
+
 // What this file proves (verified manifest):
 intheory aSingleTermIsItsOwnScaling
 intheory theBinomialSumAtZeroExponent
+intheory aTermAbsorbsASecondBaseFactor
+intheory multiplyingTheExpansionByTheSecondBaseRaisesItsExponent
 
 // `scale(1, x) = x` — one copy of `x`. Used wherever a coefficient is 1, which is both ends of
 // every expansion.
@@ -183,5 +203,302 @@ proof
     }
   @conclusion |
     forall a, b: Real; binomialSum(a, b, NAT_ZERO, succ(NAT_ZERO)) = ONE
+    [by generalize generalize-a]
+qed
+
+// A TERM'S `b`-FACTOR ABSORBS ONE MORE `b` when the index stays at or below `n`: for `k <= n`,
+//
+//     C(n,k)·aᵏ·bⁿ⁻ᵏ · b  =  C(n,k)·aᵏ·b⁽ⁿ⁺¹⁾⁻ᵏ
+//
+// The content is entirely in the exponent: `monus(succ(n), k) = succ(monus(n, k))` needs
+// `k <= n`, since past the diagonal the truncation has already floored and cannot rise.
+theorem aTermAbsorbsASecondBaseFactor: forall a, b: Real; forall n, k: Nat;
+  peano_order.less_or_equal(k, n) ->
+  mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+  = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+proof
+  @the-truncation-rises |
+    forall j: Nat; forall i: Nat;
+      peano_order.less_or_equal(j, i) -> monus(succ(i), j) = succ(monus(i, j))
+    [using import(peano_sub) monusRisesWithItsMinuend]
+  @power-steps |
+    forall x: Real; forall m: Nat; power(x, succ(m)) = mul(power(x, m), x)
+    [using import(real_units) powerSucc]
+  @scale-is-a-product |
+    forall t: Real; forall m: Nat; scale(m, t) = mul(toReal(m), t)
+    [using import(real_scaling) scaleIsProduct]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @given-k-under-n |
+                    assume peano_order.less_or_equal(k, n) {
+                      @k-under-n |
+                        peano_order.less_or_equal(k, n)
+                        [by hypothesis given-k-under-n]
+                      // the exponent on the right rises by one
+                      @the-risen-exponent |
+                        monus(succ(n), k) = succ(monus(n, k))
+                        [using specialize the-truncation-rises(k, n) k-under-n]
+                      @the-risen-power |
+                        power(b, succ(monus(n, k))) = mul(power(b, monus(n, k)), b)
+                        [using specialize power-steps(b, monus(n, k))]
+                      @the-right-power-opens |
+                        power(b, monus(succ(n), k)) = mul(power(b, monus(n, k)), b)
+                        [by rewrite the-risen-exponent the-risen-power]
+                      // both sides as explicit products, then one polynomial identity
+                      @the-left-coefficient |
+                        scale(choose(n, k), mul(power(a, k), power(b, monus(n, k))))
+                          = mul(toReal(choose(n, k)), mul(power(a, k), power(b, monus(n, k))))
+                        [using specialize scale-is-a-product(mul(power(a, k), power(b, monus(n, k))), choose(n, k))]
+                      @the-right-coefficient |
+                        scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+                          = mul(toReal(choose(n, k)), mul(power(a, k), power(b, monus(succ(n), k))))
+                        [using specialize scale-is-a-product(mul(power(a, k), power(b, monus(succ(n), k))), choose(n, k))]
+                      @the-right-coefficient-opened |
+                        scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+                          = mul(toReal(choose(n, k)),
+                          mul(power(a, k), mul(power(b, monus(n, k)), b)))
+                        [by rewrite the-right-power-opens the-right-coefficient]
+                      @the-left-multiplied |
+                        mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                          = mul(mul(toReal(choose(n, k)),
+                          mul(power(a, k), power(b, monus(n, k)))), b)
+                        [by rewrite the-left-coefficient the-left-reflexive]
+                      @the-left-reflexive |
+                        mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                          = mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                        [by reflexivity]
+                      @the-products-agree |
+                        mul(mul(toReal(choose(n, k)),
+                          mul(power(a, k), power(b, monus(n, k)))), b)
+                          = mul(toReal(choose(n, k)),
+                          mul(power(a, k), mul(power(b, monus(n, k)), b)))
+                        [using polynomial(real)]
+                      @the-left-reaches-the-opened-form |
+                        mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                          = mul(toReal(choose(n, k)),
+                          mul(power(a, k), mul(power(b, monus(n, k)), b)))
+                        [using chain the-left-multiplied the-products-agree]
+                      @the-opened-form-is-the-right |
+                        mul(toReal(choose(n, k)),
+                          mul(power(a, k), mul(power(b, monus(n, k)), b)))
+                          = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+                        [by symmetry the-right-coefficient-opened]
+                      @conclusion-the-term-absorbs |
+                        mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                          = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+                        [using chain the-left-reaches-the-opened-form the-opened-form-is-the-right]
+                    }
+                  @conclusion-at-k |
+                    peano_order.less_or_equal(k, n) ->
+                      mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                      = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+                    [by discharge given-k-under-n]
+                }
+              @discharge-k |
+                forall k: Nat;
+                  peano_order.less_or_equal(k, n) ->
+                  mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+                  = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n, k: Nat;
+              peano_order.less_or_equal(k, n) ->
+              mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+              = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Real; forall n, k: Nat;
+          peano_order.less_or_equal(k, n) ->
+          mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+          = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; forall n, k: Nat;
+      peano_order.less_or_equal(k, n) ->
+      mul(scale(choose(n, k), mul(power(a, k), power(b, monus(n, k)))), b)
+      = scale(choose(n, k), mul(power(a, k), power(b, monus(succ(n), k))))
+    [by generalize generalize-a]
+qed
+
+theorem multiplyingTheExpansionByTheSecondBaseRaisesItsExponent:
+  forall a, b: Real; forall n, c: Nat;
+  peano_order.less_or_equal(c, n) ->
+  mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+proof
+  @the-expansion-steps |
+    forall a2, b2: Real; forall n2, c2: Nat;
+      binomialSum(a2, b2, n2, succ(c2))
+      = add(binomialSum(a2, b2, n2, c2),
+      scale(choose(n2, c2), mul(power(a2, c2), power(b2, monus(n2, c2)))))
+    [by cite binomialSumSucc]
+  @the-shifted-steps |
+    forall a2, b2: Real; forall n2, c2: Nat;
+      shiftedSum(a2, b2, n2, succ(c2))
+      = add(shiftedSum(a2, b2, n2, c2),
+      scale(choose(n2, c2), mul(power(a2, c2), power(b2, monus(succ(n2), c2)))))
+    [by cite shiftedSumSucc]
+  @a-term-absorbs |
+    forall a2, b2: Real; forall n2, k: Nat;
+      peano_order.less_or_equal(k, n2) ->
+      mul(scale(choose(n2, k), mul(power(a2, k), power(b2, monus(n2, k)))), b2)
+      = scale(choose(n2, k), mul(power(a2, k), power(b2, monus(succ(n2), k))))
+    [by cite aTermAbsorbsASecondBaseFactor]
+  @a-successor-bound-is-strict |
+    forall x, y: Nat; peano_order.less_or_equal(succ(x), y) -> peano_order.less_than(x, y)
+    [using import(peano_order) aSuccessorBoundIsAStrictBound]
+  @a-strict-bound-is-weak |
+    forall x, y: Nat; peano_order.less_than(x, y) -> peano_order.less_or_equal(x, y)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-n |
+            fix n: Nat {
+              // base case: both folds are empty, and ZERO·b = ZERO.
+              @base-case |
+                peano_order.less_or_equal(NAT_ZERO, n) ->
+                  mul(binomialSum(a, b, n, NAT_ZERO), b) = shiftedSum(a, b, n, NAT_ZERO)
+                [by discharge given-the-empty-bound]
+              @given-the-empty-bound |
+                assume peano_order.less_or_equal(NAT_ZERO, n) {
+                  @the-expansion-is-empty |
+                    binomialSum(a, b, n, NAT_ZERO) = ZERO
+                    [using specialize binomialSumZero(a, b, n)]
+                  @the-shifted-is-empty |
+                    shiftedSum(a, b, n, NAT_ZERO) = ZERO
+                    [using specialize shiftedSumZero(a, b, n)]
+                  @the-empty-product-vanishes |
+                    mul(ZERO, b) = ZERO
+                    [using polynomial(real)]
+                  @the-empty-product-is-the-shifted |
+                    mul(ZERO, b) = shiftedSum(a, b, n, NAT_ZERO)
+                    [using simplify the-empty-product-vanishes the-shifted-is-empty]
+                  @conclusion-both-are-empty |
+                    mul(binomialSum(a, b, n, NAT_ZERO), b) = shiftedSum(a, b, n, NAT_ZERO)
+                    [using simplify the-empty-product-is-the-shifted the-expansion-is-empty]
+                }
+              // inductive step: the fold grows by one term, which absorbs the `b`.
+              @induction-step |
+                fix c: Nat {
+                  @given-inductive-hypothesis |
+                    assume peano_order.less_or_equal(c, n) ->
+                      mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c) {
+                      @inductive-hypothesis |
+                        peano_order.less_or_equal(c, n) ->
+                          mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-the-successor-bound |
+                        assume peano_order.less_or_equal(succ(c), n) {
+                          @the-successor-bound |
+                            peano_order.less_or_equal(succ(c), n)
+                            [by hypothesis given-the-successor-bound]
+                          @the-index-is-strictly-under |
+                            peano_order.less_than(c, n)
+                            [using specialize a-successor-bound-is-strict(c, n) the-successor-bound]
+                          @the-index-is-under |
+                            peano_order.less_or_equal(c, n)
+                            [using specialize a-strict-bound-is-weak(c, n) the-index-is-strictly-under]
+                          @the-shorter-folds-agree |
+                            mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+                            [using specialize inductive-hypothesis the-index-is-under]
+                          @the-new-term-absorbs |
+                            mul(scale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))), b)
+                              = scale(choose(n, c),
+                              mul(power(a, c), power(b, monus(succ(n), c))))
+                            [using specialize a-term-absorbs(a, b, n, c) the-index-is-under]
+                          @the-expansion-opens |
+                            binomialSum(a, b, n, succ(c))
+                              = add(binomialSum(a, b, n, c),
+                              scale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))))
+                            [using specialize the-expansion-steps(a, b, n, c)]
+                          @the-shifted-opens |
+                            shiftedSum(a, b, n, succ(c))
+                              = add(shiftedSum(a, b, n, c),
+                              scale(choose(n, c),
+                              mul(power(a, c), power(b, monus(succ(n), c)))))
+                            [using specialize the-shifted-steps(a, b, n, c)]
+                          // distribute the `b` over the two summands, then rewrite each.
+                          @the-product-distributes |
+                            mul(add(binomialSum(a, b, n, c),
+                              scale(choose(n, c), mul(power(a, c), power(b, monus(n, c))))), b)
+                              = add(mul(binomialSum(a, b, n, c), b),
+                              mul(scale(choose(n, c),
+                              mul(power(a, c), power(b, monus(n, c)))), b))
+                            [using polynomial(real)]
+                          @the-grown-product-distributes |
+                            mul(binomialSum(a, b, n, succ(c)), b)
+                              = add(mul(binomialSum(a, b, n, c), b),
+                              mul(scale(choose(n, c),
+                              mul(power(a, c), power(b, monus(n, c)))), b))
+                            [by rewrite the-expansion-opens the-product-distributes]
+                          @the-summands-become-the-shifted-ones |
+                            mul(binomialSum(a, b, n, succ(c)), b)
+                              = add(shiftedSum(a, b, n, c),
+                              scale(choose(n, c),
+                              mul(power(a, c), power(b, monus(succ(n), c)))))
+                            [using simplify the-grown-product-distributes the-shorter-folds-agree the-new-term-absorbs]
+                          @the-shifted-opens-flipped |
+                            add(shiftedSum(a, b, n, c),
+                              scale(choose(n, c),
+                              mul(power(a, c), power(b, monus(succ(n), c)))))
+                              = shiftedSum(a, b, n, succ(c))
+                            [by symmetry the-shifted-opens]
+                          @conclusion-the-grown-folds-agree |
+                            mul(binomialSum(a, b, n, succ(c)), b)
+                              = shiftedSum(a, b, n, succ(c))
+                            [using chain the-summands-become-the-shifted-ones the-shifted-opens-flipped]
+                        }
+                      @conclusion-the-successor-case |
+                        peano_order.less_or_equal(succ(c), n) ->
+                          mul(binomialSum(a, b, n, succ(c)), b)
+                          = shiftedSum(a, b, n, succ(c))
+                        [by discharge given-the-successor-bound]
+                    }
+                  @induction-step-at-k |
+                    (peano_order.less_or_equal(c, n) ->
+                      mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)) ->
+                      (peano_order.less_or_equal(succ(c), n) ->
+                      mul(binomialSum(a, b, n, succ(c)), b) = shiftedSum(a, b, n, succ(c)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall c: Nat;
+                  (peano_order.less_or_equal(c, n) ->
+                  mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)) ->
+                  (peano_order.less_or_equal(succ(c), n) ->
+                  mul(binomialSum(a, b, n, succ(c)), b) = shiftedSum(a, b, n, succ(c)))
+                [by generalize induction-step]
+              @discharge-c |
+                forall c: Nat;
+                  peano_order.less_or_equal(c, n) ->
+                  mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+                [using instantiation peano.induction((fun c: Nat => peano_order.less_or_equal(c, n) -> mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c))) base-case induction-step-for-all-k]
+            }
+          @discharge-n |
+            forall n, c: Nat;
+              peano_order.less_or_equal(c, n) ->
+              mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+            [by generalize generalize-n]
+        }
+      @discharge-b |
+        forall b: Real; forall n, c: Nat;
+          peano_order.less_or_equal(c, n) ->
+          mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; forall n, c: Nat;
+      peano_order.less_or_equal(c, n) ->
+      mul(binomialSum(a, b, n, c), b) = shiftedSum(a, b, n, c)
     [by generalize generalize-a]
 qed
