@@ -37,6 +37,7 @@ oper mul = real.mul
 
 sort Series = series.Series
 oper term = series.term
+oper sumUpTo = series.sumUpTo
 
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
@@ -84,6 +85,7 @@ axiom aRowCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
 intheory theEmptyRowCollectionIsUnchanged
 intheory raisingTheBoundAddsTheDiagonal
 intheory theTriangleIsTheShortenedRows
+intheory aRowIsItsFactorTimesAPartialSum
 
 // -- the finite rearrangement ---------------------------------------------------------------
 //
@@ -454,5 +456,123 @@ proof
   @conclusion |
     forall a, b: Series; forall n: Nat;
       triangleUpTo(a, b, n) = shortenedRowsUpTo(a, b, n, n)
+    [by generalize generalize-a]
+qed
+
+// -- the rows, recognized ---------------------------------------------------------------------
+//
+// A ROW IS ITS FACTOR TIMES A PARTIAL SUM: `rowUpTo` accumulates `a_j·b_0 + … + a_j·b_{n-1}`
+// entrywise, because that is the shape the rearrangement's increment needs. Pulling `a_j` out
+// turns it into `a_j · B_n`, which is the form the analysis consumes — each row contributes one
+// term of `a` against a partial sum of `b`.
+//
+// Induction on the bound, the step being one distributivity.
+theorem aRowIsItsFactorTimesAPartialSum: forall a, b: Series; forall j, n: Nat;
+  rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n))
+proof
+  @the-row-steps |
+    forall a2, b2: Series; forall j2, n2: Nat;
+      rowUpTo(a2, b2, j2, succ(n2))
+      = add(rowUpTo(a2, b2, j2, n2), crossTerm(a2, b2, j2, n2))
+    [by cite aRowAppendsTheNextEntry]
+  @the-partial-sum-steps |
+    forall s: Series; forall k: Nat;
+      sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @the-empty-partial-sum |
+    forall s: Series; sumUpTo(s, NAT_ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-j |
+            fix j: Nat {
+              // base case: the empty row is zero, and so is the factor times an empty sum.
+              @the-empty-row |
+                rowUpTo(a, b, j, NAT_ZERO) = ZERO
+                [using specialize theEmptyRowIsZero(a, b, j)]
+              @the-empty-sum-of-b |
+                sumUpTo(b, NAT_ZERO) = ZERO
+                [using specialize the-empty-partial-sum(b)]
+              @the-factor-times-nothing |
+                mul(term(a, j), ZERO) = ZERO
+                [using polynomial(real)]
+              @the-target-at-zero |
+                mul(term(a, j), sumUpTo(b, NAT_ZERO)) = ZERO
+                [using simplify the-empty-sum-of-b the-factor-times-nothing]
+              @the-target-at-zero-flipped |
+                ZERO = mul(term(a, j), sumUpTo(b, NAT_ZERO))
+                [by symmetry the-target-at-zero]
+              @base-case |
+                rowUpTo(a, b, j, NAT_ZERO) = mul(term(a, j), sumUpTo(b, NAT_ZERO))
+                [using chain the-empty-row the-target-at-zero-flipped]
+              // inductive step: both sides gain `a_j · b_n`.
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume rowUpTo(a, b, j, k) = mul(term(a, j), sumUpTo(b, k)) {
+                      @inductive-hypothesis |
+                        rowUpTo(a, b, j, k) = mul(term(a, j), sumUpTo(b, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-row-grows |
+                        rowUpTo(a, b, j, succ(k))
+                          = add(rowUpTo(a, b, j, k), crossTerm(a, b, j, k))
+                        [using specialize the-row-steps(a, b, j, k)]
+                      @the-row-grows-under-the-hypothesis |
+                        rowUpTo(a, b, j, succ(k))
+                          = add(mul(term(a, j), sumUpTo(b, k)),
+                          mul(term(a, j), term(b, k)))
+                        [using simplify the-row-grows inductive-hypothesis]
+                      @the-sum-of-b-grows |
+                        sumUpTo(b, succ(k)) = add(sumUpTo(b, k), term(b, k))
+                        [using specialize the-partial-sum-steps(b, k)]
+                      @the-factor-distributes |
+                        mul(term(a, j), add(sumUpTo(b, k), term(b, k)))
+                          = add(mul(term(a, j), sumUpTo(b, k)),
+                          mul(term(a, j), term(b, k)))
+                        [using polynomial(real)]
+                      @the-target-grows |
+                        mul(term(a, j), sumUpTo(b, succ(k)))
+                          = add(mul(term(a, j), sumUpTo(b, k)),
+                          mul(term(a, j), term(b, k)))
+                        [using simplify the-sum-of-b-grows the-factor-distributes]
+                      @the-target-grows-flipped |
+                        add(mul(term(a, j), sumUpTo(b, k)),
+                          mul(term(a, j), term(b, k)))
+                          = mul(term(a, j), sumUpTo(b, succ(k)))
+                        [by symmetry the-target-grows]
+                      @conclusion-at-the-raised-bound |
+                        rowUpTo(a, b, j, succ(k))
+                          = mul(term(a, j), sumUpTo(b, succ(k)))
+                        [using chain the-row-grows-under-the-hypothesis the-target-grows-flipped]
+                    }
+                  @induction-step-at-k |
+                    (rowUpTo(a, b, j, k) = mul(term(a, j), sumUpTo(b, k))) ->
+                      (rowUpTo(a, b, j, succ(k))
+                      = mul(term(a, j), sumUpTo(b, succ(k))))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (rowUpTo(a, b, j, k) = mul(term(a, j), sumUpTo(b, k))) ->
+                  (rowUpTo(a, b, j, succ(k)) = mul(term(a, j), sumUpTo(b, succ(k))))
+                [by generalize induction-step]
+              @discharge-n |
+                forall n: Nat; rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n))
+                [using instantiation peano.induction((fun n: Nat => rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n)))) base-case induction-step-for-all-k]
+            }
+          @discharge-j |
+            forall j, n: Nat; rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n))
+            [by generalize generalize-j]
+        }
+      @discharge-b |
+        forall b: Series; forall j, n: Nat;
+          rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall j, n: Nat;
+      rowUpTo(a, b, j, n) = mul(term(a, j), sumUpTo(b, n))
     [by generalize generalize-a]
 qed
