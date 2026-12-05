@@ -66,6 +66,7 @@ intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
 intheory aLaterPartialSumIsWithinTheMagnitudeGap
 intheory cauchyMagnitudeSumsGiveATotal
 intheory theMagnitudeFoldIsTheCompanionsPartialSum
+intheory aSummableSeriesHasSmallLateGaps
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -1871,17 +1872,17 @@ qed
 // and neither unfolds to the other without the partial-sum bridge.
 theorem cauchyMagnitudeSumsGiveATotal: forall a: Series;
   (forall ep: Real; less_than(ZERO, ep) ->
-    exists n: Nat; forall x, y: Nat;
-    nat_less_than(n, x) -> nat_less_than(n, y) ->
-    less_than(magSumUpTo(a, y), add(magSumUpTo(a, x), ep))) ->
+  exists n: Nat; forall x, y: Nat;
+  nat_less_than(n, x) -> nat_less_than(n, y) ->
+  less_than(magSumUpTo(a, y), add(magSumUpTo(a, x), ep))) ->
   exists total: Real; summableTo(a, total)
 proof
   @conclusion |
     forall a: Series;
       (forall ep: Real; less_than(ZERO, ep) ->
-        exists n: Nat; forall x, y: Nat;
-        nat_less_than(n, x) -> nat_less_than(n, y) ->
-        less_than(magSumUpTo(a, y), add(magSumUpTo(a, x), ep))) ->
+      exists n: Nat; forall x, y: Nat;
+      nat_less_than(n, x) -> nat_less_than(n, y) ->
+      less_than(magSumUpTo(a, y), add(magSumUpTo(a, x), ep))) ->
       exists total: Real; summableTo(a, total)
     [using model(ARealSeriesIsNormed) normed_series.absoluteConvergenceImpliesConvergence]
 qed
@@ -1976,4 +1977,232 @@ proof
       (forall i: Nat; term(m, i) = abs(term(a, i))) ->
       (forall k: Nat; magSumUpTo(a, k) = sumUpTo(m, k))
     [by generalize generalize-a]
+qed
+
+// A SUMMABLE SERIES HAS SMALL LATE GAPS: past some threshold every segment sum is under ε.
+//
+//     summable(s) -> forall ep > 0; exists n; forall i > n, g; |S_{i+g} − S_i| < ep
+//
+// This is Cauchyness of the partial-sum sequence, read as a statement about SEGMENTS: a segment
+// sum IS a difference of two partial sums. It is the far half of Mertens' estimate — the terms
+// past the split point are few, and what makes their contribution small is that they sit in a
+// tail of a convergent sum rather than that their weights are small.
+theorem aSummableSeriesHasSmallLateGaps: forall s: Series;
+  summable(s) ->
+  (forall ep: Real; less_than(ZERO, ep) ->
+  exists n: Nat; forall i, g: Nat; nat_less_than(n, i) ->
+  less_than(abs(sub(sumUpTo(s, peano.add(i, g)), sumUpTo(s, i))), ep))
+proof
+  @summable-unfolds |
+    forall s2: Series; summable(s2) iff (exists total: Real; summableTo(s2, total))
+    [using import(series) theMeaningOfSummable]
+  @summable-to-unfolds |
+    forall s2: Series; forall total: Real;
+      summableTo(s2, total) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s2, k)) and convergesTo(p, total))
+    [using import(series) theMeaningOfSummableTo]
+  @convergent-is-cauchy |
+    forall p: Seq; forall el: Real; convergesTo(p, el) -> limit.isCauchy(p)
+    [using import(limit) aConvergentSequenceIsCauchy]
+  @cauchy-unfolds |
+    forall p: Seq;
+      limit.isCauchy(p) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i, j: Nat;
+      nat_less_than(n, i) -> nat_less_than(n, j) ->
+      less_than(abs(sub(at(p, i), at(p, j))), ep))
+    [using import(limit) theMeaningOfCauchy]
+  @a-sum-is-at-least-its-start |
+    forall x, g: Nat; nat_less_or_equal(x, peano.add(x, g))
+    [using import(peano_order) theLeftSummandIsAtMostTheSum]
+  @below-then-at-most-stays-below |
+    forall x, y, z: Nat;
+      nat_less_than(x, y) -> nat_less_or_equal(y, z) -> nat_less_than(x, z)
+    [using import(peano_order) lessThanThenLessOrEqual]
+  @generalize-s |
+    fix s: Series {
+      @given-summable |
+        assume summable(s) {
+          @the-series-is-summable |
+            summable(s)
+            [by hypothesis given-summable]
+          @summable-here |
+            summable(s) iff (exists total: Real; summableTo(s, total))
+            [using specialize summable-unfolds(s)]
+          @a-total-exists |
+            exists total: Real; summableTo(s, total)
+            [using tautology summable-here the-series-is-summable]
+          @with-total-t |
+            unpack t: Real from a-total-exists {
+              @sums-to-t |
+                summableTo(s, t)
+                [by hypothesis with-total-t]
+              @summable-to-here |
+                summableTo(s, t) iff
+                  (exists p: Seq;
+                  (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t))
+                [using specialize summable-to-unfolds(s, t)]
+              @a-partial-sum-sequence-exists |
+                exists p: Seq;
+                  (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t)
+                [using tautology summable-to-here sums-to-t]
+              @with-partial-sums-p |
+                unpack p: Seq from a-partial-sum-sequence-exists {
+                  @p-is-the-partial-sums-and-converges |
+                    (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t)
+                    [by hypothesis with-partial-sums-p]
+                  @p-is-the-partial-sums |
+                    forall k: Nat; at(p, k) = sumUpTo(s, k)
+                    [by and_lhs p-is-the-partial-sums-and-converges]
+                  @p-converges |
+                    convergesTo(p, t)
+                    [by and_rhs p-is-the-partial-sums-and-converges]
+                  @p-is-cauchy |
+                    limit.isCauchy(p)
+                    [using specialize convergent-is-cauchy(p, t) p-converges]
+                  @cauchy-here |
+                    limit.isCauchy(p) iff
+                      (forall ep: Real; less_than(ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      less_than(abs(sub(at(p, i), at(p, j))), ep))
+                    [using specialize cauchy-unfolds(p)]
+                  @the-cauchy-condition |
+                    forall ep: Real; less_than(ZERO, ep) ->
+                      exists n: Nat; forall i, j: Nat;
+                      nat_less_than(n, i) -> nat_less_than(n, j) ->
+                      less_than(abs(sub(at(p, i), at(p, j))), ep)
+                    [using tautology cauchy-here p-is-cauchy]
+                  @generalize-ep |
+                    fix ep: Real {
+                      @given-ep-positive |
+                        assume less_than(ZERO, ep) {
+                          @ep-positive |
+                            less_than(ZERO, ep)
+                            [by hypothesis given-ep-positive]
+                          @a-threshold-exists |
+                            exists n: Nat; forall i, j: Nat;
+                              nat_less_than(n, i) -> nat_less_than(n, j) ->
+                              less_than(abs(sub(at(p, i), at(p, j))), ep)
+                            [using specialize the-cauchy-condition(ep) ep-positive]
+                          @with-threshold-n |
+                            unpack n: Nat from a-threshold-exists {
+                              @past-n-entries-are-close |
+                                forall i, j: Nat;
+                                  nat_less_than(n, i) -> nat_less_than(n, j) ->
+                                  less_than(abs(sub(at(p, i), at(p, j))), ep)
+                                [by hypothesis with-threshold-n]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @generalize-g |
+                                    fix g: Nat {
+                                      @given-i-past-n |
+                                        assume nat_less_than(n, i) {
+                                          @i-past-n |
+                                            nat_less_than(n, i)
+                                            [by hypothesis given-i-past-n]
+                                          @the-top-is-at-least-i |
+                                            nat_less_or_equal(i, peano.add(i, g))
+                                            [using specialize a-sum-is-at-least-its-start(i, g)]
+                                          @the-top-is-past-n |
+                                            nat_less_than(n, peano.add(i, g))
+                                            [using specialize below-then-at-most-stays-below(n, i, peano.add(i, g)) i-past-n the-top-is-at-least-i]
+                                          @the-entries-are-close |
+                                            less_than(abs(sub(at(p, peano.add(i, g)),
+                                              at(p, i))), ep)
+                                            [using specialize past-n-entries-are-close(peano.add(i, g), i) the-top-is-past-n i-past-n]
+                                          @the-top-entry |
+                                            at(p, peano.add(i, g))
+                                              = sumUpTo(s, peano.add(i, g))
+                                            [using specialize p-is-the-partial-sums(peano.add(i, g))]
+                                          @the-bottom-entry |
+                                            at(p, i) = sumUpTo(s, i)
+                                            [using specialize p-is-the-partial-sums(i)]
+                                          @the-gap-with-the-top-rewritten |
+                                            less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                                              at(p, i))), ep)
+                                            [by rewrite the-top-entry the-entries-are-close]
+                                          @conclusion-the-gap-is-small |
+                                            less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                                              sumUpTo(s, i))), ep)
+                                            [by rewrite the-bottom-entry the-gap-with-the-top-rewritten]
+                                        }
+                                      @conclusion-at-i-and-g |
+                                        nat_less_than(n, i) ->
+                                          less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                                          sumUpTo(s, i))), ep)
+                                        [by discharge given-i-past-n]
+                                    }
+                                  @discharge-g |
+                                    forall g: Nat;
+                                      nat_less_than(n, i) ->
+                                      less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                                      sumUpTo(s, i))), ep)
+                                    [by generalize generalize-g]
+                                }
+                              @the-gaps-are-small |
+                                forall i, g: Nat;
+                                  nat_less_than(n, i) ->
+                                  less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                                  sumUpTo(s, i))), ep)
+                                [by generalize generalize-i]
+                              @a-gap-threshold-exists |
+                                exists n2: Nat; forall i, g: Nat;
+                                  nat_less_than(n2, i) ->
+                                  less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                                  sumUpTo(s, i))), ep)
+                                [by witness(n) the-gaps-are-small]
+                            }
+                          @conclusion-a-gap-threshold-exists |
+                            exists n2: Nat; forall i, g: Nat;
+                              nat_less_than(n2, i) ->
+                              less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                              sumUpTo(s, i))), ep)
+                            [by unpacked with-threshold-n]
+                        }
+                      @conclusion-at-ep |
+                        less_than(ZERO, ep) ->
+                          (exists n2: Nat; forall i, g: Nat;
+                          nat_less_than(n2, i) ->
+                          less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                          sumUpTo(s, i))), ep))
+                        [by discharge given-ep-positive]
+                    }
+                  @the-gaps-are-small-for-every-ep |
+                    forall ep: Real; less_than(ZERO, ep) ->
+                      (exists n2: Nat; forall i, g: Nat;
+                      nat_less_than(n2, i) ->
+                      less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                      sumUpTo(s, i))), ep))
+                    [by generalize generalize-ep]
+                }
+              @conclusion-from-the-partial-sums |
+                forall ep: Real; less_than(ZERO, ep) ->
+                  (exists n2: Nat; forall i, g: Nat;
+                  nat_less_than(n2, i) ->
+                  less_than(abs(sub(sumUpTo(s, peano.add(i, g)),
+                  sumUpTo(s, i))), ep))
+                [by unpacked with-partial-sums-p]
+            }
+          @conclusion-from-the-total |
+            forall ep: Real; less_than(ZERO, ep) ->
+              (exists n2: Nat; forall i, g: Nat;
+              nat_less_than(n2, i) ->
+              less_than(abs(sub(sumUpTo(s, peano.add(i, g)), sumUpTo(s, i))), ep))
+            [by unpacked with-total-t]
+        }
+      @conclusion-at-s |
+        summable(s) ->
+          (forall ep: Real; less_than(ZERO, ep) ->
+          exists n: Nat; forall i, g: Nat; nat_less_than(n, i) ->
+          less_than(abs(sub(sumUpTo(s, peano.add(i, g)), sumUpTo(s, i))), ep))
+        [by discharge given-summable]
+    }
+  @conclusion |
+    forall s: Series;
+      summable(s) ->
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists n: Nat; forall i, g: Nat; nat_less_than(n, i) ->
+      less_than(abs(sub(sumUpTo(s, peano.add(i, g)), sumUpTo(s, i))), ep))
+    [by generalize generalize-s]
 qed
