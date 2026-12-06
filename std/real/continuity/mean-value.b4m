@@ -13,6 +13,7 @@ theory real_abs <<< "std/real/abs.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory continuity <<< "std/real/continuity.b4m"
 theory negation <<< "std/real/continuity/negation.b4m"
+theory extreme_value <<< "std/real/continuity/extreme-value.b4m"
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -24,6 +25,7 @@ sort Fn = continuity.Fn
 oper apply = continuity.apply
 pred tendsTo = continuity.tendsTo
 pred isDerivativeAt = continuity.isDerivativeAt
+pred continuousAt = continuity.continuousAt
 
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 define dist(x, y) = abs(sub(x, y))
@@ -35,6 +37,7 @@ intheory anInteriorMaximumHasAVanishingDerivative
 intheory anInteriorMinimumHasAVanishingDerivative
 intheory aPointStrictlyInsideHasARadius
 intheory anIntervalWithDistinctEndpointsHasAnInteriorPoint
+intheory rollesTheorem
 
 // A LIMIT IS NONPOSITIVE WHEN THE FUNCTION IS, NEARBY ON ONE SIDE. Given `q → d` at `a`, and a
 // radius `r` within which every `z` STRICTLY ABOVE `a` has `q(z) <= 0`, the limit satisfies
@@ -1831,4 +1834,1532 @@ proof
       (real.less_than(a, add(a, real.div(sub(b, a), real.TWO)))
       and real.less_than(add(a, real.div(sub(b, a), real.TWO)), b))
     [by generalize generalize-a]
+qed
+
+// -- ROLLE'S THEOREM ----------------------------------------------------------------------------
+
+// ROLLE'S THEOREM. A function continuous on `[a, b]`, differentiable inside, and agreeing at the
+// endpoints is stationary somewhere strictly inside.
+//
+// THE CASE ANALYSIS IS THE PROOF. The extreme value theorem supplies a maximum point, and —
+// applied to `-f` — a minimum point, each somewhere in the CLOSED interval. Then:
+//
+//   * the maximum is interior: Fermat's rule at a maximum finishes;
+//   * the minimum is interior: Fermat's rule at a minimum finishes;
+//   * both sit at endpoints: `f(a) = f(b)` then traps every value between two EQUAL bounds, so
+//     `f` is CONSTANT; any interior point is therefore a maximum, and Fermat answers there.
+//     No "a constant has vanishing derivative" lemma is needed — constancy makes Fermat's own
+//     hypothesis hold by equality.
+//
+// BOUNDEDNESS IS HYPOTHESISED BOTH WAYS because the extreme value theorem takes it as a
+// hypothesis (its header explains why: deriving it from continuity is where the classical proof
+// reaches for countable choice), and this argument runs the theorem twice — on `f` and on `-f`.
+//
+// DIFFERENTIABILITY IS A FUNCTION, not an `oper`: `deriv` is any function whose value at each
+// interior point IS the derivative there. The corpus idiom for a derived function, and it keeps
+// `derivativeAt`'s own guard out of the statement.
+//
+// THE FIVE LOCAL HELPERS carry the bookkeeping: `at-most-is-reflexive`,
+// `an-endpoint-value-is-the-left` and `the-endpoints-force-agreement` (the constant case's
+// equality chasing), `a-constant-is-maximal-everywhere`, `the-interior-or-endpoint-split` (the
+// trichotomy the cases run on), and `an-interior-{maximum,minimum}-answers`, which pair the
+// radius extraction with Fermat so each case is one citation.
+theorem rollesTheorem: forall f, deriv: Fn; forall a, b: Real;
+  (real.less_than(a, b)
+  and (forall x: Real;
+  less_or_equal(a, x) -> less_or_equal(x, b) -> continuousAt(f, x))
+  and (forall x: Real;
+  real.less_than(a, x) -> real.less_than(x, b) ->
+  isDerivativeAt(f, x, apply(deriv, x)))
+  and (exists upper: Real; forall x: Real;
+  less_or_equal(a, x) -> less_or_equal(x, b) ->
+  less_or_equal(apply(f, x), upper))
+  and (exists lower: Real; forall x: Real;
+  less_or_equal(a, x) -> less_or_equal(x, b) ->
+  less_or_equal(lower, apply(f, x)))
+  and apply(f, a) = apply(f, b)) ->
+  (exists c: Real;
+  real.less_than(a, c) and real.less_than(c, b)
+  and apply(deriv, c) = ZERO)
+proof
+  @two-is-nonzero |
+    real.nonzero(real.TWO)
+    [using import(real) twoIsNonzero]
+  @fermat-at-a-maximum |
+    forall h: Fn; forall c2, d2, r2: Real;
+      (isDerivativeAt(h, c2, d2)
+      and real.less_than(ZERO, r2)
+      and (forall z: Real; real.less_than(dist(z, c2), r2) ->
+      less_or_equal(apply(h, z), apply(h, c2)))) ->
+      d2 = ZERO
+    [by cite anInteriorMaximumHasAVanishingDerivative]
+  @fermat-at-a-minimum |
+    forall h: Fn; forall c2, d2, r2: Real;
+      (isDerivativeAt(h, c2, d2)
+      and real.less_than(ZERO, r2)
+      and (forall z: Real; real.less_than(dist(z, c2), r2) ->
+      less_or_equal(apply(h, c2), apply(h, z)))) ->
+      d2 = ZERO
+    [by cite anInteriorMinimumHasAVanishingDerivative]
+  @a-radius-exists-inside |
+    forall x, y, c2: Real;
+      real.less_than(x, c2) -> real.less_than(c2, y) ->
+      (real.less_than(ZERO, real.min(sub(c2, x), sub(y, c2)))
+      and (forall z: Real;
+      real.less_than(dist(z, c2), real.min(sub(c2, x), sub(y, c2))) ->
+      (real.less_than(x, z) and real.less_than(z, y))))
+    [by cite aPointStrictlyInsideHasARadius]
+  @an-interior-point-exists |
+    forall x, y: Real;
+      real.less_than(x, y) ->
+      (real.less_than(x, add(x, real.div(sub(y, x), real.TWO)))
+      and real.less_than(add(x, real.div(sub(y, x), real.TWO)), y))
+    [by cite anIntervalWithDistinctEndpointsHasAnInteriorPoint]
+  @the-extreme-value-theorem |
+    forall h: Fn; forall x, y: Real;
+      less_or_equal(x, y) ->
+      (forall w: Real; less_or_equal(x, w) -> less_or_equal(w, y) ->
+      continuousAt(h, w)) ->
+      (exists bound: Real; forall w: Real;
+      less_or_equal(x, w) -> less_or_equal(w, y) ->
+      less_or_equal(apply(h, w), bound)) ->
+      (exists c2: Real;
+      less_or_equal(x, c2) and less_or_equal(c2, y)
+      and (forall w: Real; less_or_equal(x, w) -> less_or_equal(w, y) ->
+      less_or_equal(apply(h, w), apply(h, c2))))
+    [using import(extreme_value) theExtremeValueTheorem]
+  @a-pointwise-negation-exists |
+    forall h: Fn;
+      exists k: Fn; forall w: Real; apply(k, w) = real.neg(apply(h, w))
+    [using import(continuity) aPointwiseNegationExists]
+  @the-negation-is-continuous |
+    forall h, k: Fn; forall x: Real;
+      (forall w: Real; apply(k, w) = real.neg(apply(h, w))) ->
+      continuousAt(h, x) -> continuousAt(k, x)
+    [using import(negation) theNegationIsContinuousWhereTheFunctionIs]
+  @a-maximum-of-the-negation-is-a-minimum |
+    forall h, k: Fn; forall lo, hi, c2: Real;
+      (forall w: Real; apply(k, w) = real.neg(apply(h, w))) ->
+      (forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+      less_or_equal(apply(k, x), apply(k, c2))) ->
+      (forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+      less_or_equal(apply(h, c2), apply(h, x)))
+    [using import(negation) aMaximumOfTheNegationIsAMinimum]
+  @negation-flips-at-most |
+    forall x, y: Real;
+      less_or_equal(x, y) iff less_or_equal(real.neg(y), real.neg(x))
+    [using import(real) negationFlipsAtMost]
+  @at-most-and-unequal-is-below |
+    forall x, y: Real;
+      less_or_equal(x, y) -> x != y -> real.less_than(x, y)
+    [using import(real) lessOrEqualAndUnequalIsLessThan]
+  @below-then-at-most |
+    forall x, y: Real; real.less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @antisymmetry |
+    forall x, y: Real;
+      less_or_equal(x, y) -> less_or_equal(y, x) -> x = y
+    [using import(real) lessOrEqualAntisymmetric]
+  // AN ENDPOINT'S VALUE IS THE LEFT ENDPOINT'S, given the two agree.
+  @an-endpoint-value-is-the-left |
+    forall h: Fn; forall x, y, p: Real;
+      apply(h, x) = apply(h, y) ->
+      (x = p or p = y) -> apply(h, p) = apply(h, x)
+    [by generalize generalize-evl-h]
+  @generalize-evl-h |
+    fix h: Fn {
+      @generalize-evl-x |
+        fix x: Real {
+          @generalize-evl-y |
+            fix y: Real {
+              @generalize-evl-p |
+                fix p: Real {
+                  @given-evl-ends |
+                    assume apply(h, x) = apply(h, y) {
+                      @evl-ends-agree |
+                        apply(h, x) = apply(h, y)
+                        [by hypothesis given-evl-ends]
+                      @evl-ends-flipped |
+                        apply(h, y) = apply(h, x)
+                        [by symmetry evl-ends-agree]
+                      // p = x: trivially; p = y: via the agreement
+                      @given-evl-left |
+                        assume x = p {
+                          @evl-left |
+                            x = p
+                            [by hypothesis given-evl-left]
+                          @evl-left-flipped |
+                            p = x
+                            [by symmetry evl-left]
+                          @evl-from-left |
+                            apply(h, p) = apply(h, x)
+                            [by rewrite evl-left-flipped]
+                        }
+                      @evl-case-left |
+                        (x = p) -> apply(h, p) = apply(h, x)
+                        [by discharge given-evl-left]
+                      @given-evl-right |
+                        assume p = y {
+                          @evl-right |
+                            p = y
+                            [by hypothesis given-evl-right]
+                          @evl-h-at-p-is-h-at-y |
+                            apply(h, p) = apply(h, y)
+                            [by rewrite evl-right]
+                          @evl-from-right |
+                            apply(h, p) = apply(h, x)
+                            [using chain evl-h-at-p-is-h-at-y evl-ends-flipped]
+                        }
+                      @evl-case-right |
+                        (p = y) -> apply(h, p) = apply(h, x)
+                        [by discharge given-evl-right]
+                      @evl-at-p |
+                        (x = p or p = y) -> apply(h, p) = apply(h, x)
+                        [using tautology evl-case-left evl-case-right]
+                    }
+                  @evl-at-ends |
+                    apply(h, x) = apply(h, y) ->
+                      (x = p or p = y) -> apply(h, p) = apply(h, x)
+                    [by discharge given-evl-ends]
+                }
+              @evl-discharge-p |
+                forall p: Real;
+                  apply(h, x) = apply(h, y) ->
+                  (x = p or p = y) -> apply(h, p) = apply(h, x)
+                [by generalize generalize-evl-p]
+            }
+          @evl-discharge-y |
+            forall y, p: Real;
+              apply(h, x) = apply(h, y) ->
+              (x = p or p = y) -> apply(h, p) = apply(h, x)
+            [by generalize generalize-evl-y]
+        }
+      @evl-discharge-x |
+        forall x, y, p: Real;
+          apply(h, x) = apply(h, y) ->
+          (x = p or p = y) -> apply(h, p) = apply(h, x)
+        [by generalize generalize-evl-x]
+    }
+  @at-most-is-reflexive |
+    forall u: Real; less_or_equal(u, u)
+    [using import(real) lessOrEqualRefl]
+  // ENDPOINTS WITH EQUAL VALUES FORCE TWO ENDPOINT-EXTREMA TO AGREE. Four cases, each a pair of
+  // rewrites through `f(a) = f(b)` — the arithmetic content of Rolle's constant case.
+  @the-endpoints-force-agreement |
+    forall h: Fn; forall x, y, p, q: Real;
+      apply(h, x) = apply(h, y) ->
+      (x = p or p = y) -> (x = q or q = y) ->
+      apply(h, p) = apply(h, q)
+    [by generalize generalize-efa-h]
+  @generalize-efa-h |
+    fix h: Fn {
+      @generalize-efa-x |
+        fix x: Real {
+          @generalize-efa-y |
+            fix y: Real {
+              @generalize-efa-p |
+                fix p: Real {
+                  @generalize-efa-q |
+                    fix q: Real {
+                      @given-efa-ends |
+                        assume apply(h, x) = apply(h, y) {
+                          @efa-ends-agree |
+                            apply(h, x) = apply(h, y)
+                            [by hypothesis given-efa-ends]
+                          // h(p) = h(x) in either case for p
+                          @efa-p-is-h-at-x |
+                            (x = p or p = y) -> apply(h, p) = apply(h, x)
+                            [using specialize an-endpoint-value-is-the-left(h, x, y, p) efa-ends-agree]
+                          @efa-q-is-h-at-x |
+                            (x = q or q = y) -> apply(h, q) = apply(h, x)
+                            [using specialize an-endpoint-value-is-the-left(h, x, y, q) efa-ends-agree]
+                          @given-efa-p |
+                            assume x = p or p = y {
+                              @efa-p-case |
+                                x = p or p = y
+                                [by hypothesis given-efa-p]
+                              @efa-h-p |
+                                apply(h, p) = apply(h, x)
+                                [using tautology efa-p-is-h-at-x efa-p-case]
+                              @given-efa-q |
+                                assume x = q or q = y {
+                                  @efa-q-case |
+                                    x = q or q = y
+                                    [by hypothesis given-efa-q]
+                                  @efa-h-q |
+                                    apply(h, q) = apply(h, x)
+                                    [using tautology efa-q-is-h-at-x efa-q-case]
+                                  @efa-h-q-flipped |
+                                    apply(h, x) = apply(h, q)
+                                    [by symmetry efa-h-q]
+                                  @efa-conclusion |
+                                    apply(h, p) = apply(h, q)
+                                    [using chain efa-h-p efa-h-q-flipped]
+                                }
+                              @efa-at-q |
+                                (x = q or q = y) ->
+                                  apply(h, p) = apply(h, q)
+                                [by discharge given-efa-q]
+                            }
+                          @efa-at-p |
+                            (x = p or p = y) -> (x = q or q = y) ->
+                              apply(h, p) = apply(h, q)
+                            [by discharge given-efa-p]
+                        }
+                      @efa-at-ends |
+                        apply(h, x) = apply(h, y) ->
+                          (x = p or p = y) -> (x = q or q = y) ->
+                          apply(h, p) = apply(h, q)
+                        [by discharge given-efa-ends]
+                    }
+                  @efa-discharge-q |
+                    forall q: Real;
+                      apply(h, x) = apply(h, y) ->
+                      (x = p or p = y) -> (x = q or q = y) ->
+                      apply(h, p) = apply(h, q)
+                    [by generalize generalize-efa-q]
+                }
+              @efa-discharge-p |
+                forall p, q: Real;
+                  apply(h, x) = apply(h, y) ->
+                  (x = p or p = y) -> (x = q or q = y) ->
+                  apply(h, p) = apply(h, q)
+                [by generalize generalize-efa-p]
+            }
+          @efa-discharge-y |
+            forall y, p, q: Real;
+              apply(h, x) = apply(h, y) ->
+              (x = p or p = y) -> (x = q or q = y) ->
+              apply(h, p) = apply(h, q)
+            [by generalize generalize-efa-y]
+        }
+      @efa-discharge-x |
+        forall x, y, p, q: Real;
+          apply(h, x) = apply(h, y) ->
+          (x = p or p = y) -> (x = q or q = y) ->
+          apply(h, p) = apply(h, q)
+        [by generalize generalize-efa-x]
+    }
+  // A FUNCTION CONSTANT ON AN INTERVAL IS MAXIMAL AT EVERY POINT OF IT.
+  @a-constant-is-maximal-everywhere |
+    forall h: Fn; forall x, y, k, m: Real;
+      (forall w: Real; less_or_equal(x, w) -> less_or_equal(w, y) ->
+      apply(h, w) = apply(h, k)) ->
+      real.less_than(x, m) -> real.less_than(m, y) ->
+      (forall w: Real; less_or_equal(x, w) -> less_or_equal(w, y) ->
+      less_or_equal(apply(h, w), apply(h, m)))
+    [by generalize generalize-cme-h]
+  @generalize-cme-h |
+    fix h: Fn {
+      @generalize-cme-x |
+        fix x: Real {
+          @generalize-cme-y |
+            fix y: Real {
+              @generalize-cme-k |
+                fix k: Real {
+                  @generalize-cme-m |
+                    fix m: Real {
+                      @given-cme-const |
+                        assume forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          apply(h, w) = apply(h, k) {
+                          @cme-const |
+                            forall w: Real;
+                              less_or_equal(x, w) -> less_or_equal(w, y) ->
+                              apply(h, w) = apply(h, k)
+                            [by hypothesis given-cme-const]
+                          @given-cme-m-above |
+                            assume real.less_than(x, m) {
+                              @cme-m-above |
+                                real.less_than(x, m)
+                                [by hypothesis given-cme-m-above]
+                              @given-cme-m-below |
+                                assume real.less_than(m, y) {
+                                  @cme-m-below |
+                                    real.less_than(m, y)
+                                    [by hypothesis given-cme-m-below]
+                                  @cme-x-at-most-m |
+                                    less_or_equal(x, m)
+                                    [using specialize below-then-at-most(x, m) cme-m-above]
+                                  @cme-m-at-most-y |
+                                    less_or_equal(m, y)
+                                    [using specialize below-then-at-most(m, y) cme-m-below]
+                                  @cme-h-at-m |
+                                    apply(h, m) = apply(h, k)
+                                    [using specialize cme-const(m) cme-x-at-most-m cme-m-at-most-y]
+                                  @cme-everywhere |
+                                    forall w: Real;
+                                      less_or_equal(x, w) ->
+                                      less_or_equal(w, y) ->
+                                      less_or_equal(apply(h, w), apply(h, m))
+                                    [by generalize generalize-cme-w]
+                                  @generalize-cme-w |
+                                    fix w: Real {
+                                      @given-cme-w-above |
+                                        assume less_or_equal(x, w) {
+                                          @cme-w-above |
+                                            less_or_equal(x, w)
+                                            [by hypothesis given-cme-w-above]
+                                          @given-cme-w-below |
+                                            assume less_or_equal(w, y) {
+                                              @cme-w-below |
+                                                less_or_equal(w, y)
+                                                [by hypothesis given-cme-w-below]
+                                              @cme-h-at-w |
+                                                apply(h, w) = apply(h, k)
+                                                [using specialize cme-const(w) cme-w-above cme-w-below]
+                                              @cme-h-at-m-flipped |
+                                                apply(h, k) = apply(h, m)
+                                                [by symmetry cme-h-at-m]
+                                              @cme-values-agree |
+                                                apply(h, w) = apply(h, m)
+                                                [using chain cme-h-at-w cme-h-at-m-flipped]
+                                              @cme-reflexive |
+                                                less_or_equal(apply(h, m),
+                                                  apply(h, m))
+                                                [using specialize at-most-is-reflexive(apply(h, m))]
+                                              @cme-conclusion |
+                                                less_or_equal(apply(h, w),
+                                                  apply(h, m))
+                                                [by rewrite cme-values-agree cme-reflexive]
+                                            }
+                                          @cme-at-w-inner |
+                                            less_or_equal(w, y) ->
+                                              less_or_equal(apply(h, w),
+                                              apply(h, m))
+                                            [by discharge given-cme-w-below]
+                                        }
+                                      @cme-at-w |
+                                        less_or_equal(x, w) ->
+                                          less_or_equal(w, y) ->
+                                          less_or_equal(apply(h, w), apply(h, m))
+                                        [by discharge given-cme-w-above]
+                                    }
+                                }
+                              @cme-at-m-inner |
+                                real.less_than(m, y) ->
+                                  (forall w: Real;
+                                  less_or_equal(x, w) -> less_or_equal(w, y) ->
+                                  less_or_equal(apply(h, w), apply(h, m)))
+                                [by discharge given-cme-m-below]
+                            }
+                          @cme-at-m |
+                            real.less_than(x, m) -> real.less_than(m, y) ->
+                              (forall w: Real;
+                              less_or_equal(x, w) -> less_or_equal(w, y) ->
+                              less_or_equal(apply(h, w), apply(h, m)))
+                            [by discharge given-cme-m-above]
+                        }
+                      @cme-at-const |
+                        (forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          apply(h, w) = apply(h, k)) ->
+                          real.less_than(x, m) -> real.less_than(m, y) ->
+                          (forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          less_or_equal(apply(h, w), apply(h, m)))
+                        [by discharge given-cme-const]
+                    }
+                  @cme-discharge-m |
+                    forall m: Real;
+                      (forall w: Real;
+                      less_or_equal(x, w) -> less_or_equal(w, y) ->
+                      apply(h, w) = apply(h, k)) ->
+                      real.less_than(x, m) -> real.less_than(m, y) ->
+                      (forall w: Real;
+                      less_or_equal(x, w) -> less_or_equal(w, y) ->
+                      less_or_equal(apply(h, w), apply(h, m)))
+                    [by generalize generalize-cme-m]
+                }
+              @cme-discharge-k |
+                forall k, m: Real;
+                  (forall w: Real;
+                  less_or_equal(x, w) -> less_or_equal(w, y) ->
+                  apply(h, w) = apply(h, k)) ->
+                  real.less_than(x, m) -> real.less_than(m, y) ->
+                  (forall w: Real;
+                  less_or_equal(x, w) -> less_or_equal(w, y) ->
+                  less_or_equal(apply(h, w), apply(h, m)))
+                [by generalize generalize-cme-k]
+            }
+          @cme-discharge-y |
+            forall y, k, m: Real;
+              (forall w: Real;
+              less_or_equal(x, w) -> less_or_equal(w, y) ->
+              apply(h, w) = apply(h, k)) ->
+              real.less_than(x, m) -> real.less_than(m, y) ->
+              (forall w: Real;
+              less_or_equal(x, w) -> less_or_equal(w, y) ->
+              less_or_equal(apply(h, w), apply(h, m)))
+            [by generalize generalize-cme-y]
+        }
+      @cme-discharge-x |
+        forall x, y, k, m: Real;
+          (forall w: Real;
+          less_or_equal(x, w) -> less_or_equal(w, y) ->
+          apply(h, w) = apply(h, k)) ->
+          real.less_than(x, m) -> real.less_than(m, y) ->
+          (forall w: Real;
+          less_or_equal(x, w) -> less_or_equal(w, y) ->
+          less_or_equal(apply(h, w), apply(h, m)))
+        [by generalize generalize-cme-x]
+    }
+  // A POINT OF A CLOSED INTERVAL IS INTERIOR OR AN ENDPOINT. The trichotomy Rolle's case split
+  // runs on: `a <= c <= b` means either `a < c < b`, or `c` is one of the two endpoints.
+  // `lessOrEqualAndUnequalIsLessThan` supplies each strict half from the non-strict bound plus
+  // the corresponding disequation.
+  @the-interior-or-endpoint-split |
+    forall x, y, c2: Real;
+      (less_or_equal(x, c2) and less_or_equal(c2, y)) ->
+      ((real.less_than(x, c2) and real.less_than(c2, y))
+      or (x = c2 or c2 = y))
+    [by generalize generalize-split-x]
+  @generalize-split-x |
+    fix x: Real {
+      @generalize-split-y |
+        fix y: Real {
+          @generalize-split-c |
+            fix c2: Real {
+              @given-split |
+                assume less_or_equal(x, c2) and less_or_equal(c2, y) {
+                  @split-facts |
+                    less_or_equal(x, c2) and less_or_equal(c2, y)
+                    [by hypothesis given-split]
+                  @split-x-at-most-c |
+                    less_or_equal(x, c2)
+                    [by and_lhs split-facts]
+                  @split-c-at-most-y |
+                    less_or_equal(c2, y)
+                    [by and_rhs split-facts]
+                  // x != c gives x < c; c != y gives c < y
+                  @strict-from-the-left |
+                    x != c2 -> real.less_than(x, c2)
+                    [using specialize at-most-and-unequal-is-below(x, c2) split-x-at-most-c]
+                  @strict-from-the-right |
+                    c2 != y -> real.less_than(c2, y)
+                    [using specialize at-most-and-unequal-is-below(c2, y) split-c-at-most-y]
+                  @split-conclusion |
+                    (real.less_than(x, c2) and real.less_than(c2, y))
+                      or (x = c2 or c2 = y)
+                    [using tautology strict-from-the-left strict-from-the-right]
+                }
+              @split-at-c |
+                (less_or_equal(x, c2) and less_or_equal(c2, y)) ->
+                  ((real.less_than(x, c2) and real.less_than(c2, y))
+                  or (x = c2 or c2 = y))
+                [by discharge given-split]
+            }
+          @split-discharge-c |
+            forall c2: Real;
+              (less_or_equal(x, c2) and less_or_equal(c2, y)) ->
+              ((real.less_than(x, c2) and real.less_than(c2, y))
+              or (x = c2 or c2 = y))
+            [by generalize generalize-split-c]
+        }
+      @split-discharge-y |
+        forall y, c2: Real;
+          (less_or_equal(x, c2) and less_or_equal(c2, y)) ->
+          ((real.less_than(x, c2) and real.less_than(c2, y))
+          or (x = c2 or c2 = y))
+        [by generalize generalize-split-y]
+    }
+  // AN INTERIOR EXTREMUM YIELDS THE ANSWER, both flavours in one helper so the three cases of
+  // Rolle's split each become a single citation. The radius comes from
+  // `aPointStrictlyInsideHasARadius`; Fermat then reads the extremum over that ball.
+  @an-interior-maximum-answers |
+    forall h, dh: Fn; forall x, y, c2: Real;
+      (real.less_than(x, c2)
+      and real.less_than(c2, y)
+      and isDerivativeAt(h, c2, apply(dh, c2))
+      and (forall w: Real;
+      less_or_equal(x, w) -> less_or_equal(w, y) ->
+      less_or_equal(apply(h, w), apply(h, c2)))) ->
+      apply(dh, c2) = ZERO
+    [by generalize generalize-iam-h]
+  @generalize-iam-h |
+    fix h: Fn {
+      @generalize-iam-dh |
+        fix dh: Fn {
+          @generalize-iam-x |
+            fix x: Real {
+              @generalize-iam-y |
+                fix y: Real {
+                  @generalize-iam-c |
+                    fix c2: Real {
+                      @given-iam |
+                        assume real.less_than(x, c2)
+                          and real.less_than(c2, y)
+                          and isDerivativeAt(h, c2, apply(dh, c2))
+                          and (forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          less_or_equal(apply(h, w), apply(h, c2))) {
+                          @iam-facts |
+                            real.less_than(x, c2)
+                              and real.less_than(c2, y)
+                              and isDerivativeAt(h, c2, apply(dh, c2))
+                              and (forall w: Real;
+                              less_or_equal(x, w) -> less_or_equal(w, y) ->
+                              less_or_equal(apply(h, w), apply(h, c2)))
+                            [by hypothesis given-iam]
+                          @iam-x-below-c |
+                            real.less_than(x, c2)
+                            [using tautology iam-facts]
+                          @iam-c-below-y |
+                            real.less_than(c2, y)
+                            [using tautology iam-facts]
+                          @iam-derivative |
+                            isDerivativeAt(h, c2, apply(dh, c2))
+                            [using tautology iam-facts]
+                          @iam-maximal |
+                            forall w: Real;
+                              less_or_equal(x, w) -> less_or_equal(w, y) ->
+                              less_or_equal(apply(h, w), apply(h, c2))
+                            [using tautology iam-facts]
+                          @iam-the-radius |
+                            real.less_than(ZERO,
+                              real.min(sub(c2, x), sub(y, c2)))
+                              and (forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              (real.less_than(x, z) and real.less_than(z, y)))
+                            [using specialize a-radius-exists-inside(x, y, c2) iam-x-below-c iam-c-below-y]
+                          @iam-radius-positive |
+                            real.less_than(ZERO,
+                              real.min(sub(c2, x), sub(y, c2)))
+                            [by and_lhs iam-the-radius]
+                          @iam-ball-inside |
+                            forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              (real.less_than(x, z) and real.less_than(z, y))
+                            [by and_rhs iam-the-radius]
+                          // the maximum holds over the BALL, which Fermat reads
+                          @iam-maximal-on-the-ball |
+                            forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              less_or_equal(apply(h, z), apply(h, c2))
+                            [by generalize generalize-iam-z]
+                          @generalize-iam-z |
+                            fix z: Real {
+                              @given-iam-z-near |
+                                assume real.less_than(dist(z, c2),
+                                  real.min(sub(c2, x), sub(y, c2))) {
+                                  @iam-z-near |
+                                    real.less_than(dist(z, c2),
+                                      real.min(sub(c2, x), sub(y, c2)))
+                                    [by hypothesis given-iam-z-near]
+                                  @iam-z-inside |
+                                    real.less_than(x, z)
+                                      and real.less_than(z, y)
+                                    [using specialize iam-ball-inside(z) iam-z-near]
+                                  @iam-x-below-z |
+                                    real.less_than(x, z)
+                                    [by and_lhs iam-z-inside]
+                                  @iam-z-below-y |
+                                    real.less_than(z, y)
+                                    [by and_rhs iam-z-inside]
+                                  @iam-x-at-most-z |
+                                    less_or_equal(x, z)
+                                    [using specialize below-then-at-most(x, z) iam-x-below-z]
+                                  @iam-z-at-most-y |
+                                    less_or_equal(z, y)
+                                    [using specialize below-then-at-most(z, y) iam-z-below-y]
+                                  @iam-conclusion-on-ball |
+                                    less_or_equal(apply(h, z), apply(h, c2))
+                                    [using specialize iam-maximal(z) iam-x-at-most-z iam-z-at-most-y]
+                                }
+                              @iam-conclusion-at-z |
+                                real.less_than(dist(z, c2),
+                                  real.min(sub(c2, x), sub(y, c2))) ->
+                                  less_or_equal(apply(h, z), apply(h, c2))
+                                [by discharge given-iam-z-near]
+                            }
+                          @iam-fermat-bundle |
+                            isDerivativeAt(h, c2, apply(dh, c2))
+                              and real.less_than(ZERO,
+                              real.min(sub(c2, x), sub(y, c2)))
+                              and (forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              less_or_equal(apply(h, z), apply(h, c2)))
+                            [using tautology iam-derivative iam-radius-positive iam-maximal-on-the-ball]
+                          @iam-conclusion |
+                            apply(dh, c2) = ZERO
+                            [using specialize fermat-at-a-maximum(h, c2, apply(dh, c2), real.min(sub(c2, x), sub(y, c2))) iam-fermat-bundle]
+                        }
+                      @iam-at-c |
+                        (real.less_than(x, c2)
+                          and real.less_than(c2, y)
+                          and isDerivativeAt(h, c2, apply(dh, c2))
+                          and (forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          less_or_equal(apply(h, w), apply(h, c2)))) ->
+                          apply(dh, c2) = ZERO
+                        [by discharge given-iam]
+                    }
+                  @iam-discharge-c |
+                    forall c2: Real;
+                      (real.less_than(x, c2)
+                      and real.less_than(c2, y)
+                      and isDerivativeAt(h, c2, apply(dh, c2))
+                      and (forall w: Real;
+                      less_or_equal(x, w) -> less_or_equal(w, y) ->
+                      less_or_equal(apply(h, w), apply(h, c2)))) ->
+                      apply(dh, c2) = ZERO
+                    [by generalize generalize-iam-c]
+                }
+              @iam-discharge-y |
+                forall y, c2: Real;
+                  (real.less_than(x, c2)
+                  and real.less_than(c2, y)
+                  and isDerivativeAt(h, c2, apply(dh, c2))
+                  and (forall w: Real;
+                  less_or_equal(x, w) -> less_or_equal(w, y) ->
+                  less_or_equal(apply(h, w), apply(h, c2)))) ->
+                  apply(dh, c2) = ZERO
+                [by generalize generalize-iam-y]
+            }
+          @iam-discharge-x |
+            forall x, y, c2: Real;
+              (real.less_than(x, c2)
+              and real.less_than(c2, y)
+              and isDerivativeAt(h, c2, apply(dh, c2))
+              and (forall w: Real;
+              less_or_equal(x, w) -> less_or_equal(w, y) ->
+              less_or_equal(apply(h, w), apply(h, c2)))) ->
+              apply(dh, c2) = ZERO
+            [by generalize generalize-iam-x]
+        }
+      @iam-discharge-dh |
+        forall dh: Fn; forall x, y, c2: Real;
+          (real.less_than(x, c2)
+          and real.less_than(c2, y)
+          and isDerivativeAt(h, c2, apply(dh, c2))
+          and (forall w: Real;
+          less_or_equal(x, w) -> less_or_equal(w, y) ->
+          less_or_equal(apply(h, w), apply(h, c2)))) ->
+          apply(dh, c2) = ZERO
+        [by generalize generalize-iam-dh]
+    }
+  // THE MINIMUM TWIN of the helper above: same radius extraction, the extremum direction
+  // flipped, and Fermat's minimum rule instead of its maximum rule.
+  @an-interior-minimum-answers |
+    forall h, dh: Fn; forall x, y, c2: Real;
+      (real.less_than(x, c2)
+      and real.less_than(c2, y)
+      and isDerivativeAt(h, c2, apply(dh, c2))
+      and (forall w: Real;
+      less_or_equal(x, w) -> less_or_equal(w, y) ->
+      less_or_equal(apply(h, c2), apply(h, w)))) ->
+      apply(dh, c2) = ZERO
+    [by generalize generalize-iim-h]
+  @generalize-iim-h |
+    fix h: Fn {
+      @generalize-iim-dh |
+        fix dh: Fn {
+          @generalize-iim-x |
+            fix x: Real {
+              @generalize-iim-y |
+                fix y: Real {
+                  @generalize-iim-c |
+                    fix c2: Real {
+                      @given-iim |
+                        assume real.less_than(x, c2)
+                          and real.less_than(c2, y)
+                          and isDerivativeAt(h, c2, apply(dh, c2))
+                          and (forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          less_or_equal(apply(h, c2), apply(h, w))) {
+                          @iim-facts |
+                            real.less_than(x, c2)
+                              and real.less_than(c2, y)
+                              and isDerivativeAt(h, c2, apply(dh, c2))
+                              and (forall w: Real;
+                              less_or_equal(x, w) -> less_or_equal(w, y) ->
+                              less_or_equal(apply(h, c2), apply(h, w)))
+                            [by hypothesis given-iim]
+                          @iim-x-below-c |
+                            real.less_than(x, c2)
+                            [using tautology iim-facts]
+                          @iim-c-below-y |
+                            real.less_than(c2, y)
+                            [using tautology iim-facts]
+                          @iim-derivative |
+                            isDerivativeAt(h, c2, apply(dh, c2))
+                            [using tautology iim-facts]
+                          @iim-maximal |
+                            forall w: Real;
+                              less_or_equal(x, w) -> less_or_equal(w, y) ->
+                              less_or_equal(apply(h, c2), apply(h, w))
+                            [using tautology iim-facts]
+                          @iim-the-radius |
+                            real.less_than(ZERO,
+                              real.min(sub(c2, x), sub(y, c2)))
+                              and (forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              (real.less_than(x, z) and real.less_than(z, y)))
+                            [using specialize a-radius-exists-inside(x, y, c2) iim-x-below-c iim-c-below-y]
+                          @iim-radius-positive |
+                            real.less_than(ZERO,
+                              real.min(sub(c2, x), sub(y, c2)))
+                            [by and_lhs iim-the-radius]
+                          @iim-ball-inside |
+                            forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              (real.less_than(x, z) and real.less_than(z, y))
+                            [by and_rhs iim-the-radius]
+                          // the maximum holds over the BALL, which Fermat reads
+                          @iim-maximal-on-the-ball |
+                            forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              less_or_equal(apply(h, c2), apply(h, z))
+                            [by generalize generalize-iim-z]
+                          @generalize-iim-z |
+                            fix z: Real {
+                              @given-iim-z-near |
+                                assume real.less_than(dist(z, c2),
+                                  real.min(sub(c2, x), sub(y, c2))) {
+                                  @iim-z-near |
+                                    real.less_than(dist(z, c2),
+                                      real.min(sub(c2, x), sub(y, c2)))
+                                    [by hypothesis given-iim-z-near]
+                                  @iim-z-inside |
+                                    real.less_than(x, z)
+                                      and real.less_than(z, y)
+                                    [using specialize iim-ball-inside(z) iim-z-near]
+                                  @iim-x-below-z |
+                                    real.less_than(x, z)
+                                    [by and_lhs iim-z-inside]
+                                  @iim-z-below-y |
+                                    real.less_than(z, y)
+                                    [by and_rhs iim-z-inside]
+                                  @iim-x-at-most-z |
+                                    less_or_equal(x, z)
+                                    [using specialize below-then-at-most(x, z) iim-x-below-z]
+                                  @iim-z-at-most-y |
+                                    less_or_equal(z, y)
+                                    [using specialize below-then-at-most(z, y) iim-z-below-y]
+                                  @iim-conclusion-on-ball |
+                                    less_or_equal(apply(h, c2), apply(h, z))
+                                    [using specialize iim-maximal(z) iim-x-at-most-z iim-z-at-most-y]
+                                }
+                              @iim-conclusion-at-z |
+                                real.less_than(dist(z, c2),
+                                  real.min(sub(c2, x), sub(y, c2))) ->
+                                  less_or_equal(apply(h, c2), apply(h, z))
+                                [by discharge given-iim-z-near]
+                            }
+                          @iim-fermat-bundle |
+                            isDerivativeAt(h, c2, apply(dh, c2))
+                              and real.less_than(ZERO,
+                              real.min(sub(c2, x), sub(y, c2)))
+                              and (forall z: Real;
+                              real.less_than(dist(z, c2),
+                              real.min(sub(c2, x), sub(y, c2))) ->
+                              less_or_equal(apply(h, c2), apply(h, z)))
+                            [using tautology iim-derivative iim-radius-positive iim-maximal-on-the-ball]
+                          @iim-conclusion |
+                            apply(dh, c2) = ZERO
+                            [using specialize fermat-at-a-minimum(h, c2, apply(dh, c2), real.min(sub(c2, x), sub(y, c2))) iim-fermat-bundle]
+                        }
+                      @iim-at-c |
+                        (real.less_than(x, c2)
+                          and real.less_than(c2, y)
+                          and isDerivativeAt(h, c2, apply(dh, c2))
+                          and (forall w: Real;
+                          less_or_equal(x, w) -> less_or_equal(w, y) ->
+                          less_or_equal(apply(h, c2), apply(h, w)))) ->
+                          apply(dh, c2) = ZERO
+                        [by discharge given-iim]
+                    }
+                  @iim-discharge-c |
+                    forall c2: Real;
+                      (real.less_than(x, c2)
+                      and real.less_than(c2, y)
+                      and isDerivativeAt(h, c2, apply(dh, c2))
+                      and (forall w: Real;
+                      less_or_equal(x, w) -> less_or_equal(w, y) ->
+                      less_or_equal(apply(h, c2), apply(h, w)))) ->
+                      apply(dh, c2) = ZERO
+                    [by generalize generalize-iim-c]
+                }
+              @iim-discharge-y |
+                forall y, c2: Real;
+                  (real.less_than(x, c2)
+                  and real.less_than(c2, y)
+                  and isDerivativeAt(h, c2, apply(dh, c2))
+                  and (forall w: Real;
+                  less_or_equal(x, w) -> less_or_equal(w, y) ->
+                  less_or_equal(apply(h, c2), apply(h, w)))) ->
+                  apply(dh, c2) = ZERO
+                [by generalize generalize-iim-y]
+            }
+          @iim-discharge-x |
+            forall x, y, c2: Real;
+              (real.less_than(x, c2)
+              and real.less_than(c2, y)
+              and isDerivativeAt(h, c2, apply(dh, c2))
+              and (forall w: Real;
+              less_or_equal(x, w) -> less_or_equal(w, y) ->
+              less_or_equal(apply(h, c2), apply(h, w)))) ->
+              apply(dh, c2) = ZERO
+            [by generalize generalize-iim-x]
+        }
+      @iim-discharge-dh |
+        forall dh: Fn; forall x, y, c2: Real;
+          (real.less_than(x, c2)
+          and real.less_than(c2, y)
+          and isDerivativeAt(h, c2, apply(dh, c2))
+          and (forall w: Real;
+          less_or_equal(x, w) -> less_or_equal(w, y) ->
+          less_or_equal(apply(h, c2), apply(h, w)))) ->
+          apply(dh, c2) = ZERO
+        [by generalize generalize-iim-dh]
+    }
+  @generalize-f |
+    fix f: Fn {
+      @generalize-deriv |
+        fix deriv: Fn {
+          @generalize-a |
+            fix a: Real {
+              @generalize-b |
+                fix b: Real {
+                  @given-everything |
+                    assume real.less_than(a, b)
+                      and (forall x: Real;
+                      less_or_equal(a, x) -> less_or_equal(x, b) ->
+                      continuousAt(f, x))
+                      and (forall x: Real;
+                      real.less_than(a, x) -> real.less_than(x, b) ->
+                      isDerivativeAt(f, x, apply(deriv, x)))
+                      and (exists upper: Real; forall x: Real;
+                      less_or_equal(a, x) -> less_or_equal(x, b) ->
+                      less_or_equal(apply(f, x), upper))
+                      and (exists lower: Real; forall x: Real;
+                      less_or_equal(a, x) -> less_or_equal(x, b) ->
+                      less_or_equal(lower, apply(f, x)))
+                      and apply(f, a) = apply(f, b) {
+                      @everything |
+                        real.less_than(a, b)
+                          and (forall x: Real;
+                          less_or_equal(a, x) -> less_or_equal(x, b) ->
+                          continuousAt(f, x))
+                          and (forall x: Real;
+                          real.less_than(a, x) -> real.less_than(x, b) ->
+                          isDerivativeAt(f, x, apply(deriv, x)))
+                          and (exists upper: Real; forall x: Real;
+                          less_or_equal(a, x) -> less_or_equal(x, b) ->
+                          less_or_equal(apply(f, x), upper))
+                          and (exists lower: Real; forall x: Real;
+                          less_or_equal(a, x) -> less_or_equal(x, b) ->
+                          less_or_equal(lower, apply(f, x)))
+                          and apply(f, a) = apply(f, b)
+                        [by hypothesis given-everything]
+                      @a-below-b |
+                        real.less_than(a, b)
+                        [using tautology everything]
+                      @f-is-continuous |
+                        forall x: Real;
+                          less_or_equal(a, x) -> less_or_equal(x, b) ->
+                          continuousAt(f, x)
+                        [using tautology everything]
+                      @f-is-differentiable-inside |
+                        forall x: Real;
+                          real.less_than(a, x) -> real.less_than(x, b) ->
+                          isDerivativeAt(f, x, apply(deriv, x))
+                        [using tautology everything]
+                      @f-is-bounded-above |
+                        exists upper: Real; forall x: Real;
+                          less_or_equal(a, x) -> less_or_equal(x, b) ->
+                          less_or_equal(apply(f, x), upper)
+                        [using tautology everything]
+                      @f-is-bounded-below |
+                        exists lower: Real; forall x: Real;
+                          less_or_equal(a, x) -> less_or_equal(x, b) ->
+                          less_or_equal(lower, apply(f, x))
+                        [using tautology everything]
+                      @the-endpoints-agree |
+                        apply(f, a) = apply(f, b)
+                        [using tautology everything]
+                      @a-at-most-b |
+                        less_or_equal(a, b)
+                        [using specialize below-then-at-most(a, b) a-below-b]
+                      // ---- EVT on f: a maximum point in [a,b] ----
+                      @a-maximum-exists |
+                        exists c2: Real;
+                          less_or_equal(a, c2) and less_or_equal(c2, b)
+                          and (forall w: Real;
+                          less_or_equal(a, w) -> less_or_equal(w, b) ->
+                          less_or_equal(apply(f, w), apply(f, c2)))
+                        [using specialize the-extreme-value-theorem(f, a, b) a-at-most-b f-is-continuous f-is-bounded-above]
+                      @a-negation-exists |
+                        exists k: Fn;
+                          forall w: Real; apply(k, w) = real.neg(apply(f, w))
+                        [using specialize a-pointwise-negation-exists(f)]
+                      @with-the-negation |
+                        unpack g: Fn from a-negation-exists {
+                          @g-is-the-negation |
+                            forall w: Real; apply(g, w) = real.neg(apply(f, w))
+                            [by hypothesis with-the-negation]
+                          // g is continuous on [a,b]
+                          @g-is-continuous |
+                            forall x: Real;
+                              less_or_equal(a, x) -> less_or_equal(x, b) ->
+                              continuousAt(g, x)
+                            [by generalize generalize-cont-x]
+                          @generalize-cont-x |
+                            fix x: Real {
+                              @given-cont-x-above |
+                                assume less_or_equal(a, x) {
+                                  @cont-x-above |
+                                    less_or_equal(a, x)
+                                    [by hypothesis given-cont-x-above]
+                                  @given-cont-x-below |
+                                    assume less_or_equal(x, b) {
+                                      @cont-x-below |
+                                        less_or_equal(x, b)
+                                        [by hypothesis given-cont-x-below]
+                                      @f-continuous-at-x |
+                                        continuousAt(f, x)
+                                        [using specialize f-is-continuous(x) cont-x-above cont-x-below]
+                                      @conclusion-g-continuous |
+                                        continuousAt(g, x)
+                                        [using specialize the-negation-is-continuous(f, g, x) g-is-the-negation f-continuous-at-x]
+                                    }
+                                  @conclusion-cont-inner |
+                                    less_or_equal(x, b) -> continuousAt(g, x)
+                                    [by discharge given-cont-x-below]
+                                }
+                              @conclusion-at-cont-x |
+                                less_or_equal(a, x) -> less_or_equal(x, b) ->
+                                  continuousAt(g, x)
+                                [by discharge given-cont-x-above]
+                            }
+                          // f bounded BELOW by `lower` makes g bounded ABOVE by neg(lower)
+                          @g-is-bounded-above |
+                            exists bound: Real; forall w: Real;
+                              less_or_equal(a, w) -> less_or_equal(w, b) ->
+                              less_or_equal(apply(g, w), bound)
+                            [by unpacked with-the-lower-bound]
+                          @with-the-lower-bound |
+                            unpack lower: Real from f-is-bounded-below {
+                              @lower-bounds-f |
+                                forall x: Real;
+                                  less_or_equal(a, x) -> less_or_equal(x, b) ->
+                                  less_or_equal(lower, apply(f, x))
+                                [by hypothesis with-the-lower-bound]
+                              @neg-lower-bounds-g |
+                                forall w: Real;
+                                  less_or_equal(a, w) -> less_or_equal(w, b) ->
+                                  less_or_equal(apply(g, w), real.neg(lower))
+                                [by generalize generalize-bound-w]
+                              @generalize-bound-w |
+                                fix w: Real {
+                                  @given-bound-w-above |
+                                    assume less_or_equal(a, w) {
+                                      @bound-w-above |
+                                        less_or_equal(a, w)
+                                        [by hypothesis given-bound-w-above]
+                                      @given-bound-w-below |
+                                        assume less_or_equal(w, b) {
+                                          @bound-w-below |
+                                            less_or_equal(w, b)
+                                            [by hypothesis given-bound-w-below]
+                                          @lower-at-w |
+                                            less_or_equal(lower, apply(f, w))
+                                            [using specialize lower-bounds-f(w) bound-w-above bound-w-below]
+                                          @flipping-at-w |
+                                            less_or_equal(lower, apply(f, w)) iff
+                                              less_or_equal(real.neg(apply(f, w)),
+                                              real.neg(lower))
+                                            [using specialize negation-flips-at-most(lower, apply(f, w))]
+                                          @the-negation-is-bounded |
+                                            less_or_equal(real.neg(apply(f, w)),
+                                              real.neg(lower))
+                                            [using tautology flipping-at-w lower-at-w]
+                                          @g-at-w |
+                                            apply(g, w) = real.neg(apply(f, w))
+                                            [using specialize g-is-the-negation(w)]
+                                          @conclusion-g-bounded |
+                                            less_or_equal(apply(g, w),
+                                              real.neg(lower))
+                                            [by rewrite g-at-w the-negation-is-bounded]
+                                        }
+                                      @conclusion-bound-inner |
+                                        less_or_equal(w, b) ->
+                                          less_or_equal(apply(g, w),
+                                          real.neg(lower))
+                                        [by discharge given-bound-w-below]
+                                    }
+                                  @conclusion-at-bound-w |
+                                    less_or_equal(a, w) -> less_or_equal(w, b) ->
+                                      less_or_equal(apply(g, w), real.neg(lower))
+                                    [by discharge given-bound-w-above]
+                                }
+                              @a-bound-for-g |
+                                exists bound: Real; forall w: Real;
+                                  less_or_equal(a, w) -> less_or_equal(w, b) ->
+                                  less_or_equal(apply(g, w), bound)
+                                [by witness(real.neg(lower)) neg-lower-bounds-g]
+                            }
+                          // ---- EVT on g: a maximum of g, i.e. a minimum of f ----
+                          @a-maximum-of-g-exists |
+                            exists c2: Real;
+                              less_or_equal(a, c2) and less_or_equal(c2, b)
+                              and (forall w: Real;
+                              less_or_equal(a, w) -> less_or_equal(w, b) ->
+                              less_or_equal(apply(g, w), apply(g, c2)))
+                            [using specialize the-extreme-value-theorem(g, a, b) a-at-most-b g-is-continuous g-is-bounded-above]
+                          @with-the-maximum |
+                            unpack cmax: Real from a-maximum-exists {
+                              @the-maximum-works |
+                                less_or_equal(a, cmax) and less_or_equal(cmax, b)
+                                  and (forall w: Real;
+                                  less_or_equal(a, w) -> less_or_equal(w, b) ->
+                                  less_or_equal(apply(f, w), apply(f, cmax)))
+                                [by hypothesis with-the-maximum]
+                              @a-at-most-cmax |
+                                less_or_equal(a, cmax)
+                                [using tautology the-maximum-works]
+                              @cmax-at-most-b |
+                                less_or_equal(cmax, b)
+                                [using tautology the-maximum-works]
+                              @cmax-is-maximal |
+                                forall w: Real;
+                                  less_or_equal(a, w) -> less_or_equal(w, b) ->
+                                  less_or_equal(apply(f, w), apply(f, cmax))
+                                [using tautology the-maximum-works]
+                              @with-the-minimum |
+                                unpack cmin: Real from a-maximum-of-g-exists {
+                                  @the-minimum-works |
+                                    less_or_equal(a, cmin)
+                                      and less_or_equal(cmin, b)
+                                      and (forall w: Real;
+                                      less_or_equal(a, w) ->
+                                      less_or_equal(w, b) ->
+                                      less_or_equal(apply(g, w), apply(g, cmin)))
+                                    [by hypothesis with-the-minimum]
+                                  @a-at-most-cmin |
+                                    less_or_equal(a, cmin)
+                                    [using tautology the-minimum-works]
+                                  @cmin-at-most-b |
+                                    less_or_equal(cmin, b)
+                                    [using tautology the-minimum-works]
+                                  @cmin-maximises-g |
+                                    forall w: Real;
+                                      less_or_equal(a, w) ->
+                                      less_or_equal(w, b) ->
+                                      less_or_equal(apply(g, w), apply(g, cmin))
+                                    [using tautology the-minimum-works]
+                                  @cmin-is-minimal |
+                                    forall w: Real;
+                                      less_or_equal(a, w) ->
+                                      less_or_equal(w, b) ->
+                                      less_or_equal(apply(f, cmin), apply(f, w))
+                                    [using specialize a-maximum-of-the-negation-is-a-minimum(f, g, a, b, cmin) g-is-the-negation cmin-maximises-g]
+                                  // ---- THE CASE SPLIT ----
+                                  //
+                                  // If cmax is interior, Fermat-max answers. If cmin is
+                                  // interior, Fermat-min answers. Otherwise both are
+                                  // endpoints, f is constant, and the midpoint is a maximum.
+                                  @cmax-is-interior-or-not |
+                                    (real.less_than(a, cmax)
+                                      and real.less_than(cmax, b))
+                                      or (a = cmax or cmax = b)
+                                    [using tautology a-at-most-cmax cmax-at-most-b the-endpoint-trichotomy-max]
+                                  @the-endpoint-trichotomy-max |
+                                    (less_or_equal(a, cmax)
+                                      and less_or_equal(cmax, b)) ->
+                                      ((real.less_than(a, cmax)
+                                      and real.less_than(cmax, b))
+                                      or (a = cmax or cmax = b))
+                                    [using specialize the-interior-or-endpoint-split(a, b, cmax)]
+                                  @cmin-is-interior-or-not |
+                                    (real.less_than(a, cmin)
+                                      and real.less_than(cmin, b))
+                                      or (a = cmin or cmin = b)
+                                    [using tautology a-at-most-cmin cmin-at-most-b the-endpoint-trichotomy-min]
+                                  @the-endpoint-trichotomy-min |
+                                    (less_or_equal(a, cmin)
+                                      and less_or_equal(cmin, b)) ->
+                                      ((real.less_than(a, cmin)
+                                      and real.less_than(cmin, b))
+                                      or (a = cmin or cmin = b))
+                                    [using specialize the-interior-or-endpoint-split(a, b, cmin)]
+                                  // CASE A: cmax interior
+                                  @given-cmax-interior |
+                                    assume real.less_than(a, cmax)
+                                      and real.less_than(cmax, b) {
+                                      @cmax-interior |
+                                        real.less_than(a, cmax)
+                                          and real.less_than(cmax, b)
+                                        [by hypothesis given-cmax-interior]
+                                      @a-below-cmax |
+                                        real.less_than(a, cmax)
+                                        [by and_lhs cmax-interior]
+                                      @cmax-below-b |
+                                        real.less_than(cmax, b)
+                                        [by and_rhs cmax-interior]
+                                      @cmax-has-a-derivative |
+                                        isDerivativeAt(f, cmax, apply(deriv, cmax))
+                                        [using specialize f-is-differentiable-inside(cmax) a-below-cmax cmax-below-b]
+                                      @the-max-bundle |
+                                        real.less_than(a, cmax)
+                                          and real.less_than(cmax, b)
+                                          and isDerivativeAt(f, cmax,
+                                          apply(deriv, cmax))
+                                          and (forall w: Real;
+                                          less_or_equal(a, w) ->
+                                          less_or_equal(w, b) ->
+                                          less_or_equal(apply(f, w),
+                                          apply(f, cmax)))
+                                        [using tautology a-below-cmax cmax-below-b cmax-has-a-derivative cmax-is-maximal]
+                                      @the-max-derivative-vanishes |
+                                        apply(deriv, cmax) = ZERO
+                                        [using specialize an-interior-maximum-answers(f, deriv, a, b, cmax) the-max-bundle]
+                                      @the-max-triple |
+                                        real.less_than(a, cmax)
+                                          and real.less_than(cmax, b)
+                                          and apply(deriv, cmax) = ZERO
+                                        [using tautology a-below-cmax cmax-below-b the-max-derivative-vanishes]
+                                      @the-answer-from-max |
+                                        exists c: Real;
+                                          real.less_than(a, c)
+                                          and real.less_than(c, b)
+                                          and apply(deriv, c) = ZERO
+                                        [by witness(cmax) the-max-triple]
+                                    }
+                                  @case-a |
+                                    (real.less_than(a, cmax)
+                                      and real.less_than(cmax, b)) ->
+                                      (exists c: Real;
+                                      real.less_than(a, c)
+                                      and real.less_than(c, b)
+                                      and apply(deriv, c) = ZERO)
+                                    [by discharge given-cmax-interior]
+                                  // CASE B: cmin interior
+                                  @given-cmin-interior |
+                                    assume real.less_than(a, cmin)
+                                      and real.less_than(cmin, b) {
+                                      @cmin-interior |
+                                        real.less_than(a, cmin)
+                                          and real.less_than(cmin, b)
+                                        [by hypothesis given-cmin-interior]
+                                      @a-below-cmin |
+                                        real.less_than(a, cmin)
+                                        [by and_lhs cmin-interior]
+                                      @cmin-below-b |
+                                        real.less_than(cmin, b)
+                                        [by and_rhs cmin-interior]
+                                      @cmin-has-a-derivative |
+                                        isDerivativeAt(f, cmin, apply(deriv, cmin))
+                                        [using specialize f-is-differentiable-inside(cmin) a-below-cmin cmin-below-b]
+                                      @the-min-bundle |
+                                        real.less_than(a, cmin)
+                                          and real.less_than(cmin, b)
+                                          and isDerivativeAt(f, cmin,
+                                          apply(deriv, cmin))
+                                          and (forall w: Real;
+                                          less_or_equal(a, w) ->
+                                          less_or_equal(w, b) ->
+                                          less_or_equal(apply(f, cmin),
+                                          apply(f, w)))
+                                        [using tautology a-below-cmin cmin-below-b cmin-has-a-derivative cmin-is-minimal]
+                                      @the-min-derivative-vanishes |
+                                        apply(deriv, cmin) = ZERO
+                                        [using specialize an-interior-minimum-answers(f, deriv, a, b, cmin) the-min-bundle]
+                                      @the-min-triple |
+                                        real.less_than(a, cmin)
+                                          and real.less_than(cmin, b)
+                                          and apply(deriv, cmin) = ZERO
+                                        [using tautology a-below-cmin cmin-below-b the-min-derivative-vanishes]
+                                      @the-answer-from-min |
+                                        exists c: Real;
+                                          real.less_than(a, c)
+                                          and real.less_than(c, b)
+                                          and apply(deriv, c) = ZERO
+                                        [by witness(cmin) the-min-triple]
+                                    }
+                                  @case-b |
+                                    (real.less_than(a, cmin)
+                                      and real.less_than(cmin, b)) ->
+                                      (exists c: Real;
+                                      real.less_than(a, c)
+                                      and real.less_than(c, b)
+                                      and apply(deriv, c) = ZERO)
+                                    [by discharge given-cmin-interior]
+                                  // CASE C: both extrema at endpoints, so f is CONSTANT.
+                                  //
+                                  // f(a) = f(b), so whichever endpoints cmax and cmin are,
+                                  // f(cmax) = f(cmin). Every value is trapped between them,
+                                  // hence equals f(cmax) — so the interior point `mid` is a
+                                  // maximum, and Fermat answers there.
+                                  @the-endpoint-values-agree |
+                                    (a = cmax or cmax = b) ->
+                                      (a = cmin or cmin = b) ->
+                                      apply(f, cmax) = apply(f, cmin)
+                                    [using specialize the-endpoints-force-agreement(f, a, b, cmax, cmin) the-endpoints-agree]
+                                  @given-both-at-endpoints |
+                                    assume (a = cmax or cmax = b)
+                                      and (a = cmin or cmin = b) {
+                                      @both-at-endpoints |
+                                        (a = cmax or cmax = b)
+                                          and (a = cmin or cmin = b)
+                                        [by hypothesis given-both-at-endpoints]
+                                      @cmax-at-an-endpoint |
+                                        a = cmax or cmax = b
+                                        [by and_lhs both-at-endpoints]
+                                      @cmin-at-an-endpoint |
+                                        a = cmin or cmin = b
+                                        [by and_rhs both-at-endpoints]
+                                      @the-two-values-agree |
+                                        apply(f, cmax) = apply(f, cmin)
+                                        [using tautology the-endpoint-values-agree cmax-at-an-endpoint cmin-at-an-endpoint]
+                                      // f is constant: f(cmax) <= f(w) <= f(cmax)
+                                      @f-is-constant |
+                                        forall w: Real;
+                                          less_or_equal(a, w) ->
+                                          less_or_equal(w, b) ->
+                                          apply(f, w) = apply(f, cmax)
+                                        [by generalize generalize-const-w]
+                                      @generalize-const-w |
+                                        fix w: Real {
+                                          @given-const-w-above |
+                                            assume less_or_equal(a, w) {
+                                              @const-w-above |
+                                                less_or_equal(a, w)
+                                                [by hypothesis given-const-w-above]
+                                              @given-const-w-below |
+                                                assume less_or_equal(w, b) {
+                                                  @const-w-below |
+                                                    less_or_equal(w, b)
+                                                    [by hypothesis given-const-w-below]
+                                                  @w-at-most-max |
+                                                    less_or_equal(apply(f, w),
+                                                      apply(f, cmax))
+                                                    [using specialize cmax-is-maximal(w) const-w-above const-w-below]
+                                                  @min-at-most-w |
+                                                    less_or_equal(apply(f, cmin),
+                                                      apply(f, w))
+                                                    [using specialize cmin-is-minimal(w) const-w-above const-w-below]
+                                                  @max-at-most-w |
+                                                    less_or_equal(apply(f, cmax),
+                                                      apply(f, w))
+                                                    [by rewrite the-two-values-agree min-at-most-w]
+                                                  @conclusion-const |
+                                                    apply(f, w) = apply(f, cmax)
+                                                    [using specialize antisymmetry(apply(f, w), apply(f, cmax)) w-at-most-max max-at-most-w]
+                                                }
+                                              @conclusion-const-inner |
+                                                less_or_equal(w, b) ->
+                                                  apply(f, w) = apply(f, cmax)
+                                                [by discharge given-const-w-below]
+                                            }
+                                          @conclusion-at-const-w |
+                                            less_or_equal(a, w) ->
+                                              less_or_equal(w, b) ->
+                                              apply(f, w) = apply(f, cmax)
+                                            [by discharge given-const-w-above]
+                                        }
+                                      // the interior point, and f maximal there by constancy
+                                      @the-interior-point |
+                                        real.less_than(a,
+                                          add(a, real.div(sub(b, a), real.TWO)))
+                                          and real.less_than(
+                                          add(a, real.div(sub(b, a), real.TWO)), b)
+                                        [using specialize an-interior-point-exists(a, b) a-below-b]
+                                      @a-below-mid |
+                                        real.less_than(a,
+                                          add(a, real.div(sub(b, a), real.TWO)))
+                                        [by and_lhs the-interior-point]
+                                      @mid-below-b |
+                                        real.less_than(
+                                          add(a, real.div(sub(b, a), real.TWO)), b)
+                                        [by and_rhs the-interior-point]
+                                      @mid-has-a-derivative |
+                                        isDerivativeAt(f,
+                                          add(a, real.div(sub(b, a), real.TWO)),
+                                          apply(deriv,
+                                          add(a, real.div(sub(b, a), real.TWO))))
+                                        [using specialize f-is-differentiable-inside(add(a, real.div(sub(b, a), real.TWO))) a-below-mid mid-below-b]
+                                      @mid-is-maximal |
+                                        forall w: Real;
+                                          less_or_equal(a, w) ->
+                                          less_or_equal(w, b) ->
+                                          less_or_equal(apply(f, w),
+                                          apply(f,
+                                          add(a, real.div(sub(b, a), real.TWO))))
+                                        [using specialize a-constant-is-maximal-everywhere(f, a, b, cmax, add(a, real.div(sub(b, a), real.TWO))) f-is-constant a-below-mid mid-below-b]
+                                      @the-const-bundle |
+                                        real.less_than(a,
+                                          add(a, real.div(sub(b, a), real.TWO)))
+                                          and real.less_than(
+                                          add(a, real.div(sub(b, a), real.TWO)), b)
+                                          and isDerivativeAt(f,
+                                          add(a, real.div(sub(b, a), real.TWO)),
+                                          apply(deriv,
+                                          add(a, real.div(sub(b, a), real.TWO))))
+                                          and (forall w: Real;
+                                          less_or_equal(a, w) ->
+                                          less_or_equal(w, b) ->
+                                          less_or_equal(apply(f, w),
+                                          apply(f,
+                                          add(a, real.div(sub(b, a), real.TWO)))))
+                                        [using tautology a-below-mid mid-below-b mid-has-a-derivative mid-is-maximal]
+                                      @the-mid-derivative-vanishes |
+                                        apply(deriv,
+                                          add(a, real.div(sub(b, a), real.TWO)))
+                                          = ZERO
+                                        [using specialize an-interior-maximum-answers(f, deriv, a, b, add(a, real.div(sub(b, a), real.TWO))) the-const-bundle]
+                                      @the-mid-triple |
+                                        real.less_than(a,
+                                          add(a, real.div(sub(b, a), real.TWO)))
+                                          and real.less_than(
+                                          add(a, real.div(sub(b, a), real.TWO)), b)
+                                          and apply(deriv,
+                                          add(a, real.div(sub(b, a), real.TWO)))
+                                          = ZERO
+                                        [using tautology a-below-mid mid-below-b the-mid-derivative-vanishes]
+                                      @the-answer-from-const |
+                                        exists c: Real;
+                                          real.less_than(a, c)
+                                          and real.less_than(c, b)
+                                          and apply(deriv, c) = ZERO
+                                        [by witness(add(a, real.div(sub(b, a), real.TWO))) the-mid-triple]
+                                    }
+                                  @case-c |
+                                    ((a = cmax or cmax = b)
+                                      and (a = cmin or cmin = b)) ->
+                                      (exists c: Real;
+                                      real.less_than(a, c)
+                                      and real.less_than(c, b)
+                                      and apply(deriv, c) = ZERO)
+                                    [by discharge given-both-at-endpoints]
+                                  @the-answer-innermost |
+                                    exists c: Real;
+                                      real.less_than(a, c)
+                                      and real.less_than(c, b)
+                                      and apply(deriv, c) = ZERO
+                                    [using tautology cmax-is-interior-or-not cmin-is-interior-or-not case-a case-b case-c]
+                                }
+                              @the-answer-at-max |
+                                exists c: Real;
+                                  real.less_than(a, c) and real.less_than(c, b)
+                                  and apply(deriv, c) = ZERO
+                                [by unpacked with-the-minimum]
+                            }
+                          @the-answer-inner |
+                            exists c: Real;
+                              real.less_than(a, c) and real.less_than(c, b)
+                              and apply(deriv, c) = ZERO
+                            [by unpacked with-the-maximum]
+                        }
+                      @the-answer |
+                        exists c: Real;
+                          real.less_than(a, c) and real.less_than(c, b)
+                          and apply(deriv, c) = ZERO
+                        [by unpacked with-the-negation]
+                    }
+                  @conclusion-at-b |
+                    (real.less_than(a, b)
+                    and (forall x: Real;
+                    less_or_equal(a, x) -> less_or_equal(x, b) -> continuousAt(f, x))
+                    and (forall x: Real;
+                    real.less_than(a, x) -> real.less_than(x, b) ->
+                    isDerivativeAt(f, x, apply(deriv, x)))
+                    and (exists upper: Real; forall x: Real;
+                    less_or_equal(a, x) -> less_or_equal(x, b) ->
+                    less_or_equal(apply(f, x), upper))
+                    and (exists lower: Real; forall x: Real;
+                    less_or_equal(a, x) -> less_or_equal(x, b) ->
+                    less_or_equal(lower, apply(f, x)))
+                    and apply(f, a) = apply(f, b)) ->
+                    (exists c: Real;
+                    real.less_than(a, c) and real.less_than(c, b)
+                    and apply(deriv, c) = ZERO)
+                    [by discharge given-everything]
+                }
+              @discharge-b |
+                forall b: Real;
+                  (real.less_than(a, b)
+                  and (forall x: Real;
+                  less_or_equal(a, x) -> less_or_equal(x, b) -> continuousAt(f, x))
+                  and (forall x: Real;
+                  real.less_than(a, x) -> real.less_than(x, b) ->
+                  isDerivativeAt(f, x, apply(deriv, x)))
+                  and (exists upper: Real; forall x: Real;
+                  less_or_equal(a, x) -> less_or_equal(x, b) ->
+                  less_or_equal(apply(f, x), upper))
+                  and (exists lower: Real; forall x: Real;
+                  less_or_equal(a, x) -> less_or_equal(x, b) ->
+                  less_or_equal(lower, apply(f, x)))
+                  and apply(f, a) = apply(f, b)) ->
+                  (exists c: Real;
+                  real.less_than(a, c) and real.less_than(c, b)
+                  and apply(deriv, c) = ZERO)
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Real;
+              (real.less_than(a, b)
+              and (forall x: Real;
+              less_or_equal(a, x) -> less_or_equal(x, b) -> continuousAt(f, x))
+              and (forall x: Real;
+              real.less_than(a, x) -> real.less_than(x, b) ->
+              isDerivativeAt(f, x, apply(deriv, x)))
+              and (exists upper: Real; forall x: Real;
+              less_or_equal(a, x) -> less_or_equal(x, b) ->
+              less_or_equal(apply(f, x), upper))
+              and (exists lower: Real; forall x: Real;
+              less_or_equal(a, x) -> less_or_equal(x, b) ->
+              less_or_equal(lower, apply(f, x)))
+              and apply(f, a) = apply(f, b)) ->
+              (exists c: Real;
+              real.less_than(a, c) and real.less_than(c, b)
+              and apply(deriv, c) = ZERO)
+            [by generalize generalize-a]
+        }
+      @discharge-deriv |
+        forall deriv: Fn; forall a, b: Real;
+          (real.less_than(a, b)
+          and (forall x: Real;
+          less_or_equal(a, x) -> less_or_equal(x, b) -> continuousAt(f, x))
+          and (forall x: Real;
+          real.less_than(a, x) -> real.less_than(x, b) ->
+          isDerivativeAt(f, x, apply(deriv, x)))
+          and (exists upper: Real; forall x: Real;
+          less_or_equal(a, x) -> less_or_equal(x, b) ->
+          less_or_equal(apply(f, x), upper))
+          and (exists lower: Real; forall x: Real;
+          less_or_equal(a, x) -> less_or_equal(x, b) ->
+          less_or_equal(lower, apply(f, x)))
+          and apply(f, a) = apply(f, b)) ->
+          (exists c: Real;
+          real.less_than(a, c) and real.less_than(c, b)
+          and apply(deriv, c) = ZERO)
+        [by generalize generalize-deriv]
+    }
+  @conclusion |
+    forall f, deriv: Fn; forall a, b: Real;
+      (real.less_than(a, b)
+      and (forall x: Real;
+      less_or_equal(a, x) -> less_or_equal(x, b) -> continuousAt(f, x))
+      and (forall x: Real;
+      real.less_than(a, x) -> real.less_than(x, b) ->
+      isDerivativeAt(f, x, apply(deriv, x)))
+      and (exists upper: Real; forall x: Real;
+      less_or_equal(a, x) -> less_or_equal(x, b) ->
+      less_or_equal(apply(f, x), upper))
+      and (exists lower: Real; forall x: Real;
+      less_or_equal(a, x) -> less_or_equal(x, b) ->
+      less_or_equal(lower, apply(f, x)))
+      and apply(f, a) = apply(f, b)) ->
+      (exists c: Real;
+      real.less_than(a, c) and real.less_than(c, b)
+      and apply(deriv, c) = ZERO)
+    [by generalize generalize-f]
 qed
