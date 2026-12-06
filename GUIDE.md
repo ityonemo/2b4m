@@ -334,9 +334,11 @@ ordering.less_than(b, a)`) is a genuine macro and is fine.
 ### KEYWORD: oper
 
 Declares a function symbol with argument and result sorts. An optional
-`requires` clause guards the function: every application incurs a proof
-obligation that the guard holds, discharged against facts available at the
-use site (an undischarged obligation is an error).
+`requires` clause guards the function: an application in a PROOF STEP incurs a
+proof obligation that the guard holds, discharged against facts visible at that
+step (an undischarged obligation is an error). See **Who owes a `requires`
+guard** below for exactly which positions owe it — the three exemptions there are
+the difference between a guarded operation being usable and being unusable.
 
 ```2b4m
 oper succ(n: Nat) => Nat
@@ -347,6 +349,51 @@ The result sort follows `=>`, not `:` — the same arrow a lambda uses
 (`fun k: Nat => body`), reading the same way: takes these, gives that. The colon
 is reserved for a DEFINITION block, where a declaration carries its defining
 clauses (`oper sub(a: Int, b: Int) => Int:` followed by `sub(a, b) = …`).
+
+#### Who owes a `requires` guard
+
+Three exemptions apply, checked in this order (`Elab.requireKnown`). Each has cost real
+work to rediscover, so they are stated as rules with their failure mode.
+
+**1. A STATEMENT owes nothing.** A fact's stated formula is a CLAIM, not a use: `theorem t:
+forall z: Real; z != a -> apply(q, z) = div(n, sub(z, a))` declares fine with no guard in
+sight. Only proof steps carry guards (user ruling 2026-09-13, "only the proof steps carry
+the guards"). The same goes for an `axiom` — which is why `definitionOfIsDerivativeAt` can
+write an unguarded `div` in its body.
+
+**2. A guard mentioning a STILL-OPEN BINDER is not owed.** While the body of `forall z: …`
+elaborates, `z` is an open scope fvar, so an obligation whose subject mentions `z` is
+skipped entirely — a quantified formula is a claim about all its elements. So a step whose
+*whole formula* is `forall z: Real; z != a -> … div(…, sub(z, a)) …` owes nothing, however
+it was produced.
+
+This is the exemption that makes the quantified quotient spec constructible, and missing it
+is what makes the shape look impossible. The guard bites only once `z` is a CONCRETE
+element — a `fix`-bound variable, a constant — which happens when you `specialize` at it or
+work inside a `fix z` block.
+
+**3. FORMULA-LOCAL knowledge discharges it.** Within one formula, an antecedent teaches its
+consequent and `P and …` teaches its right conjunct. So in `nonzero(sub(z,a)) -> … div(…,
+sub(z,a)) …` the antecedent discharges the guard in the consequent, with nothing else in
+scope.
+
+Otherwise the guard must be **taught by a visible step**: `Known.lookup` is an EXACT match
+on the interned proposition, visible if taught in an ancestor-or-self block, re-checked
+after accelerant lowering (`Prove.settleMisses`). Two consequences worth holding onto:
+
+- **Exact match, not entailment.** `z != a` in scope does NOT discharge `nonzero(sub(z,a))`
+  even though `nonzero` is definitional (`nonzero(a) iff not (a = ZERO)`). Derive the guard
+  in its own step, in the literal form the obligation names.
+- **`discharge` elaborates its conclusion in the block's PARENT.** A guard derived *inside*
+  the block being discharged is out of scope by then; one derived in the parent is visible.
+  When a `discharge` reports a guard you demonstrably proved, this is why — move the
+  derivation up one level.
+
+**The practical consequence for `div`-shaped work**: prefer transforming a guarded formula
+WHOLE over rebuilding it element-by-element. A function-level equation (`functionExtensionality`
+turning pointwise agreement into `q = r`) plus one `rewrite` moves an entire quotient spec with
+no guard obligation anywhere, because exemption 2 covers the quantified formula and the guarded
+subterm is only ever substituted into, never constructed at a concrete element.
 
 ### KEYWORD: pred
 

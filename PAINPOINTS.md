@@ -1672,82 +1672,58 @@ reproduces it. A `define` reached by qualified name from another file is the nar
 ℂ's normed model is currently the ONLY site in the corpus that does this, which is consistent
 with it being a latent resolution race nothing else exercises.
 
-## 39. A GUARDED TERM CAN BE COPIED BUT NOT CONSTRUCTED: the guard must be the ANTECEDENT, verbatim
+## 39. RESOLVED (no engine defect): `requires` guards, and three wrong conclusions about them
 
-Measured with eighteen probes. The earlier version of this entry was wrong twice — first
-claiming a flat impossibility, then claiming the fix was a one-level hoist. The hoist is real
-but does not reach far enough, and the boundary is sharper than either version said.
+Kept as a process record, not a defect. Twenty-one probes; the mechanism is now documented in
+`GUIDE.md` under **Who owes a `requires` guard**. Nothing in the engine needs changing.
 
-### The rule
+### What was actually true
 
-A step whose formula contains a guarded term owes that guard, and the guard is discharged
-**only against an antecedent that states it verbatim**. Not from a derived step; not from an
-antecedent that implies it.
+Three exemptions, in `Elab.requireKnown` order: a STATEMENT owes nothing; a guard mentioning a
+STILL-OPEN BINDER is not owed; formula-local knowledge (an antecedent, a conjunct) discharges
+it. Otherwise a visible step must teach it, by EXACT match on the interned proposition, and
+`discharge` elaborates its conclusion in the block's PARENT — so a guard derived inside the
+block being discharged is out of scope by then.
 
-| shape | result |
-|---|---|
-| guarded `div` as an ordinary step, guard derived above it, goal has no guarded term | passes |
-| `assume nonzero(sub(z,a))` → state / discharge / specialize the guarded formula | **passes** |
-| `assume z != a` → derive `nonzero(sub(z,a))` → state the guarded formula | FAILS |
-| `specialize` a `forall z; z != a -> …div(…,sub(z,a))` at a bare `z`, guard derived | FAILS |
-| `discharge` producing `z != a -> …div(…,sub(z,a))` | FAILS |
-| COPY such a formula from a hypothesis without touching its interior | passes |
+The exemption that mattered is the second one. A step whose whole formula is
+`forall z; z != a -> … div(…, sub(z,a)) …` owes NOTHING, because `z` is still an open scope
+fvar. The guarded quotient spec is constructible; what is not is rebuilding it at a concrete
+element, which is what every failing probe did.
 
-So a `forall z; z != a -> P(div(…, sub(z,a)))` formula can be **copied** (probe 16: hypothesis
-in, same formula out, fully verified) but never **constructed** — and it cannot even be
-`specialize`d at a variable, because the instance contains the guarded term.
+The working route needs no new mechanism: `functionExtensionality` turns pointwise agreement
+into a function-level equation, and one `rewrite` moves the whole spec. Verified
+(`probeHonestSpecConstruction`, no extra hypothesis).
 
-### Consequence for `isDerivativeAt`
+### Three wrong conclusions, each from stopping early
 
-`std/real/continuity.b4m` fixes the quotient spec at `z != a ->`:
+1. **"Impossible."** After three failures with the same error, before varying the shape. Wrote
+   a fabricated engine limitation into this file and abandoned Rolle's theorem on it.
+2. **"A one-level hoist fixes it."** After ONE passing probe, before testing whether the
+   hoisted form converts back to what the consumer needs.
+3. **"The guard must be a verbatim antecedent."** After a matrix of six shapes — but the matrix
+   only sampled shapes where the subject was concrete, so it generalized a real observation
+   into a false rule. A matrix is not a mechanism.
 
-```2b4m
-axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Real;
-  isDerivativeAt(f, a, d) iff
-  (exists q: Fn;
-  (forall z: Real; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
-  and tendsTo(q, a, d))
-```
+Each was stated to the user as settled. The user's challenges ("can you show me the
+impossibility?", "don't we only promise this in certificates?") were what forced each
+correction, and the second one was right on the facts: the promise is a user ruling about
+proof steps versus statements, not anything about certificates.
 
-Every theorem that CONSUMES a derivative is fine — `theDerivativeIsUnique` unpacks two
-quotients and concludes `apply(q1,z) = apply(q2,z)`, with no guarded term in anything it
-writes. Every theorem that must EXHIBIT a quotient is blocked, because the existential's body
-is exactly the shape that cannot be constructed.
+### The rules this earned
 
-The hoisted form IS provable: `theNegationsQuotientIsTheNegatedQuotient` (committed) states
-`nonzero(sub(z,a)) -> …` and the whole pointwise transfer goes through at that shape. What is
-missing is the **bridge** from the hoisted form back to the axiom's form, and that bridge is
-itself a `discharge` producing `z != a -> …div…` — the failing row above.
+* **Read the source before describing engine behaviour.** `Elab.requireKnown` and
+  `Prove.settleMisses` are forty lines and answer the question completely. Twenty probes
+  inferring their behaviour cost more than reading them, and still got the rule wrong.
+* **The slog is the job.** 2b4m makes you discharge obligations a tactic-heavy assistant hides
+  (user, 2026-12-06: *"you're too lean-brained"*). Hundreds of lines that feel unnecessary is
+  the normal cost, not a defect signal.
+* **One passing probe is not a route; a matrix is not a mechanism.** Probe the whole path,
+  including the hand-off to the consumer — then confirm against the implementation.
+* **Never let "I could not find the move" become "there is no move"** in a durable record.
 
-### What would unblock it, cheapest first
-
-1. **Discharge a guard from facts in scope**, not only from a verbatim antecedent. `GUIDE.md`'s
-   `oper` section already promises "discharged against facts available at the use site", and a
-   derived step in the same block is such a fact. This is the general fix and makes the other
-   two unnecessary.
-2. **Restate `definitionOfIsDerivativeAt` with the guard hoisted** — `nonzero(sub(z,a)) ->`
-   instead of `z != a ->`. Equivalent mathematically (`aDifferenceOfDistinctRealsIsNonzero` is
-   one direction, and the converse is `nonzeroMeaning`), and it moves every consumer onto the
-   shape that works. Touches `std/real/metric/differentiable.b4m` and both carriers' models.
-3. A guard-free quotient relation as the primitive, with `div` derived.
-
-### The process lesson, which is the part worth keeping
-
-Three different wrong conclusions in one session, each from stopping too early:
-
-* "impossible" — after three same-error failures, before varying the shape;
-* "a one-level hoist fixes it" — after one probe passed, before testing whether the hoisted
-  form could be converted back;
-* and in between, abandoning Rolle's theorem on the strength of the first.
-
-2b4m makes you discharge obligations a tactic-heavy assistant discharges invisibly. The slog is
-the job. But the converse habit is just as costly: **one passing probe is not a route.** Probe
-the whole path end to end — including the step that hands the result to its consumer — before
-declaring either a blocker or a fix. A claim about the engine needs a matrix, not an anecdote.
-
-Fixtures: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` (a failing
-row). Probes 1-18 are in the session scratchpad; the passing hoisted shape is live in
-`std/real/continuity/negation.b4m`.
+Fixture retained: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` — a
+genuine rough edge (a `discharge` reporting a guard that a step inside the block proved), now
+explained rather than mischaracterized.
 
 ## Source files
 
