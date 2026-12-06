@@ -160,7 +160,25 @@ tool already understands, not building a new parser.
 
 ### What it must guarantee
 
-1. **Atomic.** Either the file is edited AND `check --fast` passes, or the file is untouched.
+1. **Atomic by default.** Either the file is edited AND `check --fast` passes, or the file is
+   untouched.
+
+   **`--noreject` runs the check, REPORTS, and keeps the edit.** This is not a convenience
+   escape hatch — it is the mode most of the work happens in. A proof under construction is
+   SUPPOSED to be red: the audit measured **26.6% of clean-exit writes** followed by a semantic
+   failure that was legitimate unfinished work (an unproved obligation, a step not yet
+   justified), against 9.5% that were structural breakage. Auto-reverting the former would
+   discard correct edits and make the command unusable mid-proof.
+
+   So the two modes split by what the author is doing, not by how careful they are being:
+
+   | mode | for | on failure |
+   |---|---|---|
+   | default (reject) | a mechanical edit that must not break the file — a rename, a prune, a sweep across 125 sites | revert, report, exit nonzero |
+   | `--noreject` | building a proof, where red is the expected state | keep the edit, report, exit nonzero |
+
+   The report is the point in both: the author needs to know WHAT the check said either way.
+   The difference is only whether the file is rolled back.
 2. **Ambiguity is an error, never a silent choice.** The property `Edit` has and `assert old in
    s` does not.
 3. **Reports what it did** — which sites changed, which declarations were pruned — so a
