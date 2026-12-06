@@ -270,3 +270,72 @@ indexed version first would mean writing the bisection twice.
 
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
+
+## 11. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
+
+**Status: NOT STARTED. Blocks `d/dx xⁿ`, hence `differentiable/polynomial.b4m`.**
+
+`std/real/continuity/arithmetic.b4m` has the sum, scaling and shift limit transfers. The
+PRODUCT is absent, and it is the one that needs a case split, by either decomposition:
+
+```
+f·h − L·M = (f−L)·h + L·(h−M)        needs h BOUNDED near a
+          = (f−L)(h−M) + L(h−M) + M(f−L)   needs ε/(3|L|) and ε/(3|M|)
+```
+
+The first wants "a function with a limit is bounded near the point", which the corpus does not
+have for functions (only `aConvergentSequenceIsBounded` for sequences). The second divides by
+`|L|` and `|M|`, so it splits on whether either limit vanishes.
+
+`aBoundedFactorScalesTheError` (`std/real/abs.b4m`) is already the right shape for each
+estimate once the split is made — it takes the bound and the ε/bound hypothesis and returns the
+strict product bound.
+
+**What it unlocks:** the derivative product rule, then `d/dx xⁿ = n·xⁿ⁻¹` by induction, then
+`revalUpTo` by induction, i.e. all of polynomial differentiation. Also the product half of
+polynomial CONTINUITY, which has the same prerequisite.
+
+## 12. The CHAIN RULE wants a decision: classical, or Carathéodory?
+
+**Status: BLOCKED ON A DESIGN CHOICE, not on effort.**
+
+`(f∘g)'(a) = f'(g(a))·g'(a)`. Two routes, and the choice is about how differentiability is
+CHARACTERIZED rather than about proof length:
+
+| route | what it needs | cost |
+|---|---|---|
+| CLASSICAL | the quotient-of-quotients argument, case-split where `g(z) = g(a)` near `a` | the split is genuinely fiddly in a formal setting; the standard textbook proof is subtly wrong without it |
+| CARATHÉODORY | differentiability as "there is a CONTINUOUS `φ` with `f(z) − f(a) = φ(z)·(z − a)`" | adds a second characterization (and the theorem that the two agree), after which the chain rule is `φ_f(g(z))·φ_g(z)` — no split anywhere |
+
+Carathéodory is dramatically cleaner formally and is why some developments adopt it as THE
+definition. The cost is a second notion plus an equivalence theorem, and every existing
+derivative theorem then has two front doors.
+
+**Also needed either way:** a pointwise COMPOSITION builder. `std/real/function.b4m` has eight
+builders (negation, sum, product, scaling, shift, tilt, identity, constant); composition is the
+missing ninth, and it is the same `functionFromSpec` template as the rest.
+
+## 13. ℂ has no `functionFromSpec`, so it can build no derived function at all
+
+**Status: NOT STARTED. A capability gap, not a soundness one.**
+
+`std/complex/continuity.b4m` declares `sort Fn` and `functionExtensionality` by hand and models
+NOTHING onto `std/function.b4m`. So ℂ has no comprehension, and therefore none of ℝ's eight
+pointwise builders have a ℂ counterpart — a ℂ theorem needing a derived function must take it
+as an extra hypothesis, and a ℂ theorem that must EXHIBIT one cannot be stated.
+
+**This is NOT the sort-conflation wall.** `functionFromSpec` mentions no order:
+
+```
+(forall a: Left; exists b: Right; spec(a,b) and unique) -> (exists f: Fn; forall a; spec(a, apply(f,a)))
+```
+
+so ℂ can model `std/function.b4m` for it directly, exactly as `std/real/function.b4m` does —
+the `exp` test applies (nothing reads an order on the value sort). The ℝ/ℂ obstruction recorded
+in `normed-group-limit-transfer` is about ε-side comparisons and does not reach this.
+
+**The shape:** a `std/complex/function.b4m` mirroring the ℝ one — `Fn`, `apply`, the model onto
+`std/function.b4m` (which supplies extensionality AND comprehension, so ℂ's hand-written
+extensionality axiom retires), then whichever builders ℂ's consumers want.
+
+**Why it will matter:** the GRH path's contour integrals are over CONSTRUCTED ℂ functions.
