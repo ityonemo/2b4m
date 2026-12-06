@@ -1672,59 +1672,6 @@ reproduces it. A `define` reached by qualified name from another file is the nar
 ℂ's normed model is currently the ONLY site in the corpus that does this, which is consistent
 with it being a latent resolution race nothing else exercises.
 
-## 39. RESOLVED (no engine defect): `requires` guards, and three wrong conclusions about them
-
-Kept as a process record, not a defect. Twenty-one probes; the mechanism is now documented in
-`GUIDE.md` under **Who owes a `requires` guard**. Nothing in the engine needs changing.
-
-### What was actually true
-
-Three exemptions, in `Elab.requireKnown` order: a STATEMENT owes nothing; a guard mentioning a
-STILL-OPEN BINDER is not owed; formula-local knowledge (an antecedent, a conjunct) discharges
-it. Otherwise a visible step must teach it, by EXACT match on the interned proposition, and
-`discharge` elaborates its conclusion in the block's PARENT — so a guard derived inside the
-block being discharged is out of scope by then.
-
-The exemption that mattered is the second one. A step whose whole formula is
-`forall z; z != a -> … div(…, sub(z,a)) …` owes NOTHING, because `z` is still an open scope
-fvar. The guarded quotient spec is constructible; what is not is rebuilding it at a concrete
-element, which is what every failing probe did.
-
-The working route needs no new mechanism: `functionExtensionality` turns pointwise agreement
-into a function-level equation, and one `rewrite` moves the whole spec. Verified
-(`probeHonestSpecConstruction`, no extra hypothesis).
-
-### Three wrong conclusions, each from stopping early
-
-1. **"Impossible."** After three failures with the same error, before varying the shape. Wrote
-   a fabricated engine limitation into this file and abandoned Rolle's theorem on it.
-2. **"A one-level hoist fixes it."** After ONE passing probe, before testing whether the
-   hoisted form converts back to what the consumer needs.
-3. **"The guard must be a verbatim antecedent."** After a matrix of six shapes — but the matrix
-   only sampled shapes where the subject was concrete, so it generalized a real observation
-   into a false rule. A matrix is not a mechanism.
-
-Each was stated to the user as settled. The user's challenges ("can you show me the
-impossibility?", "don't we only promise this in certificates?") were what forced each
-correction, and the second one was right on the facts: the promise is a user ruling about
-proof steps versus statements, not anything about certificates.
-
-### The rules this earned
-
-* **Read the source before describing engine behaviour.** `Elab.requireKnown` and
-  `Prove.settleMisses` are forty lines and answer the question completely. Twenty probes
-  inferring their behaviour cost more than reading them, and still got the rule wrong.
-* **The slog is the job.** 2b4m makes you discharge obligations a tactic-heavy assistant hides
-  (user, 2026-12-06: *"you're too lean-brained"*). Hundreds of lines that feel unnecessary is
-  the normal cost, not a defect signal.
-* **One passing probe is not a route; a matrix is not a mechanism.** Probe the whole path,
-  including the hand-off to the consumer — then confirm against the implementation.
-* **Never let "I could not find the move" become "there is no move"** in a durable record.
-
-Fixture retained: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` — a
-genuine rough edge (a `discharge` reporting a guard that a step inside the block proved), now
-explained rather than mischaracterized.
-
 ## 40. CORPUS SWEEP WANTED: single-letter binders spent against their conventional reading
 
 `.claude/rules/style-guide.md` now reserves single-letter binders by sort (user, 2026-12-06):
@@ -1770,6 +1717,16 @@ shadowing and "reuse the statement's own binder name"):
 
 **Do NOT do this during a proof build.** It touches statements, so every dependent proof
 re-checks; it wants its own pass against a green tree, one file per commit.
+
+## Keeping this file honest
+
+**A fixed defect is DELETED, not marked resolved.** This file is for traps that will bite
+again; an entry whose mechanism is now documented elsewhere (`GUIDE.md`, a rule file, memory) is
+duplication, and a reader who stops at the heading learns the wrong thing. The commit history
+records what was fixed.
+
+Entry numbers are NOT reused after a deletion — a later reference to "PAINPOINTS 37" in a commit
+message or a file comment must keep pointing at the same thing.
 
 ## Source files
 

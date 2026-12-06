@@ -1,21 +1,12 @@
-# Pinned work — parked mid-session 2026-12-01
+# Pinned work
 
-Open items, in the order they came up. Each is independently startable.
+Open items, each independently startable. **Completed items are DELETED, not marked done** —
+what a plan file is for is what remains; the commit history records what happened.
 
-## 1. Re-point `std/real/sequence/limit.b4m` at `std/real/metric.b4m` — DONE 2026-12-01
+Every item below was re-probed against the tree when last touched, so none is kept on a stale
+premise.
 
-ℝ models the metric layer at `dist(x, y) = |x − y|` (a `define`, so callers see the same
-`abs(sub(...))` term), discharging all four distance obligations from `std/real/abs.b4m`:
-nonnegativity via `absIsNonnegative`, symmetry via `absOfADifferenceIsSymmetric`, the triangle
-inequality via `triangleInequalityThroughAMidpoint` (already in `dist` shape), and the vanishing
-biconditional from `absIsPositiveOnNonzero` + `absOfZeroIsZero`.
-
-Five proofs became one-line transfers — uniqueness (209 lines), constant sequences (109),
-the ε–N condition at `lim(s)` (53), `lim` naming the value (47), exhibiting a limit (37).
-NET −268 lines. `--axioms` shows them resting on ℝ's own axioms and the negative control fires
-when a cited obligation is dropped.
-
-## 2. The convergence ALGEBRA on ℂ (and shared?)
+## 1. The convergence ALGEBRA on ℂ (and shared?)
 
 **Status: NOT STARTED.** The question "can we model the algebra as a ring?" is OPEN and the
 answer is *not quite* — measured below.
@@ -37,7 +28,7 @@ and ℂ (~400 lines duplicated, which is the status quo).
 `std/complex/sequence.b4m`'s derived builders (pointwise sum/product/negation, constant) are
 already in place waiting for this.
 
-## 3. The Dirichlet L-series — the original goal
+## 2. The Dirichlet L-series — the original goal
 
 **Status: BLOCKED on nothing structural; it is now ordinary work.** GRH gap #6.
 
@@ -51,11 +42,11 @@ coprimality bridge), then the series `sum over n of chi(n)/n^s` as a complex ser
 needs a complex SERIES layer that does not exist yet (ℝ's is
 `std/real/sequence/series.b4m`, 581 lines plus 1710 of convergence tests).
 
-## 4. Earlier parked item: the sort-shape discipline investigation
+## 3. Earlier parked item: the sort-shape discipline investigation
 
 `SORT-MODEL-SUBSORT-DISCIPLINE.md`, parked by the user 2026-11-30. Unchanged.
 
-## 5. `ring.negAdd` is oriented against the corpus (and against `polynomial`)
+## 4. `ring.negAdd` is oriented against the corpus (and against `polynomial`)
 
 **Found 2026-12-01 while adding `sub` to `ring`.** `std/ring.b4m:342` states
 
@@ -76,7 +67,7 @@ Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold
 `definitionOfSubtraction`, then `polynomial` on the `add`/`neg` form) rather than letting
 `polynomial` see the `sub`.
 
-## 6. One test golden pins a line number in a FOREIGN file
+## 5. One test golden pins a line number in a FOREIGN file
 
 `tests/test_tactics.zig:552` asserts the exact stderr of
 `tests/cases/model/discharge/omits_axiom_bad.b4m`, and that stderr names
@@ -89,7 +80,7 @@ while adding `sub` and flipping `negAdd`.
 the intent — "this fixture fails with THIS diagnostic" — robust against unrelated edits to the
 theory it happens to cite. Not done: test-harness scope, separate from any std refactor.
 
-## 7. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
+## 6. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
 
 **Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
@@ -116,7 +107,7 @@ Gotcha for any token-based approach: the plain-`definition` rule reads its arm f
 SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
 path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
 
-## 8. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
+## 7. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
 
 The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
@@ -137,7 +128,7 @@ breaks four proofs, each wanting an explicit unfold —
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
 
-## 9. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
+## 8. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
 
 GOAL: `holomorphic => analytic`, which is what the IDENTITY THEOREM needs and therefore what
 GRH gap #7 (analytic continuation) needs. The identity theorem's "zero set of f-g is open" half
@@ -248,7 +239,7 @@ rather than a `sequence/series/` or bare `integral` path: these are the abstract
 both MODEL, not members of either carrier's own development, and `std/real/integral.b4m` stays
 free for the ℝ instance (which needs the order on values the abstract theory lacks).
 
-## 10. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
+## 9. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
 
 `std/real/heine-borel.b4m` carries the cover vocabulary and two monotonicity facts; the theorem
 is not proved and should NOT be proved in its current form.
@@ -271,7 +262,7 @@ indexed version first would mean writing the bisection twice.
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
 
-## 11. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
+## 10. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
 
 **Status: NOT STARTED. Blocks `d/dx xⁿ`, hence `differentiable/polynomial.b4m`.**
 
@@ -295,7 +286,7 @@ strict product bound.
 `revalUpTo` by induction, i.e. all of polynomial differentiation. Also the product half of
 polynomial CONTINUITY, which has the same prerequisite.
 
-## 12. The CHAIN RULE wants a decision: classical, or Carathéodory?
+## 11. The CHAIN RULE wants a decision: classical, or Carathéodory?
 
 **Status: BLOCKED ON A DESIGN CHOICE, not on effort.**
 
@@ -315,7 +306,7 @@ derivative theorem then has two front doors.
 builders (negation, sum, product, scaling, shift, tilt, identity, constant); composition is the
 missing ninth, and it is the same `functionFromSpec` template as the rest.
 
-## 13. ℂ has no `functionFromSpec`, so it can build no derived function at all
+## 12. ℂ has no `functionFromSpec`, so it can build no derived function at all
 
 **Status: NOT STARTED. A capability gap, not a soundness one.**
 
