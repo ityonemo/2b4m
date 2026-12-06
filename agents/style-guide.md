@@ -138,13 +138,15 @@ prohibited-forms list.
   | `i`, `j`, `k` | naturals used for INDEXING (`k` also the induction variable) |
   | `x`, `y` | reals — and `z` ONLY in a genuinely 3-dimensional setting, `w` ONLY in a 4-dimensional one |
   | `z`, `w` | complex numbers |
-  | `p`, `q` | PRIME integers |
+  | `p`, `q` | PRIME integers — or the integer numerator/denominator pair of a quotient `p/q` |
   | `f`, `g`, `h` | generic functions |
 
   The reservations collide on purpose, and that is the point: `z` reads as
   "complex number" to any reader, so spending it on a real is a false signal
   unless the third coordinate is really what it is. `p` reads as "prime", so a
-  `p: Fn` is actively misleading — it is not a spare letter for a function.
+  `p: Fn` is actively misleading — it is not a spare letter for a function. Both
+  of `p`'s readings are integer-shaped (a prime, or a quotient's numerator), so
+  neither licenses it at a function or a real sort.
 
   **The table is a CLOSED LIST. Everything else trends toward longer names.** A
   letter not above is not "available"; a binder outside those readings gets a

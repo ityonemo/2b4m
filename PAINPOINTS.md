@@ -1729,7 +1729,7 @@ explained rather than mischaracterized.
 
 `.claude/rules/style-guide.md` now reserves single-letter binders by sort (user, 2026-12-06):
 `a,b,c` abstract-structure elements; `m,n` naturals/integers; `i,j,k` indices; `x,y` reals
-(`z` only in a genuinely 3-D setting, `w` only in 4-D); `z,w` complex; `p,q` PRIME integers;
+(`z` only in a genuinely 3-D setting, `w` only in 4-D); `z,w` complex; `p,q` prime integers or a quotient's integer numerator/denominator pair;
 `f,g,h` functions. Anything else takes a meaningful `snake_case` word.
 
 The corpus predates that rule and violates it at scale. Measured 2026-12-06:
@@ -1738,7 +1738,7 @@ The corpus predates that rule and violates it at scale. Measured 2026-12-06:
 |---|---|---|
 | `z`/`w` bound at sort `Real` or `Point` | 505 | WRONG unless genuinely a 3rd/4th coordinate |
 | `z` bound at sort `Complex` | 155 | correct |
-| `p`/`q` bound at sort `Fn` | 126 | WRONG — `p` reads as "prime", so `p: Fn` actively misleads |
+| `p`/`q` bound at sort `Fn` | 126 | WRONG — both of `p`'s readings are integer-shaped (a prime, or a quotient's numerator), so `p: Fn` actively misleads |
 
 **Where the `z: Real` habit comes from, and why it is not simply my mess.** The abstract
 metric layer's own `definitionOfTendsTo` binds `forall z: Point`, and every ε–δ proof
