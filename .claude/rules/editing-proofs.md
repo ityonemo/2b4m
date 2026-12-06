@@ -39,7 +39,7 @@ transformation that broke the file.
 | `s.replace(old, new)` | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
 | splicing a step at a computed line | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
 | hand-balancing a new nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
-| appending a theorem + its `intheory` | `… \| 2b4m edit new-theorem <file> [before-theorem]` |
+| appending a theorem + its `intheory`, or an axiom/hole/model into the header | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
 | deleting an orphaned alias by hand | `2b4m edit prune <file>` |
 
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does

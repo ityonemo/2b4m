@@ -11,7 +11,7 @@
 //!   replace      — refuses an AMBIGUOUS match (the property `assert old in s` lacks)
 //!   insert-step  — stdin verbatim, re-indented, placed BEFORE the named step
 //!   insert-block — stdin carries an UNCLOSED opening; the tool writes brace + discharge
-//!   new-theorem  — stdin carries the whole theorem; the tool adds the `intheory` entry
+//!   new-fact     — stdin carries any top-level fact; kind-aware placement, `intheory` for a theorem
 //!
 //! Revert policy is per-operation: rename/prune/replace revert on a failing
 //! check, the three generative ones keep the edit (`--norevert` is their default).
@@ -21,6 +21,10 @@ const Ctx = @import("Ctx.zig");
 
 const subject = "tests/cases/edit/subject.b4m";
 const prunable = "tests/cases/edit/prunable.b4m";
+/// models `std/order.b4m` over ℕ. Its `model` block is LOAD-BEARING — the theorem below it
+/// transfers through the block — so an edit that disturbs the block fails the check rather
+/// than merely reformatting it.
+const modelled = "tests/cases/edit/modelled.b4m";
 
 pub fn addTests(
     b: *std.Build,
@@ -141,33 +145,119 @@ pub fn addTests(
         "already closed",
     );
 
-    // -- new-theorem ------------------------------------------------------------
-    // the whole theorem on stdin; the command adds the `intheory` manifest entry.
+    // -- new-fact ---------------------------------------------------------------
+    // `new-fact` takes WHICHEVER top-level fact the stdin keyword names. Only a
+    // `theorem` owes an `intheory` manifest entry; the kind also fixes WHERE the
+    // declaration may go, because under `--library` an `axiom`/`hole`/`model`
+    // must sit in the HEADER, before the first proof.
+    const new_theorem =
+        "theorem zeroTwiceIsZero: add(ZERO, add(ZERO, ZERO)) = ZERO\nproof\n  @conclusion |\n    add(ZERO, add(ZERO, ZERO)) = ZERO\n    [using specialize zeroIsLeftNeutralTwice(ZERO)]\nqed\n";
+
+    // a theorem: appended, and its manifest entry written
+    ctx.okContainsStdin(&.{ "edit", "new-fact", subject, "--dry-run" }, new_theorem, "intheory zeroTwiceIsZero");
+    // placed BEFORE a named declaration when one is given
     ctx.okContainsStdin(
-        &.{ "edit", "new-theorem", subject, "--dry-run" },
-        "theorem zeroTwiceIsZero: add(ZERO, add(ZERO, ZERO)) = ZERO\nproof\n  @conclusion |\n    add(ZERO, add(ZERO, ZERO)) = ZERO\n    [using specialize zeroIsLeftNeutralTwice(ZERO)]\nqed\n",
-        "intheory zeroTwiceIsZero",
+        &.{ "edit", "new-fact", subject, "zeroIsLeftNeutralTwice", "--dry-run" },
+        new_theorem,
+        "before `zeroIsLeftNeutralTwice`",
     );
 
-    // placed BEFORE a named theorem when one is given
+    // A LEMMA is exempt from the manifest — it is the file's working step, not
+    // part of what the file publishes.
     ctx.okContainsStdin(
-        &.{ "edit", "new-theorem", subject, "zeroIsLeftNeutralTwice", "--dry-run" },
-        "theorem zeroTwiceIsZero: add(ZERO, add(ZERO, ZERO)) = ZERO\nproof\n  @conclusion |\n    add(ZERO, add(ZERO, ZERO)) = ZERO\n    [using specialize zeroIsLeftNeutralTwice(ZERO)]\nqed\n",
-        "before `zeroIsLeftNeutralTwice`",
+        &.{ "edit", "new-fact", subject, "--dry-run" },
+        "lemma zeroTwiceIsZero: add(ZERO, add(ZERO, ZERO)) = ZERO\nproof\n  @conclusion |\n    add(ZERO, add(ZERO, ZERO)) = ZERO\n    [using specialize zeroIsLeftNeutralTwice(ZERO)]\nqed\n",
+        "needs no manifest entry",
+    );
+
+    // AN AXIOM owes no manifest entry either, but under `--library` it must
+    // precede the first proof — so it is placed in the HEADER, not appended.
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--dry-run" },
+        "axiom addZeroIsReflexive: forall n: Nat; add(ZERO, n) = add(ZERO, n)\n",
+        "in the header",
+    );
+    // A HOLE is placed the same way, for the same reason.
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--dry-run" },
+        "hole someUnprovedThing: forall n: Nat; add(n, ZERO) = n\n",
+        "in the header",
+    );
+
+    // A MODEL: header-placed, no manifest entry. Its name follows the keyword
+    // like any other declaration, but its span ends at the matching BRACE rather
+    // than at `qed` — so the scanner must close it on braces, not on `qed`.
+    const new_model =
+        "model NatIsOrderedAgain {\n  order.Ordered: Nat\n  order.less_than: less_than\n  order.lessThanTransitive <- lessThanTransitive\n  order.lessThanIrreflexive <- lessThanIrreflexive\n  order.trichotomy <- trichotomy\n}\n";
+    ctx.okContainsStdin(&.{ "edit", "new-fact", modelled, "--dry-run" }, new_model, "model 'NatIsOrderedAgain'");
+    ctx.okContainsStdin(&.{ "edit", "new-fact", modelled, "--dry-run" }, new_model, "in the header");
+    // and it really CHECKS — a second model of the same theory is legitimate, so
+    // the gate must pass rather than the edit merely parsing
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", modelled, "--into", "zig-out/edit-model.b4m" },
+        new_model,
+        "check --fast: OK",
+    );
+    // a model whose NAME is taken is refused like any other declaration
+    ctx.failContainsStdin(
+        &.{ "edit", "new-fact", modelled },
+        "model NatIsOrdered {\n  order.Ordered: Nat\n}\n",
+        "already declared",
     );
 
     // a name the file already declares must refuse
     ctx.failContainsStdin(
-        &.{ "edit", "new-theorem", subject },
+        &.{ "edit", "new-fact", subject },
         "theorem zeroIsLeftNeutral: add(ZERO, ZERO) = ZERO\nproof\n  @conclusion | add(ZERO, ZERO) = ZERO [by reflexivity]\nqed\n",
         "already declared",
     );
 
-    // stdin that is not a theorem at all is an error
+    // stdin that is not a top-level FACT is an error, and the diagnostic names
+    // what IS accepted — the keyword is what selects the kind, so the list is
+    // the actionable part.
+    ctx.failContainsStdin(&.{ "edit", "new-fact", subject }, "const TWO = peano.TWO\n", "theorem");
+    ctx.failContainsStdin(&.{ "edit", "new-fact", subject }, "const TWO = peano.TWO\n", "model");
+
+    // -- new-fact --after -------------------------------------------------------
+    // `--after <identifier>` places the declaration immediately after a named
+    // VOCABULARY declaration (a sort/const/oper/pred alias, or a `fact`) — the
+    // placement the positional before-a-theorem form cannot express.
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--after", "add", "--dry-run" },
+        new_theorem,
+        "after `add`",
+    );
+    // a model placed after the `fact` aliases it discharges its obligations from
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", modelled, "--after", "trichotomy", "--dry-run" },
+        new_model,
+        "after `trichotomy`",
+    );
+    // and THAT result checks — placement after the obligations is what makes the
+    // block legal where it lands
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", modelled, "--after", "trichotomy", "--into", "zig-out/edit-after.b4m" },
+        new_model,
+        "check --fast: OK",
+    );
+    // an unknown identifier is an error
     ctx.failContainsStdin(
-        &.{ "edit", "new-theorem", subject },
-        "const TWO = peano.TWO\n",
-        "expected a `theorem`",
+        &.{ "edit", "new-fact", subject, "--after", "notAThing" },
+        new_theorem,
+        "no declaration named",
+    );
+    // `--after` a THEOREM is refused: it names VOCABULARY, and placing a fact
+    // relative to a proof is what the positional form is for
+    ctx.failContainsStdin(
+        &.{ "edit", "new-fact", subject, "--after", "zeroIsLeftNeutral" },
+        new_theorem,
+        "VOCABULARY",
+    );
+    // `--after` and the positional before-name are mutually exclusive
+    ctx.failContainsStdin(
+        &.{ "edit", "new-fact", subject, "zeroIsLeftNeutralTwice", "--after", "add" },
+        new_theorem,
+        "at most one",
     );
 
     // -- the check gate ---------------------------------------------------------

@@ -114,7 +114,7 @@ request and then CHECKS the result, which is the property a script does not have
 | replace exact text | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
 | add a step | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
 | add a nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
-| add a theorem | `… \| 2b4m edit new-theorem <file> [before-theorem]` |
+| add a theorem/lemma/axiom/hole/model | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
 
 Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--norevert`.
 
@@ -132,8 +132,14 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
   assume is content; the closing brace and the discharge step are bookkeeping, and the tool
   supplies them — `fix` → `generalize` under a `forall` prefix, `assume` → `discharge` behind
   the antecedent, `unpack` → `unpacked`. A balanced body is refused (that means `insert-step`).
-- **`new-theorem` writes the `intheory` entry**, which every exported theorem needs and which
-  is easy to forget. A `lemma` is placed without one.
+- **`new-fact` takes whichever top-level fact the stdin keyword names** — `theorem`, `lemma`,
+  `axiom`, `hole`, `model` — and the kind decides two things. It writes the `intheory` entry
+  for a `theorem` and only a theorem (a lemma isn't published; an axiom/hole is an assumption,
+  not a promise; a model proves nothing of its own). And it places an `axiom`/`hole`/`model` in
+  the **header**, because `--library` rejects one that follows the first proof — appending it
+  would pass a plain `check` and fail `check std --library`. `--after <ident>` overrides
+  placement to just after a VOCABULARY declaration (an alias, `oper`, `pred`, `fact`,
+  `theory`), which is how a `model` lands right after the `fact` aliases it discharges.
 
 **The gate is `check --fast`, so `check --fast: OK` is not a finished proof** — it says the
 structure holds (steps compose, blocks discharge, references resolve), which is the damage
@@ -141,7 +147,7 @@ class a structural edit does. Plain `2b4m check` is still the finish line.
 
 **Revert policy differs by operation, on purpose.** `rename`/`prune`/`replace` REVERT on a
 failing check (a broken transformation is never wanted). `insert-step`/`insert-block`/
-`new-theorem` KEEP it (the inserted step is usually the thing being worked out, so the
+`new-fact` KEEP it (the inserted step is usually the thing being worked out, so the
 diagnostic is information, not a reason to discard). Both exit 1 and print the checker's own
 error.
 

@@ -113,8 +113,9 @@ const edit_usage =
     "       2b4m edit replace <file>                              # `<old>\\n@@@\\n<new>` on stdin\n" ++
     "       2b4m edit insert-step <file> <theorem> <before-label> # step body on stdin\n" ++
     "       2b4m edit insert-block <file> <theorem> <before-label> [--closer <label>]\n" ++
-    "       2b4m edit new-theorem <file> [before-theorem]         # whole theorem on stdin\n" ++
-    "  flags: --dry-run (print, write nothing) | --into <path> | --revert / --norevert\n";
+    "       2b4m edit new-fact <file> [before-name] [--after <ident>]  # theorem/lemma/axiom/hole/model on stdin\n" ++
+    "  flags: --dry-run (print, write nothing) | --into <path> | --revert / --norevert\n" ++
+    "         --closer <label> (insert-block) | --after <ident> (new-fact)\n";
 
 /// `2b4m edit <op>` — STRUCTURAL edits, each gated by a `check` of the result.
 ///
@@ -128,7 +129,7 @@ const edit_usage =
 fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
     if (rest.len == 0) return fail("{s}", .{edit_usage});
 
-    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-theorem" };
+    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact" };
     const op = std.meta.stringToEnum(Op, rest[0]) orelse
         return fail("error: unknown edit operation '{s}'\n{s}", .{ rest[0], edit_usage });
 
@@ -136,10 +137,11 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     var dry_run = false;
     var into: ?[]const u8 = null;
     var closer: ?[]const u8 = null;
+    var after: ?[]const u8 = null;
     // generative operations keep a failing edit; transforming ones revert it
     var revert = switch (op) {
         .rename, .prune, .replace => true,
-        .@"insert-step", .@"insert-block", .@"new-theorem" => false,
+        .@"insert-step", .@"insert-block", .@"new-fact" => false,
     };
     var i: usize = 1;
     while (i < rest.len) : (i += 1) {
@@ -158,6 +160,10 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
             if (i + 1 >= rest.len) return fail("error: --closer needs a step label\n", .{});
             i += 1;
             closer = rest[i];
+        } else if (std.mem.eql(u8, arg, "--after")) {
+            if (i + 1 >= rest.len) return fail("error: --after needs an identifier\n", .{});
+            i += 1;
+            after = rest[i];
         } else if (std.mem.startsWith(u8, arg, "--")) {
             return fail("error: unknown flag '{s}'\n{s}", .{ arg, edit_usage });
         } else {
@@ -167,14 +173,17 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     if (closer != null and op != .@"insert-block") {
         return fail("error: --closer applies to insert-block\n", .{});
     }
+    if (after != null and op != .@"new-fact") {
+        return fail("error: --after applies to new-fact\n", .{});
+    }
 
     const want: usize = switch (op) {
         .rename => 3,
         .prune, .replace => 1,
         .@"insert-step", .@"insert-block" => 3,
-        .@"new-theorem" => 1,
+        .@"new-fact" => 1,
     };
-    const max: usize = if (op == .@"new-theorem") 2 else want;
+    const max: usize = if (op == .@"new-fact") 2 else want;
     if (positional.items.len < want or positional.items.len > max) return fail("{s}", .{edit_usage});
 
     const path = positional.items[0];
@@ -190,7 +199,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
 
     // the generative operations take their body on stdin
     const stdin: []const u8 = switch (op) {
-        .replace, .@"insert-step", .@"insert-block", .@"new-theorem" => try readStdIn(arena),
+        .replace, .@"insert-step", .@"insert-block", .@"new-fact" => try readStdIn(arena),
         else => "",
     };
 
@@ -200,7 +209,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .replace => try b4m.edit.replace(arena, source, stdin),
         .@"insert-step" => try b4m.edit.insertStep(arena, source, positional.items[1], positional.items[2], stdin),
         .@"insert-block" => try b4m.edit.insertBlock(arena, source, positional.items[1], positional.items[2], stdin, closer),
-        .@"new-theorem" => try b4m.edit.newTheorem(arena, source, stdin, if (positional.items.len == 2) positional.items[1] else null),
+        .@"new-fact" => try b4m.edit.newFact(arena, source, stdin, if (positional.items.len == 2) positional.items[1] else null, after),
     };
 
     var buf: [4096]u8 = undefined;
@@ -724,7 +733,7 @@ pub fn main(init: std.process.Init) !u8 {
         return editCommand(arena, std_root, args[2..]);
     }
     const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--chaos[=SEED]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n       2b4m lint <file.b4m|.md>\n" ++
-        "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-theorem …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
+        "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
     if (args.len < 3 or !std.mem.eql(u8, args[1], "check")) {
         return fail(usage, .{});
     }

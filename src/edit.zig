@@ -34,7 +34,9 @@
 //! - `insert-block` refuses a body whose braces are already balanced: closing
 //!   the block and writing its discharge step is the whole job, and a closed
 //!   body means `insert-step` was wanted.
-//! - `new-theorem` refuses a taken name and a body that is not a theorem.
+//! - `new-fact` refuses a taken name and a body that is not a top-level fact.
+//!   Which KIND it is comes from the stdin keyword, and that decides both the
+//!   manifest entry and where the declaration may legally sit.
 //! - `prune` reports when there is nothing to prune rather than rewriting a file
 //!   it did not change.
 
@@ -92,6 +94,7 @@ const DeclKind = enum {
     theory,
     define,
     intheory,
+    model,
 
     fn spelling(kind: DeclKind) []const u8 {
         return switch (kind) {
@@ -103,7 +106,7 @@ const DeclKind = enum {
 
 /// A top-level declaration: what it declares, where its name sits, and the byte
 /// range of the whole declaration (used by `prune` to excise it and by
-/// `new-theorem` to place a theorem before it).
+/// `new-fact` to place a declaration relative to it).
 const Decl = struct {
     kind: DeclKind,
     name: []const u8,
@@ -138,14 +141,16 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
             .keyword_theory => .theory,
             .keyword_define => .define,
             .keyword_forward => .intheory,
+            .keyword_model => .model,
             else => continue,
         };
         if (i + 1 >= toks.len) continue;
         const name_tok = toks[i + 1];
         if (name_tok.tag != .identifier and name_tok.tag != .kebab_identifier) continue;
 
-        // the declaration's end: `qed` for a proof-carrying decl, else the last
-        // token before the next top-level declaration keyword.
+        // the declaration's end: `qed` for a proof-carrying decl, the MATCHING
+        // BRACE for a `model` block, else the last token before the next
+        // top-level declaration keyword.
         var j = i + 1;
         var end = name_tok.end;
         var depth: u32 = 0;
@@ -154,12 +159,19 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
                 .l_brace => depth += 1,
                 .r_brace => if (depth > 0) {
                     depth -= 1;
+                    // a `model` has no `qed`: its closing brace IS its end, and
+                    // taking the next-keyword fallback instead would swallow the
+                    // blank lines and comment belonging to what follows.
+                    if (kind == .model and depth == 0) {
+                        end = toks[j].end;
+                        break;
+                    }
                 },
                 .keyword_qed => {
                     end = toks[j].end;
                     break;
                 },
-                .keyword_theorem, .keyword_lemma, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward => {
+                .keyword_theorem, .keyword_lemma, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward, .keyword_model => {
                     if (depth == 0 and j > i + 1) break;
                 },
                 else => {},
@@ -720,26 +732,90 @@ fn lastStep(body: []const u8) ?Step {
     return null;
 }
 
-// -- new-theorem --------------------------------------------------------------
+// -- new-fact -----------------------------------------------------------------
 
-/// `2b4m edit new-theorem <file> [before-theorem]` with the WHOLE theorem on
-/// stdin. The tool supplies the `intheory` manifest entry — the piece that is
-/// mechanical, required for every exported theorem, and routinely forgotten.
-pub fn newTheorem(
+/// Which top-level fact arrived on stdin, and what that implies. The KEYWORD
+/// selects the kind, so one command handles all five; what differs is the
+/// manifest entry and where the declaration may legally sit.
+const FactKind = enum {
+    theorem,
+    lemma,
+    axiom,
+    hole,
+    model,
+
+    fn parse(body: []const u8) ?FactKind {
+        inline for (@typeInfo(FactKind).@"enum".fields) |f| {
+            if (std.mem.startsWith(u8, body, @tagName(@field(FactKind, f.name)) ++ " ")) {
+                return @field(FactKind, f.name);
+            }
+        }
+        return null;
+    }
+
+    /// Does this kind owe an `intheory` manifest entry? Only a `theorem` does:
+    /// the manifest lists what the file EXPORTS and promises to prove. A `lemma`
+    /// is the file's own working step; an `axiom`/`hole` is an assumption, not a
+    /// promise; a `model` is structure reuse and proves nothing of its own.
+    fn owesManifest(kind: FactKind) bool {
+        return kind == .theorem;
+    }
+
+    /// Must this kind sit in the file's HEADER — before the first
+    /// `theorem`/`lemma`/`model`? Under `--library` an `axiom`, `hole` or `model`
+    /// after the first proof is an error: a library file's header declares
+    /// everything it assumes and promises before any of it is used. So appending
+    /// one at end of file would pass a plain check and fail the library gate,
+    /// which is the gate that matters for `std/`.
+    /// "a theorem" / "an axiom" — the report reads as prose, so the article has
+    /// to follow the word.
+    fn article(kind: FactKind) []const u8 {
+        return switch (kind) {
+            .axiom => "an",
+            .theorem, .lemma, .hole, .model => "a",
+        };
+    }
+
+    fn belongsInHeader(kind: FactKind) bool {
+        return switch (kind) {
+            .axiom, .hole, .model => true,
+            .theorem, .lemma => false,
+        };
+    }
+};
+
+/// `2b4m edit new-fact <file> [before-name]` with a WHOLE top-level fact on
+/// stdin — a `theorem`, `lemma`, `axiom`, `hole` or `model`. The stdin keyword
+/// selects the kind, and the kind decides two things the author would otherwise
+/// have to remember:
+///
+/// 1. **The `intheory` entry**, written for a `theorem` and only a theorem.
+/// 2. **WHERE it may go.** An `axiom`/`hole`/`model` is placed in the HEADER,
+///    because `--library` rejects one that follows the first proof.
+///
+/// `--after <identifier>` overrides placement to just after a named VOCABULARY
+/// declaration, which is how a `model` lands immediately after the `fact` aliases
+/// whose obligations it discharges.
+pub fn newFact(
     arena: Allocator,
     source: []const u8,
     body: []const u8,
     before: ?[]const u8,
+    after: ?[]const u8,
 ) Allocator.Error!Result {
     const trimmed = std.mem.trim(u8, body, " \t\r\n");
-    if (trimmed.len == 0) return err(arena, "new-theorem reads the whole theorem on stdin — got nothing\n", .{});
-
-    const is_lemma = std.mem.startsWith(u8, trimmed, "lemma ");
-    if (!is_lemma and !std.mem.startsWith(u8, trimmed, "theorem ")) {
-        return err(arena, "expected a `theorem` (or `lemma`) on stdin, got: {s}\n", .{firstLine(trimmed)});
+    if (trimmed.len == 0) return err(arena, "new-fact reads a whole top-level fact on stdin — got nothing\n", .{});
+    if (before != null and after != null) {
+        return err(arena, "at most one placement: a positional name places the fact BEFORE it, --after places it AFTER a vocabulary declaration\n", .{});
     }
-    const name = theoremName(trimmed) orelse
-        return err(arena, "cannot read the theorem's name from: {s}\n", .{firstLine(trimmed)});
+
+    const kind = FactKind.parse(trimmed) orelse return err(
+        arena,
+        "expected a top-level fact on stdin — `theorem`, `lemma`, `axiom`, `hole` or `model` — got: {s}\n",
+        .{firstLine(trimmed)},
+    );
+    const name = declaredName(trimmed, @tagName(kind)) orelse
+        return err(arena, "cannot read the name from: {s}\n", .{firstLine(trimmed)});
 
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
@@ -749,20 +825,37 @@ pub fn newTheorem(
         }
     }
 
-    // where the theorem goes: before the named one, else at end of file
+    // WHERE IT GOES, and what the report should say about that.
     var insert_at: u32 = @intCast(source.len);
-    var placed_before: []const u8 = "";
+    var placement: []const u8 = "at end of file";
     if (before) |b| {
-        const target = findTheorem(decls, b) orelse
-            return err(arena, "no theorem named '{s}' to place before\n", .{b});
+        const target = findNamed(decls, b) orelse
+            return err(arena, "no declaration named '{s}' to place before\n", .{b});
         insert_at = lineSpan(source, target.start, target.end).start;
-        placed_before = b;
+        placement = try std.fmt.allocPrint(arena, "before `{s}`", .{b});
+    } else if (after) |a| {
+        const target = findNamed(decls, a) orelse
+            return err(arena, "no declaration named '{s}' in this file\n", .{a});
+        if (!isVocabulary(target.kind)) {
+            return err(
+                arena,
+                "--after names a VOCABULARY declaration (a sort/const/oper/pred alias, a `fact`, or a `theory`); '{s}' is a {s} — to place relative to a proof, give its name as the positional argument instead\n",
+                .{ a, target.kind.spelling() },
+            );
+        }
+        insert_at = lineSpan(source, target.start, target.end).end;
+        placement = try std.fmt.allocPrint(arena, "after `{s}`", .{a});
+    } else if (kind.belongsInHeader()) {
+        // just before the first proof — the end of the header. `--library` rejects
+        // an axiom/hole/model that follows one.
+        insert_at = headerEnd(source, decls);
+        placement = "in the header, before the first proof";
     }
 
-    // where the `intheory` entry goes: after the LAST existing one, else before
-    // the first theorem. A `lemma` is exempt from the manifest.
+    // where the `intheory` entry goes: after the LAST existing one, else at the
+    // start of the first proof's line.
     var manifest_at: ?u32 = null;
-    if (!is_lemma) {
+    if (kind.owesManifest()) {
         for (decls) |d| {
             // just past the END OF ITS LINE, not its `lineSpan` — a declaration's
             // span runs to the next keyword, which here would swallow the blank
@@ -771,15 +864,7 @@ pub fn newTheorem(
             // describes.
             if (d.kind == .intheory) manifest_at = endOfLine(source, d.name_end);
         }
-        if (manifest_at == null) {
-            for (decls) |d| switch (d.kind) {
-                .theorem, .lemma => {
-                    manifest_at = lineSpan(source, d.start, d.end).start;
-                    break;
-                },
-                else => {},
-            };
-        }
+        if (manifest_at == null) manifest_at = headerEnd(source, decls);
     }
 
     var out: std.Io.Writer.Allocating = .init(arena);
@@ -811,17 +896,45 @@ pub fn newTheorem(
     w.writeAll(source[cursor..]) catch return error.OutOfMemory;
 
     var report: std.Io.Writer.Allocating = .init(arena);
-    if (placed_before.len > 0) {
-        report.writer.print("added {s} '{s}' before `{s}`", .{ if (is_lemma) "lemma" else "theorem", name, placed_before }) catch return error.OutOfMemory;
-    } else {
-        report.writer.print("added {s} '{s}' at end of file", .{ if (is_lemma) "lemma" else "theorem", name }) catch return error.OutOfMemory;
-    }
-    if (is_lemma) {
-        report.writer.writeAll(" (a lemma needs no manifest entry)\n") catch return error.OutOfMemory;
-    } else {
+    report.writer.print("added {s} '{s}' {s}", .{ @tagName(kind), name, placement }) catch return error.OutOfMemory;
+    if (kind.owesManifest()) {
         report.writer.print(", with `intheory {s}`\n", .{name}) catch return error.OutOfMemory;
+    } else {
+        report.writer.print(" ({s} {s} needs no manifest entry)\n", .{ kind.article(), @tagName(kind) }) catch return error.OutOfMemory;
     }
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// Is this a VOCABULARY declaration — one that names a symbol or re-exports a
+/// fact, rather than asserting or proving something? These are what `--after` may
+/// target, and (per `### KEYWORD: intheory`) the ones that stay legal anywhere in
+/// a library file, since none of them adds an assumption or a promise.
+fn isVocabulary(kind: DeclKind) bool {
+    return switch (kind) {
+        .sort, .konst, .oper, .pred, .fact, .theory, .define => true,
+        .theorem, .lemma, .axiom, .hole, .model, .intheory => false,
+    };
+}
+
+/// Any declaration by name, whatever its kind.
+fn findNamed(decls: []const Decl, name: []const u8) ?Decl {
+    for (decls) |d| {
+        if (d.kind == .intheory) continue; // a forward entry, not the declaration
+        if (std.mem.eql(u8, d.name, name)) return d;
+    }
+    return null;
+}
+
+/// Where the file's HEADER ends: the start of the first `theorem`, `lemma` or
+/// `model` line. That boundary is `--library`'s rule — everything a library file
+/// assumes and promises is declared before any of it is used — and it is what
+/// `2b4m index` prints.
+fn headerEnd(source: []const u8, decls: []const Decl) u32 {
+    for (decls) |d| switch (d.kind) {
+        .theorem, .lemma, .model => return lineSpan(source, d.start, d.end).start,
+        else => {},
+    };
+    return @intCast(source.len);
 }
 
 /// Just past the newline ending the line `offset` sits on.
@@ -836,9 +949,9 @@ fn firstLine(text: []const u8) []const u8 {
     return text[0 .. std.mem.indexOfScalar(u8, text, '\n') orelse text.len];
 }
 
-fn theoremName(body: []const u8) ?[]const u8 {
-    const after = if (std.mem.startsWith(u8, body, "lemma ")) body["lemma ".len..] else body["theorem ".len..];
-    const t = std.mem.trimStart(u8, after, " \t");
+/// The name a declaration gives itself, read off the text after its keyword.
+fn declaredName(body: []const u8, keyword: []const u8) ?[]const u8 {
+    const t = std.mem.trimStart(u8, body[keyword.len..], " \t");
     var n: usize = 0;
     while (n < t.len and ((t[n] >= 'a' and t[n] <= 'z') or (t[n] >= 'A' and t[n] <= 'Z') or (t[n] >= '0' and t[n] <= '9') or t[n] == '_')) n += 1;
     return if (n == 0) null else t[0..n];

@@ -2337,7 +2337,7 @@ guessing — the refusal is the feature.
 | `2b4m edit replace <file>` | a textual replacement that refuses a MISSING or **AMBIGUOUS** match. Reads `<old>\n@@@\n<new>` on stdin. The refusal is the whole difference from `s.replace`. |
 | `2b4m edit insert-step <file> <theorem> <before-label>` | insert a step read VERBATIM from stdin, re-indented from its own margin to the anchor's depth, immediately before `<before-label>`. The anchor is located WITHIN the named theorem, so two proofs sharing a label spelling cannot be confused. |
 | `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed**. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
-| `2b4m edit new-theorem <file> [before-theorem]` | add a whole theorem read from stdin, plus its `intheory` manifest entry (required for every exported theorem, and routinely forgotten). Placed before `[before-theorem]`, else at end of file. A `lemma` is exempt from the manifest and is placed without one. |
+| `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
 
 **Flags.** `--dry-run` prints the result and writes nothing. `--into <path>`
 writes the result elsewhere, leaving the subject alone. `--revert` / `--norevert`
@@ -2354,10 +2354,48 @@ line (see "`--fast` IS A STRUCTURAL CHECK UP TO A TRUST BOUNDARY" above).
 **Revert policy is per-operation, because the right answer differs.** The three
 operations that TRANSFORM existing text — `rename`, `prune`, `replace` — revert on
 a failing check: a broken result there is never what was wanted. The three
-GENERATIVE ones — `insert-step`, `insert-block`, `new-theorem` — default to
+GENERATIVE ones — `insert-step`, `insert-block`, `new-fact` — default to
 `--norevert`, because the inserted step is usually the thing being worked out, so
 a failing check is information to read rather than a reason to discard the work.
 Either way the command exits 1 and prints the checker's own diagnostic.
+
+### `new-fact`: the keyword picks the kind, the kind picks the placement
+
+One command takes all five top-level facts, because the declaration on stdin
+already says which it is. What the command adds is the two consequences an author
+has to remember:
+
+| on stdin | `intheory` entry? | placed where, by default |
+|---|---|---|
+| `theorem` | **yes** | end of file |
+| `lemma` | no — not part of what the file publishes | end of file |
+| `axiom` | no — an assumption, not a promise | **the header** |
+| `hole` | no | **the header** |
+| `model` | no — structure reuse, proving nothing of its own | **the header** |
+
+**Why the header for three of them.** Under `--library`, an `axiom`, `hole` or
+`model` that follows the first proof is an error — a library file's header
+declares everything it assumes and promises before any of it is used (see
+`### KEYWORD: intheory`). So appending one at end of file would pass a plain
+`check` and fail `check std --library`, which is the gate that matters for `std/`.
+`new-fact` places it before the first `theorem`/`lemma`/`model` instead, which is
+exactly the boundary `2b4m index` prints.
+
+**Placement overrides, mutually exclusive.** A positional name places the fact
+BEFORE that declaration. `--after <identifier>` places it immediately after a
+named **vocabulary** declaration — a `sort`/`const`/`oper`/`pred` alias, a `fact`,
+or a `theory`. `--after` refuses a theorem or axiom: it names vocabulary, and
+placing a fact relative to a proof is what the positional form is for.
+
+`--after` is how a `model` block lands immediately after the `fact` aliases whose
+obligations it discharges:
+
+```
+$ printf 'model NatIsOrdered {\n  order.Ordered: Nat\n  order.less_than: less_than\n  order.lessThanTransitive <- lessThanTransitive\n}\n' \
+    | 2b4m edit new-fact ordered.b4m --after trichotomy
+added model 'NatIsOrdered' after `trichotomy` (a model needs no manifest entry)
+check --fast: OK (ordered.b4m) — structure holds; plain `2b4m check` is the finish line
+```
 
 ### `insert-block`: you write the opening, the tool closes it
 
