@@ -12,6 +12,7 @@ const examples = @import("test_examples.zig");
 const query = @import("test_query.zig");
 const imports = @import("test_imports.zig");
 const sweeps = @import("test_sweeps.zig");
+const edit = @import("test_edit.zig");
 
 pub fn addTests(
     b: *std.Build,
@@ -26,4 +27,5 @@ pub fn addTests(
     query.addTests(b, exe, test_step);
     imports.addTests(b, exe, test_step);
     sweeps.addTests(b, exe, test_step);
+    edit.addTests(b, exe, test_step);
 }

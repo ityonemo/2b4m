@@ -1,0 +1,845 @@
+//! `2b4m edit <op>` — STRUCTURAL edits to a `.b4m` file, each one checked.
+//!
+//! Every operation here is something that was previously done with an ad-hoc
+//! python script, and the failure mode they share is that a textual edit cannot
+//! see the file's structure: `s.replace(old, new)` hits comments and qualified
+//! names, `s.index(anchor)` finds the FIRST of two near-identical proofs, and a
+//! brace spliced at the wrong depth surfaces as a parse error hundreds of lines
+//! away. So each operation below works on LEXED TOKENS and refuses an ambiguous
+//! or unresolvable request rather than guessing.
+//!
+//! This module is the pure transform: source in, new source (or a diagnostic)
+//! out. The caller writes the file, re-runs `check`, and reverts on failure —
+//! the policy half, which lives in main.zig because it does the I/O.
+//!
+//! ## What each operation refuses
+//!
+//! The refusals ARE the feature; a silent no-op is the python failure being
+//! replaced. So:
+//!
+//! - `rename` refuses an undeclared `old` and an already-taken `new`. It rewrites
+//!   only tokens whose WHOLE spelling is `old`, which is what keeps it off
+//!   `peano.addZeroLeft` (one token, spelling `peano.addZeroLeft`) — a rename
+//!   must never respell a qualified name, since that name belongs to the source
+//!   theory. In comments it rewrites a BACKTICKED mention (`` `old` `` is a
+//!   deliberate reference to the identifier) and REPORTS a bare prose mention
+//!   without touching it, since prose may be using the word in its ordinary
+//!   sense.
+//! - `replace` refuses both a missing match and an AMBIGUOUS one. This is the
+//!   property hand-written slicing lacks and the reason a wrong-proof splice is
+//!   possible at all.
+//! - `insert-step` / `insert-block` refuse an unknown theorem and an unknown
+//!   anchor label, and locate the anchor WITHIN the named theorem — so two
+//!   proofs sharing a label spelling cannot be confused.
+//! - `insert-block` refuses a body whose braces are already balanced: closing
+//!   the block and writing its discharge step is the whole job, and a closed
+//!   body means `insert-step` was wanted.
+//! - `new-theorem` refuses a taken name and a body that is not a theorem.
+//! - `prune` reports when there is nothing to prune rather than rewriting a file
+//!   it did not change.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const lexer = @import("lexer.zig");
+const Token = lexer.Token;
+
+pub const Result = struct {
+    /// the edited source — `null` when the operation failed (`text` is then the
+    /// diagnostic) or when there was nothing to do
+    source: ?[]const u8,
+    /// the human-readable report (a diagnostic on failure, a summary on success)
+    text: []const u8,
+    ok: bool,
+};
+
+fn err(arena: Allocator, comptime fmt: []const u8, args: anytype) Allocator.Error!Result {
+    return .{ .source = null, .text = try std.fmt.allocPrint(arena, "error: " ++ fmt, args), .ok = false };
+}
+
+/// Every token in `source`, comments included. One pass, reused by each operation —
+/// the edits are all offset-addressed, so a token list IS the structural index.
+fn tokenize(arena: Allocator, source: []const u8) Allocator.Error![]Token {
+    var lex: lexer.Lexer = .init(source);
+    lex.keep_comments = true;
+    var list: std.ArrayList(Token) = .empty;
+    while (true) {
+        const tok = lex.next();
+        if (tok.tag == .eof) break;
+        try list.append(arena, tok);
+    }
+    return list.toOwnedSlice(arena);
+}
+
+/// Is this token's spelling exactly `name`? The guard that makes rename
+/// content-aware: a qualified name lexes as ONE token spanning `ns.name`, so it
+/// never compares equal to a bare `name` and is never rewritten.
+fn spelled(source: []const u8, tok: Token, name: []const u8) bool {
+    return std.mem.eql(u8, source[tok.start..tok.end], name);
+}
+
+const DeclKind = enum {
+    theorem,
+    lemma,
+    axiom,
+    hole,
+    sort,
+    /// `const` — spelled `konst` because `const` is a Zig keyword; `spelling()`
+    /// gives the 2b4m word, which is what any report must print.
+    konst,
+    oper,
+    pred,
+    fact,
+    theory,
+    define,
+    intheory,
+
+    fn spelling(kind: DeclKind) []const u8 {
+        return switch (kind) {
+            .konst => "const",
+            else => @tagName(kind),
+        };
+    }
+};
+
+/// A top-level declaration: what it declares, where its name sits, and the byte
+/// range of the whole declaration (used by `prune` to excise it and by
+/// `new-theorem` to place a theorem before it).
+const Decl = struct {
+    kind: DeclKind,
+    name: []const u8,
+    /// offsets of the NAME token
+    name_start: u32,
+    name_end: u32,
+    /// the declaration's own span: from its keyword to just past its end
+    /// (`qed` for a proof, end-of-line otherwise)
+    start: u32,
+    end: u32,
+};
+
+/// Scan top-level declarations. Deliberately shallow — it tracks brace depth and
+/// proof bodies so a `fix`/`assume` inside a proof is never mistaken for a
+/// declaration, but it does not build an AST: every operation here is
+/// offset-addressed, and the parser's AST does not carry the offsets of the
+/// things being edited (an `intheory` entry, a comment, a step's indentation).
+fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Allocator.Error![]Decl {
+    var list: std.ArrayList(Decl) = .empty;
+    var i: usize = 0;
+    while (i < toks.len) : (i += 1) {
+        const kind: DeclKind = switch (toks[i].tag) {
+            .keyword_theorem => .theorem,
+            .keyword_lemma => .lemma,
+            .keyword_axiom => .axiom,
+            .keyword_hole => .hole,
+            .keyword_sort => .sort,
+            .keyword_const => .konst,
+            .keyword_oper => .oper,
+            .keyword_pred => .pred,
+            .keyword_fact => .fact,
+            .keyword_theory => .theory,
+            .keyword_define => .define,
+            .keyword_forward => .intheory,
+            else => continue,
+        };
+        if (i + 1 >= toks.len) continue;
+        const name_tok = toks[i + 1];
+        if (name_tok.tag != .identifier and name_tok.tag != .kebab_identifier) continue;
+
+        // the declaration's end: `qed` for a proof-carrying decl, else the last
+        // token before the next top-level declaration keyword.
+        var j = i + 1;
+        var end = name_tok.end;
+        var depth: u32 = 0;
+        while (j < toks.len) : (j += 1) {
+            switch (toks[j].tag) {
+                .l_brace => depth += 1,
+                .r_brace => if (depth > 0) {
+                    depth -= 1;
+                },
+                .keyword_qed => {
+                    end = toks[j].end;
+                    break;
+                },
+                .keyword_theorem, .keyword_lemma, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward => {
+                    if (depth == 0 and j > i + 1) break;
+                },
+                else => {},
+            }
+            if (depth == 0) end = toks[j].end;
+        }
+        try list.append(arena, .{
+            .kind = kind,
+            .name = source[name_tok.start..name_tok.end],
+            .name_start = name_tok.start,
+            .name_end = name_tok.end,
+            .start = toks[i].start,
+            .end = end,
+        });
+    }
+    return list.toOwnedSlice(arena);
+}
+
+/// Extend a declaration's span to swallow the whole LINES it occupies, plus any
+/// comment lines immediately above it (a declaration's strategy comment belongs
+/// to it, so pruning or moving the declaration takes its comment along).
+fn lineSpan(source: []const u8, start: u32, end: u32) struct { start: u32, end: u32 } {
+    var s = start;
+    while (s > 0 and source[s - 1] != '\n') s -= 1;
+    // walk back over contiguous comment lines
+    while (s > 0) {
+        var prev_start = s - 1;
+        while (prev_start > 0 and source[prev_start - 1] != '\n') prev_start -= 1;
+        const prev = std.mem.trim(u8, source[prev_start .. s - 1], " \t\r");
+        if (!std.mem.startsWith(u8, prev, "//")) break;
+        s = prev_start;
+    }
+    var e = end;
+    while (e < source.len and source[e] != '\n') e += 1;
+    if (e < source.len) e += 1; // include the newline
+    return .{ .start = s, .end = e };
+}
+
+// -- rename -------------------------------------------------------------------
+
+/// `2b4m edit rename <file> <old> <new>` — an IDENTIFIER rename, not a textual
+/// substitution. Rewrites every token spelled exactly `old` (so qualified names,
+/// which lex as one `ns.old` token, are untouched) plus backticked `` `old` ``
+/// mentions in comments; reports bare prose mentions without touching them.
+pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []const u8) Allocator.Error!Result {
+    if (old.len == 0 or new.len == 0) return err(arena, "rename takes a nonempty old and new name\n", .{});
+    if (std.mem.eql(u8, old, new)) return err(arena, "'{s}' and '{s}' are the same name\n", .{ old, new });
+
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+
+    var declares_old = false;
+    for (decls) |d| {
+        if (std.mem.eql(u8, d.name, old)) declares_old = true;
+        // `intheory` is a forward entry for a theorem declared below, not an
+        // independent claim on the name, so it does not count as a collision.
+        if (std.mem.eql(u8, d.name, new) and d.kind != .intheory) {
+            return err(arena, "'{s}' is already declared in this file (line {d}) — pick another name\n", .{ new, line(source, d.name_start) });
+        }
+    }
+    if (!declares_old) {
+        return err(arena, "'{s}' is not declared in this file — rename only renames a declaration it owns (a qualified name belongs to its source theory)\n", .{old});
+    }
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    const w = &out.writer;
+    var cursor: u32 = 0;
+    var refs: usize = 0;
+    var prose: std.ArrayList(u32) = .empty; // lines carrying a bare prose mention
+
+    for (toks) |tok| {
+        if (tok.tag == .comment) {
+            const text = source[tok.start..tok.end];
+            const rewritten = try renameInComment(arena, text, old, new, &refs);
+            if (rewritten) |r| {
+                w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
+                w.writeAll(r) catch return error.OutOfMemory;
+                cursor = tok.end;
+            } else if (mentionsBare(text, old)) {
+                try prose.append(arena, line(source, tok.start));
+            }
+            continue;
+        }
+        // `@label` tokens carry the `@` in their span; a label is a proof-local
+        // name in its own space, never a declaration, so it is not a reference.
+        if (tok.tag != .identifier and tok.tag != .kebab_identifier) continue;
+        if (!spelled(source, tok, old)) continue;
+        w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
+        w.writeAll(new) catch return error.OutOfMemory;
+        cursor = tok.end;
+        refs += 1;
+    }
+    w.writeAll(source[cursor..]) catch return error.OutOfMemory;
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    const rw = &report.writer;
+    rw.print("renamed '{s}' -> '{s}': {d} reference(s)\n", .{ old, new, refs }) catch return error.OutOfMemory;
+    if (prose.items.len > 0) {
+        rw.print("NOT rewritten — {d} bare prose mention(s) of '{s}', which may be the ordinary word:\n", .{ prose.items.len, old }) catch return error.OutOfMemory;
+        for (prose.items) |l| rw.print("  line {d}\n", .{l}) catch return error.OutOfMemory;
+        rw.writeAll("  (backtick a mention to have it renamed with the identifier)\n") catch return error.OutOfMemory;
+    }
+    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// Rewrite `` `old` `` occurrences inside one comment. Returns null when the
+/// comment holds no backticked mention. A backticked identifier in a comment is a
+/// deliberate reference — the user's call: "we could be a bit smarter and also hit
+/// comments if the exact identifier is in backticks".
+fn renameInComment(arena: Allocator, text: []const u8, old: []const u8, new: []const u8, refs: *usize) Allocator.Error!?[]const u8 {
+    const quoted = try std.fmt.allocPrint(arena, "`{s}`", .{old});
+    if (std.mem.indexOf(u8, text, quoted) == null) return null;
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var rest = text;
+    while (std.mem.indexOf(u8, rest, quoted)) |at| {
+        out.writer.writeAll(rest[0..at]) catch return error.OutOfMemory;
+        out.writer.print("`{s}`", .{new}) catch return error.OutOfMemory;
+        rest = rest[at + quoted.len ..];
+        refs.* += 1;
+    }
+    out.writer.writeAll(rest) catch return error.OutOfMemory;
+    return try out.toOwnedSlice();
+}
+
+/// Does this comment mention `old` as a bare word (not backticked)? Word
+/// boundaries only, so `addZero` does not match inside `addZeroLeft`.
+fn mentionsBare(text: []const u8, old: []const u8) bool {
+    var at: usize = 0;
+    while (std.mem.indexOfPos(u8, text, at, old)) |found| {
+        const before_ok = found == 0 or !isWordByte(text[found - 1]);
+        const after = found + old.len;
+        const after_ok = after >= text.len or !isWordByte(text[after]);
+        if (before_ok and after_ok) return true;
+        at = found + 1;
+    }
+    return false;
+}
+
+fn isWordByte(c: u8) bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_' or c == '-' or c == '`';
+}
+
+fn line(source: []const u8, offset: u32) u32 {
+    var n: u32 = 1;
+    for (source[0..offset]) |c| if (c == '\n') {
+        n += 1;
+    };
+    return n;
+}
+
+// -- replace ------------------------------------------------------------------
+
+/// `2b4m edit replace <file>` with `old\n@@@\nnew\n` on stdin — a textual
+/// replacement that REFUSES an ambiguous or absent match. That refusal is the
+/// entire difference from `s.replace(old, new)`, and it is the one that prevents
+/// a splice landing in the wrong one of two near-identical proofs.
+pub fn replace(arena: Allocator, source: []const u8, spec: []const u8) Allocator.Error!Result {
+    const sep = "\n@@@\n";
+    const at = std.mem.indexOf(u8, spec, sep) orelse
+        return err(arena, "replace reads `<old>\\n@@@\\n<new>` on stdin — no '@@@' separator found\n", .{});
+    const old = spec[0..at];
+    var new = spec[at + sep.len ..];
+    // stdin almost always carries a trailing newline the author did not mean as
+    // part of the replacement text
+    if (std.mem.endsWith(u8, new, "\n")) new = new[0 .. new.len - 1];
+    if (old.len == 0) return err(arena, "replace needs a nonempty search text\n", .{});
+
+    var count: usize = 0;
+    var first: usize = 0;
+    var at_pos: usize = 0;
+    while (std.mem.indexOfPos(u8, source, at_pos, old)) |found| {
+        if (count == 0) first = found;
+        count += 1;
+        at_pos = found + 1;
+    }
+    if (count == 0) return err(arena, "no match for the given text\n", .{});
+    if (count > 1) {
+        return err(arena, "ambiguous: {d} matches for the given text — give more surrounding context so exactly one matches\n", .{count});
+    }
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.writeAll(source[0..first]) catch return error.OutOfMemory;
+    out.writer.writeAll(new) catch return error.OutOfMemory;
+    out.writer.writeAll(source[first + old.len ..]) catch return error.OutOfMemory;
+    return .{
+        .source = try out.toOwnedSlice(),
+        .text = try std.fmt.allocPrint(arena, "replaced 1 occurrence at line {d}\n", .{line(source, @intCast(first))}),
+        .ok = true,
+    };
+}
+
+// -- prune --------------------------------------------------------------------
+
+/// `2b4m edit prune <file>` — drop top-level declarations nothing in the file
+/// cites. `check` already REPORTS these (an unused alias is a hard error); this
+/// performs the repair, which was 31% of the structural breakage in the python
+/// audit.
+///
+/// Scope: ALIASES and `intheory` entries only. A theorem, axiom or definition
+/// nothing cites may still be the file's whole point (the library's own exports),
+/// so removing one is a mathematical decision, not a mechanical repair.
+pub fn prune(arena: Allocator, source: []const u8) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+
+    var dead: std.ArrayList(Decl) = .empty;
+    for (decls) |d| {
+        switch (d.kind) {
+            .sort, .konst, .oper, .pred, .fact, .define => {},
+            else => continue,
+        }
+        // an alias is used iff some OTHER token spells its name
+        var uses: usize = 0;
+        for (toks) |tok| {
+            if (tok.tag == .comment) continue;
+            if (tok.start == d.name_start) continue; // its own declaration
+            if (tok.tag != .identifier and tok.tag != .kebab_identifier) continue;
+            if (spelled(source, tok, d.name)) uses += 1;
+        }
+        if (uses == 0) try dead.append(arena, d);
+    }
+
+    if (dead.items.len == 0) {
+        return .{ .source = null, .text = "nothing to prune: every declaration is cited\n", .ok = true };
+    }
+
+    // excise back to front so earlier offsets stay valid
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var cursor: u32 = 0;
+    for (dead.items) |d| {
+        const span = lineSpan(source, d.start, d.end);
+        out.writer.writeAll(source[cursor..span.start]) catch return error.OutOfMemory;
+        cursor = span.end;
+    }
+    out.writer.writeAll(source[cursor..]) catch return error.OutOfMemory;
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    report.writer.print("pruned {d} uncited declaration(s):\n", .{dead.items.len}) catch return error.OutOfMemory;
+    for (dead.items) |d| {
+        report.writer.print("  line {d}: {s} {s}\n", .{ line(source, d.name_start), d.kind.spelling(), d.name }) catch return error.OutOfMemory;
+    }
+    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+// -- step/block insertion -----------------------------------------------------
+
+/// A proof step's anchor: where its `@label` sits and at what indentation.
+const Anchor = struct {
+    /// offset of the line start of the `@label` line (where the insertion goes)
+    line_start: u32,
+    /// the anchor's own indentation, in spaces — the depth an inserted step is
+    /// re-indented to
+    indent: usize,
+};
+
+fn findTheorem(decls: []const Decl, name: []const u8) ?Decl {
+    for (decls) |d| {
+        switch (d.kind) {
+            .theorem, .lemma => {},
+            else => continue,
+        }
+        if (std.mem.eql(u8, d.name, name)) return d;
+    }
+    return null;
+}
+
+/// Find `@label` WITHIN one theorem's span. Scoping to the theorem is what stops
+/// the classic failure: two near-identical proofs in one file share label
+/// spellings, and a file-wide search finds the first, which is almost never the
+/// one meant.
+fn findAnchor(source: []const u8, toks: []const Token, thm: Decl, label: []const u8) ?Anchor {
+    for (toks) |tok| {
+        if (tok.tag != .at_label) continue;
+        if (tok.start < thm.start or tok.end > thm.end) continue;
+        if (!std.mem.eql(u8, source[tok.start + 1 .. tok.end], label)) continue;
+        var ls = tok.start;
+        while (ls > 0 and source[ls - 1] != '\n') ls -= 1;
+        var indent: usize = 0;
+        while (ls + indent < source.len and source[ls + indent] == ' ') indent += 1;
+        return .{ .line_start = ls, .indent = indent };
+    }
+    return null;
+}
+
+/// Re-indent a block of text from its own left margin to `indent` spaces.
+/// The body arrives verbatim from stdin — written at whatever margin was
+/// convenient — and must land at the anchor's depth. Computing the shift from the
+/// body's own minimum indentation is what makes "verbatim" and "correctly nested"
+/// both true.
+fn reindent(arena: Allocator, body: []const u8, indent: usize) Allocator.Error![]const u8 {
+    var min: usize = std.math.maxInt(usize);
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |l| {
+        if (std.mem.trim(u8, l, " \t\r").len == 0) continue;
+        var n: usize = 0;
+        while (n < l.len and l[n] == ' ') n += 1;
+        min = @min(min, n);
+    }
+    if (min == std.math.maxInt(usize)) min = 0;
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var lines = std.mem.splitScalar(u8, body, '\n');
+    var first = true;
+    while (lines.next()) |l| {
+        if (!first) out.writer.writeByte('\n') catch return error.OutOfMemory;
+        first = false;
+        const trimmed = std.mem.trimEnd(u8, l, " \t\r");
+        if (trimmed.len == 0) continue;
+        const stripped = if (trimmed.len >= min) trimmed[min..] else std.mem.trimStart(u8, trimmed, " ");
+        out.writer.splatByteAll(' ', indent) catch return error.OutOfMemory;
+        out.writer.writeAll(stripped) catch return error.OutOfMemory;
+    }
+    return out.toOwnedSlice();
+}
+
+/// `2b4m edit insert-step <file> <theorem> <before-label>` with the step body on
+/// stdin. The body goes in VERBATIM (re-indented to the anchor's depth) — the
+/// author wrote the step, not the tool.
+pub fn insertStep(
+    arena: Allocator,
+    source: []const u8,
+    theorem: []const u8,
+    before: []const u8,
+    body: []const u8,
+) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const thm = findTheorem(decls, theorem) orelse
+        return err(arena, "no theorem named '{s}' in this file\n", .{theorem});
+    const anchor = findAnchor(source, toks, thm, before) orelse
+        return err(arena, "no step labeled '{s}' in theorem '{s}'\n", .{ before, theorem });
+
+    const trimmed = std.mem.trim(u8, body, " \t\r\n");
+    if (trimmed.len == 0) return err(arena, "insert-step reads the step body on stdin — got nothing\n", .{});
+    const placed = try reindent(arena, trimmed, anchor.indent);
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.writeAll(source[0..anchor.line_start]) catch return error.OutOfMemory;
+    out.writer.writeAll(placed) catch return error.OutOfMemory;
+    out.writer.writeByte('\n') catch return error.OutOfMemory;
+    out.writer.writeAll(source[anchor.line_start..]) catch return error.OutOfMemory;
+
+    return .{
+        .source = try out.toOwnedSlice(),
+        .text = try std.fmt.allocPrint(arena, "inserted {d} line(s) before `{s}` in '{s}', at indent {d}\n", .{ std.mem.count(u8, placed, "\n") + 1, before, theorem, anchor.indent }),
+        .ok = true,
+    };
+}
+
+/// What kind of block an opening line starts, which fixes its discharge rule.
+const BlockKind = enum {
+    /// `fix x: S {` — discharged by `generalize`, conclusion gets a `forall` prefix
+    fix,
+    /// `assume F {` — discharged by `discharge`, conclusion becomes `F -> …`
+    assume,
+    /// `unpack … {` — discharged by `unpacked`, conclusion is the witness-free statement
+    unpack,
+};
+
+const Opening = struct {
+    kind: BlockKind,
+    /// `fix`: the binder plus its sort, as written (`m: Nat`)
+    binder: []const u8,
+    /// `assume`: the assumed formula, as written
+    formula: []const u8,
+};
+
+/// `2b4m edit insert-block <file> <theorem> <before-label>` with an UNCLOSED
+/// block opening on stdin — exactly as it would appear in the file, brace open.
+/// The tool supplies what is mechanical: the closing brace, the discharge step,
+/// and that step's statement (the block's last claim under its binder/antecedent
+/// prefix).
+///
+/// Writing the opening yourself and having the closing supplied is the split that
+/// matters: the opening is content (which binder, which hypothesis), and the
+/// closing is bookkeeping at a depth that is easy to get wrong by hand.
+pub fn insertBlock(
+    arena: Allocator,
+    source: []const u8,
+    theorem: []const u8,
+    before: []const u8,
+    body: []const u8,
+    closer_label: ?[]const u8,
+) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const thm = findTheorem(decls, theorem) orelse
+        return err(arena, "no theorem named '{s}' in this file\n", .{theorem});
+    const anchor = findAnchor(source, toks, thm, before) orelse
+        return err(arena, "no step labeled '{s}' in theorem '{s}'\n", .{ before, theorem });
+
+    const trimmed = std.mem.trim(u8, body, " \t\r\n");
+    if (trimmed.len == 0) return err(arena, "insert-block reads the block's opening on stdin — got nothing\n", .{});
+
+    // braces must be UNBALANCED (one open) — closing it is the job
+    var depth: i32 = 0;
+    for (trimmed) |c| switch (c) {
+        '{' => depth += 1,
+        '}' => depth -= 1,
+        else => {},
+    };
+    if (depth == 0) {
+        return err(arena, "the block on stdin is already closed — insert-block supplies the closing brace and discharge step, so give it the opening UNCLOSED (or use insert-step for a finished block)\n", .{});
+    }
+    if (depth < 0) return err(arena, "the block on stdin closes more braces than it opens\n", .{});
+    if (depth > 1) return err(arena, "the block on stdin leaves {d} braces open — insert-block closes exactly one\n", .{depth});
+
+    const block_label = labelOf(trimmed) orelse
+        return err(arena, "the block on stdin has no `@label` — its first line should be `@label |`\n", .{});
+    const opening = parseOpening(trimmed) orelse
+        return err(arena, "cannot read the block opening: expected a `fix <var>: <Sort> {{`, `assume <formula> {{`, or `unpack … {{` line\n", .{});
+    const last = lastStep(trimmed) orelse
+        return err(arena, "the block on stdin has no step inside it to discharge\n", .{});
+
+    // the discharge step's statement, from the block's own last claim
+    const statement = switch (opening.kind) {
+        .fix => try std.fmt.allocPrint(arena, "forall {s}; {s}", .{ opening.binder, last.claim }),
+        .assume => try std.fmt.allocPrint(arena, "{s} -> {s}", .{ opening.formula, last.claim }),
+        .unpack => last.claim,
+    };
+    const rule = switch (opening.kind) {
+        .fix => "generalize",
+        .assume => "discharge",
+        .unpack => "unpacked",
+    };
+    const cited = closer_label orelse block_label;
+
+    var piece: std.Io.Writer.Allocating = .init(arena);
+    piece.writer.writeAll(trimmed) catch return error.OutOfMemory;
+    // close the block at the opening's own indentation
+    piece.writer.print("\n{s}}}", .{spaces(opening_indent(trimmed))}) catch return error.OutOfMemory;
+    piece.writer.print("\n@{s} |\n  {s}\n  [by {s} {s}]", .{ dischargeLabel(arena, opening, cited) catch return error.OutOfMemory, statement, rule, cited }) catch return error.OutOfMemory;
+
+    const placed = try reindent(arena, try piece.toOwnedSlice(), anchor.indent);
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.writeAll(source[0..anchor.line_start]) catch return error.OutOfMemory;
+    out.writer.writeAll(placed) catch return error.OutOfMemory;
+    out.writer.writeByte('\n') catch return error.OutOfMemory;
+    out.writer.writeAll(source[anchor.line_start..]) catch return error.OutOfMemory;
+
+    return .{
+        .source = try out.toOwnedSlice(),
+        .text = try std.fmt.allocPrint(
+            arena,
+            "inserted a `{s}` block before `{s}` in '{s}', closed at indent {d}, discharged by `{s} {s}`\n",
+            .{ @tagName(opening.kind), before, theorem, anchor.indent, rule, cited },
+        ),
+        .ok = true,
+    };
+}
+
+fn spaces(n: usize) []const u8 {
+    const pad = " " ** 64;
+    return pad[0..@min(n, pad.len)];
+}
+
+/// Indentation of the line that opens the block (the `fix`/`assume` line), which
+/// is where its closing brace belongs.
+fn opening_indent(body: []const u8) usize {
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |l| {
+        const t = std.mem.trimStart(u8, l, " ");
+        if (std.mem.startsWith(u8, t, "fix ") or std.mem.startsWith(u8, t, "assume ") or std.mem.startsWith(u8, t, "unpack ")) {
+            return l.len - t.len;
+        }
+    }
+    return 0;
+}
+
+/// The block's own `@label` — its first line's label, which the discharge cites.
+fn labelOf(body: []const u8) ?[]const u8 {
+    const t = std.mem.trimStart(u8, body, " \t\r\n");
+    if (t.len == 0 or t[0] != '@') return null;
+    var n: usize = 1;
+    while (n < t.len and (isWordByte(t[n]) and t[n] != '`')) n += 1;
+    if (n == 1) return null;
+    return t[1..n];
+}
+
+/// A discharge step's own label, by the conventions in agents/style-guide.md:
+/// a `fix` generalizing `x` discharges as `@discharge-x`; an `assume` exports as
+/// `@<block-label>-implies-conclusion`; an `unpack` as `@<block-label>-concluded`.
+fn dischargeLabel(arena: Allocator, opening: Opening, cited: []const u8) Allocator.Error![]const u8 {
+    return switch (opening.kind) {
+        .fix => blk: {
+            const name = std.mem.sliceTo(opening.binder, ':');
+            break :blk try std.fmt.allocPrint(arena, "discharge-{s}", .{std.mem.trim(u8, name, " ")});
+        },
+        .assume => try std.fmt.allocPrint(arena, "{s}-implies-conclusion", .{cited}),
+        .unpack => try std.fmt.allocPrint(arena, "{s}-concluded", .{cited}),
+    };
+}
+
+/// Read the block's opening line to learn its kind and what it binds/assumes.
+fn parseOpening(body: []const u8) ?Opening {
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |l| {
+        const t = std.mem.trim(u8, l, " \t\r");
+        if (std.mem.startsWith(u8, t, "fix ")) {
+            const rest = std.mem.trim(u8, t["fix ".len..], " \t");
+            const brace = std.mem.lastIndexOfScalar(u8, rest, '{') orelse return null;
+            return .{ .kind = .fix, .binder = std.mem.trim(u8, rest[0..brace], " \t"), .formula = "" };
+        }
+        if (std.mem.startsWith(u8, t, "assume ")) {
+            const rest = std.mem.trim(u8, t["assume ".len..], " \t");
+            const brace = std.mem.lastIndexOfScalar(u8, rest, '{') orelse return null;
+            return .{ .kind = .assume, .binder = "", .formula = std.mem.trim(u8, rest[0..brace], " \t") };
+        }
+        if (std.mem.startsWith(u8, t, "unpack ")) {
+            return .{ .kind = .unpack, .binder = "", .formula = "" };
+        }
+    }
+    return null;
+}
+
+/// A step's CLAIM — what the discharge step must restate. (A step's label is
+/// read separately by `labelOf`, from the block's first line.)
+const Step = struct { claim: []const u8 };
+
+/// The LAST step inside the block — whose claim the discharge step restates. A
+/// step is `@label |` then its formula on the following line(s); the claim is
+/// everything up to the `[by …]` justification.
+fn lastStep(body: []const u8) ?Step {
+    var lines: std.ArrayList([]const u8) = .empty;
+    var fba_buf: [64 * 1024]u8 = undefined;
+    var fba: std.heap.FixedBufferAllocator = .init(&fba_buf);
+    var it = std.mem.splitScalar(u8, body, '\n');
+    while (it.next()) |l| lines.append(fba.allocator(), l) catch return null;
+
+    var i: usize = lines.items.len;
+    while (i > 0) {
+        i -= 1;
+        const t = std.mem.trim(u8, lines.items[i], " \t\r");
+        if (t.len == 0 or t[0] != '@') continue;
+        // the claim: the rest of this line after `|`, else the following lines
+        // until the `[by …]`/`[using …]` justification
+        if (std.mem.indexOfScalar(u8, t, '|')) |bar| {
+            const inline_rest = std.mem.trim(u8, t[bar + 1 ..], " \t");
+            if (inline_rest.len > 0) {
+                const cut = std.mem.indexOfScalar(u8, inline_rest, '[') orelse inline_rest.len;
+                const claim = std.mem.trim(u8, inline_rest[0..cut], " \t");
+                if (claim.len > 0) return .{ .claim = claim };
+            }
+        }
+        var claim_lines: std.ArrayList([]const u8) = .empty;
+        var j = i + 1;
+        while (j < lines.items.len) : (j += 1) {
+            const c = std.mem.trim(u8, lines.items[j], " \t\r");
+            if (c.len == 0) continue;
+            if (c[0] == '[' or c[0] == '@' or c[0] == '}') break;
+            claim_lines.append(fba.allocator(), c) catch return null;
+        }
+        if (claim_lines.items.len == 0) continue;
+        const claim = std.mem.join(fba.allocator(), " ", claim_lines.items) catch return null;
+        return .{ .claim = claim };
+    }
+    return null;
+}
+
+// -- new-theorem --------------------------------------------------------------
+
+/// `2b4m edit new-theorem <file> [before-theorem]` with the WHOLE theorem on
+/// stdin. The tool supplies the `intheory` manifest entry — the piece that is
+/// mechanical, required for every exported theorem, and routinely forgotten.
+pub fn newTheorem(
+    arena: Allocator,
+    source: []const u8,
+    body: []const u8,
+    before: ?[]const u8,
+) Allocator.Error!Result {
+    const trimmed = std.mem.trim(u8, body, " \t\r\n");
+    if (trimmed.len == 0) return err(arena, "new-theorem reads the whole theorem on stdin — got nothing\n", .{});
+
+    const is_lemma = std.mem.startsWith(u8, trimmed, "lemma ");
+    if (!is_lemma and !std.mem.startsWith(u8, trimmed, "theorem ")) {
+        return err(arena, "expected a `theorem` (or `lemma`) on stdin, got: {s}\n", .{firstLine(trimmed)});
+    }
+    const name = theoremName(trimmed) orelse
+        return err(arena, "cannot read the theorem's name from: {s}\n", .{firstLine(trimmed)});
+
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    for (decls) |d| {
+        if (std.mem.eql(u8, d.name, name)) {
+            return err(arena, "'{s}' is already declared in this file (line {d})\n", .{ name, line(source, d.name_start) });
+        }
+    }
+
+    // where the theorem goes: before the named one, else at end of file
+    var insert_at: u32 = @intCast(source.len);
+    var placed_before: []const u8 = "";
+    if (before) |b| {
+        const target = findTheorem(decls, b) orelse
+            return err(arena, "no theorem named '{s}' to place before\n", .{b});
+        insert_at = lineSpan(source, target.start, target.end).start;
+        placed_before = b;
+    }
+
+    // where the `intheory` entry goes: after the LAST existing one, else before
+    // the first theorem. A `lemma` is exempt from the manifest.
+    var manifest_at: ?u32 = null;
+    if (!is_lemma) {
+        for (decls) |d| {
+            // just past the END OF ITS LINE, not its `lineSpan` — a declaration's
+            // span runs to the next keyword, which here would swallow the blank
+            // line and the strategy comment belonging to the first theorem, and
+            // the entry would land between that comment and the theorem it
+            // describes.
+            if (d.kind == .intheory) manifest_at = endOfLine(source, d.name_end);
+        }
+        if (manifest_at == null) {
+            for (decls) |d| switch (d.kind) {
+                .theorem, .lemma => {
+                    manifest_at = lineSpan(source, d.start, d.end).start;
+                    break;
+                },
+                else => {},
+            };
+        }
+    }
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    const w = &out.writer;
+    var cursor: u32 = 0;
+    // emit in offset order: the manifest entry may sit before or after the body
+    const manifest_first = manifest_at != null and manifest_at.? <= insert_at;
+    if (manifest_first) {
+        w.writeAll(source[cursor..manifest_at.?]) catch return error.OutOfMemory;
+        w.print("intheory {s}\n", .{name}) catch return error.OutOfMemory;
+        cursor = manifest_at.?;
+    }
+    w.writeAll(source[cursor..insert_at]) catch return error.OutOfMemory;
+    if (insert_at == source.len and source.len > 0 and source[source.len - 1] != '\n') {
+        w.writeByte('\n') catch return error.OutOfMemory;
+    }
+    if (insert_at == source.len) w.writeByte('\n') catch return error.OutOfMemory;
+    w.writeAll(trimmed) catch return error.OutOfMemory;
+    w.writeByte('\n') catch return error.OutOfMemory;
+    if (insert_at != source.len) w.writeByte('\n') catch return error.OutOfMemory;
+    cursor = insert_at;
+    if (!manifest_first) {
+        if (manifest_at) |m| {
+            w.writeAll(source[cursor..m]) catch return error.OutOfMemory;
+            w.print("intheory {s}\n", .{name}) catch return error.OutOfMemory;
+            cursor = m;
+        }
+    }
+    w.writeAll(source[cursor..]) catch return error.OutOfMemory;
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    if (placed_before.len > 0) {
+        report.writer.print("added {s} '{s}' before `{s}`", .{ if (is_lemma) "lemma" else "theorem", name, placed_before }) catch return error.OutOfMemory;
+    } else {
+        report.writer.print("added {s} '{s}' at end of file", .{ if (is_lemma) "lemma" else "theorem", name }) catch return error.OutOfMemory;
+    }
+    if (is_lemma) {
+        report.writer.writeAll(" (a lemma needs no manifest entry)\n") catch return error.OutOfMemory;
+    } else {
+        report.writer.print(", with `intheory {s}`\n", .{name}) catch return error.OutOfMemory;
+    }
+    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// Just past the newline ending the line `offset` sits on.
+fn endOfLine(source: []const u8, offset: u32) u32 {
+    var e = offset;
+    while (e < source.len and source[e] != '\n') e += 1;
+    if (e < source.len) e += 1;
+    return e;
+}
+
+fn firstLine(text: []const u8) []const u8 {
+    return text[0 .. std.mem.indexOfScalar(u8, text, '\n') orelse text.len];
+}
+
+fn theoremName(body: []const u8) ?[]const u8 {
+    const after = if (std.mem.startsWith(u8, body, "lemma ")) body["lemma ".len..] else body["theorem ".len..];
+    const t = std.mem.trimStart(u8, after, " \t");
+    var n: usize = 0;
+    while (n < t.len and ((t[n] >= 'a' and t[n] <= 'z') or (t[n] >= 'A' and t[n] <= 'Z') or (t[n] >= '0' and t[n] <= '9') or t[n] == '_')) n += 1;
+    return if (n == 0) null else t[0..n];
+}

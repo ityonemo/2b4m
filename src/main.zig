@@ -107,6 +107,186 @@ fn indexCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
     return 0;
 }
 
+const edit_usage =
+    "usage: 2b4m edit rename <file> <old> <new>\n" ++
+    "       2b4m edit prune <file>\n" ++
+    "       2b4m edit replace <file>                              # `<old>\\n@@@\\n<new>` on stdin\n" ++
+    "       2b4m edit insert-step <file> <theorem> <before-label> # step body on stdin\n" ++
+    "       2b4m edit insert-block <file> <theorem> <before-label> [--closer <label>]\n" ++
+    "       2b4m edit new-theorem <file> [before-theorem]         # whole theorem on stdin\n" ++
+    "  flags: --dry-run (print, write nothing) | --into <path> | --revert / --norevert\n";
+
+/// `2b4m edit <op>` — STRUCTURAL edits, each gated by a `check` of the result.
+///
+/// The gate is the point. An edit that breaks the file is REVERTED by default for
+/// the three operations that transform existing text (`rename`, `prune`,
+/// `replace`), because a broken result there is never what was wanted. The three
+/// GENERATIVE operations (`insert-step`, `insert-block`, `new-theorem`) default to
+/// `--norevert`: the inserted step is usually the thing being worked out, so a
+/// failing check is information to read, not a reason to throw the work away.
+/// `--revert` / `--norevert` override either default.
+fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
+    if (rest.len == 0) return fail("{s}", .{edit_usage});
+
+    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-theorem" };
+    const op = std.meta.stringToEnum(Op, rest[0]) orelse
+        return fail("error: unknown edit operation '{s}'\n{s}", .{ rest[0], edit_usage });
+
+    var positional: std.ArrayList([]const u8) = .empty;
+    var dry_run = false;
+    var into: ?[]const u8 = null;
+    var closer: ?[]const u8 = null;
+    // generative operations keep a failing edit; transforming ones revert it
+    var revert = switch (op) {
+        .rename, .prune, .replace => true,
+        .@"insert-step", .@"insert-block", .@"new-theorem" => false,
+    };
+    var i: usize = 1;
+    while (i < rest.len) : (i += 1) {
+        const arg = rest[i];
+        if (std.mem.eql(u8, arg, "--dry-run")) {
+            dry_run = true;
+        } else if (std.mem.eql(u8, arg, "--revert")) {
+            revert = true;
+        } else if (std.mem.eql(u8, arg, "--norevert")) {
+            revert = false;
+        } else if (std.mem.eql(u8, arg, "--into")) {
+            if (i + 1 >= rest.len) return fail("error: --into needs a path\n", .{});
+            i += 1;
+            into = rest[i];
+        } else if (std.mem.eql(u8, arg, "--closer")) {
+            if (i + 1 >= rest.len) return fail("error: --closer needs a step label\n", .{});
+            i += 1;
+            closer = rest[i];
+        } else if (std.mem.startsWith(u8, arg, "--")) {
+            return fail("error: unknown flag '{s}'\n{s}", .{ arg, edit_usage });
+        } else {
+            try positional.append(arena, arg);
+        }
+    }
+    if (closer != null and op != .@"insert-block") {
+        return fail("error: --closer applies to insert-block\n", .{});
+    }
+
+    const want: usize = switch (op) {
+        .rename => 3,
+        .prune, .replace => 1,
+        .@"insert-step", .@"insert-block" => 3,
+        .@"new-theorem" => 1,
+    };
+    const max: usize = if (op == .@"new-theorem") 2 else want;
+    if (positional.items.len < want or positional.items.len > max) return fail("{s}", .{edit_usage});
+
+    const path = positional.items[0];
+    // `edit` rewrites SOURCE TEXT, so it reads the file raw — a literate `.md`'s
+    // offsets would be the masked extraction's, not the file's.
+    if (std.mem.endsWith(u8, path, ".md")) {
+        return fail("error: edit takes a .b4m file; '{s}' is a literate document, whose 2b4m lives inside prose\n", .{path});
+    }
+    const source = readFile(arena, path) catch |e| switch (e) {
+        error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
+        else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
+    };
+
+    // the generative operations take their body on stdin
+    const stdin: []const u8 = switch (op) {
+        .replace, .@"insert-step", .@"insert-block", .@"new-theorem" => try readStdIn(arena),
+        else => "",
+    };
+
+    const result = switch (op) {
+        .rename => try b4m.edit.rename(arena, source, positional.items[1], positional.items[2]),
+        .prune => try b4m.edit.prune(arena, source),
+        .replace => try b4m.edit.replace(arena, source, stdin),
+        .@"insert-step" => try b4m.edit.insertStep(arena, source, positional.items[1], positional.items[2], stdin),
+        .@"insert-block" => try b4m.edit.insertBlock(arena, source, positional.items[1], positional.items[2], stdin, closer),
+        .@"new-theorem" => try b4m.edit.newTheorem(arena, source, stdin, if (positional.items.len == 2) positional.items[1] else null),
+    };
+
+    var buf: [4096]u8 = undefined;
+    if (!result.ok) {
+        var fw: Io.File.Writer = .init(.stderr(), io, &buf);
+        try fw.interface.writeAll(result.text);
+        try fw.interface.flush();
+        return 1;
+    }
+    const edited = result.source orelse {
+        // nothing to do (an empty prune) — report it and exit clean
+        var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+        try fw.interface.writeAll(result.text);
+        try fw.interface.flush();
+        return 0;
+    };
+
+    if (dry_run) {
+        var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+        try fw.interface.writeAll(result.text);
+        try fw.interface.writeAll("--- result (--dry-run: nothing written) ---\n");
+        try fw.interface.writeAll(edited);
+        try fw.interface.flush();
+        return 0;
+    }
+
+    const target = into orelse path;
+    try Io.Dir.cwd().writeFile(io, .{ .sub_path = target, .data = edited });
+
+    // THE GATE: check the result. `--into /dev/null` means the check cannot run
+    // on the written file, so it runs on the ORIGINAL path's new content only
+    // when that is where we wrote.
+    const check_path = target;
+    var verify: b4m.Verify = .{};
+    // THE GATE IS `--fast`, deliberately: this runs on every edit, so it has to be
+    // cheap enough not to be skipped. What that buys is the structural guarantee —
+    // the steps compose, the blocks discharge, the references resolve — which is
+    // exactly the class of damage a structural edit does. It does NOT drill into
+    // certificates, so a `check: OK` here is not a finished proof; the report says
+    // so, and plain `2b4m check` remains the finish line.
+    verify.trusted = b4m.Verify.Word.all();
+    const roots: []const b4m.Context.Root = &.{.{ .path = check_path }};
+    const checked = b4m.checkProject(io, arena, roots, null, readRaw, .filesystem, verify, std_root, false, false) catch null;
+
+    const check_ok = if (checked) |c| c.ok() else false;
+    var fw: Io.File.Writer = .init(if (check_ok) .stdout() else .stderr(), io, &buf);
+    const w = &fw.interface;
+    try w.writeAll(result.text);
+    if (check_ok) {
+        try w.print("check --fast: OK ({s}) — structure holds; plain `2b4m check` is the finish line\n", .{target});
+        try w.flush();
+        return 0;
+    }
+    if (checked) |c| {
+        try c.sink.render(w, c.files);
+    } else {
+        try w.writeAll("error: the edited file could not be checked\n");
+    }
+    if (revert) {
+        // In place: restore the original bytes. To `--into` a separate path:
+        // DELETE it. Writing the unedited original there would leave a file that
+        // never existed, reading as a copy of the subject rather than as "this
+        // edit was rejected".
+        if (into == null) {
+            try Io.Dir.cwd().writeFile(io, .{ .sub_path = target, .data = source });
+            try w.print("reverted {s} — the edit broke the check (pass --norevert to keep it)\n", .{target});
+        } else {
+            Io.Dir.cwd().deleteFile(io, target) catch {};
+            try w.print("reverted: discarded {s} — the edit broke the check (pass --norevert to keep it)\n", .{target});
+        }
+    } else {
+        try w.print("kept {s} despite the failing check (--norevert; pass --revert to undo)\n", .{target});
+    }
+    try w.flush();
+    return 1;
+}
+
+/// Read all of stdin — the body of a generative `edit` operation.
+fn readStdIn(arena: std.mem.Allocator) ![]const u8 {
+    var buf: [4096]u8 = undefined;
+    var fr: Io.File.Reader = .init(.stdin(), io, &buf);
+    var out: std.Io.Writer.Allocating = .init(arena);
+    _ = fr.interface.streamRemaining(&out.writer) catch {};
+    return out.toOwnedSlice();
+}
+
 const debug_usage =
     "usage: 2b4m debug accelerant <file> <line> [--model <Name>]…\n" ++
     "       2b4m debug accelerant <file> <theorem> <step-label> [--model <Name>]…\n" ++
@@ -540,8 +720,11 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 2 and std.mem.eql(u8, args[1], "debug")) {
         return debugCommand(arena, std_root, args[2..]);
     }
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "edit")) {
+        return editCommand(arena, std_root, args[2..]);
+    }
     const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--chaos[=SEED]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n       2b4m lint <file.b4m|.md>\n" ++
-        "       2b4m index <file.b4m>\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
+        "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-theorem …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
     if (args.len < 3 or !std.mem.eql(u8, args[1], "check")) {
         return fail(usage, .{});
     }

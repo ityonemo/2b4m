@@ -26,6 +26,25 @@ work.
 Branch commits are cheap — the pre-commit hook skips the strict sweep off `main`, so committing
 mid-proof costs seconds.
 
+## REACH FOR `2b4m edit` FIRST — it refuses what a script does silently
+
+Every rule below describes a way text-level editing destroys a proof. `2b4m edit` is the
+mechanized form of avoiding them: it addresses by STRUCTURE (a theorem, a step label, a
+declaration), REFUSES an ambiguous or unresolvable request, and CHECKS the result, reverting a
+transformation that broke the file.
+
+| instead of | use |
+|---|---|
+| a sed/python identifier substitution | `2b4m edit rename <file> <old> <new>` |
+| `s.replace(old, new)` | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
+| splicing a step at a computed line | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
+| hand-balancing a new nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
+| appending a theorem + its `intheory` | `… \| 2b4m edit new-theorem <file> [before-theorem]` |
+| deleting an orphaned alias by hand | `2b4m edit prune <file>` |
+
+`GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
+not cover — a mirror proof, a bulk restructuring, a deletion range.
+
 ## NEVER SLICE BY `str.index` IN A FILE WITH SIMILAR PROOFS
 
 `s.index("[by generalize generalize-q]")` finds the FIRST occurrence. In a file with a forward
@@ -41,6 +60,9 @@ Instead:
   here — ambiguity-detection is worth more than brevity.
 
 ## AFTER ANY BULK SUBSTITUTION, RUN THE DEPTH CHECKER BEFORE `check`
+
+(`2b4m edit insert-block` writes its own closing brace, so this is for the edits it does not
+cover — a bulk substitution, a hand restructuring.)
 
 The parser reports where it *choked*, not which block is unclosed — so repairing braces from its
 message is trial and error (fourteen attempts, once). Compute it instead:

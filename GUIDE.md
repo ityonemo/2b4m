@@ -2319,6 +2319,80 @@ b, a`). A permuted order is logically identical but fails α-matching, which bre
 too; naming/casing rules (future) are suspended for literate transliterations,
 which mirror their source's notation. See `design/conventions.md`.
 
+## Edit (structural edits, each gated by a check)
+
+`2b4m edit <op>` makes a STRUCTURAL change to a `.b4m` file and then checks the
+result. It exists because a textual edit cannot see the file's structure, and the
+three ways that bites are all routine: `s.replace(old, new)` hits comments and
+qualified names; `s.index(anchor)` finds the FIRST of two near-identical proofs,
+which is almost never the one meant; and a brace spliced at the wrong depth
+surfaces as a parse error hundreds of lines away. Each operation below works on
+LEXED TOKENS and **refuses an ambiguous or unresolvable request** rather than
+guessing — the refusal is the feature.
+
+| Command | What it does |
+|---|---|
+| `2b4m edit rename <file> <old> <new>` | an **identifier** rename, not a textual one. Rewrites every token spelled exactly `old` — so `peano.<old>` (ONE token, spelling `peano.<old>`) is untouched, which is what keeps a rename off a name belonging to another theory. In comments it rewrites a BACKTICKED `` `old` `` (a deliberate reference to the identifier) and REPORTS a bare prose mention without touching it, since prose may mean the ordinary word. Refuses an undeclared `old` and an already-taken `new`. |
+| `2b4m edit prune <file>` | drop top-level ALIASES nothing in the file cites — the repair for the `alias 'X' is never used` error. Scope is aliases only: a theorem or axiom nothing cites may be the file's whole point, so removing one is a mathematical decision, not a mechanical repair. |
+| `2b4m edit replace <file>` | a textual replacement that refuses a MISSING or **AMBIGUOUS** match. Reads `<old>\n@@@\n<new>` on stdin. The refusal is the whole difference from `s.replace`. |
+| `2b4m edit insert-step <file> <theorem> <before-label>` | insert a step read VERBATIM from stdin, re-indented from its own margin to the anchor's depth, immediately before `<before-label>`. The anchor is located WITHIN the named theorem, so two proofs sharing a label spelling cannot be confused. |
+| `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed**. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
+| `2b4m edit new-theorem <file> [before-theorem]` | add a whole theorem read from stdin, plus its `intheory` manifest entry (required for every exported theorem, and routinely forgotten). Placed before `[before-theorem]`, else at end of file. A `lemma` is exempt from the manifest and is placed without one. |
+
+**Flags.** `--dry-run` prints the result and writes nothing. `--into <path>`
+writes the result elsewhere, leaving the subject alone. `--revert` / `--norevert`
+override the per-operation default below.
+
+**The check gate, and what it promises.** After writing, `edit` runs the
+equivalent of `check --fast` on the result. `--fast` is deliberate: this runs on
+every edit, so it has to be cheap enough not to get skipped, and what it buys is
+exactly the class of damage a structural edit does — the steps compose, the blocks
+discharge, the references resolve. It does **not** drill into certificates, so
+`check --fast: OK` is not a finished proof; plain `2b4m check` remains the finish
+line (see "`--fast` IS A STRUCTURAL CHECK UP TO A TRUST BOUNDARY" above).
+
+**Revert policy is per-operation, because the right answer differs.** The three
+operations that TRANSFORM existing text — `rename`, `prune`, `replace` — revert on
+a failing check: a broken result there is never what was wanted. The three
+GENERATIVE ones — `insert-step`, `insert-block`, `new-theorem` — default to
+`--norevert`, because the inserted step is usually the thing being worked out, so
+a failing check is information to read rather than a reason to discard the work.
+Either way the command exits 1 and prints the checker's own diagnostic.
+
+### `insert-block`: you write the opening, the tool closes it
+
+The split is the point. Which binder to fix and which hypothesis to assume is
+CONTENT; the closing brace and the discharge step are bookkeeping at a depth
+that is easy to get wrong by hand. So stdin carries the opening exactly as it
+would appear in the file, brace open and nothing after it:
+
+```
+$ printf '@generalize-m |\n  fix m: Nat {\n    @conclusion-at-m |\n      add(ZERO, m) = m\n      [using specialize the-neutral-law(m)]\n' \
+    | 2b4m edit insert-block proof.b4m zeroIsLeftNeutralTwice conclusion
+inserted a `fix` block before `conclusion` in 'zeroIsLeftNeutralTwice', closed at indent 2, discharged by `generalize generalize-m`
+```
+
+and what lands in the file is the block plus its closing and discharge:
+
+```2b4m
+  @generalize-m |
+    fix m: Nat {
+      @conclusion-at-m |
+        add(ZERO, m) = m
+        [using specialize the-neutral-law(m)]
+    }
+  @discharge-m |
+    forall m: Nat; add(ZERO, m) = m
+    [by generalize generalize-m]
+```
+
+A body whose braces are already BALANCED is refused: closing the block is the
+whole job, so a closed body means `insert-step` was wanted. The discharge is
+fixed by the block kind — `fix` → `generalize` with a `forall` prefix on the
+block's last claim, `assume` → `discharge` with that claim behind the antecedent,
+`unpack` → `unpacked` with the witness-free claim — and the label follows the
+conventions in `agents/style-guide.md` (`@discharge-<var>` for a `fix`).
+
 ## Debug (inspect an accelerant's output)
 
 `2b4m debug accelerant <file> <selector>` reprints the **synthetic theorem** an

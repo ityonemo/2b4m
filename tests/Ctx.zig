@@ -92,3 +92,39 @@ pub fn failContains(self: Ctx, args: []const []const u8, stderr_fragment: []cons
     r.expectStdErrMatch(stderr_fragment);
     r.expectExitCode(1);
 }
+
+/// Success with a CONTAINMENT assertion on stdout: stdout matches `stdout_fragment`,
+/// exit 0. For a gate that cares about one line of a multi-line report (an `edit`
+/// dry-run prints the diff too) without pinning the whole thing.
+pub fn okContains(self: Ctx, args: []const []const u8, stdout_fragment: []const u8) void {
+    const r = self.run(args);
+    r.expectExitCode(0);
+    r.expectStdOutMatch(stdout_fragment);
+}
+
+/// `okContains` with `stdin` fed to the child — the shape every generative `edit`
+/// operation takes (the step/block/theorem body arrives on stdin).
+pub fn okContainsStdin(
+    self: Ctx,
+    args: []const []const u8,
+    stdin: []const u8,
+    stdout_fragment: []const u8,
+) void {
+    const r = self.run(args);
+    r.setStdIn(.{ .bytes = stdin });
+    r.expectExitCode(0);
+    r.expectStdOutMatch(stdout_fragment);
+}
+
+/// `failContains` with `stdin` fed to the child.
+pub fn failContainsStdin(
+    self: Ctx,
+    args: []const []const u8,
+    stdin: []const u8,
+    stderr_fragment: []const u8,
+) void {
+    const r = self.run(args);
+    r.setStdIn(.{ .bytes = stdin });
+    r.expectStdErrMatch(stderr_fragment);
+    r.expectExitCode(1);
+}

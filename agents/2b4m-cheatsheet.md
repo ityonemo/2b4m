@@ -99,6 +99,52 @@ axiom declared there that no theorem there rests on — which is why `std/` carr
 than leaving a caller to be the first to exercise one. If you add an axiom to
 `std/`, add the example that uses it.
 
+## `2b4m edit` — USE THIS INSTEAD OF A PYTHON SPLICE
+
+**Reach for `2b4m edit` before writing a script to edit a `.b4m` file.** Measured over a
+session's operations log, ad-hoc python edits broke the file structurally 9.5% of the time, and
+89% of those breaks were reference-graph damage (a dangling reference, an orphaned
+declaration) — not brace depth. Every operation below refuses an ambiguous or unresolvable
+request and then CHECKS the result, which is the property a script does not have.
+
+| want | command |
+|---|---|
+| rename an identifier | `2b4m edit rename <file> <old> <new>` |
+| drop uncited aliases | `2b4m edit prune <file>` |
+| replace exact text | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
+| add a step | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
+| add a nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
+| add a theorem | `… \| 2b4m edit new-theorem <file> [before-theorem]` |
+
+Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--norevert`.
+
+- **`rename` is an IDENTIFIER rename.** It rewrites tokens spelled exactly `old`, so
+  `peano.<old>` (one token) is left alone — a qualified name belongs to its source theory and
+  is never yours to respell. In comments it rewrites a **backticked** `` `old` `` and merely
+  REPORTS bare prose mentions. Refuses an undeclared `old` or a taken `new`.
+- **`replace` refuses an AMBIGUOUS match.** This is the one that prevents the classic
+  disaster: in a file holding a lemma and its mirror, `s.index(anchor)` finds the first, the
+  splice lands in the wrong proof, and the error surfaces hundreds of lines away.
+- **`insert-step`/`insert-block` locate the anchor WITHIN the named theorem**, so two proofs
+  sharing a label spelling cannot be confused. The body arrives verbatim on stdin and is
+  re-indented to the anchor's depth — write it at any margin.
+- **`insert-block`: write the opening UNCLOSED.** Which binder to fix and which hypothesis to
+  assume is content; the closing brace and the discharge step are bookkeeping, and the tool
+  supplies them — `fix` → `generalize` under a `forall` prefix, `assume` → `discharge` behind
+  the antecedent, `unpack` → `unpacked`. A balanced body is refused (that means `insert-step`).
+- **`new-theorem` writes the `intheory` entry**, which every exported theorem needs and which
+  is easy to forget. A `lemma` is placed without one.
+
+**The gate is `check --fast`, so `check --fast: OK` is not a finished proof** — it says the
+structure holds (steps compose, blocks discharge, references resolve), which is the damage
+class a structural edit does. Plain `2b4m check` is still the finish line.
+
+**Revert policy differs by operation, on purpose.** `rename`/`prune`/`replace` REVERT on a
+failing check (a broken transformation is never wanted). `insert-step`/`insert-block`/
+`new-theorem` KEEP it (the inserted step is usually the thing being worked out, so the
+diagnostic is information, not a reason to discard). Both exit 1 and print the checker's own
+error.
+
 ## THE AXIOMATIZATION RULE — write `hole` FIRST
 
 Three legitimate uses of `axiom`, and nothing else:
