@@ -95,6 +95,33 @@ noticing, reading a diagnostic, and composing a fix.
 whereis` resolves an identifier and the `--library` unused-axiom lint walks the graph, so the
 information is in hand.
 
+### `rename` IS NOT A TEXTUAL SUBSTITUTION — it is content-aware
+
+An identifier rename transforms the declaration graph: the ENTITY is renamed and every parsed
+REFERENCE to it rewritten. A token that merely spells the same letters is not a reference and
+must not be touched. Three tiers, and the middle one is the refinement that makes the command
+usable on this corpus (user, 2026-12-06):
+
+| where the spelling appears | action |
+|---|---|
+| a parsed reference — a citation, a model key, an alias target | **RENAME.** The primary job. |
+| inside BACKTICKS in a comment — ``` `UnitsGroup` ``` | **RENAME.** Backticks mark the token as the identifier being referred to, not prose. |
+| bare in prose — "the units group is…" | **LEAVE, and REPORT.** Prose may need rewording rather than substituting, and only a human (or a model reading for sense) can tell. |
+
+**Both halves of that are load-bearing, measured on this session's own `UnitsGroup` rename.**
+The comment `// … models \`group.b4m\` onto THAT with \`UnitsGroup\`, whose` HAD to change — a
+rename that skipped comments would have left a stale cross-reference pointing at a name that no
+longer exists. And in the same commit the phrase "the units group" appearing as ENGLISH had to
+be REWRITTEN, not substituted, because the sentence's content was "F* is not the units group" —
+a claim about two different objects, which no substitution produces.
+
+So: never a blind `sed`, never a comment-blind AST rename. Backticks are the corpus's own
+marker for "this is code", and the command should honour it.
+
+The report must therefore list the bare-prose hits separately — "3 sites renamed, 2 comment
+references updated, 4 prose mentions NOT touched (listed)" — so the author knows where prose
+still needs attention. Without that line a rename looks complete when it is not.
+
 ### What it must guarantee
 
 1. **Atomic.** Either the file is edited AND `check --fast` passes, or the file is untouched.
