@@ -1,0 +1,526 @@
+// std/real/function.b4m — FUNCTIONS ℝ→ℝ: the sort, its comprehension, and the POINTWISE
+// CONSTRUCTIONS built from it.
+//
+// WHY THIS IS NOT PART OF A CONTINUITY FILE. `Fn` is a sort of functions and
+// `functionFromSpec` realizes one from a single-valued spec. Neither mentions a limit, a
+// metric or a neighbourhood — they are function theory, and everything here is provable
+// without any notion of nearness. A continuity layer IMPORTS this file; it does not own it.
+//
+// WHAT A CALLER GETS. Seven pointwise builders — the negation, sum, product, scaling, shift,
+// tilt, and the identity. Each is `functionFromSpec` at a spec `\z v. v = <expr>`, which picks
+// exactly one value per argument because the expression IS that value. A construction that
+// arrives as a builder rather than a hypothesis costs its callers nothing.
+//
+// WHY THE BUILDERS MATTER. Without them a derived function can only reach a theorem as an
+// extra hypothesis, pushing the construction onto every caller — and a theorem that must
+// EXHIBIT a function (a derivative transfer, say) cannot be stated at all.
+//
+// THE ABSTRACT THEORY IS MODELLED, not re-proved: `std/function.b4m` holds the two-sorted
+// version, and `RealFunctionsAreFunctions` maps it onto this one at `Left = Right = Real`.
+theory real <<< "std/real.b4m"
+theory function <<< "std/function.b4m"
+
+sort Real = real.Real
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+
+// What this file proves (verified manifest):
+intheory aPointwiseNegationExists
+intheory aPointwiseSumExists
+intheory aPointwiseProductExists
+intheory aPointwiseScalingExists
+intheory aPointwiseShiftExists
+intheory aPointwiseTiltExists
+intheory theIdentityFunctionExists
+
+// -- the function sort -------------------------------------------------------------------
+//
+// `Fn` is PRIMITIVE here and `std/function.b4m`'s abstract version is modelled onto it, rather
+// than aliased: a model retypes a TRANSFERRED proof, which an alias cannot receive.
+sort Fn
+oper apply(f: Fn, a: Real) => Real
+
+axiom functionExtensionality: forall f, g: Fn;
+  (forall a: Real; apply(f, a) = apply(g, a)) -> f = g
+
+// BUILDING A REAL FUNCTION FROM A SPEC, the ℝ→ℝ instance of `std/function.b4m`'s builder and
+// the exact analogue of `std/real/sequence.b4m`'s `sequenceFromSpec`. A spec picking exactly
+// one value per argument is realized by an `Fn`.
+//
+// DECLARED LOCALLY AND THE ABSTRACT ONE MODELLED ONTO IT, the same shape
+// `ARealSequenceIsASequence` uses: a schema cannot be reached through a model's retyping
+// unless the target exists to receive it.
+//
+// WHY IT IS NEEDED. Every POINTWISE construction on functions wants it — the negation `−f`
+// that turns a minimum into a maximum, the tilted `f − secant` the mean value theorem
+// subtracts, sums and products later. Without it such a function can only arrive as an extra
+// hypothesis, which pushes the construction onto every caller.
+axiom functionFromSpec(spec(Real, Real)):
+  (forall a: Real; exists b: Real;
+  spec(a, b) and (forall b2: Real; spec(a, b2) -> b = b2))
+  -> (exists f: Fn; forall a: Real; spec(a, apply(f, a)))
+
+
+model RealFunctionsAreFunctions {
+  function.Left: Real
+  function.Right: Real
+  function.Fn: Fn
+  function.apply: apply
+  function.functionExtensionality <- functionExtensionality
+  function.functionFromSpec <- functionFromSpec
+}
+
+
+
+// THE POINTWISE NEGATION EXISTS. Derived, not assumed: the spec `\z v. v = −f(z)` picks exactly
+// one value per argument, so `functionFromSpec` realizes it. This is the function Rolle's
+// theorem needs, since the extreme value theorem supplies a maximum where a minimum is wanted.
+theorem aPointwiseNegationExists: forall f: Fn;
+  exists g: Fn; forall z: Real; apply(g, z) = real.neg(apply(f, z))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-z |
+        fix z: Real {
+          @value-is-itself |
+            real.neg(apply(f, z)) = real.neg(apply(f, z))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = real.neg(apply(f, z)) {
+                  @matches |
+                    v2 = real.neg(apply(f, z))
+                    [by hypothesis given-matches]
+                  @conclusion-same |
+                    real.neg(apply(f, z)) = v2
+                    [by symmetry matches]
+                }
+              @conclusion-at-v2 |
+                v2 = real.neg(apply(f, z)) -> real.neg(apply(f, z)) = v2
+                [by discharge given-matches]
+            }
+          @only-one |
+            forall v2: Real;
+              v2 = real.neg(apply(f, z)) -> real.neg(apply(f, z)) = v2
+            [by generalize generalize-v2]
+          @both |
+            real.neg(apply(f, z)) = real.neg(apply(f, z))
+              and (forall v2: Real;
+              v2 = real.neg(apply(f, z)) -> real.neg(apply(f, z)) = v2)
+            [by both value-is-itself only-one]
+          @conclusion-witness-at-z |
+            exists v: Real; v = real.neg(apply(f, z))
+              and (forall v2: Real; v2 = real.neg(apply(f, z)) -> v = v2)
+            [by witness(real.neg(apply(f, z))) both]
+        }
+      @spec-is-single-valued |
+        forall z: Real; exists v: Real; v = real.neg(apply(f, z))
+          and (forall v2: Real; v2 = real.neg(apply(f, z)) -> v = v2)
+        [by generalize generalize-z]
+      @conclusion-at-f |
+        exists g: Fn; forall z: Real; apply(g, z) = real.neg(apply(f, z))
+        [using instantiation functionFromSpec((fun z: Real, v: Real => v = real.neg(apply(f, z)))) spec-is-single-valued]
+    }
+  @conclusion |
+    forall f: Fn;
+      exists g: Fn; forall z: Real; apply(g, z) = real.neg(apply(f, z))
+    [by generalize generalize-f]
+qed
+
+// THE POINTWISE SUM EXISTS.
+theorem aPointwiseSumExists: forall f, h: Fn;
+  exists g: Fn; forall z: Real; apply(g, z) = add(apply(f, z), apply(h, z))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-h |
+        fix h: Fn {
+          @generalize-z |
+            fix z: Real {
+              @value-is-itself |
+                add(apply(f, z), apply(h, z)) = add(apply(f, z), apply(h, z))
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Real {
+                  @given-matches |
+                    assume v2 = add(apply(f, z), apply(h, z)) {
+                      @matches |
+                        v2 = add(apply(f, z), apply(h, z))
+                        [by hypothesis given-matches]
+                      @conclusion-same |
+                        add(apply(f, z), apply(h, z)) = v2
+                        [by symmetry matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = add(apply(f, z), apply(h, z)) ->
+                      add(apply(f, z), apply(h, z)) = v2
+                    [by discharge given-matches]
+                }
+              @only-one |
+                forall v2: Real;
+                  v2 = add(apply(f, z), apply(h, z)) ->
+                  add(apply(f, z), apply(h, z)) = v2
+                [by generalize generalize-v2]
+              @both |
+                add(apply(f, z), apply(h, z)) = add(apply(f, z), apply(h, z))
+                  and (forall v2: Real;
+                  v2 = add(apply(f, z), apply(h, z)) ->
+                  add(apply(f, z), apply(h, z)) = v2)
+                [by both value-is-itself only-one]
+              @conclusion-witness-at-z |
+                exists v: Real; v = add(apply(f, z), apply(h, z))
+                  and (forall v2: Real;
+                  v2 = add(apply(f, z), apply(h, z)) -> v = v2)
+                [by witness(add(apply(f, z), apply(h, z))) both]
+            }
+          @spec-is-single-valued |
+            forall z: Real; exists v: Real; v = add(apply(f, z), apply(h, z))
+              and (forall v2: Real;
+              v2 = add(apply(f, z), apply(h, z)) -> v = v2)
+            [by generalize generalize-z]
+          @conclusion-at-h |
+            exists g: Fn; forall z: Real;
+              apply(g, z) = add(apply(f, z), apply(h, z))
+            [using instantiation functionFromSpec((fun z: Real, v: Real => v = add(apply(f, z), apply(h, z)))) spec-is-single-valued]
+        }
+      @discharge-h |
+        forall h: Fn;
+          exists g: Fn; forall z: Real;
+          apply(g, z) = add(apply(f, z), apply(h, z))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall f, h: Fn;
+      exists g: Fn; forall z: Real;
+      apply(g, z) = add(apply(f, z), apply(h, z))
+    [by generalize generalize-f]
+qed
+
+// THE POINTWISE PRODUCT EXISTS.
+theorem aPointwiseProductExists: forall f, h: Fn;
+  exists g: Fn; forall z: Real; apply(g, z) = mul(apply(f, z), apply(h, z))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-h |
+        fix h: Fn {
+          @generalize-z |
+            fix z: Real {
+              @value-is-itself |
+                mul(apply(f, z), apply(h, z)) = mul(apply(f, z), apply(h, z))
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Real {
+                  @given-matches |
+                    assume v2 = mul(apply(f, z), apply(h, z)) {
+                      @matches |
+                        v2 = mul(apply(f, z), apply(h, z))
+                        [by hypothesis given-matches]
+                      @conclusion-same |
+                        mul(apply(f, z), apply(h, z)) = v2
+                        [by symmetry matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = mul(apply(f, z), apply(h, z)) ->
+                      mul(apply(f, z), apply(h, z)) = v2
+                    [by discharge given-matches]
+                }
+              @only-one |
+                forall v2: Real;
+                  v2 = mul(apply(f, z), apply(h, z)) ->
+                  mul(apply(f, z), apply(h, z)) = v2
+                [by generalize generalize-v2]
+              @both |
+                mul(apply(f, z), apply(h, z)) = mul(apply(f, z), apply(h, z))
+                  and (forall v2: Real;
+                  v2 = mul(apply(f, z), apply(h, z)) ->
+                  mul(apply(f, z), apply(h, z)) = v2)
+                [by both value-is-itself only-one]
+              @conclusion-witness-at-z |
+                exists v: Real; v = mul(apply(f, z), apply(h, z))
+                  and (forall v2: Real;
+                  v2 = mul(apply(f, z), apply(h, z)) -> v = v2)
+                [by witness(mul(apply(f, z), apply(h, z))) both]
+            }
+          @spec-is-single-valued |
+            forall z: Real; exists v: Real; v = mul(apply(f, z), apply(h, z))
+              and (forall v2: Real;
+              v2 = mul(apply(f, z), apply(h, z)) -> v = v2)
+            [by generalize generalize-z]
+          @conclusion-at-inner |
+            exists g: Fn; forall z: Real;
+              apply(g, z) = mul(apply(f, z), apply(h, z))
+            [using instantiation functionFromSpec((fun z: Real, v: Real => v = mul(apply(f, z), apply(h, z)))) spec-is-single-valued]
+        }
+      @discharge-h |
+        forall h: Fn;
+          exists g: Fn; forall z: Real;
+          apply(g, z) = mul(apply(f, z), apply(h, z))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall f, h: Fn;
+      exists g: Fn; forall z: Real;
+      apply(g, z) = mul(apply(f, z), apply(h, z))
+    [by generalize generalize-f]
+qed
+
+// THE POINTWISE SHIFT BY A CONSTANT EXISTS.
+theorem aPointwiseShiftExists: forall f: Fn; forall k: Real;
+  exists g: Fn; forall z: Real; apply(g, z) = sub(apply(f, z), k)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-k |
+        fix k: Real {
+          @generalize-z |
+            fix z: Real {
+              @value-is-itself |
+                sub(apply(f, z), k) = sub(apply(f, z), k)
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Real {
+                  @given-matches |
+                    assume v2 = sub(apply(f, z), k) {
+                      @matches |
+                        v2 = sub(apply(f, z), k)
+                        [by hypothesis given-matches]
+                      @conclusion-same |
+                        sub(apply(f, z), k) = v2
+                        [by symmetry matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = sub(apply(f, z), k) ->
+                      sub(apply(f, z), k) = v2
+                    [by discharge given-matches]
+                }
+              @only-one |
+                forall v2: Real;
+                  v2 = sub(apply(f, z), k) ->
+                  sub(apply(f, z), k) = v2
+                [by generalize generalize-v2]
+              @both |
+                sub(apply(f, z), k) = sub(apply(f, z), k)
+                  and (forall v2: Real;
+                  v2 = sub(apply(f, z), k) ->
+                  sub(apply(f, z), k) = v2)
+                [by both value-is-itself only-one]
+              @conclusion-witness-at-z |
+                exists v: Real; v = sub(apply(f, z), k)
+                  and (forall v2: Real;
+                  v2 = sub(apply(f, z), k) -> v = v2)
+                [by witness(sub(apply(f, z), k)) both]
+            }
+          @spec-is-single-valued |
+            forall z: Real; exists v: Real; v = sub(apply(f, z), k)
+              and (forall v2: Real;
+              v2 = sub(apply(f, z), k) -> v = v2)
+            [by generalize generalize-z]
+          @conclusion-at-k |
+            exists g: Fn; forall z: Real;
+              apply(g, z) = sub(apply(f, z), k)
+            [using instantiation functionFromSpec((fun z: Real, v: Real => v = sub(apply(f, z), k))) spec-is-single-valued]
+        }
+      @discharge-k |
+        forall k: Real;
+          exists g: Fn; forall z: Real;
+          apply(g, z) = sub(apply(f, z), k)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall f: Fn; forall k: Real;
+      exists g: Fn; forall z: Real;
+      apply(g, z) = sub(apply(f, z), k)
+    [by generalize generalize-f]
+qed
+
+// applies to `f` before handing it to Rolle.
+theorem aPointwiseTiltExists: forall f: Fn; forall m, p: Real;
+  exists g: Fn; forall z: Real;
+  apply(g, z) = sub(apply(f, z), mul(m, sub(z, p)))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-m |
+        fix m: Real {
+          @generalize-p |
+            fix p: Real {
+              @generalize-z |
+                fix z: Real {
+                  @value-is-itself |
+                    sub(apply(f, z), mul(m, sub(z, p)))
+                      = sub(apply(f, z), mul(m, sub(z, p)))
+                    [by reflexivity]
+                  @generalize-v2 |
+                    fix v2: Real {
+                      @given-matches |
+                        assume v2 = sub(apply(f, z), mul(m, sub(z, p))) {
+                          @matches |
+                            v2 = sub(apply(f, z), mul(m, sub(z, p)))
+                            [by hypothesis given-matches]
+                          @conclusion-same |
+                            sub(apply(f, z), mul(m, sub(z, p))) = v2
+                            [by symmetry matches]
+                        }
+                      @conclusion-at-v2 |
+                        v2 = sub(apply(f, z), mul(m, sub(z, p))) ->
+                          sub(apply(f, z), mul(m, sub(z, p))) = v2
+                        [by discharge given-matches]
+                    }
+                  @only-one |
+                    forall v2: Real;
+                      v2 = sub(apply(f, z), mul(m, sub(z, p))) ->
+                      sub(apply(f, z), mul(m, sub(z, p))) = v2
+                    [by generalize generalize-v2]
+                  @both |
+                    sub(apply(f, z), mul(m, sub(z, p)))
+                      = sub(apply(f, z), mul(m, sub(z, p)))
+                      and (forall v2: Real;
+                      v2 = sub(apply(f, z), mul(m, sub(z, p))) ->
+                      sub(apply(f, z), mul(m, sub(z, p))) = v2)
+                    [by both value-is-itself only-one]
+                  @conclusion-witness-at-z |
+                    exists v: Real; v = sub(apply(f, z), mul(m, sub(z, p)))
+                      and (forall v2: Real;
+                      v2 = sub(apply(f, z), mul(m, sub(z, p))) -> v = v2)
+                    [by witness(sub(apply(f, z), mul(m, sub(z, p)))) both]
+                }
+              @spec-is-single-valued |
+                forall z: Real;
+                  exists v: Real; v = sub(apply(f, z), mul(m, sub(z, p)))
+                  and (forall v2: Real;
+                  v2 = sub(apply(f, z), mul(m, sub(z, p))) -> v = v2)
+                [by generalize generalize-z]
+              @conclusion-at-p |
+                exists g: Fn; forall z: Real;
+                  apply(g, z) = sub(apply(f, z), mul(m, sub(z, p)))
+                [using instantiation functionFromSpec((fun z: Real, v: Real => v = sub(apply(f, z), mul(m, sub(z, p))))) spec-is-single-valued]
+            }
+          @discharge-p |
+            forall p: Real;
+              exists g: Fn; forall z: Real;
+              apply(g, z) = sub(apply(f, z), mul(m, sub(z, p)))
+            [by generalize generalize-p]
+        }
+      @discharge-m |
+        forall m, p: Real;
+          exists g: Fn; forall z: Real;
+          apply(g, z) = sub(apply(f, z), mul(m, sub(z, p)))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall f: Fn; forall m, p: Real;
+      exists g: Fn; forall z: Real;
+      apply(g, z) = sub(apply(f, z), mul(m, sub(z, p)))
+    [by generalize generalize-f]
+qed
+
+// THE IDENTITY FUNCTION EXISTS.
+theorem theIdentityFunctionExists:
+  exists g: Fn; forall z: Real; apply(g, z) = z
+proof
+  @generalize-z |
+    fix z: Real {
+      @value-is-itself |
+        z = z
+        [by reflexivity]
+      @generalize-v2 |
+        fix v2: Real {
+          @given-matches |
+            assume v2 = z {
+              @matches |
+                v2 = z
+                [by hypothesis given-matches]
+              @conclusion-same |
+                z = v2
+                [by symmetry matches]
+            }
+          @conclusion-at-v2 |
+            v2 = z -> z = v2
+            [by discharge given-matches]
+        }
+      @only-one |
+        forall v2: Real; v2 = z -> z = v2
+        [by generalize generalize-v2]
+      @both |
+        z = z and (forall v2: Real; v2 = z -> z = v2)
+        [by both value-is-itself only-one]
+      @conclusion-witness-at-z |
+        exists v: Real; v = z and (forall v2: Real; v2 = z -> v = v2)
+        [by witness(z) both]
+    }
+  @spec-is-single-valued |
+    forall z: Real;
+      exists v: Real; v = z and (forall v2: Real; v2 = z -> v = v2)
+    [by generalize generalize-z]
+  @conclusion |
+    exists g: Fn; forall z: Real; apply(g, z) = z
+    [using instantiation functionFromSpec((fun z: Real, v: Real => v = z)) spec-is-single-valued]
+qed
+
+// THE POINTWISE SCALING EXISTS: `m · f(z)`.
+theorem aPointwiseScalingExists: forall f: Fn; forall m: Real;
+  exists g: Fn; forall z: Real; apply(g, z) = mul(m, apply(f, z))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-m |
+        fix m: Real {
+          @generalize-z |
+            fix z: Real {
+              @value-is-itself |
+                mul(m, apply(f, z)) = mul(m, apply(f, z))
+                [by reflexivity]
+              @generalize-v2 |
+                fix v2: Real {
+                  @given-matches |
+                    assume v2 = mul(m, apply(f, z)) {
+                      @matches |
+                        v2 = mul(m, apply(f, z))
+                        [by hypothesis given-matches]
+                      @conclusion-same |
+                        mul(m, apply(f, z)) = v2
+                        [by symmetry matches]
+                    }
+                  @conclusion-at-v2 |
+                    v2 = mul(m, apply(f, z)) -> mul(m, apply(f, z)) = v2
+                    [by discharge given-matches]
+                }
+              @only-one |
+                forall v2: Real;
+                  v2 = mul(m, apply(f, z)) -> mul(m, apply(f, z)) = v2
+                [by generalize generalize-v2]
+              @both |
+                mul(m, apply(f, z)) = mul(m, apply(f, z))
+                  and (forall v2: Real;
+                  v2 = mul(m, apply(f, z)) -> mul(m, apply(f, z)) = v2)
+                [by both value-is-itself only-one]
+              @conclusion-witness-at-z |
+                exists v: Real; v = mul(m, apply(f, z))
+                  and (forall v2: Real;
+                  v2 = mul(m, apply(f, z)) -> v = v2)
+                [by witness(mul(m, apply(f, z))) both]
+            }
+          @spec-is-single-valued |
+            forall z: Real;
+              exists v: Real; v = mul(m, apply(f, z))
+              and (forall v2: Real; v2 = mul(m, apply(f, z)) -> v = v2)
+            [by generalize generalize-z]
+          @conclusion-at-m |
+            exists g: Fn; forall z: Real;
+              apply(g, z) = mul(m, apply(f, z))
+            [using instantiation functionFromSpec((fun z: Real, v: Real => v = mul(m, apply(f, z)))) spec-is-single-valued]
+        }
+      @discharge-m |
+        forall m: Real;
+          exists g: Fn; forall z: Real;
+          apply(g, z) = mul(m, apply(f, z))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall f: Fn; forall m: Real;
+      exists g: Fn; forall z: Real; apply(g, z) = mul(m, apply(f, z))
+    [by generalize generalize-f]
+qed
