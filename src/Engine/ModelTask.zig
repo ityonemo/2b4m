@@ -222,6 +222,19 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 return diagAt(self, task, mapping.target.start, "'{s}' has {d} definition clause(s) but '{s}' has {d} — a definitional discharge pairs them arm for arm", .{ try tokText(self, mapping.target), tgt_arms, try tokText(self, mapping.source), src_arms });
             const src_sym = self.interner.stringBytes(mapping.source.name);
             const tgt_sym = self.interner.stringBytes(mapping.target.name);
+            // THE SYMBOL PAIR COMES FREE. `base.f <- tgt.f` already names both symbols, so the
+            // interpretation `base.f := tgt.f` is written down here — requiring a separate
+            // `base.f: tgt.f` line to restate it is pure redundancy. Pairing the clauses without
+            // mapping the symbol would also be incoherent: the clause bodies MENTION the symbol,
+            // so a transferred clause that did not remap it would still speak of the source.
+            //
+            // The converse does NOT hold, which is why `:` stays a form of its own: a source
+            // definition block may be interpreted by a target that is a bare `oper`/`pred` with
+            // no clauses to pair (an abstract theory's `sub`, say, against a carrier whose `sub`
+            // IS definitional). That is `:` alone, and it is correct.
+            if (try resolveEntity(self, h, task.file, source, mapping.source, .ident, &blocker)) |ssym|
+                if (try resolveEntity(self, h, task.file, source, mapping.target, .ident, &blocker)) |tsym|
+                    try overlay.append(self.arena, .{ .src = ssym, .tgt = tsym });
             for (0..src_arms) |arm| {
                 var s_tok = mapping.source;
                 s_tok.name = try self.interner.definitionClauseName(self.arena, src_sym, arm);
