@@ -1672,60 +1672,82 @@ reproduces it. A `define` reached by qualified name from another file is the nar
 ℂ's normed model is currently the ONLY site in the corpus that does this, which is consistent
 with it being a latent resolution race nothing else exercises.
 
-## 39. GUIDANCE GAP: where a guard must LITERALLY appear, and why I called a slog an impossibility
+## 39. A GUARDED TERM CAN BE COPIED BUT NOT CONSTRUCTED: the guard must be the ANTECEDENT, verbatim
 
-Two separate things, the second worse than the first.
+Measured with eighteen probes. The earlier version of this entry was wrong twice — first
+claiming a flat impossibility, then claiming the fix was a one-level hoist. The hoist is real
+but does not reach far enough, and the boundary is sharper than either version said.
 
-### The mechanical rule, measured
+### The rule
 
-A guarded term inside a formula produced by `discharge` must have its guard appear
-**verbatim as an enclosing antecedent**. Being *derivable* from one is not enough.
-
-Probes, all against `oper div(a: Real, b: Real) => Real requires nonzero(b)`:
+A step whose formula contains a guarded term owes that guard, and the guard is discharged
+**only against an antecedent that states it verbatim**. Not from a derived step; not from an
+antecedent that implies it.
 
 | shape | result |
 |---|---|
-| guarded `div` as an ordinary step, guard derived above it in the same block | **passes** |
-| guard is an enclosing antecedent, verbatim (`assume nonzero(sub(z, a))`) | **passes** |
-| guard derived from an enclosing antecedent (`assume z != a`, then derive `nonzero`) | FAILS |
-| guard derived from the antecedent being discharged | FAILS |
+| guarded `div` as an ordinary step, guard derived above it, goal has no guarded term | passes |
+| `assume nonzero(sub(z,a))` → state / discharge / specialize the guarded formula | **passes** |
+| `assume z != a` → derive `nonzero(sub(z,a))` → state the guarded formula | FAILS |
+| `specialize` a `forall z; z != a -> …div(…,sub(z,a))` at a bare `z`, guard derived | FAILS |
+| `discharge` producing `z != a -> …div(…,sub(z,a))` | FAILS |
+| COPY such a formula from a hypothesis without touching its interior | passes |
 
-So the fix for the failing shapes is mechanical: **hoist the guard into its own antecedent**
-and state the theorem as `nonzero(sub(z, a)) -> …` rather than `z != a -> …`, supplying it at
-each call site from `aDifferenceOfDistinctRealsIsNonzero`. The last two rows are a slog, not a
-wall.
+So a `forall z; z != a -> P(div(…, sub(z,a)))` formula can be **copied** (probe 16: hypothesis
+in, same formula out, fully verified) but never **constructed** — and it cannot even be
+`specialize`d at a variable, because the instance contains the guarded term.
 
-This is consistent with entry 36 and with `GUIDE.md`'s "discharged against facts available at
-the use site" — but neither says that for a DISCHARGED conclusion "available" means
-*syntactically present as an antecedent*, which is the whole content of the rule. **That is the
-guidance to add.**
+### Consequence for `isDerivativeAt`
 
-### The real failure: a slog got promoted to an impossibility
+`std/real/continuity.b4m` fixes the quotient spec at `z != a ->`:
 
-The first version of this entry asserted "a guard is not discharged from an in-scope
-antecedent, so a quotient cannot be stated under `assume`", listed three blocked routes, and
-proposed engine changes. The hoisting workaround was never tried. The entry was wrong, and
-wrong in the expensive direction: it wrote a false limitation into the project's record and
-abandoned Rolle's theorem on the strength of it.
+```2b4m
+axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Real;
+  isDerivativeAt(f, a, d) iff
+  (exists q: Fn;
+  (forall z: Real; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+  and tendsTo(q, a, d))
+```
 
-The tell was available at the time. Three routes failing with the SAME error message is
-evidence about one check, not about the mathematics — and a tautology `P -> P` failing should
-read as "I am holding the tool wrong", not "the tool cannot do this".
+Every theorem that CONSUMES a derivative is fine — `theDerivativeIsUnique` unpacks two
+quotients and concludes `apply(q1,z) = apply(q2,z)`, with no guarded term in anything it
+writes. Every theorem that must EXHIBIT a quotient is blocked, because the existential's body
+is exactly the shape that cannot be constructed.
 
-**The habit to add guidance against:** 2b4m makes you discharge obligations that a tactic-heavy
-assistant (`simp`, typeclass inference, `omega`) discharges invisibly. Guards, totality,
-sort-side conditions, index arithmetic — these are *work you do here that you would not do
-there*, and the work is often several hundred lines that feel like they should not be
-necessary. That feeling is not evidence of a defect.
+The hoisted form IS provable: `theNegationsQuotientIsTheNegatedQuotient` (committed) states
+`nonzero(sub(z,a)) -> …` and the whole pointwise transfer goes through at that shape. What is
+missing is the **bridge** from the hoisted form back to the axiom's form, and that bridge is
+itself a `discharge` producing `z != a -> …div…` — the failing row above.
 
-So: before recording any limitation, **vary the shape and re-probe**. In particular try moving
-a hypothesis to a different nesting level, and try stating it verbatim rather than deriving it.
-Record a limitation only with a minimal fixture AND a statement of what was varied — and never
-let "I could not find the move" become "there is no move".
+### What would unblock it, cheapest first
 
-Fixture: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` — the two
-failing rows above. It is a genuine rough edge worth smoothing (the elaborator could search
-derived steps, as it already does for a non-discharged step); it is not a blocker.
+1. **Discharge a guard from facts in scope**, not only from a verbatim antecedent. `GUIDE.md`'s
+   `oper` section already promises "discharged against facts available at the use site", and a
+   derived step in the same block is such a fact. This is the general fix and makes the other
+   two unnecessary.
+2. **Restate `definitionOfIsDerivativeAt` with the guard hoisted** — `nonzero(sub(z,a)) ->`
+   instead of `z != a ->`. Equivalent mathematically (`aDifferenceOfDistinctRealsIsNonzero` is
+   one direction, and the converse is `nonzeroMeaning`), and it moves every consumer onto the
+   shape that works. Touches `std/real/metric/differentiable.b4m` and both carriers' models.
+3. A guard-free quotient relation as the primitive, with `div` derived.
+
+### The process lesson, which is the part worth keeping
+
+Three different wrong conclusions in one session, each from stopping too early:
+
+* "impossible" — after three same-error failures, before varying the shape;
+* "a one-level hoist fixes it" — after one probe passed, before testing whether the hoisted
+  form could be converted back;
+* and in between, abandoning Rolle's theorem on the strength of the first.
+
+2b4m makes you discharge obligations a tactic-heavy assistant discharges invisibly. The slog is
+the job. But the converse habit is just as costly: **one passing probe is not a route.** Probe
+the whole path end to end — including the step that hands the result to its consumer — before
+declaring either a blocker or a fix. A claim about the engine needs a matrix, not an anecdote.
+
+Fixtures: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` (a failing
+row). Probes 1-18 are in the session scratchpad; the passing hoisted shape is live in
+`std/real/continuity/negation.b4m`.
 
 ## Source files
 
