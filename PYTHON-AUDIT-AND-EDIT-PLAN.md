@@ -170,16 +170,21 @@ tool already understands, not building a new parser.
    justified), against 9.5% that were structural breakage. Auto-reverting the former would
    discard correct edits and make the command unusable mid-proof.
 
-   So the two modes split by what the author is doing, not by how careful they are being:
+   **THE DEFAULT FOLLOWS THE OPERATION, not a global preference** — because whether a check
+   failure means "I broke something" depends entirely on which operation ran:
 
-   | mode | for | on failure |
+   | operation | default | why |
    |---|---|---|
-   | default | a mechanical edit that must not break the file — a rename, a prune, a sweep across 125 sites | revert, report, exit nonzero |
-   | `--norevert` | building a proof, where red is the expected state | keep the edit, report, exit nonzero |
+   | `rename`, `prune`, `replace` | **revert** | a mechanical edit over existing, proved content: a failure means the edit was wrong, and the file was green a moment ago |
+   | `insert-step`, `new-theorem` | **`--norevert`** | these ADD an unproved step or theorem, so the check is EXPECTED to fail; reverting would delete the scaffold the author just asked for, every time |
 
-   The report is the point in both, and BOTH exit nonzero — what `--norevert` suppresses is the
-   revert, not the rejection. The author still learns the edit broke something; the file just
-   keeps it.
+   Both are overridable (`--revert` / `--norevert`), and both report, and both exit nonzero —
+   what `--norevert` suppresses is the REVERT, not the rejection. The author still learns what
+   the check said; the file just keeps the edit.
+
+   Getting this default wrong in either direction makes the command unusable: a reverting
+   `insert-step` can never succeed, and a non-reverting `rename` leaves exactly the broken
+   intermediate state the whole design exists to prevent.
 2. **Ambiguity is an error, never a silent choice.** The property `Edit` has and `assert old in
    s` does not.
 3. **Reports what it did** — which sites changed, which declarations were pruned — so a
