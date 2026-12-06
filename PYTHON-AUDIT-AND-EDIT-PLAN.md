@@ -122,6 +122,42 @@ The report must therefore list the bare-prose hits separately — "3 sites renam
 references updated, 4 prose mentions NOT touched (listed)" — so the author knows where prose
 still needs attention. Without that line a rename looks complete when it is not.
 
+### The generative half: `new-theorem` and `insert-step`
+
+`rename` and `prune` repair the reference graph. These two write NEW structure, and they attack
+the failures the audit's counters could not see — the handful of 4-to-8-round episodes where
+each repair produced a DIFFERENT error, so no same-kind streak existed to count. Every one of
+them was a step or block inserted into a nesting whose surrounding closers and statements then
+had to be adjusted consistently:
+
+| incident | what went wrong |
+|---|---|
+| Rolle's closers | `fix g` never closed; `discharge-g` at depth 1 instead of 2; a doubled brace |
+| a `fix m` insertion | placed AFTER the `assume`, so the binder never opened |
+| a `fix tilt_base` insertion | closer depth wrong, a discharged conclusion mentioned a free binder, and 5 outer closer statements each needed the new binder added |
+| removing a `fix c` level | the level went, its closers survived |
+
+**`2b4m edit insert-step <file> <theorem> --after <label> ...`** — insert a step, or an
+`assume`/`fix`/`unpack` BLOCK, at a named position. The command owns what a hand edit keeps
+getting wrong:
+
+* the opening brace and its matching close;
+* the block's own concluding step (`discharge`/`generalize`/`unpacked`), named per the stock
+  convention in `agents/style-guide.md`;
+* every ENCLOSING closer's statement, since a new binder must be added to each `forall` prefix
+  outward — the `tilt_base` case needed five;
+* indentation, which is two spaces per depth and nothing else.
+
+**`2b4m edit new-theorem <file> <name> --statement ... [--after <theorem>]`** — a theorem
+skeleton: the `intheory` manifest entry (required, and easy to forget), the statement, `proof`,
+the `fix`/`assume` scaffold its binders imply with closers already matched, and `qed`. What the
+author then writes is the argument, not the bookkeeping.
+
+**Why this is tractable:** `2b4m query outline <file> <theorem>` ALREADY prints the block
+structure with its nesting, binders and block kinds. The engine therefore holds exactly the
+model these commands need to write into — this is exposing a transformation over a structure the
+tool already understands, not building a new parser.
+
 ### What it must guarantee
 
 1. **Atomic.** Either the file is edited AND `check --fast` passes, or the file is untouched.
