@@ -137,9 +137,28 @@ had to be adjusted consistently:
 | a `fix tilt_base` insertion | closer depth wrong, a discharged conclusion mentioned a free binder, and 5 outer closer statements each needed the new binder added |
 | removing a `fix c` level | the level went, its closers survived |
 
-**`2b4m edit insert-step <file> <theorem> --after <label> ...`** — insert a step, or an
-`assume`/`fix`/`unpack` BLOCK, at a named position. The command owns what a hand edit keeps
-getting wrong:
+**`2b4m edit insert-step <file> <theorem> <before-label>`, body on STDIN** — insert a step, or
+an `assume`/`fix`/`unpack` BLOCK, immediately BEFORE the named step.
+
+```
+2b4m edit insert-step std/real/differentiable/mean-value.b4m theMeanValueTheorem the-answer <<'STEP'
+@the-width-is-nonzero |
+  real.nonzero(sub(b, a))
+  [using specialize a-positive-is-nonzero(sub(b, a)) the-width-is-positive]
+STEP
+```
+
+**Body on stdin, not as an argument.** Proof text is multi-line with load-bearing indentation
+and contains backticks, braces, quotes and `[by …]` brackets — everything a shell mangles.
+Stdin takes it verbatim, and the command re-indents to the insertion depth, so the author writes
+the step at ANY indentation and the tool places it correctly. That alone removes the
+indentation class of failure.
+
+**Anchored BEFORE, not after.** "Before `<label>`" is unambiguous; "after" is not, because at a
+block's last step "after" could mean inside the block or past its closing brace — which is
+exactly the `fix m` failure, where the insertion landed after the `assume` instead of before it.
+
+The command owns what a hand edit keeps getting wrong:
 
 * the opening brace and its matching close;
 * the block's own concluding step (`discharge`/`generalize`/`unpacked`), named per the stock
@@ -148,10 +167,20 @@ getting wrong:
   outward — the `tilt_base` case needed five;
 * indentation, which is two spaces per depth and nothing else.
 
-**`2b4m edit new-theorem <file> <name> --statement ... [--after <theorem>]`** — a theorem
-skeleton: the `intheory` manifest entry (required, and easy to forget), the statement, `proof`,
-the `fix`/`assume` scaffold its binders imply with closers already matched, and `qed`. What the
-author then writes is the argument, not the bookkeeping.
+**`2b4m edit new-theorem <file> [before-theorem]`, the WHOLE theorem on STDIN** — the author
+supplies the complete text, `theorem … proof … qed`, and the command places it and does the
+bookkeeping around it:
+
+* adds the **`intheory` manifest entry** in the right place — required for every `theorem`, and
+  the single easiest thing to forget;
+* places the theorem before the named one, or at the end of the file;
+* runs `check --fast` and reports (keeping the edit — see the revert defaults above).
+
+It does NOT generate a skeleton. An earlier draft of this plan proposed deriving the `fix`/
+`assume` scaffold from the statement's binders; the author writes the whole body instead,
+because a proof's scaffold is not determined by its statement — the binder ORDER is a design
+choice (this session moved `tilt_base` to innermost precisely so a body needed no reindenting),
+and a `hole`-first draft, a `model` one-liner and an induction all want different shapes.
 
 **Why this is tractable:** `2b4m query outline <file> <theorem>` ALREADY prints the block
 structure with its nesting, binders and block kinds. The engine therefore holds exactly the
