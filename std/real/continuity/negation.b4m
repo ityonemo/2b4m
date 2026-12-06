@@ -26,12 +26,15 @@ oper abs = real_abs.abs
 sort Fn = continuity.Fn
 oper apply = continuity.apply
 pred tendsTo = continuity.tendsTo
+pred continuousAt = continuity.continuousAt
 
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 define dist(x, y) = abs(sub(x, y))
 
 // What this file proves (verified manifest):
 intheory theNegationTendsToTheNegatedLimit
+intheory theNegationIsContinuousWhereTheFunctionIs
+intheory aMaximumOfTheNegationIsAMinimum
 
 // A NEGATED FUNCTION TENDS TO THE NEGATED LIMIT. The ε is passed straight through: the SAME δ
 // works, because the distance from `−f(z)` to `−el` is the distance from `f(z)` to `el`.
@@ -253,5 +256,252 @@ proof
     forall f, g: Fn; forall a, el: Real;
       (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
       tendsTo(f, a, el) -> tendsTo(g, a, neg(el))
+    [by generalize generalize-f]
+qed
+
+// THE NEGATION IS CONTINUOUS WHERE THE FUNCTION IS. `continuousAt(f,a)` is
+// `tendsTo(f, a, f(a))`, so this is the limit transfer at `el = f(a)` plus the observation
+// that `g(a)` IS `neg(f(a))` — a rewrite, since `g` was given pointwise.
+theorem theNegationIsContinuousWhereTheFunctionIs: forall f, g: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+  continuousAt(f, a) ->
+  continuousAt(g, a)
+proof
+  @the-limit-transfers |
+    forall h, k: Fn; forall a2, el: Real;
+      (forall z: Real; apply(k, z) = neg(apply(h, z))) ->
+      tendsTo(h, a2, el) -> tendsTo(k, a2, neg(el))
+    [by cite theNegationTendsToTheNegatedLimit]
+  @continuity-unfolds |
+    forall h: Fn; forall a2: Real;
+      continuousAt(h, a2) iff tendsTo(h, a2, apply(h, a2))
+    [using import(continuity) definitionOfContinuousAt]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-a |
+            fix a: Real {
+              @given-g-is-the-negation |
+                assume forall z: Real; apply(g, z) = neg(apply(f, z)) {
+                  @g-is-the-negation |
+                    forall z: Real; apply(g, z) = neg(apply(f, z))
+                    [by hypothesis given-g-is-the-negation]
+                  @given-f-continuous |
+                    assume continuousAt(f, a) {
+                      @f-continuous |
+                        continuousAt(f, a)
+                        [by hypothesis given-f-continuous]
+                      @the-unfolding-at-f |
+                        continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+                        [using specialize continuity-unfolds(f, a)]
+                      @f-tends-to-its-value |
+                        tendsTo(f, a, apply(f, a))
+                        [using tautology the-unfolding-at-f f-continuous]
+                      @g-tends-to-the-negated-value |
+                        tendsTo(g, a, neg(apply(f, a)))
+                        [using specialize the-limit-transfers(f, g, a, apply(f, a)) g-is-the-negation f-tends-to-its-value]
+                      @g-at-a |
+                        apply(g, a) = neg(apply(f, a))
+                        [using specialize g-is-the-negation(a)]
+                      @g-tends-to-its-own-value |
+                        tendsTo(g, a, apply(g, a))
+                        [by rewrite g-at-a g-tends-to-the-negated-value]
+                      @the-unfolding-at-g |
+                        continuousAt(g, a) iff tendsTo(g, a, apply(g, a))
+                        [using specialize continuity-unfolds(g, a)]
+                      @conclusion-g-continuous |
+                        continuousAt(g, a)
+                        [using tautology the-unfolding-at-g g-tends-to-its-own-value]
+                    }
+                  @conclusion-at-a |
+                    continuousAt(f, a) -> continuousAt(g, a)
+                    [by discharge given-f-continuous]
+                }
+              @conclusion-at-the-negation |
+                (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+                  continuousAt(f, a) -> continuousAt(g, a)
+                [by discharge given-g-is-the-negation]
+            }
+          @discharge-a |
+            forall a: Real;
+              (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+              continuousAt(f, a) -> continuousAt(g, a)
+            [by generalize generalize-a]
+        }
+      @discharge-g |
+        forall g: Fn; forall a: Real;
+          (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+          continuousAt(f, a) -> continuousAt(g, a)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; forall a: Real;
+      (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+      continuousAt(f, a) -> continuousAt(g, a)
+    [by generalize generalize-f]
+qed
+
+// A MAXIMUM OF THE NEGATION IS A MINIMUM OF THE FUNCTION. Pure order algebra:
+// `−f(x) <= −f(c)` iff `f(c) <= f(x)`, by `negationFlipsAtMost`. This is what turns the
+// extreme value theorem's conclusion about `g` into the minimum statement Rolle reads.
+theorem aMaximumOfTheNegationIsAMinimum: forall f, g: Fn; forall lo, hi, c: Real;
+  (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+  (forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+  less_or_equal(apply(g, x), apply(g, c))) ->
+  (forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+  less_or_equal(apply(f, c), apply(f, x)))
+proof
+  @negation-flips-at-most |
+    forall x, y: Real;
+      less_or_equal(x, y) iff less_or_equal(neg(y), neg(x))
+    [using import(real) negationFlipsAtMost]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-lo |
+            fix lo: Real {
+              @generalize-hi |
+                fix hi: Real {
+                  @generalize-c |
+                    fix c: Real {
+                      @given-g-is-the-negation |
+                        assume forall z: Real; apply(g, z) = neg(apply(f, z)) {
+                          @g-is-the-negation |
+                            forall z: Real; apply(g, z) = neg(apply(f, z))
+                            [by hypothesis given-g-is-the-negation]
+                          @given-c-maximises-g |
+                            assume forall x: Real; less_or_equal(lo, x) ->
+                              less_or_equal(x, hi) ->
+                              less_or_equal(apply(g, x), apply(g, c)) {
+                              @c-maximises-g |
+                                forall x: Real; less_or_equal(lo, x) ->
+                                  less_or_equal(x, hi) ->
+                                  less_or_equal(apply(g, x), apply(g, c))
+                                [by hypothesis given-c-maximises-g]
+                              @c-minimises-f |
+                                forall x: Real; less_or_equal(lo, x) ->
+                                  less_or_equal(x, hi) ->
+                                  less_or_equal(apply(f, c), apply(f, x))
+                                [by generalize generalize-x]
+                              @generalize-x |
+                                fix x: Real {
+                                  @given-x-above-lo |
+                                    assume less_or_equal(lo, x) {
+                                      @given-x-below-hi |
+                                        assume less_or_equal(x, hi) {
+                                          @x-above-lo |
+                                            less_or_equal(lo, x)
+                                            [by hypothesis given-x-above-lo]
+                                          @x-below-hi |
+                                            less_or_equal(x, hi)
+                                            [by hypothesis given-x-below-hi]
+                                          @g-at-x-is-at-most-g-at-c |
+                                            less_or_equal(apply(g, x), apply(g, c))
+                                            [using specialize c-maximises-g(x) x-above-lo x-below-hi]
+                                          @g-at-x |
+                                            apply(g, x) = neg(apply(f, x))
+                                            [using specialize g-is-the-negation(x)]
+                                          @g-at-c |
+                                            apply(g, c) = neg(apply(f, c))
+                                            [using specialize g-is-the-negation(c)]
+                                          @the-negations-are-ordered-raw |
+                                            less_or_equal(neg(apply(f, x)), apply(g, c))
+                                            [by rewrite g-at-x g-at-x-is-at-most-g-at-c]
+                                          @the-negations-are-ordered |
+                                            less_or_equal(neg(apply(f, x)),
+                                              neg(apply(f, c)))
+                                            [by rewrite g-at-c the-negations-are-ordered-raw]
+                                          @flipping-the-values |
+                                            less_or_equal(apply(f, c), apply(f, x)) iff
+                                              less_or_equal(neg(apply(f, x)),
+                                              neg(apply(f, c)))
+                                            [using specialize negation-flips-at-most(apply(f, c), apply(f, x))]
+                                          @conclusion-f-at-c-is-least |
+                                            less_or_equal(apply(f, c), apply(f, x))
+                                            [using tautology flipping-the-values the-negations-are-ordered]
+                                        }
+                                      @conclusion-at-hi |
+                                        less_or_equal(x, hi) ->
+                                          less_or_equal(apply(f, c), apply(f, x))
+                                        [by discharge given-x-below-hi]
+                                    }
+                                  @conclusion-at-x |
+                                    less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+                                      less_or_equal(apply(f, c), apply(f, x))
+                                    [by discharge given-x-above-lo]
+                                }
+                            }
+                          @conclusion-at-the-maximum |
+                            (forall x: Real; less_or_equal(lo, x) ->
+                              less_or_equal(x, hi) ->
+                              less_or_equal(apply(g, x), apply(g, c))) ->
+                              (forall x: Real; less_or_equal(lo, x) ->
+                              less_or_equal(x, hi) ->
+                              less_or_equal(apply(f, c), apply(f, x)))
+                            [by discharge given-c-maximises-g]
+                        }
+                      @conclusion-at-c |
+                        (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+                          (forall x: Real; less_or_equal(lo, x) ->
+                          less_or_equal(x, hi) ->
+                          less_or_equal(apply(g, x), apply(g, c))) ->
+                          (forall x: Real; less_or_equal(lo, x) ->
+                          less_or_equal(x, hi) ->
+                          less_or_equal(apply(f, c), apply(f, x)))
+                        [by discharge given-g-is-the-negation]
+                    }
+                  @discharge-c |
+                    forall c: Real;
+                      (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+                      (forall x: Real; less_or_equal(lo, x) ->
+                      less_or_equal(x, hi) ->
+                      less_or_equal(apply(g, x), apply(g, c))) ->
+                      (forall x: Real; less_or_equal(lo, x) ->
+                      less_or_equal(x, hi) ->
+                      less_or_equal(apply(f, c), apply(f, x)))
+                    [by generalize generalize-c]
+                }
+              @discharge-hi |
+                forall hi, c: Real;
+                  (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+                  (forall x: Real; less_or_equal(lo, x) ->
+                  less_or_equal(x, hi) ->
+                  less_or_equal(apply(g, x), apply(g, c))) ->
+                  (forall x: Real; less_or_equal(lo, x) ->
+                  less_or_equal(x, hi) ->
+                  less_or_equal(apply(f, c), apply(f, x)))
+                [by generalize generalize-hi]
+            }
+          @discharge-lo |
+            forall lo, hi, c: Real;
+              (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+              (forall x: Real; less_or_equal(lo, x) ->
+              less_or_equal(x, hi) ->
+              less_or_equal(apply(g, x), apply(g, c))) ->
+              (forall x: Real; less_or_equal(lo, x) ->
+              less_or_equal(x, hi) ->
+              less_or_equal(apply(f, c), apply(f, x)))
+            [by generalize generalize-lo]
+        }
+      @discharge-g |
+        forall g: Fn; forall lo, hi, c: Real;
+          (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+          (forall x: Real; less_or_equal(lo, x) ->
+          less_or_equal(x, hi) ->
+          less_or_equal(apply(g, x), apply(g, c))) ->
+          (forall x: Real; less_or_equal(lo, x) ->
+          less_or_equal(x, hi) ->
+          less_or_equal(apply(f, c), apply(f, x)))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; forall lo, hi, c: Real;
+      (forall z: Real; apply(g, z) = neg(apply(f, z))) ->
+      (forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+      less_or_equal(apply(g, x), apply(g, c))) ->
+      (forall x: Real; less_or_equal(lo, x) -> less_or_equal(x, hi) ->
+      less_or_equal(apply(f, c), apply(f, x)))
     [by generalize generalize-f]
 qed
