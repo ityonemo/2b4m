@@ -1725,6 +1725,52 @@ Fixture retained: `tests/cases/accel/guard_in_discharged_conclusion_from_anteced
 genuine rough edge (a `discharge` reporting a guard that a step inside the block proved), now
 explained rather than mischaracterized.
 
+## 40. CORPUS SWEEP WANTED: single-letter binders spent against their conventional reading
+
+`.claude/rules/style-guide.md` now reserves single-letter binders by sort (user, 2026-12-06):
+`a,b,c` abstract-structure elements; `m,n` naturals/integers; `i,j,k` indices; `x,y` reals
+(`z` only in a genuinely 3-D setting, `w` only in 4-D); `z,w` complex; `p,q` PRIME integers;
+`f,g,h` functions. Anything else takes a meaningful `snake_case` word.
+
+The corpus predates that rule and violates it at scale. Measured 2026-12-06:
+
+| shape | sites | verdict |
+|---|---|---|
+| `z`/`w` bound at sort `Real` or `Point` | 505 | WRONG unless genuinely a 3rd/4th coordinate |
+| `z` bound at sort `Complex` | 155 | correct |
+| `p`/`q` bound at sort `Fn` | 126 | WRONG — `p` reads as "prime", so `p: Fn` actively misleads |
+
+**Where the `z: Real` habit comes from, and why it is not simply my mess.** The abstract
+metric layer's own `definitionOfTendsTo` binds `forall z: Point`, and every ε–δ proof
+downstream copied it — 58 sites in files written long before this session, then ~335 more in
+`std/real/continuity/{mean-value,negation,arithmetic}.b4m` that followed suit. So the fix is a
+convention change propagating outward from `std/real/metric/continuity.b4m`, not a local tidy.
+
+**Why it matters rather than being cosmetic.** A one-letter name is a CLAIM about what the
+thing is. `p: Fn` tells a reader "prime" and then hands them a function; `z: Real` tells them
+"complex" and hands them a real. In a corpus with no index (see `std-has-no-index`) those
+signals are a large part of how a reader navigates, and a false one costs more than a verbose
+name would.
+
+**The direction for everything else: LONGER.** The reserved table is a closed list — a letter
+absent from it is not "available". Binders outside those readings take a word that says what
+they are, and when in doubt the longer name wins. A fuller variable-naming scheme is still to
+be settled (user, 2026-12-06: "we can come up with a variable naming scheme later"), so this
+sweep should fix the clear violations above and not try to pre-empt that design.
+
+**The sweep, in dependency order** (each step is mechanical but must be done per-file, since
+renaming a statement binder forces the matching proof binder — the checker enforces no
+shadowing and "reuse the statement's own binder name"):
+
+1. `p`/`q` at sort `Fn` → a meaningful word (`quotient_func` where it realizes a difference
+   quotient, which is most of the 126). Smallest and least entangled; do it first.
+2. `z: Real`/`z: Point` → `x`, starting at `std/real/metric/continuity.b4m`'s
+   `definitionOfTendsTo` so the convention flows the right way. 505 sites.
+3. Leave `z: Complex` alone — those 155 are correct.
+
+**Do NOT do this during a proof build.** It touches statements, so every dependent proof
+re-checks; it wants its own pass against a green tree, one file per commit.
+
 ## Source files
 
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.

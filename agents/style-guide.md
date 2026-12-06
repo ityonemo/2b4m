@@ -126,6 +126,31 @@ prohibited-forms list.
   statement binder, reuse the statement's own binder name; induction variable is
   `k`; re-fixing a conceptual var in a disjoint subproof appends an index
   (`a`, `a2`). No infix minus — ever (`sub(a, b)`).
+- **SINGLE-LETTER BINDERS ARE RESERVED BY SORT.** A one-letter name is a claim
+  about what the thing IS, so it is only available for the conventional reading
+  below. Anything else takes a meaningful `snake_case` word — `tilt_base`,
+  `quotient_func`, `divisor_leading` — never an arbitrary spare letter.
+
+  | letters | what they may denote |
+  |---|---|
+  | `a`, `b`, (`c`) | elements of an abstract structure — group, ring, field |
+  | `m`, `n` | generic naturals or integers |
+  | `i`, `j`, `k` | naturals used for INDEXING (`k` also the induction variable) |
+  | `x`, `y` | reals — and `z` ONLY in a genuinely 3-dimensional setting, `w` ONLY in a 4-dimensional one |
+  | `z`, `w` | complex numbers |
+  | `p`, `q` | PRIME integers |
+  | `f`, `g`, `h` | generic functions |
+
+  The reservations collide on purpose, and that is the point: `z` reads as
+  "complex number" to any reader, so spending it on a real is a false signal
+  unless the third coordinate is really what it is. `p` reads as "prime", so a
+  `p: Fn` is actively misleading — it is not a spare letter for a function.
+
+  **The table is a CLOSED LIST. Everything else trends toward longer names.** A
+  letter not above is not "available"; a binder outside those readings gets a
+  word that says what it is. When in doubt, longer. (A fuller variable-naming
+  scheme is still to be settled — until then, err verbose and don't reach for a
+  spare letter.)
 - **Defining a symbol**: prefer a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
   T) => U:` followed by its clauses) over declaring the symbol and writing a
   separately-named axiom. Same meaning, but the reader sees at the declaration
