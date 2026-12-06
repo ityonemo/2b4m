@@ -1672,6 +1672,64 @@ reproduces it. A `define` reached by qualified name from another file is the nar
 ℂ's normed model is currently the ONLY site in the corpus that does this, which is consistent
 with it being a latent resolution race nothing else exercises.
 
+## 39. A GUARD IS NOT DISCHARGED FROM AN IN-SCOPE ANTECEDENT, so a quotient cannot be stated under `assume`
+
+Blocks the derivative transfer through pointwise negation (Rolle's theorem's route to an
+interior minimum). Fixture: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m`.
+
+`std/real/continuity.b4m`'s derivative predicate is specified with a guarded `div`:
+
+```2b4m
+oper div(a: Real, b: Real) => Real requires nonzero(b)
+axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Real;
+  isDerivativeAt(f, a, d) iff
+  (exists q: Fn;
+  (forall z: Real; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
+  and tendsTo(q, a, d))
+```
+
+The AXIOM is fine — entry 36 — but a proof that must PRODUCE that existential has to state
+`apply(q, z) = div(..., sub(z, a))` as a step, and the only place `z` is bound is inside
+`assume z != a`. There the guard `nonzero(sub(z, a))` IS derivable (it is
+`aDifferenceOfDistinctRealsIsNonzero` at the antecedent), and the proof derives it — but the
+step still reports:
+
+```
+error: unproved obligation: 'nonzero(sub(z, a))'
+```
+
+**The guard is checked against nothing in scope.** Deriving `nonzero(sub(z, a))` as an earlier
+step in the same block does not satisfy it, and neither does the enclosing antecedent `z != a`
+that implies it. Compare entry 36, where the proofs succeed because each had the bound in hand
+*from a surrounding guard* rather than from an antecedent.
+
+**How `std/real/metric/differentiable.b4m` avoids it, and why that does not generalize.**
+`theDerivativeIsUnique` only ever CONSUMES the existential: it unpacks two quotient functions
+and its discharged conclusion is `apply(q1, z) = apply(q2, z)` — no `div` in any statement it
+writes. That works for every theorem that reads a derivative. It does not work for one that
+must EXHIBIT a quotient function, which is what a transfer through negation needs.
+
+**Routes tried, all blocked.**
+
+* State the agreement off `a` directly — the failure above.
+* Build the quotient with `functionFromSpec`, splitting the spec on `z = a`. The `z = a` arm
+  still MENTIONS `div(..., sub(z, a))` (to say the value is `ZERO` *there* and the quotient
+  elsewhere), and under `z = a` the guard is genuinely false.
+* A guard-free multiplicative spec `v * (z - a) = f(z) - f(a)`. Single-valuedness then needs
+  multiplicative cancellation, which `std/real.b4m` does not have (no `mulRightCancel`).
+
+**What would unblock it**, cheapest first:
+
+1. Discharge a guard from hypotheses in scope — the general fix, and what entry 36's note
+   implies should already hold.
+2. `mulRightCancel` on ℝ, making the multiplicative spec viable. Narrow, and useful anyway.
+3. State `isDerivativeAt` against a guard-free quotient relation rather than `div`.
+
+Until one lands, an interior MINIMUM must be reached without negation: prove the two missing
+one-sided limit lemmas (right-nonnegative ⟹ `0 <= d`, left-nonpositive ⟹ `d <= 0`) and a
+direct minimum Fermat rule. That is ~800 lines of ε–δ work that duplicates the two lemmas
+already proved, which is why the negation route was tried first.
+
 ## Source files
 
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.
