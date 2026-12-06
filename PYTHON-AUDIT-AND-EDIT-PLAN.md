@@ -1,0 +1,120 @@
+# `2b4m edit` — a checked edit command, and the audit that motivates it
+
+**Status: DESIGNED, not built.** User direction 2026-12-06, from an audit of one session's
+28,557 tool calls.
+
+## The measurement
+
+One session, `~/.claude/projects/-home-ityonemo-code-2b4m/<id>.jsonl`, 179k transcript lines.
+
+### Tool mix
+
+| tool | calls | share |
+|---|---:|---:|
+| Bash | 27,833 | **97.5%** |
+| Edit | 159 | 0.6% |
+| Write | 126 | 0.4% |
+| everything else | 439 | 1.5% |
+
+Within Bash: **7,640 python3 invocations**, of which **5,076 write a file**. Plus 713 `sed -i`.
+
+**So file editing happens through Python, not through the editing tools: 1% Edit/Write.**
+
+### What those Python writes actually are
+
+| shape | n | share |
+|---|---:|---:|
+| ONE exact string replacement — i.e. an `Edit` call | 2,006 | **39.5%** |
+| several replacements in one script — i.e. N `Edit` calls | 1,429 | 28.2% |
+| genuinely programmatic (loops, line arithmetic, scanning) | 1,531 | 30.2% |
+
+**~68% are `Edit` wearing a costume.** The typical one is eight lines to open a file, assert a
+substring is present, replace it, and write it back — which is one `Edit` call, done better:
+`Edit` refuses an AMBIGUOUS match, where `assert old in s` only checks PRESENCE and silently
+takes the first of several. That exact bug destroyed a green proof twice in this session.
+
+### Failure rate, measured two ways
+
+Exit code says 2.1% (163 of 7,640 crashed). **That number is misleading** — a Python edit exits
+0 having written wrong content, and the failure surfaces at the next `check`.
+
+Measured by what the next `2b4m check` said, over 4,949 clean-exit writes:
+
+| outcome | n | share |
+|---|---:|---:|
+| check passed | 2,027 | 41.0% |
+| semantic — proof genuinely unfinished | 1,314 | 26.6% |
+| no check followed | 1,140 | 23.0% |
+| **STRUCTURAL break the edit caused** | **468** | **9.5%** |
+
+### What the structural breaks are
+
+| kind | n | share |
+|---|---:|---:|
+| dangling reference (`reference not found`, `is never defined`, `not accessible`) | 271 | **57.9%** |
+| now-unused declaration (`is never used`, `unused fact`) | 145 | **31.0%** |
+| brace/step structure | 34 | 7.3% |
+| binder shadowing | 18 | 3.8% |
+
+**89% is reference-graph damage**: a rename that left a citation behind, or a deletion that
+orphaned a declaration. Each is caught instantly with an exact diagnostic and clears in ~1.2
+rounds — individually cheap, but 468 of them is the loop that makes editing feel like wading.
+
+### What the asserts bought
+
+| | n |
+|---|---:|
+| Python writes carrying an `assert` | 1,932 (38% of writes) |
+| … that fired, stopping a bad edit | **74** |
+| Python writes with NO assert | 3,144 (62%) |
+
+An assert converts a silent wrong edit into a loud no-op. 62% of writes had none.
+
+## The design (user's, 2026-12-06)
+
+> a "2b4m edit" command that lets you laser in certain changes, like "substitute identifier x
+> for y" and will quickly run a `2b4m check --fast` after, and fail if it causes a failure.
+
+**The loop closes.** Every edit is atomic against the checker: apply, `check --fast`, and on
+failure ROLL BACK and report. A broken intermediate state never exists, so the
+edit-check-diagnose-repair cycle collapses into one command that either lands or does not.
+
+That is what the 468 structural breaks really cost — not the repair, but that each one requires
+noticing, reading a diagnostic, and composing a fix.
+
+### Operations, ranked by the audit
+
+| operation | attacks | share of breaks |
+|---|---|---|
+| `2b4m edit rename <file> <old> <new>` — an identifier, with every citation in the dependency closure | dangling reference | 58% |
+| `2b4m edit prune <file>` — declarations and steps nothing cites, transitively | now-unused declaration | 31% |
+| `2b4m edit replace <file> --unique <old> <new>` — refuses an ambiguous match | the 68% that are `Edit` calls | — |
+| `2b4m edit step <file> <theorem> <label> ...` — insert/delete a step, closers and depth maintained | brace/step | 7% |
+
+`rename` and `prune` need the reference graph, which the engine already computes — `query
+whereis` resolves an identifier and the `--library` unused-axiom lint walks the graph, so the
+information is in hand.
+
+### What it must guarantee
+
+1. **Atomic.** Either the file is edited AND `check --fast` passes, or the file is untouched.
+2. **Ambiguity is an error, never a silent choice.** The property `Edit` has and `assert old in
+   s` does not.
+3. **Reports what it did** — which sites changed, which declarations were pruned — so a
+   `rename` across 18 citation sites is reviewable without re-reading the file.
+4. **`--dry-run`**, so a sweep can be measured before it is run. The 125-line model sweep in
+   this session wanted exactly this.
+
+### Not in scope
+
+Anything needing a program stays a program — the 30% with loops and scanning is legitimate.
+This command is for the 68% that are not.
+
+## The discipline half, which needs no code
+
+Even unbuilt, two rules follow from the numbers:
+
+- **Reach for `Edit` for a single textual change.** It refuses ambiguity; the Python equivalent
+  does not. 2,006 sites in one session.
+- **Every Python write asserts its match, and asserts the COUNT, not just presence**
+  (`assert s.count(old) == 1`). 62% of writes carried no assert at all.
