@@ -167,6 +167,38 @@ The command owns what a hand edit keeps getting wrong:
   outward — the `tilt_base` case needed five;
 * indentation, which is two spaces per depth and nothing else.
 
+**`2b4m edit insert-block <file> <theorem> <before-label>`, the block's CONTENTS on stdin** —
+a separate operation from `insert-step`, because placing a block is easy and CLOSING it is not.
+
+A block does occupy a step slot — `query outline` lists `generalize-f  fix f` in the same list
+as a plain step — so `insert-step` could place the text. But a block owes a matching DISCHARGE
+step, and its shape is mechanical:
+
+| block opened | the closer the tool writes |
+|---|---|
+| `fix x: T {` | `@discharge-x` — the statement with a `forall x` prefix, `[by generalize <block-label>]` |
+| `assume P {` | `@conclusion-at-<x>` — the statement with `P ->` prefixed, `[by discharge <block-label>]` |
+| `unpack w from E {` | `@<thing>-exported` — the witness-free statement, `[by unpacked <block-label>]` |
+
+So `insert-block` synthesizes:
+
+* the matching brace at the right depth;
+* **the default discharge step** — correct rule, stock label per `agents/style-guide.md`, and
+  the statement with the binder or antecedent correctly prefixed;
+* **every ENCLOSING closer's statement**, since a new `fix` adds a binder to each `forall`
+  prefix outward. That is the five-site `tilt_base` case, and it is the part no hand edit gets
+  right first time.
+
+The author writes the block's CONTENTS; the tool writes the bookkeeping.
+
+**`--closer <label>`** overrides which step the discharge cites. The default — the block's last
+step — is right in the common case, but a block whose conclusion is assembled from several steps
+needs to name it. (This session's `@conclusion-at-d` versus `@conclusion-at-tilt-base` is the
+shape: two discharges at adjacent depths, each citing a different step.)
+
+Defaults to `--norevert`, with `insert-step` and `new-theorem`, for the same reason: it adds
+unproved structure.
+
 **`2b4m edit new-theorem <file> [before-theorem]`, the WHOLE theorem on STDIN** — the author
 supplies the complete text, `theorem … proof … qed`, and the command places it and does the
 bookkeeping around it:
