@@ -67,20 +67,7 @@ Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold
 `definitionOfSubtraction`, then `polynomial` on the `add`/`neg` form) rather than letting
 `polynomial` see the `sub`.
 
-## 5. One test golden pins a line number in a FOREIGN file
-
-`tests/test_tactics.zig:552` asserts the exact stderr of
-`tests/cases/model/discharge/omits_axiom_bad.b4m`, and that stderr names
-`std/ring.b4m:<line>` — the SOURCE theory, not the fixture. So any edit to `std/ring.b4m`
-breaks a test about model-discharge semantics. It shifted twice in one session (82 -> 91 -> 92)
-while adding `sub` and flipping `negAdd`.
-
-`tests/Ctx.zig` has only `expectStdErrEqual`; there is no contains-style assertion. A
-`failContains` helper (or matching on the message without the `file:line:col` prefix) would make
-the intent — "this fixture fails with THIS diagnostic" — robust against unrelated edits to the
-theory it happens to cite. Not done: test-harness scope, separate from any std refactor.
-
-## 6. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
+## 5. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
 
 **Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
@@ -107,7 +94,7 @@ Gotcha for any token-based approach: the plain-`definition` rule reads its arm f
 SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
 path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
 
-## 7. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
+## 6. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
 
 The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
@@ -128,7 +115,7 @@ breaks four proofs, each wanting an explicit unfold —
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
 
-## 8. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
+## 7. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
 
 GOAL: `holomorphic => analytic`, which is what the IDENTITY THEOREM needs and therefore what
 GRH gap #7 (analytic continuation) needs. The identity theorem's "zero set of f-g is open" half
@@ -239,7 +226,7 @@ rather than a `sequence/series/` or bare `integral` path: these are the abstract
 both MODEL, not members of either carrier's own development, and `std/real/integral.b4m` stays
 free for the ℝ instance (which needs the order on values the abstract theory lacks).
 
-## 9. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
+## 8. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
 
 `std/real/heine-borel.b4m` carries the cover vocabulary and two monotonicity facts; the theorem
 is not proved and should NOT be proved in its current form.
@@ -262,7 +249,7 @@ indexed version first would mean writing the bisection twice.
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
 
-## 10. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
+## 9. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
 
 **Status: NOT STARTED. Blocks `d/dx xⁿ`, hence `differentiable/polynomial.b4m`.**
 
@@ -286,7 +273,7 @@ strict product bound.
 `revalUpTo` by induction, i.e. all of polynomial differentiation. Also the product half of
 polynomial CONTINUITY, which has the same prerequisite.
 
-## 11. The CHAIN RULE wants a decision: classical, or Carathéodory?
+## 10. The CHAIN RULE wants a decision: classical, or Carathéodory?
 
 **Status: BLOCKED ON A DESIGN CHOICE, not on effort.**
 
@@ -306,7 +293,7 @@ derivative theorem then has two front doors.
 builders (negation, sum, product, scaling, shift, tilt, identity, constant); composition is the
 missing ninth, and it is the same `functionFromSpec` template as the rest.
 
-## 12. ℂ has no `functionFromSpec`, so it can build no derived function at all
+## 11. ℂ has no `functionFromSpec`, so it can build no derived function at all
 
 **Status: NOT STARTED. A capability gap, not a soundness one.**
 

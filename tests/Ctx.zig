@@ -80,3 +80,15 @@ pub fn fail(self: Ctx, args: []const []const u8, stderr: []const u8) void {
     r.expectStdErrEqual(stderr);
     r.expectExitCode(1);
 }
+
+/// Like `fail`, but asserts the diagnostic is CONTAINED in stderr rather than equal to it —
+/// for a fixture whose expected message names a `file:line:col` in a DIFFERENT file than the
+/// one under test. Pass the message WITHOUT the location prefix: the assertion then survives
+/// unrelated edits to the theory the diagnostic happens to cite, which an exact-match golden
+/// does not (one such golden broke four times in a single session while comments were added to
+/// `std/ring.b4m`).
+pub fn failContains(self: Ctx, args: []const []const u8, stderr_fragment: []const u8) void {
+    const r = self.run(args);
+    r.expectStdErrMatch(stderr_fragment);
+    r.expectExitCode(1);
+}
