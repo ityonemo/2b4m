@@ -1,9 +1,14 @@
-// PROBE: a GUARDED `div` stated under `assume z != a`, where the antecedent IMPLIES the guard
-// and the proof derives it. Expected RED: 'unproved obligation: nonzero(sub(z, a))'.
+// PROBE: a guarded `div` in a DISCHARGED conclusion, where the guard is DERIVED from an
+// enclosing antecedent (`z != a`) rather than stated verbatim. Expected RED:
+// 'unproved obligation: nonzero(sub(z, a))'.
 //
-// PAINPOINTS 39. Blocks the derivative transfer through pointwise negation, Rolle's theorem's
-// route to an interior minimum. The statement proved here is a TAUTOLOGY (P -> P), so nothing
-// but the guard check can be the thing failing.
+// PAINPOINTS 39. The rule the probes establish: a guard in a discharged conclusion must appear
+// VERBATIM as an enclosing antecedent. These shapes PASS and are the workaround —
+//   * the same guarded term as an ordinary (non-discharged) step, guard derived above it;
+//   * `assume nonzero(sub(z, a))` hoisted into its own antecedent, which is how a theorem
+//     needing this should be STATED, supplying it at each call site.
+// So this is a rough edge, NOT a blocker: the elaborator could search derived steps here, as
+// it already does for a non-discharged step.
 theory real <<< "std/real.b4m"
 theory continuity <<< "std/real/continuity.b4m"
 sort Real = real.Real
@@ -11,15 +16,16 @@ sort Fn = continuity.Fn
 oper apply = continuity.apply
 oper sub = real.sub
 
-intheory probeTheGuardInADischargedConclusion
+intheory probeGuardDerivedFromAnEnclosingAntecedent
 
-// Does a discharged conclusion carrying a guarded div, whose guard follows from the
-// antecedent, elaborate?
-theorem probeTheGuardInADischargedConclusion: forall f, q: Fn; forall a: Real;
-  forall z: Real; z != a ->
-  apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
-  apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
+theorem probeGuardDerivedFromAnEnclosingAntecedent: forall f, q: Fn; forall a, z: Real;
+  z != a ->
+  (apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
+  apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a)))
 proof
+  @a-difference-of-distinct-reals-is-nonzero |
+    forall u, v: Real; u != v -> real.nonzero(sub(u, v))
+    [using import(continuity) aDifferenceOfDistinctRealsIsNonzero]
   @generalize-f |
     fix f: Fn {
       @generalize-q |
@@ -30,52 +36,68 @@ proof
                 fix z: Real {
                   @given-z-off-a |
                     assume z != a {
-                      @given-it |
+                      @z-off-a |
+                        z != a
+                        [by hypothesis given-z-off-a]
+                      @the-displacement-is-nonzero |
+                        real.nonzero(sub(z, a))
+                        [using specialize a-difference-of-distinct-reals-is-nonzero(z, a) z-off-a]
+                      @given-the-value |
                         assume apply(q, z) =
                           real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) {
-                          @it |
+                          @the-value |
                             apply(q, z) =
                               real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
-                            [by hypothesis given-it]
+                            [by hypothesis given-the-value]
                         }
                       @conclusion-inner |
                         apply(q, z) =
                           real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
                           apply(q, z) =
                           real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
-                        [by discharge given-it]
+                        [by discharge given-the-value]
                     }
                   @conclusion-at-z |
                     z != a ->
-                      apply(q, z) =
+                      (apply(q, z) =
                       real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
                       apply(q, z) =
-                      real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
+                      real.div(sub(apply(f, z), apply(f, a)), sub(z, a)))
                     [by discharge given-z-off-a]
                 }
               @discharge-z |
-                forall z: Real; z != a ->
-                  apply(q, z) =
+                forall z: Real;
+                  z != a ->
+                  (apply(q, z) =
                   real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
                   apply(q, z) =
-                  real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
+                  real.div(sub(apply(f, z), apply(f, a)), sub(z, a)))
                 [by generalize generalize-z]
             }
           @discharge-a |
-            forall a: Real; forall z: Real; z != a ->
-              apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
-              apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
+            forall a, z: Real;
+              z != a ->
+              (apply(q, z) =
+              real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
+              apply(q, z) =
+              real.div(sub(apply(f, z), apply(f, a)), sub(z, a)))
             [by generalize generalize-a]
         }
       @discharge-q |
-        forall q: Fn; forall a: Real; forall z: Real; z != a ->
-          apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
-          apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
+        forall q: Fn; forall a, z: Real;
+          z != a ->
+          (apply(q, z) =
+          real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
+          apply(q, z) =
+          real.div(sub(apply(f, z), apply(f, a)), sub(z, a)))
         [by generalize generalize-q]
     }
   @conclusion |
-    forall f, q: Fn; forall a: Real; forall z: Real; z != a ->
-      apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
-      apply(q, z) = real.div(sub(apply(f, z), apply(f, a)), sub(z, a))
+    forall f, q: Fn; forall a, z: Real;
+      z != a ->
+      (apply(q, z) =
+      real.div(sub(apply(f, z), apply(f, a)), sub(z, a)) ->
+      apply(q, z) =
+      real.div(sub(apply(f, z), apply(f, a)), sub(z, a)))
     [by generalize generalize-f]
 qed

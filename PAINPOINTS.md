@@ -1672,63 +1672,60 @@ reproduces it. A `define` reached by qualified name from another file is the nar
 ℂ's normed model is currently the ONLY site in the corpus that does this, which is consistent
 with it being a latent resolution race nothing else exercises.
 
-## 39. A GUARD IS NOT DISCHARGED FROM AN IN-SCOPE ANTECEDENT, so a quotient cannot be stated under `assume`
+## 39. GUIDANCE GAP: where a guard must LITERALLY appear, and why I called a slog an impossibility
 
-Blocks the derivative transfer through pointwise negation (Rolle's theorem's route to an
-interior minimum). Fixture: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m`.
+Two separate things, the second worse than the first.
 
-`std/real/continuity.b4m`'s derivative predicate is specified with a guarded `div`:
+### The mechanical rule, measured
 
-```2b4m
-oper div(a: Real, b: Real) => Real requires nonzero(b)
-axiom definitionOfIsDerivativeAt: forall f: Fn; forall a, d: Real;
-  isDerivativeAt(f, a, d) iff
-  (exists q: Fn;
-  (forall z: Real; z != a -> apply(q, z) = div(sub(apply(f, z), apply(f, a)), sub(z, a)))
-  and tendsTo(q, a, d))
-```
+A guarded term inside a formula produced by `discharge` must have its guard appear
+**verbatim as an enclosing antecedent**. Being *derivable* from one is not enough.
 
-The AXIOM is fine — entry 36 — but a proof that must PRODUCE that existential has to state
-`apply(q, z) = div(..., sub(z, a))` as a step, and the only place `z` is bound is inside
-`assume z != a`. There the guard `nonzero(sub(z, a))` IS derivable (it is
-`aDifferenceOfDistinctRealsIsNonzero` at the antecedent), and the proof derives it — but the
-step still reports:
+Probes, all against `oper div(a: Real, b: Real) => Real requires nonzero(b)`:
 
-```
-error: unproved obligation: 'nonzero(sub(z, a))'
-```
+| shape | result |
+|---|---|
+| guarded `div` as an ordinary step, guard derived above it in the same block | **passes** |
+| guard is an enclosing antecedent, verbatim (`assume nonzero(sub(z, a))`) | **passes** |
+| guard derived from an enclosing antecedent (`assume z != a`, then derive `nonzero`) | FAILS |
+| guard derived from the antecedent being discharged | FAILS |
 
-**The guard is checked against nothing in scope.** Deriving `nonzero(sub(z, a))` as an earlier
-step in the same block does not satisfy it, and neither does the enclosing antecedent `z != a`
-that implies it. Compare entry 36, where the proofs succeed because each had the bound in hand
-*from a surrounding guard* rather than from an antecedent.
+So the fix for the failing shapes is mechanical: **hoist the guard into its own antecedent**
+and state the theorem as `nonzero(sub(z, a)) -> …` rather than `z != a -> …`, supplying it at
+each call site from `aDifferenceOfDistinctRealsIsNonzero`. The last two rows are a slog, not a
+wall.
 
-**How `std/real/metric/differentiable.b4m` avoids it, and why that does not generalize.**
-`theDerivativeIsUnique` only ever CONSUMES the existential: it unpacks two quotient functions
-and its discharged conclusion is `apply(q1, z) = apply(q2, z)` — no `div` in any statement it
-writes. That works for every theorem that reads a derivative. It does not work for one that
-must EXHIBIT a quotient function, which is what a transfer through negation needs.
+This is consistent with entry 36 and with `GUIDE.md`'s "discharged against facts available at
+the use site" — but neither says that for a DISCHARGED conclusion "available" means
+*syntactically present as an antecedent*, which is the whole content of the rule. **That is the
+guidance to add.**
 
-**Routes tried, all blocked.**
+### The real failure: a slog got promoted to an impossibility
 
-* State the agreement off `a` directly — the failure above.
-* Build the quotient with `functionFromSpec`, splitting the spec on `z = a`. The `z = a` arm
-  still MENTIONS `div(..., sub(z, a))` (to say the value is `ZERO` *there* and the quotient
-  elsewhere), and under `z = a` the guard is genuinely false.
-* A guard-free multiplicative spec `v * (z - a) = f(z) - f(a)`. Single-valuedness then needs
-  multiplicative cancellation, which `std/real.b4m` does not have (no `mulRightCancel`).
+The first version of this entry asserted "a guard is not discharged from an in-scope
+antecedent, so a quotient cannot be stated under `assume`", listed three blocked routes, and
+proposed engine changes. The hoisting workaround was never tried. The entry was wrong, and
+wrong in the expensive direction: it wrote a false limitation into the project's record and
+abandoned Rolle's theorem on the strength of it.
 
-**What would unblock it**, cheapest first:
+The tell was available at the time. Three routes failing with the SAME error message is
+evidence about one check, not about the mathematics — and a tautology `P -> P` failing should
+read as "I am holding the tool wrong", not "the tool cannot do this".
 
-1. Discharge a guard from hypotheses in scope — the general fix, and what entry 36's note
-   implies should already hold.
-2. `mulRightCancel` on ℝ, making the multiplicative spec viable. Narrow, and useful anyway.
-3. State `isDerivativeAt` against a guard-free quotient relation rather than `div`.
+**The habit to add guidance against:** 2b4m makes you discharge obligations that a tactic-heavy
+assistant (`simp`, typeclass inference, `omega`) discharges invisibly. Guards, totality,
+sort-side conditions, index arithmetic — these are *work you do here that you would not do
+there*, and the work is often several hundred lines that feel like they should not be
+necessary. That feeling is not evidence of a defect.
 
-Until one lands, an interior MINIMUM must be reached without negation: prove the two missing
-one-sided limit lemmas (right-nonnegative ⟹ `0 <= d`, left-nonpositive ⟹ `d <= 0`) and a
-direct minimum Fermat rule. That is ~800 lines of ε–δ work that duplicates the two lemmas
-already proved, which is why the negation route was tried first.
+So: before recording any limitation, **vary the shape and re-probe**. In particular try moving
+a hypothesis to a different nesting level, and try stating it verbatim rather than deriving it.
+Record a limitation only with a minimal fixture AND a statement of what was varied — and never
+let "I could not find the move" become "there is no move".
+
+Fixture: `tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` — the two
+failing rows above. It is a genuine rough edge worth smoothing (the elaborator could search
+derived steps, as it already does for a non-discharged step); it is not a blocker.
 
 ## Source files
 

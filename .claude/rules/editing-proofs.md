@@ -80,3 +80,31 @@ twice would have.
 A loop that deletes "while the lines match" runs until the two proofs DIVERGE, which in a
 mirror-pair file is hundreds of lines. If a deletion's extent is not a number you printed and
 checked first, do not run it.
+
+## 2b4m IS NOT LEAN: THE SLOG IS THE JOB, NOT A DEFECT SIGNAL
+
+There is no `simp`, no typeclass inference, no `omega`. Guards (`requires`), totality,
+sort-side conditions and index arithmetic are all EXPLICIT work here that a tactic elsewhere
+discharges invisibly. A lemma that "should" be two lines is routinely two hundred, and several
+hundred lines of obligation-shuffling that feel unnecessary is the normal cost of a kernel
+proof — not evidence that the engine cannot do it.
+
+**So do not promote "I could not find the move" to "there is no move".** This has already cost
+a theorem: three attempts at one shape failed with the same error, and the conclusion written
+into `PAINPOINTS.md` was a flat impossibility claim plus proposed engine changes. Four probes
+later the workaround was a one-level hoist of a hypothesis. The entry was false, Rolle's
+theorem was abandoned for nothing, and the project record carried a fabricated limitation
+until the user challenged it.
+
+Before recording ANY limitation:
+
+1. **Vary the shape and re-probe.** Move a hypothesis to a different nesting level. State it
+   verbatim instead of deriving it. Shrink the goal to a tautology `P -> P` — if THAT fails,
+   the problem is the shape, not the mathematics.
+2. **Read a repeated identical error as evidence about one check**, not about the domain. Three
+   routes failing with the same message is one obstacle, probably syntactic.
+3. **Record only with a minimal fixture AND a note of what was varied.** "I tried three things"
+   is not a measurement; a red fixture next to a green one differing in a single line is.
+
+Honest reporting cuts both ways: say plainly when something is unproven, and do not dress a
+dead end up as a theorem about the tool.
