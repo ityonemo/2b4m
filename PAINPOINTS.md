@@ -1763,6 +1763,36 @@ than FALSE whenever the decision procedure declines rather than refutes — a wr
 verdict is worse than no verdict; (2) find why a variable addend leaves the fragment at all,
 since `n <= n + g` is the canonical Presburger example.
 
+## 42. `edit move` does not rehome an import the destination aliases differently — MIGHT NOT BE PAINFUL
+
+**Live, and deliberately so.** Recorded for visibility, not because it is known to hurt: nobody
+has yet hit it on a move that mattered, and the entry exists so the next person who does has the
+reasoning rather than rediscovering it.
+
+`move` localizes everything naming the DESTINATION — `[using import(D) f]` becomes
+`[by cite f]`, and a theory selector `[using polynomial(D)]` loses its parenthetical, since a
+file spells its own theory bare and cannot import itself. What it leaves alone is an
+`import(X)` for any OTHER theory: if the destination aliases `X` under a different name, or
+does not import it at all, the moved proof arrives citing a name that does not resolve there.
+
+**Not silent.** The gate reverts BOTH files with the checker's own diagnostic naming the
+unresolved reference, and a second mechanical pass fixes it. That is the reason this may never
+be worth building: the failure is loud, the repair is one `edit replace`, and the cost is one
+extra call on an operation that is already rare.
+
+**Why it is a design question rather than a missing rewrite.** Two cases, and they want
+different things:
+
+- the destination imports `X` under another alias → a rename to that alias, mechanical;
+- the destination does not import `X` at all → an import must be ADDED, and which alias to
+  introduce is a decision about that file's vocabulary. `std`'s naming rules make it a real
+  choice (the file's own subject takes the bare name, a visitor takes a full-word prefix), so a
+  tool that picked one would be guessing exactly where this command is designed to stop — the
+  same reason a citation left orphaned by a move is REFUSED rather than repaired.
+
+**If it is built, report rather than perform**: name which aliases differ and which imports are
+missing, and let the author write them.
+
 ## Keeping this file honest
 
 **A fixed defect is DELETED, not marked resolved.** This file is for traps that will bite

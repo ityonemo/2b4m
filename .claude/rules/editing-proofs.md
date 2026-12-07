@@ -60,7 +60,8 @@ body containing a block, `insert-block` wants exactly one brace left open. Each 
 the other command.
 
 **`python` ON A `.b4m` FILE IS BLOCKED, WITH NO OVERRIDE**
-(`.claude/hooks/no-python-edits.sh`). Having the tool turned out not to be enough: it sat
+(`agents/no-python-edits.sh`, symlinked into `.claude/hooks/`). Having the tool turned out not
+to be enough: it sat
 available and unused while python got reached for anyway.
 
 **The block is scoped to `.b4m` only.** `2b4m edit` parses its input, so it cannot act on a
