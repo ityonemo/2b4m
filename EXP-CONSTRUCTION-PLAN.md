@@ -79,7 +79,43 @@ Its three missing prerequisites are also in, in `real.b4m`: `oneIsNonzero`,
 |---|---|
 | `expZero` | **DONE** |
 | `expIsPositive` | the terms are nonnegative and the first is 1, so the total is at least 1 — wants "a nonneg series' total dominates each partial sum", which `thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal` already gives in the other direction |
-| `expAdd` | assembly: Mertens + the binomial theorem, both built. The larger piece. |
+| `expAdd` | BLOCKED on one missing lemma — see below |
+| `expIsPositive` | HALF DONE: `theExponentialIsAtLeastOneOnTheNonnegatives`. The negative half needs `expAdd` (`exp(x)·exp(-x) = 1`), because for `x < 0` the terms alternate and no partial sum bounds the total from below. |
+
+### `expAdd`: THE CHAIN, AND THE ONE MISSING LINK
+
+    exp(x)·exp(y) = Σ_n [ Σ_{j+k=n} (x^j/j!)(y^k/k!) ]     mertensTheorem        BUILT
+                  = Σ_n (x+y)^n/n!                          per-diagonal identity  BLOCKED
+                  = exp(x+y)                                definition
+
+Mertens' shape fits directly: it takes the anti-diagonal series `c` with
+`term(c, n) = diagonalUpTo(a, b, n, succ(n))` and concludes `summableTo(c, btot·atot)`.
+And `diagonalUpTo`'s fold and `binomialSum`'s fold ALIGN — both recurse on the index with
+`monus(n, c)` in the second exponent.
+
+**The per-diagonal identity is what is missing**, and it reduces to arithmetic:
+
+      Σ_{j<=n} (x^j/j!)·(y^(n-j)/(n-j)!)  =  (x+y)^n / n!
+
+The binomial theorem gives `(x+y)^n = Σ_{j<=n} C(n,j)·x^j·y^(n-j)`, so the two agree IFF
+
+      C(n,j) · j! · (n-j)!  =  n!            <-- THE FACTORIAL FORMULA FOR `choose`
+
+**That lemma does not exist.** `std/peano/binomial.b4m` has `chooseZeroRight`,
+`chooseZeroLeft`, `chooseSucc` (Pascal's rule), `chooseAboveTheDiagonalVanishes` and
+`chooseOnTheDiagonalIsOne` — no factorial formula at all. It is wanted independently: it is how
+anyone computes a binomial coefficient.
+
+**Probed, so the next attempt starts from fact:** the statement parses cleanly with `monus` in
+the second factorial, and the `k = 0` case proves (choose is 1, both factorials are 1, `monus`
+at zero is the identity). The general case is an induction on `n` through Pascal's rule, whose
+step must regroup `[C(n,k)+C(n,k+1)]·(k+1)!·(n-k)!` against `n!` — real work, and the only
+remaining obstacle to `expAdd`.
+
+Gotchas the probe found: `monusAtZero` is the name (not `monusZeroRight`), and
+`polynomial(peano)` will NOT consume rewrite steps as refs — each substitution needs its own
+`chain` step before the final collapse.
+
 | `logOfExp` / `expOfLog` | these pin `log`, which is still adjoined — they stay axioms unless `log` is also constructed |
 
 `expAdd` wants Mertens (built) plus the binomial theorem (built), so it is assembly rather
