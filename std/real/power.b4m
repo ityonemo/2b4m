@@ -25,11 +25,15 @@ oper mul = real.mul
 oper power = real_units.power
 pred less_than = real.less_than
 pred less_or_equal = real.less_or_equal
+pred nonzero = real.nonzero
 
 // What this file proves (verified manifest):
 intheory thePowersOfANonnegativeAreNonnegative
 intheory thePowersOfAPositiveArePositive
 intheory aPowerOfASumOfExponentsIsTheProduct
+intheory everyPowerOfOneIsOne
+intheory aPowerOfAProductIsTheProductOfPowers
+intheory aPowerTimesThePowerOfTheReciprocalIsOne
 
 // EVERY POWER OF A NONNEGATIVE IS NONNEGATIVE, by induction on the exponent: the empty product
 // is ONE, and each step multiplies by the nonnegative base.
@@ -228,5 +232,172 @@ proof
     }
   @conclusion |
     forall x: Real; forall a, b: Nat; power(x, peano.add(a, b)) = mul(power(x, a), power(x, b))
+    [by generalize generalize-x]
+qed
+
+// EVERY POWER OF ONE IS ONE, by induction: the empty power is ONE, and each step multiplies
+// by ONE.
+theorem everyPowerOfOneIsOne: forall n: Nat; power(ONE, n) = ONE
+proof
+  @base-case |
+    power(ONE, NAT_ZERO) = ONE
+    [using specialize real_units.powerZero(ONE)]
+  @induction-step |
+    fix n: Nat {
+      @given-inductive-hypothesis |
+        assume power(ONE, n) = ONE {
+          @inductive-hypothesis |
+            power(ONE, n) = ONE
+            [by hypothesis given-inductive-hypothesis]
+          @unfolded |
+            power(ONE, succ(n)) = mul(power(ONE, n), ONE)
+            [using specialize real_units.powerSucc(ONE, n)]
+          @one-times-one |
+            mul(ONE, ONE) = ONE
+            [using polynomial(real)]
+          @via-hypothesis |
+            mul(power(ONE, n), ONE) = mul(ONE, ONE)
+            [using chain inductive-hypothesis]
+          @conclusion-at-successor |
+            power(ONE, succ(n)) = ONE
+            [using chain unfolded via-hypothesis one-times-one]
+        }
+      @conclusion-at-n |
+        power(ONE, n) = ONE -> power(ONE, succ(n)) = ONE
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-n |
+    forall n: Nat; power(ONE, n) = ONE -> power(ONE, succ(n)) = ONE
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; power(ONE, n) = ONE
+    [using instantiation peano.induction((fun n: Nat => power(ONE, n) = ONE)) base-case induction-step-for-all-n]
+qed
+
+// THE PRODUCT LAW, (x·y)ⁿ = xⁿ·yⁿ, by induction on `n`. Needs commutativity to reshuffle the
+// four factors at each step, which is why it is `polynomial` rather than `assoc`.
+theorem aPowerOfAProductIsTheProductOfPowers: forall x, y: Real; forall n: Nat;
+  power(mul(x, y), n) = mul(power(x, n), power(y, n))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          // base case: every empty power is ONE, and 1 = 1·1
+          @product-empty |
+            power(mul(x, y), NAT_ZERO) = ONE
+            [using specialize real_units.powerZero(mul(x, y))]
+          @x-empty |
+            power(x, NAT_ZERO) = ONE
+            [using specialize real_units.powerZero(x)]
+          @y-empty |
+            power(y, NAT_ZERO) = ONE
+            [using specialize real_units.powerZero(y)]
+          @one-times-one |
+            mul(ONE, ONE) = ONE
+            [using polynomial(real)]
+          @empty-product-of-powers |
+            mul(power(x, NAT_ZERO), power(y, NAT_ZERO)) = ONE
+            [using chain x-empty y-empty one-times-one]
+          @base-case |
+            power(mul(x, y), NAT_ZERO) = mul(power(x, NAT_ZERO), power(y, NAT_ZERO))
+            [using chain product-empty empty-product-of-powers]
+          @induction-step |
+            fix n: Nat {
+              @given-inductive-hypothesis |
+                assume power(mul(x, y), n) = mul(power(x, n), power(y, n)) {
+                  @inductive-hypothesis |
+                    power(mul(x, y), n) = mul(power(x, n), power(y, n))
+                    [by hypothesis given-inductive-hypothesis]
+                  @product-unfolds |
+                    power(mul(x, y), succ(n)) = mul(power(mul(x, y), n), mul(x, y))
+                    [using specialize real_units.powerSucc(mul(x, y), n)]
+                  @x-unfolds |
+                    power(x, succ(n)) = mul(power(x, n), x)
+                    [using specialize real_units.powerSucc(x, n)]
+                  @y-unfolds |
+                    power(y, succ(n)) = mul(power(y, n), y)
+                    [using specialize real_units.powerSucc(y, n)]
+                  @via-hypothesis |
+                    mul(power(mul(x, y), n), mul(x, y)) = mul(mul(power(x, n), power(y, n)), mul(x, y))
+                    [using chain inductive-hypothesis]
+                  // the four factors reshuffle: (Xn·Yn)·(x·y) = (Xn·x)·(Yn·y)
+                  @reshuffled |
+                    mul(mul(power(x, n), power(y, n)), mul(x, y))
+                      = mul(mul(power(x, n), x), mul(power(y, n), y))
+                    [using polynomial(real)]
+                  @right-assembles |
+                    mul(power(x, succ(n)), power(y, succ(n)))
+                      = mul(mul(power(x, n), x), mul(power(y, n), y))
+                    [using chain x-unfolds y-unfolds]
+                  @conclusion-at-successor |
+                    power(mul(x, y), succ(n)) = mul(power(x, succ(n)), power(y, succ(n)))
+                    [using chain product-unfolds via-hypothesis reshuffled right-assembles]
+                }
+              @conclusion-at-n |
+                power(mul(x, y), n) = mul(power(x, n), power(y, n)) ->
+                  power(mul(x, y), succ(n)) = mul(power(x, succ(n)), power(y, succ(n)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-n |
+            forall n: Nat; power(mul(x, y), n) = mul(power(x, n), power(y, n)) ->
+              power(mul(x, y), succ(n)) = mul(power(x, succ(n)), power(y, succ(n)))
+            [by generalize induction-step]
+          @conclusion-at-y |
+            forall n: Nat; power(mul(x, y), n) = mul(power(x, n), power(y, n))
+            [using instantiation peano.induction((fun n: Nat => power(mul(x, y), n) = mul(power(x, n), power(y, n)))) base-case induction-step-for-all-n]
+        }
+      @conclusion-at-x |
+        forall y: Real; forall n: Nat; power(mul(x, y), n) = mul(power(x, n), power(y, n))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; forall n: Nat; power(mul(x, y), n) = mul(power(x, n), power(y, n))
+    [by generalize generalize-x]
+qed
+
+// A POWER TIMES THE POWER OF ITS RECIPROCAL IS ONE — the product law at `y = recip(x)`, where
+// the product collapses to ONE and every power of ONE is ONE. This is what lets a bound in
+// terms of `xⁿ` be read as a bound in terms of `(1/x)ⁿ`, which is how a geometric ratio below
+// one is produced from a growing quantity.
+theorem aPowerTimesThePowerOfTheReciprocalIsOne: forall x: Real;
+  nonzero(x) -> (forall n: Nat; mul(power(x, n), power(real.recip(x), n)) = ONE)
+proof
+  @generalize-x |
+    fix x: Real {
+      @given-nonzero |
+        assume nonzero(x) {
+          @x-nonzero |
+            nonzero(x)
+            [by hypothesis given-nonzero]
+          @collapses |
+            mul(x, real.recip(x)) = ONE
+            [using specialize real.fieldInverse(x) x-nonzero]
+          @generalize-n |
+            fix n: Nat {
+              @product-law |
+                power(mul(x, real.recip(x)), n) = mul(power(x, n), power(real.recip(x), n))
+                [using specialize aPowerOfAProductIsTheProductOfPowers(x, real.recip(x), n)]
+              @one-powers |
+                power(ONE, n) = ONE
+                [using specialize everyPowerOfOneIsOne(n)]
+              @collapsed-power |
+                power(mul(x, real.recip(x)), n) = ONE
+                [using chain collapses one-powers]
+              @conclusion-at-n |
+                mul(power(x, n), power(real.recip(x), n)) = ONE
+                [using chain product-law collapsed-power]
+            }
+          @conclusion-nonzero |
+            forall n: Nat; mul(power(x, n), power(real.recip(x), n)) = ONE
+            [by generalize generalize-n]
+        }
+      @conclusion-at-x |
+        nonzero(x) -> (forall n: Nat; mul(power(x, n), power(real.recip(x), n)) = ONE)
+        [by discharge given-nonzero]
+    }
+  @conclusion |
+    forall x: Real; nonzero(x) ->
+      (forall n: Nat; mul(power(x, n), power(real.recip(x), n)) = ONE)
     [by generalize generalize-x]
 qed
