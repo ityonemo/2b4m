@@ -157,6 +157,24 @@ discharges invisibly. A lemma that "should" be two lines is routinely two hundre
 hundred lines of obligation-shuffling that feel unnecessary is the normal cost of a kernel
 proof — not evidence that the engine cannot do it.
 
+**AND THERE IS NO `sorry`. `[by hole]` DOES NOT EXIST.** `hole` is a TOP-LEVEL declaration —
+`hole name: <formula>`, an aspirational fact, disclosed by `--axioms` and gated by `--draft`.
+It is not a step rule, and 2b4m has no step-level placeholder at all: a step either names a
+rule that discharges it, or the proof is not written yet.
+
+**The reason this matters is not syntax.** Reaching for `[by hole]` means a step whose
+mathematics you have not worked out, and writing it hides that from you. Measured, three times
+in one session: each `[by hole]` sat on a step that genuinely did not follow — once on
+`at(v,i) = at(w,i)` from two `spec` facts, which needs a single-valuedness hypothesis the
+statement did not have. The parse error was the only thing that surfaced the real gap, and it
+surfaced it late.
+
+So when a step will not close: that is INFORMATION ABOUT THE PROOF, usually that the
+STATEMENT is wrong or missing a hypothesis. Say so, fix the statement, or stop and ask — do
+not reach for a placeholder. (To stub genuinely unfinished WORK, declare a top-level `hole`
+for the fact you have not proved and cite it; that is disclosed, which a step placeholder
+would not be.)
+
 **So do not promote "I could not find the move" to "there is no move".** This has already cost
 a theorem: three attempts at one shape failed with the same error, and the conclusion written
 into `PAINPOINTS.md` was a flat impossibility claim plus proposed engine changes. Four probes
