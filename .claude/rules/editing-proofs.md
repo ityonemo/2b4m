@@ -52,6 +52,15 @@ a measurement, a probe, a calculation. The override is not for editing a proof f
 `2b4m edit` cannot express an edit, SAY SO AND ASK: that is a tooling gap worth fixing, not a
 reason to reach past the tool.
 
+**ACCURACY BEATS TOOL-CALL PARSIMONY — do not spend the override on convenience.** The
+tempting trade is "five `edit replace` calls, or one python block that does all five." Taking
+it is wrong every time, and the reason is not discipline for its own sake: each `edit replace`
+REFUSES an ambiguous match and checks the file afterwards, where the block silently applies
+whatever its patterns happen to hit. Measured, in the session that motivated this: a `re.sub`
+wildcard deleted a proof step and a closing brace that were never meant to match, and the
+breakage surfaced two steps later as an unrelated-looking error. **Many small `2b4m edit`
+calls is the correct shape of the work, not a failure to optimize.**
+
 **THE DISCIPLINE APPLIES TO AUTHORING, NOT JUST REPAIR.** The measured relapse was not
 careless repair — it was building a new file in pieces: heredoc the skeleton, then patch, then
 patch again. `edit`'s operations assume an existing green file, so that workflow feels outside

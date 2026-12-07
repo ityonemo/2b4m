@@ -42,8 +42,18 @@ BLOCKED: python. Did you try `2b4m edit`?
 Each addresses by STRUCTURE, REFUSES an ambiguous request, and CHECKS the result.
 A script does none of those. See GUIDE.md "## Edit".
 
-For genuine computation (a measurement, a probe), re-run with `PYTHON_OK=1` in
-front. If `2b4m edit` cannot express an edit you need, say so and ask -- that is a
-tooling gap worth fixing, not a reason to reach past it.
+`PYTHON_OK=1` IS NOT FOR CONVENIENCE. The tempting trade is "five `edit replace`
+calls, or one python block that does all five" -- and taking it is wrong every
+time. ACCURACY BEATS TOOL-CALL PARSIMONY. The five calls each refuse an ambiguous
+match and check the file after; the one block silently applies whatever its
+patterns happen to hit. Measured cost of taking that trade: a `re.sub` wildcard
+deleted a proof step and a closing brace that were never meant to match, and the
+breakage surfaced two steps later.
+
+So: MANY SMALL `2b4m edit` CALLS IS THE CORRECT SHAPE, not a failure to optimize.
+Use the override only for genuine computation -- a measurement, a probe, a
+calculation over data. Never for editing a proof. If `2b4m edit` cannot express an
+edit you need, say so and ask: that is a tooling gap worth fixing, not a reason to
+reach past the tool.
 MSG
 exit 2
