@@ -44,6 +44,7 @@ oper succ = peano.succ
 oper factorial = peano_factorial.factorial
 oper monus = peano_sub.monus
 oper choose = peano_binomial.choose
+oper abs = real_abs.abs
 oper scale = real_scaling.scale
 oper diagonalUpTo = cauchy.diagonalUpTo
 oper binomialSum = real_binomial.binomialSum
@@ -110,6 +111,9 @@ intheory theEmbeddedFactorialFormula
 intheory theCrossTermIsTheBinomialSummandOverTheFactorial
 intheory theDiagonalIsTheBinomialSumOverTheFactorial
 intheory theDiagonalIsTheSumSeriesTerm
+intheory theTermsAreTheirOwnMagnitudesOnTheNonnegatives
+intheory theExponentialIsMultiplicativeWhenTheFirstIsNonnegative
+intheory theTermIsNonnegative
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -459,7 +463,7 @@ qed
 
 // A TERM IS NONNEGATIVE for a nonnegative base: a power of a nonnegative over a positive
 // factorial.
-lemma theTermIsNonnegative: forall x: Real; forall i: Nat;
+theorem theTermIsNonnegative: forall x: Real; forall i: Nat;
   less_or_equal(ZERO, x) ->
   less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
 proof
@@ -3110,5 +3114,221 @@ proof
     forall x, y: Real; forall n: Nat;
       diagonalUpTo(expSeries(x), expSeries(y), n, succ(n))
       = series.term(expSeries(add(x, y)), n)
+    [by generalize generalize-x]
+qed
+// FOR A NONNEGATIVE BASE each term is its own magnitude, so the magnitude series Mertens wants
+// IS the exponential series itself — which is what lets both of its summability hypotheses be
+// discharged from one fact.
+theorem theTermsAreTheirOwnMagnitudesOnTheNonnegatives: forall x: Real;
+  less_or_equal(ZERO, x) ->
+  (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+proof
+  @terms-of-the-series |
+    forall z: Real; forall i: Nat;
+      term(expSeries(z), i) = mul(power(z, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @term-nonneg |
+    forall z: Real; forall i: Nat; less_or_equal(ZERO, z) ->
+      less_or_equal(ZERO, mul(power(z, i), recip(toReal(factorial(i)))))
+    [by cite theTermIsNonnegative]
+  @nonneg-is-its-own-magnitude |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @at-most-is-not-greater |
+    forall a, b: Real; less_or_equal(a, b) iff (not less_than(b, a))
+    [using import(real) lessOrEqualIsNotGreater]
+  @generalize-x |
+    fix x: Real {
+      @given-nonneg |
+        assume less_or_equal(ZERO, x) {
+          @x-nonneg |
+            less_or_equal(ZERO, x)
+            [by hypothesis given-nonneg]
+          @generalize-i |
+            fix i: Nat {
+              @factorials-nonzero |
+                forall j: Nat; nonzero(toReal(factorial(j)))
+                [by cite anEmbeddedFactorialIsNonzero]
+              @factorial-nonzero |
+                nonzero(toReal(factorial(i)))
+                [using specialize factorials-nonzero(i)]
+              @term-value |
+                term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+                [using specialize terms-of-the-series(x, i)]
+              @formula-nonneg |
+                less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                [using specialize term-nonneg(x, i) x-nonneg]
+              @this-term-nonneg |
+                less_or_equal(ZERO, term(expSeries(x), i))
+                [by rewrite term-value formula-nonneg]
+              @not-greater-at-the-term |
+                less_or_equal(ZERO, term(expSeries(x), i)) iff (not less_than(term(expSeries(x), i), ZERO))
+                [using specialize at-most-is-not-greater(ZERO, term(expSeries(x), i))]
+              @not-below-zero |
+                not less_than(term(expSeries(x), i), ZERO)
+                [using tautology not-greater-at-the-term this-term-nonneg]
+              @magnitude-is-itself |
+                abs(term(expSeries(x), i)) = term(expSeries(x), i)
+                [using specialize nonneg-is-its-own-magnitude(term(expSeries(x), i)) not-below-zero]
+              @conclusion-at-i |
+                term(expSeries(x), i) = abs(term(expSeries(x), i))
+                [by symmetry magnitude-is-itself]
+            }
+          @conclusion-nonneg |
+            forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i))
+            [by generalize generalize-i]
+        }
+      @conclusion-at-x |
+        less_or_equal(ZERO, x) ->
+          (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+        [by discharge given-nonneg]
+    }
+  @conclusion |
+    forall x: Real; less_or_equal(ZERO, x) ->
+      (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+    [by generalize generalize-x]
+qed
+
+// EXP IS MULTIPLICATIVE ON THE NONNEGATIVES: exp(x)·exp(y) = exp(x+y).
+//
+// Mertens' theorem on the two exponential series. All four of its hypotheses are now in hand:
+// the magnitude series IS the series (nonnegative base), both series are summable to their own
+// values, and the anti-diagonal series is `expSeries(x+y)` by the per-diagonal identity.
+theorem theExponentialIsMultiplicativeWhenTheFirstIsNonnegative: forall x, y: Real;
+  less_or_equal(ZERO, x) ->
+  mul(expValue(y), expValue(x)) = expValue(add(x, y))
+proof
+  @mertens |
+    forall a, mags, b, c: Series; forall atot, btot: Real;
+      ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+      and series.summableTo(mags, atot) and series.summableTo(a, atot)
+      and series.summableTo(b, btot)
+      and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+      series.summableTo(c, mul(btot, atot))
+    [using import(cauchy) mertensTheorem]
+  @own-magnitudes |
+    forall z: Real; less_or_equal(ZERO, z) ->
+      (forall i: Nat; term(expSeries(z), i) = abs(term(expSeries(z), i)))
+    [by cite theTermsAreTheirOwnMagnitudesOnTheNonnegatives]
+  @always-summable |
+    forall z: Real; series.summable(expSeries(z))
+    [by cite theExponentialSeriesIsAlwaysSummable]
+  @summable-means-a-total |
+    forall s: Series; series.summable(s) -> series.summableTo(s, series.sum(s))
+    [using import(series) theTotalIsSummedTo]
+  @value-is-the-sum |
+    forall z: Real; expValue(z) = series.sum(expSeries(z))
+    [by cite theExponentialIsItsSeriesTotal]
+  @diagonal-is-the-sum-term |
+    forall u, v: Real; forall n: Nat;
+      diagonalUpTo(expSeries(u), expSeries(v), n, succ(n))
+      = term(expSeries(add(u, v)), n)
+    [by cite theDiagonalIsTheSumSeriesTerm]
+  @value-is-the-total |
+    forall z: Real; forall total: Real;
+      series.summableTo(expSeries(z), total) -> expValue(z) = total
+    [by cite theExponentialIsTheValueTheSeriesConvergesTo]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-x |
+            assume less_or_equal(ZERO, x) {
+              @x-nonneg |
+                less_or_equal(ZERO, x)
+                [by hypothesis given-x]
+              @x-own-magnitudes |
+                forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i))
+                [using specialize own-magnitudes(x) x-nonneg]
+              // HYPOTHESES 2 and 3: summable to expValue(x)
+              @x-summable |
+                series.summable(expSeries(x))
+                [using specialize always-summable(x)]
+              @x-sums-to-its-sum |
+                series.summableTo(expSeries(x), series.sum(expSeries(x)))
+                [using specialize summable-means-a-total(expSeries(x)) x-summable]
+              @x-value |
+                expValue(x) = series.sum(expSeries(x))
+                [using specialize value-is-the-sum(x)]
+              @x-sums-to-its-value |
+                series.summableTo(expSeries(x), expValue(x))
+                [by rewrite x-value x-sums-to-its-sum]
+              // HYPOTHESIS 4: the second series is summable to expValue(y)
+              @y-summable |
+                series.summable(expSeries(y))
+                [using specialize always-summable(y)]
+              @y-sums-to-its-sum |
+                series.summableTo(expSeries(y), series.sum(expSeries(y)))
+                [using specialize summable-means-a-total(expSeries(y)) y-summable]
+              @y-value |
+                expValue(y) = series.sum(expSeries(y))
+                [using specialize value-is-the-sum(y)]
+              @y-sums-to-its-value |
+                series.summableTo(expSeries(y), expValue(y))
+                [by rewrite y-value y-sums-to-its-sum]
+              // HYPOTHESIS 5: the diagonal series IS expSeries(x+y)
+              @generalize-index |
+                fix n: Nat {
+                  @diagonal-is-the-term |
+                    diagonalUpTo(expSeries(x), expSeries(y), n, succ(n))
+                      = term(expSeries(add(x, y)), n)
+                    [using specialize diagonal-is-the-sum-term(x, y, n)]
+                  @conclusion-at-index |
+                    term(expSeries(add(x, y)), n)
+                      = diagonalUpTo(expSeries(x), expSeries(y), n, succ(n))
+                    [by symmetry diagonal-is-the-term]
+                }
+              @diagonal-at-x-y |
+                forall n: Nat;
+                  term(expSeries(add(x, y)), n)
+                  = diagonalUpTo(expSeries(x), expSeries(y), n, succ(n))
+                [by generalize generalize-index]
+              // ASSEMBLE
+              @all-five |
+                (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+                  and series.summableTo(expSeries(x), expValue(x))
+                  and series.summableTo(expSeries(x), expValue(x))
+                  and series.summableTo(expSeries(y), expValue(y))
+                  and (forall n: Nat; term(expSeries(add(x, y)), n)
+                  = diagonalUpTo(expSeries(x), expSeries(y), n, succ(n)))
+                [by both theFirstFour diagonal-at-x-y]
+              @theFirstFour |
+                (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+                  and series.summableTo(expSeries(x), expValue(x))
+                  and series.summableTo(expSeries(x), expValue(x))
+                  and series.summableTo(expSeries(y), expValue(y))
+                [by both theFirstThree y-sums-to-its-value]
+              @theFirstThree |
+                (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+                  and series.summableTo(expSeries(x), expValue(x))
+                  and series.summableTo(expSeries(x), expValue(x))
+                [by both theFirstTwo x-sums-to-its-value]
+              @theFirstTwo |
+                (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+                  and series.summableTo(expSeries(x), expValue(x))
+                [by both x-own-magnitudes x-sums-to-its-value]
+              @the-product-converges |
+                series.summableTo(expSeries(add(x, y)), mul(expValue(y), expValue(x)))
+                [using specialize mertens(expSeries(x), expSeries(x), expSeries(y), expSeries(add(x, y)), expValue(x), expValue(y)) all-five]
+              @value-is-the-product |
+                expValue(add(x, y)) = mul(expValue(y), expValue(x))
+                [using specialize value-is-the-total(add(x, y), mul(expValue(y), expValue(x))) the-product-converges]
+              @conclusion-x |
+                mul(expValue(y), expValue(x)) = expValue(add(x, y))
+                [by symmetry value-is-the-product]
+            }
+          @close-x |
+            less_or_equal(ZERO, x) ->
+              mul(expValue(y), expValue(x)) = expValue(add(x, y))
+            [by discharge given-x]
+        }
+      @discharge-y |
+        forall y: Real; less_or_equal(ZERO, x) ->
+          mul(expValue(y), expValue(x)) = expValue(add(x, y))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; less_or_equal(ZERO, x) ->
+      mul(expValue(y), expValue(x)) = expValue(add(x, y))
     [by generalize generalize-x]
 qed
