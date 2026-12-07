@@ -1,0 +1,161 @@
+// std/real/exp-series.b4m — THE EXPONENTIAL SERIES Σ xⁱ/i!, and its CONVERGENCE at every x.
+//
+// This is the construction `std/real/exp.b4m` is waiting for. That file adjoins `exp` and pins
+// it with identities, and says so: the identities do not determine the function (every `a^x`
+// with `a > 0`, `a != 1` satisfies them), which is why monotonicity and growth do not follow
+// from them. They follow from the series.
+//
+// WHAT IS HERE SO FAR: the series EXISTS at every base, and the division defining its terms is
+// writable because an embedded factorial is nonzero. SUMMABILITY is not yet proved — see the
+// shape below for the route and what it still needs.
+//
+// THE BASE IS NONNEGATIVE HERE. This is the MAGNITUDE series: `|x|ⁱ/i!`. A real or complex
+// `exp` reaches it through absolute convergence, which is what
+// `std/real/normed-series.b4m` and `std/complex/sequence/series.b4m` already transfer.
+//
+// THE SHAPE OF THE CONVERGENCE PROOF, still to be built. Past an index `N` with `N >= 2x` the ratio of consecutive
+// terms is at most 1/2, so `t(i) <= t(N)·(1/2)^(i−N)`. The constant-carrying ratio test
+// (`std/real/sequence/series/ratio.b4m`) takes a bound `c·rⁱ` with no subtraction in the
+// exponent, so the shift is absorbed: `(1/2)^(i−N) = 2^N·(1/2)^i`, and the finitely many terms
+// below `N` are covered by the same constant through the running maximum
+// (`everyEntryUpToIsAtMostTheRunningMaximum`). One constant serves every index, so the
+// statement carries no case split — the split lives inside the bound's proof.
+theory peano <<< "std/peano.b4m"
+theory peano_factorial <<< "std/peano/factorial.b4m"
+theory real <<< "std/real.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+sort Nat = peano.Nat
+oper succ = peano.succ
+oper factorial = peano_factorial.factorial
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper div = real.div
+oper toReal = real_scaling.toReal
+pred less_than = real.less_than
+pred nonzero = real.nonzero
+
+sort Series = series.Series
+oper term = series.term
+
+// What this file proves (verified manifest):
+intheory anEmbeddedFactorialIsPositive
+intheory anEmbeddedFactorialIsNonzero
+intheory theExponentialSeriesExists
+
+// THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
+// `factorial(i)` is a successor, and the embedding of a successor is positive.
+theorem anEmbeddedFactorialIsPositive: forall i: Nat; less_than(ZERO, toReal(factorial(i)))
+proof
+  @generalize-i |
+    fix i: Nat {
+      @factorials-are-successors |
+        forall n: Nat; exists k: Nat; factorial(n) = succ(k)
+        [using import(peano_factorial) factorialIsPositive]
+      @factorial-is-a-successor |
+        exists k: Nat; factorial(i) = succ(k)
+        [using specialize factorials-are-successors(i)]
+      @with-predecessor-k |
+        unpack k: Nat from factorial-is-a-successor {
+          @factorial-value |
+            factorial(i) = succ(k)
+            [by hypothesis with-predecessor-k]
+          @successor-embeds-positive |
+            less_than(ZERO, toReal(succ(k)))
+            [using specialize real_scaling.toRealOfSuccIsPositive(k)]
+          @conclusion-with-k |
+            less_than(ZERO, toReal(factorial(i)))
+            [by rewrite factorial-value successor-embeds-positive]
+        }
+      @conclusion-at-i |
+        less_than(ZERO, toReal(factorial(i)))
+        [by unpacked with-predecessor-k]
+    }
+  @conclusion |
+    forall i: Nat; less_than(ZERO, toReal(factorial(i)))
+    [by generalize generalize-i]
+qed
+
+// AND THEREFORE NONZERO — the form `div`'s guard asks for.
+theorem anEmbeddedFactorialIsNonzero: forall i: Nat; nonzero(toReal(factorial(i)))
+proof
+  @generalize-i |
+    fix i: Nat {
+      @positive |
+        less_than(ZERO, toReal(factorial(i)))
+        [using specialize anEmbeddedFactorialIsPositive(i)]
+      @conclusion-at-i |
+        nonzero(toReal(factorial(i)))
+        [using specialize real.aPositiveIsNonzero(toReal(factorial(i))) positive]
+    }
+  @conclusion |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by generalize generalize-i]
+qed
+
+// THE SERIES EXISTS at every base. The spec `\i v. v = xⁱ/i!` picks exactly one value per
+// index — the division is writable because the embedded factorial is nonzero — so
+// `seriesFromSpec` realizes it.
+theorem theExponentialSeriesExists: forall x: Real;
+  exists e: Series; forall i: Nat;
+  term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @divisor-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @value-is-itself |
+            div(real_units.power(x, i), toReal(factorial(i)))
+              = div(real_units.power(x, i), toReal(factorial(i)))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = div(real_units.power(x, i), toReal(factorial(i))) {
+                  @matched |
+                    v2 = div(real_units.power(x, i), toReal(factorial(i)))
+                    [by hypothesis given-matches]
+                  @conclusion-at-v2 |
+                    div(real_units.power(x, i), toReal(factorial(i))) = v2
+                    [by symmetry matched]
+                }
+              @conclusion-implication |
+                v2 = div(real_units.power(x, i), toReal(factorial(i))) ->
+                  div(real_units.power(x, i), toReal(factorial(i))) = v2
+                [by discharge given-matches]
+            }
+          @only-one |
+            forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) ->
+              div(real_units.power(x, i), toReal(factorial(i))) = v2
+            [by generalize generalize-v2]
+          @both |
+            div(real_units.power(x, i), toReal(factorial(i)))
+              = div(real_units.power(x, i), toReal(factorial(i)))
+              and (forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) ->
+              div(real_units.power(x, i), toReal(factorial(i))) = v2)
+            [by both value-is-itself only-one]
+          @conclusion-witness-at-i |
+            exists v: Real; v = div(real_units.power(x, i), toReal(factorial(i)))
+              and (forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) -> v = v2)
+            [by witness(div(real_units.power(x, i), toReal(factorial(i)))) both]
+        }
+      @spec-is-single-valued |
+        forall i: Nat; exists v: Real; v = div(real_units.power(x, i), toReal(factorial(i)))
+          and (forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-at-x |
+        exists e: Series; forall i: Nat;
+          term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+        [using instantiation series.seriesFromSpec((fun i: Nat, v: Real => v = div(real_units.power(x, i), toReal(factorial(i))))) spec-is-single-valued]
+    }
+  @conclusion |
+    forall x: Real; exists e: Series; forall i: Nat;
+      term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+    [by generalize generalize-x]
+qed
