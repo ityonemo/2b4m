@@ -55,6 +55,33 @@ pred less_or_equal = real.less_or_equal
 sort Series = series.Series
 oper term = series.term
 
+// -- THE SERIES AS AN OPERATION ---------------------------------------------------------------
+//
+// `expSeries(x)` NAMES the series whose terms are `x^i/i!`. It is an `oper` pinned by its terms
+// rather than an existential a caller unpacks, and that is sound because `seriesExtensionality`
+// makes the terms determine the series: two series with the same terms ARE the same series. So
+// this is a DESCRIPTION, not a choice — the `lim`/`sum` shape, where a guard would be needed
+// only if the thing might fail to exist, and here `theExponentialSeriesExists` proves it does.
+//
+// TOTAL, with nothing invented: the series exists at every real.
+oper expSeries(x: Real) => Series
+axiom theExponentialSeriesHasItsTerms: forall x: Real; forall i: Nat;
+  term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+
+// -- `exp` AS THE SUM -------------------------------------------------------------------------
+//
+// `expValue(x)` is the sum of the series. Named here rather than in `std/real/exp.b4m` because
+// this file owns the construction; that file's `exp` can be aliased to it once its own five
+// identities are rebuilt as theorems on top of this.
+//
+// ONE AXIOM, and the `sum` guard is discharged by the theorem above rather than carried to
+// every use site — which is why this is an `oper` with a defining axiom and not a `define`.
+// A `define` whose body calls the guarded `sum` would re-raise `summable` at each of `exp`'s
+// uses, the trap `.claude/rules/std-guide.md` records for `abs`.
+oper expValue(x: Real) => Real
+axiom theExponentialIsItsSeriesTotal: forall x: Real;
+  expValue(x) = series.sum(expSeries(x))
+
 // What this file proves (verified manifest):
 intheory anEmbeddedFactorialIsPositive
 intheory anEmbeddedFactorialIsNonzero
@@ -65,6 +92,8 @@ intheory theTermsDecayPastTheThreshold
 intheory theTermsAreUnderAConstantGeometricPastTheThreshold
 intheory theExponentialSeriesIsSummable
 intheory theExponentialSeriesIsSummableAtEveryReal
+intheory theExponentialSeriesIsAlwaysSummable
+intheory theExponentialIsTheValueTheSeriesConvergesTo
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -2145,5 +2174,88 @@ proof
       (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
       (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
       series.summable(e)
+    [by generalize generalize-x]
+qed
+
+// What this buys immediately: the series is summable at every real, with no witness to thread.
+theorem theExponentialSeriesIsAlwaysSummable: forall x: Real;
+  series.summable(expSeries(x))
+proof
+  @terms-of-the-series |
+    forall x2: Real; forall i: Nat;
+      term(expSeries(x2), i) = mul(power(x2, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @summable-at-every-real |
+    forall x2: Real; forall e2, m2: Series;
+      (forall i: Nat; term(e2, i) = mul(power(x2, i), recip(toReal(factorial(i))))) ->
+      (forall i: Nat; term(m2, i) = mul(power(real_abs.abs(x2), i), recip(toReal(factorial(i))))) ->
+      series.summable(e2)
+    [by cite theExponentialSeriesIsSummableAtEveryReal]
+  @generalize-x |
+    fix x: Real {
+      @terms-at-x |
+        forall i: Nat; term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+        [using specialize terms-of-the-series(x)]
+      // the MAGNITUDE series is the series at |x| — itself an `expSeries`, so no witness needed
+      @terms-at-the-magnitude |
+        forall i: Nat;
+          term(expSeries(real_abs.abs(x)), i)
+          = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+        [using specialize terms-of-the-series(real_abs.abs(x))]
+      @conclusion-at-x |
+        series.summable(expSeries(x))
+        [using specialize summable-at-every-real(x, expSeries(x), expSeries(real_abs.abs(x))) terms-at-x terms-at-the-magnitude]
+    }
+  @conclusion |
+    forall x: Real; series.summable(expSeries(x))
+    [by generalize generalize-x]
+qed
+
+// `expValue(x)` IS THE VALUE THE SERIES CONVERGES TO — which is what makes the definition
+// usable: a caller who exhibits ANY total for the series learns it is `expValue(x)`, and
+// uniqueness of the total does the rest.
+theorem theExponentialIsTheValueTheSeriesConvergesTo: forall x: Real; forall total: Real;
+  series.summableTo(expSeries(x), total) -> expValue(x) = total
+proof
+  @the-total-is-what-it-sums-to |
+    forall s: Series; forall t: Real;
+      series.summable(s) -> series.summableTo(s, t) -> series.sum(s) = t
+    [by cite series.theTotalIsTheValueSummedTo]
+  @always-summable |
+    forall x2: Real; series.summable(expSeries(x2))
+    [by cite theExponentialSeriesIsAlwaysSummable]
+  @generalize-x |
+    fix x: Real {
+      @summable-at-x |
+        series.summable(expSeries(x))
+        [using specialize always-summable(x)]
+      @value-is-the-sum |
+        expValue(x) = series.sum(expSeries(x))
+        [using specialize theExponentialIsItsSeriesTotal(x)]
+      @generalize-total |
+        fix total: Real {
+          @given-converges |
+            assume series.summableTo(expSeries(x), total) {
+              @converges |
+                series.summableTo(expSeries(x), total)
+                [by hypothesis given-converges]
+              @sum-is-the-total |
+                series.sum(expSeries(x)) = total
+                [using specialize the-total-is-what-it-sums-to(expSeries(x), total) summable-at-x converges]
+              @conclusion-at-total |
+                expValue(x) = total
+                [using chain value-is-the-sum sum-is-the-total]
+            }
+          @conclusion-converges |
+            series.summableTo(expSeries(x), total) -> expValue(x) = total
+            [by discharge given-converges]
+        }
+      @conclusion-at-x |
+        forall total: Real; series.summableTo(expSeries(x), total) -> expValue(x) = total
+        [by generalize generalize-total]
+    }
+  @conclusion |
+    forall x: Real; forall total: Real;
+      series.summableTo(expSeries(x), total) -> expValue(x) = total
     [by generalize generalize-x]
 qed

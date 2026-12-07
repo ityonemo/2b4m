@@ -30,7 +30,20 @@ The hard analysis is done, which is why this is now reachable:
 
 ## What is missing, in build order
 
-### 1. A RATIO TEST
+### DONE SO FAR
+
+- the ratio test, with a constant (`std/real/sequence/series/ratio.b4m`)
+- nine `power` laws (`std/real/power.b4m`), including the exponent-addition, product,
+  reciprocal-cancellation, antitone and magnitude laws
+- the exp series: it EXISTS, its term recursion, the threshold ratio bound, THE GAP INDUCTION,
+  the index-shaped bound, and SUMMABILITY — first for `0 <= x`, then at EVERY real through
+  absolute convergence
+- `expSeries(x)` as an `oper` pinned by its terms (sound because `seriesExtensionality` makes
+  the terms determine the series), with `summable(expSeries(x))` proved at every real so the
+  `sum` guard is discharged once
+- `expValue(x) = sum(expSeries(x))`, and `theExponentialIsTheValueTheSeriesConvergesTo`
+
+### 1. A RATIO TEST — DONE
 
 Nothing decides summability from a bound on consecutive ratios. The three convergence theorems
 above compose into one without tail surgery, which matters because the corpus has NO
@@ -40,14 +53,28 @@ tail.
 The shape that avoids tail surgery: bound the term itself, globally, by `C·rⁿ`. For the exp
 series that constant exists because the first `N` terms are finitely many.
 
-### 2. CONVERGENCE OF THE EXP SERIES
+### 2. CONVERGENCE OF THE EXP SERIES — DONE
 
 `Σ |x|ⁿ/n!` summable for every `x`. Route: pick `N` with `toReal(N) >= 2|x|` (Archimedean),
 then past `N` each term is at most half its predecessor, so the terms are bounded by
 `(term at N)·(1/2)^(n-N)` — a geometric series with ratio 1/2. Below `N` there are finitely
 many terms, which is where the global constant comes from.
 
-### 3. REWRITE `exp.b4m` TO DEFINE RATHER THAN ASSUME
+### 3. REWRITE `exp.b4m` TO DEFINE RATHER THAN ASSUME — PARTLY DONE
+
+`expValue` exists and is pinned to the series total. What remains is rebuilding the five
+identities as theorems and aliasing `exp` to it.
+
+**THE NEXT TWO GAPS, both measured:**
+
+- `expZero` wants `power(ZERO, succ n) = ZERO`, which exists only as a FILE-LOCAL `lemma` in
+  `std/field/units.b4m` (`powerOfZero`) — it belongs in `std/real/power.b4m`, exported.
+- and then "a series whose terms vanish past index 0 sums to its first term", for which the
+  corpus has nothing: no "eventually constant partial sums converge" fact. That is the real
+  piece of work, and it is reusable — every finite-support series wants it.
+
+`expAdd` wants Mertens (built) plus the binomial theorem (built), so it is assembly rather
+than new analysis, but it is the larger of the two.
 
 Keep `oper exp(x: Real) => Real` with ONE axiom `exp(x) = sum(expSeries(x))`, plus a proved
 `summable(expSeries(x))` so the `sum` guard is discharged once. NOT a `define`: a `define`
