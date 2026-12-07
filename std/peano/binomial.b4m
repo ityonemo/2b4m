@@ -27,6 +27,8 @@ oper factorial = peano_factorial.factorial
 pred less_or_equal = peano_order.less_or_equal
 pred less_than = peano_order.less_than
 fact induction = peano.induction
+// `arithmetic(peano)` resolves its ring vocabulary by BARE name in this file's scope.
+fact addIsCommutative = peano.addIsCommutative
 
 oper choose(n: Nat, k: Nat) => Nat
 axiom chooseZeroRight: forall n: Nat; choose(n, ZERO) = ONE
@@ -40,6 +42,7 @@ intheory chooseOnTheDiagonalIsOne
 intheory theFactorialFormulaAtZero
 intheory theFactorialFormulaAtZeroColumn
 intheory thePascalSplitCollapses
+intheory theStepBelowTheDiagonal
 
 // C(n, k) = 0 once k exceeds n — the vanishing that bounds the binomial theorem's sum.
 // Induction on n with k universally quantified inside, since the recurrence's step consults
@@ -566,4 +569,157 @@ proof
       mul(a, mul(b, c)) = f -> mul(d, mul(e, g)) = f -> e = mul(p, b) -> c = mul(q, g) ->
       add(p, q) = s -> mul(add(a, d), mul(e, c)) = mul(s, f)
     [by generalize generalize-a]
+qed
+
+// THE STEP'S MAIN CASE: `k = succ(j)` with `j < n`, where Pascal's rule splits the
+// coefficient and BOTH halves of the induction hypothesis are consumed. The five equations
+// `thePascalSplitCollapses` wants are assembled here and handed to it in one step.
+//
+// `j < n` rather than `j <= n` is what makes `theGapDropsByOne` applicable: the second term
+// needs `(n-j)! = (n-j)·(n-j-1)!`, which holds only while the gap is a successor.
+theorem theStepBelowTheDiagonal: forall n: Nat;
+  (forall k: Nat; less_or_equal(k, n) ->
+  mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)) ->
+  (forall j: Nat; less_than(j, n) ->
+  mul(choose(succ(n), succ(j)), mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+  = factorial(succ(n)))
+proof
+  @pascal |
+    forall m, i: Nat; choose(succ(m), succ(i)) = add(choose(m, i), choose(m, succ(i)))
+    [by cite chooseSucc]
+  @split-collapses |
+    forall a, b, c, d, e, g, f, p, q, s: Nat;
+      mul(a, mul(b, c)) = f -> mul(d, mul(e, g)) = f -> e = mul(p, b) -> c = mul(q, g) ->
+      add(p, q) = s -> mul(add(a, d), mul(e, c)) = mul(s, f)
+    [by cite thePascalSplitCollapses]
+  @factorial-steps |
+    forall m: Nat; factorial(succ(m)) = mul(succ(m), factorial(m))
+    [using import(peano_factorial) factorialSucc]
+  @gap-drops |
+    forall m, i: Nat; less_or_equal(succ(i), m) -> monus(m, i) = succ(monus(m, succ(i)))
+    [using import(peano_sub) theGapDropsByOne]
+  @monus-steps |
+    forall i, j2: Nat; monus(succ(i), succ(j2)) = monus(i, j2)
+    [using import(peano_sub) monusSteps]
+  @monus-then-add |
+    forall m, i: Nat; less_or_equal(i, m) -> add(monus(m, i), i) = m
+    [using import(peano_sub) monusThenAddRecoversTheMinuend]
+  @strict-to-successor |
+    forall u, v: Nat; less_than(u, v) -> less_or_equal(succ(u), v)
+    [using import(peano_order) aStrictBoundIsASuccessorBound]
+  @strict-to-at-most |
+    forall u, v: Nat; less_than(u, v) -> less_or_equal(u, v)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @generalize-n |
+    fix n: Nat {
+      @given-hypothesis |
+        assume forall k: Nat; less_or_equal(k, n) ->
+          mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n) {
+          @hypothesis |
+            forall k: Nat; less_or_equal(k, n) ->
+              mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)
+            [by hypothesis given-hypothesis]
+          @generalize-j |
+            fix j: Nat {
+              @given-below |
+                assume less_than(j, n) {
+                  @below |
+                    less_than(j, n)
+                    [by hypothesis given-below]
+                  @j-at-most |
+                    less_or_equal(j, n)
+                    [using specialize strict-to-at-most(j, n) below]
+                  @successor-at-most |
+                    less_or_equal(succ(j), n)
+                    [using specialize strict-to-successor(j, n) below]
+                  // THE FIVE EQUATIONS
+                  @equation-one |
+                    mul(choose(n, j), mul(factorial(j), factorial(monus(n, j)))) = factorial(n)
+                    [using specialize hypothesis(j) j-at-most]
+                  @equation-two |
+                    mul(choose(n, succ(j)), mul(factorial(succ(j)), factorial(monus(n, succ(j)))))
+                      = factorial(n)
+                    [using specialize hypothesis(succ(j)) successor-at-most]
+                  @equation-three |
+                    factorial(succ(j)) = mul(succ(j), factorial(j))
+                    [using specialize factorial-steps(j)]
+                  @the-gap-is-a-successor |
+                    monus(n, j) = succ(monus(n, succ(j)))
+                    [using specialize gap-drops(n, j) successor-at-most]
+                  @factorial-at-the-successor-gap |
+                    factorial(succ(monus(n, succ(j))))
+                      = mul(succ(monus(n, succ(j))), factorial(monus(n, succ(j))))
+                    [using specialize factorial-steps(monus(n, succ(j)))]
+                  @equation-four |
+                    factorial(monus(n, j)) = mul(monus(n, j), factorial(monus(n, succ(j))))
+                    [by rewrite the-gap-is-a-successor factorial-at-the-successor-gap]
+                  @gap-plus-column |
+                    add(monus(n, j), j) = n
+                    [using specialize monus-then-add(n, j) j-at-most]
+                  @regroup-the-sum |
+                    add(succ(j), monus(n, j)) = succ(add(monus(n, j), j))
+                    [using arithmetic(peano)]
+                  @equation-five |
+                    add(succ(j), monus(n, j)) = succ(n)
+                    [by rewrite gap-plus-column regroup-the-sum]
+                  // FEED THEM IN
+                  @collapsed |
+                    mul(add(choose(n, j), choose(n, succ(j))),
+                      mul(factorial(succ(j)), factorial(monus(n, j))))
+                      = mul(succ(n), factorial(n))
+                    [using specialize split-collapses(choose(n, j), factorial(j), factorial(monus(n, j)), choose(n, succ(j)), factorial(succ(j)), factorial(monus(n, succ(j))), factorial(n), succ(j), monus(n, j), succ(n)) equation-one equation-two equation-three equation-four equation-five]
+                  // and read the two sides back into the goal's shape
+                  @pascal-at-n-j |
+                    choose(succ(n), succ(j)) = add(choose(n, j), choose(n, succ(j)))
+                    [using specialize pascal(n, j)]
+                  @goal-monus |
+                    monus(succ(n), succ(j)) = monus(n, j)
+                    [using specialize monus-steps(n, j)]
+                  @left-in-goal-shape |
+                    mul(choose(succ(n), succ(j)),
+                      mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+                      = mul(add(choose(n, j), choose(n, succ(j))),
+                      mul(factorial(succ(j)), factorial(monus(n, j))))
+                    [using chain pascal-at-n-j goal-monus]
+                  @successor-factorial |
+                    factorial(succ(n)) = mul(succ(n), factorial(n))
+                    [using specialize factorial-steps(n)]
+                  @conclusion-below |
+                    mul(choose(succ(n), succ(j)),
+                      mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+                      = factorial(succ(n))
+                    [using chain left-in-goal-shape collapsed successor-factorial]
+                }
+              @conclusion-at-j |
+                less_than(j, n) ->
+                  mul(choose(succ(n), succ(j)),
+                  mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+                  = factorial(succ(n))
+                [by discharge given-below]
+            }
+          @conclusion-hypothesis |
+            forall j: Nat; less_than(j, n) ->
+              mul(choose(succ(n), succ(j)),
+              mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+              = factorial(succ(n))
+            [by generalize generalize-j]
+        }
+      @conclusion-at-n |
+        (forall k: Nat; less_or_equal(k, n) ->
+          mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)) ->
+          (forall j: Nat; less_than(j, n) ->
+          mul(choose(succ(n), succ(j)),
+          mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+          = factorial(succ(n)))
+        [by discharge given-hypothesis]
+    }
+  @conclusion |
+    forall n: Nat;
+      (forall k: Nat; less_or_equal(k, n) ->
+      mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)) ->
+      (forall j: Nat; less_than(j, n) ->
+      mul(choose(succ(n), succ(j)),
+      mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+      = factorial(succ(n)))
+    [by generalize generalize-n]
 qed
