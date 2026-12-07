@@ -28,6 +28,8 @@ theory real_units <<< "std/real/units.b4m"
 theory series <<< "std/real/sequence/series.b4m"
 theory real_power <<< "std/real/power.b4m"
 theory peano_order <<< "std/peano/order.b4m"
+theory peano_sub <<< "std/peano/subtraction.b4m"
+theory peano_binomial <<< "std/peano/binomial.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory ratio <<< "std/real/sequence/series/ratio.b4m"
@@ -38,6 +40,8 @@ sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
 oper factorial = peano_factorial.factorial
+oper monus = peano_sub.monus
+oper choose = peano_binomial.choose
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -97,6 +101,7 @@ intheory theExponentialSeriesIsAlwaysSummable
 intheory theExponentialIsTheValueTheSeriesConvergesTo
 intheory theExponentialAtZeroIsOne
 intheory theExponentialIsAtLeastOneOnTheNonnegatives
+intheory theEmbeddedFactorialFormula
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -2536,4 +2541,80 @@ proof
   @conclusion |
     forall x: Real; less_or_equal(ZERO, x) -> less_or_equal(ONE, expValue(x))
     [by generalize generalize-x]
+qed
+
+// -- THE BRIDGE TO THE BINOMIAL EXPANSION -----------------------------------------------------
+//
+// THE FACTORIAL FORMULA, EMBEDDED INTO ℝ. `std/peano/binomial.b4m` proves
+// `C(n,k)·k!·(n-k)! = n!` over ℕ; this is the same identity with every factor embedded, which
+// is the form the Cauchy product's per-diagonal identity consumes — the diagonal's terms are
+// real quotients, so the coefficient has to arrive as a real.
+theorem theEmbeddedFactorialFormula: forall n, k: Nat;
+  peano_order.less_or_equal(k, n) ->
+  mul(toReal(choose(n, k)), mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+  = toReal(factorial(n))
+proof
+  @the-formula |
+    forall m, i: Nat; peano_order.less_or_equal(i, m) ->
+      peano.mul(choose(m, i), peano.mul(factorial(i), factorial(monus(m, i)))) = factorial(m)
+    [using import(peano_binomial) theFactorialFormulaForChoose]
+  @embedding-is-multiplicative |
+    forall u, v: Nat; toReal(peano.mul(v, u)) = mul(toReal(v), toReal(u))
+    [using import(real_scaling) theEmbeddingIsMultiplicative]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @given-at-most |
+            assume peano_order.less_or_equal(k, n) {
+              @at-most |
+                peano_order.less_or_equal(k, n)
+                [by hypothesis given-at-most]
+              @formula-at-n-k |
+                peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k))))
+                  = factorial(n)
+                [using specialize the-formula(n, k) at-most]
+              // embed both sides
+              @embed-the-outer |
+                toReal(peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k)))))
+                  = mul(toReal(choose(n, k)), toReal(peano.mul(factorial(k), factorial(monus(n, k)))))
+                [using specialize embedding-is-multiplicative(peano.mul(factorial(k), factorial(monus(n, k))), choose(n, k))]
+              @embed-the-inner |
+                toReal(peano.mul(factorial(k), factorial(monus(n, k))))
+                  = mul(toReal(factorial(k)), toReal(factorial(monus(n, k))))
+                [using specialize embedding-is-multiplicative(factorial(monus(n, k)), factorial(k))]
+              @embed-both |
+                toReal(peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k)))))
+                  = mul(toReal(choose(n, k)),
+                  mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+                [using chain embed-the-outer embed-the-inner]
+              @embed-the-formula |
+                toReal(peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k)))))
+                  = toReal(factorial(n))
+                [using chain formula-at-n-k]
+              @conclusion-at-most |
+                mul(toReal(choose(n, k)),
+                  mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+                  = toReal(factorial(n))
+                [using chain embed-both embed-the-formula]
+            }
+          @conclusion-at-k |
+            peano_order.less_or_equal(k, n) ->
+              mul(toReal(choose(n, k)),
+              mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+              = toReal(factorial(n))
+            [by discharge given-at-most]
+        }
+      @discharge-k |
+        forall k: Nat; peano_order.less_or_equal(k, n) ->
+          mul(toReal(choose(n, k)),
+          mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+          = toReal(factorial(n))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n, k: Nat; peano_order.less_or_equal(k, n) ->
+      mul(toReal(choose(n, k)), mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+      = toReal(factorial(n))
+    [by generalize generalize-n]
 qed
