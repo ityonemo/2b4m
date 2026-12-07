@@ -18,6 +18,11 @@
 // partial sums — real work, and better designed against a consumer than invented now. The
 // GEOMETRIC series in particular wants `power` on ℝ, which `std/real/units-power.b4m` has but this
 // file does not import.
+//
+// THE SHIFT is here, one step only: `aShiftedSeriesExists` builds it and
+// `aShiftSumsToTheTotalLessTheFirstTerm` gives its total. That is enough for a consumer that
+// bounds a series against its own first term, and it iterates; a tail at arbitrary depth is not
+// here because nothing needs it yet.
 theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
@@ -31,6 +36,13 @@ sort Real = real.Real
 
 sort Seq = sequence.Seq
 oper at = sequence.at
+oper indexAt = sequence.indexAt
+sort IndexMap = sequence.IndexMap
+oper add = real.add
+oper neg = real.neg
+oper sub = real.sub
+const ZERO = real.ZERO
+const NAT_ZERO = peano.ZERO
 pred convergesTo = limit.convergesTo
 
 // -- the series sort --------------------------------------------------------------------------
@@ -93,6 +105,8 @@ intheory theSeriesOfASequenceIsItsTerms
 intheory theSequenceOfASeriesIsItsTerms
 intheory eachPartialSumAddsOneTerm
 intheory aShiftedSeriesExists
+intheory aShiftsPartialSumsAreTheTailOfTheOriginals
+intheory aShiftSumsToTheTotalLessTheFirstTerm
 
 // -- summability and the total ----------------------------------------------------------------
 
@@ -360,5 +374,416 @@ proof
     }
   @conclusion |
     forall s: Series; exists d: Series; forall i: Nat; term(d, i) = term(s, peano.succ(i))
+    [by generalize generalize-s]
+qed
+
+// THE SHIFT'S PARTIAL SUMS ARE THE ORIGINAL'S, ONE FURTHER, LESS THE FIRST TERM.
+//
+// Induction on `k`. The base case is the empty sum both sides; the step appends the shift's
+// term at `k`, which IS the original's at `succ k`.
+theorem aShiftsPartialSumsAreTheTailOfTheOriginals: forall s, d: Series;
+  (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+  (forall k: Nat;
+  add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)))
+proof
+  @empty-sum |
+    forall t: Series; sumUpTo(t, NAT_ZERO) = ZERO
+    [by cite theEmptySumIsZero]
+  @appends |
+    forall t: Series; forall k: Nat;
+      sumUpTo(t, peano.succ(k)) = add(sumUpTo(t, k), term(t, k))
+    [by cite aPartialSumAppendsTheNextTerm]
+  @associativity |
+    forall a, b, c: Real; add(add(a, b), c) = add(a, add(b, c))
+    [using import(real) addIsAssociative]
+  @generalize-s |
+    fix s: Series {
+      @generalize-d |
+        fix d: Series {
+          @given-shift |
+            assume forall i: Nat; term(d, i) = term(s, peano.succ(i)) {
+              @shift-terms |
+                forall i: Nat; term(d, i) = term(s, peano.succ(i))
+                [by hypothesis given-shift]
+              // base case: both sides are the first term alone
+              @shift-empty |
+                sumUpTo(d, NAT_ZERO) = ZERO
+                [using specialize empty-sum(d)]
+              @original-at-one |
+                sumUpTo(s, peano.succ(NAT_ZERO)) = add(sumUpTo(s, NAT_ZERO), term(s, NAT_ZERO))
+                [using specialize appends(s, NAT_ZERO)]
+              @original-empty |
+                sumUpTo(s, NAT_ZERO) = ZERO
+                [using specialize empty-sum(s)]
+              @original-at-one-is-the-first-term |
+                sumUpTo(s, peano.succ(NAT_ZERO)) = add(ZERO, term(s, NAT_ZERO))
+                [by rewrite original-empty original-at-one]
+              @add-zero-on-the-right |
+                forall a: Real; add(a, ZERO) = a
+                [using import(real) addZeroRight]
+              @add-zero-on-the-left |
+                forall a: Real; add(ZERO, a) = a
+                [using import(real) addZeroLeft]
+              @base-case-left |
+                add(term(s, NAT_ZERO), sumUpTo(d, NAT_ZERO)) = add(term(s, NAT_ZERO), ZERO)
+                [by rewrite shift-empty]
+              @the-first-term-plus-zero |
+                add(term(s, NAT_ZERO), ZERO) = term(s, NAT_ZERO)
+                [using specialize add-zero-on-the-right(term(s, NAT_ZERO))]
+              @base-case-left-collapses |
+                add(term(s, NAT_ZERO), sumUpTo(d, NAT_ZERO)) = term(s, NAT_ZERO)
+                [using chain base-case-left the-first-term-plus-zero]
+              @zero-plus-the-first-term |
+                add(ZERO, term(s, NAT_ZERO)) = term(s, NAT_ZERO)
+                [using specialize add-zero-on-the-left(term(s, NAT_ZERO))]
+              @base-case-right-collapses |
+                sumUpTo(s, peano.succ(NAT_ZERO)) = term(s, NAT_ZERO)
+                [using chain original-at-one-is-the-first-term zero-plus-the-first-term]
+              @base-case-right-flipped |
+                term(s, NAT_ZERO) = sumUpTo(s, peano.succ(NAT_ZERO))
+                [by symmetry base-case-right-collapses]
+              @base-case |
+                add(term(s, NAT_ZERO), sumUpTo(d, NAT_ZERO)) = sumUpTo(s, peano.succ(NAT_ZERO))
+                [using chain base-case-left-collapses base-case-right-flipped]
+              @generalize-k |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)) {
+                      @inductive-hypothesis |
+                        add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @shift-appends |
+                        sumUpTo(d, peano.succ(k)) = add(sumUpTo(d, k), term(d, k))
+                        [using specialize appends(d, k)]
+                      @shift-term-at-k |
+                        term(d, k) = term(s, peano.succ(k))
+                        [using specialize shift-terms(k)]
+                      @shift-appends-the-originals-term |
+                        sumUpTo(d, peano.succ(k)) = add(sumUpTo(d, k), term(s, peano.succ(k)))
+                        [by rewrite shift-term-at-k shift-appends]
+                      @original-appends |
+                        sumUpTo(s, peano.succ(peano.succ(k))) = add(sumUpTo(s, peano.succ(k)), term(s, peano.succ(k)))
+                        [using specialize appends(s, peano.succ(k))]
+                      // the shift grows by the original term at succ k
+                      @the-shift-grows |
+                        add(term(s, NAT_ZERO), sumUpTo(d, peano.succ(k))) =
+                          add(term(s, NAT_ZERO), add(sumUpTo(d, k), term(s, peano.succ(k))))
+                        [by rewrite shift-appends-the-originals-term]
+                      // reassociate so the inductive hypothesis sits on the left
+                      @reassociate |
+                        add(add(term(s, NAT_ZERO), sumUpTo(d, k)), term(s, peano.succ(k))) =
+                          add(term(s, NAT_ZERO), add(sumUpTo(d, k), term(s, peano.succ(k))))
+                        [using specialize associativity(term(s, NAT_ZERO), sumUpTo(d, k), term(s, peano.succ(k)))]
+                      @reassociate-flipped |
+                        add(term(s, NAT_ZERO), add(sumUpTo(d, k), term(s, peano.succ(k)))) =
+                          add(add(term(s, NAT_ZERO), sumUpTo(d, k)), term(s, peano.succ(k)))
+                        [by symmetry reassociate]
+                      @the-shift-grows-reassociated |
+                        add(term(s, NAT_ZERO), sumUpTo(d, peano.succ(k))) =
+                          add(add(term(s, NAT_ZERO), sumUpTo(d, k)), term(s, peano.succ(k)))
+                        [using chain the-shift-grows reassociate-flipped]
+                      // the hypothesis turns that left summand into the original partial sum
+                      @the-shift-grows-to-the-originals-sum |
+                        add(term(s, NAT_ZERO), sumUpTo(d, peano.succ(k))) =
+                          add(sumUpTo(s, peano.succ(k)), term(s, peano.succ(k)))
+                        [by rewrite inductive-hypothesis the-shift-grows-reassociated]
+                      @originals-sum-appends-flipped |
+                        add(sumUpTo(s, peano.succ(k)), term(s, peano.succ(k))) =
+                          sumUpTo(s, peano.succ(peano.succ(k)))
+                        [by symmetry original-appends]
+                      @conclusion-step |
+                        add(term(s, NAT_ZERO), sumUpTo(d, peano.succ(k))) = sumUpTo(s, peano.succ(peano.succ(k)))
+                        [using chain the-shift-grows-to-the-originals-sum originals-sum-appends-flipped]
+                    }
+                  @conclusion-at-k |
+                    add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)) ->
+                      add(term(s, NAT_ZERO), sumUpTo(d, peano.succ(k))) = sumUpTo(s, peano.succ(peano.succ(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)) ->
+                  add(term(s, NAT_ZERO), sumUpTo(d, peano.succ(k))) = sumUpTo(s, peano.succ(peano.succ(k)))
+                [by generalize generalize-k]
+              @conclusion-all-k |
+                forall k: Nat; add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k))
+                [using instantiation peano.induction((fun k: Nat => add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)))) base-case induction-step-for-all-k]
+            }
+          @conclusion-at-d |
+            (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+              (forall k: Nat; add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)))
+            [by discharge given-shift]
+        }
+      @discharge-d |
+        forall d: Series;
+          (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+          (forall k: Nat; add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall s, d: Series;
+      (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+      (forall k: Nat; add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k)))
+    [by generalize generalize-s]
+qed
+
+// THE SHIFT SUMS TO THE TOTAL LESS THE FIRST TERM — the tail of a convergent series has its
+// own total, and it is the one the first term is missing from.
+//
+// The partial sums do the work. `s` sums to `t` through a sequence `p`; the SUBSEQUENCE at the
+// indices `succ(k)` converges to the same `t`, because a subsequence inherits a limit and
+// `succ` is a strictly increasing index map. Subtracting the constant `term(s, 0)` from that
+// shifted sequence lands exactly on the shift’s partial sums, by the induction above, and the
+// algebra of limits carries the total.
+//
+// WHY A SHIFT RATHER THAN A GENERAL TAIL: one step is what a consumer bounding a series against
+// its first term needs, and it iterates. A tail at arbitrary depth would want index arithmetic
+// inside the partial-sum induction for nothing gained here.
+theorem aShiftSumsToTheTotalLessTheFirstTerm: forall s, d: Series; forall t: Real;
+  (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+  summableTo(s, t) ->
+  summableTo(d, sub(t, term(s, NAT_ZERO)))
+proof
+  @summable-to-unfolds |
+    forall e: Series; forall total: Real;
+      summableTo(e, total) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(e, k)) and convergesTo(p, total))
+    [by cite theMeaningOfSummableTo]
+  @the-tail-of-the-partial-sums |
+    forall e, c: Series;
+      (forall i: Nat; term(c, i) = term(e, peano.succ(i))) ->
+      (forall k: Nat; add(term(e, NAT_ZERO), sumUpTo(c, k)) = sumUpTo(e, peano.succ(k)))
+    [by cite aShiftsPartialSumsAreTheTailOfTheOriginals]
+  @the-shift-map-exists |
+    exists g: IndexMap;
+      (forall n: Nat; indexAt(g, n) = peano.succ(n))
+      and (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j)))
+    [using import(sequence) theShiftIndexMapExists]
+  @a-convergent-sequence-has-convergent-subsequences |
+    forall q: Seq; forall g: IndexMap; forall a: Real;
+      (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j))) ->
+      convergesTo(q, a) ->
+      (exists u: Seq; (forall i: Nat; at(u, i) = at(q, indexAt(g, i))) and convergesTo(u, a))
+    [using import(limit) aConvergentSequenceHasConvergentSubsequences]
+  @a-constant-sequence-exists |
+    forall c: Real; exists q: Seq; forall i: Nat; at(q, i) = c
+    [using import(sequence) aConstantSequenceExists]
+  @a-constant-sequence-converges |
+    forall q: Seq; forall c: Real; (forall i: Nat; at(q, i) = c) -> convergesTo(q, c)
+    [using import(limit) aConstantSequenceConvergesToItsValue]
+  @a-pointwise-sum-exists |
+    forall q, r: Seq; exists u: Seq; forall i: Nat; at(u, i) = add(at(q, i), at(r, i))
+    [using import(sequence) pointwiseSumExists]
+  @a-pointwise-sum-converges |
+    forall q, r, u: Seq; forall a, b: Real;
+      (forall i: Nat; at(u, i) = add(at(q, i), at(r, i))) ->
+      convergesTo(q, a) -> convergesTo(r, b) -> convergesTo(u, add(a, b))
+    [using import(limit) aPointwiseSumConvergesToTheSum]
+  @the-difference-unfolds |
+    forall a, b: Real; sub(a, b) = add(a, neg(b))
+    [using import(real) definition(0) sub]
+  @adding-then-removing-a-summand-cancels |
+    forall a, b: Real; add(add(a, b), neg(a)) = b
+    [using polynomial_quantified(real)]
+  @generalize-s |
+    fix s: Series {
+      @generalize-d |
+        fix d: Series {
+          @generalize-t |
+            fix t: Real {
+              @given-shift |
+                assume forall i: Nat; term(d, i) = term(s, peano.succ(i)) {
+                  @given-summable |
+                    assume summableTo(s, t) {
+                      @shift-terms |
+                        forall i: Nat; term(d, i) = term(s, peano.succ(i))
+                        [by hypothesis given-shift]
+                      @s-sums-to-t |
+                        summableTo(s, t)
+                        [by hypothesis given-summable]
+                      @shift-partial-sums |
+                        forall k: Nat; add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k))
+                        [using specialize the-tail-of-the-partial-sums(s, d) shift-terms]
+                      // the original partial-sum sequence
+                      @summable-to-unfolds-at-s |
+                        summableTo(s, t) iff
+                          (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t))
+                        [using specialize summable-to-unfolds(s, t)]
+                      @s-partial-sums-converge |
+                        exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t)
+                        [using tautology summable-to-unfolds-at-s s-sums-to-t]
+                      @with-the-partial-sums |
+                        unpack p: Seq from s-partial-sums-converge {
+                          @p-is-the-partial-sums-and-converges |
+                            (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, t)
+                            [by hypothesis with-the-partial-sums]
+                          @p-is-the-partial-sums |
+                            forall k: Nat; at(p, k) = sumUpTo(s, k)
+                            [by and_lhs p-is-the-partial-sums-and-converges]
+                          @p-converges |
+                            convergesTo(p, t)
+                            [by and_rhs p-is-the-partial-sums-and-converges]
+                          @with-the-shift-map |
+                            unpack g: IndexMap from the-shift-map-exists {
+                              @the-map-is-succ-and-increasing |
+                                (forall n: Nat; indexAt(g, n) = peano.succ(n))
+                                  and (forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j)))
+                                [by hypothesis with-the-shift-map]
+                              @the-map-is-succ |
+                                forall n: Nat; indexAt(g, n) = peano.succ(n)
+                                [by and_lhs the-map-is-succ-and-increasing]
+                              @the-map-is-increasing |
+                                forall i, j: Nat; peano.less_than(i, j) -> peano.less_than(indexAt(g, i), indexAt(g, j))
+                                [by and_rhs the-map-is-succ-and-increasing]
+                              @the-shifted-sums-converge |
+                                exists u: Seq; (forall i: Nat; at(u, i) = at(p, indexAt(g, i))) and convergesTo(u, t)
+                                [using specialize a-convergent-sequence-has-convergent-subsequences(p, g, t) the-map-is-increasing p-converges]
+                              @with-the-shifted-sums |
+                                unpack u: Seq from the-shifted-sums-converge {
+                                  @u-is-the-shift-and-converges |
+                                    (forall i: Nat; at(u, i) = at(p, indexAt(g, i))) and convergesTo(u, t)
+                                    [by hypothesis with-the-shifted-sums]
+                                  @u-is-the-shift |
+                                    forall i: Nat; at(u, i) = at(p, indexAt(g, i))
+                                    [by and_lhs u-is-the-shift-and-converges]
+                                  @u-converges |
+                                    convergesTo(u, t)
+                                    [by and_rhs u-is-the-shift-and-converges]
+                                  @the-constant-exists |
+                                    exists c: Seq; forall i: Nat; at(c, i) = neg(term(s, NAT_ZERO))
+                                    [using specialize a-constant-sequence-exists(neg(term(s, NAT_ZERO)))]
+                                  @with-the-constant |
+                                    unpack c: Seq from the-constant-exists {
+                                      @c-is-the-constant |
+                                        forall i: Nat; at(c, i) = neg(term(s, NAT_ZERO))
+                                        [by hypothesis with-the-constant]
+                                      @c-converges |
+                                        convergesTo(c, neg(term(s, NAT_ZERO)))
+                                        [using specialize a-constant-sequence-converges(c, neg(term(s, NAT_ZERO))) c-is-the-constant]
+                                      @the-sum-exists |
+                                        exists q: Seq; forall i: Nat; at(q, i) = add(at(u, i), at(c, i))
+                                        [using specialize a-pointwise-sum-exists(u, c)]
+                                      @with-the-sum |
+                                        unpack q: Seq from the-sum-exists {
+                                          @q-is-the-sum |
+                                            forall i: Nat; at(q, i) = add(at(u, i), at(c, i))
+                                            [by hypothesis with-the-sum]
+                                          @q-converges |
+                                            convergesTo(q, add(t, neg(term(s, NAT_ZERO))))
+                                            [using specialize a-pointwise-sum-converges(u, c, q, t, neg(term(s, NAT_ZERO))) q-is-the-sum u-converges c-converges]
+                                          @generalize-index |
+                                            fix k: Nat {
+                                              @q-at-k |
+                                                at(q, k) = add(at(u, k), at(c, k))
+                                                [using specialize q-is-the-sum(k)]
+                                              @u-at-k |
+                                                at(u, k) = at(p, indexAt(g, k))
+                                                [using specialize u-is-the-shift(k)]
+                                              @the-map-at-k |
+                                                indexAt(g, k) = peano.succ(k)
+                                                [using specialize the-map-is-succ(k)]
+                                              @u-at-k-is-the-next-partial-sum-index |
+                                                at(u, k) = at(p, peano.succ(k))
+                                                [by rewrite the-map-at-k u-at-k]
+                                              @p-at-succ-k |
+                                                at(p, peano.succ(k)) = sumUpTo(s, peano.succ(k))
+                                                [using specialize p-is-the-partial-sums(peano.succ(k))]
+                                              @u-at-k-is-the-next-partial-sum |
+                                                at(u, k) = sumUpTo(s, peano.succ(k))
+                                                [using chain u-at-k-is-the-next-partial-sum-index p-at-succ-k]
+                                              @the-shifts-sum-at-k |
+                                                add(term(s, NAT_ZERO), sumUpTo(d, k)) = sumUpTo(s, peano.succ(k))
+                                                [using specialize shift-partial-sums(k)]
+                                              @the-shifts-sum-at-k-flipped |
+                                                sumUpTo(s, peano.succ(k)) = add(term(s, NAT_ZERO), sumUpTo(d, k))
+                                                [by symmetry the-shifts-sum-at-k]
+                                              @u-at-k-splits |
+                                                at(u, k) = add(term(s, NAT_ZERO), sumUpTo(d, k))
+                                                [using chain u-at-k-is-the-next-partial-sum the-shifts-sum-at-k-flipped]
+                                              @c-at-k |
+                                                at(c, k) = neg(term(s, NAT_ZERO))
+                                                [using specialize c-is-the-constant(k)]
+                                              @q-at-k-with-the-split-sum |
+                                                at(q, k) = add(add(term(s, NAT_ZERO), sumUpTo(d, k)), at(c, k))
+                                                [by rewrite u-at-k-splits q-at-k]
+                                              @q-at-k-expanded |
+                                                at(q, k) = add(add(term(s, NAT_ZERO), sumUpTo(d, k)), neg(term(s, NAT_ZERO)))
+                                                [by rewrite c-at-k q-at-k-with-the-split-sum]
+                                              @the-first-term-cancels |
+                                                add(add(term(s, NAT_ZERO), sumUpTo(d, k)), neg(term(s, NAT_ZERO))) = sumUpTo(d, k)
+                                                [using specialize adding-then-removing-a-summand-cancels(term(s, NAT_ZERO), sumUpTo(d, k))]
+                                              @discharge-index |
+                                                at(q, k) = sumUpTo(d, k)
+                                                [using chain q-at-k-expanded the-first-term-cancels]
+                                            }
+                                          @q-is-the-shifts-partial-sums |
+                                            forall k: Nat; at(q, k) = sumUpTo(d, k)
+                                            [by generalize generalize-index]
+                                          @the-shifts-partial-sums-converge |
+                                            (forall k: Nat; at(q, k) = sumUpTo(d, k)) and convergesTo(q, add(t, neg(term(s, NAT_ZERO))))
+                                            [by both q-is-the-shifts-partial-sums q-converges]
+                                          @a-partial-sum-sequence-exists-for-the-shift |
+                                            exists r: Seq; (forall k: Nat; at(r, k) = sumUpTo(d, k)) and convergesTo(r, add(t, neg(term(s, NAT_ZERO))))
+                                            [by witness(q) the-shifts-partial-sums-converge]
+                                          @summable-to-unfolds-at-the-shift |
+                                            summableTo(d, add(t, neg(term(s, NAT_ZERO)))) iff
+                                              (exists r: Seq; (forall k: Nat; at(r, k) = sumUpTo(d, k)) and convergesTo(r, add(t, neg(term(s, NAT_ZERO)))))
+                                            [using specialize summable-to-unfolds(d, add(t, neg(term(s, NAT_ZERO))))]
+                                          @the-shift-sums-to-the-sum-with-the-negation |
+                                            summableTo(d, add(t, neg(term(s, NAT_ZERO))))
+                                            [using tautology summable-to-unfolds-at-the-shift a-partial-sum-sequence-exists-for-the-shift]
+                                          @the-difference-is-that-sum |
+                                            sub(t, term(s, NAT_ZERO)) = add(t, neg(term(s, NAT_ZERO)))
+                                            [using specialize the-difference-unfolds(t, term(s, NAT_ZERO))]
+                                          @conclusion-with-the-sum |
+                                            summableTo(d, sub(t, term(s, NAT_ZERO)))
+                                            [by rewrite the-difference-is-that-sum the-shift-sums-to-the-sum-with-the-negation]
+                                        }
+                                      @conclusion-with-the-constant |
+                                        summableTo(d, sub(t, term(s, NAT_ZERO)))
+                                        [by unpacked with-the-sum]
+                                    }
+                                  @conclusion-with-the-shifted-sums |
+                                    summableTo(d, sub(t, term(s, NAT_ZERO)))
+                                    [by unpacked with-the-constant]
+                                }
+                              @conclusion-with-the-shift-map |
+                                summableTo(d, sub(t, term(s, NAT_ZERO)))
+                                [by unpacked with-the-shifted-sums]
+                            }
+                          @conclusion-with-the-partial-sums |
+                            summableTo(d, sub(t, term(s, NAT_ZERO)))
+                            [by unpacked with-the-shift-map]
+                        }
+                      @conclusion-given-summable |
+                        summableTo(d, sub(t, term(s, NAT_ZERO)))
+                        [by unpacked with-the-partial-sums]
+                    }
+                  @conclusion-given-shift |
+                    summableTo(s, t) -> summableTo(d, sub(t, term(s, NAT_ZERO)))
+                    [by discharge given-summable]
+                }
+              @conclusion-at-t |
+                (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+                  summableTo(s, t) -> summableTo(d, sub(t, term(s, NAT_ZERO)))
+                [by discharge given-shift]
+            }
+          @discharge-t |
+            forall t: Real;
+              (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+              summableTo(s, t) -> summableTo(d, sub(t, term(s, NAT_ZERO)))
+            [by generalize generalize-t]
+        }
+      @discharge-d |
+        forall d: Series; forall t: Real;
+          (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+          summableTo(s, t) -> summableTo(d, sub(t, term(s, NAT_ZERO)))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall s, d: Series; forall t: Real;
+      (forall i: Nat; term(d, i) = term(s, peano.succ(i))) ->
+      summableTo(s, t) ->
+      summableTo(d, sub(t, term(s, NAT_ZERO)))
     [by generalize generalize-s]
 qed
