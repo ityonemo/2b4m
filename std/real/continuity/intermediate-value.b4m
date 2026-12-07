@@ -1,0 +1,1839 @@
+// std/real/continuity/intermediate-value.b4m — THE INTERMEDIATE VALUE THEOREM on ℝ.
+//
+// A continuous function that is nonpositive at one end of an interval and nonnegative at the
+// other takes the value ZERO somewhere between. The general form — every value between `f(a)`
+// and `f(b)` is attained — follows by subtracting the target from `f`, which is why the root
+// form is what gets proved here.
+//
+// THE ARGUMENT IS A BISECTION, and `std/real/bisection.b4m` supplies all of its geometry over an
+// OPAQUE keeping-criterion: the widths halve and vanish, the stages nest inside the original
+// interval, and the two endpoint sequences share a limit. What this file adds is the one thing
+// that theory deliberately leaves to its consumer — WHY some half always satisfies the
+// criterion. Here the criterion is a SIGN STRADDLE, `f(lo) <= 0 <= f(hi)`, and the answer is a
+// trichotomy on `f` at the midpoint: if it is nonnegative the left half straddles, if
+// nonpositive the right half does, and those exhaust the cases.
+//
+// THE LIMIT IS THE ROOT. The left endpoints keep `f <= 0` and the right endpoints keep
+// `f >= 0`; both sequences converge to the same point `c`, and `continuity` carries each
+// sequence's images to `f(c)` (`aContinuousFunctionCarriesConvergence`). A limit respects the
+// bounds its entries respect, so `f(c)` is both nonpositive and nonnegative.
+//
+// `std/real/continuity/extreme-value.b4m` is the other consumer of the same bisection and the
+// template this file follows; the two differ only in their criterion and in why a half survives.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+theory function <<< "std/real/function.b4m"
+theory bisection <<< "std/real/bisection.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+
+sort Nat = peano.Nat
+oper succ = peano.succ
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper add = real.add
+oper sub = real.sub
+oper div = real.div
+oper neg = real.neg
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+
+sort Fn = function.Fn
+oper apply = function.apply
+
+// the modulus distance, as ℝ's continuity layer spells it
+define dist(x, y) = real_abs.abs(sub(x, y))
+intheory aStraddleSurvivesOnOneHalf
+intheory everyStageStraddles
+intheory aNonpositiveNearbyValueBoundsTheLimit
+intheory aNonnegativeNearbyValueBoundsTheLimit
+intheory aNegativeLimitIsForbiddenByANonnegativeStageEnd
+intheory aPositiveLimitIsForbiddenByANonpositiveStageEnd
+intheory theRootIsAtTheSharedPoint
+intheory theStagesCloseOnAPoint
+intheory someStageIsNarrowerThan
+intheory theEndpointSequencesExist
+
+// -- the criterion ------------------------------------------------------------------------------
+
+// `straddles(f, lo, hi)` is the bisection's INVARIANT: `f` is nonpositive at the left end and
+// nonnegative at the right. A stage that straddles contains a sign change, and the limit of
+// nested straddling stages is where the function vanishes.
+pred straddles(f: Fn, lo: Real, hi: Real)
+axiom definitionOfStraddles: forall f: Fn; forall lo, hi: Real;
+  straddles(f, lo, hi) iff
+  (less_or_equal(apply(f, lo), ZERO) and less_or_equal(ZERO, apply(f, hi)))
+
+// -- the bisection endpoints --------------------------------------------------------------------
+//
+// Mirrors `extreme-value.b4m`'s construction exactly, with the straddle as the criterion. The
+// endpoints are MUTUALLY RECURSIVE opers — each stage reads both of the previous stage's ends —
+// and which half is kept is a PROPERTY read by case split, never a choice the recursion makes.
+//
+// `bisection.b4m` takes two parameters that ride along unread; here the subject is the function
+// and the `Real` is unused, so it is passed ZERO. A consumer needing only one of the two
+// declares the other and never mentions it, which is what the abstract theory's header
+// prescribes.
+oper midpoint(lo: Real, hi: Real) => Real
+axiom theMidpointIsTheAverage: forall lo, hi: Real;
+  midpoint(lo, hi) = div(add(lo, hi), real.TWO)
+
+pred keepsLeft(f: Fn, unused: Real, lo: Real, hi: Real)
+axiom definitionOfKeepsLeft: forall f: Fn; forall unused, lo, hi: Real;
+  keepsLeft(f, unused, lo, hi) iff straddles(f, lo, midpoint(lo, hi))
+
+oper bisectLeft(f: Fn, unused: Real, a: Real, b: Real, k: Nat) => Real
+oper bisectRight(f: Fn, unused: Real, a: Real, b: Real, k: Nat) => Real
+axiom theBisectionStartsAtTheLeftEnd: forall f: Fn; forall unused, a, b: Real;
+  bisectLeft(f, unused, a, b, peano.ZERO) = a
+axiom theBisectionStartsAtTheRightEnd: forall f: Fn; forall unused, a, b: Real;
+  bisectRight(f, unused, a, b, peano.ZERO) = b
+axiom theBisectionKeepsTheLeftHalfsLeftEnd: forall f: Fn; forall unused, a, b: Real;
+  forall k: Nat;
+  keepsLeft(f, unused, bisectLeft(f, unused, a, b, k), bisectRight(f, unused, a, b, k)) ->
+  bisectLeft(f, unused, a, b, succ(k)) = bisectLeft(f, unused, a, b, k)
+axiom theBisectionKeepsTheLeftHalfsRightEnd: forall f: Fn; forall unused, a, b: Real;
+  forall k: Nat;
+  keepsLeft(f, unused, bisectLeft(f, unused, a, b, k), bisectRight(f, unused, a, b, k)) ->
+  bisectRight(f, unused, a, b, succ(k)) =
+  midpoint(bisectLeft(f, unused, a, b, k), bisectRight(f, unused, a, b, k))
+axiom theBisectionKeepsTheRightHalfsLeftEnd: forall f: Fn; forall unused, a, b: Real;
+  forall k: Nat;
+  (not keepsLeft(f, unused, bisectLeft(f, unused, a, b, k), bisectRight(f, unused, a, b, k))) ->
+  bisectLeft(f, unused, a, b, succ(k)) =
+  midpoint(bisectLeft(f, unused, a, b, k), bisectRight(f, unused, a, b, k))
+axiom theBisectionKeepsTheRightHalfsRightEnd: forall f: Fn; forall unused, a, b: Real;
+  forall k: Nat;
+  (not keepsLeft(f, unused, bisectLeft(f, unused, a, b, k), bisectRight(f, unused, a, b, k))) ->
+  bisectRight(f, unused, a, b, succ(k)) = bisectRight(f, unused, a, b, k)
+
+// THE GEOMETRY COMES FROM `std/real/bisection.b4m`, proved once over an opaque criterion: the
+// widths halve and vanish, the stages nest and sit inside the original interval, the endpoints
+// share a limit. None of it depends on WHY a half is kept, so none of it is restated — this
+// model is the whole bridge.
+model TheStraddleBisection {
+  bisection.Real: Real
+  bisection.Subject: Fn
+  bisection.keepsLeft: keepsLeft
+  bisection.midpoint: midpoint
+  bisection.left: bisectLeft
+  bisection.right: bisectRight
+  bisection.theMidpointIsTheAverage <- theMidpointIsTheAverage
+  bisection.theBisectionStartsAtTheLeftEnd <- theBisectionStartsAtTheLeftEnd
+  bisection.theBisectionStartsAtTheRightEnd <- theBisectionStartsAtTheRightEnd
+  bisection.theBisectionKeepsTheLeftHalfsLeftEnd <- theBisectionKeepsTheLeftHalfsLeftEnd
+  bisection.theBisectionKeepsTheLeftHalfsRightEnd <- theBisectionKeepsTheLeftHalfsRightEnd
+  bisection.theBisectionKeepsTheRightHalfsLeftEnd <- theBisectionKeepsTheRightHalfsLeftEnd
+  bisection.theBisectionKeepsTheRightHalfsRightEnd <- theBisectionKeepsTheRightHalfsRightEnd
+}
+
+// SOME HALF ALWAYS STRADDLES — the consumer's mathematics, and the only part of the bisection
+// argument this theorem owes. Trichotomy at the midpoint: `f(mid)` is either nonnegative, in
+// which case `[lo, mid]` straddles, or nonpositive, in which case `[mid, hi]` does. The cases
+// overlap at `f(mid) = 0` and that is harmless — either half serves.
+theorem aStraddleSurvivesOnOneHalf: forall f: Fn; forall lo, hi, mid: Real;
+  straddles(f, lo, hi) ->
+  (straddles(f, lo, mid) or straddles(f, mid, hi))
+proof
+  @meaning |
+    forall g: Fn; forall u, v: Real;
+      straddles(g, u, v) iff
+      (less_or_equal(apply(g, u), ZERO) and less_or_equal(ZERO, apply(g, v)))
+    [by cite definitionOfStraddles]
+  @trichotomy |
+    forall u, v: Real; less_than(u, v) or u = v or less_than(v, u)
+    [by cite real.lessThanTrichotomy]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-lo |
+        fix lo: Real {
+          @generalize-hi |
+            fix hi: Real {
+              @generalize-mid |
+                fix mid: Real {
+                  @given-straddles |
+                    assume straddles(f, lo, hi) {
+                      @straddling |
+                        straddles(f, lo, hi)
+                        [by hypothesis given-straddles]
+                      @meaning-at-lo-hi |
+                        straddles(f, lo, hi) iff
+                          (less_or_equal(apply(f, lo), ZERO) and less_or_equal(ZERO, apply(f, hi)))
+                        [using specialize meaning(f, lo, hi)]
+                      @the-two-ends |
+                        less_or_equal(apply(f, lo), ZERO) and less_or_equal(ZERO, apply(f, hi))
+                        [using tautology meaning-at-lo-hi straddling]
+                      @left-end |
+                        less_or_equal(apply(f, lo), ZERO)
+                        [by and_lhs the-two-ends]
+                      @right-end |
+                        less_or_equal(ZERO, apply(f, hi))
+                        [by and_rhs the-two-ends]
+                      // the midpoint's sign decides which half survives
+                      @split |
+                        less_than(ZERO, apply(f, mid)) or ZERO = apply(f, mid)
+                          or less_than(apply(f, mid), ZERO)
+                        [using specialize trichotomy(ZERO, apply(f, mid))]
+                      @meaning-at-lo-mid |
+                        straddles(f, lo, mid) iff
+                          (less_or_equal(apply(f, lo), ZERO) and less_or_equal(ZERO, apply(f, mid)))
+                        [using specialize meaning(f, lo, mid)]
+                      @meaning-at-mid-hi |
+                        straddles(f, mid, hi) iff
+                          (less_or_equal(apply(f, mid), ZERO) and less_or_equal(ZERO, apply(f, hi)))
+                        [using specialize meaning(f, mid, hi)]
+                      @conclusion-straddles |
+                        straddles(f, lo, mid) or straddles(f, mid, hi)
+                        case split {
+                          @when-midpoint-positive |
+                            assume less_than(ZERO, apply(f, mid)) {
+                              @positive |
+                                less_than(ZERO, apply(f, mid))
+                                [by hypothesis when-midpoint-positive]
+                              @nonneg |
+                                less_or_equal(ZERO, apply(f, mid))
+                                [by either_lhs positive]
+                              @left-half |
+                                less_or_equal(apply(f, lo), ZERO) and less_or_equal(ZERO, apply(f, mid))
+                                [by both left-end nonneg]
+                              @conclusion-when-positive |
+                                straddles(f, lo, mid) or straddles(f, mid, hi)
+                                [using tautology meaning-at-lo-mid left-half]
+                            }
+                          @when-midpoint-zero |
+                            assume ZERO = apply(f, mid) {
+                              @is-zero |
+                                ZERO = apply(f, mid)
+                                [by hypothesis when-midpoint-zero]
+                              @zero-at-most-itself |
+                                less_or_equal(ZERO, ZERO)
+                                [using specialize real.lessOrEqualRefl(ZERO)]
+                              @nonneg-at-mid |
+                                less_or_equal(ZERO, apply(f, mid))
+                                [by rewrite is-zero zero-at-most-itself]
+                              @left-half |
+                                less_or_equal(apply(f, lo), ZERO) and less_or_equal(ZERO, apply(f, mid))
+                                [by both left-end nonneg-at-mid]
+                              @conclusion-when-zero |
+                                straddles(f, lo, mid) or straddles(f, mid, hi)
+                                [using tautology meaning-at-lo-mid left-half]
+                            }
+                          @when-midpoint-negative |
+                            assume less_than(apply(f, mid), ZERO) {
+                              @negative |
+                                less_than(apply(f, mid), ZERO)
+                                [by hypothesis when-midpoint-negative]
+                              @nonpos |
+                                less_or_equal(apply(f, mid), ZERO)
+                                [by either_lhs negative]
+                              @right-half |
+                                less_or_equal(apply(f, mid), ZERO) and less_or_equal(ZERO, apply(f, hi))
+                                [by both nonpos right-end]
+                              @conclusion-when-negative |
+                                straddles(f, lo, mid) or straddles(f, mid, hi)
+                                [using tautology meaning-at-mid-hi right-half]
+                            }
+                        }
+                    }
+                  @conclusion-at-mid |
+                    straddles(f, lo, hi) -> (straddles(f, lo, mid) or straddles(f, mid, hi))
+                    [by discharge given-straddles]
+                }
+              @discharge-mid |
+                forall mid: Real;
+                  straddles(f, lo, hi) -> (straddles(f, lo, mid) or straddles(f, mid, hi))
+                [by generalize generalize-mid]
+            }
+          @discharge-hi |
+            forall hi, mid: Real;
+              straddles(f, lo, hi) -> (straddles(f, lo, mid) or straddles(f, mid, hi))
+            [by generalize generalize-hi]
+        }
+      @discharge-lo |
+        forall lo, hi, mid: Real;
+          straddles(f, lo, hi) -> (straddles(f, lo, mid) or straddles(f, mid, hi))
+        [by generalize generalize-lo]
+    }
+  @conclusion |
+    forall f: Fn; forall lo, hi, mid: Real;
+      straddles(f, lo, hi) -> (straddles(f, lo, mid) or straddles(f, mid, hi))
+    [by generalize generalize-f]
+qed
+
+// THE STAGES STRADDLE AT EVERY DEPTH — the invariant, carried by induction. The base is the
+// hypothesis; the step is `aStraddleSurvivesOnOneHalf` read against whichever half the criterion
+// kept, which is where the bisection's `theStageIsOneOfTwo` does the work.
+theorem everyStageStraddles: forall f: Fn; forall a, b: Real;
+  straddles(f, a, b) ->
+  (forall k: Nat;
+  straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+proof
+  // THE CRITERION IS THE INVARIANT ON THE LEFT HALF, which is what resolves the step's
+  // disjunction: whichever half is kept, it is the one the criterion read.
+  @keeps-left-meaning |
+    forall g: Fn; forall unused, lo, hi: Real;
+      keepsLeft(g, unused, lo, hi) iff straddles(g, lo, midpoint(lo, hi))
+    [by cite definitionOfKeepsLeft]
+  @left-kept-left |
+    forall g: Fn; forall unused, u, v: Real; forall k: Nat;
+      keepsLeft(g, unused, bisectLeft(g, unused, u, v, k), bisectRight(g, unused, u, v, k)) ->
+      bisectLeft(g, unused, u, v, succ(k)) = bisectLeft(g, unused, u, v, k)
+    [by cite theBisectionKeepsTheLeftHalfsLeftEnd]
+  @left-kept-right |
+    forall g: Fn; forall unused, u, v: Real; forall k: Nat;
+      keepsLeft(g, unused, bisectLeft(g, unused, u, v, k), bisectRight(g, unused, u, v, k)) ->
+      bisectRight(g, unused, u, v, succ(k))
+      = midpoint(bisectLeft(g, unused, u, v, k), bisectRight(g, unused, u, v, k))
+    [by cite theBisectionKeepsTheLeftHalfsRightEnd]
+  @right-kept-left |
+    forall g: Fn; forall unused, u, v: Real; forall k: Nat;
+      (not keepsLeft(g, unused, bisectLeft(g, unused, u, v, k), bisectRight(g, unused, u, v, k))) ->
+      bisectLeft(g, unused, u, v, succ(k))
+      = midpoint(bisectLeft(g, unused, u, v, k), bisectRight(g, unused, u, v, k))
+    [by cite theBisectionKeepsTheRightHalfsLeftEnd]
+  @right-kept-right |
+    forall g: Fn; forall unused, u, v: Real; forall k: Nat;
+      (not keepsLeft(g, unused, bisectLeft(g, unused, u, v, k), bisectRight(g, unused, u, v, k))) ->
+      bisectRight(g, unused, u, v, succ(k)) = bisectRight(g, unused, u, v, k)
+    [by cite theBisectionKeepsTheRightHalfsRightEnd]
+  @starts-left |
+    forall subject: Fn; forall t, u, v: Real; bisectLeft(subject, t, u, v, peano.ZERO) = u
+    [by cite theBisectionStartsAtTheLeftEnd]
+  @starts-right |
+    forall subject: Fn; forall t, u, v: Real; bisectRight(subject, t, u, v, peano.ZERO) = v
+    [by cite theBisectionStartsAtTheRightEnd]
+  @survives |
+    forall g: Fn; forall lo, hi, mid: Real;
+      straddles(g, lo, hi) -> (straddles(g, lo, mid) or straddles(g, mid, hi))
+    [by cite aStraddleSurvivesOnOneHalf]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @given-straddles |
+                assume straddles(f, a, b) {
+                  @straddling |
+                    straddles(f, a, b)
+                    [by hypothesis given-straddles]
+                  // BASE: stage zero IS the original interval
+                  @left-at-zero |
+                    bisectLeft(f, ZERO, a, b, peano.ZERO) = a
+                    [using specialize starts-left(f, ZERO, a, b)]
+                  @right-at-zero |
+                    bisectRight(f, ZERO, a, b, peano.ZERO) = b
+                    [using specialize starts-right(f, ZERO, a, b)]
+                  @base-left |
+                    straddles(f, bisectLeft(f, ZERO, a, b, peano.ZERO), b)
+                    [by rewrite left-at-zero straddling]
+                  @base-case |
+                    straddles(f, bisectLeft(f, ZERO, a, b, peano.ZERO),
+                      bisectRight(f, ZERO, a, b, peano.ZERO))
+                    [by rewrite right-at-zero base-left]
+                  @induction-step |
+                    fix k: Nat {
+                      @given-inductive-hypothesis |
+                        assume straddles(f, bisectLeft(f, ZERO, a, b, k),
+                          bisectRight(f, ZERO, a, b, k)) {
+                          @inductive-hypothesis |
+                            straddles(f, bisectLeft(f, ZERO, a, b, k),
+                              bisectRight(f, ZERO, a, b, k))
+                            [by hypothesis given-inductive-hypothesis]
+                          // either half straddles, and the kept stage IS one of the two
+                          @halves |
+                            straddles(f, bisectLeft(f, ZERO, a, b, k),
+                              midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+                              or straddles(f,
+                              midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)),
+                              bisectRight(f, ZERO, a, b, k))
+                            [using specialize survives(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k), midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))) inductive-hypothesis]
+                          @criterion-meaning |
+                            keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                              iff straddles(f, bisectLeft(f, ZERO, a, b, k),
+                              midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+                            [using specialize keeps-left-meaning(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))]
+                          @excluded-middle |
+                            keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                              or (not keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+                            [using tautology criterion-meaning]
+                          @conclusion-at-successor |
+                            straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                              bisectRight(f, ZERO, a, b, succ(k)))
+                            case excluded-middle {
+                              @when-left-kept |
+                                assume keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)) {
+                                  @kept |
+                                    keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                                    [by hypothesis when-left-kept]
+                                  // the criterion IS the left half's straddle
+                                  @left-half-straddles |
+                                    straddles(f, bisectLeft(f, ZERO, a, b, k),
+                                      midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+                                    [using tautology criterion-meaning kept]
+                                  @new-left |
+                                    bisectLeft(f, ZERO, a, b, succ(k)) = bisectLeft(f, ZERO, a, b, k)
+                                    [using specialize left-kept-left(f, ZERO, a, b, k) kept]
+                                  @new-right |
+                                    bisectRight(f, ZERO, a, b, succ(k))
+                                      = midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                                    [using specialize left-kept-right(f, ZERO, a, b, k) kept]
+                                  @at-the-new-left |
+                                    straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                                      midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+                                    [by rewrite new-left left-half-straddles]
+                                  @conclusion-when-left |
+                                    straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                                      bisectRight(f, ZERO, a, b, succ(k)))
+                                    [by rewrite new-right at-the-new-left]
+                                }
+                              @when-right-kept |
+                                assume not keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)) {
+                                  @not-kept |
+                                    not keepsLeft(f, ZERO, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                                    [by hypothesis when-right-kept]
+                                  // the left half does NOT straddle, so by `halves` the right one does
+                                  @right-half-straddles |
+                                    straddles(f,
+                                      midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)),
+                                      bisectRight(f, ZERO, a, b, k))
+                                    [using tautology halves criterion-meaning not-kept]
+                                  @new-left-right |
+                                    bisectLeft(f, ZERO, a, b, succ(k))
+                                      = midpoint(bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                                    [using specialize right-kept-left(f, ZERO, a, b, k) not-kept]
+                                  @new-right-right |
+                                    bisectRight(f, ZERO, a, b, succ(k)) = bisectRight(f, ZERO, a, b, k)
+                                    [using specialize right-kept-right(f, ZERO, a, b, k) not-kept]
+                                  @at-the-new-left-right |
+                                    straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                                      bisectRight(f, ZERO, a, b, k))
+                                    [by rewrite new-left-right right-half-straddles]
+                                  @conclusion-when-right |
+                                    straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                                      bisectRight(f, ZERO, a, b, succ(k)))
+                                    [by rewrite new-right-right at-the-new-left-right]
+                                }
+                            }
+                        }
+                      @conclusion-at-k |
+                        straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)) ->
+                          straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                          bisectRight(f, ZERO, a, b, succ(k)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @step-for-all-k |
+                    forall k: Nat;
+                      straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)) ->
+                      straddles(f, bisectLeft(f, ZERO, a, b, succ(k)),
+                      bisectRight(f, ZERO, a, b, succ(k)))
+                    [by generalize induction-step]
+                  @conclusion-straddles |
+                    forall k: Nat;
+                      straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k))
+                    [using instantiation peano.induction((fun k: Nat => straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))) base-case step-for-all-k]
+                }
+              @conclusion-at-b |
+                straddles(f, a, b) ->
+                  (forall k: Nat;
+                  straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+                [by discharge given-straddles]
+            }
+          @discharge-b |
+            forall b: Real; straddles(f, a, b) ->
+              (forall k: Nat;
+              straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real; straddles(f, a, b) ->
+          (forall k: Nat;
+          straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Fn; forall a, b: Real; straddles(f, a, b) ->
+      (forall k: Nat;
+      straddles(f, bisectLeft(f, ZERO, a, b, k), bisectRight(f, ZERO, a, b, k)))
+    [by generalize generalize-f]
+qed
+
+// -- the final step: continuity turns the straddle into a root ------------------------------
+
+
+// A NEARBY NONPOSITIVE VALUE BOUNDS THE LIMIT. One half of the Intermediate Value Theorem's
+// final step, isolated from the bisection that supplies its `pt`.
+//
+// The hypothesis is continuity READ AT THE SCALE `f(c)`: every `z` within `d` of `c` — other
+// than `c` itself — has `f(z)` within `f(c)` of `f(c)`, which by the two-sided reading of that
+// bound makes `f(z)` POSITIVE. So a `pt` within `d` whose value is at most ZERO cannot be one
+// of those, and the only way out is `f(c) <= 0`.
+//
+// DIRECT, NOT BY CONTRADICTION. `0 < f(c)` is never assumed: it is already encoded in the
+// scale of the continuity hypothesis, since a bound of `f(c)` on a distance is only ever
+// satisfiable when `f(c)` is positive. Both arms of the case split conclude the bound outright.
+//
+// THE PUNCTURED NEIGHBOURHOOD IS THE CASE SPLIT. `tendsTo` says nothing at `z = c`, so the arm
+// where `pt` IS `c` gets no help from continuity — and needs none, because `f(pt) <= 0` is then
+// literally the conclusion.
+theorem aNonpositiveNearbyValueBoundsTheLimit: forall f: Fn; forall c, pt, d: Real;
+  less_than(dist(pt, c), d) ->
+  less_or_equal(apply(f, pt), ZERO) ->
+  (forall z: Real;
+  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+  less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+  less_or_equal(apply(f, c), ZERO)
+proof
+  @the-lower-bound-is-positivity |
+    forall v, t: Real;
+      less_than(neg(t), sub(v, t)) iff less_than(ZERO, v)
+    [using import(real) theLowerTwoSidedBoundIsPositivity]
+  @the-bound-is-two-sided |
+    forall x, c2, ep: Real;
+      less_than(real_abs.abs(sub(x, c2)), ep) iff
+      (less_than(sub(x, c2), ep) and less_than(neg(ep), sub(x, c2)))
+    [using import(real_abs) anAbsoluteBoundIsTwoSided]
+  @at-most-is-not-greater |
+    forall u, v: Real; less_or_equal(u, v) iff (not less_than(v, u))
+    [using import(real) lessOrEqualIsNotGreater]
+  @no-size-is-negative |
+    forall u: Real; not less_than(real_abs.abs(u), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @unequal-and-at-most-is-below |
+    forall u, z: Real;
+      less_or_equal(u, z) -> u != z -> less_than(u, z)
+    [using import(real) lessOrEqualAndUnequalIsLessThan]
+  @a-vanishing-distance-means-equal |
+    forall u, v: Real; real_abs.abs(sub(u, v)) = ZERO iff u = v
+    [using import(limit) theDistanceVanishesExactlyOnEqualPoints]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-c |
+        fix c: Real {
+          @generalize-pt |
+            fix pt: Real {
+              @generalize-d |
+                fix d: Real {
+                  @given-near |
+                    assume less_than(dist(pt, c), d) {
+                      @given-nonpositive |
+                        assume less_or_equal(apply(f, pt), ZERO) {
+                          @given-delta-works |
+                            assume forall z: Real;
+                              less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                              less_than(dist(apply(f, z), apply(f, c)), apply(f, c)) {
+                              @near |
+                                less_than(dist(pt, c), d)
+                                [by hypothesis given-near]
+                              @nonpositive |
+                                less_or_equal(apply(f, pt), ZERO)
+                                [by hypothesis given-nonpositive]
+                              @delta-works |
+                                forall z: Real;
+                                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                  less_than(dist(apply(f, z), apply(f, c)), apply(f, c))
+                                [by hypothesis given-delta-works]
+                              @the-distance-vanishes-or-not |
+                                dist(pt, c) = ZERO or dist(pt, c) != ZERO
+                                [using tautology]
+                              // `pt` IS `c`: the hypothesis is already the conclusion.
+                              @when-pt-is-c |
+                                assume dist(pt, c) = ZERO {
+                                  @the-distance-is-zero |
+                                    dist(pt, c) = ZERO
+                                    [by hypothesis when-pt-is-c]
+                                  @the-criterion-here |
+                                    real_abs.abs(sub(pt, c)) = ZERO iff pt = c
+                                    [using specialize a-vanishing-distance-means-equal(pt, c)]
+                                  @pt-is-c |
+                                    pt = c
+                                    [using tautology the-criterion-here the-distance-is-zero]
+                                  @conclusion-when-pt-is-c |
+                                    less_or_equal(apply(f, c), ZERO)
+                                    [by rewrite pt-is-c nonpositive]
+                                }
+                              // `pt` DIFFERS FROM `c`: continuity applies, and makes `f(pt)`
+                              // positive — which the hypothesis forbids.
+                              @when-pt-differs |
+                                assume dist(pt, c) != ZERO {
+                                  @the-distance-is-nonzero |
+                                    dist(pt, c) != ZERO
+                                    [by hypothesis when-pt-differs]
+                                  @this-size-is-not-negative |
+                                    not less_than(dist(pt, c), ZERO)
+                                    [using specialize no-size-is-negative(sub(pt, c))]
+                                  @the-nonnegativity-criterion |
+                                    less_or_equal(ZERO, dist(pt, c)) iff
+                                      (not less_than(dist(pt, c), ZERO))
+                                    [using specialize at-most-is-not-greater(ZERO, dist(pt, c))]
+                                  @the-distance-is-nonnegative |
+                                    less_or_equal(ZERO, dist(pt, c))
+                                    [using tautology the-nonnegativity-criterion this-size-is-not-negative]
+                                  // the flip of an inequation is not propositional
+                                  @suppose-zero-is-the-distance |
+                                    assume ZERO = dist(pt, c) {
+                                      @zero-is-the-distance |
+                                        ZERO = dist(pt, c)
+                                        [by hypothesis suppose-zero-is-the-distance]
+                                      @the-distance-is-zero-here |
+                                        dist(pt, c) = ZERO
+                                        [by symmetry zero-is-the-distance]
+                                      @conclusion-flip-contradictory |
+                                        ZERO != dist(pt, c)
+                                        [using tautology the-distance-is-zero-here the-distance-is-nonzero]
+                                    }
+                                  @the-flip-is-forced |
+                                    ZERO = dist(pt, c) -> ZERO != dist(pt, c)
+                                    [by discharge suppose-zero-is-the-distance]
+                                  @zero-differs-from-the-distance |
+                                    ZERO != dist(pt, c)
+                                    [using tautology the-flip-is-forced]
+                                  @the-distance-is-positive |
+                                    less_than(ZERO, dist(pt, c))
+                                    [using specialize unequal-and-at-most-is-below(ZERO, dist(pt, c)) the-distance-is-nonnegative zero-differs-from-the-distance]
+                                  @the-value-is-near |
+                                    less_than(dist(apply(f, pt), apply(f, c)), apply(f, c))
+                                    [using specialize delta-works(pt) the-distance-is-positive near]
+                                  @the-bound-here |
+                                    less_than(real_abs.abs(sub(apply(f, pt), apply(f, c))), apply(f, c)) iff
+                                      (less_than(sub(apply(f, pt), apply(f, c)), apply(f, c))
+                                      and less_than(neg(apply(f, c)), sub(apply(f, pt), apply(f, c))))
+                                    [using specialize the-bound-is-two-sided(apply(f, pt), apply(f, c), apply(f, c))]
+                                  @both-sides |
+                                    less_than(sub(apply(f, pt), apply(f, c)), apply(f, c))
+                                      and less_than(neg(apply(f, c)), sub(apply(f, pt), apply(f, c)))
+                                    [using tautology the-bound-here the-value-is-near]
+                                  @the-sign-reading |
+                                    less_than(neg(apply(f, c)), sub(apply(f, pt), apply(f, c)))
+                                      iff less_than(ZERO, apply(f, pt))
+                                    [using specialize the-lower-bound-is-positivity(apply(f, pt), apply(f, c))]
+                                  @f-at-pt-is-positive |
+                                    less_than(ZERO, apply(f, pt))
+                                    [using tautology the-sign-reading both-sides]
+                                  @the-nonpositivity-criterion-at-pt |
+                                    less_or_equal(apply(f, pt), ZERO) iff
+                                      (not less_than(ZERO, apply(f, pt)))
+                                    [using specialize at-most-is-not-greater(apply(f, pt), ZERO)]
+                                  @f-at-pt-is-not-positive |
+                                    not less_than(ZERO, apply(f, pt))
+                                    [using tautology the-nonpositivity-criterion-at-pt nonpositive]
+                                  @conclusion-when-pt-differs |
+                                    less_or_equal(apply(f, c), ZERO)
+                                    [using tautology f-at-pt-is-positive f-at-pt-is-not-positive]
+                                }
+                              @conclusion-either-way |
+                                less_or_equal(apply(f, c), ZERO)
+                                [by common_conclusion the-distance-vanishes-or-not when-pt-is-c when-pt-differs]
+                            }
+                          @conclusion-given-delta |
+                            (forall z: Real;
+                              less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                              less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+                              less_or_equal(apply(f, c), ZERO)
+                            [by discharge given-delta-works]
+                        }
+                      @conclusion-given-nonpositive |
+                        less_or_equal(apply(f, pt), ZERO) ->
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                          less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+                          less_or_equal(apply(f, c), ZERO)
+                        [by discharge given-nonpositive]
+                    }
+                  @conclusion-given-near |
+                    less_than(dist(pt, c), d) ->
+                      less_or_equal(apply(f, pt), ZERO) ->
+                      (forall z: Real;
+                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                      less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+                      less_or_equal(apply(f, c), ZERO)
+                    [by discharge given-near]
+                }
+              @discharge-d |
+                forall d: Real;
+                  less_than(dist(pt, c), d) ->
+                  less_or_equal(apply(f, pt), ZERO) ->
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                  less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+                  less_or_equal(apply(f, c), ZERO)
+                [by generalize generalize-d]
+            }
+          @discharge-pt |
+            forall pt, d: Real;
+              less_than(dist(pt, c), d) ->
+              less_or_equal(apply(f, pt), ZERO) ->
+              (forall z: Real;
+              less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+              less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+              less_or_equal(apply(f, c), ZERO)
+            [by generalize generalize-pt]
+        }
+      @discharge-c |
+        forall c, pt, d: Real;
+          less_than(dist(pt, c), d) ->
+          less_or_equal(apply(f, pt), ZERO) ->
+          (forall z: Real;
+          less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+          less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+          less_or_equal(apply(f, c), ZERO)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Fn; forall c, pt, d: Real;
+      less_than(dist(pt, c), d) ->
+      less_or_equal(apply(f, pt), ZERO) ->
+      (forall z: Real;
+      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+      less_than(dist(apply(f, z), apply(f, c)), apply(f, c))) ->
+      less_or_equal(apply(f, c), ZERO)
+    [by generalize generalize-f]
+qed
+
+// THE MIRROR, on the other side. A nearby NONNEGATIVE value bounds the limit BELOW. Same
+// argument with the signs reversed: continuity at the scale `-f(c)` makes nearby values
+// NEGATIVE by the upper half of the two-sided bound, which `0 <= f(pt)` forbids.
+theorem aNonnegativeNearbyValueBoundsTheLimit: forall f: Fn; forall c, pt, d: Real;
+  less_than(dist(pt, c), d) ->
+  less_or_equal(ZERO, apply(f, pt)) ->
+  (forall z: Real;
+  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+  less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+  less_or_equal(ZERO, apply(f, c))
+proof
+  @the-upper-bound-is-negativity |
+    forall v, t: Real;
+      less_than(sub(v, t), neg(t)) iff less_than(v, ZERO)
+    [using import(real) theUpperTwoSidedBoundIsNegativity]
+  @the-bound-is-two-sided |
+    forall x, c2, ep: Real;
+      less_than(real_abs.abs(sub(x, c2)), ep) iff
+      (less_than(sub(x, c2), ep) and less_than(neg(ep), sub(x, c2)))
+    [using import(real_abs) anAbsoluteBoundIsTwoSided]
+  @at-most-is-not-greater |
+    forall u, v: Real; less_or_equal(u, v) iff (not less_than(v, u))
+    [using import(real) lessOrEqualIsNotGreater]
+  @no-size-is-negative |
+    forall u: Real; not less_than(real_abs.abs(u), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @unequal-and-at-most-is-below |
+    forall u, z: Real;
+      less_or_equal(u, z) -> u != z -> less_than(u, z)
+    [using import(real) lessOrEqualAndUnequalIsLessThan]
+  @a-vanishing-distance-means-equal |
+    forall u, v: Real; real_abs.abs(sub(u, v)) = ZERO iff u = v
+    [using import(limit) theDistanceVanishesExactlyOnEqualPoints]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-c |
+        fix c: Real {
+          @generalize-pt |
+            fix pt: Real {
+              @generalize-d |
+                fix d: Real {
+                  @given-near |
+                    assume less_than(dist(pt, c), d) {
+                      @given-nonnegative |
+                        assume less_or_equal(ZERO, apply(f, pt)) {
+                          @given-delta-works |
+                            assume forall z: Real;
+                              less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                              less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c))) {
+                              @near |
+                                less_than(dist(pt, c), d)
+                                [by hypothesis given-near]
+                              @nonnegative |
+                                less_or_equal(ZERO, apply(f, pt))
+                                [by hypothesis given-nonnegative]
+                              @delta-works |
+                                forall z: Real;
+                                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                  less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))
+                                [by hypothesis given-delta-works]
+                              @the-distance-vanishes-or-not |
+                                dist(pt, c) = ZERO or dist(pt, c) != ZERO
+                                [using tautology]
+                              // `pt` IS `c`: the hypothesis is already the conclusion.
+                              @when-pt-is-c |
+                                assume dist(pt, c) = ZERO {
+                                  @the-distance-is-zero |
+                                    dist(pt, c) = ZERO
+                                    [by hypothesis when-pt-is-c]
+                                  @the-criterion-here |
+                                    real_abs.abs(sub(pt, c)) = ZERO iff pt = c
+                                    [using specialize a-vanishing-distance-means-equal(pt, c)]
+                                  @pt-is-c |
+                                    pt = c
+                                    [using tautology the-criterion-here the-distance-is-zero]
+                                  @conclusion-when-pt-is-c |
+                                    less_or_equal(ZERO, apply(f, c))
+                                    [by rewrite pt-is-c nonnegative]
+                                }
+                              // `pt` DIFFERS FROM `c`: continuity applies, and makes `f(pt)`
+                              // negative — which the hypothesis forbids.
+                              @when-pt-differs |
+                                assume dist(pt, c) != ZERO {
+                                  @the-distance-is-nonzero |
+                                    dist(pt, c) != ZERO
+                                    [by hypothesis when-pt-differs]
+                                  @this-size-is-not-negative |
+                                    not less_than(dist(pt, c), ZERO)
+                                    [using specialize no-size-is-negative(sub(pt, c))]
+                                  @the-nonnegativity-criterion |
+                                    less_or_equal(ZERO, dist(pt, c)) iff
+                                      (not less_than(dist(pt, c), ZERO))
+                                    [using specialize at-most-is-not-greater(ZERO, dist(pt, c))]
+                                  @the-distance-is-nonnegative |
+                                    less_or_equal(ZERO, dist(pt, c))
+                                    [using tautology the-nonnegativity-criterion this-size-is-not-negative]
+                                  // the flip of an inequation is not propositional
+                                  @suppose-zero-is-the-distance |
+                                    assume ZERO = dist(pt, c) {
+                                      @zero-is-the-distance |
+                                        ZERO = dist(pt, c)
+                                        [by hypothesis suppose-zero-is-the-distance]
+                                      @the-distance-is-zero-here |
+                                        dist(pt, c) = ZERO
+                                        [by symmetry zero-is-the-distance]
+                                      @conclusion-flip-contradictory |
+                                        ZERO != dist(pt, c)
+                                        [using tautology the-distance-is-zero-here the-distance-is-nonzero]
+                                    }
+                                  @the-flip-is-forced |
+                                    ZERO = dist(pt, c) -> ZERO != dist(pt, c)
+                                    [by discharge suppose-zero-is-the-distance]
+                                  @zero-differs-from-the-distance |
+                                    ZERO != dist(pt, c)
+                                    [using tautology the-flip-is-forced]
+                                  @the-distance-is-positive |
+                                    less_than(ZERO, dist(pt, c))
+                                    [using specialize unequal-and-at-most-is-below(ZERO, dist(pt, c)) the-distance-is-nonnegative zero-differs-from-the-distance]
+                                  @the-value-is-near |
+                                    less_than(dist(apply(f, pt), apply(f, c)), neg(apply(f, c)))
+                                    [using specialize delta-works(pt) the-distance-is-positive near]
+                                  @the-bound-here |
+                                    less_than(real_abs.abs(sub(apply(f, pt), apply(f, c))), neg(apply(f, c))) iff
+                                      (less_than(sub(apply(f, pt), apply(f, c)), neg(apply(f, c)))
+                                      and less_than(neg(neg(apply(f, c))), sub(apply(f, pt), apply(f, c))))
+                                    [using specialize the-bound-is-two-sided(apply(f, pt), apply(f, c), neg(apply(f, c)))]
+                                  @both-sides |
+                                    less_than(sub(apply(f, pt), apply(f, c)), neg(apply(f, c)))
+                                      and less_than(neg(neg(apply(f, c))), sub(apply(f, pt), apply(f, c)))
+                                    [using tautology the-bound-here the-value-is-near]
+                                  @the-sign-reading |
+                                    less_than(sub(apply(f, pt), apply(f, c)), neg(apply(f, c)))
+                                      iff less_than(apply(f, pt), ZERO)
+                                    [using specialize the-upper-bound-is-negativity(apply(f, pt), apply(f, c))]
+                                  @f-at-pt-is-negative |
+                                    less_than(apply(f, pt), ZERO)
+                                    [using tautology the-sign-reading both-sides]
+                                  @the-nonnegativity-criterion-at-pt |
+                                    less_or_equal(ZERO, apply(f, pt)) iff
+                                      (not less_than(apply(f, pt), ZERO))
+                                    [using specialize at-most-is-not-greater(ZERO, apply(f, pt))]
+                                  @f-at-pt-is-not-negative |
+                                    not less_than(apply(f, pt), ZERO)
+                                    [using tautology the-nonnegativity-criterion-at-pt nonnegative]
+                                  @conclusion-when-pt-differs |
+                                    less_or_equal(ZERO, apply(f, c))
+                                    [using tautology f-at-pt-is-negative f-at-pt-is-not-negative]
+                                }
+                              @conclusion-either-way |
+                                less_or_equal(ZERO, apply(f, c))
+                                [by common_conclusion the-distance-vanishes-or-not when-pt-is-c when-pt-differs]
+                            }
+                          @conclusion-given-delta |
+                            (forall z: Real;
+                              less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                              less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+                              less_or_equal(ZERO, apply(f, c))
+                            [by discharge given-delta-works]
+                        }
+                      @conclusion-given-nonnegative |
+                        less_or_equal(ZERO, apply(f, pt)) ->
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                          less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+                          less_or_equal(ZERO, apply(f, c))
+                        [by discharge given-nonnegative]
+                    }
+                  @conclusion-given-near |
+                    less_than(dist(pt, c), d) ->
+                      less_or_equal(ZERO, apply(f, pt)) ->
+                      (forall z: Real;
+                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                      less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+                      less_or_equal(ZERO, apply(f, c))
+                    [by discharge given-near]
+                }
+              @discharge-d |
+                forall d: Real;
+                  less_than(dist(pt, c), d) ->
+                  less_or_equal(ZERO, apply(f, pt)) ->
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                  less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+                  less_or_equal(ZERO, apply(f, c))
+                [by generalize generalize-d]
+            }
+          @discharge-pt |
+            forall pt, d: Real;
+              less_than(dist(pt, c), d) ->
+              less_or_equal(ZERO, apply(f, pt)) ->
+              (forall z: Real;
+              less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+              less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+              less_or_equal(ZERO, apply(f, c))
+            [by generalize generalize-pt]
+        }
+      @discharge-c |
+        forall c, pt, d: Real;
+          less_than(dist(pt, c), d) ->
+          less_or_equal(ZERO, apply(f, pt)) ->
+          (forall z: Real;
+          less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+          less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+          less_or_equal(ZERO, apply(f, c))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Fn; forall c, pt, d: Real;
+      less_than(dist(pt, c), d) ->
+      less_or_equal(ZERO, apply(f, pt)) ->
+      (forall z: Real;
+      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+      less_than(dist(apply(f, z), apply(f, c)), neg(apply(f, c)))) ->
+      less_or_equal(ZERO, apply(f, c))
+    [by generalize generalize-f]
+qed
+
+// A NEGATIVE VALUE AT THE SHARED POINT IS FORBIDDEN by the stages' right ends, where `f` is
+// nonnegative. `f(c) < 0` makes `-f(c)` positive, so continuity at `c` yields a `delta` for it;
+// some stage is narrower than that `delta`, and `c` sits inside that stage with its right end —
+// so the two are within `delta`. `aNonnegativeNearbyValueBoundsTheLimit` then forces
+// `0 <= f(c)`, which `f(c) < 0` denies.
+theorem aNegativeLimitIsForbiddenByANonnegativeStageEnd: forall f: Fn; forall c: Real;
+  forall l, r: sequence.Seq;
+  (forall k: Nat;
+  less_or_equal(sequence.at(l, k), c) and less_or_equal(c, sequence.at(r, k))) ->
+  (forall k: Nat; less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+  (forall d: Real; less_than(ZERO, d) ->
+  exists k: Nat;
+  less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+  continuity.continuousAt(f, c) ->
+  less_or_equal(ZERO, apply(f, c))
+proof
+  @a-nonnegative-nearby-value-bounds-the-limit |
+    forall g: Fn; forall c2, pt, d: Real;
+      less_than(dist(pt, c2), d) ->
+      less_or_equal(ZERO, apply(g, pt)) ->
+      (forall z: Real;
+      less_than(ZERO, dist(z, c2)) -> less_than(dist(z, c2), d) ->
+      less_than(dist(apply(g, z), apply(g, c2)), neg(apply(g, c2)))) ->
+      less_or_equal(ZERO, apply(g, c2))
+    [by cite aNonnegativeNearbyValueBoundsTheLimit]
+  @what-continuity-means |
+    forall g: Fn; forall a2: Real;
+      continuity.continuousAt(g, a2) iff continuity.tendsTo(g, a2, apply(g, a2))
+    [using import(continuity) definitionOfContinuousAt]
+  @what-tending-means |
+    forall g: Fn; forall a2, e2: Real;
+      continuity.tendsTo(g, a2, e2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a2)) -> less_than(dist(z, a2), d) ->
+      less_than(dist(apply(g, z), e2), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @a-point-in-the-stage-is-near |
+    forall lo2, hi2, x2, c2: Real;
+      less_or_equal(lo2, x2) -> less_or_equal(x2, hi2) ->
+      less_or_equal(lo2, c2) -> less_or_equal(c2, hi2) ->
+      less_or_equal(dist(x2, c2), sub(hi2, lo2))
+    [using import(real_abs) twoPointsInAnIntervalAreWithinItsWidth]
+  @at-most-then-less-than |
+    forall u, v, z: Real;
+      less_or_equal(u, v) -> less_than(v, z) -> less_than(u, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @at-most-is-not-greater |
+    forall u, v: Real; less_or_equal(u, v) iff (not less_than(v, u))
+    [using import(real) lessOrEqualIsNotGreater]
+  @negation-flips-below |
+    forall x, y: Real; less_than(x, y) iff less_than(neg(y), neg(x))
+    [using import(real) negationFlipsLessThan]
+  @at-most-is-reflexive |
+    forall u: Real; less_or_equal(u, u)
+    [using import(real) lessOrEqualRefl]
+  @at-most-is-transitive |
+    forall u, v, z: Real;
+      less_or_equal(u, v) -> less_or_equal(v, z) -> less_or_equal(u, z)
+    [using import(real) lessOrEqualTransitive]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-c |
+        fix c: Real {
+          @generalize-l |
+            fix l: sequence.Seq {
+              @generalize-r |
+                fix r: sequence.Seq {
+                  @given-sandwich |
+                    assume forall k: Nat;
+                      less_or_equal(sequence.at(l, k), c)
+                      and less_or_equal(c, sequence.at(r, k)) {
+                      @given-right-nonnegative |
+                        assume forall k: Nat;
+                          less_or_equal(ZERO, apply(f, sequence.at(r, k))) {
+                          @given-narrow |
+                            assume forall d: Real; less_than(ZERO, d) ->
+                              exists k: Nat;
+                              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d) {
+                              @given-continuous |
+                                assume continuity.continuousAt(f, c) {
+                                  @sandwich |
+                                    forall k: Nat;
+                                      less_or_equal(sequence.at(l, k), c)
+                                      and less_or_equal(c, sequence.at(r, k))
+                                    [by hypothesis given-sandwich]
+                                  @right-nonnegative |
+                                    forall k: Nat;
+                                      less_or_equal(ZERO, apply(f, sequence.at(r, k)))
+                                    [by hypothesis given-right-nonnegative]
+                                  @narrow |
+                                    forall d: Real; less_than(ZERO, d) ->
+                                      exists k: Nat;
+                                      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)
+                                    [by hypothesis given-narrow]
+                                  @continuous |
+                                    continuity.continuousAt(f, c)
+                                    [by hypothesis given-continuous]
+                                  @continuity-here |
+                                    continuity.continuousAt(f, c) iff
+                                      continuity.tendsTo(f, c, apply(f, c))
+                                    [using specialize what-continuity-means(f, c)]
+                                  @tends-to-its-value |
+                                    continuity.tendsTo(f, c, apply(f, c))
+                                    [using tautology continuity-here continuous]
+                                  @tending-here |
+                                    continuity.tendsTo(f, c, apply(f, c)) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists d: Real; less_than(ZERO, d) and
+                                      (forall z: Real;
+                                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                      less_than(dist(apply(f, z), apply(f, c)), ep)))
+                                    [using specialize what-tending-means(f, c, apply(f, c))]
+                                  @every-scale-has-a-delta |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists d: Real; less_than(ZERO, d) and
+                                      (forall z: Real;
+                                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                      less_than(dist(apply(f, z), apply(f, c)), ep))
+                                    [using tautology tending-here tends-to-its-value]
+                                  // SUPPOSE THE VALUE IS NEGATIVE, and derive its own denial.
+                                  @suppose-negative |
+                                    assume less_than(apply(f, c), ZERO) {
+                                      @negative |
+                                        less_than(apply(f, c), ZERO)
+                                        [by hypothesis suppose-negative]
+                                      @the-negation-is-zero |
+                                        neg(ZERO) = ZERO
+                                        [using import(real) negZero]
+                                      @the-flip-here |
+                                        less_than(apply(f, c), ZERO) iff
+                                          less_than(neg(ZERO), neg(apply(f, c)))
+                                        [using specialize negation-flips-below(apply(f, c), ZERO)]
+                                      @the-negation-is-above-neg-zero |
+                                        less_than(neg(ZERO), neg(apply(f, c)))
+                                        [using tautology the-flip-here negative]
+                                      @the-scale-is-positive |
+                                        less_than(ZERO, neg(apply(f, c)))
+                                        [by rewrite the-negation-is-zero the-negation-is-above-neg-zero]
+                                      @a-delta-exists |
+                                        exists d: Real; less_than(ZERO, d) and
+                                          (forall z: Real;
+                                          less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                          less_than(dist(apply(f, z), apply(f, c)),
+                                          neg(apply(f, c))))
+                                        [using specialize every-scale-has-a-delta(neg(apply(f, c))) the-scale-is-positive]
+                                      @with-the-delta |
+                                        unpack d: Real from a-delta-exists {
+                                          @the-delta-works |
+                                            less_than(ZERO, d) and
+                                              (forall z: Real;
+                                              less_than(ZERO, dist(z, c)) ->
+                                              less_than(dist(z, c), d) ->
+                                              less_than(dist(apply(f, z), apply(f, c)),
+                                              neg(apply(f, c))))
+                                            [by hypothesis with-the-delta]
+                                          @the-delta-is-positive |
+                                            less_than(ZERO, d)
+                                            [using tautology the-delta-works]
+                                          @delta-scales-the-value |
+                                            forall z: Real;
+                                              less_than(ZERO, dist(z, c)) ->
+                                              less_than(dist(z, c), d) ->
+                                              less_than(dist(apply(f, z), apply(f, c)),
+                                              neg(apply(f, c)))
+                                            [using tautology the-delta-works]
+                                          @a-narrow-stage-exists |
+                                            exists k: Nat;
+                                              less_than(sub(sequence.at(r, k),
+                                              sequence.at(l, k)), d)
+                                            [using specialize narrow(d) the-delta-is-positive]
+                                          @conclusion-with-the-delta |
+                                            less_or_equal(ZERO, apply(f, c))
+                                            [by unpacked with-the-narrow-stage]
+                                          @with-the-narrow-stage |
+                                            unpack k: Nat from a-narrow-stage-exists {
+                                              @the-stage-is-narrow |
+                                                less_than(sub(sequence.at(r, k),
+                                                  sequence.at(l, k)), d)
+                                                [by hypothesis with-the-narrow-stage]
+                                              @the-stage-holds-c |
+                                                less_or_equal(sequence.at(l, k), c)
+                                                  and less_or_equal(c, sequence.at(r, k))
+                                                [using specialize sandwich(k)]
+                                              @c-is-above-the-left |
+                                                less_or_equal(sequence.at(l, k), c)
+                                                [using tautology the-stage-holds-c]
+                                              @c-is-below-the-right |
+                                                less_or_equal(c, sequence.at(r, k))
+                                                [using tautology the-stage-holds-c]
+                                              @the-right-is-itself |
+                                                less_or_equal(sequence.at(r, k),
+                                                  sequence.at(r, k))
+                                                [using specialize at-most-is-reflexive(sequence.at(r, k))]
+                                              @the-stage-is-ordered |
+                                                less_or_equal(sequence.at(l, k),
+                                                  sequence.at(r, k))
+                                                [using specialize at-most-is-transitive(sequence.at(l, k), c, sequence.at(r, k)) c-is-above-the-left c-is-below-the-right]
+                                              @the-right-end-is-near |
+                                                less_or_equal(dist(sequence.at(r, k), c),
+                                                  sub(sequence.at(r, k), sequence.at(l, k)))
+                                                [using specialize a-point-in-the-stage-is-near(sequence.at(l, k), sequence.at(r, k), sequence.at(r, k), c) the-stage-is-ordered the-right-is-itself c-is-above-the-left c-is-below-the-right]
+                                              @the-right-end-is-within-delta |
+                                                less_than(dist(sequence.at(r, k), c), d)
+                                                [using specialize at-most-then-less-than(dist(sequence.at(r, k), c), sub(sequence.at(r, k), sequence.at(l, k)), d) the-right-end-is-near the-stage-is-narrow]
+                                              @f-is-nonnegative-there |
+                                                less_or_equal(ZERO,
+                                                  apply(f, sequence.at(r, k)))
+                                                [using specialize right-nonnegative(k)]
+                                              @the-limit-is-nonnegative |
+                                                less_or_equal(ZERO, apply(f, c))
+                                                [using specialize a-nonnegative-nearby-value-bounds-the-limit(f, c, sequence.at(r, k), d) the-right-end-is-within-delta f-is-nonnegative-there delta-scales-the-value]
+                                              @the-nonnegativity-criterion |
+                                                less_or_equal(ZERO, apply(f, c)) iff
+                                                  (not less_than(apply(f, c), ZERO))
+                                                [using specialize at-most-is-not-greater(ZERO, apply(f, c))]
+                                              @conclusion-with-the-narrow-stage |
+                                                less_or_equal(ZERO, apply(f, c))
+                                                [using tautology the-nonnegativity-criterion the-limit-is-nonnegative]
+                                            }
+                                        }
+                                      @conclusion-when-negative |
+                                        less_or_equal(ZERO, apply(f, c))
+                                        [by unpacked with-the-delta]
+                                    }
+                                  @negative-forces-nonnegative |
+                                    less_than(apply(f, c), ZERO) ->
+                                      less_or_equal(ZERO, apply(f, c))
+                                    [by discharge suppose-negative]
+                                  @the-nonnegativity-criterion-at-c |
+                                    less_or_equal(ZERO, apply(f, c)) iff
+                                      (not less_than(apply(f, c), ZERO))
+                                    [using specialize at-most-is-not-greater(ZERO, apply(f, c))]
+                                  @conclusion-nonnegative |
+                                    less_or_equal(ZERO, apply(f, c))
+                                    [using tautology negative-forces-nonnegative the-nonnegativity-criterion-at-c]
+                                }
+                              @conclusion-given-continuous |
+                                continuity.continuousAt(f, c) ->
+                                  less_or_equal(ZERO, apply(f, c))
+                                [by discharge given-continuous]
+                            }
+                          @conclusion-given-narrow |
+                            (forall d: Real; less_than(ZERO, d) ->
+                              exists k: Nat;
+                              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                              continuity.continuousAt(f, c) ->
+                              less_or_equal(ZERO, apply(f, c))
+                            [by discharge given-narrow]
+                        }
+                      @conclusion-given-right-nonnegative |
+                        (forall k: Nat;
+                          less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+                          (forall d: Real; less_than(ZERO, d) ->
+                          exists k: Nat;
+                          less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                          continuity.continuousAt(f, c) ->
+                          less_or_equal(ZERO, apply(f, c))
+                        [by discharge given-right-nonnegative]
+                    }
+                  @conclusion-given-sandwich |
+                    (forall k: Nat;
+                      less_or_equal(sequence.at(l, k), c)
+                      and less_or_equal(c, sequence.at(r, k))) ->
+                      (forall k: Nat;
+                      less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+                      (forall d: Real; less_than(ZERO, d) ->
+                      exists k: Nat;
+                      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                      continuity.continuousAt(f, c) ->
+                      less_or_equal(ZERO, apply(f, c))
+                    [by discharge given-sandwich]
+                }
+              @discharge-r |
+                forall r: sequence.Seq;
+                  (forall k: Nat;
+                  less_or_equal(sequence.at(l, k), c)
+                  and less_or_equal(c, sequence.at(r, k))) ->
+                  (forall k: Nat;
+                  less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+                  (forall d: Real; less_than(ZERO, d) ->
+                  exists k: Nat;
+                  less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                  continuity.continuousAt(f, c) ->
+                  less_or_equal(ZERO, apply(f, c))
+                [by generalize generalize-r]
+            }
+          @discharge-l |
+            forall l, r: sequence.Seq;
+              (forall k: Nat;
+              less_or_equal(sequence.at(l, k), c)
+              and less_or_equal(c, sequence.at(r, k))) ->
+              (forall k: Nat;
+              less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+              (forall d: Real; less_than(ZERO, d) ->
+              exists k: Nat;
+              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+              continuity.continuousAt(f, c) ->
+              less_or_equal(ZERO, apply(f, c))
+            [by generalize generalize-l]
+        }
+      @discharge-c |
+        forall c: Real; forall l, r: sequence.Seq;
+          (forall k: Nat;
+          less_or_equal(sequence.at(l, k), c)
+          and less_or_equal(c, sequence.at(r, k))) ->
+          (forall k: Nat;
+          less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+          (forall d: Real; less_than(ZERO, d) ->
+          exists k: Nat;
+          less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+          continuity.continuousAt(f, c) ->
+          less_or_equal(ZERO, apply(f, c))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Fn; forall c: Real; forall l, r: sequence.Seq;
+      (forall k: Nat;
+      less_or_equal(sequence.at(l, k), c)
+      and less_or_equal(c, sequence.at(r, k))) ->
+      (forall k: Nat;
+      less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+      (forall d: Real; less_than(ZERO, d) ->
+      exists k: Nat;
+      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+      continuity.continuousAt(f, c) ->
+      less_or_equal(ZERO, apply(f, c))
+    [by generalize generalize-f]
+qed
+
+// A POSITIVE VALUE AT THE SHARED POINT IS FORBIDDEN by the stages' left ends, where `f` is
+// nonpositive. The mirror of the negative case, and SHORTER: the scale continuity is read at
+// is `f(c)` itself, so `0 < f(c)` is already the positivity the definition wants and no
+// negation flip is needed.
+//
+// Some stage is narrower than the `delta` that scale yields, and `c` sits inside that stage
+// with its LEFT end — so the two are within `delta`, and `aNonpositiveNearbyValueBoundsTheLimit`
+// forces `f(c) <= 0`, which `0 < f(c)` denies.
+theorem aPositiveLimitIsForbiddenByANonpositiveStageEnd: forall f: Fn; forall c: Real;
+  forall l, r: sequence.Seq;
+  (forall k: Nat;
+  less_or_equal(sequence.at(l, k), c) and less_or_equal(c, sequence.at(r, k))) ->
+  (forall k: Nat; less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+  (forall d: Real; less_than(ZERO, d) ->
+  exists k: Nat;
+  less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+  continuity.continuousAt(f, c) ->
+  less_or_equal(apply(f, c), ZERO)
+proof
+  @a-nonpositive-nearby-value-bounds-the-limit |
+    forall g: Fn; forall c2, pt, d: Real;
+      less_than(dist(pt, c2), d) ->
+      less_or_equal(apply(g, pt), ZERO) ->
+      (forall z: Real;
+      less_than(ZERO, dist(z, c2)) -> less_than(dist(z, c2), d) ->
+      less_than(dist(apply(g, z), apply(g, c2)), apply(g, c2))) ->
+      less_or_equal(apply(g, c2), ZERO)
+    [by cite aNonpositiveNearbyValueBoundsTheLimit]
+  @what-continuity-means |
+    forall g: Fn; forall a2: Real;
+      continuity.continuousAt(g, a2) iff continuity.tendsTo(g, a2, apply(g, a2))
+    [using import(continuity) definitionOfContinuousAt]
+  @what-tending-means |
+    forall g: Fn; forall a2, e2: Real;
+      continuity.tendsTo(g, a2, e2) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a2)) -> less_than(dist(z, a2), d) ->
+      less_than(dist(apply(g, z), e2), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @a-point-in-the-stage-is-near |
+    forall lo2, hi2, x2, c2: Real;
+      less_or_equal(lo2, x2) -> less_or_equal(x2, hi2) ->
+      less_or_equal(lo2, c2) -> less_or_equal(c2, hi2) ->
+      less_or_equal(dist(x2, c2), sub(hi2, lo2))
+    [using import(real_abs) twoPointsInAnIntervalAreWithinItsWidth]
+  @at-most-then-less-than |
+    forall u, v, z: Real;
+      less_or_equal(u, v) -> less_than(v, z) -> less_than(u, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @at-most-is-not-greater |
+    forall u, v: Real; less_or_equal(u, v) iff (not less_than(v, u))
+    [using import(real) lessOrEqualIsNotGreater]
+  @at-most-is-reflexive |
+    forall u: Real; less_or_equal(u, u)
+    [using import(real) lessOrEqualRefl]
+  @at-most-is-transitive |
+    forall u, v, z: Real;
+      less_or_equal(u, v) -> less_or_equal(v, z) -> less_or_equal(u, z)
+    [using import(real) lessOrEqualTransitive]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-c |
+        fix c: Real {
+          @generalize-l |
+            fix l: sequence.Seq {
+              @generalize-r |
+                fix r: sequence.Seq {
+                  @given-sandwich |
+                    assume forall k: Nat;
+                      less_or_equal(sequence.at(l, k), c)
+                      and less_or_equal(c, sequence.at(r, k)) {
+                      @given-left-nonpositive |
+                        assume forall k: Nat;
+                          less_or_equal(apply(f, sequence.at(l, k)), ZERO) {
+                          @given-narrow |
+                            assume forall d: Real; less_than(ZERO, d) ->
+                              exists k: Nat;
+                              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d) {
+                              @given-continuous |
+                                assume continuity.continuousAt(f, c) {
+                                  @sandwich |
+                                    forall k: Nat;
+                                      less_or_equal(sequence.at(l, k), c)
+                                      and less_or_equal(c, sequence.at(r, k))
+                                    [by hypothesis given-sandwich]
+                                  @left-nonpositive |
+                                    forall k: Nat;
+                                      less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                                    [by hypothesis given-left-nonpositive]
+                                  @narrow |
+                                    forall d: Real; less_than(ZERO, d) ->
+                                      exists k: Nat;
+                                      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)
+                                    [by hypothesis given-narrow]
+                                  @continuous |
+                                    continuity.continuousAt(f, c)
+                                    [by hypothesis given-continuous]
+                                  @continuity-here |
+                                    continuity.continuousAt(f, c) iff
+                                      continuity.tendsTo(f, c, apply(f, c))
+                                    [using specialize what-continuity-means(f, c)]
+                                  @tends-to-its-value |
+                                    continuity.tendsTo(f, c, apply(f, c))
+                                    [using tautology continuity-here continuous]
+                                  @tending-here |
+                                    continuity.tendsTo(f, c, apply(f, c)) iff
+                                      (forall ep: Real; less_than(ZERO, ep) ->
+                                      exists d: Real; less_than(ZERO, d) and
+                                      (forall z: Real;
+                                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                      less_than(dist(apply(f, z), apply(f, c)), ep)))
+                                    [using specialize what-tending-means(f, c, apply(f, c))]
+                                  @every-scale-has-a-delta |
+                                    forall ep: Real; less_than(ZERO, ep) ->
+                                      exists d: Real; less_than(ZERO, d) and
+                                      (forall z: Real;
+                                      less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                      less_than(dist(apply(f, z), apply(f, c)), ep))
+                                    [using tautology tending-here tends-to-its-value]
+                                  // SUPPOSE THE VALUE IS POSITIVE, and derive its own denial.
+                                  @suppose-positive |
+                                    assume less_than(ZERO, apply(f, c)) {
+                                      @positive |
+                                        less_than(ZERO, apply(f, c))
+                                        [by hypothesis suppose-positive]
+                                      @a-delta-exists |
+                                        exists d: Real; less_than(ZERO, d) and
+                                          (forall z: Real;
+                                          less_than(ZERO, dist(z, c)) -> less_than(dist(z, c), d) ->
+                                          less_than(dist(apply(f, z), apply(f, c)),
+                                          apply(f, c)))
+                                        [using specialize every-scale-has-a-delta(apply(f, c)) positive]
+                                      @conclusion-when-positive |
+                                        less_or_equal(apply(f, c), ZERO)
+                                        [by unpacked with-the-delta]
+                                      @with-the-delta |
+                                        unpack d: Real from a-delta-exists {
+                                          @the-delta-works |
+                                            less_than(ZERO, d) and
+                                              (forall z: Real;
+                                              less_than(ZERO, dist(z, c)) ->
+                                              less_than(dist(z, c), d) ->
+                                              less_than(dist(apply(f, z), apply(f, c)),
+                                              apply(f, c)))
+                                            [by hypothesis with-the-delta]
+                                          @the-delta-is-positive |
+                                            less_than(ZERO, d)
+                                            [using tautology the-delta-works]
+                                          @delta-scales-the-value |
+                                            forall z: Real;
+                                              less_than(ZERO, dist(z, c)) ->
+                                              less_than(dist(z, c), d) ->
+                                              less_than(dist(apply(f, z), apply(f, c)),
+                                              apply(f, c))
+                                            [using tautology the-delta-works]
+                                          @a-narrow-stage-exists |
+                                            exists k: Nat;
+                                              less_than(sub(sequence.at(r, k),
+                                              sequence.at(l, k)), d)
+                                            [using specialize narrow(d) the-delta-is-positive]
+                                          @conclusion-with-the-delta |
+                                            less_or_equal(apply(f, c), ZERO)
+                                            [by unpacked with-the-narrow-stage]
+                                          @with-the-narrow-stage |
+                                            unpack k: Nat from a-narrow-stage-exists {
+                                              @the-stage-is-narrow |
+                                                less_than(sub(sequence.at(r, k),
+                                                  sequence.at(l, k)), d)
+                                                [by hypothesis with-the-narrow-stage]
+                                              @the-stage-holds-c |
+                                                less_or_equal(sequence.at(l, k), c)
+                                                  and less_or_equal(c, sequence.at(r, k))
+                                                [using specialize sandwich(k)]
+                                              @c-is-above-the-left |
+                                                less_or_equal(sequence.at(l, k), c)
+                                                [using tautology the-stage-holds-c]
+                                              @c-is-below-the-right |
+                                                less_or_equal(c, sequence.at(r, k))
+                                                [using tautology the-stage-holds-c]
+                                              @the-left-is-itself |
+                                                less_or_equal(sequence.at(l, k),
+                                                  sequence.at(l, k))
+                                                [using specialize at-most-is-reflexive(sequence.at(l, k))]
+                                              @the-stage-is-ordered |
+                                                less_or_equal(sequence.at(l, k),
+                                                  sequence.at(r, k))
+                                                [using specialize at-most-is-transitive(sequence.at(l, k), c, sequence.at(r, k)) c-is-above-the-left c-is-below-the-right]
+                                              @the-left-end-is-near |
+                                                less_or_equal(dist(sequence.at(l, k), c),
+                                                  sub(sequence.at(r, k), sequence.at(l, k)))
+                                                [using specialize a-point-in-the-stage-is-near(sequence.at(l, k), sequence.at(r, k), sequence.at(l, k), c) the-left-is-itself the-stage-is-ordered c-is-above-the-left c-is-below-the-right]
+                                              @the-left-end-is-within-delta |
+                                                less_than(dist(sequence.at(l, k), c), d)
+                                                [using specialize at-most-then-less-than(dist(sequence.at(l, k), c), sub(sequence.at(r, k), sequence.at(l, k)), d) the-left-end-is-near the-stage-is-narrow]
+                                              @f-is-nonpositive-there |
+                                                less_or_equal(apply(f, sequence.at(l, k)),
+                                                  ZERO)
+                                                [using specialize left-nonpositive(k)]
+                                              @the-limit-is-nonpositive |
+                                                less_or_equal(apply(f, c), ZERO)
+                                                [using specialize a-nonpositive-nearby-value-bounds-the-limit(f, c, sequence.at(l, k), d) the-left-end-is-within-delta f-is-nonpositive-there delta-scales-the-value]
+                                              @the-nonpositivity-criterion |
+                                                less_or_equal(apply(f, c), ZERO) iff
+                                                  (not less_than(ZERO, apply(f, c)))
+                                                [using specialize at-most-is-not-greater(apply(f, c), ZERO)]
+                                              @conclusion-with-the-narrow-stage |
+                                                less_or_equal(apply(f, c), ZERO)
+                                                [using tautology the-nonpositivity-criterion the-limit-is-nonpositive]
+                                            }
+                                        }
+                                    }
+                                  @positive-forces-nonpositive |
+                                    less_than(ZERO, apply(f, c)) ->
+                                      less_or_equal(apply(f, c), ZERO)
+                                    [by discharge suppose-positive]
+                                  @the-nonpositivity-criterion-at-c |
+                                    less_or_equal(apply(f, c), ZERO) iff
+                                      (not less_than(ZERO, apply(f, c)))
+                                    [using specialize at-most-is-not-greater(apply(f, c), ZERO)]
+                                  @conclusion-nonpositive |
+                                    less_or_equal(apply(f, c), ZERO)
+                                    [using tautology positive-forces-nonpositive the-nonpositivity-criterion-at-c]
+                                }
+                              @conclusion-given-continuous |
+                                continuity.continuousAt(f, c) ->
+                                  less_or_equal(apply(f, c), ZERO)
+                                [by discharge given-continuous]
+                            }
+                          @conclusion-given-narrow |
+                            (forall d: Real; less_than(ZERO, d) ->
+                              exists k: Nat;
+                              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                              continuity.continuousAt(f, c) ->
+                              less_or_equal(apply(f, c), ZERO)
+                            [by discharge given-narrow]
+                        }
+                      @conclusion-given-left-nonpositive |
+                        (forall k: Nat;
+                          less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+                          (forall d: Real; less_than(ZERO, d) ->
+                          exists k: Nat;
+                          less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                          continuity.continuousAt(f, c) ->
+                          less_or_equal(apply(f, c), ZERO)
+                        [by discharge given-left-nonpositive]
+                    }
+                  @conclusion-given-sandwich |
+                    (forall k: Nat;
+                      less_or_equal(sequence.at(l, k), c)
+                      and less_or_equal(c, sequence.at(r, k))) ->
+                      (forall k: Nat;
+                      less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+                      (forall d: Real; less_than(ZERO, d) ->
+                      exists k: Nat;
+                      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                      continuity.continuousAt(f, c) ->
+                      less_or_equal(apply(f, c), ZERO)
+                    [by discharge given-sandwich]
+                }
+              @discharge-r |
+                forall r: sequence.Seq;
+                  (forall k: Nat;
+                  less_or_equal(sequence.at(l, k), c)
+                  and less_or_equal(c, sequence.at(r, k))) ->
+                  (forall k: Nat;
+                  less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+                  (forall d: Real; less_than(ZERO, d) ->
+                  exists k: Nat;
+                  less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                  continuity.continuousAt(f, c) ->
+                  less_or_equal(apply(f, c), ZERO)
+                [by generalize generalize-r]
+            }
+          @discharge-l |
+            forall l, r: sequence.Seq;
+              (forall k: Nat;
+              less_or_equal(sequence.at(l, k), c)
+              and less_or_equal(c, sequence.at(r, k))) ->
+              (forall k: Nat;
+              less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+              (forall d: Real; less_than(ZERO, d) ->
+              exists k: Nat;
+              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+              continuity.continuousAt(f, c) ->
+              less_or_equal(apply(f, c), ZERO)
+            [by generalize generalize-l]
+        }
+      @discharge-c |
+        forall c: Real; forall l, r: sequence.Seq;
+          (forall k: Nat;
+          less_or_equal(sequence.at(l, k), c)
+          and less_or_equal(c, sequence.at(r, k))) ->
+          (forall k: Nat;
+          less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+          (forall d: Real; less_than(ZERO, d) ->
+          exists k: Nat;
+          less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+          continuity.continuousAt(f, c) ->
+          less_or_equal(apply(f, c), ZERO)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Fn; forall c: Real; forall l, r: sequence.Seq;
+      (forall k: Nat;
+      less_or_equal(sequence.at(l, k), c)
+      and less_or_equal(c, sequence.at(r, k))) ->
+      (forall k: Nat;
+      less_or_equal(apply(f, sequence.at(l, k)), ZERO)) ->
+      (forall d: Real; less_than(ZERO, d) ->
+      exists k: Nat;
+      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+      continuity.continuousAt(f, c) ->
+      less_or_equal(apply(f, c), ZERO)
+    [by generalize generalize-f]
+qed
+
+// -- the shared point is the root ----------------------------------------------------------------
+
+// THE ROOT IS AT THE SHARED POINT. The Intermediate Value Theorem's content.
+//
+// QUANTIFIED OVER STAGES, which is the shape the bisection can discharge: the shared point lies
+// in every stage, every stage straddles, and for every positive `d` SOME stage is narrower than
+// `d`. A single interval asked to be narrower than every positive `d` would be degenerate, so
+// nothing could discharge it.
+//
+// THE TWO SIDES ARE INDEPENDENT, and that is what makes the assembly short. The stages' LEFT
+// ends hold `f` at or below ZERO, which forbids `f(c)` being positive; their RIGHT ends hold it
+// at or above, which forbids it being negative. Neither branch needs the other's conclusion, so
+// there is no case split here at all — antisymmetry closes on the two bounds directly.
+theorem theRootIsAtTheSharedPoint: forall f: Fn; forall c: Real;
+  forall l, r: sequence.Seq;
+  (forall k: Nat;
+  less_or_equal(sequence.at(l, k), c) and less_or_equal(c, sequence.at(r, k))) ->
+  (forall k: Nat;
+  less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+  and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+  (forall d: Real; less_than(ZERO, d) ->
+  exists k: Nat;
+  less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+  continuity.continuousAt(f, c) ->
+  apply(f, c) = ZERO
+proof
+  @a-positive-limit-is-forbidden |
+    forall g: Fn; forall c2: Real; forall l2, r2: sequence.Seq;
+      (forall k: Nat;
+      less_or_equal(sequence.at(l2, k), c2)
+      and less_or_equal(c2, sequence.at(r2, k))) ->
+      (forall k: Nat; less_or_equal(apply(g, sequence.at(l2, k)), ZERO)) ->
+      (forall d: Real; less_than(ZERO, d) ->
+      exists k: Nat;
+      less_than(sub(sequence.at(r2, k), sequence.at(l2, k)), d)) ->
+      continuity.continuousAt(g, c2) ->
+      less_or_equal(apply(g, c2), ZERO)
+    [by cite aPositiveLimitIsForbiddenByANonpositiveStageEnd]
+  @a-negative-limit-is-forbidden |
+    forall g: Fn; forall c2: Real; forall l2, r2: sequence.Seq;
+      (forall k: Nat;
+      less_or_equal(sequence.at(l2, k), c2)
+      and less_or_equal(c2, sequence.at(r2, k))) ->
+      (forall k: Nat; less_or_equal(ZERO, apply(g, sequence.at(r2, k)))) ->
+      (forall d: Real; less_than(ZERO, d) ->
+      exists k: Nat;
+      less_than(sub(sequence.at(r2, k), sequence.at(l2, k)), d)) ->
+      continuity.continuousAt(g, c2) ->
+      less_or_equal(ZERO, apply(g, c2))
+    [by cite aNegativeLimitIsForbiddenByANonnegativeStageEnd]
+  @at-most-is-antisymmetric |
+    forall u, v: Real;
+      less_or_equal(u, v) -> less_or_equal(v, u) -> u = v
+    [using import(real) lessOrEqualAntisymmetric]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-c |
+        fix c: Real {
+          @generalize-l |
+            fix l: sequence.Seq {
+              @generalize-r |
+                fix r: sequence.Seq {
+                  @given-sandwich |
+                    assume forall k: Nat;
+                      less_or_equal(sequence.at(l, k), c)
+                      and less_or_equal(c, sequence.at(r, k)) {
+                      @given-straddling |
+                        assume forall k: Nat;
+                          less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                          and less_or_equal(ZERO, apply(f, sequence.at(r, k))) {
+                          @given-narrow |
+                            assume forall d: Real; less_than(ZERO, d) ->
+                              exists k: Nat;
+                              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d) {
+                              @given-continuous |
+                                assume continuity.continuousAt(f, c) {
+                                  @sandwich |
+                                    forall k: Nat;
+                                      less_or_equal(sequence.at(l, k), c)
+                                      and less_or_equal(c, sequence.at(r, k))
+                                    [by hypothesis given-sandwich]
+                                  @straddling |
+                                    forall k: Nat;
+                                      less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                                      and less_or_equal(ZERO, apply(f, sequence.at(r, k)))
+                                    [by hypothesis given-straddling]
+                                  @narrow |
+                                    forall d: Real; less_than(ZERO, d) ->
+                                      exists k: Nat;
+                                      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)
+                                    [by hypothesis given-narrow]
+                                  @continuous |
+                                    continuity.continuousAt(f, c)
+                                    [by hypothesis given-continuous]
+                                  // the straddle, split into its two one-sided halves
+                                  @generalize-left-bound |
+                                    fix k: Nat {
+                                      @the-straddle-at-k |
+                                        less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                                        and less_or_equal(ZERO, apply(f, sequence.at(r, k)))
+                                        [using specialize straddling(k)]
+                                      @discharge-left-bound |
+                                        less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                                        [using tautology the-straddle-at-k]
+                                    }
+                                  @the-left-ends-are-nonpositive |
+                                    forall k: Nat;
+                                      less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                                    [by generalize generalize-left-bound]
+                                  @generalize-right-bound |
+                                    fix k: Nat {
+                                      @the-straddle-at-k-again |
+                                        less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                                        and less_or_equal(ZERO, apply(f, sequence.at(r, k)))
+                                        [using specialize straddling(k)]
+                                      @discharge-right-bound |
+                                        less_or_equal(ZERO, apply(f, sequence.at(r, k)))
+                                        [using tautology the-straddle-at-k-again]
+                                    }
+                                  @the-right-ends-are-nonnegative |
+                                    forall k: Nat;
+                                      less_or_equal(ZERO, apply(f, sequence.at(r, k)))
+                                    [by generalize generalize-right-bound]
+                                  @the-value-is-nonpositive |
+                                    less_or_equal(apply(f, c), ZERO)
+                                    [using specialize a-positive-limit-is-forbidden(f, c, l, r) sandwich the-left-ends-are-nonpositive narrow continuous]
+                                  @the-value-is-nonnegative |
+                                    less_or_equal(ZERO, apply(f, c))
+                                    [using specialize a-negative-limit-is-forbidden(f, c, l, r) sandwich the-right-ends-are-nonnegative narrow continuous]
+                                  @conclusion-the-value-vanishes |
+                                    apply(f, c) = ZERO
+                                    [using specialize at-most-is-antisymmetric(apply(f, c), ZERO) the-value-is-nonpositive the-value-is-nonnegative]
+                                }
+                              @conclusion-given-continuous |
+                                continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+                                [by discharge given-continuous]
+                            }
+                          @conclusion-given-narrow |
+                            (forall d: Real; less_than(ZERO, d) ->
+                              exists k: Nat;
+                              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                              continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+                            [by discharge given-narrow]
+                        }
+                      @conclusion-given-straddling |
+                        (forall k: Nat;
+                          less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                          and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+                          (forall d: Real; less_than(ZERO, d) ->
+                          exists k: Nat;
+                          less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                          continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+                        [by discharge given-straddling]
+                    }
+                  @conclusion-given-sandwich |
+                    (forall k: Nat;
+                      less_or_equal(sequence.at(l, k), c)
+                      and less_or_equal(c, sequence.at(r, k))) ->
+                      (forall k: Nat;
+                      less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                      and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+                      (forall d: Real; less_than(ZERO, d) ->
+                      exists k: Nat;
+                      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                      continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+                    [by discharge given-sandwich]
+                }
+              @discharge-r |
+                forall r: sequence.Seq;
+                  (forall k: Nat;
+                  less_or_equal(sequence.at(l, k), c)
+                  and less_or_equal(c, sequence.at(r, k))) ->
+                  (forall k: Nat;
+                  less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+                  and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+                  (forall d: Real; less_than(ZERO, d) ->
+                  exists k: Nat;
+                  less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+                  continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+                [by generalize generalize-r]
+            }
+          @discharge-l |
+            forall l, r: sequence.Seq;
+              (forall k: Nat;
+              less_or_equal(sequence.at(l, k), c)
+              and less_or_equal(c, sequence.at(r, k))) ->
+              (forall k: Nat;
+              less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+              and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+              (forall d: Real; less_than(ZERO, d) ->
+              exists k: Nat;
+              less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+              continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+            [by generalize generalize-l]
+        }
+      @discharge-c |
+        forall c: Real; forall l, r: sequence.Seq;
+          (forall k: Nat;
+          less_or_equal(sequence.at(l, k), c)
+          and less_or_equal(c, sequence.at(r, k))) ->
+          (forall k: Nat;
+          less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+          and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+          (forall d: Real; less_than(ZERO, d) ->
+          exists k: Nat;
+          less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+          continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall f: Fn; forall c: Real; forall l, r: sequence.Seq;
+      (forall k: Nat;
+      less_or_equal(sequence.at(l, k), c)
+      and less_or_equal(c, sequence.at(r, k))) ->
+      (forall k: Nat;
+      less_or_equal(apply(f, sequence.at(l, k)), ZERO)
+      and less_or_equal(ZERO, apply(f, sequence.at(r, k)))) ->
+      (forall d: Real; less_than(ZERO, d) ->
+      exists k: Nat;
+      less_than(sub(sequence.at(r, k), sequence.at(l, k)), d)) ->
+      continuity.continuousAt(f, c) -> apply(f, c) = ZERO
+    [by generalize generalize-f]
+qed
+
+// -- the bisection geometry, transferred ---------------------------------------------------------
+
+// THE STAGES CLOSE ON A POINT. `std/real/bisection.b4m` proves the whole nested-interval
+// assembly over an opaque keeping-criterion; this is the one-line transfer of it, and the
+// `model` above is the entire bridge.
+theorem theStagesCloseOnAPoint: forall f: Fn; forall t: Real; forall a, b: Real;
+  less_or_equal(a, b) ->
+  exists c: Real;
+  less_or_equal(a, c) and less_or_equal(c, b)
+  and (forall k: Nat;
+  less_or_equal(bisectLeft(f, t, a, b, k), c)
+  and less_or_equal(c, bisectRight(f, t, a, b, k)))
+proof
+  @conclusion |
+    forall f: Fn; forall t: Real; forall a, b: Real;
+      less_or_equal(a, b) ->
+      exists c: Real;
+      less_or_equal(a, c) and less_or_equal(c, b)
+      and (forall k: Nat;
+      less_or_equal(bisectLeft(f, t, a, b, k), c)
+      and less_or_equal(c, bisectRight(f, t, a, b, k)))
+    [using model(TheStraddleBisection) bisection.theStagesCloseOnAPoint]
+qed
+
+// SOME STAGE IS NARROWER THAN ANY GIVEN POSITIVE NUMBER — the widths halve, so they vanish.
+// Transferred the same way.
+theorem someStageIsNarrowerThan: forall f: Fn; forall t: Real; forall a, b: Real;
+  less_or_equal(a, b) ->
+  forall d: Real; less_than(ZERO, d) ->
+  exists k: Nat;
+  less_than(sub(bisectRight(f, t, a, b, k), bisectLeft(f, t, a, b, k)), d)
+proof
+  @conclusion |
+    forall f: Fn; forall t: Real; forall a, b: Real;
+      less_or_equal(a, b) ->
+      forall d: Real; less_than(ZERO, d) ->
+      exists k: Nat;
+      less_than(sub(bisectRight(f, t, a, b, k), bisectLeft(f, t, a, b, k)), d)
+    [using model(TheStraddleBisection) bisection.someStageIsNarrowerThan]
+qed
+
+// THE ENDPOINTS AS SEQUENCES, so the root theorem above can read them with `at`.
+theorem theEndpointSequencesExist: forall f: Fn; forall t: Real; forall a, b: Real;
+  exists l: sequence.Seq; exists r: sequence.Seq;
+  (forall k: Nat; sequence.at(l, k) = bisectLeft(f, t, a, b, k))
+  and (forall k: Nat; sequence.at(r, k) = bisectRight(f, t, a, b, k))
+proof
+  @conclusion |
+    forall f: Fn; forall t: Real; forall a, b: Real;
+      exists l: sequence.Seq; exists r: sequence.Seq;
+      (forall k: Nat; sequence.at(l, k) = bisectLeft(f, t, a, b, k))
+      and (forall k: Nat; sequence.at(r, k) = bisectRight(f, t, a, b, k))
+    [using model(TheStraddleBisection) bisection.theEndpointSequencesExist]
+qed
