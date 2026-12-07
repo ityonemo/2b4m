@@ -26,8 +26,11 @@ theory real <<< "std/real.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
 theory real_units <<< "std/real/units.b4m"
 theory series <<< "std/real/sequence/series.b4m"
+theory real_power <<< "std/real/power.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 
 sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
 oper factorial = peano_factorial.factorial
 
@@ -53,6 +56,7 @@ intheory anEmbeddedFactorialIsNonzero
 intheory theExponentialSeriesExists
 intheory theNextTermScalesByTheBaseOverTheIndex
 intheory theRatioIsAtMostAHalfPastTheThreshold
+intheory theTermsDecayPastTheThreshold
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -391,5 +395,456 @@ proof
       less_or_equal(mul(TWO, x), toReal(n)) ->
       peano.less_or_equal(n, succ(i)) ->
       less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+    [by generalize generalize-x]
+qed
+
+// -- the nonnegativity facts the decay induction needs -------------------------------------
+//
+// Each term, each scale factor and each bound is a product of nonnegatives. Stated separately
+// rather than inlined because the induction needs them at three different arguments, and
+// `nonnegativeBoundsMultiply` takes all three as explicit refs.
+
+// A TERM IS NONNEGATIVE for a nonnegative base: a power of a nonnegative over a positive
+// factorial.
+lemma theTermIsNonnegative: forall x: Real; forall i: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @given-nonneg |
+            assume less_or_equal(ZERO, x) {
+              @x-nonneg |
+                less_or_equal(ZERO, x)
+                [by hypothesis given-nonneg]
+              @power-nonneg |
+                forall k: Nat; less_or_equal(ZERO, power(x, k))
+                [using specialize real_power.thePowersOfANonnegativeAreNonnegative(x) x-nonneg]
+              @power-at-i |
+                less_or_equal(ZERO, power(x, i))
+                [using specialize power-nonneg(i)]
+              @factorial-positive |
+                less_than(ZERO, toReal(factorial(i)))
+                [using specialize anEmbeddedFactorialIsPositive(i)]
+              @reciprocal-positive |
+                less_than(ZERO, recip(toReal(factorial(i))))
+                [using specialize real.recipOfPositiveIsPositive(toReal(factorial(i))) factorial-nonzero factorial-positive]
+              @reciprocal-nonneg |
+                less_or_equal(ZERO, recip(toReal(factorial(i))))
+                [by either_lhs reciprocal-positive]
+              @conclusion-at-i |
+                less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                [using specialize real.mulNonneg(power(x, i), recip(toReal(factorial(i)))) power-at-i reciprocal-nonneg]
+            }
+          @conclusion-nonneg |
+            less_or_equal(ZERO, x) ->
+              less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+            [by discharge given-nonneg]
+        }
+      @discharge-i |
+        forall i: Nat; less_or_equal(ZERO, x) ->
+          less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+    [by generalize generalize-x]
+qed
+
+// THE SCALE FACTOR `x/(i+1)` IS NONNEGATIVE.
+lemma theScaleIsNonnegative: forall x: Real; forall i: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(ZERO, mul(x, recip(toReal(succ(i)))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @index-positive |
+            less_than(ZERO, toReal(succ(i)))
+            [using specialize real_scaling.toRealOfSuccIsPositive(i)]
+          @index-nonzero |
+            nonzero(toReal(succ(i)))
+            [using specialize real.aPositiveIsNonzero(toReal(succ(i))) index-positive]
+          @given-nonneg |
+            assume less_or_equal(ZERO, x) {
+              @x-nonneg |
+                less_or_equal(ZERO, x)
+                [by hypothesis given-nonneg]
+              @reciprocal-positive |
+                less_than(ZERO, recip(toReal(succ(i))))
+                [using specialize real.recipOfPositiveIsPositive(toReal(succ(i))) index-nonzero index-positive]
+              @reciprocal-nonneg |
+                less_or_equal(ZERO, recip(toReal(succ(i))))
+                [by either_lhs reciprocal-positive]
+              @conclusion-at-i |
+                less_or_equal(ZERO, mul(x, recip(toReal(succ(i)))))
+                [using specialize real.mulNonneg(x, recip(toReal(succ(i)))) x-nonneg reciprocal-nonneg]
+            }
+          @conclusion-nonneg |
+            less_or_equal(ZERO, x) -> less_or_equal(ZERO, mul(x, recip(toReal(succ(i)))))
+            [by discharge given-nonneg]
+        }
+      @discharge-i |
+        forall i: Nat; less_or_equal(ZERO, x) ->
+          less_or_equal(ZERO, mul(x, recip(toReal(succ(i)))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(ZERO, mul(x, recip(toReal(succ(i)))))
+    [by generalize generalize-x]
+qed
+
+// THE BOUND `t(n)·(1/2)^g` IS NONNEGATIVE.
+lemma theBoundIsNonnegative: forall x: Real; forall n, g: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [by cite real.twoIsNonzero]
+  @two-positive |
+    less_than(ZERO, TWO)
+    [by cite real.twoIsPositive]
+  @half-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+  @half-nonneg |
+    less_or_equal(ZERO, recip(TWO))
+    [by either_lhs half-positive]
+  @half-powers-nonneg |
+    forall k: Nat; less_or_equal(ZERO, power(recip(TWO), k))
+    [using specialize real_power.thePowersOfANonnegativeAreNonnegative(recip(TWO)) half-nonneg]
+  @generalize-x |
+    fix x: Real {
+      @generalize-n |
+        fix n: Nat {
+          // outside every `assume`: the STATEMENT writes recip(toReal(factorial(n))), so the
+          // guard is owed by each discharged restatement, not just the inner conclusion
+          @factorial-nonzero |
+            nonzero(toReal(factorial(n)))
+            [using specialize anEmbeddedFactorialIsNonzero(n)]
+          @generalize-g |
+            fix g: Nat {
+              @given-nonneg |
+                assume less_or_equal(ZERO, x) {
+                  @x-nonneg |
+                    less_or_equal(ZERO, x)
+                    [by hypothesis given-nonneg]
+                  @term-nonneg |
+                    less_or_equal(ZERO, mul(power(x, n), recip(toReal(factorial(n)))))
+                    [using specialize theTermIsNonnegative(x, n) x-nonneg]
+                  @half-power-at-g |
+                    less_or_equal(ZERO, power(recip(TWO), g))
+                    [using specialize half-powers-nonneg(g)]
+                  @conclusion-at-g |
+                    less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+                    [using specialize real.mulNonneg(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)) term-nonneg half-power-at-g]
+                }
+              @conclusion-nonneg |
+                less_or_equal(ZERO, x) ->
+                  less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+                [by discharge given-nonneg]
+            }
+          @discharge-g |
+            forall g: Nat; less_or_equal(ZERO, x) ->
+              less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+            [by generalize generalize-g]
+        }
+      @discharge-n |
+        forall n, g: Nat; less_or_equal(ZERO, x) ->
+          less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall x: Real; forall n, g: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+    [by generalize generalize-x]
+qed
+
+// THE THRESHOLD IS BELOW EVERY LATER INDEX: `n <= n + g + 1`, which is what makes the ratio
+// bound applicable at each step of the gap induction.
+lemma theThresholdIsBelowEveryLaterIndex: forall n, g: Nat;
+  peano.less_or_equal(n, succ(peano.add(n, g)))
+proof
+  @generalize-n |
+    fix n: Nat {
+      @generalize-g |
+        fix g: Nat {
+          // through the gap characterization: n + succ(g) = succ(n+g) witnesses it
+          @gap-characterization |
+            forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+            [using import(peano_order) lessOrEqualIsGapExistential]
+          @gap-at-n |
+            peano.less_or_equal(n, succ(peano.add(n, g))) iff (exists d: Nat; peano.add(n, d) = succ(peano.add(n, g)))
+            [using specialize gap-characterization(n, succ(peano.add(n, g)))]
+          @the-witness |
+            peano.add(n, succ(g)) = succ(peano.add(n, g))
+            [using specialize peano.addSuccRight(n, g)]
+          @gap-exists |
+            exists d: Nat; peano.add(n, d) = succ(peano.add(n, g))
+            [by witness(succ(g)) the-witness]
+          @gap-backward |
+            (exists d: Nat; peano.add(n, d) = succ(peano.add(n, g))) -> peano.less_or_equal(n, succ(peano.add(n, g)))
+            [by equiv_converse gap-at-n]
+          @conclusion-at-g |
+            peano.less_or_equal(n, succ(peano.add(n, g)))
+            [by modus_ponens gap-backward gap-exists]
+        }
+      @discharge-g |
+        forall g: Nat; peano.less_or_equal(n, succ(peano.add(n, g)))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall n, g: Nat; peano.less_or_equal(n, succ(peano.add(n, g)))
+    [by generalize generalize-n]
+qed
+
+// THE GAP INDUCTION. Past the threshold the terms decay geometrically:
+//
+//     t(n + g)  <=  t(n) · (1/2)^g
+//
+// INDUCTION ON THE GAP `g`, NOT THE INDEX — and the index is written literally as `n + g`, so
+// `monus` never appears. That is the whole reason for this shape: the textbook bound
+// `t(i) <= t(n)·(1/2)^(i−n)` carries a truncated subtraction, which costs a case split at every
+// use plus an add/monus bridge, and the caller converts `g` back to an index-shaped bound with
+// the exponent-addition law instead.
+//
+// The step is the term recursion times the ratio bound, multiplied through
+// `nonnegativeBoundsMultiply`: the new term is the old one scaled by `x/(n+g+1)`, the old one is
+// under `t(n)·(1/2)^g` by hypothesis, and the scale factor is under 1/2 because `n + g + 1` is
+// past the threshold.
+theorem theTermsDecayPastTheThreshold: forall x: Real; forall n: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(mul(TWO, x), toReal(n)) ->
+  (forall g: Nat;
+  less_or_equal(
+  mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+  mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [by cite real.twoIsNonzero]
+  @generalize-x |
+    fix x: Real {
+      @generalize-n |
+        fix n: Nat {
+          // outside every `assume`: the statement writes recip(toReal(factorial(n)))
+          @factorial-nonzero |
+            nonzero(toReal(factorial(n)))
+            [using specialize anEmbeddedFactorialIsNonzero(n)]
+          @given-x-nonneg |
+            assume less_or_equal(ZERO, x) {
+              @given-threshold |
+                assume less_or_equal(mul(TWO, x), toReal(n)) {
+                  @x-nonneg |
+                    less_or_equal(ZERO, x)
+                    [by hypothesis given-x-nonneg]
+                  @threshold |
+                    less_or_equal(mul(TWO, x), toReal(n))
+                    [by hypothesis given-threshold]
+                  // every term is nonnegative, which both the base case and the step need
+                  @zero-gap-factorial-nonzero |
+                    nonzero(toReal(factorial(peano.add(n, NAT_ZERO))))
+                    [using specialize anEmbeddedFactorialIsNonzero(peano.add(n, NAT_ZERO))]
+                  @gap-zero |
+                    peano.add(n, NAT_ZERO) = n
+                    [using specialize peano.addZeroRight(n)]
+                  @half-to-zero |
+                    power(recip(TWO), NAT_ZERO) = ONE
+                    [using specialize real_units.powerZero(recip(TWO))]
+                  @times-one |
+                    mul(mul(power(x, n), recip(toReal(factorial(n)))), ONE)
+                      = mul(power(x, n), recip(toReal(factorial(n))))
+                    [using polynomial(real)]
+                  @base-right-is-the-term |
+                    mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), NAT_ZERO))
+                      = mul(power(x, n), recip(toReal(factorial(n))))
+                    [using chain half-to-zero times-one]
+                  @order-is-reflexive |
+                    forall a: Real; less_or_equal(a, a)
+                    [by cite real.lessOrEqualRefl]
+                  @base-reflexive |
+                    less_or_equal(mul(power(x, n), recip(toReal(factorial(n)))),
+                      mul(power(x, n), recip(toReal(factorial(n)))))
+                    [using specialize order-is-reflexive(mul(power(x, n), recip(toReal(factorial(n)))))]
+                  @base-against-right |
+                    less_or_equal(mul(power(x, n), recip(toReal(factorial(n)))),
+                      mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), NAT_ZERO)))
+                    [by rewrite base-right-is-the-term base-reflexive]
+                  @base-case |
+                    less_or_equal(
+                      mul(power(x, peano.add(n, NAT_ZERO)), recip(toReal(factorial(peano.add(n, NAT_ZERO))))),
+                      mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), NAT_ZERO)))
+                    [by rewrite gap-zero base-against-right]
+                  @induction-step |
+                    fix g: Nat {
+                      // the hypothesis and conclusion both write recip(toReal(factorial(n+g)))
+                      // and its successor, so both guards are derived here, outside the assume
+                      @gap-factorial-nonzero |
+                        nonzero(toReal(factorial(peano.add(n, g))))
+                        [using specialize anEmbeddedFactorialIsNonzero(peano.add(n, g))]
+                      @next-gap-factorial-nonzero |
+                        nonzero(toReal(factorial(peano.add(n, succ(g)))))
+                        [using specialize anEmbeddedFactorialIsNonzero(peano.add(n, succ(g)))]
+                      // `succ(n+g)` is the same index spelled differently, and a guard is owed
+                      // per SPELLING
+                      @successor-factorial-nonzero |
+                        nonzero(toReal(factorial(succ(peano.add(n, g)))))
+                        [using specialize anEmbeddedFactorialIsNonzero(succ(peano.add(n, g)))]
+                      @gap-index-positive |
+                        less_than(ZERO, toReal(succ(peano.add(n, g))))
+                        [using specialize real_scaling.toRealOfSuccIsPositive(peano.add(n, g))]
+                      @gap-index-nonzero |
+                        nonzero(toReal(succ(peano.add(n, g))))
+                        [using specialize real.aPositiveIsNonzero(toReal(succ(peano.add(n, g)))) gap-index-positive]
+                      @given-inductive-hypothesis |
+                        assume less_or_equal(
+                          mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                          mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))) {
+                          @inductive-hypothesis |
+                            less_or_equal(
+                              mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                              mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+                            [by hypothesis given-inductive-hypothesis]
+                          // n + succ g = succ(n + g), so the next index is one step on
+                          @gap-successor |
+                            peano.add(n, succ(g)) = succ(peano.add(n, g))
+                            [using specialize peano.addSuccRight(n, g)]
+                          // the recursion at index n+g
+                          @recursion |
+                            mul(mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                              mul(x, recip(toReal(succ(peano.add(n, g))))))
+                              = mul(power(x, succ(peano.add(n, g))), recip(toReal(factorial(succ(peano.add(n, g))))))
+                            [using specialize theNextTermScalesByTheBaseOverTheIndex(x, peano.add(n, g))]
+                          // the ratio is at most a half, since n <= n+g+1
+                          @past-the-threshold |
+                            peano.less_or_equal(n, succ(peano.add(n, g)))
+                            [using specialize theThresholdIsBelowEveryLaterIndex(n, g)]
+                          @ratio-bounded |
+                            less_or_equal(div(x, toReal(succ(peano.add(n, g)))), recip(TWO))
+                            [using specialize theRatioIsAtMostAHalfPastTheThreshold(x, n, peano.add(n, g)) x-nonneg threshold past-the-threshold]
+                          @division-is-reciprocal-multiplication |
+                            forall u, v: Real; div(u, v) = mul(u, recip(v))
+                            [using import(real) definition(0) div]
+                          @ratio-is-the-scale |
+                            div(x, toReal(succ(peano.add(n, g)))) = mul(x, recip(toReal(succ(peano.add(n, g)))))
+                            [using specialize division-is-reciprocal-multiplication(x, toReal(succ(peano.add(n, g))))]
+                          @scale-bounded |
+                            less_or_equal(mul(x, recip(toReal(succ(peano.add(n, g))))), recip(TWO))
+                            [by rewrite ratio-is-the-scale ratio-bounded]
+                          // both factors nonnegative, both bounded: multiply the bounds
+                          @term-nonneg |
+                            less_or_equal(ZERO, mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))))
+                            [using specialize theTermIsNonnegative(x, peano.add(n, g)) x-nonneg]
+                          @scale-nonneg |
+                            less_or_equal(ZERO, mul(x, recip(toReal(succ(peano.add(n, g))))))
+                            [using specialize theScaleIsNonnegative(x, peano.add(n, g)) x-nonneg]
+                          @bound-nonneg |
+                            less_or_equal(ZERO, mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+                            [using specialize theBoundIsNonnegative(x, n, g) x-nonneg]
+                          @product-bounded |
+                            less_or_equal(
+                              mul(mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                              mul(x, recip(toReal(succ(peano.add(n, g)))))),
+                              mul(mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)),
+                              recip(TWO)))
+                            [using specialize real.nonnegativeBoundsMultiply(
+                              mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                              mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)),
+                              mul(x, recip(toReal(succ(peano.add(n, g))))),
+                              recip(TWO))
+                              term-nonneg scale-nonneg bound-nonneg inductive-hypothesis scale-bounded]
+                          // the left side IS the next term; the right side IS the next bound
+                          @next-half-power |
+                            power(recip(TWO), succ(g)) = mul(power(recip(TWO), g), recip(TWO))
+                            [using specialize real_units.powerSucc(recip(TWO), g)]
+                          @right-regroups |
+                            mul(mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)), recip(TWO))
+                              = mul(mul(power(x, n), recip(toReal(factorial(n)))), mul(power(recip(TWO), g), recip(TWO)))
+                            [using polynomial(real)]
+                          @right-is-the-next-bound |
+                            mul(mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)), recip(TWO))
+                              = mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), succ(g)))
+                            [using chain right-regroups next-half-power]
+                          @left-is-the-next-term |
+                            less_or_equal(
+                              mul(power(x, succ(peano.add(n, g))), recip(toReal(factorial(succ(peano.add(n, g)))))),
+                              mul(mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)), recip(TWO)))
+                            [by rewrite recursion product-bounded]
+                          @at-the-successor-index |
+                            less_or_equal(
+                              mul(power(x, succ(peano.add(n, g))), recip(toReal(factorial(succ(peano.add(n, g)))))),
+                              mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), succ(g))))
+                            [by rewrite right-is-the-next-bound left-is-the-next-term]
+                          @conclusion-at-successor |
+                            less_or_equal(
+                              mul(power(x, peano.add(n, succ(g))), recip(toReal(factorial(peano.add(n, succ(g)))))),
+                              mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), succ(g))))
+                            [by rewrite gap-successor at-the-successor-index]
+                        }
+                      @conclusion-at-g |
+                        less_or_equal(
+                          mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                          mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))) ->
+                          less_or_equal(
+                          mul(power(x, peano.add(n, succ(g))), recip(toReal(factorial(peano.add(n, succ(g)))))),
+                          mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), succ(g))))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-g |
+                    forall g: Nat;
+                      less_or_equal(
+                      mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                      mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))) ->
+                      less_or_equal(
+                      mul(power(x, peano.add(n, succ(g))), recip(toReal(factorial(peano.add(n, succ(g)))))),
+                      mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), succ(g))))
+                    [by generalize induction-step]
+                  @conclusion-threshold |
+                    forall g: Nat;
+                      less_or_equal(
+                      mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                      mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g)))
+                    [using instantiation peano.induction((fun g: Nat => less_or_equal(mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))), mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))))) base-case induction-step-for-all-g]
+                }
+              @conclusion-x-nonneg |
+                less_or_equal(mul(TWO, x), toReal(n)) ->
+                  (forall g: Nat;
+                  less_or_equal(
+                  mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+                  mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))))
+                [by discharge given-threshold]
+            }
+          @conclusion-at-n |
+            less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+              (forall g: Nat;
+              less_or_equal(
+              mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+              mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))))
+            [by discharge given-x-nonneg]
+        }
+      @discharge-n |
+        forall n: Nat; less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+          (forall g: Nat;
+          less_or_equal(
+          mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+          mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall x: Real; forall n: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      (forall g: Nat;
+      less_or_equal(
+      mul(power(x, peano.add(n, g)), recip(toReal(factorial(peano.add(n, g))))),
+      mul(mul(power(x, n), recip(toReal(factorial(n)))), power(recip(TWO), g))))
     [by generalize generalize-x]
 qed
