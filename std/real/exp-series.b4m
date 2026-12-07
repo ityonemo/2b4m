@@ -37,6 +37,7 @@ theory real_binomial <<< "std/real/binomial.b4m"
 theory cauchy <<< "std/real/sequence/series/cauchy-product.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory convergence <<< "std/real/sequence/series/convergence.b4m"
+theory geometric <<< "std/real/sequence/series/geometric.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -129,6 +130,8 @@ intheory theExponentialIsInjective
 intheory theTailTermsAreGeometricBelowAHalf
 intheory onePlusAGapIsItsSuccessor
 intheory theTailTermsAreUnderTheScaledGeometric
+intheory theExponentialTailIsUnderTwiceTheBase
+intheory theFirstTermIsOne
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -3607,6 +3610,58 @@ proof
     [by generalize generalize-x]
 qed
 
+// THE FIRST TERM IS ONE — `x^0/0! = 1/1 = 1`, at every base including zero.
+//
+// Named because two consumers need the TERM rather than the first partial sum: the tail bound,
+// whose shift total is `expValue(h) - term(expSeries(h), 0)`, and `theFirstPartialSumIsOne`,
+// which is this plus the empty sum.
+theorem theFirstTermIsOne: forall x: Real; term(expSeries(x), NAT_ZERO) = ONE
+proof
+  @one-nonzero |
+    nonzero(ONE)
+    [using import(real) oneIsNonzero]
+  @terms-of-the-series |
+    forall y: Real; forall i: Nat;
+      term(expSeries(y), i) = mul(power(y, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @embedded-factorial-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @zero-factorial-embeds-nonzero |
+    nonzero(toReal(factorial(NAT_ZERO)))
+    [using specialize embedded-factorial-nonzero(NAT_ZERO)]
+  @generalize-base |
+    fix x: Real {
+      @first-term-value |
+        term(expSeries(x), NAT_ZERO) = mul(power(x, NAT_ZERO), recip(toReal(factorial(NAT_ZERO))))
+        [using specialize terms-of-the-series(x, NAT_ZERO)]
+      @empty-power-is-one |
+        power(x, NAT_ZERO) = ONE
+        [using specialize real_units.powerZero(x)]
+      @zero-factorial-is-one |
+        factorial(NAT_ZERO) = peano.ONE
+        [using import(peano_factorial) factorialZero]
+      @one-embeds-to-one |
+        toReal(peano.ONE) = ONE
+        [by cite real.theEmbeddingOfOneIsOne]
+      @embedded-zero-factorial |
+        toReal(factorial(NAT_ZERO)) = ONE
+        [using chain zero-factorial-is-one one-embeds-to-one]
+      @reciprocal-of-one |
+        recip(ONE) = ONE
+        [by cite real.recipOfOneIsOne]
+      @one-times-one |
+        mul(ONE, ONE) = ONE
+        [using polynomial(real)]
+      @discharge-base |
+        term(expSeries(x), NAT_ZERO) = ONE
+        [using chain first-term-value empty-power-is-one embedded-zero-factorial reciprocal-of-one one-times-one]
+    }
+  @conclusion |
+    forall x: Real; term(expSeries(x), NAT_ZERO) = ONE
+    [by generalize generalize-base]
+qed
+
 // THE FIRST PARTIAL SUM IS ONE — the empty sum plus the term at index 0, which is `x^0/0!`.
 // Extracted as its own theorem because two bounds need it: `1 <= exp` and `1 + x <= exp`.
 theorem theFirstPartialSumIsOne: forall x: Real;
@@ -4568,5 +4623,270 @@ proof
       less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
       (forall g: Nat;
       less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g))))
+    [by generalize generalize-base]
+qed
+
+// THE EXPONENTIAL TAIL IS UNDER TWICE THE BASE: `expValue(h) - 1 <= 2h` for `0 <= h <= 1/2`.
+// This is the estimate continuity at zero runs on, and the one place the series is needed for
+// anything beyond its identities.
+//
+// THE WHOLE ARGUMENT, in the order the steps take it:
+//   the SHIFT of `expSeries(h)` is a series (aShiftedSeriesExists) whose total is
+//     `expValue(h) - 1`, because the original`s first partial sum is `1`
+//     (aShiftSumsToTheTotalLessTheFirstTerm, theFirstPartialSumIsOne);
+//   its terms are at most `h * (1/2)^g` (theTailTermsAreUnderTheScaledGeometric);
+//   the halving geometric sums to `2` (aHalfRatioGeometricSeriesSumsToTwo), so scaled by `h` it
+//     sums to `h * 2` (aScaledSeriesSumsToTheScaledTotal);
+//   a dominated series has the smaller total (aDominatedSeriesHasTheSmallerTotal).
+//
+// WHY THE SHIFT AT ALL. A pure geometric cannot bound `expValue(h)` itself: its total is at
+// least twice its first term and that term must dominate `1`, so the total never falls below
+// `2` and cannot shrink as `h -> 0`. Continuity needs a bound that shrinks, so the first term
+// must be split off — which is what the shift does.
+theorem theExponentialTailIsUnderTwiceTheBase: forall h: Real;
+  less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+  less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+proof
+  @the-first-term-is-one-everywhere |
+    forall x: Real; term(expSeries(x), NAT_ZERO) = ONE
+    [by cite theFirstTermIsOne]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @powers-of-a-nonnegative-are-nonnegative |
+    forall r: Real; less_or_equal(ZERO, r) -> (forall k: Nat; less_or_equal(ZERO, power(r, k)))
+    [using import(geometric) thePowersOfANonnegativeAreNonnegative]
+  @mul-nonneg |
+    forall x, y: Real; less_or_equal(ZERO, x) -> less_or_equal(ZERO, y) -> less_or_equal(ZERO, mul(x, y))
+    [using import(real) mulNonneg]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @recip-of-positive-is-positive |
+    forall a: Real; nonzero(a) -> less_than(ZERO, a) -> less_than(ZERO, recip(a))
+    [using import(real) recipOfPositiveIsPositive]
+  @half-is-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize recip-of-positive-is-positive(TWO) two-nonzero two-is-positive]
+  @below-gives-at-most |
+    forall a, b: Real; less_than(a, b) -> less_or_equal(a, b)
+    [using import(real) lessThanToLessOrEqual]
+  @half-is-nonnegative |
+    less_or_equal(ZERO, recip(TWO))
+    [using specialize below-gives-at-most(ZERO, recip(TWO)) half-is-positive]
+  @half-powers-are-nonnegative |
+    forall k: Nat; less_or_equal(ZERO, power(recip(TWO), k))
+    [using specialize powers-of-a-nonnegative-are-nonnegative(recip(TWO)) half-is-nonnegative]
+  @a-shift-exists |
+    forall s: Series; exists d: Series; forall i: Nat; term(d, i) = term(s, succ(i))
+    [using import(series) aShiftedSeriesExists]
+  @a-shift-sums-to-the-total-less-the-first-term |
+    forall s, d: Series; forall t: Real;
+      (forall i: Nat; term(d, i) = term(s, succ(i))) ->
+      series.summableTo(s, t) ->
+      series.summableTo(d, real.sub(t, term(s, NAT_ZERO)))
+    [using import(series) aShiftSumsToTheTotalLessTheFirstTerm]
+  @the-geometric-exists |
+    forall r: Real; exists g: Series; forall i: Nat; term(g, i) = power(r, i)
+    [using import(ratio) theGeometricSeriesExists]
+  @a-half-geometric-sums-to-two |
+    forall g: Series;
+      (forall i: Nat; term(g, i) = power(recip(TWO), i)) ->
+      series.summableTo(g, TWO)
+    [using import(geometric) aHalfRatioGeometricSeriesSumsToTwo]
+  @a-scaled-series-exists |
+    forall s: Series; forall c: Real;
+      exists u: Series; forall i: Nat; term(u, i) = mul(c, term(s, i))
+    [using import(series) aScaledSeriesExists]
+  @a-scaled-series-sums-to-the-scaled-total |
+    forall d, u: Series; forall c, t: Real;
+      (forall i: Nat; term(u, i) = mul(c, term(d, i))) ->
+      series.summableTo(d, t) ->
+      series.summableTo(u, mul(c, t))
+    [using import(convergence) aScaledSeriesSumsToTheScaledTotal]
+  @a-dominated-series-has-the-smaller-total |
+    forall a, b: Series; forall ta, tb: Real;
+      (forall i: Nat; less_or_equal(term(a, i), term(b, i))) ->
+      (forall i: Nat; less_or_equal(ZERO, term(b, i))) ->
+      series.summableTo(a, ta) -> series.summableTo(b, tb) ->
+      less_or_equal(ta, tb)
+    [using import(convergence) aDominatedSeriesHasTheSmallerTotal]
+  @the-tail-terms-are-under-the-scaled-geometric |
+    forall x: Real;
+      less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(succ(NAT_ZERO))) ->
+      (forall g: Nat;
+      less_or_equal(term(expSeries(x), succ(g)), mul(x, power(recip(TWO), g))))
+    [by cite theTailTermsAreUnderTheScaledGeometric]
+  @the-series-is-always-summable |
+    forall x: Real; series.summable(expSeries(x))
+    [by cite theExponentialSeriesIsAlwaysSummable]
+  @the-total-is-summed-to |
+    forall s: Series; series.summable(s) -> series.summableTo(s, series.sum(s))
+    [using import(series) theTotalIsSummedTo]
+  @the-exponential-is-the-total |
+    forall x: Real; expValue(x) = series.sum(expSeries(x))
+    [by cite theExponentialIsItsSeriesTotal]
+  @generalize-base |
+    fix h: Real {
+      @given-nonnegative |
+        assume less_or_equal(ZERO, h) {
+          @given-below-a-half |
+            assume less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) {
+              @nonnegative |
+                less_or_equal(ZERO, h)
+                [by hypothesis given-nonnegative]
+              @below-a-half |
+                less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO)))
+                [by hypothesis given-below-a-half]
+              // the original series sums to the exponential
+              @the-series-is-summable |
+                series.summable(expSeries(h))
+                [using specialize the-series-is-always-summable(h)]
+              @the-series-sums-to-its-total |
+                series.summableTo(expSeries(h), series.sum(expSeries(h)))
+                [using specialize the-total-is-summed-to(expSeries(h)) the-series-is-summable]
+              @the-exponential-at-h |
+                expValue(h) = series.sum(expSeries(h))
+                [using specialize the-exponential-is-the-total(h)]
+              @the-exponential-flipped |
+                series.sum(expSeries(h)) = expValue(h)
+                [by symmetry the-exponential-at-h]
+              @the-series-sums-to-the-exponential |
+                series.summableTo(expSeries(h), expValue(h))
+                [by rewrite the-exponential-flipped the-series-sums-to-its-total]
+              @the-shift-exists |
+                exists d: Series; forall i: Nat; term(d, i) = term(expSeries(h), succ(i))
+                [using specialize a-shift-exists(expSeries(h))]
+              @the-geometric-exists-at-a-half |
+                exists g: Series; forall i: Nat; term(g, i) = power(recip(TWO), i)
+                [using specialize the-geometric-exists(recip(TWO))]
+              @the-tail-bound-at-h |
+                forall g: Nat;
+                  less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g)))
+                [using specialize the-tail-terms-are-under-the-scaled-geometric(h) nonnegative below-a-half]
+              @with-the-shift |
+                unpack d: Series from the-shift-exists {
+                  @the-shift-terms |
+                    forall i: Nat; term(d, i) = term(expSeries(h), succ(i))
+                    [by hypothesis with-the-shift]
+                  @the-shift-sums-to-the-tail |
+                    series.summableTo(d, real.sub(expValue(h), term(expSeries(h), NAT_ZERO)))
+                    [using specialize a-shift-sums-to-the-total-less-the-first-term(expSeries(h), d, expValue(h)) the-shift-terms the-series-sums-to-the-exponential]
+                  @the-first-term-is-one |
+                    term(expSeries(h), NAT_ZERO) = ONE
+                    [using specialize the-first-term-is-one-everywhere(h)]
+                  @the-shift-sums-to-the-exponential-less-one |
+                    series.summableTo(d, real.sub(expValue(h), ONE))
+                    [by rewrite the-first-term-is-one the-shift-sums-to-the-tail]
+                  @with-the-geometric |
+                    unpack g: Series from the-geometric-exists-at-a-half {
+                      @the-geometric-terms |
+                        forall i: Nat; term(g, i) = power(recip(TWO), i)
+                        [by hypothesis with-the-geometric]
+                      @the-geometric-sums-to-two |
+                        series.summableTo(g, TWO)
+                        [using specialize a-half-geometric-sums-to-two(g) the-geometric-terms]
+                      @the-scaled-geometric-exists |
+                        exists u: Series; forall i: Nat; term(u, i) = mul(h, term(g, i))
+                        [using specialize a-scaled-series-exists(g, h)]
+                      @with-the-scaled-geometric |
+                        unpack u: Series from the-scaled-geometric-exists {
+                          @the-scaled-terms |
+                            forall i: Nat; term(u, i) = mul(h, term(g, i))
+                            [by hypothesis with-the-scaled-geometric]
+                          @the-scaled-geometric-sums-to-twice-the-base |
+                            series.summableTo(u, mul(h, TWO))
+                            [using specialize a-scaled-series-sums-to-the-scaled-total(g, u, h, TWO) the-scaled-terms the-geometric-sums-to-two]
+                          @generalize-index |
+                            fix i: Nat {
+                              @the-shift-term-at-i |
+                                term(d, i) = term(expSeries(h), succ(i))
+                                [using specialize the-shift-terms(i)]
+                              @the-tail-bound-at-i |
+                                less_or_equal(term(expSeries(h), succ(i)), mul(h, power(recip(TWO), i)))
+                                [using specialize the-tail-bound-at-h(i)]
+                              @the-geometric-term-at-i |
+                                term(g, i) = power(recip(TWO), i)
+                                [using specialize the-geometric-terms(i)]
+                              @the-scaled-term-at-i |
+                                term(u, i) = mul(h, term(g, i))
+                                [using specialize the-scaled-terms(i)]
+                              @the-scaled-term-is-the-bound |
+                                term(u, i) = mul(h, power(recip(TWO), i))
+                                [by rewrite the-geometric-term-at-i the-scaled-term-at-i]
+                              @the-scaled-term-flipped |
+                                mul(h, power(recip(TWO), i)) = term(u, i)
+                                [by symmetry the-scaled-term-is-the-bound]
+                              @the-bound-against-the-scaled-term |
+                                less_or_equal(term(expSeries(h), succ(i)), term(u, i))
+                                [by rewrite the-scaled-term-flipped the-tail-bound-at-i]
+                              @the-shift-term-flipped |
+                                term(expSeries(h), succ(i)) = term(d, i)
+                                [by symmetry the-shift-term-at-i]
+                              @discharge-index |
+                                less_or_equal(term(d, i), term(u, i))
+                                [by rewrite the-shift-term-flipped the-bound-against-the-scaled-term]
+                            }
+                          @the-shift-is-dominated |
+                            forall i: Nat; less_or_equal(term(d, i), term(u, i))
+                            [by generalize generalize-index]
+                          @generalize-dominator-index |
+                            fix i: Nat {
+                              @the-half-power-is-nonnegative |
+                                less_or_equal(ZERO, power(recip(TWO), i))
+                                [using specialize half-powers-are-nonnegative(i)]
+                              @the-scaled-term-at-the-index |
+                                term(u, i) = mul(h, term(g, i))
+                                [using specialize the-scaled-terms(i)]
+                              @the-geometric-term-at-the-index |
+                                term(g, i) = power(recip(TWO), i)
+                                [using specialize the-geometric-terms(i)]
+                              @the-scaled-term-expanded |
+                                term(u, i) = mul(h, power(recip(TWO), i))
+                                [by rewrite the-geometric-term-at-the-index the-scaled-term-at-the-index]
+                              @the-product-is-nonnegative |
+                                less_or_equal(ZERO, mul(h, power(recip(TWO), i)))
+                                [using specialize mul-nonneg(h, power(recip(TWO), i)) nonnegative the-half-power-is-nonnegative]
+                              @the-scaled-term-flipped-again |
+                                mul(h, power(recip(TWO), i)) = term(u, i)
+                                [by symmetry the-scaled-term-expanded]
+                              @discharge-dominator-index |
+                                less_or_equal(ZERO, term(u, i))
+                                [by rewrite the-scaled-term-flipped-again the-product-is-nonnegative]
+                            }
+                          @the-dominator-is-nonnegative |
+                            forall i: Nat; less_or_equal(ZERO, term(u, i))
+                            [by generalize generalize-dominator-index]
+                          @conclusion-with-the-scaled-geometric |
+                            less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+                            [using specialize a-dominated-series-has-the-smaller-total(d, u, real.sub(expValue(h), ONE), mul(h, TWO)) the-shift-is-dominated the-dominator-is-nonnegative the-shift-sums-to-the-exponential-less-one the-scaled-geometric-sums-to-twice-the-base]
+                        }
+                      @conclusion-with-the-geometric |
+                        less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+                        [by unpacked with-the-scaled-geometric]
+                    }
+                  @conclusion-with-the-shift |
+                    less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+                    [by unpacked with-the-geometric]
+                }
+              @conclusion-below-a-half |
+                less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+                [by unpacked with-the-shift]
+            }
+          @conclusion-nonnegative |
+            less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+              less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+            [by discharge given-below-a-half]
+        }
+      @discharge-base |
+        less_or_equal(ZERO, h) ->
+          less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+          less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
+        [by discharge given-nonnegative]
+    }
+  @conclusion |
+    forall h: Real;
+      less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(real.sub(expValue(h), ONE), mul(h, TWO))
     [by generalize generalize-base]
 qed
