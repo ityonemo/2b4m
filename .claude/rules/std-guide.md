@@ -111,6 +111,12 @@ An operation total and correct on its whole domain is likewise fine and needs no
   through every `generalize`/`discharge` restatement. Where the guard is TOTAL (a partial
   product of permutations is a permutation), derive it instead inside every `fix` and outside
   every `assume` — that placement serves the whole nesting with no antecedent.
+- **A GUARD IS OWED PER SPELLING, not per value.** `factorial(add(n, g))`,
+  `factorial(add(n, succ(g)))` and `factorial(succ(add(n, g)))` are one index written three
+  ways, and each written form owes its own discharge — the obligation is matched on the TERM,
+  so provably-equal spellings are separate debts. An induction whose step rewrites an index
+  therefore needs a discharge for every shape the index takes along the way, which is why they
+  are derived in a block together rather than one at a time as each error appears.
 - **A `define` whose body calls a guarded operation propagates the guard to EVERY use site.**
   `define abs(z) = sqrt(normSq(z))` re-raised `0 <= normSq(z)` at all 84 uses. If the defined
   symbol is itself TOTAL, convert it to an `oper` with a defining axiom so the obligation is

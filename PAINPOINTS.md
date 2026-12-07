@@ -1718,6 +1718,51 @@ shadowing and "reuse the statement's own binder name"):
 **Do NOT do this during a proof build.** It touches statements, so every dependent proof
 re-checks; it wants its own pass against a green tree, one file per commit.
 
+## 41. `arithmetic` says "the statement is false" for a TRUE ℕ order fact over `add` with a variable addend
+
+**Live.** `[using arithmetic(peano)]` on `n <= add(n, g)` — true, and exactly the linear shape
+Presburger exists for — fails with
+
+    error: arithmetic: the statement is false
+
+**ISOLATED by a four-way probe**, because the first two diagnoses were wrong:
+
+| spelling | verdict |
+|---|---|
+| `nat_less_than(n, succ(n))` | **passes** |
+| `nat_less_than(n, add(n, succ(ZERO)))` | **passes** |
+| `nat_less_than(n, add(n, succ(g)))` | reported FALSE |
+| `peano.less_or_equal(n, add(n, g))` | reported FALSE |
+| `nat_less_than(n, succ(add(n, g))) or n = succ(add(n, g))` (the raw disjunction) | reported FALSE |
+
+So it is NOT the `define` (`peano.less_or_equal` chains through `order.less_or_equal` to a
+disjunction, and the hand-expanded disjunction fails identically), and NOT `succ`, and NOT the
+`or`. The trigger is **`add` whose second argument is a VARIABLE**: with a closed addend the
+same claim decides.
+
+**The diagnostic is the actionable defect, separate from the limitation.** Whatever the fragment
+boundary is, "the statement is false" is the wrong side of it to report. An author reads that as
+a mathematical error and goes looking for one; the obvious next move — weakening the claim —
+makes it no more decidable. "Valid but no certifier could prove it here" is the message this
+family already has for a different case, and it would have been correct here.
+
+**Workaround.** Go through the gap characterization:
+
+```2b4m
+@gap-characterization |
+  forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+  [using import(peano_order) lessOrEqualIsGapExistential]
+```
+
+then `witness` the gap, `equiv_converse`, `modus_ponens`. Four steps for what should be one —
+used twice in `std/real/exp-series.b4m` (`theThresholdIsBelowEveryLaterIndex`,
+`theGapWitnessesTheOrder`) and once more for `0 <= n`.
+
+**Fix criteria.** Two independent things: (1) report "valid but not certifiable here" rather
+than FALSE whenever the decision procedure declines rather than refutes — a wrong-direction
+verdict is worse than no verdict; (2) find why a variable addend leaves the fragment at all,
+since `n <= n + g` is the canonical Presburger example.
+
 ## Keeping this file honest
 
 **A fixed defect is DELETED, not marked resolved.** This file is for traps that will bite
