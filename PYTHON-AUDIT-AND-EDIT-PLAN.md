@@ -258,6 +258,33 @@ tool already understands, not building a new parser.
 Anything needing a program stays a program — the 30% with loops and scanning is legitimate.
 This command is for the 68% that are not.
 
+### Parked: auto-rehoming a cross-alias import on `move`
+
+`move` localizes everything naming the DESTINATION — `[using import(D) f]` becomes
+`[by cite f]`, and a theory selector `[using polynomial(D)]` loses its parenthetical, since a
+file spells its own theory bare and cannot import itself.
+
+What it does NOT do is rehome an `import(X)` for a theory the destination aliases
+differently, or does not import at all. Both are left as written, and the gate catches the
+result loudly: the move reverts both files with the checker's own diagnostic, and a second
+mechanical pass fixes it.
+
+Deliberate, for the same reason the orphaned-citation case is REFUSED rather than guessed:
+
+- where the destination imports `X` under another name, the fix is a rename to that alias;
+- where it does not import `X` at all, the fix is to ADD an import — a decision about the
+  destination file's vocabulary, not a substitution.
+
+The second is the one that makes this a design question rather than a missing rewrite: which
+alias to introduce is the author's call, and `std/`'s naming rules make it a real choice (the
+file's own subject takes the bare name, a visitor takes a full-word prefix). A tool that
+picked one would be guessing at exactly the point the command is supposed to stop.
+
+Worth exploring, but the current behaviour is safe — a loud revert, never silent damage — so
+there is no bug pressure here. If it is built, the shape to aim for is probably REPORTING the
+rehoming a caller would have to do (which aliases differ, which imports are missing) rather
+than performing it.
+
 ## The discipline half, which needs no code
 
 Even unbuilt, two rules follow from the numbers:
