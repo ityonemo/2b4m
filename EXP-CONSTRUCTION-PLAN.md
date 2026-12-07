@@ -65,13 +65,23 @@ many terms, which is where the global constant comes from.
 `expValue` exists and is pinned to the series total. What remains is rebuilding the five
 identities as theorems and aliasing `exp` to it.
 
-**THE NEXT TWO GAPS, both measured:**
+**`expZero` IS NOW UNBLOCKED, and needs only small arithmetic.** Both former blockers are
+closed: `aPositivePowerOfZeroIsZero` is exported from `std/real/power.b4m`, and
+`aSeriesWhoseTermsVanishSumsToItsFinitePart` is in `.../series/convergence.b4m`. The route is
+written and the shape is right — the series at 0 is `1 + 0 + 0 + …`, so the terms vanish at and
+past index 1 and the series sums to `sumUpTo(_, 1)`, which is the single term at index 0.
 
-- `expZero` wants `power(ZERO, succ n) = ZERO`, which exists only as a FILE-LOCAL `lemma` in
-  `std/field/units.b4m` (`powerOfZero`) — it belongs in `std/real/power.b4m`, exported.
-- and then "a series whose terms vanish past index 0 sums to its first term", for which the
-  corpus has nothing: no "eventually constant partial sums converge" fact. That is the real
-  piece of work, and it is reusable — every finite-support series wants it.
+What a drafted attempt found MISSING, each a one-liner someone will want again:
+
+| wanted | state |
+|---|---|
+| `toReal(peano.ONE) = ONE` | absent — `scaling.b4m` has only `toRealZero`/`toRealSucc` |
+| `recip(ONE) = ONE` | absent |
+| `nonzero(ONE)` | only as the axiom `oneNotZero: ONE != ZERO`; needs the `nonzeroMeaning` bridge |
+| `mul(ONE, ONE) = ONE`, `add(ZERO, ONE) = ONE` | `polynomial` handles these inline, no lemma needed |
+
+Do those four first, in `scaling.b4m` and `real.b4m` where they belong, then `expZero` is
+assembly.
 
 `expAdd` wants Mertens (built) plus the binomial theorem (built), so it is assembly rather
 than new analysis, but it is the larger of the two.
