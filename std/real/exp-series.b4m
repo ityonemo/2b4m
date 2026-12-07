@@ -45,6 +45,7 @@ oper factorial = peano_factorial.factorial
 oper monus = peano_sub.monus
 oper choose = peano_binomial.choose
 oper abs = real_abs.abs
+oper neg = real.neg
 oper scale = real_scaling.scale
 oper diagonalUpTo = cauchy.diagonalUpTo
 oper binomialSum = real_binomial.binomialSum
@@ -113,6 +114,7 @@ intheory theDiagonalIsTheBinomialSumOverTheFactorial
 intheory theDiagonalIsTheSumSeriesTerm
 intheory theTermsAreTheirOwnMagnitudesOnTheNonnegatives
 intheory theExponentialIsMultiplicativeWhenTheFirstIsNonnegative
+intheory theExponentialIsPositive
 intheory theTermIsNonnegative
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
@@ -3330,5 +3332,133 @@ proof
   @conclusion |
     forall x, y: Real; less_or_equal(ZERO, x) ->
       mul(expValue(y), expValue(x)) = expValue(add(x, y))
+    [by generalize generalize-x]
+qed
+// THE EXPONENTIAL IS POSITIVE EVERYWHERE.
+//
+// On the nonnegatives it is at least ONE. Below zero, `expAdd` applied with the NONNEGATIVE
+// argument first gives `exp(−x)·exp(x) = exp(0) = 1`, so `exp(x)` is the reciprocal of a
+// positive — and a quotient of positives is positive. That the nonnegative side is the one
+// `expAdd` constrains is what makes this work at a negative `x`.
+theorem theExponentialIsPositive: forall x: Real; less_than(ZERO, expValue(x))
+proof
+  @at-least-one-on-nonnegatives |
+    forall z: Real; less_or_equal(ZERO, z) -> less_or_equal(ONE, expValue(z))
+    [by cite theExponentialIsAtLeastOneOnTheNonnegatives]
+  @multiplicative |
+    forall u, v: Real; less_or_equal(ZERO, u) ->
+      mul(expValue(v), expValue(u)) = expValue(add(u, v))
+    [by cite theExponentialIsMultiplicativeWhenTheFirstIsNonnegative]
+  @at-zero |
+    expValue(ZERO) = ONE
+    [by cite theExponentialAtZeroIsOne]
+  @zero-below-one |
+    less_than(ZERO, ONE)
+    [by cite real.zeroLessThanOne]
+  @trichotomy |
+    forall a, b: Real; less_than(a, b) or a = b or less_than(b, a)
+    [by cite real.lessThanTrichotomy]
+  @negation-flips |
+    forall u, v: Real; less_than(u, v) iff less_than(neg(v), neg(u))
+    [by cite real.negationFlipsLessThan]
+  @neg-zero |
+    neg(ZERO) = ZERO
+    [by cite real.negZero]
+  @generalize-x |
+    fix x: Real {
+      @split |
+        less_than(ZERO, x) or ZERO = x or less_than(x, ZERO)
+        [using specialize trichotomy(ZERO, x)]
+      @conclusion-at-x |
+        less_than(ZERO, expValue(x))
+        case split {
+          @when-positive |
+            assume less_than(ZERO, x) {
+              @positive |
+                less_than(ZERO, x)
+                [by hypothesis when-positive]
+              @nonneg |
+                less_or_equal(ZERO, x)
+                [by either_lhs positive]
+              @at-least-one |
+                less_or_equal(ONE, expValue(x))
+                [using specialize at-least-one-on-nonnegatives(x) nonneg]
+              @conclusion-when-positive |
+                less_than(ZERO, expValue(x))
+                [using specialize real.lessThanThenLessOrEqual(ZERO, ONE, expValue(x)) zero-below-one at-least-one]
+            }
+          @when-zero |
+            assume ZERO = x {
+              @is-zero |
+                ZERO = x
+                [by hypothesis when-zero]
+              @value-at-zero |
+                less_than(ZERO, expValue(ZERO))
+                [by rewrite at-zero zero-below-one]
+              @conclusion-when-zero |
+                less_than(ZERO, expValue(x))
+                [by rewrite is-zero value-at-zero]
+            }
+          @when-negative |
+            assume less_than(x, ZERO) {
+              @negative |
+                less_than(x, ZERO)
+                [by hypothesis when-negative]
+              // neg(x) > 0, so the multiplicative law applies with it FIRST
+              @flip-at-x |
+                less_than(x, ZERO) iff less_than(neg(ZERO), neg(x))
+                [using specialize negation-flips(x, ZERO)]
+              @neg-x-above-neg-zero |
+                less_than(neg(ZERO), neg(x))
+                [using tautology flip-at-x negative]
+              @neg-x-positive |
+                less_than(ZERO, neg(x))
+                [by rewrite neg-zero neg-x-above-neg-zero]
+              @neg-x-nonneg |
+                less_or_equal(ZERO, neg(x))
+                [by either_lhs neg-x-positive]
+              // exp(x)·exp(neg x) = exp(neg x + x) = exp(0) = 1
+              @product |
+                mul(expValue(x), expValue(neg(x))) = expValue(add(neg(x), x))
+                [using specialize multiplicative(neg(x), x) neg-x-nonneg]
+              @sum-vanishes |
+                add(neg(x), x) = ZERO
+                [using polynomial(real)]
+              @product-at-zero |
+                mul(expValue(x), expValue(neg(x))) = expValue(ZERO)
+                [by rewrite sum-vanishes product]
+              @product-is-one |
+                mul(expValue(x), expValue(neg(x))) = ONE
+                [using chain product-at-zero at-zero]
+              // exp(neg x) is positive, so exp(x) is ONE over a positive
+              @neg-value-at-least-one |
+                less_or_equal(ONE, expValue(neg(x)))
+                [using specialize at-least-one-on-nonnegatives(neg(x)) neg-x-nonneg]
+              @neg-value-positive |
+                less_than(ZERO, expValue(neg(x)))
+                [using specialize real.lessThanThenLessOrEqual(ZERO, ONE, expValue(neg(x))) zero-below-one neg-value-at-least-one]
+              @neg-value-nonzero |
+                nonzero(expValue(neg(x)))
+                [using specialize real.aPositiveIsNonzero(expValue(neg(x))) neg-value-positive]
+              @scaled-cancels |
+                forall m, w: Real; nonzero(w) -> div(mul(m, w), w) = m
+                [by cite real.aScaledDivisorCancels]
+              @cancel-at-the-value |
+                div(mul(expValue(x), expValue(neg(x))), expValue(neg(x))) = expValue(x)
+                [using specialize scaled-cancels(expValue(x), expValue(neg(x))) neg-value-nonzero]
+              @value-is-the-reciprocal |
+                div(ONE, expValue(neg(x))) = expValue(x)
+                [by rewrite product-is-one cancel-at-the-value]
+              @reciprocal-positive |
+                less_than(ZERO, div(ONE, expValue(neg(x))))
+                [using specialize real.aPositiveQuotientOfPositivesIsPositive(ONE, expValue(neg(x))) neg-value-nonzero zero-below-one neg-value-positive]
+              @conclusion-when-negative |
+                less_than(ZERO, expValue(x))
+                [by rewrite value-is-the-reciprocal reciprocal-positive]
+            }
+        }
+    }
+  @conclusion |
+    forall x: Real; less_than(ZERO, expValue(x))
     [by generalize generalize-x]
 qed
