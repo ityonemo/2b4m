@@ -31,6 +31,8 @@ theory peano_order <<< "std/peano/order.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory ratio <<< "std/real/sequence/series/ratio.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -62,6 +64,7 @@ intheory theRatioIsAtMostAHalfPastTheThreshold
 intheory theTermsDecayPastTheThreshold
 intheory theTermsAreUnderAConstantGeometricPastTheThreshold
 intheory theExponentialSeriesIsSummable
+intheory theExponentialSeriesIsSummableAtEveryReal
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -1977,5 +1980,170 @@ proof
     forall x: Real; forall e: Series;
       (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
       less_or_equal(ZERO, x) -> series.summable(e)
+    [by generalize generalize-x]
+qed
+
+// -- SUMMABILITY AT EVERY REAL ----------------------------------------------------------------
+
+// THE MAGNITUDE OF A TERM IS THE TERM AT THE MAGNITUDE: `|x^i/i!| = |x|^i/i!`. The sign lives
+// entirely in the power; the factorial denominator is positive, so its reciprocal is its own
+// magnitude.
+lemma theMagnitudeOfATermIsTheTermAtTheMagnitude: forall x: Real; forall i: Nat;
+  real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+  = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @factorial-positive |
+            less_than(ZERO, toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsPositive(i)]
+          @reciprocal-positive |
+            less_than(ZERO, recip(toReal(factorial(i))))
+            [using specialize real.recipOfPositiveIsPositive(toReal(factorial(i))) factorial-nonzero factorial-positive]
+          @asymmetry |
+            forall a, b: Real; less_than(a, b) -> (not less_than(b, a))
+            [by cite real.lessThanAsymmetric]
+          @reciprocal-is-nonnegative |
+            not less_than(recip(toReal(factorial(i))), ZERO)
+            [using specialize asymmetry(ZERO, recip(toReal(factorial(i)))) reciprocal-positive]
+          // the magnitude splits across the product
+          @magnitude-splits |
+            real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+              = mul(real_abs.abs(power(x, i)), real_abs.abs(recip(toReal(factorial(i)))))
+            [using specialize real_abs.absOfAProduct(power(x, i), recip(toReal(factorial(i))))]
+          @magnitude-of-the-power |
+            real_abs.abs(power(x, i)) = power(real_abs.abs(x), i)
+            [using specialize real_power.theMagnitudeOfAPowerIsThePowerOfTheMagnitude(x, i)]
+          @magnitude-of-the-reciprocal |
+            real_abs.abs(recip(toReal(factorial(i)))) = recip(toReal(factorial(i)))
+            [using specialize real_abs.absOfANonnegativeIsItself(recip(toReal(factorial(i)))) reciprocal-is-nonnegative]
+          @conclusion-at-i |
+            real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+              = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+            [using chain magnitude-splits magnitude-of-the-power magnitude-of-the-reciprocal]
+        }
+      @discharge-i |
+        forall i: Nat;
+          real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+          = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat;
+      real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+      = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+    [by generalize generalize-x]
+qed
+
+// THE EXPONENTIAL SERIES IS SUMMABLE AT EVERY REAL, sign included. The magnitude series is the
+// exponential series at `|x|`, which is summable by the nonnegative case; absolute convergence
+// then carries the signed one.
+theorem theExponentialSeriesIsSummableAtEveryReal: forall x: Real; forall e, m: Series;
+  (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+  (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+  series.summable(e)
+proof
+  @magnitudes-are-terms-at-the-magnitude |
+    forall x2: Real; forall i: Nat;
+      real_abs.abs(mul(power(x2, i), recip(toReal(factorial(i)))))
+      = mul(power(real_abs.abs(x2), i), recip(toReal(factorial(i))))
+    [by cite theMagnitudeOfATermIsTheTermAtTheMagnitude]
+  @magnitude-is-not-negative |
+    forall a: Real; not less_than(real_abs.abs(a), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-means-at-least |
+    forall a, b: Real; (not less_than(a, b)) -> less_or_equal(b, a)
+    [by cite real.notLessThanImpliesLessOrEqual]
+  @generalize-x |
+    fix x: Real {
+      @generalize-e |
+        fix e: Series {
+          @generalize-m |
+            fix m: Series {
+              @given-terms |
+                assume forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i)))) {
+                  @given-magnitude-terms |
+                    assume forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i)))) {
+                      @terms |
+                        forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                        [by hypothesis given-terms]
+                      @magnitude-terms |
+                        forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                        [by hypothesis given-magnitude-terms]
+                      // the magnitude series IS the exponential series at |x|, so it is summable
+                      @magnitude-not-negative |
+                        not less_than(real_abs.abs(x), ZERO)
+                        [using specialize magnitude-is-not-negative(x)]
+                      @magnitude-nonneg |
+                        less_or_equal(ZERO, real_abs.abs(x))
+                        [using specialize not-below-means-at-least(real_abs.abs(x), ZERO) magnitude-not-negative]
+                      @magnitude-summable |
+                        series.summable(m)
+                        [using specialize theExponentialSeriesIsSummable(real_abs.abs(x), m) magnitude-terms magnitude-nonneg]
+                      // and m's terms really are e's magnitudes
+                      @generalize-i |
+                        fix i: Nat {
+                          @factorial-at-i-nonzero |
+                            nonzero(toReal(factorial(i)))
+                            [using specialize anEmbeddedFactorialIsNonzero(i)]
+                          @term-at-i |
+                            term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                            [using specialize terms(i)]
+                          @magnitude-term-at-i |
+                            term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                            [using specialize magnitude-terms(i)]
+                          @magnitude-of-the-term |
+                            real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+                              = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                            [using specialize magnitudes-are-terms-at-the-magnitude(x, i)]
+                          @magnitude-of-e-at-i |
+                            real_abs.abs(term(e, i)) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                            [by rewrite term-at-i magnitude-of-the-term]
+                          @conclusion-at-i |
+                            term(m, i) = real_abs.abs(term(e, i))
+                            [using chain magnitude-term-at-i magnitude-of-e-at-i]
+                        }
+                      @m-is-the-magnitude-series |
+                        forall i: Nat; term(m, i) = real_abs.abs(term(e, i))
+                        [by generalize generalize-i]
+                      @conclusion-magnitude-terms |
+                        series.summable(e)
+                        [using specialize convergence.absoluteConvergenceImpliesConvergence(e, m) m-is-the-magnitude-series magnitude-summable]
+                    }
+                  @conclusion-terms |
+                    (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+                      series.summable(e)
+                    [by discharge given-magnitude-terms]
+                }
+              @conclusion-at-m |
+                (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+                  (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+                  series.summable(e)
+                [by discharge given-terms]
+            }
+          @discharge-m |
+            forall m: Series;
+              (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+              (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+              series.summable(e)
+            [by generalize generalize-m]
+        }
+      @discharge-e |
+        forall e, m: Series;
+          (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+          (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+          series.summable(e)
+        [by generalize generalize-e]
+    }
+  @conclusion |
+    forall x: Real; forall e, m: Series;
+      (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+      (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+      series.summable(e)
     [by generalize generalize-x]
 qed

@@ -13,6 +13,7 @@
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory real_units <<< "std/real/units.b4m"
+theory real_abs <<< "std/real/abs.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -36,6 +37,7 @@ intheory aPowerOfAProductIsTheProductOfPowers
 intheory aPowerTimesThePowerOfTheReciprocalIsOne
 intheory thePowersOfASubUnitAreAntitone
 intheory aGapPowerIsTheIndexPowerTimesTheThresholdPower
+intheory theMagnitudeOfAPowerIsThePowerOfTheMagnitude
 
 // EVERY POWER OF A NONNEGATIVE IS NONNEGATIVE, by induction on the exponent: the empty product
 // is ONE, and each step multiplies by the nonnegative base.
@@ -532,8 +534,8 @@ qed
 theorem aGapPowerIsTheIndexPowerTimesTheThresholdPower: forall x: Real;
   nonzero(x) ->
   (forall n, g: Nat;
-    power(real.recip(x), g)
-    = mul(power(real.recip(x), peano.add(n, g)), power(x, n)))
+  power(real.recip(x), g)
+  = mul(power(real.recip(x), peano.add(n, g)), power(x, n)))
 proof
   @generalize-x |
     fix x: Real {
@@ -600,6 +602,87 @@ proof
   @conclusion |
     forall x: Real; nonzero(x) ->
       (forall n, g: Nat; power(real.recip(x), g)
-        = mul(power(real.recip(x), peano.add(n, g)), power(x, n)))
+      = mul(power(real.recip(x), peano.add(n, g)), power(x, n)))
+    [by generalize generalize-x]
+qed
+
+// THE MAGNITUDE OF A POWER IS THE POWER OF THE MAGNITUDE: `|x^n| = |x|^n`, by induction with
+// `absOfAProduct` at each step. This is what lets a bound proved for a NONNEGATIVE base reach
+// every real through absolute convergence — the sign lives entirely in `x`, and the magnitude
+// series does not see it.
+theorem theMagnitudeOfAPowerIsThePowerOfTheMagnitude: forall x: Real; forall n: Nat;
+  real_abs.abs(power(x, n)) = power(real_abs.abs(x), n)
+proof
+  @generalize-x |
+    fix x: Real {
+      // base: both sides are the magnitude of ONE, which is ONE
+      @empty-power |
+        power(x, NAT_ZERO) = ONE
+        [using specialize real_units.powerZero(x)]
+      @empty-magnitude-power |
+        power(real_abs.abs(x), NAT_ZERO) = ONE
+        [using specialize real_units.powerZero(real_abs.abs(x))]
+      @zero-below-one |
+        less_than(ZERO, ONE)
+        [by cite real.zeroLessThanOne]
+      @asymmetry |
+        forall a, b: Real; less_than(a, b) -> (not less_than(b, a))
+        [by cite real.lessThanAsymmetric]
+      @one-is-nonnegative |
+        not less_than(ONE, ZERO)
+        [using specialize asymmetry(ZERO, ONE) zero-below-one]
+      @magnitude-of-one |
+        real_abs.abs(ONE) = ONE
+        [using specialize real_abs.absOfANonnegativeIsItself(ONE) one-is-nonnegative]
+      @base-left |
+        real_abs.abs(power(x, NAT_ZERO)) = ONE
+        [using chain empty-power magnitude-of-one]
+      @base-case |
+        real_abs.abs(power(x, NAT_ZERO)) = power(real_abs.abs(x), NAT_ZERO)
+        [using chain base-left empty-magnitude-power]
+      @induction-step |
+        fix n: Nat {
+          @given-inductive-hypothesis |
+            assume real_abs.abs(power(x, n)) = power(real_abs.abs(x), n) {
+              @inductive-hypothesis |
+                real_abs.abs(power(x, n)) = power(real_abs.abs(x), n)
+                [by hypothesis given-inductive-hypothesis]
+              @left-unfolds |
+                power(x, succ(n)) = mul(power(x, n), x)
+                [using specialize real_units.powerSucc(x, n)]
+              @right-unfolds |
+                power(real_abs.abs(x), succ(n)) = mul(power(real_abs.abs(x), n), real_abs.abs(x))
+                [using specialize real_units.powerSucc(real_abs.abs(x), n)]
+              @magnitude-splits |
+                real_abs.abs(mul(power(x, n), x))
+                  = mul(real_abs.abs(power(x, n)), real_abs.abs(x))
+                [using specialize real_abs.absOfAProduct(power(x, n), x)]
+              @magnitude-via-hypothesis |
+                mul(real_abs.abs(power(x, n)), real_abs.abs(x))
+                  = mul(power(real_abs.abs(x), n), real_abs.abs(x))
+                [using chain inductive-hypothesis]
+              @left-is-the-split |
+                real_abs.abs(power(x, succ(n)))
+                  = mul(real_abs.abs(power(x, n)), real_abs.abs(x))
+                [using chain left-unfolds magnitude-splits]
+              @conclusion-at-successor |
+                real_abs.abs(power(x, succ(n))) = power(real_abs.abs(x), succ(n))
+                [using chain left-is-the-split magnitude-via-hypothesis right-unfolds]
+            }
+          @conclusion-at-n |
+            real_abs.abs(power(x, n)) = power(real_abs.abs(x), n) ->
+              real_abs.abs(power(x, succ(n))) = power(real_abs.abs(x), succ(n))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-n |
+        forall n: Nat; real_abs.abs(power(x, n)) = power(real_abs.abs(x), n) ->
+          real_abs.abs(power(x, succ(n))) = power(real_abs.abs(x), succ(n))
+        [by generalize induction-step]
+      @conclusion-at-x |
+        forall n: Nat; real_abs.abs(power(x, n)) = power(real_abs.abs(x), n)
+        [using instantiation peano.induction((fun n: Nat => real_abs.abs(power(x, n)) = power(real_abs.abs(x), n))) base-case induction-step-for-all-n]
+    }
+  @conclusion |
+    forall x: Real; forall n: Nat; real_abs.abs(power(x, n)) = power(real_abs.abs(x), n)
     [by generalize generalize-x]
 qed
