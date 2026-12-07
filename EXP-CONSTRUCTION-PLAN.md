@@ -65,23 +65,22 @@ many terms, which is where the global constant comes from.
 `expValue` exists and is pinned to the series total. What remains is rebuilding the five
 identities as theorems and aliasing `exp` to it.
 
-**`expZero` IS NOW UNBLOCKED, and needs only small arithmetic.** Both former blockers are
-closed: `aPositivePowerOfZeroIsZero` is exported from `std/real/power.b4m`, and
-`aSeriesWhoseTermsVanishSumsToItsFinitePart` is in `.../series/convergence.b4m`. The route is
-written and the shape is right — the series at 0 is `1 + 0 + 0 + …`, so the terms vanish at and
-past index 1 and the series sums to `sumUpTo(_, 1)`, which is the single term at index 0.
+**`expZero` IS DONE** — `theExponentialAtZeroIsOne` in `std/real/exp-series.b4m`, the first of
+`exp`'s five identities derived rather than assumed. The series at 0 is `1 + 0 + 0 + …`: its
+terms vanish at and past index 1, so `aSeriesWhoseTermsVanishSumsToItsFinitePart` sums it to
+`sumUpTo(_, 1)`, the single term at index 0, which is `0^0/0! = 1/1 = 1`.
 
-What a drafted attempt found MISSING, each a one-liner someone will want again:
+Its three missing prerequisites are also in, in `real.b4m`: `oneIsNonzero`,
+`recipOfOneIsOne`, `theEmbeddingOfOneIsOne`.
 
-| wanted | state |
+**WHAT REMAINS of exp's identities:**
+
+| identity | state |
 |---|---|
-| `toReal(peano.ONE) = ONE` | absent — `scaling.b4m` has only `toRealZero`/`toRealSucc` |
-| `recip(ONE) = ONE` | absent |
-| `nonzero(ONE)` | only as the axiom `oneNotZero: ONE != ZERO`; needs the `nonzeroMeaning` bridge |
-| `mul(ONE, ONE) = ONE`, `add(ZERO, ONE) = ONE` | `polynomial` handles these inline, no lemma needed |
-
-Do those four first, in `scaling.b4m` and `real.b4m` where they belong, then `expZero` is
-assembly.
+| `expZero` | **DONE** |
+| `expIsPositive` | the terms are nonnegative and the first is 1, so the total is at least 1 — wants "a nonneg series' total dominates each partial sum", which `thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal` already gives in the other direction |
+| `expAdd` | assembly: Mertens + the binomial theorem, both built. The larger piece. |
+| `logOfExp` / `expOfLog` | these pin `log`, which is still adjoined — they stay axioms unless `log` is also constructed |
 
 `expAdd` wants Mertens (built) plus the binomial theorem (built), so it is assembly rather
 than new analysis, but it is the larger of the two.

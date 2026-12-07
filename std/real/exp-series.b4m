@@ -44,6 +44,7 @@ const ZERO = real.ZERO
 const ONE = real.ONE
 const TWO = real.TWO
 oper div = real.div
+oper add = real.add
 oper mul = real.mul
 oper recip = real.recip
 oper power = real_units.power
@@ -94,6 +95,7 @@ intheory theExponentialSeriesIsSummable
 intheory theExponentialSeriesIsSummableAtEveryReal
 intheory theExponentialSeriesIsAlwaysSummable
 intheory theExponentialIsTheValueTheSeriesConvergesTo
+intheory theExponentialAtZeroIsOne
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -2258,4 +2260,148 @@ proof
     forall x: Real; forall total: Real;
       series.summableTo(expSeries(x), total) -> expValue(x) = total
     [by generalize generalize-x]
+qed
+
+// THE VALUE AT ZERO IS ONE — the first of `exp`'s identities to become a THEOREM rather than an
+// axiom, and the test of whether the construction is usable.
+//
+// The series at 0 is `1 + 0 + 0 + …`: the term at index 0 is `0^0/0! = 1`, and every later term
+// has `0^(i+1) = 0` in its numerator. So the terms vanish at and past index 1, and
+// `aSeriesWhoseTermsVanishSumsToItsFinitePart` sums the series to `sumUpTo(_, 1)`, which is the
+// single term at index 0.
+theorem theExponentialAtZeroIsOne: expValue(ZERO) = ONE
+proof
+  @zero-factorial-nonzero |
+    nonzero(toReal(factorial(NAT_ZERO)))
+    [using specialize anEmbeddedFactorialIsNonzero(NAT_ZERO)]
+  @one-nonzero |
+    nonzero(ONE)
+    [by cite real.oneIsNonzero]
+  @terms-of-the-series |
+    forall x2: Real; forall i: Nat;
+      term(expSeries(x2), i) = mul(power(x2, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @vanishing-sums-to-the-finite-part |
+    forall s2: Series; forall n2: Nat;
+      (forall j: Nat; peano_order.less_or_equal(n2, j) -> term(s2, j) = ZERO) ->
+      series.summableTo(s2, series.sumUpTo(s2, n2))
+    [using import(convergence) aSeriesWhoseTermsVanishSumsToItsFinitePart]
+  @gap-characterization |
+    forall u, v: Nat; peano_order.less_or_equal(u, v) iff (exists d: Nat; peano.add(u, d) = v)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  // THE TERMS PAST INDEX 0 VANISH, because 0^(i+1) = 0.
+  @generalize-index |
+    fix j: Nat {
+      @given-past-one |
+        assume peano_order.less_or_equal(succ(NAT_ZERO), j) {
+          @past-one |
+            peano_order.less_or_equal(succ(NAT_ZERO), j)
+            [by hypothesis given-past-one]
+          @gap-at-one |
+            peano_order.less_or_equal(succ(NAT_ZERO), j) iff (exists d: Nat; peano.add(succ(NAT_ZERO), d) = j)
+            [using specialize gap-characterization(succ(NAT_ZERO), j)]
+          @gap-forward |
+            peano_order.less_or_equal(succ(NAT_ZERO), j) -> (exists d: Nat; peano.add(succ(NAT_ZERO), d) = j)
+            [by equiv_forward gap-at-one]
+          @gap-exists |
+            exists d: Nat; peano.add(succ(NAT_ZERO), d) = j
+            [by modus_ponens gap-forward past-one]
+          @with-gap |
+            unpack d: Nat from gap-exists {
+              @gap-value |
+                peano.add(succ(NAT_ZERO), d) = j
+                [by hypothesis with-gap]
+              // j = 1 + d = succ(d) after commuting, so the power has a successor exponent
+              @one-plus-gap |
+                peano.add(succ(NAT_ZERO), d) = succ(d)
+                [using arithmetic(peano)]
+              @index-is-a-successor |
+                j = succ(d)
+                [using chain gap-value one-plus-gap]
+              @power-vanishes-at-the-successor |
+                power(ZERO, succ(d)) = ZERO
+                [using specialize real_power.aPositivePowerOfZeroIsZero(d)]
+              @power-vanishes |
+                power(ZERO, j) = ZERO
+                [by rewrite index-is-a-successor power-vanishes-at-the-successor]
+              @factorial-nonzero |
+                nonzero(toReal(factorial(j)))
+                [using specialize anEmbeddedFactorialIsNonzero(j)]
+              @term-value |
+                term(expSeries(ZERO), j) = mul(power(ZERO, j), recip(toReal(factorial(j))))
+                [using specialize terms-of-the-series(ZERO, j)]
+              @zero-times-anything |
+                mul(ZERO, recip(toReal(factorial(j)))) = ZERO
+                [using polynomial(real)]
+              @term-is-zero-expanded |
+                mul(power(ZERO, j), recip(toReal(factorial(j)))) = ZERO
+                [by rewrite power-vanishes zero-times-anything]
+              @conclusion-with-gap |
+                term(expSeries(ZERO), j) = ZERO
+                [using chain term-value term-is-zero-expanded]
+            }
+          @conclusion-at-index |
+            term(expSeries(ZERO), j) = ZERO
+            [by unpacked with-gap]
+        }
+      @conclusion-past-one |
+        peano_order.less_or_equal(succ(NAT_ZERO), j) -> term(expSeries(ZERO), j) = ZERO
+        [by discharge given-past-one]
+    }
+  @terms-vanish-past-one |
+    forall j: Nat; peano_order.less_or_equal(succ(NAT_ZERO), j) -> term(expSeries(ZERO), j) = ZERO
+    [by generalize generalize-index]
+  // SO THE SERIES SUMS TO ITS FIRST PARTIAL SUM, which is the single term at index 0.
+  @sums-to-the-first-partial-sum |
+    series.summableTo(expSeries(ZERO), series.sumUpTo(expSeries(ZERO), succ(NAT_ZERO)))
+    [using specialize vanishing-sums-to-the-finite-part(expSeries(ZERO), succ(NAT_ZERO)) terms-vanish-past-one]
+  @first-partial-sum-appends |
+    series.sumUpTo(expSeries(ZERO), succ(NAT_ZERO))
+      = add(series.sumUpTo(expSeries(ZERO), NAT_ZERO), term(expSeries(ZERO), NAT_ZERO))
+    [using specialize series.aPartialSumAppendsTheNextTerm(expSeries(ZERO), NAT_ZERO)]
+  @empty-sum-is-zero |
+    series.sumUpTo(expSeries(ZERO), NAT_ZERO) = ZERO
+    [using specialize series.theEmptySumIsZero(expSeries(ZERO))]
+  // the term at index 0 is 0^0/0! = 1/1 = 1
+  @first-term-value |
+    term(expSeries(ZERO), NAT_ZERO) = mul(power(ZERO, NAT_ZERO), recip(toReal(factorial(NAT_ZERO))))
+    [using specialize terms-of-the-series(ZERO, NAT_ZERO)]
+  @empty-power-is-one |
+    power(ZERO, NAT_ZERO) = ONE
+    [using specialize real_units.powerZero(ZERO)]
+  @zero-factorial-is-one |
+    factorial(NAT_ZERO) = peano.ONE
+    [using import(peano_factorial) factorialZero]
+  @one-embeds-to-one |
+    toReal(peano.ONE) = ONE
+    [by cite real.theEmbeddingOfOneIsOne]
+  @embedded-zero-factorial |
+    toReal(factorial(NAT_ZERO)) = ONE
+    [using chain zero-factorial-is-one one-embeds-to-one]
+  @reciprocal-of-one |
+    recip(ONE) = ONE
+    [by cite real.recipOfOneIsOne]
+  @one-times-one |
+    mul(ONE, ONE) = ONE
+    [using polynomial(real)]
+  @first-term-is-one |
+    term(expSeries(ZERO), NAT_ZERO) = ONE
+    [using chain first-term-value empty-power-is-one embedded-zero-factorial reciprocal-of-one one-times-one]
+  @zero-plus-one |
+    add(ZERO, ONE) = ONE
+    [using polynomial(real)]
+  @first-partial-sum-is-one |
+    series.sumUpTo(expSeries(ZERO), succ(NAT_ZERO)) = ONE
+    [using chain first-partial-sum-appends empty-sum-is-zero first-term-is-one zero-plus-one]
+  // and expValue is the value the series converges to
+  @value-is-the-total |
+    forall x2: Real; forall total: Real;
+      series.summableTo(expSeries(x2), total) -> expValue(x2) = total
+    [by cite theExponentialIsTheValueTheSeriesConvergesTo]
+  @value-at-zero |
+    expValue(ZERO) = series.sumUpTo(expSeries(ZERO), succ(NAT_ZERO))
+    [using specialize value-is-the-total(ZERO, series.sumUpTo(expSeries(ZERO), succ(NAT_ZERO))) sums-to-the-first-partial-sum]
+  @conclusion |
+    expValue(ZERO) = ONE
+    [using chain value-at-zero first-partial-sum-is-one]
 qed
