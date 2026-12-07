@@ -119,6 +119,8 @@ intheory theTermIsNonnegative
 intheory theFirstPowerIsTheBase
 intheory theFactorialAtOneIsOne
 intheory theSecondTermIsTheBase
+intheory theFirstPartialSumIsOne
+intheory theExponentialDominatesOnePlusTheBase
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -3594,5 +3596,206 @@ proof
   @conclusion |
     forall x: Real;
       mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = x
+    [by generalize generalize-x]
+qed
+
+// THE FIRST PARTIAL SUM IS ONE — the empty sum plus the term at index 0, which is `x^0/0!`.
+// Extracted as its own theorem because two bounds need it: `1 <= exp` and `1 + x <= exp`.
+theorem theFirstPartialSumIsOne: forall x: Real;
+  series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+proof
+  @terms-of-the-series |
+    forall x2: Real; forall i: Nat;
+      term(expSeries(x2), i) = mul(power(x2, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  // THE GUARDS, outside the `fix`: a discharged conclusion is elaborated in the parent block,
+  // and `recip` is owed at each spelling the rewrite chain writes.
+  @zero-factorial-nonzero |
+    nonzero(toReal(factorial(NAT_ZERO)))
+    [using specialize anEmbeddedFactorialIsNonzero(NAT_ZERO)]
+  @one-nonzero |
+    nonzero(ONE)
+    [by cite real.oneIsNonzero]
+  @generalize-x |
+    fix x: Real {
+      @first-partial-sum-appends |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO))
+          = add(series.sumUpTo(expSeries(x), NAT_ZERO), term(expSeries(x), NAT_ZERO))
+        [using specialize series.aPartialSumAppendsTheNextTerm(expSeries(x), NAT_ZERO)]
+      @empty-sum-is-zero |
+        series.sumUpTo(expSeries(x), NAT_ZERO) = ZERO
+        [using specialize series.theEmptySumIsZero(expSeries(x))]
+      @first-term-value |
+        term(expSeries(x), NAT_ZERO) = mul(power(x, NAT_ZERO), recip(toReal(factorial(NAT_ZERO))))
+        [using specialize terms-of-the-series(x, NAT_ZERO)]
+      @empty-power-is-one |
+        power(x, NAT_ZERO) = ONE
+        [using specialize real_units.powerZero(x)]
+      @zero-factorial-is-one |
+        factorial(NAT_ZERO) = peano.ONE
+        [using import(peano_factorial) factorialZero]
+      @one-embeds-to-one |
+        toReal(peano.ONE) = ONE
+        [by cite real.theEmbeddingOfOneIsOne]
+      @embedded-zero-factorial |
+        toReal(factorial(NAT_ZERO)) = ONE
+        [using chain zero-factorial-is-one one-embeds-to-one]
+      @reciprocal-of-one |
+        recip(ONE) = ONE
+        [by cite real.recipOfOneIsOne]
+      @one-times-one |
+        mul(ONE, ONE) = ONE
+        [using polynomial(real)]
+      @first-term-is-one |
+        term(expSeries(x), NAT_ZERO) = ONE
+        [using chain first-term-value empty-power-is-one embedded-zero-factorial reciprocal-of-one one-times-one]
+      @zero-plus-one |
+        add(ZERO, ONE) = ONE
+        [using polynomial(real)]
+      @with-empty |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = add(ZERO, term(expSeries(x), NAT_ZERO))
+        [by rewrite empty-sum-is-zero first-partial-sum-appends]
+      @with-term |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = add(ZERO, ONE)
+        [by rewrite first-term-is-one with-empty]
+      @discharge-x |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+        [using chain with-term zero-plus-one]
+    }
+  @conclusion |
+    forall x: Real; series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+    [by generalize generalize-x]
+qed
+
+// ONE PLUS THE BASE IS A LOWER BOUND, on the nonnegatives. The series' terms are all
+// nonnegative there, so the total dominates every partial sum — and the SECOND partial sum is
+// exactly `1 + x` (the term at 0 is ONE, the term at 1 is `x`).
+//
+// THE KEYSTONE of the exp/log construction. `theExponentialIsAtLeastOneOnTheNonnegatives`
+// stops at the first partial sum and so gives only `1 <= exp(x)`, which is too weak to be
+// strict anywhere. Taking one term more makes the bound GROW with `x`, which is what yields
+// both strict monotonicity (hence injectivity) and unboundedness (hence surjectivity onto the
+// positives) — the two obligations an implicit `log` owes.
+//
+// ONLY THE NONNEGATIVES, same reason as the weaker bound: for `x < 0` the terms alternate and
+// no partial sum bounds the total from below.
+theorem theExponentialDominatesOnePlusTheBase: forall x: Real;
+  less_or_equal(ZERO, x) -> less_or_equal(add(ONE, x), expValue(x))
+proof
+  @terms-of-the-series |
+    forall x2: Real; forall i: Nat;
+      term(expSeries(x2), i) = mul(power(x2, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @partial-sums-under-the-total |
+    forall s2: Series; forall total: Real;
+      (forall i: Nat; less_or_equal(ZERO, term(s2, i))) ->
+      series.summableTo(s2, total) ->
+      (forall k: Nat; less_or_equal(series.sumUpTo(s2, k), total))
+    [using import(convergence) thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal]
+  @always-summable |
+    forall x2: Real; series.summable(expSeries(x2))
+    [by cite theExponentialSeriesIsAlwaysSummable]
+  @summable-means-a-total |
+    forall s2: Series; series.summable(s2) -> series.summableTo(s2, series.sum(s2))
+    [using import(series) theTotalIsSummedTo]
+  @value-is-the-sum |
+    forall x2: Real; expValue(x2) = series.sum(expSeries(x2))
+    [by cite theExponentialIsItsSeriesTotal]
+  // THE GUARD FIRST: `recip` is owed where the term is WRITTEN, and the ordering is the
+  // dependency — a guard stated after the step that needs it is not in scope for it.
+  @first-factorial-nonzero |
+    nonzero(toReal(factorial(succ(NAT_ZERO))))
+    [using specialize anEmbeddedFactorialIsNonzero(succ(NAT_ZERO))]
+  @second-term-is-the-base |
+    forall y: Real;
+      mul(power(y, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = y
+    [by cite theSecondTermIsTheBase]
+  @generalize-x |
+    fix x: Real {
+      @given-nonneg |
+        assume less_or_equal(ZERO, x) {
+          @x-nonneg |
+            less_or_equal(ZERO, x)
+            [by hypothesis given-nonneg]
+          // every term is nonnegative, so every partial sum is under the total
+          @generalize-index |
+            fix i: Nat {
+              @factorial-at-i-nonzero |
+                nonzero(toReal(factorial(i)))
+                [using specialize anEmbeddedFactorialIsNonzero(i)]
+              @term-value |
+                term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+                [using specialize terms-of-the-series(x, i)]
+              @formula-nonneg |
+                less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                [using specialize theTermIsNonnegative(x, i) x-nonneg]
+              @conclusion-at-index |
+                less_or_equal(ZERO, term(expSeries(x), i))
+                [by rewrite term-value formula-nonneg]
+            }
+          @terms-nonneg |
+            forall i: Nat; less_or_equal(ZERO, term(expSeries(x), i))
+            [by generalize generalize-index]
+          @summable-at-x |
+            series.summable(expSeries(x))
+            [using specialize always-summable(x)]
+          @sums-to-its-sum |
+            series.summableTo(expSeries(x), series.sum(expSeries(x)))
+            [using specialize summable-means-a-total(expSeries(x)) summable-at-x]
+          @value-at-x |
+            expValue(x) = series.sum(expSeries(x))
+            [using specialize value-is-the-sum(x)]
+          @sums-to-the-value |
+            series.summableTo(expSeries(x), expValue(x))
+            [by rewrite value-at-x sums-to-its-sum]
+          @partial-sums-bounded |
+            forall k: Nat; less_or_equal(series.sumUpTo(expSeries(x), k), expValue(x))
+            [using specialize partial-sums-under-the-total(expSeries(x), expValue(x)) terms-nonneg sums-to-the-value]
+          // THE SECOND partial sum, which is where this differs from the weaker bound
+          @second-partial-sum-bounded |
+            less_or_equal(series.sumUpTo(expSeries(x), succ(succ(NAT_ZERO))), expValue(x))
+            [using specialize partial-sums-bounded(succ(succ(NAT_ZERO)))]
+          @second-appends |
+            series.sumUpTo(expSeries(x), succ(succ(NAT_ZERO)))
+              = add(series.sumUpTo(expSeries(x), succ(NAT_ZERO)),
+              term(expSeries(x), succ(NAT_ZERO)))
+            [using specialize series.aPartialSumAppendsTheNextTerm(expSeries(x), succ(NAT_ZERO))]
+          // the FIRST partial sum is ONE — proved already
+          @first-is-one |
+            forall y: Real; series.sumUpTo(expSeries(y), succ(NAT_ZERO)) = ONE
+            [by cite theFirstPartialSumIsOne]
+          @first-at-x |
+            series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+            [using specialize first-is-one(x)]
+          // the term at index 1 is x
+          @term-at-one |
+            term(expSeries(x), succ(NAT_ZERO))
+              = mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO)))))
+            [using specialize terms-of-the-series(x, succ(NAT_ZERO))]
+          @formula-is-x |
+            mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = x
+            [using specialize second-term-is-the-base(x)]
+          @term-at-one-is-x |
+            term(expSeries(x), succ(NAT_ZERO)) = x
+            [using chain term-at-one formula-is-x]
+          // so the second partial sum is 1 + x
+          @second-with-first |
+            series.sumUpTo(expSeries(x), succ(succ(NAT_ZERO)))
+              = add(ONE, term(expSeries(x), succ(NAT_ZERO)))
+            [by rewrite first-at-x second-appends]
+          @second-is-one-plus-x |
+            series.sumUpTo(expSeries(x), succ(succ(NAT_ZERO))) = add(ONE, x)
+            [by rewrite term-at-one-is-x second-with-first]
+          @conclusion-bounded |
+            less_or_equal(add(ONE, x), expValue(x))
+            [by rewrite second-is-one-plus-x second-partial-sum-bounded]
+        }
+      @discharge-x |
+        less_or_equal(ZERO, x) -> less_or_equal(add(ONE, x), expValue(x))
+        [by discharge given-nonneg]
+    }
+  @conclusion |
+    forall x: Real;
+      less_or_equal(ZERO, x) -> less_or_equal(add(ONE, x), expValue(x))
     [by generalize generalize-x]
 qed
