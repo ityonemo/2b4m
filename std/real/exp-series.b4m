@@ -123,6 +123,9 @@ intheory theFirstPartialSumIsOne
 intheory theExponentialDominatesOnePlusTheBase
 intheory theMagnitudesAreTheTermsAtTheMagnitude
 intheory theExponentialIsMultiplicative
+intheory theExponentialExceedsOneOnThePositives
+intheory theExponentialIsStrictlyMonotone
+intheory theExponentialIsInjective
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -4066,4 +4069,250 @@ proof
   @conclusion |
     forall x, y: Real; mul(expValue(y), expValue(x)) = expValue(add(x, y))
     [by generalize generalize-x]
+qed
+
+// THE EXPONENTIAL EXCEEDS ONE ON THE POSITIVES. `1 < 1 + t <= exp(t)` — the first step because
+// `t` is positive, the second by the keystone bound. This is the STRICT growth fact; the
+// earlier `1 <= exp` is constant in `t` and so never strict anywhere.
+theorem theExponentialExceedsOneOnThePositives: forall t: Real;
+  less_than(ZERO, t) -> less_than(ONE, expValue(t))
+proof
+  @one-plus-bound |
+    forall z: Real; less_or_equal(ZERO, z) -> less_or_equal(add(ONE, z), expValue(z))
+    [by cite theExponentialDominatesOnePlusTheBase]
+  @shifting-left-preserves |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(c, a), add(c, b))
+    [using import(real) lessThanAddLeft]
+  @strict-then-weak |
+    forall a, b, c: Real; less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @strict-gives-weak |
+    forall a, b: Real; less_than(a, b) -> less_or_equal(a, b)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-t |
+    fix t: Real {
+      @given-positive |
+        assume less_than(ZERO, t) {
+          @t-positive |
+            less_than(ZERO, t)
+            [by hypothesis given-positive]
+          @t-nonneg |
+            less_or_equal(ZERO, t)
+            [using specialize strict-gives-weak(ZERO, t) t-positive]
+          // 1 < 1 + t, by shifting `0 < t` left by ONE
+          @shifted |
+            less_than(add(ONE, ZERO), add(ONE, t))
+            [using specialize shifting-left-preserves(ZERO, t, ONE) t-positive]
+          @one-plus-zero |
+            add(ONE, ZERO) = ONE
+            [using polynomial(real)]
+          @one-below-one-plus-t |
+            less_than(ONE, add(ONE, t))
+            [by rewrite one-plus-zero shifted]
+          // and 1 + t <= exp(t), by the keystone
+          @keystone-at-t |
+            less_or_equal(add(ONE, t), expValue(t))
+            [using specialize one-plus-bound(t) t-nonneg]
+          @conclusion-exceeds |
+            less_than(ONE, expValue(t))
+            [using specialize strict-then-weak(ONE, add(ONE, t), expValue(t)) one-below-one-plus-t keystone-at-t]
+        }
+      @discharge-t |
+        less_than(ZERO, t) -> less_than(ONE, expValue(t))
+        [by discharge given-positive]
+    }
+  @conclusion |
+    forall t: Real; less_than(ZERO, t) -> less_than(ONE, expValue(t))
+    [by generalize generalize-t]
+qed
+
+// THE EXPONENTIAL IS STRICTLY MONOTONE. `exp(x) < exp(y)` whenever `x < y`.
+//
+// `exp(y) = exp(y−x)·exp(x)` by multiplicativity — which needs the UNRESTRICTED form, since
+// nothing says `y−x` and `x` have any particular sign. The gap `y−x` is positive, so its
+// exponential exceeds ONE, and scaling the positive `exp(x)` by a factor above one increases
+// it: `exp(x) = 1·exp(x) < exp(y−x)·exp(x) = exp(y)`.
+theorem theExponentialIsStrictlyMonotone: forall x, y: Real;
+  less_than(x, y) -> less_than(expValue(x), expValue(y))
+proof
+  @multiplicative |
+    forall u, v: Real; mul(expValue(v), expValue(u)) = expValue(add(u, v))
+    [by cite theExponentialIsMultiplicative]
+  @exceeds-one |
+    forall t: Real; less_than(ZERO, t) -> less_than(ONE, expValue(t))
+    [by cite theExponentialExceedsOneOnThePositives]
+  @is-positive |
+    forall z: Real; less_than(ZERO, expValue(z))
+    [by cite theExponentialIsPositive]
+  @scaling-preserves |
+    forall a, b, c: Real; less_than(a, b) -> less_than(ZERO, c) -> less_than(mul(a, c), mul(b, c))
+    [using import(real) lessThanMulPositiveRight]
+  @shifting-right-preserves |
+    forall a, b, c: Real; less_than(a, b) -> less_than(real.sub(a, c), real.sub(b, c))
+    [using import(real) lessThanSubRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @given-below |
+            assume less_than(x, y) {
+              @x-below-y |
+                less_than(x, y)
+                [by hypothesis given-below]
+              // the GAP is positive
+              @shifted |
+                less_than(real.sub(x, x), real.sub(y, x))
+                [using specialize shifting-right-preserves(x, y, x) x-below-y]
+              @self-difference |
+                real.sub(x, x) = ZERO
+                [using polynomial(real)]
+              @gap-positive |
+                less_than(ZERO, real.sub(y, x))
+                [by rewrite self-difference shifted]
+              // so exp(gap) exceeds ONE, and exp(x) is positive
+              @gap-exp-exceeds-one |
+                less_than(ONE, expValue(real.sub(y, x)))
+                [using specialize exceeds-one(real.sub(y, x)) gap-positive]
+              @x-exp-positive |
+                less_than(ZERO, expValue(x))
+                [using specialize is-positive(x)]
+              // scale: 1*exp(x) < exp(gap)*exp(x)
+              @scaled |
+                less_than(mul(ONE, expValue(x)),
+                  mul(expValue(real.sub(y, x)), expValue(x)))
+                [using specialize scaling-preserves(ONE, expValue(real.sub(y, x)), expValue(x)) gap-exp-exceeds-one x-exp-positive]
+              @one-times |
+                mul(ONE, expValue(x)) = expValue(x)
+                [using polynomial(real)]
+              @from-exp-x |
+                less_than(expValue(x), mul(expValue(real.sub(y, x)), expValue(x)))
+                [by rewrite one-times scaled]
+              // and the product IS exp(y): x + (y-x) = y
+              @product-is-exp-sum |
+                mul(expValue(real.sub(y, x)), expValue(x))
+                  = expValue(add(x, real.sub(y, x)))
+                [using specialize multiplicative(x, real.sub(y, x))]
+              @sum-is-y |
+                add(x, real.sub(y, x)) = y
+                [using polynomial(real)]
+              @product-is-exp-y |
+                mul(expValue(real.sub(y, x)), expValue(x)) = expValue(y)
+                [by rewrite sum-is-y product-is-exp-sum]
+              @conclusion-monotone |
+                less_than(expValue(x), expValue(y))
+                [by rewrite product-is-exp-y from-exp-x]
+            }
+          @discharge-y |
+            less_than(x, y) -> less_than(expValue(x), expValue(y))
+            [by discharge given-below]
+        }
+      @discharge-x |
+        forall y: Real; less_than(x, y) -> less_than(expValue(x), expValue(y))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; less_than(x, y) -> less_than(expValue(x), expValue(y))
+    [by generalize generalize-x]
+qed
+
+// THE EXPONENTIAL IS INJECTIVE — the `uniqueness:` obligation `log` owes, proved from
+// STRICT MONOTONICITY rather than from `logOfExp`. (`std/real/exp.b4m`'s `expIsInjective`
+// derives it from that axiom, so it cannot serve here without circularity.)
+//
+// Trichotomy on the two arguments: either is strictly below the other, and monotonicity then
+// makes their exponentials differ — contradicting the hypothesis that they agree. So only
+// equality survives. Two nested splits, since `common_conclusion` relates one disjunction to
+// exactly two arms.
+theorem theExponentialIsInjective: forall a, b: Real;
+  expValue(a) = expValue(b) -> a = b
+proof
+  @monotone |
+    forall u, v: Real; less_than(u, v) -> less_than(expValue(u), expValue(v))
+    [by cite theExponentialIsStrictlyMonotone]
+  @trichotomy |
+    forall u, v: Real; less_than(u, v) or u = v or less_than(v, u)
+    [using import(real) lessThanTrichotomy]
+  @irreflexive |
+    forall u: Real; not less_than(u, u)
+    [using import(real) lessThanIrreflexive]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @given-agree |
+            assume expValue(a) = expValue(b) {
+              @agree |
+                expValue(a) = expValue(b)
+                [by hypothesis given-agree]
+              @split |
+                less_than(a, b) or a = b or less_than(b, a)
+                [using specialize trichotomy(a, b)]
+              // LEFT-ASSOCIATED: `common_conclusion` reads a three-way `or` as `(A or B) or C`, so the
+              // outer split is below-or-equal against above, and the inner one separates those two.
+              @when-below-or-equal |
+                assume less_than(a, b) or a = b {
+                  @below-or-equal |
+                    less_than(a, b) or a = b
+                    [by hypothesis when-below-or-equal]
+                  @when-below |
+                    assume less_than(a, b) {
+                      @a-below |
+                        less_than(a, b)
+                        [by hypothesis when-below]
+                      @exps-differ |
+                        less_than(expValue(a), expValue(b))
+                        [using specialize monotone(a, b) a-below]
+                      @with-agreement |
+                        less_than(expValue(b), expValue(b))
+                        [by rewrite agree exps-differ]
+                      @no-self-below |
+                        not less_than(expValue(b), expValue(b))
+                        [using specialize irreflexive(expValue(b))]
+                      @conclusion-when-below |
+                        a = b
+                        [using tautology with-agreement no-self-below]
+                    }
+                  @when-equal |
+                    assume a = b {
+                      @conclusion-when-equal |
+                        a = b
+                        [by hypothesis when-equal]
+                    }
+                  @conclusion-when-below-or-equal |
+                    a = b
+                    [by common_conclusion below-or-equal when-below when-equal]
+                }
+              @when-above |
+                assume less_than(b, a) {
+                  @b-below |
+                    less_than(b, a)
+                    [by hypothesis when-above]
+                  @exps-differ-other |
+                    less_than(expValue(b), expValue(a))
+                    [using specialize monotone(b, a) b-below]
+                  @with-agreement-other |
+                    less_than(expValue(b), expValue(b))
+                    [by rewrite agree exps-differ-other]
+                  @no-self-below-other |
+                    not less_than(expValue(b), expValue(b))
+                    [using specialize irreflexive(expValue(b))]
+                  @conclusion-when-above |
+                    a = b
+                    [using tautology with-agreement-other no-self-below-other]
+                }
+              @conclusion-either-way |
+                a = b
+                [by common_conclusion split when-below-or-equal when-above]
+            }
+          @discharge-b |
+            expValue(a) = expValue(b) -> a = b
+            [by discharge given-agree]
+        }
+      @discharge-a |
+        forall b: Real; expValue(a) = expValue(b) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; expValue(a) = expValue(b) -> a = b
+    [by generalize generalize-a]
 qed
