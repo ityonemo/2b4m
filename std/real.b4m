@@ -65,6 +65,7 @@ intheory aQuotientOfANonpositiveByANegativeIsNonnegative
 intheory aNegatedDividendNegatesTheQuotient
 intheory aQuotientOfANonnegativeByAPositiveIsNonnegative
 intheory aQuotientIsMonotoneInItsDividend
+intheory recipOfAProductIsTheProductOfRecips
 intheory aQuotientOfANonnegativeByANegativeIsNonpositive
 intheory aPositiveShiftStrictlyIncreases
 intheory aNegativeShiftStrictlyDecreases
@@ -4115,6 +4116,110 @@ qed
 // A QUOTIENT IS MONOTONE IN ITS DIVIDEND: a bigger dividend over the same positive divisor
 // gives a bigger quotient. `div(u, w)` is `mul(u, recip(w))` and `recip` of a positive is
 // positive, so this is multiplication by a nonnegative factor.
+// THE RECIPROCAL OF A PRODUCT. Proved HERE rather than transferred from the field theory: the
+// field proof cites `noZeroDivisors`, which is itself transferred from `std/domain.b4m`, so
+// carrying it across `RealField` would need that model to discharge a domain axiom it does not
+// map. ℝ has everything the argument wants locally.
+//
+// WHY IT IS NEEDED, beyond tidiness: `polynomial` treats `recip` as an OPAQUE FACTOR. It can
+// rearrange a product of reciprocals freely — given every `nonzero` guard as a fact in scope,
+// since `recip` is guarded and each rearrangement re-owes it — but it can never SPLIT
+// `recip(a·b)` into one. A proof recursing on a factorial produces exactly that compound
+// denominator.
+//
+// `nonzero(mul(a, b))` is an EXPLICIT antecedent rather than derived inside. That is the guard
+// trap: a discharged conclusion is elaborated in the PARENT block, outside the `assume` that
+// proved the guard, so a guard the conclusion's own terms owe has to arrive through the
+// antecedent. A caller discharges it from `noZeroDivisors`.
+theorem recipOfAProductIsTheProductOfRecips: forall a, b: Real;
+  (nonzero(a) and nonzero(b) and nonzero(mul(a, b))) ->
+  recip(mul(a, b)) = mul(recip(a), recip(b))
+proof
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @given-nonzeros |
+            assume nonzero(a) and nonzero(b) and nonzero(mul(a, b)) {
+              @nonzeros |
+                nonzero(a) and nonzero(b) and nonzero(mul(a, b))
+                [by hypothesis given-nonzeros]
+              @a-and-b |
+                nonzero(a) and nonzero(b)
+                [by and_lhs nonzeros]
+              @a-nonzero |
+                nonzero(a)
+                [by and_lhs a-and-b]
+              @b-nonzero |
+                nonzero(b)
+                [by and_rhs a-and-b]
+              @product-nonzero |
+                nonzero(mul(a, b))
+                [by and_rhs nonzeros]
+              // `recip(a*b)` is the unique y with (a*b)*y = 1, and the candidate qualifies:
+              // (a*b)*(recip a * recip b) = (a*recip a)*(b*recip b) = 1*1 = 1.
+              @a-inverse |
+                mul(a, recip(a)) = ONE
+                [using specialize fieldInverse(a) a-nonzero]
+              @b-inverse |
+                mul(b, recip(b)) = ONE
+                [using specialize fieldInverse(b) b-nonzero]
+              @regrouped |
+                mul(mul(a, b), mul(recip(a), recip(b))) = mul(mul(a, recip(a)), mul(b, recip(b)))
+                [using polynomial]
+              @ones-multiply |
+                mul(ONE, ONE) = ONE
+                [using polynomial]
+              @candidate-inverts |
+                mul(mul(a, b), mul(recip(a), recip(b))) = ONE
+                [using chain regrouped a-inverse b-inverse ones-multiply]
+              // divide both sides by (a*b): `aScaledDivisorCancels` reads
+              // div(mul(m, w), w) = m, so with w = a*b the left side gives the candidate.
+              @cancel-the-product |
+                div(mul(mul(recip(a), recip(b)), mul(a, b)), mul(a, b)) = mul(recip(a), recip(b))
+                [using specialize aScaledDivisorCancels(mul(recip(a), recip(b)), mul(a, b)) product-nonzero]
+              @commute-the-numerator |
+                mul(mul(recip(a), recip(b)), mul(a, b)) = mul(mul(a, b), mul(recip(a), recip(b)))
+                [using polynomial]
+              @numerator-is-one |
+                mul(mul(recip(a), recip(b)), mul(a, b)) = ONE
+                [using chain commute-the-numerator candidate-inverts]
+              @one-over-the-product |
+                div(ONE, mul(a, b)) = mul(recip(a), recip(b))
+                [by rewrite numerator-is-one cancel-the-product]
+              // and `1/(a*b)` IS `recip(a*b)`
+              @division-is-reciprocal-multiplication |
+                forall u, v: Real; div(u, v) = mul(u, recip(v))
+                [by definition div]
+              @one-over-expands |
+                div(ONE, mul(a, b)) = mul(ONE, recip(mul(a, b)))
+                [using specialize division-is-reciprocal-multiplication(ONE, mul(a, b))]
+              @one-times-recip |
+                mul(ONE, recip(mul(a, b))) = recip(mul(a, b))
+                [using polynomial]
+              @one-over-is-recip |
+                div(ONE, mul(a, b)) = recip(mul(a, b))
+                [using chain one-over-expands one-times-recip]
+              @conclusion-at-a-b |
+                recip(mul(a, b)) = mul(recip(a), recip(b))
+                [using chain one-over-is-recip one-over-the-product]
+            }
+          @conclusion-nonzeros |
+            (nonzero(a) and nonzero(b) and nonzero(mul(a, b))) ->
+              recip(mul(a, b)) = mul(recip(a), recip(b))
+            [by discharge given-nonzeros]
+        }
+      @conclusion-at-a |
+        forall b: Real; (nonzero(a) and nonzero(b) and nonzero(mul(a, b))) ->
+          recip(mul(a, b)) = mul(recip(a), recip(b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; (nonzero(a) and nonzero(b) and nonzero(mul(a, b))) ->
+      recip(mul(a, b)) = mul(recip(a), recip(b))
+    [by generalize generalize-a]
+qed
+
 theorem aQuotientIsMonotoneInItsDividend: forall u, v, w: Real;
   nonzero(w) -> less_than(ZERO, w) -> less_or_equal(u, v) ->
   less_or_equal(div(u, w), div(v, w))

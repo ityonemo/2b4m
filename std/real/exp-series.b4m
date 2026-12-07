@@ -34,6 +34,9 @@ oper factorial = peano_factorial.factorial
 sort Real = real.Real
 const ZERO = real.ZERO
 oper div = real.div
+oper mul = real.mul
+oper recip = real.recip
+oper power = real_units.power
 oper toReal = real_scaling.toReal
 pred less_than = real.less_than
 pred nonzero = real.nonzero
@@ -45,6 +48,7 @@ oper term = series.term
 intheory anEmbeddedFactorialIsPositive
 intheory anEmbeddedFactorialIsNonzero
 intheory theExponentialSeriesExists
+intheory theNextTermScalesByTheBaseOverTheIndex
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -157,5 +161,95 @@ proof
   @conclusion |
     forall x: Real; exists e: Series; forall i: Nat;
       term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+    [by generalize generalize-x]
+qed
+
+// THE TERM RECURSION. The next term is this one scaled by `x/(i+1)`:
+//
+//     x^(i+1)/(i+1)!  =  [x^i/i!] · [x/(i+1)]
+//
+// Both sides are written with `recip`, because that is the form algebra can touch:
+// `polynomial` treats `recip` as an OPAQUE FACTOR, so a product of reciprocals rearranges
+// freely — provided every `nonzero` guard is a fact in scope, since `recip` is guarded and
+// each rearrangement re-owes it. What `polynomial` cannot do is SPLIT `recip(a·b)`, which is
+// exactly what `(i+1)! = (i+1)·i!` produces; `field.recipOfAProductIsTheProductOfRecips`
+// supplies that step.
+theorem theNextTermScalesByTheBaseOverTheIndex: forall x: Real; forall i: Nat;
+  mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+  = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @this-factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @index-positive |
+            less_than(ZERO, toReal(succ(i)))
+            [using specialize real_scaling.toRealOfSuccIsPositive(i)]
+          @index-nonzero |
+            nonzero(toReal(succ(i)))
+            [using specialize real.aPositiveIsNonzero(toReal(succ(i))) index-positive]
+          // (i+1)! = (i+1) · i!, embedded into ℝ
+          @factorial-step |
+            factorial(succ(i)) = peano.mul(succ(i), factorial(i))
+            [using specialize peano_factorial.factorialSucc(i)]
+          @embedded-step |
+            toReal(peano.mul(succ(i), factorial(i))) = mul(toReal(succ(i)), toReal(factorial(i)))
+            [using specialize real_scaling.theEmbeddingIsMultiplicative(factorial(i), succ(i))]
+          @next-factorial-embedded |
+            toReal(factorial(succ(i))) = mul(toReal(succ(i)), toReal(factorial(i)))
+            [by rewrite factorial-step embedded-step]
+          // THE SPLIT `polynomial` cannot do: recip of a product
+          // the law needs all three nonzero facts as ONE conjunction
+          @product-is-the-next-factorial |
+            nonzero(toReal(factorial(succ(i))))
+            [using specialize anEmbeddedFactorialIsNonzero(succ(i))]
+          @product-nonzero |
+            nonzero(mul(toReal(succ(i)), toReal(factorial(i))))
+            [by rewrite next-factorial-embedded product-is-the-next-factorial]
+          @index-and-factorial |
+            nonzero(toReal(succ(i))) and nonzero(toReal(factorial(i)))
+            [by both index-nonzero this-factorial-nonzero]
+          @recip-guards |
+            nonzero(toReal(succ(i))) and nonzero(toReal(factorial(i)))
+              and nonzero(mul(toReal(succ(i)), toReal(factorial(i))))
+            [by both index-and-factorial product-nonzero]
+          @recip-splits |
+            recip(mul(toReal(succ(i)), toReal(factorial(i))))
+              = mul(recip(toReal(succ(i))), recip(toReal(factorial(i))))
+            [using specialize real.recipOfAProductIsTheProductOfRecips(toReal(succ(i)), toReal(factorial(i))) recip-guards]
+          @next-recip-splits |
+            recip(toReal(factorial(succ(i))))
+              = mul(recip(toReal(succ(i))), recip(toReal(factorial(i))))
+            [by rewrite next-factorial-embedded recip-splits]
+          @power-unfolds |
+            power(x, succ(i)) = mul(power(x, i), x)
+            [using specialize real_units.powerSucc(x, i)]
+          // with the split in hand and every guard in scope, the rest is algebra
+          @right-expanded |
+            mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+              = mul(mul(power(x, i), x), mul(recip(toReal(succ(i))), recip(toReal(factorial(i)))))
+            [using chain power-unfolds next-recip-splits]
+          @rearranged |
+            mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+              = mul(mul(power(x, i), x), mul(recip(toReal(succ(i))), recip(toReal(factorial(i)))))
+            [using polynomial(real)]
+          @conclusion-at-i |
+            mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+              = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+            [using chain rearranged right-expanded]
+        }
+      @discharge-i |
+        forall i: Nat;
+          mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+          = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat;
+      mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+      = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
     [by generalize generalize-x]
 qed
