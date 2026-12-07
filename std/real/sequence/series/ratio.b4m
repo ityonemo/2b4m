@@ -1,0 +1,256 @@
+// std/real/sequence/series/ratio.b4m — SUMMABILITY FROM A GEOMETRIC TERM BOUND.
+//
+// A nonnegative series whose terms are dominated by `rⁿ` for a sub-unit `r` is summable. Every
+// ratio argument reduces to this, and it is stated as a TERM BOUND rather than a bound on
+// consecutive ratios because the corpus has no "summability depends only on the tail": a ratio
+// hypothesis holding only past some index cannot be fed to `theComparisonTest`, which compares
+// from index 0. A caller holding a ratio bound past `N` converts it to a global term bound by
+// absorbing the first `N` terms — finitely many, so the constant exists.
+//
+// THE DOMINATING SERIES IS CONSTRUCTED HERE. `geometric.b4m` proves everything ABOUT a
+// geometric series but always takes one as a hypothesis, so its existence is owed and this is
+// where it is paid: `theGeometricSeriesExists` realizes `term(g, i) = power(r, i)` from
+// `seriesFromSpec`, which is what lets the test below quantify over `r` alone.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
+theory geometric <<< "std/real/sequence/series/geometric.b4m"
+
+sort Nat = peano.Nat
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+oper mul = real.mul
+oper sub = real.sub
+oper recip = real.recip
+oper power = real_units.power
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+pred nonzero = real.nonzero
+
+sort Series = series.Series
+oper term = series.term
+pred summable = series.summable
+pred summableTo = series.summableTo
+
+// What this file proves (verified manifest):
+intheory theGeometricSeriesExists
+intheory aSubUnitGeometricSeriesIsSummable
+intheory aGeometricallyBoundedSeriesIsSummable
+
+// THE GEOMETRIC SERIES EXISTS at every ratio. The spec `\i v. v = rⁱ` picks exactly one value
+// per index, so `seriesFromSpec` realizes it.
+theorem theGeometricSeriesExists: forall r: Real;
+  exists g: Series; forall i: Nat; term(g, i) = power(r, i)
+proof
+  @generalize-r |
+    fix r: Real {
+      @generalize-i |
+        fix i: Nat {
+          @value-is-itself |
+            power(r, i) = power(r, i)
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = power(r, i) {
+                  @matched |
+                    v2 = power(r, i)
+                    [by hypothesis given-matches]
+                  @conclusion-at-v2 |
+                    power(r, i) = v2
+                    [by symmetry matched]
+                }
+              @conclusion-implication |
+                v2 = power(r, i) -> power(r, i) = v2
+                [by discharge given-matches]
+            }
+          @only-one |
+            forall v2: Real; v2 = power(r, i) -> power(r, i) = v2
+            [by generalize generalize-v2]
+          @both |
+            power(r, i) = power(r, i) and (forall v2: Real; v2 = power(r, i) -> power(r, i) = v2)
+            [by both value-is-itself only-one]
+          @conclusion-witness-at-i |
+            exists v: Real; v = power(r, i) and (forall v2: Real; v2 = power(r, i) -> v = v2)
+            [by witness(power(r, i)) both]
+        }
+      @spec-is-single-valued |
+        forall i: Nat; exists v: Real; v = power(r, i)
+          and (forall v2: Real; v2 = power(r, i) -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-at-r |
+        exists g: Series; forall i: Nat; term(g, i) = power(r, i)
+        [using instantiation series.seriesFromSpec((fun i: Nat, v: Real => v = power(r, i))) spec-is-single-valued]
+    }
+  @conclusion |
+    forall r: Real; exists g: Series; forall i: Nat; term(g, i) = power(r, i)
+    [by generalize generalize-r]
+qed
+
+// A SUB-UNIT GEOMETRIC SERIES IS SUMMABLE. `geometric.b4m` gives the closed-form TOTAL; this
+// drops the total and keeps the existential, which is the form a comparison consumes.
+theorem aSubUnitGeometricSeriesIsSummable: forall g: Series; forall r: Real;
+  (forall i: Nat; term(g, i) = power(r, i)) ->
+  less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+  summable(g)
+proof
+  @generalize-g |
+    fix g: Series {
+      @generalize-r |
+        fix r: Real {
+          @given-terms |
+            assume forall i: Nat; term(g, i) = power(r, i) {
+              @given-nonneg |
+                assume less_or_equal(ZERO, r) {
+                  @given-sub-unit |
+                    assume less_than(r, ONE) {
+                      @terms |
+                        forall i: Nat; term(g, i) = power(r, i)
+                        [by hypothesis given-terms]
+                      @nonneg |
+                        less_or_equal(ZERO, r)
+                        [by hypothesis given-nonneg]
+                      @sub-unit |
+                        less_than(r, ONE)
+                        [by hypothesis given-sub-unit]
+                      // the gap to one is nonzero, which the closed form needs as its divisor
+                      @gap-positive-and-nonzero |
+                        less_than(ZERO, sub(ONE, r)) and nonzero(sub(ONE, r))
+                        [using specialize geometric.theGapToOneIsPositive(r) sub-unit]
+                      @gap-nonzero |
+                        nonzero(sub(ONE, r))
+                        [by and_rhs gap-positive-and-nonzero]
+                      @sums-to-closed-form |
+                        summableTo(g, mul(ONE, recip(sub(ONE, r))))
+                        [using specialize geometric.aSubUnitGeometricSeriesSumsToTheClosedForm(g, r) gap-nonzero terms nonneg sub-unit]
+                      @conclusion-at-r |
+                        summable(g)
+                        [using specialize series.aSeriesWithATotalIsSummable(g, mul(ONE, recip(sub(ONE, r)))) sums-to-closed-form]
+                    }
+                  @conclusion-sub-unit |
+                    less_than(r, ONE) -> summable(g)
+                    [by discharge given-sub-unit]
+                }
+              @conclusion-nonneg |
+                less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(g)
+                [by discharge given-nonneg]
+            }
+          @conclusion-terms |
+            (forall i: Nat; term(g, i) = power(r, i)) ->
+              less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(g)
+            [by discharge given-terms]
+        }
+      @conclusion-at-g |
+        forall r: Real; (forall i: Nat; term(g, i) = power(r, i)) ->
+          less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(g)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall g: Series; forall r: Real; (forall i: Nat; term(g, i) = power(r, i)) ->
+      less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(g)
+    [by generalize generalize-g]
+qed
+
+// THE TEST. Nonnegative terms under `rⁱ` for a sub-unit `r` gives summability: the geometric
+// series exists, it is summable, and the comparison test closes it. A caller supplies only the
+// ratio and the bound.
+theorem aGeometricallyBoundedSeriesIsSummable: forall s: Series; forall r: Real;
+  (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+  (forall i: Nat; less_or_equal(term(s, i), power(r, i))) ->
+  less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+  summable(s)
+proof
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @given-nonneg-terms |
+            assume forall i: Nat; less_or_equal(ZERO, term(s, i)) {
+              @given-bounded |
+                assume forall i: Nat; less_or_equal(term(s, i), power(r, i)) {
+                  @given-r-nonneg |
+                    assume less_or_equal(ZERO, r) {
+                      @given-r-sub-unit |
+                        assume less_than(r, ONE) {
+                          @nonneg-terms |
+                            forall i: Nat; less_or_equal(ZERO, term(s, i))
+                            [by hypothesis given-nonneg-terms]
+                          @bounded |
+                            forall i: Nat; less_or_equal(term(s, i), power(r, i))
+                            [by hypothesis given-bounded]
+                          @r-nonneg |
+                            less_or_equal(ZERO, r)
+                            [by hypothesis given-r-nonneg]
+                          @r-sub-unit |
+                            less_than(r, ONE)
+                            [by hypothesis given-r-sub-unit]
+                          @geometric-exists |
+                            exists g: Series; forall i: Nat; term(g, i) = power(r, i)
+                            [using specialize theGeometricSeriesExists(r)]
+                          @with-dominator-g |
+                            unpack g: Series from geometric-exists {
+                              @dominator-terms |
+                                forall i: Nat; term(g, i) = power(r, i)
+                                [by hypothesis with-dominator-g]
+                              @dominator-summable |
+                                summable(g)
+                                [using specialize aSubUnitGeometricSeriesIsSummable(g, r) dominator-terms r-nonneg r-sub-unit]
+                              // the bound, restated against the dominator's own terms
+                              @generalize-i |
+                                fix i: Nat {
+                                  @bound-at-i |
+                                    less_or_equal(term(s, i), power(r, i))
+                                    [using specialize bounded(i)]
+                                  @dominator-at-i |
+                                    term(g, i) = power(r, i)
+                                    [using specialize dominator-terms(i)]
+                                  @conclusion-at-i |
+                                    less_or_equal(term(s, i), term(g, i))
+                                    [by rewrite dominator-at-i bound-at-i]
+                                }
+                              @termwise-bound |
+                                forall i: Nat; less_or_equal(term(s, i), term(g, i))
+                                [by generalize generalize-i]
+                              @conclusion-with-g |
+                                summable(s)
+                                [using specialize convergence.theComparisonTest(s, g) nonneg-terms termwise-bound dominator-summable]
+                            }
+                          @conclusion-at-r |
+                            summable(s)
+                            [by unpacked with-dominator-g]
+                        }
+                      @conclusion-sub-unit |
+                        less_than(r, ONE) -> summable(s)
+                        [by discharge given-r-sub-unit]
+                    }
+                  @conclusion-r-nonneg |
+                    less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(s)
+                    [by discharge given-r-nonneg]
+                }
+              @conclusion-bounded |
+                (forall i: Nat; less_or_equal(term(s, i), power(r, i))) ->
+                  less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(s)
+                [by discharge given-bounded]
+            }
+          @conclusion-nonneg-terms |
+            (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+              (forall i: Nat; less_or_equal(term(s, i), power(r, i))) ->
+              less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(s)
+            [by discharge given-nonneg-terms]
+        }
+      @conclusion-at-s |
+        forall r: Real; (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+          (forall i: Nat; less_or_equal(term(s, i), power(r, i))) ->
+          less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(s)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+      (forall i: Nat; less_or_equal(term(s, i), power(r, i))) ->
+      less_or_equal(ZERO, r) -> less_than(r, ONE) -> summable(s)
+    [by generalize generalize-s]
+qed

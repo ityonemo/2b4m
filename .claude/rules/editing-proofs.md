@@ -45,6 +45,19 @@ transformation that broke the file.
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
 not cover — a mirror proof, a bulk restructuring, a deletion range.
 
+**`python3` IS BLOCKED IN BASH** (`.claude/hooks/no-python-edits.sh`), because having the tool
+turned out not to be enough: it sat available and unused while python got reached for anyway.
+The block carries the command list and an override, `PYTHON_OK=1`, for genuine computation —
+a measurement, a probe, a calculation. The override is not for editing a proof file. If
+`2b4m edit` cannot express an edit, SAY SO AND ASK: that is a tooling gap worth fixing, not a
+reason to reach past the tool.
+
+**THE DISCIPLINE APPLIES TO AUTHORING, NOT JUST REPAIR.** The measured relapse was not
+careless repair — it was building a new file in pieces: heredoc the skeleton, then patch, then
+patch again. `edit`'s operations assume an existing green file, so that workflow feels outside
+their scope and is not. Write the file once with `Write`, then use `edit replace` /
+`edit insert-step` for every subsequent change, so each one is anchored and checked.
+
 ## NEVER SLICE BY `str.index` IN A FILE WITH SIMILAR PROOFS
 
 `s.index("[by generalize generalize-q]")` finds the FIRST occurrence. In a file with a forward
