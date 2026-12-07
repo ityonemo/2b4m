@@ -317,3 +317,32 @@ in `normed-group-limit-transfer` is about ε-side comparisons and does not reach
 extensionality axiom retires), then whichever builders ℂ's consumers want.
 
 **Why it will matter:** the GRH path's contour integrals are over CONSTRUCTED ℂ functions.
+
+## 12. Model overload with DIFFERENT arm structures — what actually happens
+
+**Status: NOT INVESTIGATED.** A known issue, recorded so it is not rediscovered.
+
+`base.f <- tgt.f` pairs two definition blocks' clauses ARM FOR ARM. Both sides must be
+definition blocks, and the pairing expects the same clause count — the symbol stands for its
+whole obligation set because a block's clauses have no user-facing name (they publish mangled
+as `definition{sym}{arm}`).
+
+**The pairing is deliberately NOT shape-checked at the model site**, by ruling: *"if the shape
+differs, then uses won't check out."* A mismatched pair is meant to surface at the first
+citation, where the diagnostic can show both formulas, rather than being re-derived at the
+model where it would say less.
+
+**What is unknown is whether that actually holds** when the two blocks are shaped differently
+— a one-armed source against a two-armed target, a `when`-guarded arm against an
+unconditional one, or a recursive target against a non-recursive source. The failure might
+surface at the citation as intended, or silently pair the wrong arms, or be accepted and
+produce a discharge that proves something other than what either side states.
+
+**Probe shape:** a source theory with `oper twice(x) = step(step(x))` (one arm) modeled onto a
+target whose `twice` is split `twice(BASE) = BASE; twice(x) = … when x != BASE` (two arms),
+then cite a transferred theorem and read what the diagnostic says. Vary the direction too
+(two-armed source, one-armed target), since the arm counts are not symmetric in the pairing.
+
+Related: the `model` mechanism's other two guarded gaps are in memory
+(`guarded-model-overload-requirement`, `required-on-model-primitive`); this is distinct from
+both — it is about CLAUSE pairing, not about guards.
