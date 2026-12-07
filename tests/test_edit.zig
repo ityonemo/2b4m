@@ -146,6 +146,24 @@ pub fn addTests(
         "      @fixed-point |",
     );
 
+    // BLAT IT OUT: a body written flush left, with NO internal indentation, comes
+    // back in canonical shape — label at the anchor's depth, formula and
+    // justification two past it. 2b4m is whitespace-insensitive, so the splice
+    // always worked; what the scoped `fmt` adds is not having to hand-indent.
+    ctx.okContainsStdin(
+        &.{ "edit", "insert-step", subject, "zeroIsLeftNeutralTwice", "conclusion-at-n", "--dry-run" },
+        "@blatted |\nadd(ZERO, n) = n\n[using specialize the-neutral-law(n)]\n",
+        "      @blatted |\n        add(ZERO, n) = n\n        [using specialize the-neutral-law(n)]",
+    );
+    // ONLY the named theorem is formatted. `subject.b4m`'s FIRST theorem is left
+    // exactly as written, so a file that is not wholly fmt-clean does not get
+    // rewritten by an edit that had nothing to do with the rest of it.
+    ctx.okContainsStdin(
+        &.{ "edit", "insert-step", subject, "zeroIsLeftNeutralTwice", "conclusion-at-n", "--dry-run" },
+        "@blatted |\nadd(ZERO, n) = n\n[using specialize the-neutral-law(n)]\n",
+        "theorem zeroIsLeftNeutral: forall n: Nat; add(ZERO, n) = n",
+    );
+
     // -- insert-block -----------------------------------------------------------
     // stdin carries an UNCLOSED opening; the command writes the closing brace AND
     // the discharge step. A `fix` block's default discharge is `generalize`, and
@@ -177,6 +195,15 @@ pub fn addTests(
         &.{ "edit", "insert-block", subject, "zeroIsLeftNeutralTwice", "conclusion" },
         "@generalize-m |\n  fix m: Nat {\n    @trivial | add(ZERO, m) = m [by reflexivity]\n  }\n",
         "already closed",
+    );
+
+    // BLAT A BLOCK OPENING TOO: flush left, and the whole nest comes back
+    // canonical — `fix` two past its label, inner steps two past that, the
+    // closing brace aligned with the header the tool wrote it for.
+    ctx.okContainsStdin(
+        &.{ "edit", "insert-block", subject, "zeroIsLeftNeutralTwice", "conclusion", "--dry-run" },
+        "@generalize-m |\nfix m: Nat {\n@neutral-at-m |\nadd(ZERO, m) = m\n[using specialize the-neutral-law(m)]\n",
+        "  @generalize-m |\n    fix m: Nat {\n      @neutral-at-m |\n        add(ZERO, m) = m",
     );
 
     // NO BRACE AT ALL is a DIFFERENT mistake, and gets its own diagnostic: a body
@@ -297,6 +324,14 @@ pub fn addTests(
         &.{ "edit", "new-fact", subject },
         "// just a comment, no declaration\n\n// and another\n",
         "theorem",
+    );
+
+    // BLAT A WHOLE FACT: `new-fact` authors a declaration, so the DECLARATION is
+    // the unit it normalizes — a theorem piped in flush left arrives canonical.
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--dry-run" },
+        "theorem aBlattedTheorem: add(ZERO, ZERO) = ZERO\nproof\n@conclusion |\nadd(ZERO, ZERO) = ZERO\n[using specialize the-neutral-law(ZERO)]\nqed\n",
+        "proof\n  @conclusion |\n    add(ZERO, ZERO) = ZERO\n    [using specialize the-neutral-law(ZERO)]\nqed",
     );
 
     // -- new-fact --after -------------------------------------------------------

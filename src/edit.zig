@@ -44,6 +44,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const lexer = @import("lexer.zig");
 const Token = lexer.Token;
+const fmt_mod = @import("fmt.zig");
 
 pub const Result = struct {
     /// the edited source — `null` when the operation failed (`text` is then the
@@ -535,8 +536,9 @@ pub fn insertStep(
     out.writer.writeByte('\n') catch return error.OutOfMemory;
     out.writer.writeAll(source[anchor.line_start..]) catch return error.OutOfMemory;
 
+    const spliced = try out.toOwnedSlice();
     return .{
-        .source = try out.toOwnedSlice(),
+        .source = try formatDeclaration(arena, spliced, theorem),
         .text = try std.fmt.allocPrint(arena, "inserted {d} line(s) before `{s}` in '{s}', at indent {d}\n", .{ std.mem.count(u8, placed, "\n") + 1, before, theorem, anchor.indent }),
         .ok = true,
     };
@@ -649,8 +651,9 @@ pub fn insertBlock(
     out.writer.writeByte('\n') catch return error.OutOfMemory;
     out.writer.writeAll(source[anchor.line_start..]) catch return error.OutOfMemory;
 
+    const spliced_block = try out.toOwnedSlice();
     return .{
-        .source = try out.toOwnedSlice(),
+        .source = try formatDeclaration(arena, spliced_block, theorem),
         .text = try std.fmt.allocPrint(
             arena,
             "inserted a `{s}` block before `{s}` in '{s}', closed at indent {d}, discharged by `{s} {s}`\n",
@@ -944,7 +947,15 @@ pub fn newFact(
     } else {
         report.writer.print(" ({s} {s} needs no manifest entry)\n", .{ kind.article(), @tagName(kind) }) catch return error.OutOfMemory;
     }
-    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+    // THE INSERTION IS THE UNIT HERE: `new-fact` authors a whole declaration, so
+    // that declaration is what gets normalized — the rest of the file is no more
+    // this edit's business than it is an `insert-step`'s.
+    const with_fact = try out.toOwnedSlice();
+    return .{
+        .source = try formatDeclaration(arena, with_fact, name),
+        .text = try report.toOwnedSlice(),
+        .ok = true,
+    };
 }
 
 /// Is this a VOCABULARY declaration — one that names a symbol or re-exports a
@@ -1130,8 +1141,11 @@ pub fn deleteStep(
     var out: std.Io.Writer.Allocating = .init(arena);
     out.writer.writeAll(source[0..span.start]) catch return error.OutOfMemory;
     out.writer.writeAll(source[span.end..]) catch return error.OutOfMemory;
+    const trimmed_source = try out.toOwnedSlice();
     return .{
-        .source = try out.toOwnedSlice(),
+        // a deletion cannot mis-indent what remains, but it can leave a stray
+        // blank line where the step was — which `fmt` collapses
+        .source = try formatDeclaration(arena, trimmed_source, theorem),
         .text = try std.fmt.allocPrint(
             arena,
             "deleted step `{s}` from '{s}' ({d} line(s)); nothing cited it\n",
@@ -1544,6 +1558,63 @@ fn splitLeadingComment(body: []const u8) struct { comment: []const u8, declarati
     return .{ .comment = body[0..i], .declaration = body[i..] };
 }
 
+/// Normalize the indentation of ONE declaration, leaving every other byte of the
+/// file exactly as it was.
+///
+/// WHY SCOPED RATHER THAN WHOLE-FILE. 2b4m is whitespace-insensitive, so a body
+/// piped in flush left parses and checks — it just lands with its formula on the
+/// label's column instead of two past it. Running `fmt` fixes that, but running
+/// it over the WHOLE file makes the edit touch lines nobody asked about:
+/// `std/real/continuity/intermediate-value.b4m` was five lines off `fmt`-clean in
+/// three places when this was written, so a one-step insert there would have
+/// silently rewritten all of them. The declaration named on the command line is
+/// the edit's remit; the rest of the file is not.
+///
+/// SAFE BECAUSE `fmt` IS TOKEN-BASED and computes indentation from brace depth,
+/// not from surrounding context — so formatting a declaration's slice gives
+/// byte-identical output to formatting it inside the whole file. Its
+/// section-reordering pass only permutes a definition block's obligation
+/// sections (`consistency:`/`totality:`/…), which cannot occur inside a proof.
+///
+/// Returns `source` unchanged when the slice will not format — a brace imbalance
+/// is the expected case for a generative edit whose result does not check yet,
+/// and refusing to format is strictly better than mangling it.
+fn formatSpan(arena: Allocator, source: []const u8, start: u32, end: u32) Allocator.Error![]const u8 {
+    const slice = source[start..end];
+    const result = try fmt_mod.check(arena, slice);
+    if (result.diagnostic != null) return source;
+
+    // `fmt` formats a FILE, so it guarantees a trailing newline. A declaration's
+    // span ends at its last token (`qed`), with the newline after it belonging to
+    // the file — splicing fmt's copy back in would add a blank line at every
+    // edit, which accumulates.
+    const formatted = std.mem.trimEnd(u8, result.text, "\n");
+    if (std.mem.eql(u8, slice, formatted)) return source;
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.writeAll(source[0..start]) catch return error.OutOfMemory;
+    out.writer.writeAll(formatted) catch return error.OutOfMemory;
+    out.writer.writeAll(source[end..]) catch return error.OutOfMemory;
+    return out.toOwnedSlice();
+}
+
+/// `formatSpan` over the declaration named `name`, found in the edited source.
+/// A name that is not there (or a file that no longer lexes) formats nothing.
+///
+/// SKIPS `intheory`, which `declarations` also reports under the declared name.
+/// A theorem in the manifest is named TWICE in the file, the manifest entry comes
+/// first, and taking the first match formatted that one-line span instead of the
+/// proof — a silent no-op that looked exactly like the formatter not running.
+fn formatDeclaration(arena: Allocator, source: []const u8, name: []const u8) Allocator.Error![]const u8 {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    for (decls) |d| {
+        if (d.kind == .intheory) continue;
+        if (std.mem.eql(u8, d.name, name)) return formatSpan(arena, source, d.start, d.end);
+    }
+    return source;
+}
+
 /// Accelerant words whose parenthesized argument is a THEORY ALIAS, so a `move`
 /// must drop it when it names the destination (a file spells its own theory bare).
 ///
@@ -1601,4 +1672,39 @@ fn destinationAlias(source: []const u8, toks: []const Token, to_path: []const u8
         }
     }
     return null;
+}
+
+test "formatDeclaration skips the `intheory` entry sharing the name" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // A theorem in the manifest is named TWICE and the manifest entry comes
+    // FIRST, so a first-match lookup formats that one-line span and leaves the
+    // proof blatted — indistinguishable from the formatter not running at all.
+    const source =
+        "intheory b\n\ntheorem b: y = y\nproof\n@conclusion |\ny = y\n[by reflexivity]\nqed\n";
+    const out = try formatDeclaration(arena, source, "b");
+    try std_testing.expect(std.mem.indexOf(u8, out, "  @conclusion |\n    y = y\n    [by reflexivity]") != null);
+    try std_testing.expect(std.mem.indexOf(u8, out, "intheory b\n") != null);
+}
+
+test "formatSpan normalizes one declaration and leaves the rest byte-identical" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // the second theorem is blatted (formula on the label's column); the FIRST is
+    // deliberately mis-indented too, and must survive untouched
+    const source =
+        "theorem a: x = x\nproof\n      @conclusion |\n   x = x\n   [by reflexivity]\nqed\n\n" ++
+        "theorem b: y = y\nproof\n@conclusion |\ny = y\n[by reflexivity]\nqed\n";
+    const out = try formatDeclaration(arena, source, "b");
+
+    // theorem b is now canonical
+    try std_testing.expect(std.mem.indexOf(u8, out, "  @conclusion |\n    y = y\n    [by reflexivity]") != null);
+    // theorem a is untouched, odd indentation and all
+    try std_testing.expect(std.mem.indexOf(u8, out, "      @conclusion |\n   x = x\n   [by reflexivity]") != null);
 }

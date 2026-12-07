@@ -136,10 +136,12 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
   `insert-step` strips the body's own margin and re-adds the anchor's, so the absolute margin
   never matters and relative structure (if you bother with any) is preserved.
 
-  The ONE cost is cosmetic: a blatted body lands with its formula and `[by …]` on the label's
-  column instead of two past it. `2b4m fmt <file>` fixes it completely, and `edit` does NOT
-  run fmt for you — so blat, then fmt. Hand-aligning a 40-column heredoc to match the
-  destination is wasted effort and a source of error.
+  **The edit normalizes it for you** — `insert-step`, `insert-block`, `delete-step`,
+  `new-fact` and `move` run `fmt` over the ONE declaration they touched, so there is no
+  second step and nothing to hand-align. Scoped to that declaration, never the file: the
+  rest stays byte-identical, which matters because a file is not always wholly `fmt`-clean
+  (one under `std/` was five lines off in three places). `2b4m fmt <file>` is still there
+  for a whole-file pass.
 - **THE TWO INSERTS PARTITION ON THE BRACE.** `insert-step` takes FLAT steps only and refuses
   a body containing a block; `insert-block` takes a block opening and refuses one with no
   brace. Each names the other in its refusal. (Tested on lexed tokens, so a brace in a comment

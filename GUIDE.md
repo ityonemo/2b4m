@@ -2440,10 +2440,27 @@ $ printf '@blatted |\nadd(ZERO, n) = n\n[using specialize the-neutral-law(n)]\n'
 inserted 3 line(s) before `conclusion-at-n` in 'zeroIsLeftNeutralTwice', at indent 6
 ```
 
-The one cost is cosmetic: a blatted step lands with its formula and `[by …]` on the
-label's column instead of two past it. **`2b4m fmt <file>` fixes it completely, and
-`edit` does not run fmt for you** — so blat, then fmt. Hand-aligning a heredoc to a
-40-column destination depth is wasted effort and its own source of error.
+**The edit normalizes it for you**, so there is no second step: `insert-step`,
+`insert-block`, `delete-step`, `new-fact` and `move` run `fmt` over the ONE
+declaration they touched. A body piped in flush left comes back in canonical shape
+— label at the anchor's depth, formula and justification two past it, a nested
+block's brace aligned with its header.
+
+**Scoped to the declaration, never the file.** The unit is what you named on the
+command line: `insert-step`/`insert-block`/`delete-step` format their `<theorem>`,
+`new-fact` and `move` format the declaration they placed. Everything else is left
+byte-identical, which matters because a file is not always wholly `fmt`-clean —
+one under `std/` was five lines off in three places, and a whole-file format would
+have rewritten all five on an unrelated one-step insert. The rest of the file is
+not the edit's business.
+
+This is safe because `fmt` is token-based and computes indentation from brace depth
+rather than from surrounding context, so formatting a declaration's slice is
+byte-identical to formatting it inside the whole file. A slice whose braces do not
+balance (the expected state of a generative edit that does not check yet) is left
+alone rather than mangled.
+
+`2b4m fmt <file>` is still there for the whole-file pass when you want it.
 
 ### `insert-block`: you write the opening, the tool closes it
 

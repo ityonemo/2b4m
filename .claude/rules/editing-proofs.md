@@ -48,12 +48,10 @@ transformation that broke the file.
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
 not cover — a mirror proof, a bulk restructuring, a deletion range.
 
-**JUST BLAT PIPED BODIES OUT — do not hand-indent stdin.** 2b4m is whitespace-insensitive and
-`insert-step` re-indents the body from its own margin to the anchor's, so write every line
-flush left and let the tool place it. The only cost is cosmetic (the formula lands on the
-label's column rather than two past it) and `2b4m fmt <file>` fixes it; `edit` does not run
-fmt for you, so blat, then fmt. Hand-aligning a heredoc to a 40-column destination depth is
-wasted effort and its own source of error.
+**JUST BLAT PIPED BODIES OUT — do not hand-indent stdin.** 2b4m is whitespace-insensitive, and
+the generative operations run `fmt` over the one declaration they touched, so write every line
+flush left and let the tool place and normalize it. Hand-aligning a heredoc to a 40-column
+destination depth is wasted effort and its own source of error.
 
 **The two inserts partition on the brace:** `insert-step` is FLAT steps only and refuses a
 body containing a block, `insert-block` wants exactly one brace left open. Each refusal names
