@@ -43,6 +43,8 @@ intheory theFactorialFormulaAtZero
 intheory theFactorialFormulaAtZeroColumn
 intheory thePascalSplitCollapses
 intheory theStepBelowTheDiagonal
+intheory theFactorialFormulaOnTheDiagonal
+intheory theFactorialFormulaForChoose
 
 // C(n, k) = 0 once k exceeds n — the vanishing that bounds the binomial theorem's sum.
 // Induction on n with k universally quantified inside, since the recurrence's step consults
@@ -722,4 +724,235 @@ proof
       mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
       = factorial(succ(n)))
     [by generalize generalize-n]
+qed
+
+// ON THE DIAGONAL the formula is unconditional: the coefficient is ONE, the gap is zero, and
+// `0!` is ONE. NO INDUCTION HYPOTHESIS is needed — which is why the step's `j = n` branch
+// does not consume one, and why `chooseOnTheDiagonalIsOne` rather than the above-diagonal
+// vanishing is what closes it.
+theorem theFactorialFormulaOnTheDiagonal: forall n: Nat;
+  mul(choose(n, n), mul(factorial(n), factorial(monus(n, n)))) = factorial(n)
+proof
+  @on-the-diagonal |
+    forall m: Nat; choose(m, m) = ONE
+    [by cite chooseOnTheDiagonalIsOne]
+  @monus-self |
+    forall i: Nat; monus(i, i) = ZERO
+    [using import(peano_sub) monusSelfVanishes]
+  @zero-factorial |
+    factorial(ZERO) = ONE
+    [using import(peano_factorial) factorialZero]
+  @generalize-n |
+    fix n: Nat {
+      @coefficient-is-one |
+        choose(n, n) = ONE
+        [using specialize on-the-diagonal(n)]
+      @gap-is-zero |
+        monus(n, n) = ZERO
+        [using specialize monus-self(n)]
+      @expanded |
+        mul(choose(n, n), mul(factorial(n), factorial(monus(n, n))))
+          = mul(ONE, mul(factorial(n), ONE))
+        [using chain coefficient-is-one gap-is-zero zero-factorial]
+      @collapse |
+        mul(ONE, mul(factorial(n), ONE)) = factorial(n)
+        [using polynomial(peano)]
+      @conclusion-at-n |
+        mul(choose(n, n), mul(factorial(n), factorial(monus(n, n)))) = factorial(n)
+        [using chain expanded collapse]
+    }
+  @conclusion |
+    forall n: Nat;
+      mul(choose(n, n), mul(factorial(n), factorial(monus(n, n)))) = factorial(n)
+    [by generalize generalize-n]
+qed
+
+// THE FACTORIAL FORMULA: `C(n,k) · k! · (n-k)! = n!`.
+//
+// `k <= n` IS REQUIRED and is the mathematics rather than caution: above the diagonal
+// `C(n,k) = 0` while `n!` is not, so the identity is false there.
+//
+// A TWO-VARIABLE INDUCTION: `k` is quantified INSIDE the induction on `n`, because the step
+// consumes the hypothesis at BOTH `j` and `succ(j)` — that is what Pascal's rule needs. The
+// step then splits three ways, and each branch is its own theorem above:
+//
+//   k = 0             `theFactorialFormulaAtZeroColumn`  (no hypothesis)
+//   k = j+1, j < n    `theStepBelowTheDiagonal`           (both hypothesis halves)
+//   k = j+1, j = n    `theFactorialFormulaOnTheDiagonal`  (no hypothesis)
+//
+// WHAT IT IS FOR: it turns a convolution of factorial-weighted terms into a binomial
+// expansion, which is what `exp(x)·exp(y) = exp(x+y)` runs on.
+theorem theFactorialFormulaForChoose: forall n: Nat; forall k: Nat;
+  less_or_equal(k, n) ->
+  mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)
+proof
+  @at-zero |
+    forall k: Nat; less_or_equal(k, ZERO) ->
+      mul(choose(ZERO, k), mul(factorial(k), factorial(monus(ZERO, k))))
+      = factorial(ZERO)
+    [by cite theFactorialFormulaAtZero]
+  @zero-column |
+    forall m: Nat;
+      mul(choose(m, ZERO), mul(factorial(ZERO), factorial(monus(m, ZERO))))
+      = factorial(m)
+    [by cite theFactorialFormulaAtZeroColumn]
+  @on-the-diagonal |
+    forall m: Nat; mul(choose(m, m), mul(factorial(m), factorial(monus(m, m)))) = factorial(m)
+    [by cite theFactorialFormulaOnTheDiagonal]
+  @below-the-diagonal |
+    forall m: Nat;
+      (forall k: Nat; less_or_equal(k, m) ->
+      mul(choose(m, k), mul(factorial(k), factorial(monus(m, k)))) = factorial(m)) ->
+      (forall j: Nat; less_than(j, m) ->
+      mul(choose(succ(m), succ(j)), mul(factorial(succ(j)), factorial(monus(succ(m), succ(j)))))
+      = factorial(succ(m)))
+    [by cite theStepBelowTheDiagonal]
+  @zero-or-successor |
+    forall m: Nat; m = ZERO or (exists i: Nat; m = succ(i))
+    [using import(peano) zeroOrSucc]
+  @at-most-splits |
+    forall u, v: Nat; less_or_equal(u, v) -> (less_than(u, v) or u = v)
+    [using import(peano_order) lessOrEqualSplit]
+  @strip-successors |
+    forall u, v: Nat; less_or_equal(succ(u), succ(v)) -> less_or_equal(u, v)
+    [using import(peano_order) succReflectsAtMost]
+  @induction-step |
+    fix n: Nat {
+      @given-hypothesis |
+        assume forall k: Nat; less_or_equal(k, n) ->
+          mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n) {
+          @hypothesis |
+            forall k: Nat; less_or_equal(k, n) ->
+              mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)
+            [by hypothesis given-hypothesis]
+          @below-at-n |
+            forall j: Nat; less_than(j, n) ->
+              mul(choose(succ(n), succ(j)), mul(factorial(succ(j)), factorial(monus(succ(n), succ(j)))))
+              = factorial(succ(n))
+            [using specialize below-the-diagonal(n) hypothesis]
+          @generalize-k |
+            fix k: Nat {
+              @given-at-most |
+                assume less_or_equal(k, succ(n)) {
+                  @at-most |
+                    less_or_equal(k, succ(n))
+                    [by hypothesis given-at-most]
+                  @k-shape |
+                    k = ZERO or (exists i: Nat; k = succ(i))
+                    [using specialize zero-or-successor(k)]
+                  @conclusion-at-most |
+                    mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+                      = factorial(succ(n))
+                    case k-shape {
+                      @when-zero |
+                        assume k = ZERO {
+                          @is-zero |
+                            k = ZERO
+                            [by hypothesis when-zero]
+                          @at-the-zero-column |
+                            mul(choose(succ(n), ZERO),
+                              mul(factorial(ZERO), factorial(monus(succ(n), ZERO))))
+                              = factorial(succ(n))
+                            [using specialize zero-column(succ(n))]
+                          @conclusion-when-zero |
+                            mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+                              = factorial(succ(n))
+                            [by rewrite is-zero at-the-zero-column]
+                        }
+                      @when-successor |
+                        assume exists i: Nat; k = succ(i) {
+                          @is-a-successor |
+                            exists i: Nat; k = succ(i)
+                            [by hypothesis when-successor]
+                          @with-predecessor |
+                            unpack i: Nat from is-a-successor {
+                              @k-is-successor |
+                                k = succ(i)
+                                [by hypothesis with-predecessor]
+                              @successor-at-most |
+                                less_or_equal(succ(i), succ(n))
+                                [by rewrite k-is-successor at-most]
+                              @i-at-most-n |
+                                less_or_equal(i, n)
+                                [using specialize strip-successors(i, n) successor-at-most]
+                              @i-splits |
+                                less_than(i, n) or i = n
+                                [using specialize at-most-splits(i, n) i-at-most-n]
+                              @at-the-successor |
+                                mul(choose(succ(n), succ(i)),
+                                  mul(factorial(succ(i)), factorial(monus(succ(n), succ(i)))))
+                                  = factorial(succ(n))
+                                case i-splits {
+                                  @when-below |
+                                    assume less_than(i, n) {
+                                      @below |
+                                        less_than(i, n)
+                                        [by hypothesis when-below]
+                                      @conclusion-when-below |
+                                        mul(choose(succ(n), succ(i)),
+                                          mul(factorial(succ(i)), factorial(monus(succ(n), succ(i)))))
+                                          = factorial(succ(n))
+                                        [using specialize below-at-n(i) below]
+                                    }
+                                  @when-diagonal |
+                                    assume i = n {
+                                      @is-n |
+                                        i = n
+                                        [by hypothesis when-diagonal]
+                                      @at-the-diagonal |
+                                        mul(choose(succ(n), succ(n)),
+                                          mul(factorial(succ(n)), factorial(monus(succ(n), succ(n)))))
+                                          = factorial(succ(n))
+                                        [using specialize on-the-diagonal(succ(n))]
+                                      @conclusion-when-diagonal |
+                                        mul(choose(succ(n), succ(i)),
+                                          mul(factorial(succ(i)), factorial(monus(succ(n), succ(i)))))
+                                          = factorial(succ(n))
+                                        [by rewrite is-n at-the-diagonal]
+                                    }
+                                }
+                              @conclusion-with-predecessor |
+                                mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+                                  = factorial(succ(n))
+                                [by rewrite k-is-successor at-the-successor]
+                            }
+                          @conclusion-when-successor |
+                            mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+                              = factorial(succ(n))
+                            [by unpacked with-predecessor]
+                        }
+                    }
+                }
+              @conclusion-at-k |
+                less_or_equal(k, succ(n)) ->
+                  mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+                  = factorial(succ(n))
+                [by discharge given-at-most]
+            }
+          @conclusion-hypothesis |
+            forall k: Nat; less_or_equal(k, succ(n)) ->
+              mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+              = factorial(succ(n))
+            [by generalize generalize-k]
+        }
+      @conclusion-at-n |
+        (forall k: Nat; less_or_equal(k, n) ->
+          mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)) ->
+          (forall k: Nat; less_or_equal(k, succ(n)) ->
+          mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+          = factorial(succ(n)))
+        [by discharge given-hypothesis]
+    }
+  @step-for-all-n |
+    forall n: Nat;
+      (forall k: Nat; less_or_equal(k, n) ->
+      mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)) ->
+      (forall k: Nat; less_or_equal(k, succ(n)) ->
+      mul(choose(succ(n), k), mul(factorial(k), factorial(monus(succ(n), k))))
+      = factorial(succ(n)))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall k: Nat; less_or_equal(k, n) ->
+      mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n)
+    [using instantiation peano.induction((fun n: Nat => forall k: Nat; less_or_equal(k, n) -> mul(choose(n, k), mul(factorial(k), factorial(monus(n, k)))) = factorial(n))) at-zero step-for-all-n]
 qed
