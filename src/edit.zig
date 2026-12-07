@@ -1411,12 +1411,20 @@ pub fn move(
 
     const body = from_source[span.start..span.end];
 
-    // THE CITATION REWRITE: `import(D) f` where D resolves to the destination
-    // becomes a local `by cite f`. Find D's alias by its PATH, since the alias
-    // name is the source file's choice.
+    // ONE CONDITION, TWO REWRITES. Find the alias the SOURCE uses for the
+    // destination — by PATH, since the alias name is the source file's choice —
+    // and everything naming the destination through it becomes local on arrival:
+    //
+    //   `[using import(D) f]`      -> `[by cite f]`        the fact is local now
+    //   `[using polynomial(D)]`    -> `[using polynomial]` a file cannot name itself
+    //
+    // The second is why a moved proof used to arrive broken: a theory selector
+    // naming the destination has no referent there (`reference not found: 'real'`),
+    // because a file never imports itself and spells its own theory bare.
     const dest_alias = destinationAlias(from_source, from_toks, to_path);
     var rewritten = body;
     var localized: usize = 0;
+    var unqualified: usize = 0;
     if (dest_alias) |alias| {
         const pattern = try std.fmt.allocPrint(arena, "[using import({s}) ", .{alias});
         var out: std.Io.Writer.Allocating = .init(arena);
@@ -1429,6 +1437,22 @@ pub fn move(
         }
         out.writer.writeAll(rest) catch return error.OutOfMemory;
         rewritten = try out.toOwnedSlice();
+
+        // THE THEORY SELECTORS, by name — see `theory_selector_words`.
+        for (theory_selector_words) |word| {
+            const from_pat = try std.fmt.allocPrint(arena, "[using {s}({s})]", .{ word, alias });
+            const to_pat = try std.fmt.allocPrint(arena, "[using {s}]", .{word});
+            var sel_out: std.Io.Writer.Allocating = .init(arena);
+            var sel_rest = rewritten;
+            while (std.mem.indexOf(u8, sel_rest, from_pat)) |at| {
+                sel_out.writer.writeAll(sel_rest[0..at]) catch return error.OutOfMemory;
+                sel_out.writer.writeAll(to_pat) catch return error.OutOfMemory;
+                sel_rest = sel_rest[at + from_pat.len ..];
+                unqualified += 1;
+            }
+            sel_out.writer.writeAll(sel_rest) catch return error.OutOfMemory;
+            rewritten = try sel_out.toOwnedSlice();
+        }
     }
 
     // THE SOURCE: excise the declaration and its manifest entry.
@@ -1479,6 +1503,9 @@ pub fn move(
     if (localized > 0) {
         report.writer.print("  {d} citation(s) became local: `import({s}) …` -> `by cite …`\n", .{ localized, dest_alias.? }) catch return error.OutOfMemory;
     }
+    if (unqualified > 0) {
+        report.writer.print("  {d} theory selector(s) dropped: `({s})` -> bare, the destination's own theory\n", .{ unqualified, dest_alias.? }) catch return error.OutOfMemory;
+    }
     report.writer.writeAll(placed.text) catch return error.OutOfMemory;
     // re-attach the comment block ahead of the placed declaration
     var dest = placed.source.?;
@@ -1516,6 +1543,38 @@ fn splitLeadingComment(body: []const u8) struct { comment: []const u8, declarati
     }
     return .{ .comment = body[0..i], .declaration = body[i..] };
 }
+
+/// Accelerant words whose parenthesized argument is a THEORY ALIAS, so a `move`
+/// must drop it when it names the destination (a file spells its own theory bare).
+///
+/// The authority is each tactic's `schema_slot: .theory_selector` in
+/// `src/Accelerants/`, NOT the parser's `isTheoryRule` — that predicate also
+/// covers words sharing the parenthesized SYNTAX whose argument is something
+/// else entirely, and rewriting those would be a bug:
+///
+///   `model(AdditiveGroup)`                 a locally-declared model — unchanged by a move
+///   `extensionality_quantified(funcExt)`   `schema_slot: .lemma` — an unfold lemma
+///   `assoc(associative)`                   a fact; not a theory rule at all
+///
+/// Matching by NAME rather than by bracket shape is what makes that safe. The
+/// shape does not separate them: `assoc(associative)` ends in `)]` exactly as a
+/// theory selector does (87 corpus uses), so a shape-based rewrite would reach
+/// it. A fact name and a theory alias cannot actually collide in a checkable
+/// file — the engine rejects `assoc(<alias>)` as "names an identifier, not an
+/// axiom/theorem" — but the word list is the reason this code never depends on
+/// that.
+///
+/// `definition_consistency` is the fourth, and is here for completeness rather
+/// than because proofs use it: it is an autocertificate convenience for a
+/// definition block's obligation, so an authored step naming it is already a
+/// smell. It costs one array entry to handle, and a `move` that met one would
+/// otherwise break the same way.
+const theory_selector_words = [_][]const u8{
+    "polynomial",
+    "polynomial_quantified",
+    "arithmetic",
+    "definition_consistency",
+};
 
 /// The local alias a file uses for `path`, read off its `theory X <<< "…"` lines.
 /// Matched on the PATH rather than the name, since the alias is the importing

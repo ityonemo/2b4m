@@ -476,6 +476,26 @@ pub fn addTests(
         "by cite theNeutralLaw",
     );
 
+    // THE SAME CONDITION, A SECOND CONSEQUENCE: a THEORY SELECTOR naming the
+    // destination must lose its parenthetical, because a file spells its own
+    // theory bare and cannot import itself — a stale `polynomial(dest)` arrives
+    // as `reference not found`, which is how this gap was found.
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "theory selector(s) dropped",
+    );
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "[using polynomial_quantified]",
+    );
+    // ONLY the destination's own alias is dropped: a citation naming any OTHER
+    // theory still resolves across the boundary and must survive untouched. The
+    // destination keeps importing `peano`, so `import(peano)` stays as written.
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "import(peano)",
+    );
+
     // unknown declaration / unknown destination are errors
     ctx.failContains(
         &.{ "edit", "move", movable, "noSuchLaw", moved_to },
