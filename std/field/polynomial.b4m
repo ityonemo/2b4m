@@ -16,6 +16,7 @@
 // that constructs the quotient, and it needs a subtraction-of-polynomials step this file
 // does not yet carry; see the closing note.
 
+theory accessed <<< "std/accessed.b4m"
 theory field <<< "std/field.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory ring_mono <<< "std/ring/polynomial/monomial.b4m"
@@ -72,14 +73,21 @@ oper coeff(p: Poly, i: Nat) => F
 axiom polyExtensionality: forall p, q: Poly;
   (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
 
+// F[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions here. Carries `std/accessed.b4m`s uniqueness argument.
+
 axiom aMulPExists: forall p: Poly; forall q: Poly;
   exists r: Poly; forall i: Nat; (coeff(r, i) = convolution(p, q, ZERO, i))
 axiom aAddPExists: forall p: Poly; forall q: Poly;
   exists r: Poly; forall i: Nat; (coeff(r, i) = addF(coeff(p, i), coeff(q, i)))
 axiom aNegPExists: forall p: Poly;
   exists r: Poly; forall i: Nat; (coeff(r, i) = negF(coeff(p, i)))
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
 axiom aMonomialExists: forall a: F; forall k: Nat;
-  exists r: Poly; ((coeff(r, k) = a)) and (forall i: Nat; ((not (i = k)) -> coeff(r, i) = zeroF))
+  exists r: Poly; forall i: Nat;
+  coeff(r, k) = a and ((not (i = k)) -> coeff(r, i) = zeroF)
 
 const ZEROP: Poly
 axiom zeroPolyCoeff: forall i: Nat; coeff(ZEROP, i) = zeroF
@@ -123,7 +131,7 @@ oper convolution(p: Poly, q: Poly, j: Nat, m: Nat) => F:
 oper mulP(p: Poly, q: Poly) => Poly:
   coeff(mulP(p, q), i) = convolution(p, q, ZERO, i).
   existence: aMulPExists,
-  uniqueness: polyExtensionality
+  uniqueness: theFieldProductIsDeterminedByItsCoefficients
 
 // Over a field: a product of nonzeros is nonzero, and the degree of a product is the sum of
 // the degrees. BOTH ARE THEOREMS, proved near the end of this file from
@@ -209,6 +217,12 @@ intheory monomialCoeffAtItsIndex
 intheory monomialCoeffElsewhere
 intheory powerIsGrounded
 intheory evalUpToIsGrounded
+intheory theFieldSumIsDeterminedByItsCoefficients
+intheory theFieldNegationIsDeterminedByItsCoefficients
+intheory theFieldProductIsDeterminedByItsCoefficients
+intheory theFieldMonomialIsDeterminedByItsCoefficients
+
+// F[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
 axiom monomialOneIsTheUnitMonomial: monomialOne = monomial(oneF, ZERO)
 
@@ -219,6 +233,15 @@ axiom isZeroOfMeaning: forall a: F; forall p: Poly;
 // IS the degree. Same statement and same trichotomy argument as `std/ring/polynomial.b4m`'s
 // `degreeIsUnique`, re-proved here because that one is over `ring.Ring` and this sort's
 // coefficients are `field.Field` — there is no sort subsumption to inherit it through.
+// F[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+model FPolyIsAccessed {
+  accessed.Carrier: Poly
+  accessed.Index: Nat
+  accessed.Value: F
+  accessed.at: coeff
+  accessed.carrierExtensionality <- polyExtensionality
+}
+
 lemma degreeIsUnique: forall p: Poly; forall n: Nat;
   (not (p = ZEROP)) -> (not (coeff(p, n) = zeroF)) -> degreeAtMost(p, n) -> n = degree(p)
 proof
@@ -432,12 +455,12 @@ oper tripleRows(p: Poly, q: Poly, r: Poly, i: Nat, m: Nat, n: Nat) => F:
 oper addP(p: Poly, q: Poly) => Poly:
   coeff(addP(p, q), i) = addF(coeff(p, i), coeff(q, i)).
   existence: aAddPExists,
-  uniqueness: polyExtensionality
+  uniqueness: theFieldSumIsDeterminedByItsCoefficients
 
 oper negP(p: Poly) => Poly:
   coeff(negP(p), i) = negF(coeff(p, i)).
   existence: aNegPExists,
-  uniqueness: polyExtensionality
+  uniqueness: theFieldNegationIsDeterminedByItsCoefficients
 
 // `subP(p, q)` is `p - q`. Over a FIELD subtraction is total and honest — it is addition of
 // the negation, with no truncation anywhere — so this is a definition, not a guarded symbol.
@@ -487,7 +510,7 @@ oper monomial(a: F, k: Nat) => Poly:
   coeff(monomial(a, k), k) = a;
   (not (i = k)) -> coeff(monomial(a, k), i) = zeroF.
   existence: aMonomialExists,
-  uniqueness: polyExtensionality
+  uniqueness: theFieldMonomialIsDeterminedByItsCoefficients
 // Transferred: generic in the coefficient ring, so it lives in
 // `std/ring/polynomial/monomial.b4m`.
 lemma aNonzeroMonomialHasItsIndexAsDegree: forall a: F; forall k: Nat;
@@ -6746,7 +6769,6 @@ proof
     [by definition mulP]
 qed
 
-
 // The `succ` step, DERIVED rather than a clause: the definition descends by `prev`
 // (the l-value rule keeps patterns off the left), so this restates it at a successor, where
 // `prevOfSucc` collapses the `prev`. Every call site cites this theorem, not the clause, so
@@ -7260,25 +7282,20 @@ proof
     [by generalize generalize-q]
 qed
 
-
-
 // The successor step, DERIVED rather than a clause: the definition descends by `prev`,
 // so this restates it at a successor, where `prevOfSucc` collapses both `prev`s in one rewrite
 // (they are the same term). Every call site cites this theorem rather than the clause, so the
 // clause's `n != ZERO` guard never reaches them.
-
 
 // The successor step, DERIVED rather than a clause: the definition descends by `prev`,
 // so this restates it at a successor, where `prevOfSucc` collapses all three `prev`s in one
 // rewrite (they are the same term). Every call site cites this theorem rather than the
 // clause.
 
-
 // The successor step, DERIVED rather than a clause. One `rewrite` collapses the single
 // `prev(succ(n))` the clause writes; the anti-diagonal's length argument is already `succ(n)`
 // in both forms and needs nothing. Every call site cites this theorem rather than the
 // clause.
-
 
 // The successor step, DERIVED rather than a clause: the definition descends by `prev`
 // on `m`, so this restates it at a successor there, where `prevOfSucc` collapses all three
@@ -9038,4 +9055,248 @@ proof
     forall i: Nat; forall j: Nat; forall k: Nat;
       k = ZERO or (exists k_at3: Nat; k = succ(k_at3))
     [by generalize generalize-i]
+qed
+
+theorem theFieldSumIsDeterminedByItsCoefficients: forall p: Poly; forall q: Poly;
+  forall v, w: Poly;
+  (forall i: Nat; coeff(v, i) = addF(coeff(p, i), coeff(q, i))) ->
+  (forall i: Nat; coeff(w, i) = addF(coeff(p, i), coeff(q, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @discharge-q |
+            forall v, w: Poly;
+              (forall i: Nat; coeff(v, i) = addF(coeff(p, i), coeff(q, i))) ->
+              (forall i: Nat; coeff(w, i) = addF(coeff(p, i), coeff(q, i))) ->
+              v = w
+            [using model(FPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => addF(coeff(p, i), coeff(q, i))))]
+        }
+      @discharge-p |
+        forall q: Poly;
+          forall v, w: Poly;
+          (forall i: Nat; coeff(v, i) = addF(coeff(p, i), coeff(q, i))) ->
+          (forall i: Nat; coeff(w, i) = addF(coeff(p, i), coeff(q, i))) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: Poly; forall q: Poly;
+      forall v, w: Poly;
+      (forall i: Nat; coeff(v, i) = addF(coeff(p, i), coeff(q, i))) ->
+      (forall i: Nat; coeff(w, i) = addF(coeff(p, i), coeff(q, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theFieldNegationIsDeterminedByItsCoefficients: forall p: Poly;
+  forall v, w: Poly;
+  (forall i: Nat; coeff(v, i) = negF(coeff(p, i))) ->
+  (forall i: Nat; coeff(w, i) = negF(coeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: Poly {
+      @discharge-p |
+        forall v, w: Poly;
+          (forall i: Nat; coeff(v, i) = negF(coeff(p, i))) ->
+          (forall i: Nat; coeff(w, i) = negF(coeff(p, i))) ->
+          v = w
+        [using model(FPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => negF(coeff(p, i))))]
+    }
+  @conclusion |
+    forall p: Poly;
+      forall v, w: Poly;
+      (forall i: Nat; coeff(v, i) = negF(coeff(p, i))) ->
+      (forall i: Nat; coeff(w, i) = negF(coeff(p, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theFieldProductIsDeterminedByItsCoefficients: forall p: Poly; forall q: Poly;
+  forall v, w: Poly;
+  (forall i: Nat; coeff(v, i) = convolution(p, q, ZERO, i)) ->
+  (forall i: Nat; coeff(w, i) = convolution(p, q, ZERO, i)) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: Poly {
+      @generalize-q |
+        fix q: Poly {
+          @discharge-q |
+            forall v, w: Poly;
+              (forall i: Nat; coeff(v, i) = convolution(p, q, ZERO, i)) ->
+              (forall i: Nat; coeff(w, i) = convolution(p, q, ZERO, i)) ->
+              v = w
+            [using model(FPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => convolution(p, q, ZERO, i)))]
+        }
+      @discharge-p |
+        forall q: Poly;
+          forall v, w: Poly;
+          (forall i: Nat; coeff(v, i) = convolution(p, q, ZERO, i)) ->
+          (forall i: Nat; coeff(w, i) = convolution(p, q, ZERO, i)) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: Poly; forall q: Poly;
+      forall v, w: Poly;
+      (forall i: Nat; coeff(v, i) = convolution(p, q, ZERO, i)) ->
+      (forall i: Nat; coeff(w, i) = convolution(p, q, ZERO, i)) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// A TWO-ARMED SPEC still determines the carrier pointwise — it just says what the coefficient
+// is in two cases rather than one. Stated with `i` HOISTED over the conjunction, matching the
+// definition block's obligation: at each index the spec pins `coeff` either by the `k` case or
+// by the away case, so two carriers meeting it agree everywhere and extensionality equates
+// them. `accessed`'s schema takes one right-hand side and so does not fit a two-armed spec;
+// this is the same argument written against the conjunction.
+theorem theFieldMonomialIsDeterminedByItsCoefficients: forall a: F; forall k: Nat;
+  forall v, w: Poly;
+  (forall i: Nat; coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)) ->
+  (forall i: Nat; coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) ->
+  v = w
+proof
+  @extensionality |
+    forall p, q: Poly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
+    [by cite polyExtensionality]
+  @generalize-a |
+    fix a: F {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-v |
+            fix v: Poly {
+              @generalize-w |
+                fix w: Poly {
+                  @given-v |
+                    assume forall i: Nat;
+                      coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF) {
+                      @given-w |
+                        assume forall i: Nat;
+                          coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF) {
+                          @v-spec |
+                            forall i: Nat;
+                              coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)
+                            [by hypothesis given-v]
+                          @w-spec |
+                            forall i: Nat;
+                              coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)
+                            [by hypothesis given-w]
+                          @generalize-index |
+                            fix i: Nat {
+                              @v-here |
+                                coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)
+                                [using specialize v-spec(i)]
+                              @w-here |
+                                coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)
+                                [using specialize w-spec(i)]
+                              @index-splits |
+                                i = k or (not (i = k))
+                                [using tautology]
+                              @when-at-k |
+                                assume i = k {
+                                  @is-k |
+                                    i = k
+                                    [by hypothesis when-at-k]
+                                  @v-at-k |
+                                    coeff(v, k) = a
+                                    [using tautology v-here]
+                                  @w-at-k |
+                                    coeff(w, k) = a
+                                    [using tautology w-here]
+                                  @v-at-i |
+                                    coeff(v, i) = a
+                                    [by rewrite is-k v-at-k]
+                                  @w-at-i |
+                                    coeff(w, i) = a
+                                    [by rewrite is-k w-at-k]
+                                  @w-flipped |
+                                    a = coeff(w, i)
+                                    [by symmetry w-at-i]
+                                  @conclusion-when-at-k |
+                                    coeff(v, i) = coeff(w, i)
+                                    [using chain v-at-i w-flipped]
+                                }
+                              @when-away |
+                                assume not (i = k) {
+                                  @not-k |
+                                    not (i = k)
+                                    [by hypothesis when-away]
+                                  @v-away |
+                                    (not (i = k)) -> coeff(v, i) = zeroF
+                                    [using tautology v-here]
+                                  @w-away |
+                                    (not (i = k)) -> coeff(w, i) = zeroF
+                                    [using tautology w-here]
+                                  @v-zero |
+                                    coeff(v, i) = zeroF
+                                    [using tautology v-away not-k]
+                                  @w-zero |
+                                    coeff(w, i) = zeroF
+                                    [using tautology w-away not-k]
+                                  @w-zero-flipped |
+                                    zeroF = coeff(w, i)
+                                    [by symmetry w-zero]
+                                  @conclusion-when-away |
+                                    coeff(v, i) = coeff(w, i)
+                                    [using chain v-zero w-zero-flipped]
+                                }
+                              @discharge-index |
+                                coeff(v, i) = coeff(w, i)
+                                [by common_conclusion index-splits when-at-k when-away]
+                            }
+                          @agree-pointwise |
+                            forall i: Nat; coeff(v, i) = coeff(w, i)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            v = w
+                            [using specialize extensionality(v, w) agree-pointwise]
+                        }
+                      @conclusion-given-w |
+                        (forall i: Nat;
+                          coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) -> v = w
+                        [by discharge given-w]
+                    }
+                  @conclusion-given-v |
+                    (forall i: Nat;
+                      coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)) ->
+                      (forall i: Nat;
+                      coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) -> v = w
+                    [by discharge given-v]
+                }
+              @discharge-w |
+                forall w: Poly;
+                  (forall i: Nat;
+                  coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)) ->
+                  (forall i: Nat;
+                  coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) -> v = w
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: Poly;
+              (forall i: Nat;
+              coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)) ->
+              (forall i: Nat;
+              coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) -> v = w
+            [by generalize generalize-v]
+        }
+      @discharge-k |
+        forall k: Nat; forall v, w: Poly;
+          (forall i: Nat;
+          coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)) ->
+          (forall i: Nat;
+          coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) -> v = w
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: F; forall k: Nat; forall v, w: Poly;
+      (forall i: Nat;
+      coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroF)) ->
+      (forall i: Nat;
+      coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroF)) -> v = w
+    [by generalize generalize-a]
 qed

@@ -21,6 +21,7 @@
 // `model(FieldPolyModelsRingPoly)` re-checks that inner transfer when carried here, and so
 // demands std/ring/polynomial.b4m's layer too. Theorems proved DIRECTLY in F[x] travel with
 // only what is mapped below.
+theory accessed <<< "std/accessed.b4m"
 theory fieldpoly <<< "std/field/polynomial.b4m"
 theory rational <<< "std/rational.b4m"
 theory peano <<< "std/peano.b4m"
@@ -42,20 +43,20 @@ const QZEROP: QPoly
 oper qaddP(p: QPoly, q: QPoly) => QPoly:
   qcoeff(qaddP(p, q), i) = rational.add(qcoeff(p, i), qcoeff(q, i)).
   existence: aQaddPExists,
-  uniqueness: qPolyExtensionality
+  uniqueness: theRationalSumIsDeterminedByItsCoefficients
 oper qnegP(p: QPoly) => QPoly:
   qcoeff(qnegP(p), i) = rational.neg(qcoeff(p, i)).
   existence: aQnegPExists,
-  uniqueness: qPolyExtensionality
+  uniqueness: theRationalNegationIsDeterminedByItsCoefficients
 oper qmulP(p: QPoly, q: QPoly) => QPoly:
   qcoeff(qmulP(p, q), i) = qconvolution(p, q, NAT_ZERO, i).
   existence: aQmulPExists,
-  uniqueness: qPolyExtensionality
+  uniqueness: theRationalProductIsDeterminedByItsCoefficients
 oper qmonomial(a: Q, k: Nat) => QPoly:
   qcoeff(qmonomial(a, k), k) = a;
   (not (i = k)) -> qcoeff(qmonomial(a, k), i) = ZERO.
   existence: aQmonomialExists,
-  uniqueness: qPolyExtensionality
+  uniqueness: theRationalMonomialIsDeterminedByItsCoefficients
 // the degree layer, restated over ℚ exactly as F[x] states it — needed for Gauss's monic
 // bookkeeping, which reads off leading coefficients.
 pred qdegreeAtMost(p: QPoly, n: Nat)
@@ -80,14 +81,21 @@ oper qconvolution(p: QPoly, q: QPoly, j: Nat, m: Nat) => Q:
 axiom qPolyExtensionality: forall p, q: QPoly;
   (forall i: Nat; qcoeff(p, i) = qcoeff(q, i)) -> p = q
 
+// ℚ[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
+
 axiom aQaddPExists: forall p: QPoly; forall q: QPoly;
   exists r: QPoly; forall i: Nat; (qcoeff(r, i) = rational.add(qcoeff(p, i), qcoeff(q, i)))
 axiom aQnegPExists: forall p: QPoly;
   exists r: QPoly; forall i: Nat; (qcoeff(r, i) = rational.neg(qcoeff(p, i)))
 axiom aQmulPExists: forall p: QPoly; forall q: QPoly;
   exists r: QPoly; forall i: Nat; (qcoeff(r, i) = qconvolution(p, q, NAT_ZERO, i))
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
 axiom aQmonomialExists: forall a: Q; forall k: Nat;
-  exists r: QPoly; ((qcoeff(r, k) = a)) and (forall i: Nat; ((not (i = k)) -> qcoeff(r, i) = ZERO))
+  exists r: QPoly; forall i: Nat;
+  qcoeff(r, k) = a and ((not (i = k)) -> qcoeff(r, i) = ZERO)
 axiom qZeroPolyCoeff: forall i: Nat; qcoeff(QZEROP, i) = ZERO
 axiom qDegreeAtMostMeaning: forall p: QPoly; forall n: Nat;
   qdegreeAtMost(p, n) iff
@@ -183,6 +191,13 @@ intheory qClearedSumSucc
 intheory qClearedSumIsGrounded
 intheory qmonusIsGrounded
 intheory qcappedRunIsGrounded
+intheory theRationalNegationIsDeterminedByItsCoefficients
+intheory theRationalProductIsDeterminedByItsCoefficients
+intheory theRationalMonomialIsDeterminedByItsCoefficients
+intheory theRationalSumIsDeterminedByItsCoefficients
+
+// ℚ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+
 axiom integerDecompositionMeaning: forall p, q: QPoly; forall r, s: Q; forall n: Nat;
   isTheIntegerDecomposition(p, q, r, s, n) iff
   (isInteger(r) and isInteger(s) and rational.nonzero(s) and
@@ -265,6 +280,15 @@ model RationalPolynomials {
 pred hasIntegerCoefficientsUpTo(p: QPoly, n: Nat)
 // The zero polynomial has integer coefficients: every one of them is ℚ's NAT_ZERO, which is an
 // integer. The first fact a consumer needs, and a check that the layer is wired up.
+// ℚ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+model QPolyIsAccessed {
+  accessed.Carrier: QPoly
+  accessed.Index: Nat
+  accessed.Value: Q
+  accessed.at: qcoeff
+  accessed.carrierExtensionality <- qPolyExtensionality
+}
+
 theorem theZeroPolynomialHasIntegerCoefficients: forall n: Nat;
   hasIntegerCoefficientsUpTo(QZEROP, n)
 proof
@@ -2426,7 +2450,6 @@ qed
 // one-line theorem under the name it had as an axiom. These add no assumption: every one is
 // proved `[by definition(N) <symbol>]`.
 
-
 theorem qAddPolyCoeff:
   forall p, q: QPoly; forall i: Nat;
   qcoeff(qaddP(p, q), i) = rational.add(qcoeff(p, i), qcoeff(q, i))
@@ -2565,13 +2588,11 @@ proof
     [by generalize generalize-p]
 qed
 
-
 // The `succ` step, now DERIVED rather than transcribed: the definition descends by `prev`
 // (the l-value rule keeps patterns off the left), so this restates it at a successor, where
 // `prevOfSucc` collapses the `prev`. The STATEMENT is unchanged, which is what confines the
 // migration — every call site cites this theorem, not the clause, so the clause's `j != NAT_ZERO`
 // guard never reaches them.
-
 
 // The step: groundedness below `peano.succ(n)` gives it at `peano.succ(n)`. Either the predecessor `n`
 // is itself the base (the right disjunct fires) or the inductive hypothesis supplies it. The
@@ -2745,8 +2766,6 @@ proof
     [by generalize generalize-q]
 qed
 
-
-
 // The step: groundedness below `peano.succ(n)` gives it at `peano.succ(n)`. Either the predecessor `n`
 // is itself the base (the right disjunct fires) or the inductive hypothesis supplies it. The
 // riding exponents `j` and `c` take no part — the generated predicate does not mention them.
@@ -2918,7 +2937,6 @@ proof
     forall q, r: QPoly; forall j, c: Nat; forall n: Nat; n != NAT_ZERO -> qrsegmentGrounded(n)
     [by generalize generalize-q]
 qed
-
 
 theorem qPowerZero:
   forall a: Q; qpower(a, peano.ZERO) = rational.ONE
@@ -3099,7 +3117,6 @@ proof
     forall a: Q; forall n: peano.Nat; n != peano.ZERO -> qpowerGrounded(n)
     [by generalize generalize-a]
 qed
-
 
 // The successor step, now DERIVED rather than transcribed: the definition descends by
 // `peano.prev`, so this restates it at a successor, where `prevOfSucc` collapses all three
@@ -3508,9 +3525,6 @@ proof
     [by generalize generalize-p]
 qed
 
-
-
-
 // The `peano.succ` step, now DERIVED rather than transcribed: the definition descends by `peano.prev`, so
 // this restates it at a successor, where `prevOfSucc` collapses all three `peano.prev(peano.succ(n))` sites
 // in one rewrite. The STATEMENT is unchanged, which is what keeps the migration confined —
@@ -3681,26 +3695,21 @@ proof
     [by generalize generalize-q]
 qed
 
-
-
 // The successor step, now DERIVED rather than transcribed: the definition descends by `prev`,
 // so this restates it at a successor, where `prevOfSucc` collapses both `prev`s in one rewrite
 // (they are the same term). The STATEMENT is unchanged, which keeps the migration confined —
 // every call site cites this theorem rather than the clause, so the clause's `n != NAT_ZERO` guard
 // never reaches them.
 
-
 // The successor step, now DERIVED rather than transcribed: the definition descends by `prev`,
 // so this restates it at a successor, where `prevOfSucc` collapses all three `prev`s in one
 // rewrite (they are the same term). The STATEMENT is unchanged, which keeps the migration
 // confined — every call site cites this theorem rather than the clause.
 
-
 // The successor step, now DERIVED rather than transcribed. One `rewrite` collapses the single
 // `peano.prev(peano.succ(n))` the clause writes; the anti-diagonal's length argument is already `peano.succ(n)`
 // in both forms and needs nothing. The STATEMENT is unchanged, which keeps the migration
 // confined — every call site cites this theorem rather than the clause.
-
 
 // The successor step, now DERIVED rather than transcribed: the definition descends by `prev`
 // on `m`, so this restates it at a successor there, where `prevOfSucc` collapses all three
@@ -5034,4 +5043,248 @@ proof
     forall i: Nat; forall j: Nat; forall k: Nat;
       k = NAT_ZERO or (exists k_at3: Nat; k = peano.succ(k_at3))
     [by generalize generalize-i]
+qed
+
+theorem theRationalNegationIsDeterminedByItsCoefficients: forall p: QPoly;
+  forall v, w: QPoly;
+  (forall i: Nat; qcoeff(v, i) = rational.neg(qcoeff(p, i))) ->
+  (forall i: Nat; qcoeff(w, i) = rational.neg(qcoeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: QPoly {
+      @discharge-p |
+        forall v, w: QPoly;
+          (forall i: Nat; qcoeff(v, i) = rational.neg(qcoeff(p, i))) ->
+          (forall i: Nat; qcoeff(w, i) = rational.neg(qcoeff(p, i))) ->
+          v = w
+        [using model(QPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => rational.neg(qcoeff(p, i))))]
+    }
+  @conclusion |
+    forall p: QPoly;
+      forall v, w: QPoly;
+      (forall i: Nat; qcoeff(v, i) = rational.neg(qcoeff(p, i))) ->
+      (forall i: Nat; qcoeff(w, i) = rational.neg(qcoeff(p, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theRationalProductIsDeterminedByItsCoefficients: forall p: QPoly; forall q: QPoly;
+  forall v, w: QPoly;
+  (forall i: Nat; qcoeff(v, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+  (forall i: Nat; qcoeff(w, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: QPoly {
+      @generalize-q |
+        fix q: QPoly {
+          @discharge-q |
+            forall v, w: QPoly;
+              (forall i: Nat; qcoeff(v, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+              (forall i: Nat; qcoeff(w, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+              v = w
+            [using model(QPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => qconvolution(p, q, NAT_ZERO, i)))]
+        }
+      @discharge-p |
+        forall q: QPoly;
+          forall v, w: QPoly;
+          (forall i: Nat; qcoeff(v, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+          (forall i: Nat; qcoeff(w, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: QPoly; forall q: QPoly;
+      forall v, w: QPoly;
+      (forall i: Nat; qcoeff(v, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+      (forall i: Nat; qcoeff(w, i) = qconvolution(p, q, NAT_ZERO, i)) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// A TWO-ARMED SPEC still determines the carrier pointwise — it just says what the coefficient
+// is in two cases rather than one. Stated with `i` HOISTED over the conjunction, matching the
+// definition block's obligation: at each index the spec pins `coeff` either by the `k` case or
+// by the away case, so two carriers meeting it agree everywhere and extensionality equates
+// them. `accessed`'s schema takes one right-hand side and so does not fit a two-armed spec;
+// this is the same argument written against the conjunction.
+theorem theRationalMonomialIsDeterminedByItsCoefficients: forall a: Q; forall k: Nat;
+  forall v, w: QPoly;
+  (forall i: Nat; qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)) ->
+  (forall i: Nat; qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) ->
+  v = w
+proof
+  @extensionality |
+    forall p, q: QPoly; (forall i: Nat; qcoeff(p, i) = qcoeff(q, i)) -> p = q
+    [by cite qPolyExtensionality]
+  @generalize-a |
+    fix a: Q {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-v |
+            fix v: QPoly {
+              @generalize-w |
+                fix w: QPoly {
+                  @given-v |
+                    assume forall i: Nat;
+                      qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO) {
+                      @given-w |
+                        assume forall i: Nat;
+                          qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO) {
+                          @v-spec |
+                            forall i: Nat;
+                              qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)
+                            [by hypothesis given-v]
+                          @w-spec |
+                            forall i: Nat;
+                              qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)
+                            [by hypothesis given-w]
+                          @generalize-index |
+                            fix i: Nat {
+                              @v-here |
+                                qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)
+                                [using specialize v-spec(i)]
+                              @w-here |
+                                qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)
+                                [using specialize w-spec(i)]
+                              @index-splits |
+                                i = k or (not (i = k))
+                                [using tautology]
+                              @when-at-k |
+                                assume i = k {
+                                  @is-k |
+                                    i = k
+                                    [by hypothesis when-at-k]
+                                  @v-at-k |
+                                    qcoeff(v, k) = a
+                                    [using tautology v-here]
+                                  @w-at-k |
+                                    qcoeff(w, k) = a
+                                    [using tautology w-here]
+                                  @v-at-i |
+                                    qcoeff(v, i) = a
+                                    [by rewrite is-k v-at-k]
+                                  @w-at-i |
+                                    qcoeff(w, i) = a
+                                    [by rewrite is-k w-at-k]
+                                  @w-flipped |
+                                    a = qcoeff(w, i)
+                                    [by symmetry w-at-i]
+                                  @conclusion-when-at-k |
+                                    qcoeff(v, i) = qcoeff(w, i)
+                                    [using chain v-at-i w-flipped]
+                                }
+                              @when-away |
+                                assume not (i = k) {
+                                  @not-k |
+                                    not (i = k)
+                                    [by hypothesis when-away]
+                                  @v-away |
+                                    (not (i = k)) -> qcoeff(v, i) = ZERO
+                                    [using tautology v-here]
+                                  @w-away |
+                                    (not (i = k)) -> qcoeff(w, i) = ZERO
+                                    [using tautology w-here]
+                                  @v-zero |
+                                    qcoeff(v, i) = ZERO
+                                    [using tautology v-away not-k]
+                                  @w-zero |
+                                    qcoeff(w, i) = ZERO
+                                    [using tautology w-away not-k]
+                                  @w-zero-flipped |
+                                    ZERO = qcoeff(w, i)
+                                    [by symmetry w-zero]
+                                  @conclusion-when-away |
+                                    qcoeff(v, i) = qcoeff(w, i)
+                                    [using chain v-zero w-zero-flipped]
+                                }
+                              @discharge-index |
+                                qcoeff(v, i) = qcoeff(w, i)
+                                [by common_conclusion index-splits when-at-k when-away]
+                            }
+                          @agree-pointwise |
+                            forall i: Nat; qcoeff(v, i) = qcoeff(w, i)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            v = w
+                            [using specialize extensionality(v, w) agree-pointwise]
+                        }
+                      @conclusion-given-w |
+                        (forall i: Nat;
+                          qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) -> v = w
+                        [by discharge given-w]
+                    }
+                  @conclusion-given-v |
+                    (forall i: Nat;
+                      qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)) ->
+                      (forall i: Nat;
+                      qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) -> v = w
+                    [by discharge given-v]
+                }
+              @discharge-w |
+                forall w: QPoly;
+                  (forall i: Nat;
+                  qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)) ->
+                  (forall i: Nat;
+                  qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) -> v = w
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: QPoly;
+              (forall i: Nat;
+              qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)) ->
+              (forall i: Nat;
+              qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) -> v = w
+            [by generalize generalize-v]
+        }
+      @discharge-k |
+        forall k: Nat; forall v, w: QPoly;
+          (forall i: Nat;
+          qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)) ->
+          (forall i: Nat;
+          qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) -> v = w
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Q; forall k: Nat; forall v, w: QPoly;
+      (forall i: Nat;
+      qcoeff(v, k) = a and ((not (i = k)) -> qcoeff(v, i) = ZERO)) ->
+      (forall i: Nat;
+      qcoeff(w, k) = a and ((not (i = k)) -> qcoeff(w, i) = ZERO)) -> v = w
+    [by generalize generalize-a]
+qed
+
+theorem theRationalSumIsDeterminedByItsCoefficients: forall p: QPoly; forall q: QPoly;
+  forall v, w: QPoly;
+  (forall i: Nat; qcoeff(v, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+  (forall i: Nat; qcoeff(w, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: QPoly {
+      @generalize-q |
+        fix q: QPoly {
+          @discharge-q |
+            forall v, w: QPoly;
+              (forall i: Nat; qcoeff(v, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+              (forall i: Nat; qcoeff(w, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+              v = w
+            [using model(QPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => rational.add(qcoeff(p, i), qcoeff(q, i))))]
+        }
+      @discharge-p |
+        forall q: QPoly;
+          forall v, w: QPoly;
+          (forall i: Nat; qcoeff(v, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+          (forall i: Nat; qcoeff(w, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: QPoly; forall q: QPoly;
+      forall v, w: QPoly;
+      (forall i: Nat; qcoeff(v, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+      (forall i: Nat; qcoeff(w, i) = rational.add(qcoeff(p, i), qcoeff(q, i))) ->
+      v = w
+    [by generalize generalize-p]
 qed

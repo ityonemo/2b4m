@@ -16,6 +16,7 @@
 //     `std/ring/polynomial/leading.b4m`'s `theProductsLeadingCoefficient`.
 // Together: for nonzero p, q the coefficient at deg p + deg q is a product of two surviving
 // leading coefficients, so it survives, so the product is not the zero polynomial.
+theory accessed <<< "std/accessed.b4m"
 theory ring <<< "std/ring.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory ring_leading <<< "std/ring/polynomial/leading.b4m"
@@ -39,15 +40,15 @@ const ZONEP: ZnPoly
 oper zaddP(p: ZnPoly, q: ZnPoly) => ZnPoly:
   zcoeff(zaddP(p, q), i) = mod_n.add(zcoeff(p, i), zcoeff(q, i)).
   existence: aZaddPExists,
-  uniqueness: zPolyExtensionality
+  uniqueness: theZnSumIsDeterminedByItsCoefficients
 oper znegP(p: ZnPoly) => ZnPoly:
   zcoeff(znegP(p), i) = mod_n.neg(zcoeff(p, i)).
   existence: aZnegPExists,
-  uniqueness: zPolyExtensionality
+  uniqueness: theZnNegationIsDeterminedByItsCoefficients
 oper zmulP(p: ZnPoly, q: ZnPoly) => ZnPoly:
   zcoeff(zmulP(p, q), i) = zconvolution(p, q, ZERO, i).
   existence: aZmulPExists,
-  uniqueness: zPolyExtensionality
+  uniqueness: theZnProductIsDeterminedByItsCoefficients
 oper zconvolution(p: ZnPoly, q: ZnPoly, j: Nat, m: Nat) => Zn:
   zconvolution(p, q, j, ZERO) = mod_n.mul(zcoeff(p, j), zcoeff(q, ZERO));
   zconvolution(p, q, j, m) = mod_n.add(mod_n.mul(zcoeff(p, j), zcoeff(q, m)), zconvolution(p, q, peano.succ(j), peano.prev(m))) when m != ZERO.
@@ -58,6 +59,9 @@ pred zdegreeAtMost(p: ZnPoly, n: Nat)
 // the coefficient equations: ℤ_p[x]'s own primitives, mirroring ring/polynomial.b4m's
 axiom zPolyExtensionality: forall p, q: ZnPoly;
   (forall i: Nat; zcoeff(p, i) = zcoeff(q, i)) -> p = q
+
+// ℤ_N[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
 
 axiom aZaddPExists: forall p: ZnPoly; forall q: ZnPoly;
   exists r: ZnPoly; forall i: Nat; (zcoeff(r, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i)))
@@ -86,6 +90,11 @@ intheory zMulPolyCoeff
 intheory zConvolutionZero
 intheory zConvolutionSucc
 intheory zConvolutionIsGrounded
+intheory theZnSumIsDeterminedByItsCoefficients
+intheory theZnNegationIsDeterminedByItsCoefficients
+intheory theZnProductIsDeterminedByItsCoefficients
+
+// ℤ_N[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
 // -- the domain property -------------------------------------------------------------------
 
@@ -139,6 +148,15 @@ model ModNPolynomials {
 }
 
 // The product's leading coefficient, transferred.
+// ℤ_N[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+model ZnPolyIsAccessed {
+  accessed.Carrier: ZnPoly
+  accessed.Index: Nat
+  accessed.Value: Zn
+  accessed.at: zcoeff
+  accessed.carrierExtensionality <- zPolyExtensionality
+}
+
 lemma theProductsLeadingCoefficientInZn: forall p, q: ZnPoly; forall m, n: Nat;
   zdegreeAtMost(p, m) -> zdegreeAtMost(q, n) ->
   zcoeff(zmulP(p, q), add(m, n)) =
@@ -556,5 +574,102 @@ proof
   @conclusion |
     forall p: ZnPoly; forall q: ZnPoly; forall j: Nat; forall m: Nat;
       m != ZERO -> zconvolutionGrounded(m)
+    [by generalize generalize-p]
+qed
+
+// -- the uniqueness obligations ---------------------------------------------------------------
+//
+// One per implicit definition, each a single citation of `accessed`'s schema at that
+// operation's own coefficient spec.
+
+theorem theZnSumIsDeterminedByItsCoefficients: forall p: ZnPoly; forall q: ZnPoly;
+  forall v, w: ZnPoly;
+  (forall i: Nat; zcoeff(v, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+  (forall i: Nat; zcoeff(w, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: ZnPoly {
+      @generalize-q |
+        fix q: ZnPoly {
+          @discharge-q |
+            forall v, w: ZnPoly;
+              (forall i: Nat; zcoeff(v, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+              (forall i: Nat; zcoeff(w, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+              v = w
+            [using model(ZnPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => mod_n.add(zcoeff(p, i), zcoeff(q, i))))]
+        }
+      @discharge-p |
+        forall q: ZnPoly;
+          forall v, w: ZnPoly;
+          (forall i: Nat; zcoeff(v, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+          (forall i: Nat; zcoeff(w, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: ZnPoly; forall q: ZnPoly;
+      forall v, w: ZnPoly;
+      (forall i: Nat; zcoeff(v, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+      (forall i: Nat; zcoeff(w, i) = mod_n.add(zcoeff(p, i), zcoeff(q, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theZnNegationIsDeterminedByItsCoefficients: forall p: ZnPoly;
+  forall v, w: ZnPoly;
+  (forall i: Nat; zcoeff(v, i) = mod_n.neg(zcoeff(p, i))) ->
+  (forall i: Nat; zcoeff(w, i) = mod_n.neg(zcoeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: ZnPoly {
+      @discharge-p |
+        forall v, w: ZnPoly;
+          (forall i: Nat; zcoeff(v, i) = mod_n.neg(zcoeff(p, i))) ->
+          (forall i: Nat; zcoeff(w, i) = mod_n.neg(zcoeff(p, i))) ->
+          v = w
+        [using model(ZnPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => mod_n.neg(zcoeff(p, i))))]
+    }
+  @conclusion |
+    forall p: ZnPoly;
+      forall v, w: ZnPoly;
+      (forall i: Nat; zcoeff(v, i) = mod_n.neg(zcoeff(p, i))) ->
+      (forall i: Nat; zcoeff(w, i) = mod_n.neg(zcoeff(p, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theZnProductIsDeterminedByItsCoefficients: forall p: ZnPoly; forall q: ZnPoly;
+  forall v, w: ZnPoly;
+  (forall i: Nat; zcoeff(v, i) = zconvolution(p, q, ZERO, i)) ->
+  (forall i: Nat; zcoeff(w, i) = zconvolution(p, q, ZERO, i)) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: ZnPoly {
+      @generalize-q |
+        fix q: ZnPoly {
+          @discharge-q |
+            forall v, w: ZnPoly;
+              (forall i: Nat; zcoeff(v, i) = zconvolution(p, q, ZERO, i)) ->
+              (forall i: Nat; zcoeff(w, i) = zconvolution(p, q, ZERO, i)) ->
+              v = w
+            [using model(ZnPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => zconvolution(p, q, ZERO, i)))]
+        }
+      @discharge-p |
+        forall q: ZnPoly;
+          forall v, w: ZnPoly;
+          (forall i: Nat; zcoeff(v, i) = zconvolution(p, q, ZERO, i)) ->
+          (forall i: Nat; zcoeff(w, i) = zconvolution(p, q, ZERO, i)) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: ZnPoly; forall q: ZnPoly;
+      forall v, w: ZnPoly;
+      (forall i: Nat; zcoeff(v, i) = zconvolution(p, q, ZERO, i)) ->
+      (forall i: Nat; zcoeff(w, i) = zconvolution(p, q, ZERO, i)) ->
+      v = w
     [by generalize generalize-p]
 qed

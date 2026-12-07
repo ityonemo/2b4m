@@ -970,6 +970,30 @@ pub fn consistencyPairName(self: *InternPool, arena: std.mem.Allocator, symbol: 
     return self.internString(text);
 }
 
+/// `definition-<symbol>-existence` / `definition-<symbol>-uniqueness`, the staged theorems a
+/// determinacy obligation is checked through. Same unwritable-from-source shape as
+/// `consistencyPairName`: the `definition-` kebab half is rejected in a declaration-name
+/// position, so an author cannot collide with one.
+pub fn determinacyObligationName(self: *InternPool, arena: std.mem.Allocator, symbol: []const u8, which: []const u8) std.mem.Allocator.Error!StrId {
+    const text = try std.fmt.allocPrint(arena, "definition-{s}-{s}", .{ symbol, which });
+    return self.internString(text);
+}
+
+/// If `name` is a determinacy obligation's mangled name, the symbol and which half it is;
+/// else null. Lets the manifest and lint exemptions recognize one without re-deriving it.
+pub fn determinacyObligationParts(name: []const u8) ?struct { symbol: []const u8, which: []const u8 } {
+    const prefix = "definition-";
+    if (!std.mem.startsWith(u8, name, prefix)) return null;
+    for ([_][]const u8{ "existence", "uniqueness" }) |which| {
+        const suffix_len = which.len + 1; // the `-` too
+        if (name.len < prefix.len + 1 + suffix_len) continue;
+        if (!std.mem.endsWith(u8, name, which)) continue;
+        if (name[name.len - suffix_len] != '-') continue;
+        return .{ .symbol = name[prefix.len .. name.len - suffix_len], .which = which };
+    }
+    return null;
+}
+
 /// If `name` is a consistency obligation's mangled name, the symbol and the two clause
 /// indices it relates; else null — the inverse of `consistencyPairName`, so a diagnostic can
 /// say "`swap` clauses 0 and 1" instead of echoing a spelling the author never wrote.

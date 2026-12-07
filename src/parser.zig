@@ -696,6 +696,68 @@ pub const Parser = struct {
     /// parser needs no sorts. With no qualified pattern (a file that owns its own
     /// constructors, or the complementary route, which needs no schema at all) the step goes
     /// bare and the names resolve locally.
+    /// Stage the theorem that CHECKS a determinacy obligation: its statement is the
+    /// SYNTHESIZED obligation, and its one step cites the fact the author named. So the
+    /// author's fact is checked two ways at once, which is exactly what the form promised and
+    /// never delivered:
+    ///
+    ///   - CORRECT SHAPE — the citation only discharges a statement that matches, so a fact
+    ///     stating something else fails with both formulas printed;
+    ///   - TRUE — the cited fact must itself be proved or disclosed, so naming an `axiom`
+    ///     keeps it visible to `--axioms` instead of hiding behind a `— DEFINITION` line.
+    ///
+    /// Without this a block could name anything: `existence: trivial` against
+    /// `theorem trivial: ZERO = ZERO` was accepted, and a clause characterizing a value that
+    /// cannot exist then derived `ZERO = ONE` under strict check with zero holes.
+    fn stageDeterminacyTheorem(
+        self: *Parser,
+        name: Token,
+        which: []const u8,
+        obligation: *const ast.Expr,
+        named: Token,
+    ) ParseError!void {
+        const ip = self.interner orelse return; // fmt/lint/query parse without interning
+        var mangled = name;
+        mangled.name = ip.determinacyObligationName(self.arena, self.text(name), which) catch {
+            self.intern_oom = true;
+            return;
+        };
+        const rule = ip.internString("cite") catch {
+            self.intern_oom = true;
+            return;
+        };
+        var rule_tok = name;
+        rule_tok.name = rule;
+        const label = ip.internString("conclusion") catch {
+            self.intern_oom = true;
+            return;
+        };
+        var label_tok = name;
+        label_tok.name = label;
+        const refs = try self.arena.alloc(Token, 1);
+        refs[0] = named;
+        const steps = try self.arena.alloc(ast.Step, 1);
+        steps[0] = .{ .label = label_tok, .body = .{ .claim = .{
+            .formula = obligation,
+            .kind = .by,
+            .rule = rule_tok,
+            .schema = null,
+            .args = &.{},
+            .refs = refs,
+        } } };
+        try self.pending.append(self.arena, .{
+            .theorem = .{
+                .local = .{
+                    // EXPORTED for the same reason a consistency obligation is: the
+                    // uncited-lemma check would reject it (discharging it IS its purpose) and
+                    // the name is unwritable from source, so exporting reaches nobody.
+                    .fact = .{ .name = mangled, .formula = obligation },
+                    .steps = steps,
+                },
+            },
+        });
+    }
+
     fn stageConsistencyTheorem(self: *Parser, name: Token, obligation: *const ast.Expr, p: usize, arms: usize, selector: ?Token) ParseError!void {
         const ip = self.interner orelse return; // fmt/lint/query parse without interning
         const cons: ast.Consistency = .{ .arms = arms, .entries = &.{} };
@@ -1310,22 +1372,47 @@ pub const Parser = struct {
         name: Token,
         params: []const ast.Binder,
         clauses: []const Clause,
+        requires: ?*const ast.Expr,
     ) ParseError!Obligations {
-        const witness = try self.freshBinder(name, "v");
-        const other = try self.freshBinder(name, "w");
+        // Freshened against the DECLARATION'S PARAMETERS, and `other` against `witness` too.
+        const witness = try self.freshBinder(name, "v", params);
+        var avoid_w: std.ArrayList(ast.Binder) = .empty;
+        try avoid_w.appendSlice(self.arena, params);
+        try avoid_w.append(self.arena, witness);
+        const other = try self.freshBinder(name, "w", avoid_w.items);
 
         // EACH ARM at a given value, with the arm's OWN free variables bound inside it. Per
         // arm rather than once for the block: `rmonomial`'s two clauses bind different
         // variables (`k` is a parameter, `i` is the second arm's alone), so hoisting them
         // together would over-quantify the first arm.
-        const at_v = try self.armsAt(name, params, clauses, witness.name);
-        const at_w = try self.armsAt(name, params, clauses, other.name);
+        // A SINGLE ARM'S CONDITION IS NOT INLINED ON EITHER OBLIGATION. For existence it must
+        // relativize OUTSIDE the existential (below); for uniqueness it drops entirely — "at
+        // most one value satisfies this property" holds wherever the property is written, and
+        // the corpus's one PROVED obligation (`hasSizeIsUnique`) states exactly that unguarded
+        // form. With SEVERAL arms the conditions partition the domain and each must stay on its
+        // own arm, or the conjunction collapses to a contradiction (`swap`'s three arms).
+        const inline_conds = clauses.len != 1;
+        const at_v = try self.armsAt(name, params, clauses, witness.name, inline_conds);
+        const at_w = try self.armsAt(name, params, clauses, other.name, inline_conds);
+
+        // EXISTENCE RELATIVIZES ON A SINGLE ARM'S CONDITION INSTEAD OF CARRYING IT INSIDE.
+        // `size`'s one arm is `hasSize(a, size(a)) when isFinite(a)`, and the obligation must
+        // be `isFinite(a) -> exists v; hasSize(a, v)`. Stating it as
+        // `exists v; isFinite(a) -> hasSize(a, v)` is UNSOUND as an obligation: the implication
+        // holds vacuously for any `v` when the condition is false, so it is satisfiable without
+        // the value existing at all. The corpus's hand-written `sizeExistsWhenFinite` has the
+        // antecedent outside, which is the shape that means something.
+        //
+        // Only for a SINGLE-ARM block: with several arms the conditions partition the domain
+        // and no one of them relativizes the whole claim.
+        const ex_inner = at_v;
+        const ex_guard: ?*const ast.Expr = if (clauses.len == 1) clauses[0].guard else null;
 
         // existence: exists v; <arms at v>
         const one_v = try self.arena.alloc(ast.Binder, 1);
         one_v[0] = witness;
         const ex_node = try self.arena.create(ast.Expr);
-        ex_node.* = .{ .quant = .{ .q = .exists, .tok = name, .binders = one_v, .body = at_v } };
+        ex_node.* = .{ .quant = .{ .q = .exists, .tok = name, .binders = one_v, .body = ex_inner } };
 
         // uniqueness: forall v w; <at v> -> <at w> -> v = w
         const v_ref = try self.arena.create(ast.Expr);
@@ -1336,14 +1423,22 @@ pub const Parser = struct {
         const un_body = try self.binary(.implies, name, at_v, try self.binary(.implies, name, at_w, same));
         const un_quantified = try self.quantifyOver(.forall, name, &.{ witness, other }, un_body);
 
-        // the DECLARATION's guard, as an antecedent, then the parameters outside. Read off the
-        // first arm: a `requires` guard belongs to the declaration, so every arm carries it.
+        // THE GUARD RELATIVIZES EXISTENCE ONLY. A value need only exist where the declaration
+        // is defined — `log`'s on the positives, `size`'s on the finite sets — so existence is
+        // stated under the guard. UNIQUENESS is not: "at most one value satisfies this
+        // property" holds wherever the property is written, guard or no guard, and weakening it
+        // to the guarded case would accept a definition that is ambiguous outside it.
+        //
+        // Confirmed against the corpus's one PROVED obligation: `hasSizeIsUnique` states
+        // exactly the unguarded form, and the guarded synthesis did not match it.
         var ex_body: *const ast.Expr = ex_node;
-        var un_final = un_quantified;
-        if (clauses[0].guard) |g| {
+        if (ex_guard) |g| {
             ex_body = try self.binary(.implies, name, g, ex_body);
-            un_final = try self.binary(.implies, name, g, un_final);
         }
+        if (requires) |g| {
+            ex_body = try self.binary(.implies, name, g, ex_body);
+        }
+        const un_final = un_quantified;
         return .{
             .existence = try self.quantifyOver(.forall, name, params, ex_body),
             .uniqueness = try self.quantifyOver(.forall, name, params, un_final),
@@ -1359,27 +1454,73 @@ pub const Parser = struct {
         params: []const ast.Binder,
         clauses: []const Clause,
         value: Token,
+        inline_conditions: bool,
     ) ParseError!*const ast.Expr {
+        // THE ARM VARIABLES ARE HOISTED, quantified ONCE outside the conjunction rather than
+        // per arm. `(forall x; P) and (forall x; Q)` and `forall x; (P and Q)` are equivalent,
+        // but the obligation must have ONE deterministic form — and the hoisted one is what
+        // the corpus's hand-written axioms state (`aSwapFunctionExists` is
+        // `exists f; forall x; (… ) and (… ) and (… )`).
+        //
+        // Collected over EVERY arm, deduplicated by `collectClauseVars` itself: the arms of a
+        // multi-clause block usually share their index variable, and one that does not is
+        // simply quantified where it is not used, which is harmless.
+        var vars: std.ArrayList(ast.Binder) = .empty;
+        for (clauses) |c| {
+            try self.collectClauseVars(c.body, &vars);
+            // the CONDITION's variables bind with the arm's: `when x = u` introduces `x`
+            // where the body may not mention it outside `apply(f, x)`.
+            if (c.guard) |g| try self.collectClauseVars(g, &vars);
+        }
+        var inner: std.ArrayList(ast.Binder) = .empty;
+        outer: for (vars.items) |v| {
+            for (params) |prm| if (prm.name.name == v.name.name) continue :outer;
+            try inner.append(self.arena, v);
+        }
+
         var acc: ?*const ast.Expr = null;
         for (clauses) |c| {
-            var vars: std.ArrayList(ast.Binder) = .empty;
-            try self.collectClauseVars(c.body, &vars);
-            var inner: std.ArrayList(ast.Binder) = .empty;
-            outer: for (vars.items) |v| {
-                for (params) |prm| if (prm.name.name == v.name.name) continue :outer;
-                try inner.append(self.arena, v);
+            // AN ARM'S CONDITION IS AN ANTECEDENT ON THAT ARM, not a filter on the block.
+            // `swap`'s three arms are each conditional, and dropping the conditions collapsed
+            // them to `apply(v,x) = v and = u and = x` — contradictory, so no witness existed.
+            var arm = try self.replaceApplication(c.body, name.name, value);
+            if (inline_conditions) {
+                if (c.guard) |g| arm = try self.binary(.implies, name, g, arm);
             }
-            const one = try self.quantifyOver(.forall, name, inner.items, try self.replaceApplication(c.body, name.name, value));
-            acc = if (acc) |a| try self.binary(.and_op, name, a, one) else one;
+            acc = if (acc) |a| try self.binary(.and_op, name, a, arm) else arm;
         }
-        return acc.?;
+        return self.quantifyOver(.forall, name, inner.items, acc.?);
     }
 
-    /// A binder named `base`, for a synthesized obligation's abstracted value.
-    fn freshBinder(self: *Parser, name: Token, base: []const u8) ParseError!ast.Binder {
+    /// A binder named `base`, for a synthesized obligation's abstracted value — FRESHENED
+    /// against `avoid` so it cannot capture one of them.
+    ///
+    /// `swap(u, v)` is the case: a hardcoded witness `v` shadowed the parameter of that name,
+    /// and the obligation came out `apply(v, x) = v`. Appends `2`, `3`, … until the name is
+    /// unused, the same escape the style guide prescribes for a re-fixed proof variable.
+    fn freshBinder(
+        self: *Parser,
+        name: Token,
+        base: []const u8,
+        avoid: []const ast.Binder,
+    ) ParseError!ast.Binder {
         var tok = name;
-        if (self.interner) |ip| {
-            tok.name = ip.internString(base) catch return error.OutOfMemory;
+        const ip = self.interner orelse return .{ .name = tok, .sort = tok, .inferred = true };
+        var candidate: []const u8 = base;
+        var n: usize = 2;
+        while (true) {
+            const id = ip.internString(candidate) catch return error.OutOfMemory;
+            var clash = false;
+            for (avoid) |b| if (b.name.name == id) {
+                clash = true;
+                break;
+            };
+            if (!clash) {
+                tok.name = id;
+                break;
+            }
+            candidate = std.fmt.allocPrint(self.arena, "{s}{d}", .{ base, n }) catch return error.OutOfMemory;
+            n += 1;
         }
         return .{ .name = tok, .sort = tok, .inferred = true };
     }
@@ -1785,7 +1926,7 @@ pub const Parser = struct {
                     requires = try self.parseExpr();
                 }
                 // `func f(a: T) => U:` opens a DEFINITION BLOCK (see parseDefinitionClauses).
-                const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params) else .{};
+                const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, requires) else .{};
                 return .{ .func = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality } } };
             },
             .keyword_pred => {
@@ -1798,7 +1939,8 @@ pub const Parser = struct {
                 const params = try self.parseParams(true);
                 // `pred p(x: T):` opens a DEFINITION BLOCK — the declaration carries the
                 // clauses that characterize it. Bare `pred p(x: T)` stays opaque.
-                const pwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params) else .{};
+                // a `pred` carries no `requires`: it is total.
+                const pwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, null) else .{};
                 // A `pred` cannot be implicitly defined — it is total (so existence is free)
                 // and determined pointwise by any condition on it (so uniqueness is free), and
                 // `parseWellformedness` rejects the obligations on an explicit block. So there
@@ -2014,7 +2156,10 @@ pub const Parser = struct {
     /// formula becomes `guard -> clause`. Guards do NOT establish precedence — every clause
     /// states its own condition in full, because axioms have no order (see
     /// design/definition-wellformedness.md).
-    fn parseDefinitionClauses(self: *Parser, name: Token, params: []const ast.Binder) ParseError!Wellformedness {
+    /// `requires` is the DECLARATION's guard (`oper log(x) => Real requires 0 < x`), distinct
+    /// from a clause's `when` CONDITION — the first relativizes the existence obligation, the
+    /// second is an antecedent on its own arm. A `pred` has no guard and passes null.
+    fn parseDefinitionClauses(self: *Parser, name: Token, params: []const ast.Binder, requires: ?*const ast.Expr) ParseError!Wellformedness {
         _ = try self.expect(.colon);
         // Each clause is kept (not just staged) so the PAIRS can be synthesized below: a
         // consistency obligation relates two clauses, which needs both their guards and both
@@ -2048,7 +2193,7 @@ pub const Parser = struct {
             return self.fail("expected ';' before the next clause or '.' to end the definition, got '{s}'", .{self.describe()});
         }
         _ = self.advance();
-        return self.parseWellformedness(name, params, clauses.items);
+        return self.parseWellformedness(name, params, clauses.items, requires);
     }
 
     /// A definition block's WELL-FORMEDNESS declarations, after the clause list's `.`:
@@ -2063,7 +2208,7 @@ pub const Parser = struct {
     ///
     /// `consistency` is a plain identifier, not a keyword: nothing in the corpus uses the name,
     /// and a block attribute does not need to be reserved vocabulary.
-    fn parseWellformedness(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause) ParseError!Wellformedness {
+    fn parseWellformedness(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, requires: ?*const ast.Expr) ParseError!Wellformedness {
         const arms = clauses.len;
         var found: ?ast.Consistency = null;
         var ex_tok: ?Token = null;
@@ -2412,12 +2557,16 @@ pub const Parser = struct {
         }
 
         const determ: ?ast.Determinacy = if (ex_tok != null and un_tok != null) blk: {
-            // SYNTHESIZE what each obligation must state, from the clause. Stored but not yet
-            // enforced — the statements are being validated against the corpus's hand-written
-            // axioms before anything checks them. `B4M_DUMP_DETERMINACY=1` prints them.
+            // SYNTHESIZE what each obligation must state, then STAGE a theorem stating it and
+            // proved by citing the fact the author named. That is what checks the form: a
+            // named fact of the wrong shape fails the citation (with both formulas printed),
+            // and one that is merely assumed stays visible to `--axioms` rather than hiding
+            // behind a `— DEFINITION` line.
             var ob: ?Obligations = null;
             if (is_implicit) {
-                ob = try self.determinacyObligations(name, params, clauses);
+                ob = try self.determinacyObligations(name, params, clauses, requires);
+                try self.stageDeterminacyTheorem(name, "existence", ob.?.existence, ex_tok.?);
+                try self.stageDeterminacyTheorem(name, "uniqueness", ob.?.uniqueness, un_tok.?);
             }
             break :blk .{
                 .existence = ex_tok.?,

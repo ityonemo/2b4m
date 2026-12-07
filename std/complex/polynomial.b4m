@@ -19,6 +19,7 @@
 // definition's clause set discharges F[x]'s corresponding one arm-for-arm
 // (`fieldpoly.addP <- caddP`). So `--axioms` reports ℂ[x] as resting on three assumptions of
 // its own, not forty — a definition block pairs arm-for-arm with the source's.
+theory accessed <<< "std/accessed.b4m"
 theory complex <<< "std/complex.b4m"
 theory fieldpoly <<< "std/field/polynomial.b4m"
 theory ring <<< "std/ring.b4m"
@@ -37,20 +38,20 @@ const CZEROP: CPoly
 oper caddP(p: CPoly, q: CPoly) => CPoly:
   ccoeff(caddP(p, q), i) = complex.add(ccoeff(p, i), ccoeff(q, i)).
   existence: aCaddPExists,
-  uniqueness: cPolyExtensionality
+  uniqueness: theComplexSumIsDeterminedByItsCoefficients
 oper cnegP(p: CPoly) => CPoly:
   ccoeff(cnegP(p), i) = complex.neg(ccoeff(p, i)).
   existence: aCnegPExists,
-  uniqueness: cPolyExtensionality
+  uniqueness: theComplexNegationIsDeterminedByItsCoefficients
 oper cmulP(p: CPoly, q: CPoly) => CPoly:
   ccoeff(cmulP(p, q), i) = cconvolution(p, q, NAT_ZERO, i).
   existence: aCmulPExists,
-  uniqueness: cPolyExtensionality
+  uniqueness: theComplexProductIsDeterminedByItsCoefficients
 oper cmonomial(a: Complex, k: Nat) => CPoly:
   ccoeff(cmonomial(a, k), k) = a;
   (not (i = k)) -> ccoeff(cmonomial(a, k), i) = ZERO.
   existence: aCmonomialExists,
-  uniqueness: cPolyExtensionality
+  uniqueness: theComplexMonomialIsDeterminedByItsCoefficients
 pred cdegreeAtMost(p: CPoly, n: Nat)
 oper cdegree(p: CPoly) => Nat
 // Descends by `peano.prev` on the SECOND index rather than matching `succ` on the left:
@@ -67,14 +68,21 @@ oper cconvolution(p: CPoly, q: CPoly, j: Nat, m: Nat) => Complex:
 axiom cPolyExtensionality: forall p, q: CPoly;
   (forall i: Nat; ccoeff(p, i) = ccoeff(q, i)) -> p = q
 
+// ℂ[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
+
 axiom aCaddPExists: forall p: CPoly; forall q: CPoly;
   exists r: CPoly; forall i: Nat; (ccoeff(r, i) = complex.add(ccoeff(p, i), ccoeff(q, i)))
 axiom aCnegPExists: forall p: CPoly;
   exists r: CPoly; forall i: Nat; (ccoeff(r, i) = complex.neg(ccoeff(p, i)))
 axiom aCmulPExists: forall p: CPoly; forall q: CPoly;
   exists r: CPoly; forall i: Nat; (ccoeff(r, i) = cconvolution(p, q, NAT_ZERO, i))
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
 axiom aCmonomialExists: forall a: Complex; forall k: Nat;
-  exists r: CPoly; ((ccoeff(r, k) = a)) and (forall i: Nat; ((not (i = k)) -> ccoeff(r, i) = ZERO))
+  exists r: CPoly; forall i: Nat;
+  ccoeff(r, k) = a and ((not (i = k)) -> ccoeff(r, i) = ZERO)
 axiom cZeroPolyCoeff: forall i: Nat; ccoeff(CZEROP, i) = ZERO
 axiom cDegreeAtMostMeaning: forall p: CPoly; forall n: Nat;
   cdegreeAtMost(p, n) iff
@@ -276,10 +284,25 @@ intheory cTripleTriZero
 intheory cTripleTriSucc
 intheory cTripleRowsZero
 intheory cTripleRowsSucc
+intheory theComplexSumIsDeterminedByItsCoefficients
+intheory theComplexNegationIsDeterminedByItsCoefficients
+intheory theComplexProductIsDeterminedByItsCoefficients
+intheory theComplexMonomialIsDeterminedByItsCoefficients
+
+// ℂ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
 // CONEP IS the unit monomial: both have ONE at index 0 and vanish elsewhere, so
 // extensionality identifies them. This is what the model owes for mapping F[x]'s
 // `monomialOne` onto ℂ[x]'s own constant.
+// ℂ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+model CPolyIsAccessed {
+  accessed.Carrier: CPoly
+  accessed.Index: Nat
+  accessed.Value: Complex
+  accessed.at: ccoeff
+  accessed.carrierExtensionality <- cPolyExtensionality
+}
+
 theorem cOneIsTheUnitMonomial: CONEP = cmonomial(complex.ONE, NAT_ZERO)
 proof
   @the-coefficients-agree |
@@ -3701,4 +3724,248 @@ proof
     forall i: Nat; forall j: Nat; forall k: Nat;
       k = NAT_ZERO or (exists k_at3: Nat; k = peano.succ(k_at3))
     [by generalize generalize-i]
+qed
+
+theorem theComplexSumIsDeterminedByItsCoefficients: forall p: CPoly; forall q: CPoly;
+  forall v, w: CPoly;
+  (forall i: Nat; ccoeff(v, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+  (forall i: Nat; ccoeff(w, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: CPoly {
+      @generalize-q |
+        fix q: CPoly {
+          @discharge-q |
+            forall v, w: CPoly;
+              (forall i: Nat; ccoeff(v, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+              (forall i: Nat; ccoeff(w, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+              v = w
+            [using model(CPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => complex.add(ccoeff(p, i), ccoeff(q, i))))]
+        }
+      @discharge-p |
+        forall q: CPoly;
+          forall v, w: CPoly;
+          (forall i: Nat; ccoeff(v, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+          (forall i: Nat; ccoeff(w, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: CPoly; forall q: CPoly;
+      forall v, w: CPoly;
+      (forall i: Nat; ccoeff(v, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+      (forall i: Nat; ccoeff(w, i) = complex.add(ccoeff(p, i), ccoeff(q, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theComplexNegationIsDeterminedByItsCoefficients: forall p: CPoly;
+  forall v, w: CPoly;
+  (forall i: Nat; ccoeff(v, i) = complex.neg(ccoeff(p, i))) ->
+  (forall i: Nat; ccoeff(w, i) = complex.neg(ccoeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: CPoly {
+      @discharge-p |
+        forall v, w: CPoly;
+          (forall i: Nat; ccoeff(v, i) = complex.neg(ccoeff(p, i))) ->
+          (forall i: Nat; ccoeff(w, i) = complex.neg(ccoeff(p, i))) ->
+          v = w
+        [using model(CPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => complex.neg(ccoeff(p, i))))]
+    }
+  @conclusion |
+    forall p: CPoly;
+      forall v, w: CPoly;
+      (forall i: Nat; ccoeff(v, i) = complex.neg(ccoeff(p, i))) ->
+      (forall i: Nat; ccoeff(w, i) = complex.neg(ccoeff(p, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theComplexProductIsDeterminedByItsCoefficients: forall p: CPoly; forall q: CPoly;
+  forall v, w: CPoly;
+  (forall i: Nat; ccoeff(v, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+  (forall i: Nat; ccoeff(w, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: CPoly {
+      @generalize-q |
+        fix q: CPoly {
+          @discharge-q |
+            forall v, w: CPoly;
+              (forall i: Nat; ccoeff(v, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+              (forall i: Nat; ccoeff(w, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+              v = w
+            [using model(CPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => cconvolution(p, q, NAT_ZERO, i)))]
+        }
+      @discharge-p |
+        forall q: CPoly;
+          forall v, w: CPoly;
+          (forall i: Nat; ccoeff(v, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+          (forall i: Nat; ccoeff(w, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: CPoly; forall q: CPoly;
+      forall v, w: CPoly;
+      (forall i: Nat; ccoeff(v, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+      (forall i: Nat; ccoeff(w, i) = cconvolution(p, q, NAT_ZERO, i)) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// A TWO-ARMED SPEC still determines the carrier pointwise — it just says what the coefficient
+// is in two cases rather than one. Stated with `i` HOISTED over the conjunction, matching the
+// definition block's obligation: at each index the spec pins `coeff` either by the `k` case or
+// by the away case, so two carriers meeting it agree everywhere and extensionality equates
+// them. `accessed`'s schema takes one right-hand side and so does not fit a two-armed spec;
+// this is the same argument written against the conjunction.
+theorem theComplexMonomialIsDeterminedByItsCoefficients: forall a: Complex; forall k: Nat;
+  forall v, w: CPoly;
+  (forall i: Nat; ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)) ->
+  (forall i: Nat; ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) ->
+  v = w
+proof
+  @extensionality |
+    forall p, q: CPoly; (forall i: Nat; ccoeff(p, i) = ccoeff(q, i)) -> p = q
+    [by cite cPolyExtensionality]
+  @generalize-a |
+    fix a: Complex {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-v |
+            fix v: CPoly {
+              @generalize-w |
+                fix w: CPoly {
+                  @given-v |
+                    assume forall i: Nat;
+                      ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO) {
+                      @given-w |
+                        assume forall i: Nat;
+                          ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO) {
+                          @v-spec |
+                            forall i: Nat;
+                              ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)
+                            [by hypothesis given-v]
+                          @w-spec |
+                            forall i: Nat;
+                              ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)
+                            [by hypothesis given-w]
+                          @generalize-index |
+                            fix i: Nat {
+                              @v-here |
+                                ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)
+                                [using specialize v-spec(i)]
+                              @w-here |
+                                ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)
+                                [using specialize w-spec(i)]
+                              @index-splits |
+                                i = k or (not (i = k))
+                                [using tautology]
+                              @when-at-k |
+                                assume i = k {
+                                  @is-k |
+                                    i = k
+                                    [by hypothesis when-at-k]
+                                  @v-at-k |
+                                    ccoeff(v, k) = a
+                                    [using tautology v-here]
+                                  @w-at-k |
+                                    ccoeff(w, k) = a
+                                    [using tautology w-here]
+                                  @v-at-i |
+                                    ccoeff(v, i) = a
+                                    [by rewrite is-k v-at-k]
+                                  @w-at-i |
+                                    ccoeff(w, i) = a
+                                    [by rewrite is-k w-at-k]
+                                  @w-flipped |
+                                    a = ccoeff(w, i)
+                                    [by symmetry w-at-i]
+                                  @conclusion-when-at-k |
+                                    ccoeff(v, i) = ccoeff(w, i)
+                                    [using chain v-at-i w-flipped]
+                                }
+                              @when-away |
+                                assume not (i = k) {
+                                  @not-k |
+                                    not (i = k)
+                                    [by hypothesis when-away]
+                                  @v-away |
+                                    (not (i = k)) -> ccoeff(v, i) = ZERO
+                                    [using tautology v-here]
+                                  @w-away |
+                                    (not (i = k)) -> ccoeff(w, i) = ZERO
+                                    [using tautology w-here]
+                                  @v-zero |
+                                    ccoeff(v, i) = ZERO
+                                    [using tautology v-away not-k]
+                                  @w-zero |
+                                    ccoeff(w, i) = ZERO
+                                    [using tautology w-away not-k]
+                                  @w-zero-flipped |
+                                    ZERO = ccoeff(w, i)
+                                    [by symmetry w-zero]
+                                  @conclusion-when-away |
+                                    ccoeff(v, i) = ccoeff(w, i)
+                                    [using chain v-zero w-zero-flipped]
+                                }
+                              @discharge-index |
+                                ccoeff(v, i) = ccoeff(w, i)
+                                [by common_conclusion index-splits when-at-k when-away]
+                            }
+                          @agree-pointwise |
+                            forall i: Nat; ccoeff(v, i) = ccoeff(w, i)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            v = w
+                            [using specialize extensionality(v, w) agree-pointwise]
+                        }
+                      @conclusion-given-w |
+                        (forall i: Nat;
+                          ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) -> v = w
+                        [by discharge given-w]
+                    }
+                  @conclusion-given-v |
+                    (forall i: Nat;
+                      ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)) ->
+                      (forall i: Nat;
+                      ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) -> v = w
+                    [by discharge given-v]
+                }
+              @discharge-w |
+                forall w: CPoly;
+                  (forall i: Nat;
+                  ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)) ->
+                  (forall i: Nat;
+                  ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) -> v = w
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: CPoly;
+              (forall i: Nat;
+              ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)) ->
+              (forall i: Nat;
+              ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) -> v = w
+            [by generalize generalize-v]
+        }
+      @discharge-k |
+        forall k: Nat; forall v, w: CPoly;
+          (forall i: Nat;
+          ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)) ->
+          (forall i: Nat;
+          ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) -> v = w
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Complex; forall k: Nat; forall v, w: CPoly;
+      (forall i: Nat;
+      ccoeff(v, k) = a and ((not (i = k)) -> ccoeff(v, i) = ZERO)) ->
+      (forall i: Nat;
+      ccoeff(w, k) = a and ((not (i = k)) -> ccoeff(w, i) = ZERO)) -> v = w
+    [by generalize generalize-a]
 qed

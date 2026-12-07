@@ -13,6 +13,7 @@
 // NOTE the transfer must map `std/ring.b4m`'s OWN layer as well, because
 // `std/ring/polynomial.b4m` aliases `ring.Ring` rather than treating it as a parameter. The
 // error for omitting it surfaces inside `std/ring.b4m`, not here.
+theory accessed <<< "std/accessed.b4m"
 theory ring <<< "std/ring.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory ring_leading <<< "std/ring/polynomial/leading.b4m"
@@ -42,15 +43,15 @@ const IONEP: IntPoly
 oper iaddP(p: IntPoly, q: IntPoly) => IntPoly:
   icoeff(iaddP(p, q), i) = integer.add(icoeff(p, i), icoeff(q, i)).
   existence: aIaddPExists,
-  uniqueness: iPolyExtensionality
+  uniqueness: theSumIsDeterminedByItsCoefficients
 oper inegP(p: IntPoly) => IntPoly:
   icoeff(inegP(p), i) = integer.neg(icoeff(p, i)).
   existence: aInegPExists,
-  uniqueness: iPolyExtensionality
+  uniqueness: theNegationIsDeterminedByItsCoefficients
 oper imulP(p: IntPoly, q: IntPoly) => IntPoly:
   icoeff(imulP(p, q), i) = iconvolution(p, q, ZERO, i).
   existence: aImulPExists,
-  uniqueness: iPolyExtensionality
+  uniqueness: theProductIsDeterminedByItsCoefficients
 oper iconvolution(p: IntPoly, q: IntPoly, j: Nat, m: Nat) => Int:
   iconvolution(p, q, j, ZERO) = integer.mul(icoeff(p, j), icoeff(q, ZERO));
   iconvolution(p, q, j, m) = integer.add(integer.mul(icoeff(p, j), icoeff(q, m)), iconvolution(p, q, peano.succ(j), peano.prev(m))) when m != ZERO.
@@ -60,6 +61,14 @@ pred idegreeAtMost(p: IntPoly, n: Nat)
 
 axiom iPolyExtensionality: forall p, q: IntPoly;
   (forall i: Nat; icoeff(p, i) = icoeff(q, i)) -> p = q
+
+// ℤ[x] IS AN ACCESSED CARRIER: its values are determined by their coefficients, which is what
+// licenses the implicit definitions above. The model carries `std/accessed.b4m`s uniqueness
+// argument, cited per operation at that operations own coefficient spec.
+
+// `reduce` lands in ℤ_N[x], so ITS uniqueness is about THAT carrier — a second model, over
+// ℤ_N[x]s own accessor and extensionality. Two models of one source theory coexist.
+fact zPolyExtensionality = mod_n_poly.zPolyExtensionality
 
 axiom aIaddPExists: forall p: IntPoly; forall q: IntPoly;
   exists r: IntPoly; forall i: Nat; (icoeff(r, i) = integer.add(icoeff(p, i), icoeff(q, i)))
@@ -94,6 +103,32 @@ intheory iMulPolyCoeff
 intheory iConvolutionZero
 intheory iConvolutionSucc
 intheory iConvolutionIsGrounded
+intheory theSumIsDeterminedByItsCoefficients
+intheory theNegationIsDeterminedByItsCoefficients
+intheory theProductIsDeterminedByItsCoefficients
+intheory theReductionIsDeterminedByItsCoefficients
+
+// ℤ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+
+// ℤ[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
+model IntPolyIsAccessed {
+  accessed.Carrier: IntPoly
+  accessed.Index: Nat
+  accessed.Value: Int
+  accessed.at: icoeff
+  accessed.carrierExtensionality <- iPolyExtensionality
+}
+
+// `reduce` lands in ℤ_N[x], so ITS uniqueness is about THAT carrier — a second model, over
+// ℤ_N[x]s own accessor and extensionality. Two models of one source theory coexist.
+model ZnPolyIsAccessed {
+  accessed.Carrier: mod_n_poly.ZnPoly
+  accessed.Index: Nat
+  accessed.Value: mod_n.Zn
+  accessed.at: mod_n_poly.zcoeff
+  accessed.carrierExtensionality <- zPolyExtensionality
+}
 
 model IntegerPolynomials {
   ring.Ring: Int
@@ -146,7 +181,7 @@ model IntegerPolynomials {
 oper reduce(p: IntPoly) => ZnPoly:
   mod_n_poly.zcoeff(reduce(p), i) = mod_n.cls(icoeff(p, i)).
   existence: aReduceExists,
-  uniqueness: iPolyExtensionality
+  uniqueness: theReductionIsDeterminedByItsCoefficients
 
 // A polynomial with a coefficient the modulus misses reduces to something nonzero: if N does
 // not divide icoeff(p, i), that coefficient's class survives reduction, so reduce(p) is
@@ -1410,5 +1445,126 @@ proof
   @conclusion |
     forall p: IntPoly; forall q: IntPoly; forall j: Nat; forall m: Nat;
       m != ZERO -> iconvolutionGrounded(m)
+    [by generalize generalize-p]
+qed
+
+// -- the uniqueness obligations ---------------------------------------------------------------
+//
+// One per implicit definition, each a single citation of `accessed`'s schema at that
+// operation's own coefficient spec. The argument itself lives once, in `std/accessed.b4m`;
+// what differs here is only the right-hand side.
+
+// THE SUM is determined by its coefficients.
+theorem theSumIsDeterminedByItsCoefficients: forall p, q: IntPoly;
+  forall v, w: IntPoly;
+  (forall i: Nat; icoeff(v, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+  (forall i: Nat; icoeff(w, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: IntPoly {
+      @generalize-q |
+        fix q: IntPoly {
+          @discharge-q |
+            forall v, w: IntPoly;
+              (forall i: Nat; icoeff(v, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+              (forall i: Nat; icoeff(w, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+              v = w
+            [using model(IntPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => integer.add(icoeff(p, i), icoeff(q, i))))]
+        }
+      @discharge-p |
+        forall q: IntPoly; forall v, w: IntPoly;
+          (forall i: Nat; icoeff(v, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+          (forall i: Nat; icoeff(w, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: IntPoly; forall v, w: IntPoly;
+      (forall i: Nat; icoeff(v, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+      (forall i: Nat; icoeff(w, i) = integer.add(icoeff(p, i), icoeff(q, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// THE NEGATION is determined by its coefficients.
+theorem theNegationIsDeterminedByItsCoefficients: forall p: IntPoly;
+  forall v, w: IntPoly;
+  (forall i: Nat; icoeff(v, i) = integer.neg(icoeff(p, i))) ->
+  (forall i: Nat; icoeff(w, i) = integer.neg(icoeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: IntPoly {
+      @discharge-p |
+        forall v, w: IntPoly;
+          (forall i: Nat; icoeff(v, i) = integer.neg(icoeff(p, i))) ->
+          (forall i: Nat; icoeff(w, i) = integer.neg(icoeff(p, i))) ->
+          v = w
+        [using model(IntPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => integer.neg(icoeff(p, i))))]
+    }
+  @conclusion |
+    forall p: IntPoly; forall v, w: IntPoly;
+      (forall i: Nat; icoeff(v, i) = integer.neg(icoeff(p, i))) ->
+      (forall i: Nat; icoeff(w, i) = integer.neg(icoeff(p, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// THE PRODUCT is determined by its coefficients — the convolution is the spec.
+theorem theProductIsDeterminedByItsCoefficients: forall p, q: IntPoly;
+  forall v, w: IntPoly;
+  (forall i: Nat; icoeff(v, i) = iconvolution(p, q, ZERO, i)) ->
+  (forall i: Nat; icoeff(w, i) = iconvolution(p, q, ZERO, i)) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: IntPoly {
+      @generalize-q |
+        fix q: IntPoly {
+          @discharge-q |
+            forall v, w: IntPoly;
+              (forall i: Nat; icoeff(v, i) = iconvolution(p, q, ZERO, i)) ->
+              (forall i: Nat; icoeff(w, i) = iconvolution(p, q, ZERO, i)) ->
+              v = w
+            [using model(IntPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => iconvolution(p, q, ZERO, i)))]
+        }
+      @discharge-p |
+        forall q: IntPoly; forall v, w: IntPoly;
+          (forall i: Nat; icoeff(v, i) = iconvolution(p, q, ZERO, i)) ->
+          (forall i: Nat; icoeff(w, i) = iconvolution(p, q, ZERO, i)) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: IntPoly; forall v, w: IntPoly;
+      (forall i: Nat; icoeff(v, i) = iconvolution(p, q, ZERO, i)) ->
+      (forall i: Nat; icoeff(w, i) = iconvolution(p, q, ZERO, i)) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// THE REDUCTION is determined by its coefficients — in ℤ_N[x], which is why this cites the
+// SECOND model. The obligation is about the carrier `reduce` lands in, not the one it reads.
+theorem theReductionIsDeterminedByItsCoefficients: forall p: IntPoly;
+  forall v, w: mod_n_poly.ZnPoly;
+  (forall i: Nat; mod_n_poly.zcoeff(v, i) = mod_n.cls(icoeff(p, i))) ->
+  (forall i: Nat; mod_n_poly.zcoeff(w, i) = mod_n.cls(icoeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: IntPoly {
+      @discharge-p |
+        forall v, w: mod_n_poly.ZnPoly;
+          (forall i: Nat; mod_n_poly.zcoeff(v, i) = mod_n.cls(icoeff(p, i))) ->
+          (forall i: Nat; mod_n_poly.zcoeff(w, i) = mod_n.cls(icoeff(p, i))) ->
+          v = w
+        [using model(ZnPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => mod_n.cls(icoeff(p, i))))]
+    }
+  @conclusion |
+    forall p: IntPoly; forall v, w: mod_n_poly.ZnPoly;
+      (forall i: Nat; mod_n_poly.zcoeff(v, i) = mod_n.cls(icoeff(p, i))) ->
+      (forall i: Nat; mod_n_poly.zcoeff(w, i) = mod_n.cls(icoeff(p, i))) ->
+      v = w
     [by generalize generalize-p]
 qed

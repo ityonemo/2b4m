@@ -56,14 +56,18 @@ fact degreeIsUnique = ring_poly.degreeIsUnique
 // case on the index, not two definitions. And `i` binds INSIDE the `exists`, because the
 // polynomial must vanish at EVERY index other than k — bound outside, the axiom would only ask
 // for one that vanishes at some single index.
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
 axiom aMonomialExists: forall a: R; forall k: Nat;
-  exists r: Poly; coeff(r, k) = a and (forall i: Nat; (not (i = k)) -> coeff(r, i) = zeroR)
+  exists r: Poly; forall i: Nat;
+  coeff(r, k) = a and ((not (i = k)) -> coeff(r, i) = zeroR)
 
 oper monomial(a: R, k: Nat) => Poly:
   coeff(monomial(a, k), k) = a;
   (not (i = k)) -> coeff(monomial(a, k), i) = zeroR.
   existence: aMonomialExists,
-  uniqueness: polyExtensionality
+  uniqueness: theMonomialIsDeterminedByItsCoefficients
 
 // What this file proves (verified manifest):
 intheory aZeroMonomialIsTheZeroPolynomial
@@ -74,6 +78,7 @@ intheory aMonomialShiftsEveryCoefficient
 intheory aConstantScalesEveryCoefficient
 intheory negationIsTheMinusOneScaling
 intheory aConstantMonomialProductAgreesCoefficientwise
+intheory theMonomialIsDeterminedByItsCoefficients
 
 // -- the zero monomial is the zero polynomial -----------------------------------------------
 // Coefficientwise: at the monomial's own index the coefficient is zeroR, and elsewhere it
@@ -1258,4 +1263,156 @@ proof
       coeff(ring_poly.mulP(monomial(c, ZERO), monomial(d, ZERO)), i) =
       coeff(monomial(mulR(c, d), ZERO), i)
     [by generalize generalize-c]
+qed
+
+// A TWO-ARMED SPEC still determines the carrier pointwise — it just says what the coefficient
+// is in two cases rather than one. Stated with `i` HOISTED over the conjunction, matching the
+// definition block's obligation: at each index the spec pins `coeff` either by the `k` case or
+// by the away case, so two carriers meeting it agree everywhere and extensionality equates
+// them. `accessed`'s schema takes one right-hand side and so does not fit a two-armed spec;
+// this is the same argument written against the conjunction.
+theorem theMonomialIsDeterminedByItsCoefficients: forall a: R; forall k: Nat;
+  forall v, w: Poly;
+  (forall i: Nat; coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)) ->
+  (forall i: Nat; coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) ->
+  v = w
+proof
+  @extensionality |
+    forall p, q: Poly; (forall i: Nat; coeff(p, i) = coeff(q, i)) -> p = q
+    [by cite polyExtensionality]
+  @generalize-a |
+    fix a: R {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-v |
+            fix v: Poly {
+              @generalize-w |
+                fix w: Poly {
+                  @given-v |
+                    assume forall i: Nat;
+                      coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR) {
+                      @given-w |
+                        assume forall i: Nat;
+                          coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR) {
+                          @v-spec |
+                            forall i: Nat;
+                              coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)
+                            [by hypothesis given-v]
+                          @w-spec |
+                            forall i: Nat;
+                              coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)
+                            [by hypothesis given-w]
+                          @generalize-index |
+                            fix i: Nat {
+                              @v-here |
+                                coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)
+                                [using specialize v-spec(i)]
+                              @w-here |
+                                coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)
+                                [using specialize w-spec(i)]
+                              @index-splits |
+                                i = k or (not (i = k))
+                                [using tautology]
+                              @when-at-k |
+                                assume i = k {
+                                  @is-k |
+                                    i = k
+                                    [by hypothesis when-at-k]
+                                  @v-at-k |
+                                    coeff(v, k) = a
+                                    [using tautology v-here]
+                                  @w-at-k |
+                                    coeff(w, k) = a
+                                    [using tautology w-here]
+                                  @v-at-i |
+                                    coeff(v, i) = a
+                                    [by rewrite is-k v-at-k]
+                                  @w-at-i |
+                                    coeff(w, i) = a
+                                    [by rewrite is-k w-at-k]
+                                  @w-flipped |
+                                    a = coeff(w, i)
+                                    [by symmetry w-at-i]
+                                  @conclusion-when-at-k |
+                                    coeff(v, i) = coeff(w, i)
+                                    [using chain v-at-i w-flipped]
+                                }
+                              @when-away |
+                                assume not (i = k) {
+                                  @not-k |
+                                    not (i = k)
+                                    [by hypothesis when-away]
+                                  @v-away |
+                                    (not (i = k)) -> coeff(v, i) = zeroR
+                                    [using tautology v-here]
+                                  @w-away |
+                                    (not (i = k)) -> coeff(w, i) = zeroR
+                                    [using tautology w-here]
+                                  @v-zero |
+                                    coeff(v, i) = zeroR
+                                    [using tautology v-away not-k]
+                                  @w-zero |
+                                    coeff(w, i) = zeroR
+                                    [using tautology w-away not-k]
+                                  @w-zero-flipped |
+                                    zeroR = coeff(w, i)
+                                    [by symmetry w-zero]
+                                  @conclusion-when-away |
+                                    coeff(v, i) = coeff(w, i)
+                                    [using chain v-zero w-zero-flipped]
+                                }
+                              @discharge-index |
+                                coeff(v, i) = coeff(w, i)
+                                [by common_conclusion index-splits when-at-k when-away]
+                            }
+                          @agree-pointwise |
+                            forall i: Nat; coeff(v, i) = coeff(w, i)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            v = w
+                            [using specialize extensionality(v, w) agree-pointwise]
+                        }
+                      @conclusion-given-w |
+                        (forall i: Nat;
+                          coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) -> v = w
+                        [by discharge given-w]
+                    }
+                  @conclusion-given-v |
+                    (forall i: Nat;
+                      coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)) ->
+                      (forall i: Nat;
+                      coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) -> v = w
+                    [by discharge given-v]
+                }
+              @discharge-w |
+                forall w: Poly;
+                  (forall i: Nat;
+                  coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)) ->
+                  (forall i: Nat;
+                  coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) -> v = w
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: Poly;
+              (forall i: Nat;
+              coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)) ->
+              (forall i: Nat;
+              coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) -> v = w
+            [by generalize generalize-v]
+        }
+      @discharge-k |
+        forall k: Nat; forall v, w: Poly;
+          (forall i: Nat;
+          coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)) ->
+          (forall i: Nat;
+          coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) -> v = w
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: R; forall k: Nat; forall v, w: Poly;
+      (forall i: Nat;
+      coeff(v, k) = a and ((not (i = k)) -> coeff(v, i) = zeroR)) ->
+      (forall i: Nat;
+      coeff(w, k) = a and ((not (i = k)) -> coeff(w, i) = zeroR)) -> v = w
+    [by generalize generalize-a]
 qed

@@ -11,6 +11,7 @@
 // algebra facts (`addZeroLeftF`, `mulAddDistribLeftF`, …) and not only the polynomial ones.
 // Omitting one does not report an undischarged axiom; it surfaces as a sort mismatch inside
 // whichever source file the re-elaboration lands in.
+theory accessed <<< "std/accessed.b4m"
 theory real <<< "std/real.b4m"
 theory fieldpoly <<< "std/field/polynomial.b4m"
 theory ring <<< "std/ring.b4m"
@@ -29,20 +30,20 @@ const RZEROP: RPoly
 oper raddP(p: RPoly, q: RPoly) => RPoly:
   rcoeff(raddP(p, q), i) = real.add(rcoeff(p, i), rcoeff(q, i)).
   existence: aRaddPExists,
-  uniqueness: rPolyExtensionality
+  uniqueness: theRealSumIsDeterminedByItsCoefficients
 oper rnegP(p: RPoly) => RPoly:
   rcoeff(rnegP(p), i) = real.neg(rcoeff(p, i)).
   existence: aRnegPExists,
-  uniqueness: rPolyExtensionality
+  uniqueness: theRealNegationIsDeterminedByItsCoefficients
 oper rmulP(p: RPoly, q: RPoly) => RPoly:
   rcoeff(rmulP(p, q), i) = rconvolution(p, q, NAT_ZERO, i).
   existence: aRmulPExists,
-  uniqueness: rPolyExtensionality
+  uniqueness: theRealProductIsDeterminedByItsCoefficients
 oper rmonomial(a: Real, k: Nat) => RPoly:
   rcoeff(rmonomial(a, k), k) = a;
   (not (i = k)) -> rcoeff(rmonomial(a, k), i) = ZERO.
   existence: aRmonomialExists,
-  uniqueness: rPolyExtensionality
+  uniqueness: theRealMonomialIsDeterminedByItsCoefficients
 pred rdegreeAtMost(p: RPoly, n: Nat)
 oper rdegree(p: RPoly) => Nat
 // Descends by `peano.prev` on the SECOND index rather than matching `succ` on the left:
@@ -59,14 +60,21 @@ oper rconvolution(p: RPoly, q: RPoly, j: Nat, m: Nat) => Real:
 axiom rPolyExtensionality: forall p, q: RPoly;
   (forall i: Nat; rcoeff(p, i) = rcoeff(q, i)) -> p = q
 
+// ℝ[x] IS AN ACCESSED CARRIER: determined by its coefficients, which is what licenses the
+// implicit definitions above. Carries `std/accessed.b4m`s uniqueness argument.
+
 axiom aRaddPExists: forall p: RPoly; forall q: RPoly;
   exists r: RPoly; forall i: Nat; (rcoeff(r, i) = real.add(rcoeff(p, i), rcoeff(q, i)))
 axiom aRnegPExists: forall p: RPoly;
   exists r: RPoly; forall i: Nat; (rcoeff(r, i) = real.neg(rcoeff(p, i)))
 axiom aRmulPExists: forall p: RPoly; forall q: RPoly;
   exists r: RPoly; forall i: Nat; (rcoeff(r, i) = rconvolution(p, q, NAT_ZERO, i))
+// Stated with `i` HOISTED over the conjunction, which is the shape the definition blocks
+// obligation takes — equivalent to quantifying inside the second conjunct, and the one form
+// the checker matches.
 axiom aRmonomialExists: forall a: Real; forall k: Nat;
-  exists r: RPoly; ((rcoeff(r, k) = a)) and (forall i: Nat; ((not (i = k)) -> rcoeff(r, i) = ZERO))
+  exists r: RPoly; forall i: Nat;
+  rcoeff(r, k) = a and ((not (i = k)) -> rcoeff(r, i) = ZERO)
 axiom rZeroPolyCoeff: forall i: Nat; rcoeff(RZEROP, i) = ZERO
 axiom rDegreeAtMostMeaning: forall p: RPoly; forall n: Nat;
   rdegreeAtMost(p, n) iff
@@ -269,10 +277,25 @@ intheory rTripleTriZero
 intheory rTripleTriSucc
 intheory rTripleRowsZero
 intheory rTripleRowsSucc
+intheory theRealSumIsDeterminedByItsCoefficients
+intheory theRealNegationIsDeterminedByItsCoefficients
+intheory theRealProductIsDeterminedByItsCoefficients
+intheory theRealMonomialIsDeterminedByItsCoefficients
+
+// ℝ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
 // RONEP IS the unit monomial: both have ONE at index 0 and vanish elsewhere, so
 // extensionality identifies them. This is what the model owes for mapping F[x]'s
 // `monomialOne` onto ℝ[x]'s own constant.
+// ℝ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
+model RPolyIsAccessed {
+  accessed.Carrier: RPoly
+  accessed.Index: Nat
+  accessed.Value: Real
+  accessed.at: rcoeff
+  accessed.carrierExtensionality <- rPolyExtensionality
+}
+
 theorem rOneIsTheUnitMonomial: RONEP = rmonomial(real.ONE, NAT_ZERO)
 proof
   @the-coefficients-agree |
@@ -3701,4 +3724,248 @@ proof
     forall i: Nat; forall j: Nat; forall k: Nat;
       k = NAT_ZERO or (exists k_at3: Nat; k = peano.succ(k_at3))
     [by generalize generalize-i]
+qed
+
+theorem theRealSumIsDeterminedByItsCoefficients: forall p: RPoly; forall q: RPoly;
+  forall v, w: RPoly;
+  (forall i: Nat; rcoeff(v, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+  (forall i: Nat; rcoeff(w, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: RPoly {
+      @generalize-q |
+        fix q: RPoly {
+          @discharge-q |
+            forall v, w: RPoly;
+              (forall i: Nat; rcoeff(v, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+              (forall i: Nat; rcoeff(w, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+              v = w
+            [using model(RPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => real.add(rcoeff(p, i), rcoeff(q, i))))]
+        }
+      @discharge-p |
+        forall q: RPoly;
+          forall v, w: RPoly;
+          (forall i: Nat; rcoeff(v, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+          (forall i: Nat; rcoeff(w, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: RPoly; forall q: RPoly;
+      forall v, w: RPoly;
+      (forall i: Nat; rcoeff(v, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+      (forall i: Nat; rcoeff(w, i) = real.add(rcoeff(p, i), rcoeff(q, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theRealNegationIsDeterminedByItsCoefficients: forall p: RPoly;
+  forall v, w: RPoly;
+  (forall i: Nat; rcoeff(v, i) = real.neg(rcoeff(p, i))) ->
+  (forall i: Nat; rcoeff(w, i) = real.neg(rcoeff(p, i))) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: RPoly {
+      @discharge-p |
+        forall v, w: RPoly;
+          (forall i: Nat; rcoeff(v, i) = real.neg(rcoeff(p, i))) ->
+          (forall i: Nat; rcoeff(w, i) = real.neg(rcoeff(p, i))) ->
+          v = w
+        [using model(RPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => real.neg(rcoeff(p, i))))]
+    }
+  @conclusion |
+    forall p: RPoly;
+      forall v, w: RPoly;
+      (forall i: Nat; rcoeff(v, i) = real.neg(rcoeff(p, i))) ->
+      (forall i: Nat; rcoeff(w, i) = real.neg(rcoeff(p, i))) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+theorem theRealProductIsDeterminedByItsCoefficients: forall p: RPoly; forall q: RPoly;
+  forall v, w: RPoly;
+  (forall i: Nat; rcoeff(v, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+  (forall i: Nat; rcoeff(w, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+  v = w
+proof
+  @generalize-p |
+    fix p: RPoly {
+      @generalize-q |
+        fix q: RPoly {
+          @discharge-q |
+            forall v, w: RPoly;
+              (forall i: Nat; rcoeff(v, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+              (forall i: Nat; rcoeff(w, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+              v = w
+            [using model(RPolyIsAccessed) accessed.anAccessorEquationDeterminesTheCarrier((fun i: Nat => rconvolution(p, q, NAT_ZERO, i)))]
+        }
+      @discharge-p |
+        forall q: RPoly;
+          forall v, w: RPoly;
+          (forall i: Nat; rcoeff(v, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+          (forall i: Nat; rcoeff(w, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+          v = w
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p: RPoly; forall q: RPoly;
+      forall v, w: RPoly;
+      (forall i: Nat; rcoeff(v, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+      (forall i: Nat; rcoeff(w, i) = rconvolution(p, q, NAT_ZERO, i)) ->
+      v = w
+    [by generalize generalize-p]
+qed
+
+// A TWO-ARMED SPEC still determines the carrier pointwise — it just says what the coefficient
+// is in two cases rather than one. Stated with `i` HOISTED over the conjunction, matching the
+// definition block's obligation: at each index the spec pins `coeff` either by the `k` case or
+// by the away case, so two carriers meeting it agree everywhere and extensionality equates
+// them. `accessed`'s schema takes one right-hand side and so does not fit a two-armed spec;
+// this is the same argument written against the conjunction.
+theorem theRealMonomialIsDeterminedByItsCoefficients: forall a: Real; forall k: Nat;
+  forall v, w: RPoly;
+  (forall i: Nat; rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
+  (forall i: Nat; rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) ->
+  v = w
+proof
+  @extensionality |
+    forall p, q: RPoly; (forall i: Nat; rcoeff(p, i) = rcoeff(q, i)) -> p = q
+    [by cite rPolyExtensionality]
+  @generalize-a |
+    fix a: Real {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-v |
+            fix v: RPoly {
+              @generalize-w |
+                fix w: RPoly {
+                  @given-v |
+                    assume forall i: Nat;
+                      rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO) {
+                      @given-w |
+                        assume forall i: Nat;
+                          rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO) {
+                          @v-spec |
+                            forall i: Nat;
+                              rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)
+                            [by hypothesis given-v]
+                          @w-spec |
+                            forall i: Nat;
+                              rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)
+                            [by hypothesis given-w]
+                          @generalize-index |
+                            fix i: Nat {
+                              @v-here |
+                                rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)
+                                [using specialize v-spec(i)]
+                              @w-here |
+                                rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)
+                                [using specialize w-spec(i)]
+                              @index-splits |
+                                i = k or (not (i = k))
+                                [using tautology]
+                              @when-at-k |
+                                assume i = k {
+                                  @is-k |
+                                    i = k
+                                    [by hypothesis when-at-k]
+                                  @v-at-k |
+                                    rcoeff(v, k) = a
+                                    [using tautology v-here]
+                                  @w-at-k |
+                                    rcoeff(w, k) = a
+                                    [using tautology w-here]
+                                  @v-at-i |
+                                    rcoeff(v, i) = a
+                                    [by rewrite is-k v-at-k]
+                                  @w-at-i |
+                                    rcoeff(w, i) = a
+                                    [by rewrite is-k w-at-k]
+                                  @w-flipped |
+                                    a = rcoeff(w, i)
+                                    [by symmetry w-at-i]
+                                  @conclusion-when-at-k |
+                                    rcoeff(v, i) = rcoeff(w, i)
+                                    [using chain v-at-i w-flipped]
+                                }
+                              @when-away |
+                                assume not (i = k) {
+                                  @not-k |
+                                    not (i = k)
+                                    [by hypothesis when-away]
+                                  @v-away |
+                                    (not (i = k)) -> rcoeff(v, i) = ZERO
+                                    [using tautology v-here]
+                                  @w-away |
+                                    (not (i = k)) -> rcoeff(w, i) = ZERO
+                                    [using tautology w-here]
+                                  @v-zero |
+                                    rcoeff(v, i) = ZERO
+                                    [using tautology v-away not-k]
+                                  @w-zero |
+                                    rcoeff(w, i) = ZERO
+                                    [using tautology w-away not-k]
+                                  @w-zero-flipped |
+                                    ZERO = rcoeff(w, i)
+                                    [by symmetry w-zero]
+                                  @conclusion-when-away |
+                                    rcoeff(v, i) = rcoeff(w, i)
+                                    [using chain v-zero w-zero-flipped]
+                                }
+                              @discharge-index |
+                                rcoeff(v, i) = rcoeff(w, i)
+                                [by common_conclusion index-splits when-at-k when-away]
+                            }
+                          @agree-pointwise |
+                            forall i: Nat; rcoeff(v, i) = rcoeff(w, i)
+                            [by generalize generalize-index]
+                          @conclusion-equal |
+                            v = w
+                            [using specialize extensionality(v, w) agree-pointwise]
+                        }
+                      @conclusion-given-w |
+                        (forall i: Nat;
+                          rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+                        [by discharge given-w]
+                    }
+                  @conclusion-given-v |
+                    (forall i: Nat;
+                      rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
+                      (forall i: Nat;
+                      rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+                    [by discharge given-v]
+                }
+              @discharge-w |
+                forall w: RPoly;
+                  (forall i: Nat;
+                  rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
+                  (forall i: Nat;
+                  rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+                [by generalize generalize-w]
+            }
+          @discharge-v |
+            forall v, w: RPoly;
+              (forall i: Nat;
+              rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
+              (forall i: Nat;
+              rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+            [by generalize generalize-v]
+        }
+      @discharge-k |
+        forall k: Nat; forall v, w: RPoly;
+          (forall i: Nat;
+          rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
+          (forall i: Nat;
+          rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall a: Real; forall k: Nat; forall v, w: RPoly;
+      (forall i: Nat;
+      rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
+      (forall i: Nat;
+      rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+    [by generalize generalize-a]
 qed
