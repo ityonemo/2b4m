@@ -115,6 +115,9 @@ request and then CHECKS the result, which is the property a script does not have
 | add a step | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
 | add a nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
 | add a theorem/lemma/axiom/hole/model | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
+| remove a dead step | `2b4m edit delete-step <file> <theorem> <label>` |
+| lemma → theorem + `intheory` | `2b4m edit export <file> <name>` |
+| theorem → lemma, drop `intheory` | `2b4m edit local <file> <name>` |
 
 Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--norevert`.
 
@@ -145,11 +148,22 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
 structure holds (steps compose, blocks discharge, references resolve), which is the damage
 class a structural edit does. Plain `2b4m check` is still the finish line.
 
-**Revert policy differs by operation, on purpose.** `rename`/`prune`/`replace` REVERT on a
-failing check (a broken transformation is never wanted). `insert-step`/`insert-block`/
-`new-fact` KEEP it (the inserted step is usually the thing being worked out, so the
-diagnostic is information, not a reason to discard). Both exit 1 and print the checker's own
-error.
+**THREE check policies, sorted by "do you expect this to check?"** `rename`/`prune`/`replace`
+REVERT on failure (a broken transformation is never wanted).
+`delete-step`/`insert-step`/`insert-block`/`new-fact` KEEP it — you expect it may not check,
+and what depended on the thing you changed IS the answer, so reverting discards it.
+`export`/`local` run NO CHECK: `export` only widens visibility so nothing can break, and
+`local` can only break a LIBRARY (an orphaned axiom), which a per-file `--fast` run would
+paper over with a green line. Both say "no check run" so silence isn't read as a pass.
+
+- **`delete-step` refuses a step anything cites**, naming the citers — the value over
+  `sed -i '/@label/,+2d'`. It mechanizes the engine's own `unused fact: step 'X' is never
+  used`, so the input is a diagnostic you already have. Block steps are refused by the same
+  check (a discharge always cites its block).
+- **`export`/`local` are idempotent and have ONE failure: a name that isn't declared.** So
+  `export` doesn't care whether the declaration says `lemma` or `theorem` — it makes it a
+  theorem and ensures the entry, which covers the "theorem whose `intheory` line is missing"
+  case that `new-fact` can't reach (it writes an entry only alongside a declaration).
 
 ## THE AXIOMATIZATION RULE — write `hole` FIRST
 

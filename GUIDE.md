@@ -2338,6 +2338,9 @@ guessing — the refusal is the feature.
 | `2b4m edit insert-step <file> <theorem> <before-label>` | insert a step read VERBATIM from stdin, re-indented from its own margin to the anchor's depth, immediately before `<before-label>`. The anchor is located WITHIN the named theorem, so two proofs sharing a label spelling cannot be confused. |
 | `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed**. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
 | `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
+| `2b4m edit delete-step <file> <theorem> <label>` | remove a step, REFUSING when any later step or the conclusion cites the label (and naming the citers). Mechanizes the engine's own `unused fact: step 'X' is never used`. The step's extent is COMPUTED, not assumed: a step is usually three lines but may be one (inline) or several (a wrapped formula). A block step is refused by the same citation check, since the step discharging a block always cites it. |
+| `2b4m edit export <file> <name>` | make a fact a `theorem` and ensure its `intheory` entry. IDEMPOTENT — a `lemma` gets both changes, a `theorem` missing its entry gets the entry, one that has both is a reported no-op. Its ONLY failure is a name that is not declared. Runs no check. |
+| `2b4m edit local <file> <name>` | the reverse: make a fact a `lemma` and drop its `intheory` entry. Same single failure mode, same no-op behaviour, also runs no check. |
 
 **Flags.** `--dry-run` prints the result and writes nothing. `--into <path>`
 writes the result elsewhere, leaving the subject alone. `--revert` / `--norevert`
@@ -2351,13 +2354,30 @@ discharge, the references resolve. It does **not** drill into certificates, so
 `check --fast: OK` is not a finished proof; plain `2b4m check` remains the finish
 line (see "`--fast` IS A STRUCTURAL CHECK UP TO A TRUST BOUNDARY" above).
 
-**Revert policy is per-operation, because the right answer differs.** The three
-operations that TRANSFORM existing text — `rename`, `prune`, `replace` — revert on
-a failing check: a broken result there is never what was wanted. The three
-GENERATIVE ones — `insert-step`, `insert-block`, `new-fact` — default to
-`--norevert`, because the inserted step is usually the thing being worked out, so
-a failing check is information to read rather than a reason to discard the work.
-Either way the command exits 1 and prints the checker's own diagnostic.
+**THREE CHECK POLICIES, because what the check is FOR differs by operation.** The
+question that sorts them is "do you expect this edit to check?"
+
+| operation | the check is | on failure |
+|---|---|---|
+| `rename`, `prune`, `replace` | a **GATE** — a broken result is never what was wanted | reverted |
+| `delete-step`, `insert-step`, `insert-block`, `new-fact` | **INFORMATION** — you expect it may not check, and what depended on the thing you changed IS the answer | kept (`--norevert`) |
+| `export`, `local` | **not run at all** | — |
+
+`--revert` / `--norevert` override the first two rows; the third ignores them.
+Either way a failing check exits 1 and prints the checker's own diagnostic.
+
+**Why `delete-step` keeps a failing edit.** You delete a step expecting breakage —
+the check then names exactly which later steps depended on it, which is the thing
+you wanted to find out. Reverting would throw the answer away.
+
+**Why `export` and `local` run no check.** `export` only WIDENS visibility (a
+`lemma` is citable in its own file, a `theorem` there and elsewhere), so nothing
+that checked can stop checking — there is nothing for a check to find. `local`
+NARROWS it and genuinely can break a library, by orphaning an axiom nothing
+reaches any more — but only `check std --library` sees that, and a passing
+per-file `check --fast` would print a green line over a real breakage, which is
+worse than printing nothing. Both say in their output that no check ran, so
+silence is not mistaken for a pass.
 
 ### `new-fact`: the keyword picks the kind, the kind picks the placement
 

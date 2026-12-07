@@ -21,6 +21,13 @@ command=$(cat | jq -r '.tool_input.command // ""' 2>/dev/null) || exit 0
 # the override, anywhere in the command
 printf '%s' "$command" | grep -qE '(^|[;&|[:space:]])PYTHON_OK=1' && exit 0
 
+# ONLY .b4m FILES ARE GUARDED. `2b4m edit` understands 2b4m and nothing else — it
+# parses its input, so pointing it at a .zig or .md file is an error, not an
+# alternative. Scripted edits to those are ordinary work; the measured 9.5% breakage
+# this block exists for was in proof files, where a structural editor exists to be
+# used instead.
+printf '%s' "$command" | grep -q '\.b4m' || exit 0
+
 # Does it INVOKE python — as opposed to merely naming it? A command position is the
 # start, or just after a pipe / `&&` / `;` / `(`. Deliberately NOT a bare space
 # before the word, which fires on any prose that mentions python: a commit message

@@ -114,6 +114,9 @@ const edit_usage =
     "       2b4m edit insert-step <file> <theorem> <before-label> # step body on stdin\n" ++
     "       2b4m edit insert-block <file> <theorem> <before-label> [--closer <label>]\n" ++
     "       2b4m edit new-fact <file> [before-name] [--after <ident>]  # theorem/lemma/axiom/hole/model on stdin\n" ++
+    "       2b4m edit delete-step <file> <theorem> <label>       # refuses a step anything cites\n" ++
+    "       2b4m edit export <file> <name>                       # -> theorem + intheory (no check)\n" ++
+    "       2b4m edit local <file> <name>                        # -> lemma, drop intheory (no check)\n" ++
     "  flags: --dry-run (print, write nothing) | --into <path> | --revert / --norevert\n" ++
     "         --closer <label> (insert-block) | --after <ident> (new-fact)\n";
 
@@ -129,7 +132,7 @@ const edit_usage =
 fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
     if (rest.len == 0) return fail("{s}", .{edit_usage});
 
-    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact" };
+    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"export", local };
     const op = std.meta.stringToEnum(Op, rest[0]) orelse
         return fail("error: unknown edit operation '{s}'\n{s}", .{ rest[0], edit_usage });
 
@@ -139,9 +142,15 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     var closer: ?[]const u8 = null;
     var after: ?[]const u8 = null;
     // generative operations keep a failing edit; transforming ones revert it
+    // THREE policies, not two. `rename`/`prune`/`replace` treat the check as a
+    // GATE: a broken result is never what was wanted. The generative operations and
+    // `delete-step` treat it as INFORMATION — you expect it may not check, and what
+    // depended on the thing you changed IS the answer, so reverting discards it.
+    // `export`/`local` run NO CHECK at all (see `checks_result` below).
     var revert = switch (op) {
         .rename, .prune, .replace => true,
-        .@"insert-step", .@"insert-block", .@"new-fact" => false,
+        .@"insert-step", .@"insert-block", .@"new-fact", .@"delete-step" => false,
+        .@"export", .local => false,
     };
     var i: usize = 1;
     while (i < rest.len) : (i += 1) {
@@ -180,8 +189,9 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     const want: usize = switch (op) {
         .rename => 3,
         .prune, .replace => 1,
-        .@"insert-step", .@"insert-block" => 3,
+        .@"insert-step", .@"insert-block", .@"delete-step" => 3,
         .@"new-fact" => 1,
+        .@"export", .local => 2,
     };
     const max: usize = if (op == .@"new-fact") 2 else want;
     if (positional.items.len < want or positional.items.len > max) return fail("{s}", .{edit_usage});
@@ -210,6 +220,20 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .@"insert-step" => try b4m.edit.insertStep(arena, source, positional.items[1], positional.items[2], stdin),
         .@"insert-block" => try b4m.edit.insertBlock(arena, source, positional.items[1], positional.items[2], stdin, closer),
         .@"new-fact" => try b4m.edit.newFact(arena, source, stdin, if (positional.items.len == 2) positional.items[1] else null, after),
+        .@"delete-step" => try b4m.edit.deleteStep(arena, source, positional.items[1], positional.items[2]),
+        .@"export" => try b4m.edit.exportFact(arena, source, positional.items[1]),
+        .local => try b4m.edit.localizeFact(arena, source, positional.items[1]),
+    };
+
+    // `export`/`local` are mechanical declaration edits whose consequences a
+    // per-file check cannot see: exporting only widens visibility (nothing that
+    // checked can stop checking), and localizing breaks a library only through
+    // `check --library` rejecting a now-unreachable axiom — which a passing
+    // `--fast` run would hide behind a green line. So they skip the check and say
+    // so in their own report.
+    const checks_result = switch (op) {
+        .@"export", .local => false,
+        else => true,
     };
 
     var buf: [4096]u8 = undefined;
@@ -238,6 +262,17 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
 
     const target = into orelse path;
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = target, .data = edited });
+
+    // the no-check operations stop here: write, report (their own text already
+    // explains why no check ran), exit clean.
+    if (!checks_result) {
+        var nbuf: [4096]u8 = undefined;
+        var nfw: Io.File.Writer = .init(.stdout(), io, &nbuf);
+        try nfw.interface.writeAll(result.text);
+        try nfw.interface.print("wrote {s}\n", .{target});
+        try nfw.interface.flush();
+        return 0;
+    }
 
     // THE GATE: check the result. `--into /dev/null` means the check cannot run
     // on the written file, so it runs on the ORIGINAL path's new content only

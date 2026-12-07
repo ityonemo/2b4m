@@ -25,6 +25,9 @@ const prunable = "tests/cases/edit/prunable.b4m";
 /// transfers through the block — so an edit that disturbs the block fails the check rather
 /// than merely reformatting it.
 const modelled = "tests/cases/edit/modelled.b4m";
+/// has a LEMMA to export, a theorem to localize, a DEAD step to delete, and a cited step
+/// `delete-step` must refuse. Deliberately red in exactly one way: the dead step.
+const exportable = "tests/cases/edit/exportable.b4m";
 
 pub fn addTests(
     b: *std.Build,
@@ -260,6 +263,103 @@ pub fn addTests(
         "at most one",
     );
 
+
+    // -- delete-step ------------------------------------------------------------
+    // Mechanizes the engine's own `unused fact: step 'X' is never used`. The
+    // fixture is deliberately red in exactly that one way, like `prunable.b4m`.
+    ctx.okContains(
+        &.{ "edit", "delete-step", exportable, "theTripledNeutralLaw", "unused-reflexivity", "--dry-run" },
+        "deleted step `unused-reflexivity`",
+    );
+    // removing the dead step makes the file CHECK — the repair really is a repair
+    ctx.okContains(
+        &.{ "edit", "delete-step", exportable, "theTripledNeutralLaw", "unused-reflexivity", "--into", "zig-out/edit-deleted.b4m" },
+        "check --fast: OK",
+    );
+
+    // REFUSES a step something cites, and names the citer. This is the whole value
+    // over `sed -i '/@label/,+2d'`, which breaks the proof silently.
+    ctx.failContains(
+        &.{ "edit", "delete-step", exportable, "theTripledNeutralLaw", "doubled" },
+        "cited by",
+    );
+    // unknown theorem / unknown label are errors
+    ctx.failContains(
+        &.{ "edit", "delete-step", exportable, "noSuchTheorem", "doubled" },
+        "no theorem",
+    );
+    ctx.failContains(
+        &.{ "edit", "delete-step", exportable, "theTripledNeutralLaw", "no-such-step" },
+        "no step labeled",
+    );
+    // A BLOCK STEP IS REFUSED BY THE SAME CHECK, with no special case: the step
+    // that discharges a block always cites it, so the citation refusal catches
+    // every one of them and names the discharge. (A dedicated block check was
+    // written, measured unreachable, and removed.)
+    ctx.failContains(
+        &.{ "edit", "delete-step", exportable, "theTripledNeutralLaw", "generalize-n" },
+        "cited by",
+    );
+
+    // -- export -----------------------------------------------------------------
+    // `lemma` -> `theorem` plus the manifest entry. The engine's own diagnostic
+    // prescribes exactly this: "Make it a theorem where it is declared (and add
+    // its intheory entry)".
+    ctx.okContains(
+        &.{ "edit", "export", exportable, "theDoubledNeutralLaw", "--dry-run" },
+        "intheory theDoubledNeutralLaw",
+    );
+    ctx.okContains(
+        &.{ "edit", "export", exportable, "theDoubledNeutralLaw", "--dry-run" },
+        "theorem theDoubledNeutralLaw",
+    );
+    // IDEMPOTENT: a theorem that already has its entry is a reported no-op, not an
+    // error — `export` cares only that the fact exists.
+    ctx.okContains(
+        &.{ "edit", "export", exportable, "theTripledNeutralLaw", "--dry-run" },
+        "already exported",
+    );
+    // THE ONLY FAILURE is a name that is not there.
+    ctx.failContains(
+        &.{ "edit", "export", exportable, "noSuchFact" },
+        "not declared",
+    );
+    // NO POST-CHECK: `export` strictly widens visibility, so nothing that checked
+    // can stop checking. The output says so rather than printing a check line that
+    // would read as a gate.
+    ctx.okContains(
+        &.{ "edit", "export", exportable, "theDoubledNeutralLaw", "--into", "zig-out/edit-exported.b4m" },
+        "no check run",
+    );
+
+    // -- local ------------------------------------------------------------------
+    // `theorem` -> `lemma`, dropping the manifest entry.
+    ctx.okContains(
+        &.{ "edit", "local", exportable, "theTripledNeutralLaw", "--dry-run" },
+        "lemma theTripledNeutralLaw",
+    );
+    // the manifest entry goes with it
+    ctx.okContains(
+        &.{ "edit", "local", exportable, "theTripledNeutralLaw", "--dry-run" },
+        "dropped `intheory theTripledNeutralLaw`",
+    );
+    // a lemma is already local: reported no-op
+    ctx.okContains(
+        &.{ "edit", "local", exportable, "theDoubledNeutralLaw", "--dry-run" },
+        "already local",
+    );
+    ctx.failContains(
+        &.{ "edit", "local", exportable, "noSuchFact" },
+        "not declared",
+    );
+    // NO POST-CHECK, and for a sharper reason than `export`'s: `local` CAN break a
+    // library, by orphaning an axiom nothing reaches any more — but only
+    // `check --library` sees that, and a passing per-file check would falsely
+    // reassure. So it reports that no check was run and leaves it to the gate.
+    ctx.okContains(
+        &.{ "edit", "local", exportable, "theTripledNeutralLaw", "--into", "zig-out/edit-localized.b4m" },
+        "no check run",
+    );
     // -- the check gate ---------------------------------------------------------
     // THE POINT OF THE COMMAND: an edit whose result does not check is reported
     // and, for a transforming operation, REVERTED. `--into` sends the result to a

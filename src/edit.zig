@@ -956,3 +956,325 @@ fn declaredName(body: []const u8, keyword: []const u8) ?[]const u8 {
     while (n < t.len and ((t[n] >= 'a' and t[n] <= 'z') or (t[n] >= 'A' and t[n] <= 'Z') or (t[n] >= '0' and t[n] <= '9') or t[n] == '_')) n += 1;
     return if (n == 0) null else t[0..n];
 }
+
+// -- delete-step --------------------------------------------------------------
+
+/// A step's full extent: where its `@label` line starts and where the step ends.
+/// Computed rather than assumed — a step is USUALLY three lines (label / formula /
+/// justification) but may be one (the inline form) or several (a wrapped formula),
+/// so "label plus two" is wrong often enough to matter.
+/// A BLOCK step needs no special case here: its span is found the same way (the
+/// brace depth below carries it past the block's body), and `deleteStep` refuses it
+/// through the citation check, since the step that discharges a block always cites
+/// it.
+const StepSpan = struct {
+    start: u32,
+    end: u32,
+};
+
+/// The extent of the step labelled `label` inside `thm`: from its line start to
+/// just before the next `@label` at or above its own indentation (or the `qed`).
+fn stepSpan(source: []const u8, toks: []const Token, thm: Decl, label: []const u8) ?StepSpan {
+    const anchor = findAnchor(source, toks, thm, label) orelse return null;
+
+    // the end: the next `@label` line whose indentation is <= this one's, or `qed`.
+    var end: u32 = thm.end;
+    var depth: i32 = 0;
+    var i = anchor.line_start;
+    var seen_own_label = false;
+    while (i < thm.end) {
+        // walk line by line
+        var line_end = i;
+        while (line_end < source.len and source[line_end] != '\n') line_end += 1;
+        const text = source[i..line_end];
+        for (text) |c| switch (c) {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            else => {},
+        };
+        const trimmed = std.mem.trimStart(u8, text, " ");
+        const line_indent = text.len - trimmed.len;
+        if (std.mem.startsWith(u8, trimmed, "@")) {
+            if (seen_own_label and depth <= 0 and line_indent <= anchor.indent) {
+                end = i;
+                break;
+            }
+            seen_own_label = true;
+        }
+        if (std.mem.eql(u8, std.mem.trim(u8, text, " \t\r"), "qed")) {
+            end = i;
+            break;
+        }
+        i = line_end + 1;
+        if (i >= thm.end) {
+            end = thm.end;
+            break;
+        }
+    }
+    return .{ .start = anchor.line_start, .end = end };
+}
+
+/// Every step label inside `thm` that CITES `label` in its justification. The
+/// refusal criterion: a cited step may not be deleted, and naming the citers is
+/// what makes the refusal actionable.
+fn citersOf(
+    arena: Allocator,
+    source: []const u8,
+    toks: []const Token,
+    thm: Decl,
+    label: []const u8,
+    own: StepSpan,
+) Allocator.Error![][]const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    var current: []const u8 = "";
+    for (toks) |tok| {
+        if (tok.start < thm.start or tok.end > thm.end) continue;
+        if (tok.tag == .at_label) {
+            current = source[tok.start + 1 .. tok.end];
+            continue;
+        }
+        // a citation is a bare identifier/kebab token spelled like the label, in a
+        // justification — and never the step's own definition
+        if (tok.tag != .identifier and tok.tag != .kebab_identifier) continue;
+        if (tok.start >= own.start and tok.start < own.end) continue;
+        if (!spelled(source, tok, label)) continue;
+        // record the enclosing step once
+        var already = false;
+        for (list.items) |seen| {
+            if (std.mem.eql(u8, seen, current)) already = true;
+        }
+        if (!already and current.len > 0) try list.append(arena, current);
+    }
+    return list.toOwnedSlice(arena);
+}
+
+/// `2b4m edit delete-step <file> <theorem> <label>` — remove a step nothing cites.
+///
+/// Mechanizes the engine's own `unused fact: step 'X' is never used`. REFUSES when
+/// a later step or the conclusion cites the label, naming the citers: that refusal
+/// is the whole value over `sed -i '/@label/,+2d'`, which breaks the proof
+/// silently and surfaces the error elsewhere.
+///
+/// Default `--norevert`, and for a reason worth stating: you delete a step
+/// EXPECTING breakage. What the check then reports — which steps actually depended
+/// on it — is the answer you were after, so reverting would discard it.
+pub fn deleteStep(
+    arena: Allocator,
+    source: []const u8,
+    theorem: []const u8,
+    label: []const u8,
+) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const thm = findTheorem(decls, theorem) orelse
+        return err(arena, "no theorem named '{s}' in this file\n", .{theorem});
+    const span = stepSpan(source, toks, thm, label) orelse
+        return err(arena, "no step labeled '{s}' in theorem '{s}'\n", .{ label, theorem });
+
+    // NO SEPARATE BLOCK-STEP REFUSAL. A block step is ALWAYS cited — by the
+    // `generalize`/`discharge`/`unpacked` step that closes it, which is what makes
+    // it a block rather than a dead end — so the citation check below refuses every
+    // one of them already, naming the discharge as the citer. A dedicated check
+    // would be unreachable code wearing the costume of a safeguard.
+    const citers = try citersOf(arena, source, toks, thm, label, span);
+    if (citers.len > 0) {
+        var report: std.Io.Writer.Allocating = .init(arena);
+        report.writer.print("error: step '{s}' is cited by {d} later step(s), so deleting it would break the proof:\n", .{ label, citers.len }) catch return error.OutOfMemory;
+        for (citers) |c| report.writer.print("  @{s}\n", .{c}) catch return error.OutOfMemory;
+        report.writer.writeAll("  (delete those first, or rewrite them not to cite it)\n") catch return error.OutOfMemory;
+        return .{ .source = null, .text = try report.toOwnedSlice(), .ok = false };
+    }
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.writeAll(source[0..span.start]) catch return error.OutOfMemory;
+    out.writer.writeAll(source[span.end..]) catch return error.OutOfMemory;
+    return .{
+        .source = try out.toOwnedSlice(),
+        .text = try std.fmt.allocPrint(
+            arena,
+            "deleted step `{s}` from '{s}' ({d} line(s)); nothing cited it\n",
+            .{ label, theorem, std.mem.count(u8, source[span.start..span.end], "\n") },
+        ),
+        .ok = true,
+    };
+}
+
+// -- export / local -----------------------------------------------------------
+
+/// Where a fact's `intheory` entry sits, if it has one.
+fn manifestEntry(source: []const u8, decls: []const Decl, name: []const u8) ?Decl {
+    for (decls) |d| {
+        if (d.kind != .intheory) continue;
+        if (std.mem.eql(u8, d.name, name)) return d;
+    }
+    _ = source;
+    return null;
+}
+
+/// Find a `theorem` or `lemma` declaration by name, whichever it is.
+fn findProofFact(decls: []const Decl, name: []const u8) ?Decl {
+    for (decls) |d| {
+        switch (d.kind) {
+            .theorem, .lemma => {},
+            else => continue,
+        }
+        if (std.mem.eql(u8, d.name, name)) return d;
+    }
+    return null;
+}
+
+/// `2b4m edit export <file> <name>` — make a fact a `theorem` and ensure its
+/// `intheory` entry.
+///
+/// Mechanizes the engine's own prescription, which names this exact repair: "'X'
+/// is a `lemma`: it is not exported, so another file cannot re-export it either.
+/// Make it a `theorem` where it is declared (and add its `intheory` entry)."
+///
+/// IDEMPOTENT, and its ONLY failure is a name that is not there. So it need not
+/// care what the declaration currently says — all three starting states converge:
+/// a `lemma` without an entry gets both changes, a `theorem` without one gets the
+/// entry (the gap `new-fact` left, since that writes an entry only alongside a
+/// declaration), and a `theorem` that already has one is a reported no-op.
+///
+/// RUNS NO CHECK. Exporting strictly WIDENS visibility — a `lemma` is citable in
+/// its own file, a `theorem` there and elsewhere — so nothing that checked can
+/// stop checking, and the one new obligation is the manifest entry this writes.
+pub fn exportFact(arena: Allocator, source: []const u8, name: []const u8) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const fact = findProofFact(decls, name) orelse
+        return err(arena, "'{s}' is not declared in this file as a theorem or lemma\n", .{name});
+    const entry = manifestEntry(source, decls, name);
+
+    if (fact.kind == .theorem and entry != null) {
+        return .{
+            .source = null,
+            .text = try std.fmt.allocPrint(arena, "'{s}' is already exported: a theorem with its manifest entry\n", .{name}),
+            .ok = true,
+        };
+    }
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    const w = &out.writer;
+    var cursor: u32 = 0;
+
+    // the manifest entry goes after the LAST existing one, else at the header's end
+    var manifest_at: ?u32 = null;
+    if (entry == null) {
+        for (decls) |d| {
+            if (d.kind == .intheory) manifest_at = endOfLine(source, d.name_end);
+        }
+        if (manifest_at == null) manifest_at = headerEnd(source, decls);
+    }
+
+    // emit in offset order: the entry may precede or follow the declaration
+    if (manifest_at) |m| {
+        if (m <= fact.start) {
+            w.writeAll(source[cursor..m]) catch return error.OutOfMemory;
+            w.print("intheory {s}\n", .{name}) catch return error.OutOfMemory;
+            cursor = m;
+        }
+    }
+    if (fact.kind == .lemma) {
+        // rewrite the keyword, which sits at the declaration's start
+        w.writeAll(source[cursor..fact.start]) catch return error.OutOfMemory;
+        w.writeAll("theorem") catch return error.OutOfMemory;
+        cursor = fact.start + @as(u32, "lemma".len);
+    }
+    if (manifest_at) |m| {
+        if (m > fact.start) {
+            w.writeAll(source[cursor..m]) catch return error.OutOfMemory;
+            w.print("intheory {s}\n", .{name}) catch return error.OutOfMemory;
+            cursor = m;
+        }
+    }
+    w.writeAll(source[cursor..]) catch return error.OutOfMemory;
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    if (fact.kind == .lemma) {
+        report.writer.print("exported '{s}': now `theorem {s}`", .{ name, name }) catch return error.OutOfMemory;
+    } else {
+        report.writer.print("'{s}' was already a theorem", .{name}) catch return error.OutOfMemory;
+    }
+    if (entry == null) {
+        report.writer.print(", with `intheory {s}` added\n", .{name}) catch return error.OutOfMemory;
+    } else {
+        report.writer.writeAll(", and already had its manifest entry\n") catch return error.OutOfMemory;
+    }
+    report.writer.writeAll("no check run: exporting only widens visibility, so nothing that checked can stop checking\n") catch return error.OutOfMemory;
+    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// `2b4m edit local <file> <name>` — make a theorem a `lemma`, dropping its
+/// `intheory` entry.
+///
+/// The reverse of `export`, and the repair for the manifest diagnostic's other
+/// branch ("…or make it a `lemma` if the file should not export it"). Its only
+/// failure is a name that is not there; a fact that is already a `lemma` is a
+/// reported no-op.
+///
+/// RUNS NO CHECK, and for a sharper reason than `export`'s. Localizing NARROWS
+/// visibility, so it genuinely can break a library — by orphaning an axiom that
+/// nothing reaches any more — but only `check --library` sees that. A per-file
+/// `check --fast` would PASS and falsely reassure, which is worse than no check at
+/// all. So this reports what it did and leaves the verdict to the user's gate.
+pub fn localizeFact(arena: Allocator, source: []const u8, name: []const u8) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const fact = findProofFact(decls, name) orelse
+        return err(arena, "'{s}' is not declared in this file as a theorem or lemma\n", .{name});
+    const entry = manifestEntry(source, decls, name);
+
+    if (fact.kind == .lemma and entry == null) {
+        return .{
+            .source = null,
+            .text = try std.fmt.allocPrint(arena, "'{s}' is already local: a lemma with no manifest entry\n", .{name}),
+            .ok = true,
+        };
+    }
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    const w = &out.writer;
+    var cursor: u32 = 0;
+
+    // drop the manifest entry's whole LINE, then rewrite the keyword — in offset
+    // order, since the entry may sit either side of the declaration.
+    const entry_span: ?struct { start: u32, end: u32 } = if (entry) |e| blk: {
+        var s = e.start;
+        while (s > 0 and source[s - 1] != '\n') s -= 1;
+        break :blk .{ .start = s, .end = endOfLine(source, e.name_end) };
+    } else null;
+
+    if (entry_span) |es| {
+        if (es.start <= fact.start) {
+            w.writeAll(source[cursor..es.start]) catch return error.OutOfMemory;
+            cursor = es.end;
+        }
+    }
+    if (fact.kind == .theorem) {
+        w.writeAll(source[cursor..fact.start]) catch return error.OutOfMemory;
+        w.writeAll("lemma") catch return error.OutOfMemory;
+        cursor = fact.start + @as(u32, "theorem".len);
+    }
+    if (entry_span) |es| {
+        if (es.start > fact.start) {
+            w.writeAll(source[cursor..es.start]) catch return error.OutOfMemory;
+            cursor = es.end;
+        }
+    }
+    w.writeAll(source[cursor..]) catch return error.OutOfMemory;
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    if (fact.kind == .theorem) {
+        report.writer.print("localized '{s}': now `lemma {s}`", .{ name, name }) catch return error.OutOfMemory;
+    } else {
+        report.writer.print("'{s}' was already a lemma", .{name}) catch return error.OutOfMemory;
+    }
+    if (entry != null) {
+        report.writer.print(", dropped `intheory {s}`\n", .{name}) catch return error.OutOfMemory;
+    } else {
+        report.writer.writeAll(", and had no manifest entry\n") catch return error.OutOfMemory;
+    }
+    report.writer.writeAll("no check run: a per-file check cannot see what localizing breaks — `check --library` is what rejects an axiom nothing rests on any more\n") catch return error.OutOfMemory;
+    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}

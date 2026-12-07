@@ -41,16 +41,19 @@ transformation that broke the file.
 | hand-balancing a new nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
 | appending a theorem + its `intheory`, or an axiom/hole/model into the header | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
 | deleting an orphaned alias by hand | `2b4m edit prune <file>` |
+| deleting a dead step by line number | `2b4m edit delete-step <file> <theorem> <label>` |
+| flipping `lemma`/`theorem` and its `intheory` line | `2b4m edit export` / `2b4m edit local <file> <name>` |
 
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
 not cover — a mirror proof, a bulk restructuring, a deletion range.
 
-**`python3` IS BLOCKED IN BASH** (`.claude/hooks/no-python-edits.sh`), because having the tool
-turned out not to be enough: it sat available and unused while python got reached for anyway.
-The block carries the command list and an override, `PYTHON_OK=1`, for genuine computation —
-a measurement, a probe, a calculation. The override is not for editing a proof file. If
-`2b4m edit` cannot express an edit, SAY SO AND ASK: that is a tooling gap worth fixing, not a
-reason to reach past the tool.
+**`python` IS BLOCKED IN BASH FOR `.b4m` FILES** (`.claude/hooks/no-python-edits.sh`), because
+having the tool turned out not to be enough: it sat available and unused while python got
+reached for anyway. **The block is scoped to `.b4m` only** — `2b4m edit` parses its input, so
+it cannot act on a `.zig` or `.md` file and scripted edits to those are ordinary work. The
+override is `PYTHON_OK=1`, for genuine computation (a measurement, a probe, a calculation) and
+for non-`.b4m` files. It is not for editing a proof. If `2b4m edit` cannot express an edit,
+SAY SO AND ASK: that is a tooling gap worth fixing, not a reason to reach past the tool.
 
 **ACCURACY BEATS TOOL-CALL PARSIMONY — do not spend the override on convenience.** The
 tempting trade is "five `edit replace` calls, or one python block that does all five." Taking
