@@ -227,6 +227,37 @@ pub fn addTests(
     ctx.failContainsStdin(&.{ "edit", "new-fact", subject }, "const TWO = peano.TWO\n", "theorem");
     ctx.failContainsStdin(&.{ "edit", "new-fact", subject }, "const TWO = peano.TWO\n", "model");
 
+    // A LEADING COMMENT BLOCK IS PART OF THE FACT, and the house style separates
+    // a section banner from the strategy comment with a BLANK LINE — so the
+    // keyword search must run on what is left after the comment is split off,
+    // not on the raw stdin.
+    const banner_then_theorem =
+        "// -- a section banner ------------------------------------------------\n\n// the strategy, two lines below the banner\ntheorem zeroTwiceIsZero: add(ZERO, add(ZERO, ZERO)) = ZERO\nproof\n  @conclusion |\n    add(ZERO, add(ZERO, ZERO)) = ZERO\n    [using specialize zeroIsLeftNeutralTwice(ZERO)]\nqed\n";
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--dry-run" },
+        banner_then_theorem,
+        "intheory zeroTwiceIsZero",
+    );
+    // the comment survives into the file rather than being dropped on the floor
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--into", "zig-out/edit-banner.b4m" },
+        banner_then_theorem,
+        "check --fast: OK",
+    );
+    // an AXIOM behind a banner is still recognised as an axiom, so it is
+    // header-placed — the kind comes from the declaration, not from line one
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", subject, "--dry-run" },
+        "// -- the new assumption ---------------------------------------------\n\n// why it is assumed\naxiom addZeroIsReflexive: forall n: Nat; add(ZERO, n) = add(ZERO, n)\n",
+        "in the header",
+    );
+    // COMMENT WITH NO DECLARATION is still an error — a comment is not a fact
+    ctx.failContainsStdin(
+        &.{ "edit", "new-fact", subject },
+        "// just a comment, no declaration\n\n// and another\n",
+        "theorem",
+    );
+
     // -- new-fact --after -------------------------------------------------------
     // `--after <identifier>` places the declaration immediately after a named
     // VOCABULARY declaration (a sort/const/oper/pred alias, or a `fact`) — the

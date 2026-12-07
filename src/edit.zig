@@ -809,13 +809,19 @@ pub fn newFact(
         return err(arena, "at most one placement: a positional name places the fact BEFORE it, --after places it AFTER a vocabulary declaration\n", .{});
     }
 
-    const kind = FactKind.parse(trimmed) orelse return err(
+    // THE KEYWORD IS READ PAST ANY LEADING COMMENT. A fact arrives with its
+    // strategy comment attached, and the house style puts a `// -- section --`
+    // banner above that with a BLANK LINE between — so line one is routinely a
+    // comment and the keyword sits further down. The comment travels with the
+    // declaration either way; only the kind and name come from the declaration.
+    const declaration = splitLeadingComment(trimmed).declaration;
+    const kind = FactKind.parse(declaration) orelse return err(
         arena,
         "expected a top-level fact on stdin — `theorem`, `lemma`, `axiom`, `hole` or `model` — got: {s}\n",
         .{firstLine(trimmed)},
     );
-    const name = declaredName(trimmed, @tagName(kind)) orelse
-        return err(arena, "cannot read the name from: {s}\n", .{firstLine(trimmed)});
+    const name = declaredName(declaration, @tagName(kind)) orelse
+        return err(arena, "cannot read the name from: {s}\n", .{firstLine(declaration)});
 
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
