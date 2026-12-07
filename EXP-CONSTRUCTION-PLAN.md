@@ -101,16 +101,26 @@ The binomial theorem gives `(x+y)^n = Σ_{j<=n} C(n,j)·x^j·y^(n-j)`, so the tw
 
       C(n,j) · j! · (n-j)!  =  n!            <-- THE FACTORIAL FORMULA FOR `choose`
 
-**That lemma does not exist.** `std/peano/binomial.b4m` has `chooseZeroRight`,
-`chooseZeroLeft`, `chooseSucc` (Pascal's rule), `chooseAboveTheDiagonalVanishes` and
-`chooseOnTheDiagonalIsOne` — no factorial formula at all. It is wanted independently: it is how
-anyone computes a binomial coefficient.
+**THE BASE CASE IS IN** — `theFactorialFormulaAtZero` in `std/peano/binomial.b4m`, with
+`atMostZeroIsZero` added to `peano/order.b4m` to give it its shape. What remains is the
+induction step, and THE ARGUMENT IS FULLY WORKED OUT — three cases, every supporting fact
+confirmed present:
 
-**Probed, so the next attempt starts from fact:** the statement parses cleanly with `monus` in
-the second factorial, and the `k = 0` case proves (choose is 1, both factorials are 1, `monus`
-at zero is the identity). The general case is an induction on `n` through Pascal's rule, whose
-step must regroup `[C(n,k)+C(n,k+1)]·(k+1)!·(n-k)!` against `n!` — real work, and the only
-remaining obstacle to `expAdd`.
+GOAL at `succ(n)`, for every `k <= succ(n)`:  `C(n+1,k) · k! · (n+1−k)! = (n+1)!`
+
+| case | route | facts |
+|---|---|---|
+| `k = 0` | `1 · 1 · (n+1)! = (n+1)!`, no hypothesis needed | `chooseZeroRight`, `monusAtZero`, `factorialZero` |
+| `k = succ(j)`, `j < n` | Pascal splits into two terms; the first is the hypothesis at `j` times `(j+1)`, the second the hypothesis at `j+1` times `(n−j)`; they sum to `n!·[(j+1)+(n−j)] = n!·(n+1) = (n+1)!` | `chooseSucc`, `monusSteps`, `factorialSucc`, `monusThenAddRecoversTheMinuend`, `succReflectsAtMost` |
+| `k = succ(j)`, `j = n` | Pascal's SECOND term vanishes (`C(n,n+1) = 0` above the diagonal), and the first gives `n!·(n+1)` directly since `n−j = 0` | `chooseAboveTheDiagonalVanishes` |
+
+The third case is the one worth flagging: the general route needs `j+1 <= n` to write
+`(n−j)! = (n−j)·(n−(j+1))!`, and at `j = n` that fails — but there the above-diagonal
+vanishing makes the whole second term zero, so it is a separate branch rather than a gap.
+`lessOrEqualSplit` supplies the `j < n` vs `j = n` split.
+
+It is a two-variable induction: the claim is quantified over `k` INSIDE the induction on `n`,
+because the step consumes the hypothesis at BOTH `j` and `succ(j)`.
 
 Gotchas the probe found: `monusAtZero` is the name (not `monusZeroRight`), and
 `polynomial(peano)` will NOT consume rewrite steps as refs — each substitution needs its own
