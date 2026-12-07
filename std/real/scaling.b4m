@@ -5,6 +5,7 @@
 
 theory real <<< "std/real.b4m"
 theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -43,6 +44,7 @@ intheory scaleIsProduct
 intheory scaleSwap
 intheory toRealOfSuccIsPositive
 intheory theRealsAreArchimedean
+intheory theEmbeddingPreservesOrder
 intheory theEmbeddingIsAdditive
 intheory theEmbeddingIsMultiplicative
 intheory scaleIsAdditiveInTheCount
@@ -475,6 +477,86 @@ qed
 // WHAT IT IS FOR: any argument that beats a fixed bound by going far enough out. The Extreme
 // Value Theorem's boundedness half is the first consumer — a sequence whose n-th image exceeds
 // `n` cannot be bounded, and this is why.
+
+// THE EMBEDDING PRESERVES ORDER. `m <= n` on ℕ means `n = m + d` for some `d`, and the
+// embedding is additive, so `toReal(n) = toReal(m) + toReal(d)` with `toReal(d)` nonnegative.
+// Adding a nonnegative cannot decrease.
+theorem theEmbeddingPreservesOrder: forall m, n: Nat;
+  peano.less_or_equal(m, n) -> real.less_or_equal(toReal(m), toReal(n))
+proof
+  @gap-characterization |
+    forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @generalize-m |
+    fix m: Nat {
+      @generalize-n |
+        fix n: Nat {
+          @given-ordered |
+            assume peano.less_or_equal(m, n) {
+              @ordered |
+                peano.less_or_equal(m, n)
+                [by hypothesis given-ordered]
+              @gap-at-m-n |
+                peano.less_or_equal(m, n) iff (exists d: Nat; peano.add(m, d) = n)
+                [using specialize gap-characterization(m, n)]
+              @gap-forward |
+                peano.less_or_equal(m, n) -> (exists d: Nat; peano.add(m, d) = n)
+                [by equiv_forward gap-at-m-n]
+              @gap-exists |
+                exists d: Nat; peano.add(m, d) = n
+                [by modus_ponens gap-forward ordered]
+              @with-gap-d |
+                unpack d: Nat from gap-exists {
+                  @gap-value |
+                    peano.add(m, d) = n
+                    [by hypothesis with-gap-d]
+                  @embedding-splits |
+                    toReal(peano.add(m, d)) = real.add(toReal(m), toReal(d))
+                    [using specialize theEmbeddingIsAdditive(d, m)]
+                  @gap-image-nonneg |
+                    real.less_or_equal(ZERO, toReal(d))
+                    [using specialize toRealNonneg(d)]
+                  // adding a nonnegative on the right cannot decrease
+                  @shifted |
+                    real.less_or_equal(real.add(ZERO, toReal(m)), real.add(toReal(d), toReal(m)))
+                    [using specialize real.lessOrEqualAddRight(ZERO, toReal(d), toReal(m)) gap-image-nonneg]
+                  @zero-plus |
+                    real.add(ZERO, toReal(m)) = toReal(m)
+                    [using polynomial(real)]
+                  @commuted |
+                    real.add(toReal(d), toReal(m)) = real.add(toReal(m), toReal(d))
+                    [using polynomial(real)]
+                  @from-zero |
+                    real.less_or_equal(toReal(m), real.add(toReal(d), toReal(m)))
+                    [by rewrite zero-plus shifted]
+                  @from-m |
+                    real.less_or_equal(toReal(m), real.add(toReal(m), toReal(d)))
+                    [by rewrite commuted from-zero]
+                  @from-m-to-sum-image |
+                    real.less_or_equal(toReal(m), toReal(peano.add(m, d)))
+                    [by rewrite embedding-splits from-m]
+                  @conclusion-with-d |
+                    real.less_or_equal(toReal(m), toReal(n))
+                    [by rewrite gap-value from-m-to-sum-image]
+                }
+              @conclusion-at-m-n |
+                real.less_or_equal(toReal(m), toReal(n))
+                [by unpacked with-gap-d]
+            }
+          @conclusion-ordered |
+            peano.less_or_equal(m, n) -> real.less_or_equal(toReal(m), toReal(n))
+            [by discharge given-ordered]
+        }
+      @conclusion-at-m |
+        forall n: Nat; peano.less_or_equal(m, n) ->
+          real.less_or_equal(toReal(m), toReal(n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall m, n: Nat; peano.less_or_equal(m, n) ->
+      real.less_or_equal(toReal(m), toReal(n))
+    [by generalize generalize-m]
+qed
 theorem theRealsAreArchimedean: forall m: Real; exists n: Nat; real.less_than(m, toReal(n))
 proof
   @the-successor-adds-one |
