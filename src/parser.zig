@@ -1214,6 +1214,170 @@ pub const Parser = struct {
         return body;
     }
 
+    /// The pair `determinacyObligations` synthesizes. Named rather than anonymous so the
+    /// call site can declare a variable of the same type.
+    const Obligations = struct { existence: *const ast.Expr, uniqueness: *const ast.Expr };
+
+    /// THE TWO DETERMINACY OBLIGATIONS, synthesized from an implicit clause.
+    ///
+    /// An implicit clause `P` mentions `f(args)` as a subterm rather than rewriting it away,
+    /// so it only DEFINES something if such a value exists and is unique. Both statements are
+    /// `P` with that subterm abstracted to a fresh binder:
+    ///
+    ///     existence:   forall <params>;  <guard> ->  exists v;  forall <clause vars>;  P[f(args) := v]
+    ///     uniqueness:  forall <params>;  <guard> ->  forall v w; (forall <clause vars>; P[:=v])
+    ///                                                         -> (forall <clause vars>; P[:=w]) -> v = w
+    ///
+    /// The clause's OWN free variables (an index `i` the clause quantifies over implicitly)
+    /// bind INSIDE the existential, because the witness must satisfy the clause at all of
+    /// them — `exists r; forall i; icoeff(r,i) = …`, not the other way round.
+    ///
+    /// Checked against the corpus's hand-written axioms: `aIaddPExists` for
+    /// `icoeff(iaddP(p,q), i) = add(icoeff(p,i), icoeff(q,i))` is exactly this, to the token.
+    ///
+    /// Uniqueness is the shape the obligation MEANS, which is NOT the shape the corpus names:
+    /// every site cites sort extensionality (`(forall i; icoeff(p,i) = icoeff(q,i)) -> p = q`)
+    /// instead, which is clause-independent and serves every operation on the sort. It implies
+    /// this (proved), but a checker comparing statements must bridge the two rather than match.
+    fn determinacyObligations(
+        self: *Parser,
+        name: Token,
+        params: []const ast.Binder,
+        clauses: []const Clause,
+    ) ParseError!Obligations {
+        const witness = try self.freshBinder(name, "v");
+        const other = try self.freshBinder(name, "w");
+
+        // EACH ARM at a given value, with the arm's OWN free variables bound inside it. Per
+        // arm rather than once for the block: `rmonomial`'s two clauses bind different
+        // variables (`k` is a parameter, `i` is the second arm's alone), so hoisting them
+        // together would over-quantify the first arm.
+        const at_v = try self.armsAt(name, params, clauses, witness.name);
+        const at_w = try self.armsAt(name, params, clauses, other.name);
+
+        // existence: exists v; <arms at v>
+        const one_v = try self.arena.alloc(ast.Binder, 1);
+        one_v[0] = witness;
+        const ex_node = try self.arena.create(ast.Expr);
+        ex_node.* = .{ .quant = .{ .q = .exists, .tok = name, .binders = one_v, .body = at_v } };
+
+        // uniqueness: forall v w; <at v> -> <at w> -> v = w
+        const v_ref = try self.arena.create(ast.Expr);
+        v_ref.* = .{ .name = witness.name };
+        const w_ref = try self.arena.create(ast.Expr);
+        w_ref.* = .{ .name = other.name };
+        const same = try self.binary(.equal, name, v_ref, w_ref);
+        const un_body = try self.binary(.implies, name, at_v, try self.binary(.implies, name, at_w, same));
+        const un_quantified = try self.quantifyOver(.forall, name, &.{ witness, other }, un_body);
+
+        // the DECLARATION's guard, as an antecedent, then the parameters outside. Read off the
+        // first arm: a `requires` guard belongs to the declaration, so every arm carries it.
+        var ex_body: *const ast.Expr = ex_node;
+        var un_final = un_quantified;
+        if (clauses[0].guard) |g| {
+            ex_body = try self.binary(.implies, name, g, ex_body);
+            un_final = try self.binary(.implies, name, g, un_final);
+        }
+        return .{
+            .existence = try self.quantifyOver(.forall, name, params, ex_body),
+            .uniqueness = try self.quantifyOver(.forall, name, params, un_final),
+        };
+    }
+
+    /// Every arm's body with the defined application replaced by `value`, conjoined, each arm
+    /// quantified over ITS OWN free variables (those the declaration's parameters do not
+    /// claim). One arm gives just that arm.
+    fn armsAt(
+        self: *Parser,
+        name: Token,
+        params: []const ast.Binder,
+        clauses: []const Clause,
+        value: Token,
+    ) ParseError!*const ast.Expr {
+        var acc: ?*const ast.Expr = null;
+        for (clauses) |c| {
+            var vars: std.ArrayList(ast.Binder) = .empty;
+            try self.collectClauseVars(c.body, &vars);
+            var inner: std.ArrayList(ast.Binder) = .empty;
+            outer: for (vars.items) |v| {
+                for (params) |prm| if (prm.name.name == v.name.name) continue :outer;
+                try inner.append(self.arena, v);
+            }
+            const one = try self.quantifyOver(.forall, name, inner.items, try self.replaceApplication(c.body, name.name, value));
+            acc = if (acc) |a| try self.binary(.and_op, name, a, one) else one;
+        }
+        return acc.?;
+    }
+
+    /// A binder named `base`, for a synthesized obligation's abstracted value.
+    fn freshBinder(self: *Parser, name: Token, base: []const u8) ParseError!ast.Binder {
+        var tok = name;
+        if (self.interner) |ip| {
+            tok.name = ip.internString(base) catch return error.OutOfMemory;
+        }
+        return .{ .name = tok, .sort = tok, .inferred = true };
+    }
+
+    /// `e` with every occurrence of the defined symbol's APPLICATION replaced by the name
+    /// `to`. Structural, like `renameFreeName`, but the pattern is a `call` node rather than a
+    /// leaf: an implicit clause mentions `f(args)` as a subterm, and the obligation statements
+    /// are that clause with the subterm abstracted out.
+    ///
+    /// Matches on the CALLEE name only — every application of `f` in a single clause is the
+    /// same value, since the clause is stated at the declaration's parameters.
+    fn replaceApplication(self: *Parser, e: *const ast.Expr, symbol: InternPool.StrId, to: Token) ParseError!*const ast.Expr {
+        const node = try self.arena.create(ast.Expr);
+        switch (e.*) {
+            .call => |c| {
+                if (c.callee.name == symbol and c.callee.qualifier == InternPool.StrId.none) {
+                    node.* = .{ .name = to };
+                    return node;
+                }
+                const args = try self.arena.alloc(*const ast.Expr, c.args.len);
+                for (c.args, 0..) |a, i| args[i] = try self.replaceApplication(a, symbol, to);
+                node.* = .{ .call = .{ .callee = c.callee, .args = args } };
+            },
+            .binary => |b| node.* = .{ .binary = .{
+                .op = b.op,
+                .tok = b.tok,
+                .lhs = try self.replaceApplication(b.lhs, symbol, to),
+                .rhs = try self.replaceApplication(b.rhs, symbol, to),
+            } },
+            .not => |n| node.* = .{ .not = .{ .tok = n.tok, .operand = try self.replaceApplication(n.operand, symbol, to) } },
+            .quant => |q| node.* = .{ .quant = .{
+                .q = q.q,
+                .tok = q.tok,
+                .binders = q.binders,
+                .body = try self.replaceApplication(q.body, symbol, to),
+            } },
+            else => return e,
+        }
+        return node;
+    }
+
+    /// Wrap `body` in `forall` over `binders`, innermost-out — the shape `coverageObligation`
+    /// uses, factored out because the determinacy obligations need it at two different binder
+    /// lists (the declaration's parameters, and the clause's own free variables).
+    fn quantifyOver(
+        self: *Parser,
+        q: @FieldType(ast.Expr.Quant, "q"),
+        tok: Token,
+        binders: []const ast.Binder,
+        body_in: *const ast.Expr,
+    ) ParseError!*const ast.Expr {
+        var body = body_in;
+        var i = binders.len;
+        while (i > 0) {
+            i -= 1;
+            const one = try self.arena.alloc(ast.Binder, 1);
+            one[0] = binders[i];
+            const node = try self.arena.create(ast.Expr);
+            node.* = .{ .quant = .{ .q = q, .tok = tok, .binders = one, .body = body } };
+            body = node;
+        }
+        return body;
+    }
+
     /// A fresh binder for argument slot `pos`, named `argN` — a function of the DECLARATION
     /// alone, so it is stable under any clause's choice of variable names.
     fn positionalBinder(self: *Parser, name: Token, pos: usize) ParseError!ast.Binder {
@@ -2191,10 +2355,21 @@ pub const Parser = struct {
             return self.fail("definition '{s}' does not need `totality:` — coverage is a statement about MULTIPLE explicit arms, and this block has {d} arm(s)", .{ self.text(name), arms });
         }
 
-        const determ: ?ast.Determinacy = if (ex_tok != null and un_tok != null)
-            .{ .existence = ex_tok.?, .uniqueness = un_tok.? }
-        else
-            null;
+        const determ: ?ast.Determinacy = if (ex_tok != null and un_tok != null) blk: {
+            // SYNTHESIZE what each obligation must state, from the clause. Stored but not yet
+            // enforced — the statements are being validated against the corpus's hand-written
+            // axioms before anything checks them. `B4M_DUMP_DETERMINACY=1` prints them.
+            var ob: ?Obligations = null;
+            if (is_implicit) {
+                ob = try self.determinacyObligations(name, params, clauses);
+            }
+            break :blk .{
+                .existence = ex_tok.?,
+                .uniqueness = un_tok.?,
+                .existence_obligation = if (ob) |o| o.existence else null,
+                .uniqueness_obligation = if (ob) |o| o.uniqueness else null,
+            };
+        } else null;
         const term: ?ast.Termination = if (saw_termination)
             .{
                 .theory = term_theory,

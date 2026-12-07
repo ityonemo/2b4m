@@ -499,6 +499,64 @@ and the `natRecip` repro is the proof that it is currently unguarded.
 names its obligations — and for the polynomial family that is one shared pair of facts, not 30
 new proofs. Worth confirming before building.
 
+### MEASURED: the obligations now PARSE and are REQUIRED, but nothing checks what they STATE
+
+`346b6da` closed the declaration half — an implicit block without `existence:`/`uniqueness:` is
+a parse error, and the 29 corpus blocks were migrated to name theirs. What did NOT land is the
+checking: `existence_obligation`/`uniqueness_obligation` are fields in `src/ast.zig` read by
+nothing, and the only consumer of the named tokens (`src/root.zig`, the used-facts walk) marks
+them USED so they do not trip the uncited-fact lint. So a block may name anything:
+
+    oper bogus(x: Real) => Real:
+      mul(ZERO, bogus(x)) = ONE.          // no such value exists
+      existence: trivial,                  // `theorem trivial: ZERO = ZERO`
+      uniqueness: trivial
+
+`ZERO = ONE` follows, checks STRICT with zero holes, and `--axioms` reports
+`bogus (clause 0) — DEFINITION`. Same signature as the `natRecip` repro above, reached through
+the form that was supposed to prevent it.
+
+**38 of the 39 named obligations are AXIOMS**, corpus-wide (`hasSizeIsUnique` is the only proved
+one). So the migration landed the declarations and assumed the content — which is defensible as
+disclosure (they are axioms and `--axioms` says so) but means the form currently buys nothing
+over writing the clause as a plain axiom.
+
+### The synthesis is DERIVABLE — measured against all 29 blocks
+
+The obligation statements are the clause with the defined application abstracted to a fresh
+binder, the declaration's parameters quantified outside, and each arm's own free variables
+inside:
+
+    existence:   forall <params>; <guard> -> exists v; <arms at v>
+    uniqueness:  forall <params>; <guard> -> forall v w; <arms at v> -> <arms at w> -> v = w
+
+Probed by generating these for every implicit block and diffing against the hand-written axiom:
+**23 of 25 symbols synthesize the hand-written statement exactly**, including the multi-arm
+`rmonomial` (`exists v; (rcoeff(v,k) = a) and forall i; i != k -> rcoeff(v,i) = ZERO`).
+
+TWO SYNTHESIS BUGS remain, both found by that diff and both outside the obligation design:
+
+- **A nullary `oper`/`const` spelled lowercase is read as a clause VARIABLE.**
+  `collectClauseVars` classifies by case (`anything upper-case or qualified is a global`), so
+  `std/field/polynomial.b4m`'s `const zeroF = field.ZERO` gets quantified: `monomial`'s
+  obligation came out `forall i; forall zeroF; …`. Pre-existing in that helper; the synthesis is
+  just its first consumer that quantifies over the result in this position.
+- **The witness binder can CAPTURE a parameter.** `swap(u, v)` has a parameter named `v`, and a
+  hardcoded witness `v` collided — `apply(v, x) = v`. Needs freshening against the parameter
+  list, which `positionalBinder` already does for `consistency:`.
+
+Also learned: an arm's `when` CONDITION is not the declaration's `requires` guard, and the two
+must not be conflated. `swap`'s three arms are each conditional, and the hand-written axiom
+makes each condition an antecedent ON ITS ARM (`(x = u -> apply(f,x) = v) and …`) with the
+shared clause variable quantified ONCE outside the conjunction.
+
+**And uniqueness is not the shape the corpus names.** Every site cites sort EXTENSIONALITY
+(`(forall i; icoeff(p,i) = icoeff(q,i)) -> p = q`), which is clause-independent and serves every
+operation on the sort. It IMPLIES the synthesized per-clause shape — proved as a probe, the
+derivation is mechanical (specialize both specs, flip one, chain, generalize, apply
+extensionality) — so a checker can accept it, but by bridging rather than by matching
+statements. That decision is the one open design question.
+
 ## 16g. A NEGATIVELY self-referential pred definition is accepted, and is inconsistent
 
 Live, verified 2026-11-23. Independent of 16f and of the termination work — recorded because
