@@ -1278,3 +1278,226 @@ pub fn localizeFact(arena: Allocator, source: []const u8, name: []const u8) Allo
     report.writer.writeAll("no check run: a per-file check cannot see what localizing breaks — `check --library` is what rejects an axiom nothing rests on any more\n") catch return error.OutOfMemory;
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
 }
+
+// -- move ---------------------------------------------------------------------
+
+/// A `move`'s two outputs. Every other operation rewrites ONE file; this one
+/// rewrites two, so it has its own result shape rather than contorting `Result`.
+pub const MoveResult = struct {
+    /// the source with the declaration (and its manifest entry) removed
+    source: ?[]const u8,
+    /// the destination with the declaration added
+    destination: ?[]const u8,
+    text: []const u8,
+    ok: bool,
+};
+
+fn moveErr(arena: Allocator, comptime fmt: []const u8, args: anytype) Allocator.Error!MoveResult {
+    return .{
+        .source = null,
+        .destination = null,
+        .text = try std.fmt.allocPrint(arena, "error: " ++ fmt, args),
+        .ok = false,
+    };
+}
+
+/// `2b4m edit move <from> <name> <to>` — relocate a declaration between files.
+///
+/// THE WORKFLOW THIS EXISTS FOR: a theorem is worked out in a probe file, then
+/// moved into the library file that owns it. By hand that is three scripted steps
+/// — extract a range, splice it at a chosen position, rewrite the citations whose
+/// RESOLUTION changed — and it was the last common edit with no tool, which is why
+/// it kept drawing scripted edits even after the rest of `edit` existed.
+///
+/// WHAT IT REWRITES, and what it refuses:
+///
+/// A citation's resolution changes only when it crosses the boundary differently
+/// after the move. There are two such cases and the command handles ONE:
+///
+///  - `[using import(D) f]` where `D` is the DESTINATION becomes `[by cite f]`,
+///    because the fact is local on arrival. Mechanical, so it is done.
+///  - a citation of something left behind in the SOURCE would become cross-file,
+///    needing a new import in the destination. Which alias to introduce is the
+///    caller's decision, so a declaration whose proof cites a sibling staying
+///    behind is REFUSED rather than guessed at. Likewise a declaration something
+///    left behind cites: moving it would orphan that citation.
+pub fn move(
+    arena: Allocator,
+    from_source: []const u8,
+    from_path: []const u8,
+    name: []const u8,
+    to_source: []const u8,
+    to_path: []const u8,
+) Allocator.Error!MoveResult {
+    if (std.mem.eql(u8, from_path, to_path)) {
+        return moveErr(arena, "source and destination are the same file ('{s}')\n", .{from_path});
+    }
+
+    const from_toks = try tokenize(arena, from_source);
+    const from_decls = try declarations(arena, from_source, from_toks);
+    const decl = findNamed(from_decls, name) orelse
+        return moveErr(arena, "'{s}' is not declared in '{s}'\n", .{ name, from_path });
+
+    // REFUSAL 1: something staying behind cites the mover.
+    const span = lineSpan(from_source, decl.start, decl.end);
+    var citers: std.ArrayList([]const u8) = .empty;
+    for (from_decls) |other| {
+        if (other.kind == .intheory) continue;
+        if (std.mem.eql(u8, other.name, name)) continue;
+        const other_span = lineSpan(from_source, other.start, other.end);
+        // does `other`'s text mention the moved name?
+        for (from_toks) |tok| {
+            if (tok.tag == .comment) continue;
+            if (tok.start < other_span.start or tok.end > other_span.end) continue;
+            if (tok.tag != .identifier and tok.tag != .kebab_identifier) continue;
+            if (!spelled(from_source, tok, name)) continue;
+            var already = false;
+            for (citers.items) |seen| {
+                if (std.mem.eql(u8, seen, other.name)) already = true;
+            }
+            if (!already) try citers.append(arena, other.name);
+            break;
+        }
+    }
+    if (citers.items.len > 0) {
+        var report: std.Io.Writer.Allocating = .init(arena);
+        report.writer.print("error: '{s}' is cited by {d} declaration(s) staying in '{s}', so moving it would orphan those citations across a file boundary:\n", .{ name, citers.items.len, from_path }) catch return error.OutOfMemory;
+        for (citers.items) |c| report.writer.print("  {s}\n", .{c}) catch return error.OutOfMemory;
+        report.writer.writeAll("  (move those too, or add the import yourself — which alias to introduce is your call, not this command's)\n") catch return error.OutOfMemory;
+        return .{ .source = null, .destination = null, .text = try report.toOwnedSlice(), .ok = false };
+    }
+
+    const body = from_source[span.start..span.end];
+
+    // THE CITATION REWRITE: `import(D) f` where D resolves to the destination
+    // becomes a local `by cite f`. Find D's alias by its PATH, since the alias
+    // name is the source file's choice.
+    const dest_alias = destinationAlias(from_source, from_toks, to_path);
+    var rewritten = body;
+    var localized: usize = 0;
+    if (dest_alias) |alias| {
+        const pattern = try std.fmt.allocPrint(arena, "[using import({s}) ", .{alias});
+        var out: std.Io.Writer.Allocating = .init(arena);
+        var rest = body;
+        while (std.mem.indexOf(u8, rest, pattern)) |at| {
+            out.writer.writeAll(rest[0..at]) catch return error.OutOfMemory;
+            out.writer.writeAll("[by cite ") catch return error.OutOfMemory;
+            rest = rest[at + pattern.len ..];
+            localized += 1;
+        }
+        out.writer.writeAll(rest) catch return error.OutOfMemory;
+        rewritten = try out.toOwnedSlice();
+    }
+
+    // THE SOURCE: excise the declaration and its manifest entry.
+    var src_out: std.Io.Writer.Allocating = .init(arena);
+    const entry = manifestEntry(from_source, from_decls, name);
+    const entry_span: ?struct { start: u32, end: u32 } = if (entry) |e| blk: {
+        var s = e.start;
+        while (s > 0 and from_source[s - 1] != '\n') s -= 1;
+        break :blk .{ .start = s, .end = endOfLine(from_source, e.name_end) };
+    } else null;
+    var cursor: u32 = 0;
+    // emit in offset order
+    if (entry_span) |es| {
+        if (es.start <= span.start) {
+            src_out.writer.writeAll(from_source[cursor..es.start]) catch return error.OutOfMemory;
+            cursor = es.end;
+        }
+    }
+    src_out.writer.writeAll(from_source[cursor..span.start]) catch return error.OutOfMemory;
+    cursor = span.end;
+    if (entry_span) |es| {
+        if (es.start > span.start) {
+            src_out.writer.writeAll(from_source[cursor..es.start]) catch return error.OutOfMemory;
+            cursor = es.end;
+        }
+    }
+    src_out.writer.writeAll(from_source[cursor..]) catch return error.OutOfMemory;
+
+    // THE DESTINATION: `newFact` already knows where each kind belongs and writes
+    // the manifest entry, so reuse it rather than duplicating that placement logic.
+    //
+    // It wants the DECLARATION, so the leading comment block is split off and
+    // re-attached after placement — the comment belongs to the declaration and must
+    // travel with it, but `newFact` reads the first line to learn the kind.
+    const split = splitLeadingComment(rewritten);
+    const placed = try newFact(arena, to_source, split.declaration, null, null);
+    if (!placed.ok) {
+        return .{
+            .source = null,
+            .destination = null,
+            .text = try std.fmt.allocPrint(arena, "error: cannot place '{s}' in '{s}': {s}", .{ name, to_path, placed.text }),
+            .ok = false,
+        };
+    }
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    report.writer.print("moved `{s}` from '{s}' to '{s}'\n", .{ name, from_path, to_path }) catch return error.OutOfMemory;
+    if (localized > 0) {
+        report.writer.print("  {d} citation(s) became local: `import({s}) …` -> `by cite …`\n", .{ localized, dest_alias.? }) catch return error.OutOfMemory;
+    }
+    report.writer.writeAll(placed.text) catch return error.OutOfMemory;
+    // re-attach the comment block ahead of the placed declaration
+    var dest = placed.source.?;
+    if (split.comment.len > 0) {
+        if (std.mem.indexOf(u8, dest, split.declaration)) |at| {
+            var with_comment: std.Io.Writer.Allocating = .init(arena);
+            with_comment.writer.writeAll(dest[0..at]) catch return error.OutOfMemory;
+            with_comment.writer.writeAll(split.comment) catch return error.OutOfMemory;
+            with_comment.writer.writeAll(dest[at..]) catch return error.OutOfMemory;
+            dest = try with_comment.toOwnedSlice();
+        }
+    }
+
+    return .{
+        .source = try src_out.toOwnedSlice(),
+        .destination = dest,
+        .text = try report.toOwnedSlice(),
+        .ok = true,
+    };
+}
+
+/// Split a moved body into its leading comment block and the declaration proper.
+/// A declaration's strategy comment belongs to it and travels with it, but
+/// `newFact` reads the first line to learn the kind, so the two must be handed
+/// over separately.
+fn splitLeadingComment(body: []const u8) struct { comment: []const u8, declaration: []const u8 } {
+    var i: usize = 0;
+    while (i < body.len) {
+        var line_end = i;
+        while (line_end < body.len and body[line_end] != '\n') line_end += 1;
+        const trimmed = std.mem.trim(u8, body[i..line_end], " \t\r");
+        if (!std.mem.startsWith(u8, trimmed, "//") and trimmed.len != 0) break;
+        i = line_end + 1;
+        if (i >= body.len) break;
+    }
+    return .{ .comment = body[0..i], .declaration = body[i..] };
+}
+
+/// The local alias a file uses for `path`, read off its `theory X <<< "…"` lines.
+/// Matched on the PATH rather than the name, since the alias is the importing
+/// file's own choice — and compared on the BASENAME, because an import path is
+/// relative to the importing file while the command's argument is relative to the
+/// working directory.
+fn destinationAlias(source: []const u8, toks: []const Token, to_path: []const u8) ?[]const u8 {
+    const wanted = std.fs.path.basename(to_path);
+    var i: usize = 0;
+    while (i + 2 < toks.len) : (i += 1) {
+        if (toks[i].tag != .keyword_theory) continue;
+        const alias_tok = toks[i + 1];
+        if (alias_tok.tag != .identifier) continue;
+        // the path is the next `string` token
+        var j = i + 2;
+        while (j < toks.len and toks[j].tag != .string) : (j += 1) {
+            if (toks[j].tag == .keyword_theory) break;
+        }
+        if (j >= toks.len or toks[j].tag != .string) continue;
+        const raw = source[toks[j].start..toks[j].end];
+        const inner = std.mem.trim(u8, raw, "\"");
+        if (std.mem.eql(u8, std.fs.path.basename(inner), wanted)) {
+            return source[alias_tok.start..alias_tok.end];
+        }
+    }
+    return null;
+}

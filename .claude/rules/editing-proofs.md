@@ -43,6 +43,7 @@ transformation that broke the file.
 | deleting an orphaned alias by hand | `2b4m edit prune <file>` |
 | deleting a dead step by line number | `2b4m edit delete-step <file> <theorem> <label>` |
 | flipping `lemma`/`theorem` and its `intheory` line | `2b4m edit export` / `2b4m edit local <file> <name>` |
+| extracting a proof from a probe file and splicing it into `std/` | `2b4m edit move <from> <name> <to>` |
 
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
 not cover — a mirror proof, a bulk restructuring, a deletion range.

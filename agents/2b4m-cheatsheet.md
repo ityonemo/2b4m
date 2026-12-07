@@ -118,6 +118,7 @@ request and then CHECKS the result, which is the property a script does not have
 | remove a dead step | `2b4m edit delete-step <file> <theorem> <label>` |
 | lemma → theorem + `intheory` | `2b4m edit export <file> <name>` |
 | theorem → lemma, drop `intheory` | `2b4m edit local <file> <name>` |
+| relocate a proof between files | `2b4m edit move <from> <name> <to>` |
 
 Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--norevert`.
 
@@ -160,6 +161,11 @@ paper over with a green line. Both say "no check run" so silence isn't read as a
   `sed -i '/@label/,+2d'`. It mechanizes the engine's own `unused fact: step 'X' is never
   used`, so the input is a diagnostic you already have. Block steps are refused by the same
   check (a discharge always cites its block).
+- **`move` is for the probe-then-relocate workflow** — work a theorem out in a scratch file, then
+  move it into the `std` file that owns it. It carries the leading comment and the `intheory`
+  entry, and rewrites `import(destination) f` into `by cite f` since that fact is local on
+  arrival. It REFUSES when something staying behind cites the mover (that needs a new import,
+  which is a judgement call), checks BOTH files, and reverts BOTH on failure.
 - **`export`/`local` are idempotent and have ONE failure: a name that isn't declared.** So
   `export` doesn't care whether the declaration says `lemma` or `theorem` — it makes it a
   theorem and ensures the entry, which covers the "theorem whose `intheory` line is missing"

@@ -12,6 +12,7 @@
 //!   insert-step  — stdin verbatim, re-indented, placed BEFORE the named step
 //!   insert-block — stdin carries an UNCLOSED opening; the tool writes brace + discharge
 //!   new-fact     — stdin carries any top-level fact; kind-aware placement, `intheory` for a theorem
+//!   move         — relocate a declaration between files, rewriting citations that cross
 //!
 //! Revert policy is per-operation: rename/prune/replace revert on a failing
 //! check, the three generative ones keep the edit (`--norevert` is their default).
@@ -28,6 +29,11 @@ const modelled = "tests/cases/edit/modelled.b4m";
 /// has a LEMMA to export, a theorem to localize, a DEAD step to delete, and a cited step
 /// `delete-step` must refuse. Deliberately red in exactly one way: the dead step.
 const exportable = "tests/cases/edit/exportable.b4m";
+/// the MOVE pair: `movable.b4m` holds a theorem citing the destination by import (so the
+/// citation becomes local on arrival) and a second theorem citing the mover (so moving THAT one
+/// must be refused); `moved-to.b4m` holds the fact being cited.
+const movable = "tests/cases/edit/movable.b4m";
+const moved_to = "tests/cases/edit/moved-to.b4m";
 
 pub fn addTests(
     b: *std.Build,
@@ -360,6 +366,74 @@ pub fn addTests(
         &.{ "edit", "local", exportable, "theTripledNeutralLaw", "--into", "zig-out/edit-localized.b4m" },
         "no check run",
     );
+
+    // -- move --------------------------------------------------------------------
+    // RELOCATING A DECLARATION BETWEEN FILES, which is the workflow this whole
+    // command set was missing: a theorem is worked out in a probe file, then moved
+    // into the library file that owns it. Doing that by hand means extracting a
+    // range, splicing it at a chosen position, and rewriting the citations whose
+    // RESOLUTION changed — three scripted steps, and the only ones left with no
+    // tool.
+
+    // REFUSES when something left behind cites the mover: relocating it would
+    // orphan that citation across a boundary, and which import to introduce is the
+    // caller's decision, not the tool's. `theDependentLaw` cites `theMovableLaw`.
+    ctx.failContains(
+        &.{ "edit", "move", movable, "theMovableLaw", moved_to },
+        "cited by",
+    );
+    ctx.failContains(
+        &.{ "edit", "move", movable, "theMovableLaw", moved_to },
+        "theDependentLaw",
+    );
+
+    // THE SUCCESSFUL PATH, with the citation rewrite: moving `theDependentLaw`
+    // (which nothing cites) into the destination. Its `import(destination)
+    // theNeutralLaw` resolves across a boundary in the source and is LOCAL on
+    // arrival, so it must become `by cite`.
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "moved `theDependentLaw`",
+    );
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "citation(s) became local",
+    );
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "by cite theNeutralLaw",
+    );
+
+    // unknown declaration / unknown destination are errors
+    ctx.failContains(
+        &.{ "edit", "move", movable, "noSuchLaw", moved_to },
+        "not declared",
+    );
+    ctx.failContains(
+        &.{ "edit", "move", movable, "theDependentLaw", "tests/cases/edit/no-such-file.b4m" },
+        "cannot open",
+    );
+    // moving to the file it already lives in is refused rather than silently churning
+    ctx.failContains(
+        &.{ "edit", "move", movable, "theDependentLaw", movable },
+        "same file",
+    );
+
+    // `--dry-run` prints BOTH resulting files, since a move writes two.
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "--- source",
+    );
+    ctx.okContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
+        "--- destination",
+    );
+    // `--into` is refused: a move writes two files, so redirecting one is meaningless.
+    ctx.failContains(
+        &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--into", "zig-out/x.b4m" },
+        "--into",
+    );
+
     // -- the check gate ---------------------------------------------------------
     // THE POINT OF THE COMMAND: an edit whose result does not check is reported
     // and, for a transforming operation, REVERTED. `--into` sends the result to a

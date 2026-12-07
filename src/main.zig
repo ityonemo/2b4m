@@ -117,6 +117,7 @@ const edit_usage =
     "       2b4m edit delete-step <file> <theorem> <label>       # refuses a step anything cites\n" ++
     "       2b4m edit export <file> <name>                       # -> theorem + intheory (no check)\n" ++
     "       2b4m edit local <file> <name>                        # -> lemma, drop intheory (no check)\n" ++
+    "       2b4m edit move <from> <name> <to>                    # relocate, rewriting citations\n" ++
     "  flags: --dry-run (print, write nothing) | --into <path> | --revert / --norevert\n" ++
     "         --closer <label> (insert-block) | --after <ident> (new-fact)\n";
 
@@ -132,7 +133,7 @@ const edit_usage =
 fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
     if (rest.len == 0) return fail("{s}", .{edit_usage});
 
-    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"export", local };
+    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"export", local, move };
     const op = std.meta.stringToEnum(Op, rest[0]) orelse
         return fail("error: unknown edit operation '{s}'\n{s}", .{ rest[0], edit_usage });
 
@@ -151,6 +152,8 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .rename, .prune, .replace => true,
         .@"insert-step", .@"insert-block", .@"new-fact", .@"delete-step" => false,
         .@"export", .local => false,
+        // `move` runs its own two-file path below and reverts BOTH on failure
+        .move => true,
     };
     var i: usize = 1;
     while (i < rest.len) : (i += 1) {
@@ -185,6 +188,10 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     if (after != null and op != .@"new-fact") {
         return fail("error: --after applies to new-fact\n", .{});
     }
+    // a move writes TWO files, so redirecting one of them is meaningless.
+    if (into != null and op == .move) {
+        return fail("error: --into cannot apply to a move: it writes two files (use --dry-run to inspect both)\n", .{});
+    }
 
     const want: usize = switch (op) {
         .rename => 3,
@@ -192,6 +199,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .@"insert-step", .@"insert-block", .@"delete-step" => 3,
         .@"new-fact" => 1,
         .@"export", .local => 2,
+        .move => 3,
     };
     const max: usize = if (op == .@"new-fact") 2 else want;
     if (positional.items.len < want or positional.items.len > max) return fail("{s}", .{edit_usage});
@@ -206,6 +214,60 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
         else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
     };
+
+    // MOVE is the one operation over two files, so it runs its own path: read the
+    // destination too, transform both, write both, and check both.
+    if (op == .move) {
+        const to_path = positional.items[2];
+        if (std.mem.endsWith(u8, to_path, ".md")) {
+            return fail("error: edit takes a .b4m file; '{s}' is a literate document\n", .{to_path});
+        }
+        const to_source = readFile(arena, to_path) catch |e| switch (e) {
+            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{to_path}),
+            else => return fail("error: cannot open '{s}': {t}\n", .{ to_path, e }),
+        };
+        const mv = try b4m.edit.move(arena, source, path, positional.items[1], to_source, to_path);
+        var mbuf: [4096]u8 = undefined;
+        if (!mv.ok) {
+            var mfw: Io.File.Writer = .init(.stderr(), io, &mbuf);
+            try mfw.interface.writeAll(mv.text);
+            try mfw.interface.flush();
+            return 1;
+        }
+        if (dry_run) {
+            var mfw: Io.File.Writer = .init(.stdout(), io, &mbuf);
+            try mfw.interface.writeAll(mv.text);
+            try mfw.interface.print("--- source ({s}) (--dry-run: nothing written) ---\n", .{path});
+            try mfw.interface.writeAll(mv.source.?);
+            try mfw.interface.print("--- destination ({s}) (--dry-run: nothing written) ---\n", .{to_path});
+            try mfw.interface.writeAll(mv.destination.?);
+            try mfw.interface.flush();
+            return 0;
+        }
+        try Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = mv.source.? });
+        try Io.Dir.cwd().writeFile(io, .{ .sub_path = to_path, .data = mv.destination.? });
+        // CHECK BOTH, and revert BOTH on failure — the only operation where a
+        // partial revert would leave the corpus inconsistent.
+        var mverify: b4m.Verify = .{};
+        mverify.trusted = b4m.Verify.Word.all();
+        const mroots: []const b4m.Context.Root = &.{ .{ .path = path }, .{ .path = to_path } };
+        const mchecked = b4m.checkProject(io, arena, mroots, null, readRaw, .filesystem, mverify, std_root, false, false) catch null;
+        const mok = if (mchecked) |c| c.ok() else false;
+        var mfw: Io.File.Writer = .init(if (mok) .stdout() else .stderr(), io, &mbuf);
+        const mw = &mfw.interface;
+        try mw.writeAll(mv.text);
+        if (mok) {
+            try mw.print("check --fast: OK ({s}, {s}) — structure holds; plain `2b4m check` is the finish line\n", .{ path, to_path });
+            try mw.flush();
+            return 0;
+        }
+        if (mchecked) |c| try c.sink.render(mw, c.files);
+        try Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = source });
+        try Io.Dir.cwd().writeFile(io, .{ .sub_path = to_path, .data = to_source });
+        try mw.print("reverted BOTH {s} and {s} — the move broke the check\n", .{ path, to_path });
+        try mw.flush();
+        return 1;
+    }
 
     // the generative operations take their body on stdin
     const stdin: []const u8 = switch (op) {
@@ -223,6 +285,8 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .@"delete-step" => try b4m.edit.deleteStep(arena, source, positional.items[1], positional.items[2]),
         .@"export" => try b4m.edit.exportFact(arena, source, positional.items[1]),
         .local => try b4m.edit.localizeFact(arena, source, positional.items[1]),
+        // handled above, on its own two-file path
+        .move => unreachable,
     };
 
     // `export`/`local` are mechanical declaration edits whose consequences a
