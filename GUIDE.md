@@ -2335,8 +2335,17 @@ guessing — the refusal is the feature.
 | `2b4m edit rename <file> <old> <new>` | an **identifier** rename, not a textual one. Rewrites every token spelled exactly `old` — so `peano.<old>` (ONE token, spelling `peano.<old>`) is untouched, which is what keeps a rename off a name belonging to another theory. In comments it rewrites a BACKTICKED `` `old` `` (a deliberate reference to the identifier) and REPORTS a bare prose mention without touching it, since prose may mean the ordinary word. Refuses an undeclared `old` and an already-taken `new`. |
 | `2b4m edit prune <file>` | drop top-level ALIASES nothing in the file cites — the repair for the `alias 'X' is never used` error. Scope is aliases only: a theorem or axiom nothing cites may be the file's whole point, so removing one is a mathematical decision, not a mechanical repair. |
 | `2b4m edit replace <file>` | a textual replacement that refuses a MISSING or **AMBIGUOUS** match. Reads `<old>\n@@@\n<new>` on stdin. The refusal is the whole difference from `s.replace`. |
-| `2b4m edit insert-step <file> <theorem> <before-label>` | insert a step read VERBATIM from stdin, re-indented from its own margin to the anchor's depth, immediately before `<before-label>`. The anchor is located WITHIN the named theorem, so two proofs sharing a label spelling cannot be confused. |
-| `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed**. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
+| `2b4m edit insert-step <file> <theorem> <before-label>` | insert one or more FLAT steps read VERBATIM from stdin, re-indented from their own margin to the anchor's depth, immediately before `<before-label>`. A body containing a block is REFUSED and sent to `insert-block`. The anchor is located WITHIN the named theorem, so two proofs sharing a label spelling cannot be confused. |
+| `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed** — exactly ONE brace left open. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
+
+**The two insert commands PARTITION on the brace**, and each refuses the other's
+input by name: braces → `insert-block`, no braces → `insert-step`. The test is on
+LEXED tokens, so a brace inside a comment is not a block.
+
+Nothing technical forces the split — a balanced block splices fine through
+`insert-step`. The reason is that writing one there means hand-writing the closing
+brace and the discharge step, which is exactly the bookkeeping `insert-block`
+exists to supply, at the depth where it is easiest to get wrong.
 | `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
 | `2b4m edit delete-step <file> <theorem> <label>` | remove a step, REFUSING when any later step or the conclusion cites the label (and naming the citers). Mechanizes the engine's own `unused fact: step 'X' is never used`. The step's extent is COMPUTED, not assumed: a step is usually three lines but may be one (inline) or several (a wrapped formula). A block step is refused by the same citation check, since the step discharging a block always cites it. |
 | `2b4m edit export <file> <name>` | make a fact a `theorem` and ensure its `intheory` entry. IDEMPOTENT — a `lemma` gets both changes, a `theorem` missing its entry gets the entry, one that has both is a reported no-op. Its ONLY failure is a name that is not declared. Runs no check. |
@@ -2418,6 +2427,24 @@ added model 'NatIsOrdered' after `trichotomy` (a model needs no manifest entry)
 check --fast: OK (ordered.b4m) — structure holds; plain `2b4m check` is the finish line
 ```
 
+### Just blat the body out — do not hand-indent stdin
+
+2b4m is whitespace-insensitive, so **write every line of a piped body flush left**
+and let the tool place it. `insert-step` strips the body's own margin and re-adds
+the anchor's, so the absolute margin never matters and relative structure (if you
+bother with any) is preserved:
+
+```
+$ printf '@blatted |\nadd(ZERO, n) = n\n[using specialize the-neutral-law(n)]\n' \
+    | 2b4m edit insert-step proof.b4m zeroIsLeftNeutralTwice conclusion-at-n
+inserted 3 line(s) before `conclusion-at-n` in 'zeroIsLeftNeutralTwice', at indent 6
+```
+
+The one cost is cosmetic: a blatted step lands with its formula and `[by …]` on the
+label's column instead of two past it. **`2b4m fmt <file>` fixes it completely, and
+`edit` does not run fmt for you** — so blat, then fmt. Hand-aligning a heredoc to a
+40-column destination depth is wasted effort and its own source of error.
+
 ### `insert-block`: you write the opening, the tool closes it
 
 The split is the point. Which binder to fix and which hypothesis to assume is
@@ -2446,7 +2473,9 @@ and what lands in the file is the block plus its closing and discharge:
 ```
 
 A body whose braces are already BALANCED is refused: closing the block is the
-whole job, so a closed body means `insert-step` was wanted. The discharge is
+whole job, so a closed body means the brace and the discharge were written by
+hand — drop both and send the opening. A body with NO brace at all gets a
+different diagnostic and is sent to `insert-step`. The discharge is
 fixed by the block kind — `fix` → `generalize` with a `forall` prefix on the
 block's last claim, `assume` → `discharge` with that claim behind the antecedent,
 `unpack` → `unpacked` with the witness-free claim — and the label follows the

@@ -130,12 +130,26 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
   disaster: in a file holding a lemma and its mirror, `s.index(anchor)` finds the first, the
   splice lands in the wrong proof, and the error surfaces hundreds of lines away.
 - **`insert-step`/`insert-block` locate the anchor WITHIN the named theorem**, so two proofs
-  sharing a label spelling cannot be confused. The body arrives verbatim on stdin and is
-  re-indented to the anchor's depth — write it at any margin.
+  sharing a label spelling cannot be confused.
+- **JUST BLAT THE BODY OUT.** 2b4m is whitespace-insensitive, so do not hand-indent what you
+  pipe in: write every line flush left, newline-separated, and let the tool place it.
+  `insert-step` strips the body's own margin and re-adds the anchor's, so the absolute margin
+  never matters and relative structure (if you bother with any) is preserved.
+
+  The ONE cost is cosmetic: a blatted body lands with its formula and `[by …]` on the label's
+  column instead of two past it. `2b4m fmt <file>` fixes it completely, and `edit` does NOT
+  run fmt for you — so blat, then fmt. Hand-aligning a 40-column heredoc to match the
+  destination is wasted effort and a source of error.
+- **THE TWO INSERTS PARTITION ON THE BRACE.** `insert-step` takes FLAT steps only and refuses
+  a body containing a block; `insert-block` takes a block opening and refuses one with no
+  brace. Each names the other in its refusal. (Tested on lexed tokens, so a brace in a comment
+  is not a block.) A balanced block would splice fine through `insert-step` — the point of
+  refusing is that writing it there means hand-writing the closing brace and discharge step.
 - **`insert-block`: write the opening UNCLOSED.** Which binder to fix and which hypothesis to
   assume is content; the closing brace and the discharge step are bookkeeping, and the tool
   supplies them — `fix` → `generalize` under a `forall` prefix, `assume` → `discharge` behind
-  the antecedent, `unpack` → `unpacked`. A balanced body is refused (that means `insert-step`).
+  the antecedent, `unpack` → `unpacked`. A balanced body is refused — drop the closing `}` and
+  the discharge step you wrote and send just the opening.
 - **`new-fact` takes whichever top-level fact the stdin keyword names** — `theorem`, `lemma`,
   `axiom`, `hole`, `model` — and the kind decides two things. It writes the `intheory` entry
   for a `theorem` and only a theorem (a lemma isn't published; an axiom/hole is an assumption,

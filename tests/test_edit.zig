@@ -121,6 +121,31 @@ pub fn addTests(
         "no theorem",
     );
 
+    // A BODY CONTAINING A BLOCK IS REFUSED, and the diagnostic names
+    // `insert-block`. Nothing stops the splice from working — the parser is
+    // whitespace-insensitive and a balanced block re-indents fine — but then the
+    // author hand-writes the closing brace and the discharge step, which is
+    // exactly the bookkeeping `insert-block` exists to supply.
+    ctx.failContainsStdin(
+        &.{ "edit", "insert-step", subject, "zeroIsLeftNeutralTwice", "conclusion" },
+        "@generalize-m |\n  fix m: Nat {\n    @neutral-at-m |\n      add(ZERO, m) = m\n      [using specialize the-neutral-law(m)]\n  }\n@discharge-m |\n  forall m: Nat; add(ZERO, m) = m\n  [by generalize generalize-m]\n",
+        "insert-block",
+    );
+    // refused for an UNCLOSED opening too — that is `insert-block`'s input shape,
+    // and sending it here would splice an unbalanced body
+    ctx.failContainsStdin(
+        &.{ "edit", "insert-step", subject, "zeroIsLeftNeutralTwice", "conclusion" },
+        "@generalize-m |\n  fix m: Nat {\n    @neutral-at-m |\n      add(ZERO, m) = m\n      [using specialize the-neutral-law(m)]\n",
+        "insert-block",
+    );
+    // a plain step mentioning a brace-free `fix`-like WORD is still fine — the
+    // test is a BRACE, not a keyword, so an ordinary step never trips it
+    ctx.okContainsStdin(
+        &.{ "edit", "insert-step", subject, "zeroIsLeftNeutralTwice", "conclusion-at-n", "--dry-run" },
+        "@fixed-point |\n  add(ZERO, n) = n\n  [using specialize the-neutral-law(n)]\n",
+        "      @fixed-point |",
+    );
+
     // -- insert-block -----------------------------------------------------------
     // stdin carries an UNCLOSED opening; the command writes the closing brace AND
     // the discharge step. A `fix` block's default discharge is `generalize`, and
@@ -146,12 +171,28 @@ pub fn addTests(
         "[by discharge given-zero-is-neutral]",
     );
 
-    // a CLOSED block on stdin is an error: `insert-block` exists to close one, and
-    // an already-closed body means the author wanted `insert-step`.
+    // a CLOSED block on stdin is an error: `insert-block` exists to close one, so
+    // a closed body means the brace and discharge were written by hand.
     ctx.failContainsStdin(
         &.{ "edit", "insert-block", subject, "zeroIsLeftNeutralTwice", "conclusion" },
         "@generalize-m |\n  fix m: Nat {\n    @trivial | add(ZERO, m) = m [by reflexivity]\n  }\n",
         "already closed",
+    );
+
+    // NO BRACE AT ALL is a DIFFERENT mistake, and gets its own diagnostic: a body
+    // that was never opened cannot be "already closed", and the author should be
+    // sent to `insert-step` rather than hunting for a brace that isn't there.
+    ctx.failContainsStdin(
+        &.{ "edit", "insert-block", subject, "zeroIsLeftNeutralTwice", "conclusion" },
+        "@a-plain-step |\n  add(ZERO, ZERO) = ZERO\n  [by reflexivity]\n",
+        "insert-step",
+    );
+    // and the two commands PARTITION on the brace: a brace inside a COMMENT is
+    // not a block, so it reaches the no-block refusal rather than being nested
+    ctx.failContainsStdin(
+        &.{ "edit", "insert-block", subject, "zeroIsLeftNeutralTwice", "conclusion" },
+        "@a-plain-step |\n  add(ZERO, ZERO) = ZERO\n  // shaped { like so }\n  [by reflexivity]\n",
+        "has no block in it",
     );
 
     // -- new-fact ---------------------------------------------------------------

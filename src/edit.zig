@@ -490,6 +490,14 @@ fn reindent(arena: Allocator, body: []const u8, indent: usize) Allocator.Error![
 /// `2b4m edit insert-step <file> <theorem> <before-label>` with the step body on
 /// stdin. The body goes in VERBATIM (re-indented to the anchor's depth) — the
 /// author wrote the step, not the tool.
+///
+/// FLAT STEPS ONLY: a body containing a brace is refused and sent to
+/// `insert-block`. A balanced block would splice perfectly well — the parser is
+/// whitespace-insensitive and `reindent` handles the nesting — but taking that
+/// route means hand-writing the closing brace and the discharge step, which is
+/// the bookkeeping `insert-block` exists to supply. An UNBALANCED one is worse:
+/// with no brace check here it spliced straight through and left the file with
+/// a block open at `qed`.
 pub fn insertStep(
     arena: Allocator,
     source: []const u8,
@@ -506,6 +514,19 @@ pub fn insertStep(
 
     const trimmed = std.mem.trim(u8, body, " \t\r\n");
     if (trimmed.len == 0) return err(arena, "insert-step reads the step body on stdin — got nothing\n", .{});
+
+    // A BLOCK BELONGS TO `insert-block`. Tested on the LEXED tokens, so a brace
+    // inside a comment or a string is not a block — only a real `{`/`}` is.
+    const body_toks = try tokenize(arena, trimmed);
+    for (body_toks) |tok| switch (tok.tag) {
+        .l_brace, .r_brace => return err(
+            arena,
+            "insert-step takes FLAT steps; this body contains a block (line {d}) — use `2b4m edit insert-block`, which writes the closing brace and the discharge step for you\n",
+            .{line(trimmed, tok.start)},
+        ),
+        else => {},
+    };
+
     const placed = try reindent(arena, trimmed, anchor.indent);
 
     var out: std.Io.Writer.Allocating = .init(arena);
@@ -566,15 +587,30 @@ pub fn insertBlock(
     const trimmed = std.mem.trim(u8, body, " \t\r\n");
     if (trimmed.len == 0) return err(arena, "insert-block reads the block's opening on stdin — got nothing\n", .{});
 
-    // braces must be UNBALANCED (one open) — closing it is the job
+    // Braces must be UNBALANCED (one open) — closing it is the job. Counted on
+    // the LEXED tokens, so a brace inside a comment or a string is not nesting.
     var depth: i32 = 0;
-    for (trimmed) |c| switch (c) {
-        '{' => depth += 1,
-        '}' => depth -= 1,
+    var saw_brace = false;
+    const opening_toks = try tokenize(arena, trimmed);
+    for (opening_toks) |tok| switch (tok.tag) {
+        .l_brace => {
+            depth += 1;
+            saw_brace = true;
+        },
+        .r_brace => {
+            depth -= 1;
+            saw_brace = true;
+        },
         else => {},
     };
+    // NO BRACE AT ALL is a different mistake from a CLOSED one, and saying
+    // "already closed" about a body that was never opened sends the author
+    // looking for a brace that isn't there.
+    if (!saw_brace) {
+        return err(arena, "insert-block reads a block OPENING, and this body has no block in it — a flat step goes in with `2b4m edit insert-step`\n", .{});
+    }
     if (depth == 0) {
-        return err(arena, "the block on stdin is already closed — insert-block supplies the closing brace and discharge step, so give it the opening UNCLOSED (or use insert-step for a finished block)\n", .{});
+        return err(arena, "the block on stdin is already closed — insert-block supplies the closing brace and the discharge step, so give it the opening UNCLOSED: drop the final `}}` and the discharge step you wrote after it\n", .{});
     }
     if (depth < 0) return err(arena, "the block on stdin closes more braces than it opens\n", .{});
     if (depth > 1) return err(arena, "the block on stdin leaves {d} braces open — insert-block closes exactly one\n", .{depth});

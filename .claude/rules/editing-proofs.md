@@ -37,7 +37,7 @@ transformation that broke the file.
 |---|---|
 | a sed/python identifier substitution | `2b4m edit rename <file> <old> <new>` |
 | `s.replace(old, new)` | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
-| splicing a step at a computed line | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
+| splicing a flat step at a computed line | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
 | hand-balancing a new nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
 | appending a theorem + its `intheory`, or an axiom/hole/model into the header | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
 | deleting an orphaned alias by hand | `2b4m edit prune <file>` |
@@ -47,6 +47,17 @@ transformation that broke the file.
 
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
 not cover — a mirror proof, a bulk restructuring, a deletion range.
+
+**JUST BLAT PIPED BODIES OUT — do not hand-indent stdin.** 2b4m is whitespace-insensitive and
+`insert-step` re-indents the body from its own margin to the anchor's, so write every line
+flush left and let the tool place it. The only cost is cosmetic (the formula lands on the
+label's column rather than two past it) and `2b4m fmt <file>` fixes it; `edit` does not run
+fmt for you, so blat, then fmt. Hand-aligning a heredoc to a 40-column destination depth is
+wasted effort and its own source of error.
+
+**The two inserts partition on the brace:** `insert-step` is FLAT steps only and refuses a
+body containing a block, `insert-block` wants exactly one brace left open. Each refusal names
+the other command.
 
 **`python` ON A `.b4m` FILE IS BLOCKED, WITH NO OVERRIDE**
 (`.claude/hooks/no-python-edits.sh`). Having the tool turned out not to be enough: it sat
