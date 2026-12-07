@@ -33,6 +33,8 @@ oper factorial = peano_factorial.factorial
 
 sort Real = real.Real
 const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
 oper div = real.div
 oper mul = real.mul
 oper recip = real.recip
@@ -40,6 +42,7 @@ oper power = real_units.power
 oper toReal = real_scaling.toReal
 pred less_than = real.less_than
 pred nonzero = real.nonzero
+pred less_or_equal = real.less_or_equal
 
 sort Series = series.Series
 oper term = series.term
@@ -49,6 +52,7 @@ intheory anEmbeddedFactorialIsPositive
 intheory anEmbeddedFactorialIsNonzero
 intheory theExponentialSeriesExists
 intheory theNextTermScalesByTheBaseOverTheIndex
+intheory theRatioIsAtMostAHalfPastTheThreshold
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -251,5 +255,141 @@ proof
     forall x: Real; forall i: Nat;
       mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
       = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+    [by generalize generalize-x]
+qed
+
+// THE RATIO IS AT MOST A HALF PAST THE THRESHOLD. If `2x <= toReal(n)` and `n <= i+1`, then
+//
+//     x / toReal(i+1)  <=  1/2
+//
+// because `toReal(i+1) >= toReal(n) >= 2x`, so cross-multiplying by the positive `toReal(i+1)`
+// puts `x` under `(1/2)·toReal(i+1)`. The threshold `n` is produced by the Archimedean property
+// at the caller; this lemma only consumes it.
+theorem theRatioIsAtMostAHalfPastTheThreshold: forall x: Real; forall n, i: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(mul(TWO, x), toReal(n)) ->
+  peano.less_or_equal(n, succ(i)) ->
+  less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+proof
+  // TOP LEVEL, outside every block: `recip(TWO)` appears in the STATEMENT, so its guard is
+  // owed by every `generalize` restatement too, not just the innermost conclusion.
+  @two-nonzero |
+    nonzero(TWO)
+    [by cite real.twoIsNonzero]
+  @generalize-x |
+    fix x: Real {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-i |
+            fix i: Nat {
+              // DERIVED OUTSIDE EVERY `assume`: the statement itself writes `div(..., toReal(succ i))`
+              // and `recip(TWO)`, so their guards are owed by the DISCHARGED conclusion, which is
+              // elaborated in the parent block. Both are unconditionally true, so the rule is to
+              // derive them inside every `fix` and outside every `assume` — that placement serves
+              // the whole nesting with no antecedent.
+              @index-positive |
+                less_than(ZERO, toReal(succ(i)))
+                [using specialize real_scaling.toRealOfSuccIsPositive(i)]
+              @index-nonzero |
+                nonzero(toReal(succ(i)))
+                [using specialize real.aPositiveIsNonzero(toReal(succ(i))) index-positive]
+              @given-x-nonneg |
+                assume less_or_equal(ZERO, x) {
+                  @given-threshold |
+                    assume less_or_equal(mul(TWO, x), toReal(n)) {
+                      @given-past |
+                        assume peano.less_or_equal(n, succ(i)) {
+                          @threshold |
+                            less_or_equal(mul(TWO, x), toReal(n))
+                            [by hypothesis given-threshold]
+                          @past |
+                            peano.less_or_equal(n, succ(i))
+                            [by hypothesis given-past]
+                          // the index's image dominates the threshold's
+                          @embedding-ordered |
+                            less_or_equal(toReal(n), toReal(succ(i)))
+                            [using specialize real_scaling.theEmbeddingPreservesOrder(n, succ(i)) past]
+                          @two-x-under-the-index |
+                            less_or_equal(mul(TWO, x), toReal(succ(i)))
+                            [using specialize real.lessOrEqualTransitive(mul(TWO, x), toReal(n), toReal(succ(i))) threshold embedding-ordered]
+                          // 2x <= I, scaled on the right by the nonnegative 1/2
+                          @two-positive |
+                            less_than(ZERO, TWO)
+                            [by cite real.twoIsPositive]
+                          @half-positive |
+                            less_than(ZERO, real.recip(TWO))
+                            [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+                          @half-nonneg |
+                            less_or_equal(ZERO, real.recip(TWO))
+                            [by either_lhs half-positive]
+                          @scaled-bound |
+                            less_or_equal(mul(mul(TWO, x), real.recip(TWO)),
+                              mul(toReal(succ(i)), real.recip(TWO)))
+                            [using specialize real.lessOrEqualMulNonnegativeRight(mul(TWO, x), toReal(succ(i)), real.recip(TWO)) two-x-under-the-index half-nonneg]
+                          // (2x)*(1/2) = x, using 2*(1/2) = 1
+                          @two-times-half |
+                            mul(TWO, real.recip(TWO)) = ONE
+                            [using specialize real.fieldInverse(TWO) two-nonzero]
+                          @regroup-the-halving |
+                            mul(mul(TWO, x), real.recip(TWO)) = mul(x, mul(TWO, real.recip(TWO)))
+                            [using polynomial(real)]
+                          @times-one |
+                            mul(x, ONE) = x
+                            [using polynomial(real)]
+                          @doubling-then-halving |
+                            mul(mul(TWO, x), real.recip(TWO)) = x
+                            [using chain regroup-the-halving two-times-half times-one]
+                          @commute-the-right |
+                            mul(toReal(succ(i)), real.recip(TWO)) = mul(real.recip(TWO), toReal(succ(i)))
+                            [using polynomial(real)]
+                          @x-under-half-the-index-flipped |
+                            less_or_equal(x, mul(toReal(succ(i)), real.recip(TWO)))
+                            [by rewrite doubling-then-halving scaled-bound]
+                          @x-under-half-the-index |
+                            less_or_equal(x, mul(real.recip(TWO), toReal(succ(i))))
+                            [by rewrite commute-the-right x-under-half-the-index-flipped]
+                          // cross-multiply back: x <= h*I with I > 0 gives x/I <= h
+                          // (the guards were derived above, outside every `assume`)
+                          @conclusion-at-i |
+                            less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                            [using specialize real.aQuotientIsUnderABoundWhenTheDividendIs(x, real.recip(TWO), toReal(succ(i))) index-nonzero index-positive x-under-half-the-index]
+                        }
+                      @conclusion-past |
+                        peano.less_or_equal(n, succ(i)) ->
+                          less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                        [by discharge given-past]
+                    }
+                  @conclusion-threshold |
+                    less_or_equal(mul(TWO, x), toReal(n)) ->
+                      peano.less_or_equal(n, succ(i)) ->
+                      less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                    [by discharge given-threshold]
+                }
+              @conclusion-x-nonneg |
+                less_or_equal(ZERO, x) ->
+                  less_or_equal(mul(TWO, x), toReal(n)) ->
+                  peano.less_or_equal(n, succ(i)) ->
+                  less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                [by discharge given-x-nonneg]
+            }
+          @discharge-i |
+            forall i: Nat; less_or_equal(ZERO, x) ->
+              less_or_equal(mul(TWO, x), toReal(n)) ->
+              peano.less_or_equal(n, succ(i)) ->
+              less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+            [by generalize generalize-i]
+        }
+      @discharge-n |
+        forall n, i: Nat; less_or_equal(ZERO, x) ->
+          less_or_equal(mul(TWO, x), toReal(n)) ->
+          peano.less_or_equal(n, succ(i)) ->
+          less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall x: Real; forall n, i: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      peano.less_or_equal(n, succ(i)) ->
+      less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
     [by generalize generalize-x]
 qed
