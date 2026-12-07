@@ -34,6 +34,10 @@ const exportable = "tests/cases/edit/exportable.b4m";
 /// must be refused); `moved-to.b4m` holds the fact being cited.
 const movable = "tests/cases/edit/movable.b4m";
 const moved_to = "tests/cases/edit/moved-to.b4m";
+/// an `intheory` entry whose theorem is NOT yet written — the state a file is in between
+/// declaring what it will prove and proving it. Deliberately red in exactly one way
+/// (`forwarded theorem … is never defined`), so `new-fact` fulfilling the promise is testable.
+const promised = "tests/cases/edit/promised.b4m";
 
 pub fn addTests(
     b: *std.Build,
@@ -324,6 +328,42 @@ pub fn addTests(
         &.{ "edit", "new-fact", subject },
         "// just a comment, no declaration\n\n// and another\n",
         "theorem",
+    );
+
+    // AN `intheory` ENTRY IS A PROMISE, NOT A CLAIM ON THE NAME — so FULFILLING a
+    // standing promise is exactly what `new-fact` is for, and refusing it blocked
+    // the natural "declare in the manifest, then write the proof" order.
+    // (`rename` already excluded `intheory` for the same reason.)
+    //
+    // `promised.b4m` carries an entry whose theorem is missing, which is a hard
+    // error on its own — so the gate reads the REPORT rather than a passing
+    // check: `new-fact` is an INFORMATION-policy operation that keeps the edit
+    // and prints what the checker said.
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", promised, "--dry-run" },
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "added theorem 'thePromisedLaw'",
+    );
+    // THE ENTRY IS NOT DUPLICATED: one already stands, so the report says it was
+    // reused rather than written, and the result still holds exactly one
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", promised, "--dry-run" },
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "already in the manifest",
+    );
+    // and the whole file checks once the promise is kept
+    ctx.okContainsStdin(
+        &.{ "edit", "new-fact", promised, "--into", "zig-out/edit-promised.b4m" },
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "check --fast: OK",
+    );
+    // ONLY A `theorem` CAN KEEP THE PROMISE. A `lemma` of the forwarded name
+    // leaves the forward unfulfilled and is uncitable from outside, so reporting
+    // it as "keeping a promise" would be a lie the engine then contradicts.
+    ctx.failContainsStdin(
+        &.{ "edit", "new-fact", promised },
+        "lemma thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "only a `theorem` can keep that promise",
     );
 
     // BLAT A WHOLE FACT: `new-fact` authors a declaration, so the DECLARATION is

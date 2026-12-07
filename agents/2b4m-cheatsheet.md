@@ -160,6 +160,11 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
   would pass a plain `check` and fail `check std --library`. `--after <ident>` overrides
   placement to just after a VOCABULARY declaration (an alias, `oper`, `pred`, `fact`,
   `theory`), which is how a `model` lands right after the `fact` aliases it discharges.
+- **A standing `intheory` entry is a PROMISE, not a collision.** Declaring what a file will
+  prove and then proving it is the normal order, so `new-fact` on a forwarded name FULFILLS
+  the promise — writes the theorem, reuses the entry instead of adding a second, and reports
+  "keeping a promise already in the manifest". A real collision (an existing declaration of
+  that name) is still refused with its line.
 
 **The gate is `check --fast`, so `check --fast: OK` is not a finished proof** — it says the
 structure holds (steps compose, blocks discharge, references resolve), which is the damage

@@ -2417,6 +2417,18 @@ named **vocabulary** declaration — a `sort`/`const`/`oper`/`pred` alias, a `fa
 or a `theory`. `--after` refuses a theorem or axiom: it names vocabulary, and
 placing a fact relative to a proof is what the positional form is for.
 
+**A standing `intheory` entry is a PROMISE, not a collision.** Declaring what a
+file will prove and then proving it is the normal order, so `new-fact` on a name
+the manifest already forwards FULFILLS that promise: it writes the theorem, reuses
+the entry rather than adding a second, and says so —
+
+```
+added theorem 'thePromisedLaw' at end of file, keeping a promise already in the manifest
+```
+
+A real collision — an existing `theorem`, `lemma`, `axiom`, `hole` or `model` of
+that name — is still refused with the line it is declared on.
+
 `--after` is how a `model` block lands immediately after the `fact` aliases whose
 obligations it discharges:
 

@@ -36,7 +36,9 @@
 //!   body means `insert-step` was wanted.
 //! - `new-fact` refuses a taken name and a body that is not a top-level fact.
 //!   Which KIND it is comes from the stdin keyword, and that decides both the
-//!   manifest entry and where the declaration may legally sit.
+//!   manifest entry and where the declaration may legally sit. A standing
+//!   `intheory` entry is NOT a taken name — it is a promise this command exists
+//!   to keep, so the fact lands and the entry is reused rather than doubled.
 //! - `prune` reports when there is nothing to prune rather than rewriting a file
 //!   it did not change.
 
@@ -864,10 +866,32 @@ pub fn newFact(
 
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
+    // AN `intheory` ENTRY IS A PROMISE, NOT A CLAIM ON THE NAME. A file forwards
+    // what it will prove and proves it below, so an entry and its theorem coexist
+    // by design — and an entry whose theorem is missing is a file mid-authoring,
+    // where writing that theorem is precisely this command's job. Treating the
+    // entry as a collision refused the natural "declare in the manifest, then
+    // write the proof" order. (`rename` excludes `intheory` for the same reason.)
+    //
+    // ONLY A `theorem` CAN KEEP IT, since that is what the entry promises. A
+    // `lemma` of the forwarded name leaves the promise unfulfilled AND is
+    // uncitable from outside, so it is refused here rather than reported as
+    // keeping a promise it cannot keep.
+    var promised = false;
     for (decls) |d| {
-        if (std.mem.eql(u8, d.name, name)) {
-            return err(arena, "'{s}' is already declared in this file (line {d})\n", .{ name, line(source, d.name_start) });
+        if (!std.mem.eql(u8, d.name, name)) continue;
+        if (d.kind == .intheory) {
+            if (kind != .theorem) {
+                return err(
+                    arena,
+                    "the manifest promises a THEOREM named '{s}' (line {d}), so only a `theorem` can keep that promise — this is {s} {s}\n",
+                    .{ name, line(source, d.name_start), kind.article(), @tagName(kind) },
+                );
+            }
+            promised = true;
+            continue;
         }
+        return err(arena, "'{s}' is already declared in this file (line {d})\n", .{ name, line(source, d.name_start) });
     }
 
     // WHERE IT GOES, and what the report should say about that.
@@ -899,8 +923,11 @@ pub fn newFact(
 
     // where the `intheory` entry goes: after the LAST existing one, else at the
     // start of the first proof's line.
+    // A STANDING PROMISE IS REUSED, NOT RESTATED: `promised` means the manifest
+    // already names this theorem, so writing a second entry would make the file a
+    // duplicate declaration of its own promise.
     var manifest_at: ?u32 = null;
-    if (kind.owesManifest()) {
+    if (kind.owesManifest() and !promised) {
         for (decls) |d| {
             // just past the END OF ITS LINE, not its `lineSpan` — a declaration's
             // span runs to the next keyword, which here would swallow the blank
@@ -942,7 +969,9 @@ pub fn newFact(
 
     var report: std.Io.Writer.Allocating = .init(arena);
     report.writer.print("added {s} '{s}' {s}", .{ @tagName(kind), name, placement }) catch return error.OutOfMemory;
-    if (kind.owesManifest()) {
+    if (promised) {
+        report.writer.print(", keeping a promise already in the manifest\n", .{}) catch return error.OutOfMemory;
+    } else if (kind.owesManifest()) {
         report.writer.print(", with `intheory {s}`\n", .{name}) catch return error.OutOfMemory;
     } else {
         report.writer.print(" ({s} {s} needs no manifest entry)\n", .{ kind.article(), @tagName(kind) }) catch return error.OutOfMemory;
