@@ -33,6 +33,8 @@ theory peano_binomial <<< "std/peano/binomial.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory ratio <<< "std/real/sequence/series/ratio.b4m"
+theory real_binomial <<< "std/real/binomial.b4m"
+theory cauchy <<< "std/real/sequence/series/cauchy-product.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory convergence <<< "std/real/sequence/series/convergence.b4m"
 
@@ -42,6 +44,9 @@ oper succ = peano.succ
 oper factorial = peano_factorial.factorial
 oper monus = peano_sub.monus
 oper choose = peano_binomial.choose
+oper scale = real_scaling.scale
+oper diagonalUpTo = cauchy.diagonalUpTo
+oper binomialSum = real_binomial.binomialSum
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -103,6 +108,7 @@ intheory theExponentialAtZeroIsOne
 intheory theExponentialIsAtLeastOneOnTheNonnegatives
 intheory theEmbeddedFactorialFormula
 intheory theCrossTermIsTheBinomialSummandOverTheFactorial
+intheory theDiagonalIsTheBinomialSumOverTheFactorial
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -2777,4 +2783,258 @@ proof
       nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn ->
       mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
     [by generalize generalize-c]
+qed
+
+// THE PER-DIAGONAL IDENTITY. The Cauchy diagonal of two exponential series IS the binomial
+// expansion over `n!`:
+//
+//     diagonalUpTo(expSeries x, expSeries y, n, c)  =  binomialSum(x, y, n, c) / n!
+//
+// INDUCTION ON THE BOUND `c`. The two folds are structurally identical — both start at ZERO,
+// both append at `c` with `monus(n, c)` — so they stay in step, and the appended entries agree
+// by `theCrossTermIsTheBinomialSummandOverTheFactorial` whenever `c <= n`, which the bound
+// hypothesis supplies. That structural alignment is why this is an induction and not a
+// reindexing argument.
+theorem theDiagonalIsTheBinomialSumOverTheFactorial: forall x, y: Real; forall n: Nat;
+  forall c: Nat; peano_order.less_or_equal(c, succ(n)) ->
+  diagonalUpTo(expSeries(x), expSeries(y), n, c)
+  = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+proof
+  @empty-diagonal |
+    forall a, b: Series; forall i: Nat; diagonalUpTo(a, b, i, NAT_ZERO) = ZERO
+    [using import(cauchy) theEmptyDiagonalIsZero]
+  @empty-binomial |
+    forall u, v: Real; forall m: Nat; binomialSum(u, v, m, NAT_ZERO) = ZERO
+    [using import(real_binomial) binomialSumZero]
+  @diagonal-appends |
+    forall a, b: Series; forall i, d: Nat;
+      diagonalUpTo(a, b, i, succ(d))
+      = add(diagonalUpTo(a, b, i, d), cauchy.crossTerm(a, b, d, monus(i, d)))
+    [using import(cauchy) aDiagonalAppendsTheNextEntry]
+  @binomial-appends |
+    forall u, v: Real; forall m, d: Nat;
+      binomialSum(u, v, m, succ(d))
+      = add(binomialSum(u, v, m, d),
+      scale(choose(m, d), mul(power(u, d), power(v, monus(m, d)))))
+    [using import(real_binomial) binomialSumSucc]
+  @terms-of-the-series |
+    forall z: Real; forall i: Nat;
+      series.term(expSeries(z), i) = mul(power(z, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @factorial-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @embedded-formula |
+    forall m, k: Nat; peano_order.less_or_equal(k, m) ->
+      mul(toReal(choose(m, k)), mul(toReal(factorial(k)), toReal(factorial(monus(m, k)))))
+      = toReal(factorial(m))
+    [by cite theEmbeddedFactorialFormula]
+  @cross-term-identity |
+    forall cc, fk, fg, fn, xp, yp: Real;
+      nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(cc, mul(fk, fg)) = fn ->
+      mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(cc, mul(xp, yp)), recip(fn))
+    [by cite theCrossTermIsTheBinomialSummandOverTheFactorial]
+  @scale-is-product |
+    forall t: Real; forall m: Nat; scale(m, t) = mul(toReal(m), t)
+    [using import(real_scaling) scaleIsProduct]
+  @strict-to-at-most |
+    forall u, v: Nat; peano_order.less_than(u, v) -> peano_order.less_or_equal(u, v)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @strict-succ-to-at-most |
+    forall u, v: Nat; peano_order.less_than(u, succ(v)) -> peano_order.less_or_equal(u, v)
+    [using import(peano_order) lessThanSuccToLessOrEqual]
+  @strict-from-successor |
+    forall u, v: Nat; peano_order.less_or_equal(succ(u), v) -> peano_order.less_than(u, v)
+    [using import(peano_order) aSuccessorBoundIsAStrictBound]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-n |
+            fix n: Nat {
+              @n-factorial-nonzero |
+                nonzero(toReal(factorial(n)))
+                [using specialize factorial-nonzero(n)]
+              // BASE: c = 0, both folds are ZERO and ZERO·anything = ZERO
+              @diagonal-at-zero |
+                diagonalUpTo(expSeries(x), expSeries(y), n, NAT_ZERO) = ZERO
+                [using specialize empty-diagonal(expSeries(x), expSeries(y), n)]
+              @binomial-at-zero |
+                binomialSum(x, y, n, NAT_ZERO) = ZERO
+                [using specialize empty-binomial(x, y, n)]
+              @zero-scaled |
+                mul(ZERO, recip(toReal(factorial(n)))) = ZERO
+                [using polynomial(real)]
+              @base-right-is-zero |
+                mul(binomialSum(x, y, n, NAT_ZERO), recip(toReal(factorial(n)))) = ZERO
+                [using chain binomial-at-zero zero-scaled]
+              @base-equation |
+                diagonalUpTo(expSeries(x), expSeries(y), n, NAT_ZERO)
+                  = mul(binomialSum(x, y, n, NAT_ZERO), recip(toReal(factorial(n))))
+                [using chain diagonal-at-zero base-right-is-zero]
+              @base-case |
+                peano_order.less_or_equal(NAT_ZERO, succ(n)) ->
+                  diagonalUpTo(expSeries(x), expSeries(y), n, NAT_ZERO)
+                  = mul(binomialSum(x, y, n, NAT_ZERO), recip(toReal(factorial(n))))
+                [using tautology base-equation]
+              @induction-step |
+                fix c: Nat {
+                  // the appended entries mention recip of both factorials, so their guards are
+                  // owed outside every `assume` in this nest
+                  @c-factorial-nonzero |
+                    nonzero(toReal(factorial(c)))
+                    [using specialize factorial-nonzero(c)]
+                  @gap-factorial-nonzero |
+                    nonzero(toReal(factorial(monus(n, c))))
+                    [using specialize factorial-nonzero(monus(n, c))]
+                  @given-hypothesis |
+                    assume peano_order.less_or_equal(c, succ(n)) ->
+                      diagonalUpTo(expSeries(x), expSeries(y), n, c)
+                      = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n)))) {
+                      @hypothesis |
+                        peano_order.less_or_equal(c, succ(n)) ->
+                          diagonalUpTo(expSeries(x), expSeries(y), n, c)
+                          = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+                        [by hypothesis given-hypothesis]
+                      @given-bound |
+                        assume peano_order.less_or_equal(succ(c), succ(n)) {
+                          @bound |
+                            peano_order.less_or_equal(succ(c), succ(n))
+                            [by hypothesis given-bound]
+                          @c-below-successor |
+                            peano_order.less_than(c, succ(n))
+                            [using specialize strict-from-successor(c, succ(n)) bound]
+                          @c-at-most-n |
+                            peano_order.less_or_equal(c, n)
+                            [using specialize strict-succ-to-at-most(c, n) c-below-successor]
+                          @c-at-most-successor |
+                            peano_order.less_or_equal(c, succ(n))
+                            [using specialize strict-to-at-most(c, succ(n)) c-below-successor]
+                          @at-c |
+                            diagonalUpTo(expSeries(x), expSeries(y), n, c)
+                              = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+                            [by modus_ponens hypothesis c-at-most-successor]
+                          // THE APPENDED ENTRIES AGREE
+                          @diagonal-step |
+                            diagonalUpTo(expSeries(x), expSeries(y), n, succ(c))
+                              = add(diagonalUpTo(expSeries(x), expSeries(y), n, c),
+                              mul(series.term(expSeries(x), c),
+                              series.term(expSeries(y), monus(n, c))))
+                            [using specialize diagonal-appends(expSeries(x), expSeries(y), n, c)]
+                          @binomial-step |
+                            binomialSum(x, y, n, succ(c))
+                              = add(binomialSum(x, y, n, c),
+                              scale(choose(n, c), mul(power(x, c), power(y, monus(n, c)))))
+                            [using specialize binomial-appends(x, y, n, c)]
+                          @x-term |
+                            series.term(expSeries(x), c) = mul(power(x, c), recip(toReal(factorial(c))))
+                            [using specialize terms-of-the-series(x, c)]
+                          @y-term |
+                            series.term(expSeries(y), monus(n, c))
+                              = mul(power(y, monus(n, c)), recip(toReal(factorial(monus(n, c)))))
+                            [using specialize terms-of-the-series(y, monus(n, c))]
+
+                          @formula-at-n-c |
+                            mul(toReal(choose(n, c)),
+                              mul(toReal(factorial(c)), toReal(factorial(monus(n, c)))))
+                              = toReal(factorial(n))
+                            [using specialize embedded-formula(n, c) c-at-most-n]
+                          @entries-agree-expanded |
+                            mul(mul(power(x, c), recip(toReal(factorial(c)))),
+                              mul(power(y, monus(n, c)), recip(toReal(factorial(monus(n, c))))))
+                              = mul(mul(toReal(choose(n, c)),
+                              mul(power(x, c), power(y, monus(n, c)))),
+                              recip(toReal(factorial(n))))
+                            [using specialize cross-term-identity(toReal(choose(n, c)), toReal(factorial(c)), toReal(factorial(monus(n, c))), toReal(factorial(n)), power(x, c), power(y, monus(n, c))) c-factorial-nonzero gap-factorial-nonzero n-factorial-nonzero formula-at-n-c]
+                          @entry-product |
+                            mul(series.term(expSeries(x), c),
+                              series.term(expSeries(y), monus(n, c)))
+                              = mul(mul(power(x, c), recip(toReal(factorial(c)))),
+                              mul(power(y, monus(n, c)), recip(toReal(factorial(monus(n, c))))))
+                            [using chain x-term y-term]
+                          @scaled-entry |
+                            scale(choose(n, c), mul(power(x, c), power(y, monus(n, c))))
+                              = mul(toReal(choose(n, c)), mul(power(x, c), power(y, monus(n, c))))
+                            [using specialize scale-is-product(mul(power(x, c), power(y, monus(n, c))), choose(n, c))]
+                          @entries-agree |
+                            mul(series.term(expSeries(x), c),
+                              series.term(expSeries(y), monus(n, c)))
+                              = mul(scale(choose(n, c), mul(power(x, c), power(y, monus(n, c)))),
+                              recip(toReal(factorial(n))))
+                            [using chain entry-product entries-agree-expanded scaled-entry]
+                          // ADD THE TWO AGREEMENTS AND DISTRIBUTE
+                          @sum-agrees |
+                            add(diagonalUpTo(expSeries(x), expSeries(y), n, c),
+                              mul(series.term(expSeries(x), c),
+                              series.term(expSeries(y), monus(n, c))))
+                              = add(mul(binomialSum(x, y, n, c), recip(toReal(factorial(n)))),
+                              mul(scale(choose(n, c), mul(power(x, c), power(y, monus(n, c)))),
+                              recip(toReal(factorial(n)))))
+                            [using chain at-c entries-agree]
+                          @distributes |
+                            add(mul(binomialSum(x, y, n, c), recip(toReal(factorial(n)))),
+                              mul(scale(choose(n, c), mul(power(x, c), power(y, monus(n, c)))),
+                              recip(toReal(factorial(n)))))
+                              = mul(add(binomialSum(x, y, n, c),
+                              scale(choose(n, c), mul(power(x, c), power(y, monus(n, c))))),
+                              recip(toReal(factorial(n))))
+                            [using polynomial(real)]
+                          @right-is-the-next-binomial |
+                            mul(add(binomialSum(x, y, n, c),
+                              scale(choose(n, c), mul(power(x, c), power(y, monus(n, c))))),
+                              recip(toReal(factorial(n))))
+                              = mul(binomialSum(x, y, n, succ(c)), recip(toReal(factorial(n))))
+                            [using chain binomial-step]
+                          @conclusion-bound |
+                            diagonalUpTo(expSeries(x), expSeries(y), n, succ(c))
+                              = mul(binomialSum(x, y, n, succ(c)), recip(toReal(factorial(n))))
+                            [using chain diagonal-step sum-agrees distributes right-is-the-next-binomial]
+                        }
+                      @conclusion-at-successor |
+                        peano_order.less_or_equal(succ(c), succ(n)) ->
+                          diagonalUpTo(expSeries(x), expSeries(y), n, succ(c))
+                          = mul(binomialSum(x, y, n, succ(c)), recip(toReal(factorial(n))))
+                        [by discharge given-bound]
+                    }
+                  @conclusion-at-c |
+                    (peano_order.less_or_equal(c, succ(n)) ->
+                      diagonalUpTo(expSeries(x), expSeries(y), n, c)
+                      = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))) ->
+                      (peano_order.less_or_equal(succ(c), succ(n)) ->
+                      diagonalUpTo(expSeries(x), expSeries(y), n, succ(c))
+                      = mul(binomialSum(x, y, n, succ(c)), recip(toReal(factorial(n)))))
+                    [by discharge given-hypothesis]
+                }
+              @step-for-all-c |
+                forall c: Nat;
+                  (peano_order.less_or_equal(c, succ(n)) ->
+                  diagonalUpTo(expSeries(x), expSeries(y), n, c)
+                  = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))) ->
+                  (peano_order.less_or_equal(succ(c), succ(n)) ->
+                  diagonalUpTo(expSeries(x), expSeries(y), n, succ(c))
+                  = mul(binomialSum(x, y, n, succ(c)), recip(toReal(factorial(n)))))
+                [by generalize induction-step]
+              @conclusion-at-n |
+                forall c: Nat; peano_order.less_or_equal(c, succ(n)) ->
+                  diagonalUpTo(expSeries(x), expSeries(y), n, c)
+                  = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+                [using instantiation peano.induction((fun c: Nat => peano_order.less_or_equal(c, succ(n)) -> diagonalUpTo(expSeries(x), expSeries(y), n, c) = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n)))))) base-case step-for-all-c]
+            }
+          @discharge-n |
+            forall n: Nat; forall c: Nat; peano_order.less_or_equal(c, succ(n)) ->
+              diagonalUpTo(expSeries(x), expSeries(y), n, c)
+              = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+            [by generalize generalize-n]
+        }
+      @discharge-y |
+        forall y: Real; forall n: Nat; forall c: Nat; peano_order.less_or_equal(c, succ(n)) ->
+          diagonalUpTo(expSeries(x), expSeries(y), n, c)
+          = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; forall n: Nat; forall c: Nat; peano_order.less_or_equal(c, succ(n)) ->
+      diagonalUpTo(expSeries(x), expSeries(y), n, c)
+      = mul(binomialSum(x, y, n, c), recip(toReal(factorial(n))))
+    [by generalize generalize-x]
 qed
