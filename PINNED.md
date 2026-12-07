@@ -346,3 +346,57 @@ then cite a transferred theorem and read what the diagnostic says. Vary the dire
 Related: the `model` mechanism's other two guarded gaps are in memory
 (`guarded-model-overload-requirement`, `required-on-model-primitive`); this is distinct from
 both — it is about CLAUSE pairing, not about guards.
+
+## 13. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
+
+**THE GOAL: lift as much of ℝ into ℂ as possible.** The wall today is SORT CONFLATION, not
+aliasing — in `std/real/sequence/limit.b4m` the one sort `Real` plays TWO roles, the sequence's
+value sort AND the sort of epsilon (`forall ep: Real; less_than(ZERO, ep)`). A model maps a
+symbol once, so `Real: Complex` moves both roles, epsilon's comparisons land on ℂ, and the
+proof demands an order ℂ has not got (memory `normed-group-limit-transfer` has the measured
+error). Every ε–N proof in the corpus is stuck behind this.
+
+### The semantics wanted (user, this session)
+
+`sort X = Y` should create a LINKAGE in the base universe rather than collapsing the two names
+into one entity. Then, under a model overlay:
+
+- **`X` is open to being reassigned** to something else, OR to staying the same;
+- **mapping `Y` in the overlay does NOT affect `X`** — `X` still resolves to
+  `base_universe.Y`.
+
+That second half is the load-bearing one: it is what lets a source theory keep writing `Real`
+for epsilon while a model sends the VALUE role to `Complex`, with no re-parameterization of the
+source file.
+
+### What is measured today
+
+Both directions were probed this session:
+
+- **An alias IS independently mappable.** `sort Scalar = Base`, then
+  `model { src.Base: Carrier  src.Scalar: Other }` — both mappings are ACCEPTED. So the model
+  surface already distinguishes the two names.
+- **But the source's own axioms then break**, because they were written against the conflated
+  reading: `expected sort 'Other', got 'Carrier'` fires INSIDE the source, at an axiom whose
+  statement mixes the two roles (`combine(a: Scalar, b: Base)` with `combine(a, ZERO)`).
+
+So the gap is not "a model cannot split an alias" — it is that a source written with one sort
+in two roles has no way to say which role each occurrence meant. Whether the fix is the
+linkage semantics above, or role-separated source theories (an abstract `Value` mapped and a
+`Real` that stays ℝ, per `normed-group-limit-transfer`'s factoring), is the open design
+question. The linkage is the cheaper one if it works, because it needs no corpus rewrite.
+
+### Do not re-derive these
+
+Three claims in this area that were wrong and are now measured:
+
+- **A sort alias does NOT pin against a model** — `alias-does-not-pin-against-model`;
+  `std/function.b4m`'s header asserted otherwise and was corrected.
+- **Composed models DO work** and are gated (`tests/cases/model/composed/composed_ok.b4m`).
+  The narrow genuine failure is one SORT-INCOMPATIBLE chain, ℕ → ℤ's cut → ℚ's cut
+  (`std/peano.b4m:857: expected sort 'Int', got 'Q'`). `chapter17-painpoints` entry 2 records
+  that this entry was mis-cited as a general ban twice in one day.
+- **A theorem-schema DOES cross a model with explicit args** — see PAINPOINTS entry 4, now
+  corrected. `std/rational/natural-wellordering.b4m`'s header still states the old flat
+  impossibility plus "the nested-composition limit", and wants narrowing to the actual sort
+  clash; its DECISION (prove on ℚ's own induction) stands either way.

@@ -66,19 +66,42 @@ layer) and entry 17d.
 `oper` with no axiom mentioning it is flagged. `qmulP` was mapped but LAWLESS, and nothing
 said so — the probe was `fieldpoly.convolution` rejecting a `QPoly`.
 
-## 4. A theorem-SCHEMA will not cross a model
+## 4. A theorem-SCHEMA crosses a model ONLY WITH EXPLICIT ARGS — and the diagnostic hides that
 
-Re-probed: `[using model(M) src.sch]` gives
-`'src.sch' is a schema obligation the model does not discharge`, and the `<-` form it
-suggests wants a POSITED LOCAL SCHEMA — an axiom, which the axiomatization rule forbids for
-something provable.
+**PARTLY RESOLVED, and the entry was wrong.** A schema DOES cross a model when the citation
+supplies its arguments:
 
-So `std/indexed.b4m`'s `mappedListExists` could not be reused, and
-`nonnegWellOrdering`/`nonnegStrongInduction` were re-proved from scratch over ℚ.
+    [using model(M) src.schema((fun i: Index => <rhs>))]        // WORKS
 
-The diagnostics used to point OPPOSITE directions (one "drop the mapping", one "add the
-mapping") and neither said "a schema cannot cross". The message above is now the clear one;
-the LIMIT is unchanged.
+Measured: a schema over an abstract `Carrier`/`Index`/`Value` with an extensionality axiom,
+modeled onto `IntPoly`/`Nat`/`Int`, instantiated at a concrete coefficient spec — proved, with
+the schema body re-checked under the overlay. `Prove.zig`'s own comment says why: with explicit
+args there is nothing to discharge, because the instance is the source's proof re-checked under
+the model, exactly as a plain transfer is for a non-schema theorem.
+
+WHAT STILL FAILS is the ARGUMENT-FREE citation:
+
+    [using model(M) src.sch]                                     // `… the model does not discharge`
+
+With no args there is nothing to instantiate at, so a discharge (`sch <- <local schema>`) is
+the only available meaning — and that wants a POSITED LOCAL SCHEMA, an axiom, which the
+axiomatization rule forbids for something provable. So the limit is real but narrow: it is
+about the arg-free form, not about schemas and models in general.
+
+**TWO TRAPS that made this read as a flat impossibility:**
+
+- **`instantiation` and `model(M)` cannot both appear.** `[using model(M) instantiation
+  src.sch((fun …))]` fails with "`[using model(M) …]` cites exactly one transferred theorem",
+  because `c.schema` is a single field already holding the model name — so `instantiation`
+  lands in the REF slot. The working form omits the keyword entirely. This error reads like a
+  refusal of the combination and is really a surface conflict.
+- **A schema's abstract sorts do not unify with concrete ones.** Instantiating without a model
+  gives `expected sort 'Index', got 'Nat'`. The model is what remaps them, so the two features
+  are not alternatives — the model is REQUIRED for a cross-sort use.
+
+So `std/indexed.b4m`'s `mappedListExists` and the ℚ re-proofs of
+`nonnegWellOrdering`/`nonnegStrongInduction` may be recoverable: each needs a model onto the
+abstract source plus an args-carrying citation. Not re-probed at those sites.
 
 ## 5. ℤ_n's modulus is a single `const N`, so there is no FAMILY of cyclic groups
 
