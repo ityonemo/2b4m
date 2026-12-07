@@ -162,3 +162,60 @@ exp monotonicity  ->  log monotonicity  ->  pow base-monotonicity
 
 `log` monotonicity is derivable but not a one-liner: `tautology` cannot link the order atoms,
 so it needs the trichotomy cases eliminated through `exp`'s monotonicity and injectivity.
+
+## CONTINUITY OF THE SERIES — the last gate on `log` (scoped, not built)
+
+`log`'s `uniqueness:` obligation is DONE (`theExponentialIsInjective`, proved from strict
+monotonicity, non-circularly). What remains is `existence:` — surjectivity onto the positives —
+which needs IVT (built) plus unboundedness (the keystone supplies it) plus CONTINUITY of `exp`.
+
+### The route: continuity AT ZERO ONLY, then transport
+
+A general power-series continuity theorem would want uniform convergence on compacts, and the
+corpus has NO uniform-convergence machinery (the four `uniform` hits in `std/` are prose and
+local bounds). `exp` does not need it:
+
+    exp(x + h) − exp(x) = exp(x) · (exp(h) − 1)
+
+so continuity at EVERY `x` follows from continuity at 0 alone, by the (now unrestricted)
+multiplicativity. That turns a general theory into one ε–δ estimate.
+
+### What continuity at 0 needs: `|exp(h) − 1| <= 2|h|` for `|h| <= 1/2`
+
+The term bound is already proved for exactly this shape.
+`theTermsAreUnderAConstantGeometricPastTheThreshold` gives, for `0 <= x` and `2x <= toReal(n)`,
+
+    x^(n+g)/(n+g)!  <=  (x^n/n!) · 2^n · (1/2)^(n+g)
+
+and at `n = 1` the hypothesis is `2h <= 1`, i.e. exactly `h <= 1/2`. So the tail past index 1
+is under a geometric series with ratio 1/2 and leading factor `h`, summing to `2h`.
+
+### The chain to lift a termwise bound to a bound on TOTALS
+
+`termwiseBoundsBoundThePartialSums` bounds partial sums, not totals. The bridge is:
+
+1. `termwiseBoundsBoundThePartialSums` — a's partial sums <= b's;
+2. `thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal` — b's partial sums <= b's total;
+3. transitivity — a's partial sums <= b's total;
+4. `aLimitRespectsAnUpperBound` (`std/real/sequence/limit.b4m`) — a's TOTAL <= b's total.
+
+Step 4 is the one that was missing from my first reading; it exists.
+
+### Order of work
+
+1. the tail bound `|exp(h) − 1| <= 2h` for `0 <= h <= 1/2` (the real work)
+2. the two-sided version, for `|h| <= 1/2`
+3. `continuousAt(exp, 0)` — δ = min(ε/2, 1/2)
+4. `continuousAt(exp, x)` for every x, by multiplicativity
+5. then IVT + unboundedness gives surjectivity, and `log` becomes an implicit definition with
+   both obligations discharged
+
+### What NOT to try
+
+- **The log Taylor series.** `log(1+u) = u − u²/2 + …` converges only for `|u| < 1`, so it
+  covers `(0,2)` and extending needs `log(xy) = log x + log y` — which is what the
+  construction is for. It also still needs power-series continuity, just of another series.
+- **A continuous-bijection-has-a-continuous-inverse theorem.** Absent, and every form takes
+  `exp`'s continuity as a HYPOTHESIS, so it cannot replace this work. (Worth building AFTER,
+  for `log`'s continuity: the right form is strictly-monotone-on-an-interval, not compactness —
+  ℝ is not compact. `std/real/function.b4m` has no inverse notion at all today.)
