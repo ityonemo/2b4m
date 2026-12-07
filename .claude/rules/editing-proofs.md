@@ -48,22 +48,32 @@ transformation that broke the file.
 `GUIDE.md` "## Edit" has the detail. The rules below still govern everything the command does
 not cover — a mirror proof, a bulk restructuring, a deletion range.
 
-**`python` IS BLOCKED IN BASH FOR `.b4m` FILES** (`.claude/hooks/no-python-edits.sh`), because
-having the tool turned out not to be enough: it sat available and unused while python got
-reached for anyway. **The block is scoped to `.b4m` only** — `2b4m edit` parses its input, so
-it cannot act on a `.zig` or `.md` file and scripted edits to those are ordinary work. The
-override is `PYTHON_OK=1`, for genuine computation (a measurement, a probe, a calculation) and
-for non-`.b4m` files. It is not for editing a proof. If `2b4m edit` cannot express an edit,
-SAY SO AND ASK: that is a tooling gap worth fixing, not a reason to reach past the tool.
+**`python` ON A `.b4m` FILE IS BLOCKED, WITH NO OVERRIDE**
+(`.claude/hooks/no-python-edits.sh`). Having the tool turned out not to be enough: it sat
+available and unused while python got reached for anyway.
 
-**ACCURACY BEATS TOOL-CALL PARSIMONY — do not spend the override on convenience.** The
-tempting trade is "five `edit replace` calls, or one python block that does all five." Taking
-it is wrong every time, and the reason is not discipline for its own sake: each `edit replace`
-REFUSES an ambiguous match and checks the file afterwards, where the block silently applies
-whatever its patterns happen to hit. Measured, in the session that motivated this: a `re.sub`
-wildcard deleted a proof step and a closing brace that were never meant to match, and the
-breakage surfaced two steps later as an unrelated-looking error. **Many small `2b4m edit`
-calls is the correct shape of the work, not a failure to optimize.**
+**The block is scoped to `.b4m` only.** `2b4m edit` parses its input, so it cannot act on a
+`.zig` or `.md` file — python there is ordinary work needing no ceremony, and `sed`/`awk`/`perl`
+run untouched everywhere. Those were measured and cost nothing; the failure mode is specific to
+composing several edits into one opaque pass, which is what python got used for.
+
+**`PYTHON_OK=1` is a dead token and the hook rejects it.** An override used to exist for `.b4m`
+and was spent on convenience until a `re.sub` wildcard deleted a proof step and a closing brace
+that were never meant to match, surfacing two steps later as an unrelated-looking error. The
+hatch was not too weak — it was too easy to reach. It is gone, and writing the token anywhere
+(it also got stapled onto `sed`, `awk`, even `head`, where it did nothing) is an error rather
+than being ignored.
+
+**ACCURACY BEATS TOOL-CALL PARSIMONY.** The tempting trade is "three `edit replace` calls, or
+one python block that does all three." Taking it is wrong every time, and not for discipline's
+sake: each `edit replace` REFUSES an ambiguous match and checks the file afterwards, where the
+block silently applies whatever its patterns happen to hit. **Many small `2b4m edit` calls is
+the correct shape of the work, not a failure to optimize.**
+
+**IF `2b4m edit` CANNOT EXPRESS THE EDIT, STOP AND SAY SO IN ONE SENTENCE.** Do not look for
+another way through. A stall is the correct outcome, and the gap is worth a minute of the
+user's time — `delete-step`, `export`, `local`, `new-fact` and `move` were all found exactly
+that way, each after a scripted edit that should have been a report instead.
 
 **THE DISCIPLINE APPLIES TO AUTHORING, NOT JUST REPAIR.** The measured relapse was not
 careless repair — it was building a new file in pieces: heredoc the skeleton, then patch, then
