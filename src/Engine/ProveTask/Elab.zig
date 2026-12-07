@@ -564,7 +564,7 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
             // one we GOT, a pair only the overlay can relate — but the fix is a `:` mapping
             // rather than a `<-` discharge. Composition made this the common case: the
             // callee is often a MIDDLE layer's symbol the outer model never mentioned
-            // (PAINPOINTS.md, "An incomplete model discharge reports as a bare sort mismatch").
+            // (an incomplete model discharge reports as a bare sort mismatch).
             if (self.model != InternPool.Index.none and self.model != .universe) {
                 const want_img = self.interner.applyModel(self.model, expected_ix);
                 if (want_img != expected_ix and
@@ -962,7 +962,7 @@ fn calleeSig(self: *Elab, callee: lexer.Token) ?InternPool.Key.Sig {
 /// result, and `x = ZERO` pins it from `ZERO`'s declaration.
 ///
 /// The constant case was missing, and it is how a `when`-guarded definition block with a
-/// `consistency:` declaration failed to elaborate (PAINPOINTS 16h). The synthesized obligation
+/// `consistency:` declaration failed to elaborate. The synthesized obligation
 /// for a guarded/pattern pair conditions a positional binder against the pattern —
 /// `arg2 = ZERO` — and with only the call case that binder had nothing to pin it, so the whole
 /// block was rejected with a `cannot infer the sort` naming the DEFINED SYMBOL (the positional

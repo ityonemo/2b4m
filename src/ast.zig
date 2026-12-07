@@ -221,7 +221,7 @@ pub const Pred = union(enum) {
 /// implicit characterization a definition rather than an assumption.
 ///
 /// `existence` discharges "a value with this property exists" — without it the symbol may
-/// denote nothing and the block is inconsistent (PAINPOINTS 16f). `uniqueness` discharges
+/// denote nothing and the block is inconsistent. `uniqueness` discharges
 /// "at most one value has it" — without it the property picks out a SET, so the symbol is
 /// underdetermined, which is an axiom's job rather than a definition's.
 ///

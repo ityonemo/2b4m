@@ -136,7 +136,7 @@ fn antecedentOf(e: *const ast.Expr) ?*const ast.Expr {
 /// `recip` by a property rather than giving its value. There is no rewrite direction, the
 /// symbol is not eliminable, and the clause asserts that a value with that property EXISTS.
 /// So it owes `existence:` and `uniqueness:` instead. Without them a user can derive a
-/// contradiction — see PAINPOINTS 16f, which reaches `ZERO = ONE` over `std/peano.b4m`.
+/// contradiction: a clause `mul(a, natRecip(a)) = ONE` over ℕ reaches `ZERO = ONE`.
 ///
 /// The test reads the LEFT side only. `f(s(n)) = s(f(n))` is EXPLICIT even though `f` also
 /// appears on the right: the left side is still a rewrite target, and the right-hand
@@ -480,6 +480,23 @@ pub const Parser = struct {
     /// — declaration order carries no meaning here.
     fact_namespaces: std.AutoArrayHashMapUnmanaged(InternPool.StrId, void) = .empty,
 
+    /// EVERY NAME THIS FILE HAS DECLARED SO FAR — sorts, consts, opers, preds, defines,
+    /// facts, theorems. Populated from each `parseDecl` result as the single pass proceeds.
+    ///
+    /// WHY: `collectClauseVars` has to answer "is this name a free variable of the clause, or
+    /// a symbol?", and casing is 100% A CONVENTION — nothing enforces it, and the style guide
+    /// PRESCRIBES lower-case for `pi`/`e`/`i`. Guessing from the first character therefore
+    /// read a declared constant as a variable: `const zeroF = field.ZERO` made `monomial`'s
+    /// synthesized obligation quantify over `zeroF`, and `const intZero` in `aata` is why the
+    /// l-value rule was staged off entirely. Two earlier proxies misfired the same way
+    /// (spelling flags `intZero`; "appears on the RHS" flags `NAT_ZERO`), so this asks the
+    /// file instead of guessing.
+    ///
+    /// SINGLE-PASS IS NOT A PROBLEM HERE: a clause's names are declared ABOVE it — swept
+    /// across the corpus, no clause references a later declaration — so by the time a
+    /// definition block is parsed, everything it mentions is already in this set.
+    declared_names: std.AutoArrayHashMapUnmanaged(InternPool.StrId, void) = .empty,
+
     /// An `import` awaiting its first qualifier: where it was declared, and the path it
     /// names. The PATH is in the message because the most costly version of this bug is a
     /// MISSPELLED path — "import 'group_lagrange' is never used" sends the author looking
@@ -600,6 +617,55 @@ pub const Parser = struct {
         if (self.interner == null) return;
         const gop = try self.unused_aliases.getOrPut(self.arena, name.name);
         if (!gop.found_existing) gop.value_ptr.* = .{ .at = name.start, .kind = kind, .from = target.qualifier };
+    }
+
+    /// Record every name a declaration introduces, so `collectClauseVars` can ask whether a
+    /// name is a symbol rather than inferring it from case. Called from `parseFile` on each
+    /// `parseDecl` result, so a new declaration kind is covered by adding its arm HERE rather
+    /// than by remembering to call something at the end of its parse.
+    fn registerDeclaredName(self: *Parser, decl: ast.Decl) std.mem.Allocator.Error!void {
+        if (self.interner == null) return;
+        const name: ?Token = switch (decl) {
+            .sort => |x| switch (x) {
+                .local => |t| t,
+                .alias => |a| a.name,
+                .guarded => |g| g.name,
+            },
+            .constant => |c| switch (c) {
+                .local => |l| l.name,
+                .alias => |a| a.name,
+            },
+            .func => |f| switch (f) {
+                .local => |l| l.name,
+                .alias => |a| a.name,
+            },
+            .pred => |pr| switch (pr) {
+                .local => |l| l.name,
+                .alias => |a| a.name,
+            },
+            .define => |d| d.name,
+            .fact => |a| a.name,
+            .axiom => |a| switch (a) {
+                .local => |l| l.name,
+                .alias => |al| al.name,
+            },
+            .hole => |h| switch (h) {
+                .local => |l| l.name,
+                .alias => |al| al.name,
+            },
+            // a theorem/lemma's name is a FACT name, not a term-level symbol, but a clause
+            // cannot mention one either way — registering it is harmless and keeps the arm
+            // list exhaustive rather than selective.
+            .theorem => |t| switch (t) {
+                .local => |l| l.fact.name,
+                .alias => |a| a.name,
+            },
+            // an import binds a NAMESPACE, not a bare name; a `forward` names a theorem
+            // declared later, and registering it would claim the name early.
+            .import, .forward => null,
+            else => null,
+        };
+        if (name) |n| try self.declared_names.put(self.arena, n.name, {});
     }
 
     /// Note that this file re-exports a `fact` from `ns`. Every alias drawn from `ns` is then
@@ -1162,7 +1228,7 @@ pub const Parser = struct {
             // complementarity with the `n != intZero` guard (so the block wrongly appeared to
             // owe an obligation) and failed to elaborate. Reading the ARGUMENT'S SHAPE instead
             // of its name sidesteps the ambiguity entirely: the same ambiguity is what blocks
-            // the l-value rule and what produced PAINPOINTS 16h.
+            // the l-value rule.
             var pattern_vars: std.ArrayList(ast.Binder) = .empty;
             if (arg.* != .name) try self.collectClauseVars(arg, &pattern_vars);
             var pattern = arg;
@@ -1609,6 +1675,7 @@ pub const Parser = struct {
                     continue;
                 },
             };
+            try self.registerDeclaredName(decl);
             try decls.append(self.arena, decl);
             if (self.library_structure) self.checkHeaderStructure(decl, decl_loc);
             // a definition block staged its clause axioms — emit them right after the
@@ -2170,8 +2237,8 @@ pub const Parser = struct {
         // An IMPLICIT block characterizes its symbol by a property it satisfies rather than
         // rewriting it away, so the clause silently asserts that such a value EXISTS and that
         // the property pins it DOWN. Both must be discharged, or the block is an assumption
-        // wearing a definition's clothes — PAINPOINTS 16f derives `ZERO = ONE` from one that
-        // was not.
+        // wearing a definition's clothes: a clause characterizing a value that cannot exist
+        // derives `ZERO = ONE`.
         // WITHOUT AN INTERNER none of the checks below can run: name identity is what they are
         // made of, and `fmt`/`lint`/`query` parse with `.init` rather than `.initInterning`, so
         // every `StrId` is `.none` and every name compares EQUAL to every other. That made
@@ -2254,21 +2321,12 @@ pub const Parser = struct {
             // where the generator cannot read it. The RHS is unrestricted: whatever descent the
             // author wants lives there, and that is where the call sites are collected from.
             //
-            // STILL STAGED OFF, and for a NEW reason — not the migration, which is complete.
-            // `argumentIsLegalLValue` asks `collectClauseVars` whether an argument has free
-            // variables, and that reads the LOWER-CASE convention, so a lower-case CONSTANT in
-            // a base arm reads as a variable and the arm is rejected. Measured: `aata`'s
-            // `multiple(intZero, r) = zero` (with `const intZero = integer.ZERO`) fails, and so
-            // does a minimal `f(zed) = zed` against `const zed: N`. `std` escaped it only
-            // because its zeros are spelled `ZERO`/`NAT_ZERO`.
-            //
-            // The style guide PRESCRIBES lower-case for `pi`/`e`/`i`, so this is not a corpus
-            // wart to clean up — the rule needs a way to tell a constant from a variable, which
-            // the single-pass parser has no declared-name table for. Two proxies already
-            // misfired on the sibling binder-agreement check (spelling flags `intZero`;
-            // "appears on the RHS" flags `NAT_ZERO`), so this wants a real fix, not a third
-            // guess. The `termination:` requirement above is live regardless, and it is the one
-            // that closes the soundness hole.
+            // STILL STAGED OFF, but no longer BLOCKED: `argumentIsLegalLValue` asks
+            // `collectClauseVars` whether an argument has free variables, and that now
+            // resolves a name against `declared_names` rather than reading its case — so a
+            // lower-case constant in a base arm (`f(zed) = zed`, `multiple(intZero, r)`) is a
+            // symbol, as it always was. Turning the rule on is a language change that may
+            // reject corpus blocks, so it wants its own pass rather than riding along.
             // A clause's l-value argument that RENAMES a declared parameter silently corrupts
             // the generated predicate and opens a VACUOUS DISCHARGE of the termination
             // obligation. Measured, not theorised:
@@ -2283,13 +2341,11 @@ pub const Parser = struct {
             //
             // DETECTED VIA THE RECURSIVE ARM, which is the one clause whose argument names are
             // pinned: its l-value must be `f(<params>)` by the l-value rule, so any bare name
-            // there that is not the slot's parameter IS a rename. A terminating arm cannot be
-            // checked this way — `cmonus(NAT_ZERO, j)` and `f(j, Z)` are indistinguishable to
-            // the parser, which has no declared-name table (it is single-pass, which is why
-            // `collectClauseVars` leans on the lower-case convention) and cannot tell a
-            // lower-case CONSTANT from a variable: `aata` declares `const intZero`, and the
-            // style guide prescribes lower-case for `pi`/`e`/`i`. Two proxies were tried and
-            // both misfired — spelling flags `intZero`, "appears on the RHS" flags `NAT_ZERO`.
+            // there that is not the slot's parameter IS a rename. A terminating arm could now
+            // be checked the same way — `declared_names` tells a constant from a variable, so
+            // `cmonus(NAT_ZERO, j)` and `f(j, Z)` are no longer indistinguishable — but
+            // widening the check is a language change and belongs with turning the l-value
+            // rule on.
             //
             // Checking the recursive arm alone suffices in practice: a block that renames in
             // its base arms but not its recursive one is possible, and would still generate a
@@ -2445,8 +2501,17 @@ pub const Parser = struct {
         switch (e.*) {
             .name => |t| {
                 if (t.qualifier != InternPool.StrId.none) return; // qualified: a global
+                // A NAME THIS FILE DECLARED IS A SYMBOL, whatever its case. Casing is only a
+                // convention, so the old first-character test read `const zeroF` and
+                // `const intZero` as variables.
+                if (self.declared_names.contains(t.name)) return;
                 const txt = self.text(t);
-                if (txt.len == 0 or !std.ascii.isLower(txt[0])) return; // ALLCAPS/Camel: a global
+                // Fallback for a name no declaration in this file claims: an imported symbol
+                // used BARE is impossible (it would need a qualifier or an alias, and an
+                // alias is a declaration), so what remains is a clause variable or a typo.
+                // The case test stays as the typo guard it already was — a mistyped `ZER0`
+                // reads as an unresolved reference rather than becoming a silent binder.
+                if (txt.len == 0 or !std.ascii.isLower(txt[0])) return;
                 for (out.items) |b| if (b.name.name == t.name) return; // already bound
                 try out.append(self.arena, .{ .name = t, .sort = t, .inferred = true });
             },
@@ -3916,4 +3981,67 @@ test "an ARROW-guarded clause states its condition like `when` does" {
     try testing.expectEqual(ast.Expr.BinOp.equal, e.binary.rhs.binary.op);
     try testing.expectEqualStrings("a", ip.stringBytes(e.binary.rhs.binary.lhs.name.name));
     try testing.expectEqualStrings("zeroR", ip.stringBytes(e.binary.rhs.binary.rhs.name.name));
+}
+
+test "a DECLARED name is a symbol whatever its case, not a clause variable" {
+    // CASING IS ONLY A CONVENTION — nothing enforces it, and the style guide prescribes
+    // lower-case for `pi`/`e`/`i`. So `collectClauseVars` must ask what the file DECLARED
+    // rather than read the first character: `const zeroF` here is a symbol, and quantifying
+    // over it produced `forall i; forall zeroF; …` in the synthesized obligation.
+    const source =
+        \\sort N
+        \\sort P
+        \\const zeroF: N
+        \\oper coeff(p: P, i: N) => N
+        \\oper mono(k: N) => P:
+        \\  coeff(mono(k), i) = zeroF.
+        \\  existence: mExists,
+        \\  uniqueness: mUnique
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var ip: InternPool = try .init(arena);
+    var sink: Diagnostics.Sink = .init(arena);
+    var p: Parser = .initInterning(arena, source, &sink, &ip);
+    const file = try p.parseFile();
+
+    // the lower-case CONST is registered as a declared name
+    const zero_id = try ip.internString("zeroF");
+    try testing.expect(p.declared_names.contains(zero_id));
+
+    // and the synthesized existence obligation does NOT bind it. `i` is a genuine clause
+    // variable and still binds; `zeroF` must not appear as a binder anywhere.
+    var determ: ?ast.Determinacy = null;
+    for (file.decls) |d| switch (d) {
+        .func => |fu| switch (fu) {
+            .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "mono")) {
+                determ = l.determinacy;
+            },
+            .alias => {},
+        },
+        else => {},
+    };
+    const ob = determ orelse return error.TestUnexpectedResult;
+    const ex = ob.existence_obligation orelse return error.TestUnexpectedResult;
+    try testing.expect(!bindsName(ex, zero_id));
+    try testing.expect(bindsName(ex, try ip.internString("i")));
+}
+
+/// Does `e` bind `want` at some quantifier? Test helper for the casing regression above.
+fn bindsName(e: *const ast.Expr, want: InternPool.StrId) bool {
+    return switch (e.*) {
+        .quant => |q| {
+            for (q.binders) |b| if (b.name.name == want) return true;
+            return bindsName(q.body, want);
+        },
+        .binary => |b| bindsName(b.lhs, want) or bindsName(b.rhs, want),
+        .not => |n| bindsName(n.operand, want),
+        .call => |c| {
+            for (c.args) |a| if (bindsName(a, want)) return true;
+            return false;
+        },
+        else => false,
+    };
 }
