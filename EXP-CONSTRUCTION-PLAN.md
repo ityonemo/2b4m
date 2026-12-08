@@ -207,11 +207,14 @@ Step 4 is the one that was missing from my first reading; it exists.
    `theExponentialTailIsUnderTwiceTheBase`. It needed five supporting theorems that did not
    exist: a shifted series' total, a dominated series' total, a scaled series' total, the
    half-geometric's total, and a scaled-series builder. All are general and now in `std`.
-2. the two-sided version, for `|h| <= 1/2` — the negative side is NOT symmetric: for `h < 0`
-   the terms alternate, so the same termwise domination does not apply. Route: use
-   `exp(h)·exp(−h) = 1` (multiplicativity, unrestricted) to get `exp(h) = 1/exp(−h)` and
-   transport the positive-side bound through the reciprocal.
-3. `continuousAt(exp, 0)` — δ = min(ε/2, 1/2)
+2. ~~the two-sided version, for `|h| <= 1/2`~~ — **DONE**, `theTwoSidedTailBound`. The
+   negative side is NOT a mirror image: for `h < 0` the series' terms alternate, so the
+   termwise domination does not apply. It goes through the reciprocal instead
+   (`exp(-k) = 1/exp(k)`), which needed four more general facts that were absent —
+   reciprocal-order on ℝ (two), the `<=` negation flip, and "two bounds give a magnitude
+   bound". Each is the non-strict companion to a strict fact that already existed.
+3. `continuousAt(exp, 0)` — δ = min(ε/2, 1/2). The bound above reduces this to arithmetic on
+   δ: no series reasoning left.
 4. `continuousAt(exp, x)` for every x, by multiplicativity
 5. then IVT + unboundedness gives surjectivity, and `log` becomes an implicit definition with
    both obligations discharged
