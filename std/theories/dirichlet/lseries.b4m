@@ -25,10 +25,14 @@ theory complex <<< "std/complex.b4m"
 theory complex_exp <<< "std/complex/exp.b4m"
 theory series <<< "std/complex/sequence/series.b4m"
 theory extended <<< "std/theories/dirichlet/extended.b4m"
+theory modulus <<< "std/complex/modulus.b4m"
+theory real_exp <<< "std/real/exp.b4m"
+theory real_units <<< "std/real/units.b4m"
 
 sort Nat = peano.Nat
 oper succ = peano.succ
 oper toInt = int_embedding.toInt
+sort Int = int_embedding.Int
 
 sort Real = real.Real
 const REAL_ZERO = real.ZERO
@@ -46,9 +50,11 @@ oper im = complex.im
 
 sort Series = series.Series
 oper term = series.term
+oper real_pow = real_exp.pow
 
 // What this file proves (verified manifest):
 intheory theLSeriesExists
+intheory theIndexedTermIsUnderThePSeriesTerm
 
 // THE BASE IS POSITIVE at every index, because the sum runs from 1.
 lemma theIndexedBaseIsPositive: forall i: Nat; real_less_than(REAL_ZERO, toReal(succ(i)))
@@ -63,7 +69,7 @@ qed
 // one step.
 lemma theEmbeddedBaseIsAPositiveReal: forall i: Nat;
   im(fromReal(toReal(succ(i)))) = REAL_ZERO
-    and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+  and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
 proof
   @the-real-part-of-an-embedding |
     forall r: Real; re(fromReal(r)) = r
@@ -93,7 +99,7 @@ proof
   @conclusion |
     forall i: Nat;
       im(fromReal(toReal(succ(i)))) = REAL_ZERO
-        and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+      and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
     [by generalize generalize-i]
 qed
 
@@ -207,4 +213,195 @@ proof
     forall s: Complex; exists ell: Series; forall i: Nat;
       term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
     [by generalize generalize-s]
+qed
+
+// |1/(i+1)ˢ| = 1/(i+1)^Re(s). The complex modulus of the power is the REAL power at the real
+// parts (`theModulusOfAComplexPowerIsTheRealPower`), and that real power is positive, so the
+// real reciprocal is available and unique — which turns |z|·|1/z| = 1 into the equation.
+lemma theModulusOfTheIndexedReciprocalPower: forall i: Nat; forall s: Complex;
+  modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))
+  = real.recip(real_pow(toReal(succ(i)), re(s)))
+proof
+  @the-modulus-of-a-complex-power |
+    forall z: Complex; (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) -> (forall w: Complex; modulus.abs(pow(z, w)) = real_pow(re(z), re(w)))
+    [using import(complex_exp) theModulusOfAComplexPowerIsTheRealPower]
+  @the-reciprocal-moduli-multiply |
+    forall z: Complex; nonzero(z) -> real.mul(modulus.abs(z), modulus.abs(complex.recip(z))) = real.ONE
+    [using import(modulus) theModulusOfAReciprocalInvertsTheModulus]
+  @the-real-reciprocal-is-unique |
+    forall a, b: Real; real.nonzero(a) -> real.mul(a, b) = real.ONE -> b = real.recip(a)
+    [using import(real_units) theReciprocalIsUniqueOnReals]
+  @the-real-power-is-positive |
+    forall a, b: Real; real_less_than(REAL_ZERO, a) -> real_less_than(REAL_ZERO, real_pow(a, b))
+    [using import(real_exp) anAnalyticPowerIsPositive]
+  @a-positive-real-is-nonzero |
+    forall a: Real; real_less_than(REAL_ZERO, a) -> real.nonzero(a)
+    [using import(real) aPositiveIsNonzero]
+  @the-real-part-of-an-embedding |
+    forall r: Real; re(fromReal(r)) = r
+    [using import(complex) reOfReal]
+  @generalize-i2 |
+    fix i: Nat {
+      @the-base-is-a-positive-real |
+        im(fromReal(toReal(succ(i)))) = REAL_ZERO and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+        [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+      @the-base-is-positive |
+        real_less_than(REAL_ZERO, toReal(succ(i)))
+        [using specialize theIndexedBaseIsPositive(i)]
+      @the-real-part-is-the-base |
+        re(fromReal(toReal(succ(i)))) = toReal(succ(i))
+        [using specialize the-real-part-of-an-embedding(toReal(succ(i)))]
+      @the-modulus-at-this-base |
+        forall w: Complex; modulus.abs(pow(fromReal(toReal(succ(i))), w)) = real_pow(re(fromReal(toReal(succ(i)))), re(w))
+        [using specialize the-modulus-of-a-complex-power(fromReal(toReal(succ(i)))) the-base-is-a-positive-real]
+      @generalize-s2 |
+        fix s: Complex {
+          @the-modulus-of-the-power |
+            modulus.abs(pow(fromReal(toReal(succ(i))), s)) = real_pow(re(fromReal(toReal(succ(i)))), re(s))
+            [using specialize the-modulus-at-this-base(s)]
+          @the-modulus-is-the-real-power |
+            modulus.abs(pow(fromReal(toReal(succ(i))), s)) = real_pow(toReal(succ(i)), re(s))
+            [by rewrite the-real-part-is-the-base the-modulus-of-the-power]
+          @the-power-is-nonzero |
+            nonzero(pow(fromReal(toReal(succ(i))), s))
+            [using specialize theIndexedPowerIsNonzero(i, s)]
+          @the-moduli-multiply-to-one |
+            real.mul(modulus.abs(pow(fromReal(toReal(succ(i))), s)), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) = real.ONE
+            [using specialize the-reciprocal-moduli-multiply(pow(fromReal(toReal(succ(i))), s)) the-power-is-nonzero]
+          @the-real-power-times-the-reciprocal-modulus-is-one |
+            real.mul(real_pow(toReal(succ(i)), re(s)), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) = real.ONE
+            [by rewrite the-modulus-is-the-real-power the-moduli-multiply-to-one]
+          @the-real-power-here-is-positive |
+            real_less_than(REAL_ZERO, real_pow(toReal(succ(i)), re(s)))
+            [using specialize the-real-power-is-positive(toReal(succ(i)), re(s)) the-base-is-positive]
+          @the-real-power-here-is-nonzero |
+            real.nonzero(real_pow(toReal(succ(i)), re(s)))
+            [using specialize a-positive-real-is-nonzero(real_pow(toReal(succ(i)), re(s))) the-real-power-here-is-positive]
+          @the-uniqueness-here |
+            real.nonzero(real_pow(toReal(succ(i)), re(s))) -> real.mul(real_pow(toReal(succ(i)), re(s)), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) = real.ONE -> modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+            [by apply_at(real_pow(toReal(succ(i)), re(s)), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) the-real-reciprocal-is-unique]
+          @the-uniqueness-given-nonzero |
+            real.mul(real_pow(toReal(succ(i)), re(s)), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s)))) = real.ONE -> modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+            [by modus_ponens the-uniqueness-here the-real-power-here-is-nonzero]
+          @conclusion-the-reciprocal-modulus |
+            modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+            [by modus_ponens the-uniqueness-given-nonzero the-real-power-times-the-reciprocal-modulus-is-one]
+        }
+      @discharge-s2 |
+        forall s: Complex; modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+        [by generalize generalize-s2]
+    }
+  @conclusion |
+    forall i: Nat; forall s: Complex; modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+    [by generalize generalize-i2]
+qed
+
+// EACH L-SERIES TERM IS UNDER THE p-SERIES TERM AT Re(s): |χ̃(n)/nˢ| <= 1/n^Re(s). The
+// character factor is at most 1 in modulus and the power factor is exactly the real power's
+// reciprocal, so the product is bounded by the reciprocal alone — which is the p-series term at
+// exponent Re(s). This is the comparison the convergence proof runs on.
+theorem theIndexedTermIsUnderThePSeriesTerm: forall i: Nat; forall s: Complex;
+  real.less_or_equal(
+  modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))),
+  real.recip(real_pow(toReal(succ(i)), re(s))))
+proof
+  @the-moduli-of-a-product-multiply |
+    forall z, w: Complex; modulus.abs(complex.mul(z, w)) = real.mul(modulus.abs(z), modulus.abs(w))
+    [using import(modulus) absMul]
+  @the-modulus-is-nonneg |
+    forall z: Complex; real.less_or_equal(REAL_ZERO, modulus.abs(z))
+    [using import(modulus) absNonneg]
+  @the-character-modulus-is-at-most-one |
+    forall k: Int; real.less_or_equal(modulus.abs(extendedChi(k)), real.ONE)
+    [using import(extended) theExtendedCharacterHasModulusAtMostOne]
+  @bounds-multiply |
+    forall a, b, c, d: Real; real.less_or_equal(REAL_ZERO, a) -> real.less_or_equal(REAL_ZERO, c) -> real.less_or_equal(REAL_ZERO, b) -> real.less_or_equal(a, b) -> real.less_or_equal(c, d) -> real.less_or_equal(real.mul(a, c), real.mul(b, d))
+    [using import(real) nonnegativeBoundsMultiply]
+  @zero-is-below-one |
+    real_less_than(REAL_ZERO, real.ONE)
+    [using import(real) zeroLessThanOne]
+  @one-is-nonneg |
+    real.less_or_equal(REAL_ZERO, real.ONE)
+    [using specialize real.lessThanToLessOrEqual(REAL_ZERO, real.ONE) zero-is-below-one]
+  @at-most-is-reflexive |
+    forall a: Real; real.less_or_equal(a, a)
+    [using import(real) lessOrEqualRefl]
+  @one-times |
+    forall a: Real; real.mul(real.ONE, a) = a
+    [using import(real) mulOneLeft]
+  @what-division-means |
+    forall a, b: Complex; div(a, b) = complex.mul(a, complex.recip(b))
+    [using import(complex) definition(0) div]
+  @generalize-i3 |
+    fix i: Nat {
+      @the-base-is-positive |
+        real_less_than(REAL_ZERO, toReal(succ(i)))
+        [using specialize theIndexedBaseIsPositive(i)]
+      @the-base-is-a-positive-real |
+        im(fromReal(toReal(succ(i)))) = REAL_ZERO and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+        [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+      @generalize-s3 |
+        fix s: Complex {
+          @the-real-power-is-positive-here |
+            real_less_than(REAL_ZERO, real_pow(toReal(succ(i)), re(s)))
+            [using specialize real_exp.anAnalyticPowerIsPositive(toReal(succ(i)), re(s)) the-base-is-positive]
+          @the-real-power-is-nonzero-here |
+            real.nonzero(real_pow(toReal(succ(i)), re(s)))
+            [using specialize real.aPositiveIsNonzero(real_pow(toReal(succ(i)), re(s))) the-real-power-is-positive-here]
+          @the-power-is-nonzero |
+            nonzero(pow(fromReal(toReal(succ(i))), s))
+            [using specialize theIndexedPowerIsNonzero(i, s)]
+          @the-quotient-is-a-product |
+            div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) = complex.mul(extendedChi(toInt(succ(i))), complex.recip(pow(fromReal(toReal(succ(i))), s)))
+            [by apply_at(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s)) what-division-means]
+          @the-modulus-of-the-quotient |
+            modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) = modulus.abs(complex.mul(extendedChi(toInt(succ(i))), complex.recip(pow(fromReal(toReal(succ(i))), s))))
+            [by rewrite the-quotient-is-a-product]
+          @the-moduli-split |
+            modulus.abs(complex.mul(extendedChi(toInt(succ(i))), complex.recip(pow(fromReal(toReal(succ(i))), s)))) = real.mul(modulus.abs(extendedChi(toInt(succ(i)))), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))))
+            [using specialize the-moduli-of-a-product-multiply(extendedChi(toInt(succ(i))), complex.recip(pow(fromReal(toReal(succ(i))), s)))]
+          @the-reciprocal-modulus-is-the-real-reciprocal |
+            modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+            [using specialize theModulusOfTheIndexedReciprocalPower(i, s)]
+          @the-modulus-factors |
+            modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) = real.mul(modulus.abs(extendedChi(toInt(succ(i)))), modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))))
+            [using chain the-modulus-of-the-quotient the-moduli-split]
+          @the-modulus-is-the-character-times-the-reciprocal |
+            modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) = real.mul(modulus.abs(extendedChi(toInt(succ(i)))), real.recip(real_pow(toReal(succ(i)), re(s))))
+            [by rewrite the-reciprocal-modulus-is-the-real-reciprocal the-modulus-factors]
+          @the-character-factor-is-nonneg |
+            real.less_or_equal(REAL_ZERO, modulus.abs(extendedChi(toInt(succ(i)))))
+            [using specialize the-modulus-is-nonneg(extendedChi(toInt(succ(i))))]
+          @the-reciprocal-modulus-is-nonneg |
+            real.less_or_equal(REAL_ZERO, modulus.abs(complex.recip(pow(fromReal(toReal(succ(i))), s))))
+            [using specialize the-modulus-is-nonneg(complex.recip(pow(fromReal(toReal(succ(i))), s)))]
+          @the-reciprocal-factor-is-nonneg |
+            real.less_or_equal(REAL_ZERO, real.recip(real_pow(toReal(succ(i)), re(s))))
+            [by rewrite the-reciprocal-modulus-is-the-real-reciprocal the-reciprocal-modulus-is-nonneg]
+          @the-character-factor-is-at-most-one |
+            real.less_or_equal(modulus.abs(extendedChi(toInt(succ(i)))), real.ONE)
+            [using specialize the-character-modulus-is-at-most-one(toInt(succ(i)))]
+          @the-reciprocal-is-at-most-itself |
+            real.less_or_equal(real.recip(real_pow(toReal(succ(i)), re(s))), real.recip(real_pow(toReal(succ(i)), re(s))))
+            [using specialize at-most-is-reflexive(real.recip(real_pow(toReal(succ(i)), re(s))))]
+          @the-product-is-bounded |
+            real.less_or_equal(real.mul(modulus.abs(extendedChi(toInt(succ(i)))), real.recip(real_pow(toReal(succ(i)), re(s)))), real.mul(real.ONE, real.recip(real_pow(toReal(succ(i)), re(s)))))
+            [using specialize bounds-multiply(modulus.abs(extendedChi(toInt(succ(i)))), real.ONE, real.recip(real_pow(toReal(succ(i)), re(s))), real.recip(real_pow(toReal(succ(i)), re(s)))) the-character-factor-is-nonneg the-reciprocal-factor-is-nonneg one-is-nonneg the-character-factor-is-at-most-one the-reciprocal-is-at-most-itself]
+          @one-times-the-reciprocal |
+            real.mul(real.ONE, real.recip(real_pow(toReal(succ(i)), re(s)))) = real.recip(real_pow(toReal(succ(i)), re(s)))
+            [using specialize one-times(real.recip(real_pow(toReal(succ(i)), re(s))))]
+          @the-product-is-under-the-reciprocal |
+            real.less_or_equal(real.mul(modulus.abs(extendedChi(toInt(succ(i)))), real.recip(real_pow(toReal(succ(i)), re(s)))), real.recip(real_pow(toReal(succ(i)), re(s))))
+            [by rewrite one-times-the-reciprocal the-product-is-bounded]
+          @conclusion-the-term-is-bounded |
+            real.less_or_equal(modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))), real.recip(real_pow(toReal(succ(i)), re(s))))
+            [by rewrite the-modulus-is-the-character-times-the-reciprocal the-product-is-under-the-reciprocal]
+        }
+      @discharge-s3 |
+        forall s: Complex; real.less_or_equal(modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))), real.recip(real_pow(toReal(succ(i)), re(s))))
+        [by generalize generalize-s3]
+    }
+  @conclusion |
+    forall i: Nat; forall s: Complex; real.less_or_equal(modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))), real.recip(real_pow(toReal(succ(i)), re(s))))
+    [by generalize generalize-i3]
 qed
