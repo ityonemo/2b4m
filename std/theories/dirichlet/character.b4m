@@ -27,6 +27,11 @@ theory unit_order <<< "std/integer/mod-n-units-order.b4m"
 theory polar <<< "std/complex/polar.b4m"
 theory int_embedding <<< "std/integer/embedding.b4m"
 theory peano <<< "std/peano.b4m"
+theory modulus <<< "std/complex/modulus.b4m"
+theory complex <<< "std/complex.b4m"
+theory real <<< "std/real.b4m"
+theory real_power_theory <<< "std/real/power.b4m"
+theory int_order <<< "std/integer/order.b4m"
 
 // ℂ owns the bare names here: a character's VALUES are complex, and the file's subject is the
 // map into them. The domain ℤ/N visits under `zn_`/`ZN_`.
@@ -54,6 +59,14 @@ fact toIntSucc = int_embedding.toIntSucc
 fact toIntZero = int_embedding.toIntZero
 fact induction = peano.induction
 
+sort Int = int_order.Int
+const INT_ZERO = int_order.ZERO
+pred int_less_than = int_order.less_than
+pred int_nonneg = int_order.nonneg
+const REAL_ONE = real.ONE
+oper abs = modulus.abs
+oper real_power = real_power_theory.power
+
 // What this file proves (verified manifest):
 intheory aCharacterIsNeverZero
 intheory aCharacterSendsAnInverseToTheReciprocal
@@ -63,6 +76,7 @@ intheory theKernelOfACharacterIsClosedUnderInverses
 intheory theKernelOfACharacterIsNormal
 intheory aCharacterWithATrivialKernelIsInjective
 intheory theCharacterOfAPowerIsThePowerOfTheCharacter
+intheory theModulusOfACharacterValueIsOne
 
 // -- the character ----------------------------------------------------------------------------
 
@@ -328,4 +342,180 @@ proof
   @conclusion |
     forall u: Units; forall k: Nat; chi(unitPower(u, toInt(k))) = power(chi(u), k)
     [by generalize generalize-u]
+qed
+
+// |χ(u)| = 1 — a character's values lie on the unit circle, which is what makes an L-series
+// comparable to the p-series. Every unit has finite multiplicative order, so u^m = 1 for some
+// positive m; the character carries that to χ(u)^m = 1, the modulus to |χ(u)|^m = 1, and a
+// positive real root of unity is 1.
+theorem theModulusOfACharacterValueIsOne: forall u: Units; modulus.abs(chi(u)) = real.ONE
+proof
+  @generalize-u2 |
+    fix u: Units {
+      @u-is-a-unit |
+        isUnit(u)
+        [by predicate generalize-u2]
+      @a-killing-exponent-exists |
+        exists m: Int; mod_n.less_than(mod_n.INT_ZERO, m) and unitPower(u, m) = ZN_ONE
+        [using specialize unit_order.everyUnitHasFiniteMultiplicativeOrder(u) u-is-a-unit]
+      @with-killing-exponent |
+        unpack killer: Int from a-killing-exponent-exists {
+          @killer-facts |
+            mod_n.less_than(mod_n.INT_ZERO, killer) and unitPower(u, killer) = ZN_ONE
+            [by hypothesis with-killing-exponent]
+          @killer-is-positive |
+            mod_n.less_than(mod_n.INT_ZERO, killer)
+            [by and_lhs killer-facts]
+          @killer-kills |
+            unitPower(u, killer) = ZN_ONE
+            [by and_rhs killer-facts]
+          @killer-is-nonneg |
+            int_nonneg(killer)
+            [using specialize int_order.positiveIsNonneg(killer) killer-is-positive]
+          @killer-is-an-image |
+            exists m: Nat; toInt(m) = killer
+            [using specialize int_embedding.everyNonnegIsAnImage(killer) killer-is-nonneg]
+          @with-natural-killer |
+            unpack nat_killer: Nat from killer-is-an-image {
+              @nat-killer-embeds |
+                toInt(nat_killer) = killer
+                [by hypothesis with-natural-killer]
+              @the-natural-killer-splits |
+                nat_killer = NAT_ZERO or (exists m: Nat; nat_killer = succ(m))
+                [using specialize peano.zeroOrSucc(nat_killer)]
+              @zero-embeds-to-zero |
+                toInt(NAT_ZERO) = INT_ZERO
+                [by cite toIntZero]
+              @a-zero-natural-killer-is-absurd |
+                assume nat_killer = NAT_ZERO {
+                  @the-natural-killer-vanishes |
+                    nat_killer = NAT_ZERO
+                    [by hypothesis a-zero-natural-killer-is-absurd]
+                  @the-killer-is-the-embedded-zero |
+                    toInt(NAT_ZERO) = killer
+                    [by rewrite the-natural-killer-vanishes nat-killer-embeds]
+                  @the-killer-vanishes |
+                    INT_ZERO = killer
+                    [using chain zero-embeds-to-zero the-killer-is-the-embedded-zero]
+                  @zero-is-below-itself |
+                    int_less_than(INT_ZERO, INT_ZERO)
+                    [by rewrite the-killer-vanishes killer-is-positive]
+                  @nothing-is-below-itself |
+                    not int_less_than(INT_ZERO, INT_ZERO)
+                    [using specialize int_order.lessThanIrreflexive(INT_ZERO)]
+                }
+              @the-natural-killer-is-not-zero |
+                nat_killer != NAT_ZERO
+                [by contradiction a-zero-natural-killer-is-absurd zero-is-below-itself nothing-is-below-itself]
+              @the-natural-killer-is-a-successor |
+                exists m: Nat; nat_killer = succ(m)
+                [using tautology the-natural-killer-splits the-natural-killer-is-not-zero]
+              @with-predecessor |
+                unpack pred_killer: Nat from the-natural-killer-is-a-successor {
+                  @the-natural-killer-is-the-successor |
+                    nat_killer = succ(pred_killer)
+                    [by hypothesis with-predecessor]
+                  @the-killing-power-is-a-unit |
+                    isUnit(unitPower(u, toInt(nat_killer)))
+                    [using specialize unit_order.unitPowerIsUnit(u, toInt(nat_killer)) u-is-a-unit]
+                  @the-character-of-the-power |
+                    chi(unitPower(u, toInt(nat_killer))) = power(chi(u), nat_killer)
+                    [using specialize theCharacterOfAPowerIsThePowerOfTheCharacter(u, nat_killer) u-is-a-unit]
+                  @the-power-at-the-killer |
+                    unitPower(u, toInt(nat_killer)) = ZN_ONE
+                    [by rewrite nat-killer-embeds killer-kills]
+                  @the-unit-is-a-unit-again |
+                    isUnit(ZN_ONE)
+                    [using import(mod_n) oneIsUnit]
+                  @the-character-at-the-killing-power |
+                    chi(unitPower(u, toInt(nat_killer))) = chi(ZN_ONE)
+                    [by rewrite the-power-at-the-killer]
+                  @the-character-of-one |
+                    chi(ZN_ONE) = ONE
+                    [by cite aCharacterSendsTheUnitToOne]
+                  @the-character-of-the-killing-power-is-one |
+                    chi(unitPower(u, toInt(nat_killer))) = ONE
+                    [using chain the-character-at-the-killing-power the-character-of-one]
+                  @the-complex-power-is-one |
+                    power(chi(u), nat_killer) = ONE
+                    [using chain the-character-of-the-power the-character-of-the-killing-power-is-one]
+                  @the-modulus-of-the-power |
+                    abs(power(chi(u), nat_killer)) = real_power(abs(chi(u)), nat_killer)
+                    [using specialize polar.theModulusOfAPowerIsThePowerOfTheModulus(chi(u), nat_killer)]
+                  @the-modulus-of-the-power-is-the-modulus-of-one |
+                    abs(power(chi(u), nat_killer)) = abs(ONE)
+                    [by rewrite the-complex-power-is-one]
+                  @one-is-positive-as-a-real |
+                    real.less_than(real.ZERO, REAL_ONE)
+                    [using import(real) zeroLessThanOne]
+                  @one-is-nonneg-as-a-real |
+                    real.less_or_equal(real.ZERO, REAL_ONE)
+                    [using specialize real.lessThanToLessOrEqual(real.ZERO, REAL_ONE) one-is-positive-as-a-real]
+                  @the-modulus-of-the-embedded-one |
+                    abs(complex.fromReal(REAL_ONE)) = REAL_ONE
+                    [using specialize modulus.theModulusOfANonnegativeRealIsItself(REAL_ONE) one-is-nonneg-as-a-real]
+                  @the-embedded-one-is-one |
+                    complex.fromReal(REAL_ONE) = ONE
+                    [using import(complex) fromRealOne]
+                  @the-modulus-of-one-is-one |
+                    abs(ONE) = REAL_ONE
+                    [by rewrite the-embedded-one-is-one the-modulus-of-the-embedded-one]
+                  @the-real-power-of-the-modulus-is-one |
+                    real_power(abs(chi(u)), nat_killer) = REAL_ONE
+                    [using chain the-modulus-of-the-power the-modulus-of-the-power-is-the-modulus-of-one the-modulus-of-one-is-one]
+                  @the-real-power-at-the-successor |
+                    real_power(abs(chi(u)), succ(pred_killer)) = REAL_ONE
+                    [by rewrite the-natural-killer-is-the-successor the-real-power-of-the-modulus-is-one]
+                  @the-character-value-is-nonzero |
+                    nonzero(chi(u))
+                    [using specialize aCharacterIsNonvanishing(u) u-is-a-unit]
+                  @the-modulus-is-nonneg |
+                    real.less_or_equal(real.ZERO, abs(chi(u)))
+                    [using specialize modulus.absNonneg(chi(u))]
+                  @a-vanishing-modulus-means-zero |
+                    abs(chi(u)) = real.ZERO -> chi(u) = modulus.ZERO
+                    [using specialize modulus.aVanishingModulusMeansZero(chi(u))]
+                  @what-nonzero-means |
+                    nonzero(chi(u)) iff (not (chi(u) = modulus.ZERO))
+                    [using specialize complex.nonzeroMeaning(chi(u))]
+                  @the-character-value-is-not-zero |
+                    not (chi(u) = modulus.ZERO)
+                    [using tautology what-nonzero-means the-character-value-is-nonzero]
+                  @a-vanishing-modulus-is-absurd |
+                    assume real.ZERO = abs(chi(u)) {
+                      @zero-is-the-modulus |
+                        real.ZERO = abs(chi(u))
+                        [by hypothesis a-vanishing-modulus-is-absurd]
+                      @the-modulus-vanishes |
+                        abs(chi(u)) = real.ZERO
+                        [by symmetry zero-is-the-modulus]
+                      @conclusion-the-value-vanishes |
+                        chi(u) = modulus.ZERO
+                        [using tautology a-vanishing-modulus-means-zero the-modulus-vanishes]
+                    }
+                  @zero-is-not-the-modulus |
+                    real.ZERO != abs(chi(u))
+                    [by contradiction a-vanishing-modulus-is-absurd conclusion-the-value-vanishes the-character-value-is-not-zero]
+                  @the-modulus-is-positive |
+                    real.less_than(real.ZERO, abs(chi(u)))
+                    [using specialize real.lessOrEqualAndUnequalIsLessThan(real.ZERO, abs(chi(u))) the-modulus-is-nonneg zero-is-not-the-modulus]
+                  @conclusion-modulus-from-the-successor |
+                    abs(chi(u)) = REAL_ONE
+                    [using specialize real_power_theory.aPositiveRootOfUnityIsOne(abs(chi(u)), pred_killer) the-modulus-is-positive the-real-power-at-the-successor]
+                }
+              @conclusion-modulus-from-the-natural |
+                abs(chi(u)) = REAL_ONE
+                [by unpacked with-predecessor]
+            }
+          @conclusion-modulus-is-one |
+            abs(chi(u)) = REAL_ONE
+            [by unpacked with-natural-killer]
+        }
+      @conclusion-for-u2 |
+        modulus.abs(chi(u)) = real.ONE
+        [by unpacked with-killing-exponent]
+    }
+  @conclusion |
+    forall u: Units; modulus.abs(chi(u)) = real.ONE
+    [by generalize generalize-u2]
 qed
