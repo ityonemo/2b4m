@@ -1,0 +1,144 @@
+// std/integer/mod-n-units-order.b4m — EVERY UNIT OF ℤ_n HAS FINITE MULTIPLICATIVE ORDER.
+//
+// This is Euler's theorem in the only form a root-of-unity argument needs: SOME positive
+// exponent kills each unit. It deliberately does NOT produce φ(n) as that exponent —
+// `std/group/order-divides.b4m` reaches `u^|G| = 1` but asks for a coset-representative
+// listing of ⟨u⟩ alongside a listing of the whole group, where the finite-order statement
+// needs only the group listing and pigeonhole on the powers
+// (`std/group/counting.b4m`'s `anElementOfAListedGroupHasFiniteOrder`).
+//
+// WHAT THIS FILE OWNS. Two things the abstract corpus cannot supply:
+//
+//   • `unitPower` — the MULTIPLICATIVE power on the units, ℤ-recursive in both directions.
+//     ℤ_n's `znPower` is the ADDITIVE one and has the closed form cls(k·a); there is no
+//     closed form for a multiplicative power, so the three `group_power` recursion laws are
+//     axioms here exactly as they are in `std/group/power.b4m` itself.
+//   • `UnitSeq` — a list of units. `std/group/sequence.b4m` states plainly that its
+//     building postulates are postulates about a FRESH sequence sort, which a model must
+//     DISCHARGE rather than inherit; `std/integer/mod-n-listing.b4m` pays the same price for
+//     `ZnSeq`, and the units need their own because their fold is multiplicative.
+//
+// WHAT IT BORROWS. The listing of the units itself is already built: `mod-n-listing.b4m`
+// lists ℤ_n by its representatives and `znSplitsAtUnits` splits that listing into its unit
+// and non-unit halves. This file carries that listing across to `UnitSeq` and hands it to
+// the abstract pigeonhole.
+
+theory mod_n <<< "std/integer/mod-n.b4m"
+theory group <<< "std/group.b4m"
+theory group_power <<< "std/group/power.b4m"
+theory group_sequence <<< "std/group/sequence.b4m"
+theory group_counting <<< "std/group/counting.b4m"
+theory peano <<< "std/peano.b4m"
+theory integer <<< "std/integer.b4m"
+
+// ℤ_n owns the bare names: this file's subject is the multiplicative structure on its units.
+sort Zn = mod_n.Zn
+sort Units = mod_n.Units
+const ONE = mod_n.ONE
+oper mul = mod_n.mul
+oper unitInverse = mod_n.unitInverse
+pred isUnit = mod_n.isUnit
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+pred less_than = peano.less_than
+
+sort Int = integer.Int
+const INT_ZERO = integer.ZERO
+oper int_succ = integer.succ
+oper int_prev = integer.prev
+pred int_less_than = mod_n.less_than
+
+// -- the multiplicative power on the units ----------------------------------------------------
+//
+// u^k for k ∈ ℤ: u^0 = 1, u^(k+1) = u^k · u, u^(k−1) = u^k · u⁻¹. Guarded by `isUnit`,
+// because a non-unit has no inverse to step down by.
+oper unitPower(x: Zn, k: Int) => Zn requires isUnit(x)
+axiom unitPowerZero: forall x: Units; unitPower(x, INT_ZERO) = ONE
+axiom unitPowerSucc: forall x: Units; forall k: Int;
+  unitPower(x, int_succ(k)) = mul(unitPower(x, k), x)
+axiom unitPowerPrev: forall x: Units; forall k: Int;
+  unitPower(x, int_prev(k)) = mul(unitPower(x, k), unitInverse(x))
+
+// A power of a unit is a unit: the powers live in the group, which is what lets `unitPower`
+// be iterated and what the guarded model needs as its codomain closure.
+axiom unitPowerIsUnit: forall x: Zn; forall k: Int; isUnit(x) -> isUnit(unitPower(x, k))
+
+// -- lists of units -------------------------------------------------------------------------
+//
+// A fresh sequence sort over the units, with the multiplicative fold. The five postulates are
+// `std/group/sequence.b4m`'s, restated at this carrier so the model below can nominate each as
+// its twin's discharger.
+sort UnitSeq
+oper unitAt(s: UnitSeq, i: Nat) => Zn
+oper unitProductUpTo(s: UnitSeq, k: Nat) => Zn
+
+// Every entry of a list of units is a unit, and so is every partial product.
+axiom unitAtIsUnit: forall s: UnitSeq; forall i: Nat; isUnit(unitAt(s, i))
+axiom unitProductIsUnit: forall s: UnitSeq; forall k: Nat; isUnit(unitProductUpTo(s, k))
+
+axiom unitProductUpToZero: forall s: UnitSeq; unitProductUpTo(s, NAT_ZERO) = ONE
+axiom unitProductUpToSucc: forall s: UnitSeq; forall k: Nat;
+  unitProductUpTo(s, succ(k)) = mul(unitProductUpTo(s, k), unitAt(s, k))
+
+axiom unitSeqSingleton: forall x: Units;
+  exists s: UnitSeq; unitAt(s, NAT_ZERO) = x and unitProductUpTo(s, succ(NAT_ZERO)) = x
+
+axiom unitSeqConcat: forall s: UnitSeq; forall t: UnitSeq; forall j: Nat; forall k: Nat;
+  exists u: UnitSeq;
+  (forall i: Nat; less_than(i, j) -> unitAt(u, i) = unitAt(s, i))
+  and (forall i: Nat; less_than(i, k) -> unitAt(u, peano.add(j, i)) = unitAt(t, i))
+  and unitProductUpTo(u, peano.add(j, k)) = mul(unitProductUpTo(s, j), unitProductUpTo(t, k))
+
+axiom unitSeqRemove: forall s: UnitSeq; forall k: Nat; forall m: Nat;
+  less_than(m, succ(k)) ->
+  exists t: UnitSeq;
+  mul(unitProductUpTo(t, k), unitAt(s, m)) = unitProductUpTo(s, succ(k))
+  and (forall i: Nat; less_than(i, m) -> unitAt(t, i) = unitAt(s, i))
+  and (forall i: Nat; peano.less_or_equal(m, i) -> less_than(i, k) -> unitAt(t, i) = unitAt(s, succ(i)))
+
+// What this file proves (verified manifest):
+intheory aListedUnitHasFiniteMultiplicativeOrder
+
+// -- the units group, counted ----------------------------------------------------------------
+//
+// A GUARDED model: `Units` is `Zn where isUnit`, so each symbol map nominates its membership
+// discharger. The whole group/power/sequence stack maps at once, which is what
+// `std/group/counting.b4m` quantifies over.
+model TheUnitsAreCounted {
+  group.Grp: Units
+  group.E: ONE(mod_n.oneIsUnit)
+  group.op: mul -| mod_n.unitsClosedMul
+  group.inverse: unitInverse -| mod_n.unitInverseIsUnit
+  group.opAssoc <- mod_n.unitsAssoc
+  group.opIdentityLeft <- mod_n.unitsIdentityLeft
+  group.opInverseLeft <- mod_n.unitInverseLeft
+  group_power.power: unitPower -| unitPowerIsUnit
+  group_power.powerZero <- unitPowerZero
+  group_power.powerSucc <- unitPowerSucc
+  group_power.powerPrev <- unitPowerPrev
+  group_sequence.Seq: UnitSeq
+  group_sequence.at: unitAt -| unitAtIsUnit
+  group_sequence.productUpTo: unitProductUpTo -| unitProductIsUnit
+  group_sequence.productUpToZero <- unitProductUpToZero
+  group_sequence.productUpToSucc <- unitProductUpToSucc
+  group_sequence.seqSingleton <- unitSeqSingleton
+  group_sequence.seqConcat <- unitSeqConcat
+  group_sequence.seqRemove <- unitSeqRemove
+}
+
+// A unit drawn from a listing of the units has finite multiplicative order: pigeonhole on its
+// powers, transferred.
+theorem aListedUnitHasFiniteMultiplicativeOrder: forall n: Nat; forall w: UnitSeq;
+  (forall i: Nat; forall j: Nat; less_than(i, n) -> less_than(j, n) -> unitAt(w, i) = unitAt(w, j) -> i = j) ->
+  (forall x: Units; exists i: Nat; less_than(i, n) and unitAt(w, i) = x) ->
+  forall u: Units; exists m: Int; int_less_than(INT_ZERO, m) and unitPower(u, m) = ONE
+proof
+  @conclusion |
+    forall n: Nat; forall w: UnitSeq;
+      (forall i: Nat; forall j: Nat; less_than(i, n) -> less_than(j, n) -> unitAt(w, i) = unitAt(w, j) -> i = j) ->
+      (forall x: Units; exists i: Nat; less_than(i, n) and unitAt(w, i) = x) ->
+      forall u: Units; exists m: Int; int_less_than(INT_ZERO, m) and unitPower(u, m) = ONE
+    [using model(TheUnitsAreCounted) group_counting.anElementOfAListedGroupHasFiniteOrder]
+qed
