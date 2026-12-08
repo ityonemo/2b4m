@@ -21,10 +21,11 @@
 //!   only tokens whose WHOLE spelling is `old`, which is what keeps it off
 //!   `peano.addZeroLeft` (one token, spelling `peano.addZeroLeft`) — a rename
 //!   must never respell a qualified name, since that name belongs to the source
-//!   theory. In comments it rewrites a BACKTICKED mention (`` `old` `` is a
-//!   deliberate reference to the identifier) and REPORTS a bare prose mention
-//!   without touching it, since prose may be using the word in its ordinary
-//!   sense.
+//!   theory. In comments it rewrites every WHOLE-WORD occurrence inside a
+//!   BACKTICKED SPAN — a backtick marks a deliberate reference, so `` `old` ``,
+//!   `` `old(x)` `` and `` `f(old(x)) = y` `` all move while `` `older(x)` ``
+//!   does not — and REPORTS an unbackticked prose mention without touching it,
+//!   since prose may be using the word in its ordinary sense.
 //! - `replace` refuses both a missing match and an AMBIGUOUS one. This is the
 //!   property hand-written slicing lacks and the reason a wrong-proof splice is
 //!   possible at all.
@@ -253,7 +254,12 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
                 w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
                 w.writeAll(r) catch return error.OutOfMemory;
                 cursor = tok.end;
-            } else if (mentionsBare(text, old)) {
+            }
+            // Report on what SURVIVES, not on whether a rewrite happened: a comment can
+            // hold both a backticked span (rewritten) and a bare mention (left), and an
+            // unterminated backtick leaves a mention inside no span at all. Testing the
+            // rewritten text is what keeps either from being skipped silently.
+            if (mentionsBare(rewritten orelse text, old)) {
                 try prose.append(arena, line(source, tok.start));
             }
             continue;
@@ -280,41 +286,85 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
 }
 
-/// Rewrite `` `old` `` occurrences inside one comment. Returns null when the
-/// comment holds no backticked mention. A backticked identifier in a comment is a
-/// deliberate reference — the user's call: "we could be a bit smarter and also hit
-/// comments if the exact identifier is in backticks".
+/// Rewrite mentions of `old` inside the BACKTICKED SPANS of one comment. Returns null
+/// when no span mentions it.
+///
+/// A backtick marks a DELIBERATE reference, so inside one every WHOLE-WORD occurrence is
+/// renamed — not just a span that is exactly the bare identifier. The corpus writes
+/// `` `expValue(x)` ``, `` `outer(expValue(h))` `` and `` `1 - expValue(k) <= 2k` `` far more
+/// often than a bare `` `expValue` ``, and leaving those stale makes a rename look complete
+/// when it is not.
+///
+/// Whole-word is what keeps `` `widgetry(ZERO)` `` from being hit by a rename of `widget`.
 fn renameInComment(arena: Allocator, text: []const u8, old: []const u8, new: []const u8, refs: *usize) Allocator.Error!?[]const u8 {
-    const quoted = try std.fmt.allocPrint(arena, "`{s}`", .{old});
-    if (std.mem.indexOf(u8, text, quoted) == null) return null;
     var out: std.Io.Writer.Allocating = .init(arena);
     var rest = text;
-    while (std.mem.indexOf(u8, rest, quoted)) |at| {
-        out.writer.writeAll(rest[0..at]) catch return error.OutOfMemory;
-        out.writer.print("`{s}`", .{new}) catch return error.OutOfMemory;
-        rest = rest[at + quoted.len ..];
-        refs.* += 1;
+    var hit = false;
+    while (std.mem.indexOfScalar(u8, rest, '`')) |open| {
+        // an unterminated backtick is not a span: emit the remainder untouched
+        const close_rel = std.mem.indexOfScalar(u8, rest[open + 1 ..], '`') orelse break;
+        const close = open + 1 + close_rel;
+        out.writer.writeAll(rest[0 .. open + 1]) catch return error.OutOfMemory;
+        if (try renameWholeWords(arena, rest[open + 1 .. close], old, new, refs)) |r| {
+            out.writer.writeAll(r) catch return error.OutOfMemory;
+            hit = true;
+        } else {
+            out.writer.writeAll(rest[open + 1 .. close]) catch return error.OutOfMemory;
+        }
+        out.writer.writeByte('`') catch return error.OutOfMemory;
+        rest = rest[close + 1 ..];
     }
+    if (!hit) return null;
     out.writer.writeAll(rest) catch return error.OutOfMemory;
     return try out.toOwnedSlice();
 }
 
-/// Does this comment mention `old` as a bare word (not backticked)? Word
-/// boundaries only, so `addZero` does not match inside `addZeroLeft`.
+/// Replace every whole-word `old` in `span` with `new`; null when there is none.
+fn renameWholeWords(arena: Allocator, span: []const u8, old: []const u8, new: []const u8, refs: *usize) Allocator.Error!?[]const u8 {
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var at: usize = 0;
+    var hit = false;
+    while (std.mem.indexOfPos(u8, span, at, old)) |found| {
+        const before_ok = found == 0 or !isNameByte(span[found - 1]);
+        const after = found + old.len;
+        const after_ok = after >= span.len or !isNameByte(span[after]);
+        if (before_ok and after_ok) {
+            out.writer.writeAll(span[at..found]) catch return error.OutOfMemory;
+            out.writer.writeAll(new) catch return error.OutOfMemory;
+            at = after;
+            hit = true;
+            refs.* += 1;
+        } else {
+            at = found + 1;
+        }
+    }
+    if (!hit) return null;
+    out.writer.writeAll(span[at..]) catch return error.OutOfMemory;
+    return try out.toOwnedSlice();
+}
+
+/// A byte that can be part of an IDENTIFIER. The BACKTICK is excluded deliberately, so a
+/// span's own delimiters never block a whole-word match at its edge.
+fn isNameByte(c: u8) bool {
+    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_' or c == '-';
+}
+
+/// Does `text` still hold a whole-word mention of `old`? Called on a comment AFTER any
+/// backticked span has been rewritten, so what it finds is what a reader would see stale.
+///
+/// Word boundaries are IDENTIFIER bytes: counting the backtick as one made a mention
+/// next to it invisible, which is how an unterminated
+/// `` `old `` — inside no span, so never rewritten — went unreported.
 fn mentionsBare(text: []const u8, old: []const u8) bool {
     var at: usize = 0;
     while (std.mem.indexOfPos(u8, text, at, old)) |found| {
-        const before_ok = found == 0 or !isWordByte(text[found - 1]);
+        const before_ok = found == 0 or !isNameByte(text[found - 1]);
         const after = found + old.len;
-        const after_ok = after >= text.len or !isWordByte(text[after]);
+        const after_ok = after >= text.len or !isNameByte(text[after]);
         if (before_ok and after_ok) return true;
         at = found + 1;
     }
     return false;
-}
-
-fn isWordByte(c: u8) bool {
-    return (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '_' or c == '-' or c == '`';
 }
 
 fn line(source: []const u8, offset: u32) u32 {
@@ -688,7 +738,7 @@ fn labelOf(body: []const u8) ?[]const u8 {
     const t = std.mem.trimStart(u8, body, " \t\r\n");
     if (t.len == 0 or t[0] != '@') return null;
     var n: usize = 1;
-    while (n < t.len and (isWordByte(t[n]) and t[n] != '`')) n += 1;
+    while (n < t.len and isNameByte(t[n])) n += 1;
     if (n == 1) return null;
     return t[1..n];
 }
@@ -1736,4 +1786,77 @@ test "formatSpan normalizes one declaration and leaves the rest byte-identical" 
     try std_testing.expect(std.mem.indexOf(u8, out, "  @conclusion |\n    y = y\n    [by reflexivity]") != null);
     // theorem a is untouched, odd indentation and all
     try std_testing.expect(std.mem.indexOf(u8, out, "      @conclusion |\n   x = x\n   [by reflexivity]") != null);
+}
+
+test "rename rewrites the identifier anywhere inside a backticked span" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // A backtick marks a DELIBERATE reference, so every whole-word occurrence of the
+    // identifier inside one is renamed — as the head of an application, as an argument,
+    // nested, and bare. What stays is an unbackticked mention (it may be the ordinary
+    // word) and a word that merely CONTAINS the name.
+    const source =
+        \\theory real <<< "std/real.b4m"
+        \\sort Real = real.Real
+        \\const ZERO = real.ZERO
+        \\// bare: `widget`
+        \\// head: `widget(ZERO)`
+        \\// argument: `outer(widget(ZERO))`
+        \\// expression: `widget(ZERO) = ZERO`
+        \\// prose: widget is a thing
+        \\// substring: `widgetry(ZERO)`
+        \\oper widget(a: Real) => Real
+        \\
+    ;
+    const r = try rename(arena, source, "widget", "gadget");
+    try std_testing.expect(r.ok);
+    const got = r.source.?;
+
+    try std_testing.expect(std.mem.indexOf(u8, got, "`gadget`") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "`gadget(ZERO)`") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "`outer(gadget(ZERO))`") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "`gadget(ZERO) = ZERO`") != null);
+    // the declaration itself
+    try std_testing.expect(std.mem.indexOf(u8, got, "oper gadget(a: Real)") != null);
+
+    // an unbackticked prose mention is left alone AND reported
+    try std_testing.expect(std.mem.indexOf(u8, got, "prose: widget is a thing") != null);
+    try std_testing.expect(std.mem.indexOf(u8, r.text, "bare prose mention") != null);
+
+    // a longer word merely containing the name is untouched
+    try std_testing.expect(std.mem.indexOf(u8, got, "`widgetry(ZERO)`") != null);
+}
+
+test "rename reports a mention it left, even in a comment it rewrote" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // Two ways a mention survives a comment that WAS rewritten: a bare prose mention beside
+    // a backticked one, and an UNTERMINATED backtick (inside no span, so never rewritten).
+    // Reporting must test what survives, not whether a rewrite happened — otherwise either
+    // is skipped silently and the rename looks complete.
+    const source =
+        \\theory real <<< "std/real.b4m"
+        \\sort Real = real.Real
+        \\// mixed: `widget(ZERO)` and bare widget here
+        \\// unterminated: `widget trails off
+        \\oper widget(a: Real) => Real
+        \\
+    ;
+    const r = try rename(arena, source, "widget", "gadget");
+    try std_testing.expect(r.ok);
+    const got = r.source.?;
+
+    // the backticked span moved; both stale mentions stayed
+    try std_testing.expect(std.mem.indexOf(u8, got, "`gadget(ZERO)`") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "bare widget here") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "`widget trails off") != null);
+
+    // and BOTH lines are reported
+    try std_testing.expect(std.mem.indexOf(u8, r.text, "2 bare prose mention") != null);
 }
