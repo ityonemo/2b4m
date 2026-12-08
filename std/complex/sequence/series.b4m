@@ -25,6 +25,8 @@ theory abstract_series <<< "std/function/sequence/series.b4m"
 theory complex_modulus <<< "std/complex/modulus.b4m"
 theory real <<< "std/real.b4m"
 theory normed_series <<< "std/real/normed-series.b4m"
+theory real_series <<< "std/real/sequence/series.b4m"
+theory real_convergence <<< "std/real/sequence/series/convergence.b4m"
 
 sort Nat = peano.Nat
 sort Complex = complex.Complex
@@ -78,7 +80,7 @@ oper magSumUpTo(s: Series, k: Nat) => real.Real
 axiom theEmptyMagnitudeSumIsZero: forall s: Series; magSumUpTo(s, peano.ZERO) = real.ZERO
 axiom aMagnitudePartialSumAppendsTheNextTerm: forall s: Series; forall k: Nat;
   magSumUpTo(s, peano.succ(k))
-    = real.add(magSumUpTo(s, k), complex_modulus.abs(term(s, k)))
+  = real.add(magSumUpTo(s, k), complex_modulus.abs(term(s, k)))
 
 // What this file proves (verified manifest):
 intheory aSeriesIsItsTerms
@@ -89,6 +91,7 @@ intheory thePartialSumSequenceExists
 intheory theEmptySumIsTheFirstPartialSum
 intheory eachPartialSumAddsOneTerm
 intheory absoluteConvergenceImpliesConvergence
+intheory aComplexSeriesWithSummableMagnitudesIsSummable
 
 model AComplexSeriesIsASeries {
   abstract_series.Value: Complex
@@ -230,17 +233,229 @@ model AComplexSeriesIsNormed {
 // ABSOLUTE CONVERGENCE, transferred. If the magnitude sums are Cauchy, the series has a total.
 theorem absoluteConvergenceImpliesConvergence: forall a: Series;
   (forall ep: real.Real; real.less_than(real.ZERO, ep) ->
-    exists n: Nat; forall x, y: Nat;
-    peano.less_than(n, x) -> peano.less_than(n, y) ->
-    real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))) ->
+  exists n: Nat; forall x, y: Nat;
+  peano.less_than(n, x) -> peano.less_than(n, y) ->
+  real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))) ->
   exists total: Complex; summableTo(a, total)
 proof
   @conclusion |
     forall a: Series;
       (forall ep: real.Real; real.less_than(real.ZERO, ep) ->
-        exists n: Nat; forall x, y: Nat;
-        peano.less_than(n, x) -> peano.less_than(n, y) ->
-        real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))) ->
+      exists n: Nat; forall x, y: Nat;
+      peano.less_than(n, x) -> peano.less_than(n, y) ->
+      real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))) ->
       exists total: Complex; summableTo(a, total)
     [using model(AComplexSeriesIsNormed) normed_series.absoluteConvergenceImpliesConvergence]
+qed
+
+// The ℂ magnitude fold IS the real companion's partial sum: both start at 0 and both append
+// |term(a, k)| at step k, so they agree at every index by induction.
+lemma theMagnitudeFoldIsTheRealCompanionsPartialSum: forall a: Series; forall m: real_series.Series;
+  (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) ->
+  (forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k))
+proof
+  @generalize-a |
+    fix a: Series {
+      @generalize-m |
+        fix m: real_series.Series {
+          @given-m-is-the-magnitudes |
+            assume (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) {
+              @m-is-the-magnitudes |
+                forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))
+                [by hypothesis given-m-is-the-magnitudes]
+              @the-empty-magnitude-sum |
+                magSumUpTo(a, peano.ZERO) = real.ZERO
+                [using specialize theEmptyMagnitudeSumIsZero(a)]
+              @the-empty-real-sum |
+                real_series.sumUpTo(m, peano.ZERO) = real.ZERO
+                [using specialize real_series.theEmptySumIsZero(m)]
+              @base-case |
+                magSumUpTo(a, peano.ZERO) = real_series.sumUpTo(m, peano.ZERO)
+                [using chain the-empty-magnitude-sum the-empty-real-sum]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume magSumUpTo(a, k) = real_series.sumUpTo(m, k) {
+                      @inductive-hypothesis |
+                        magSumUpTo(a, k) = real_series.sumUpTo(m, k)
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-magnitude-sum-steps |
+                        magSumUpTo(a, peano.succ(k)) = real.add(magSumUpTo(a, k), complex_modulus.abs(term(a, k)))
+                        [using specialize aMagnitudePartialSumAppendsTheNextTerm(a, k)]
+                      @the-real-sum-steps |
+                        real_series.sumUpTo(m, peano.succ(k)) = real.add(real_series.sumUpTo(m, k), real_series.term(m, k))
+                        [using specialize real_series.aPartialSumAppendsTheNextTerm(m, k)]
+                      @the-k-th-term-is-the-magnitude |
+                        real_series.term(m, k) = complex_modulus.abs(term(a, k))
+                        [using specialize m-is-the-magnitudes(k)]
+                      @the-real-sum-steps-by-the-magnitude |
+                        real_series.sumUpTo(m, peano.succ(k)) = real.add(real_series.sumUpTo(m, k), complex_modulus.abs(term(a, k)))
+                        [by rewrite the-k-th-term-is-the-magnitude the-real-sum-steps]
+                      @the-magnitude-sum-steps-by-the-real-sum |
+                        magSumUpTo(a, peano.succ(k)) = real.add(real_series.sumUpTo(m, k), complex_modulus.abs(term(a, k)))
+                        [by rewrite inductive-hypothesis the-magnitude-sum-steps]
+                      @conclusion-induction-step-at-k |
+                        magSumUpTo(a, peano.succ(k)) = real_series.sumUpTo(m, peano.succ(k))
+                        [using chain the-magnitude-sum-steps-by-the-real-sum the-real-sum-steps-by-the-magnitude]
+                    }
+                  @conclusion-step-implies |
+                    magSumUpTo(a, k) = real_series.sumUpTo(m, k) -> magSumUpTo(a, peano.succ(k)) = real_series.sumUpTo(m, peano.succ(k))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k) -> magSumUpTo(a, peano.succ(k)) = real_series.sumUpTo(m, peano.succ(k))
+                [by generalize induction-step]
+              @conclusion-folds-agree |
+                forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k)
+                [using instantiation peano.induction((fun k: Nat => magSumUpTo(a, k) = real_series.sumUpTo(m, k))) base-case induction-step-for-all-k]
+            }
+          @conclusion-magnitudes-imply |
+            (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) -> (forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k))
+            [by discharge given-m-is-the-magnitudes]
+        }
+      @discharge-m |
+        forall m: real_series.Series; (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) -> (forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a: Series; forall m: real_series.Series; (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) -> (forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k))
+    [by generalize generalize-a]
+qed
+
+// A COMPLEX SERIES DOMINATED BY A SUMMABLE REAL SERIES IS SUMMABLE. This is the companion-series
+// interface a caller actually holds: "the moduli are the terms of this real series, and that one
+// sums". The ε–N form above wants a Cauchy estimate on `magSumUpTo` directly; the two meet
+// because the magnitude fold IS the companion's partial sum, so the real series' own late-gap
+// smallness (which summability gives) is the estimate.
+theorem aComplexSeriesWithSummableMagnitudesIsSummable: forall a: Series; forall m: real_series.Series;
+  (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) ->
+  real_series.summable(m) ->
+  summable(a)
+proof
+  @the-real-spread |
+    forall s2: real_series.Series; real_series.summable(s2) -> (forall ep: real.Real; real.less_than(real.ZERO, ep) -> exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(real_series.sumUpTo(s2, y), real.add(real_series.sumUpTo(s2, x), ep)))
+    [using import(real_convergence) aSummableSeriesHasASmallLatePartialSumSpread]
+  @the-cauchy-form-gives-a-total |
+    forall a2: Series; (forall ep: real.Real; real.less_than(real.ZERO, ep) -> exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(magSumUpTo(a2, y), real.add(magSumUpTo(a2, x), ep))) -> exists total: Complex; summableTo(a2, total)
+    [by cite absoluteConvergenceImpliesConvergence]
+  @generalize-a2 |
+    fix a: Series {
+      @generalize-m2 |
+        fix m: real_series.Series {
+          @given-the-magnitudes |
+            assume (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) {
+              @the-magnitudes-match |
+                forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))
+                [by hypothesis given-the-magnitudes]
+              @the-folds-agree |
+                forall k: Nat; magSumUpTo(a, k) = real_series.sumUpTo(m, k)
+                [using specialize theMagnitudeFoldIsTheRealCompanionsPartialSum(a, m) the-magnitudes-match]
+              @given-m-summable |
+                assume real_series.summable(m) {
+                  @m-is-summable |
+                    real_series.summable(m)
+                    [by hypothesis given-m-summable]
+                  @the-real-estimate |
+                    forall ep: real.Real; real.less_than(real.ZERO, ep) -> exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(real_series.sumUpTo(m, y), real.add(real_series.sumUpTo(m, x), ep))
+                    [using specialize the-real-spread(m) m-is-summable]
+                  @the-magnitude-estimate-proof |
+                    fix ep: real.Real {
+                      @given-ep-positive |
+                        assume real.less_than(real.ZERO, ep) {
+                          @ep-is-positive |
+                            real.less_than(real.ZERO, ep)
+                            [by hypothesis given-ep-positive]
+                          @a-real-threshold-exists |
+                            exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(real_series.sumUpTo(m, y), real.add(real_series.sumUpTo(m, x), ep))
+                            [using specialize the-real-estimate(ep) ep-is-positive]
+                          @with-real-threshold |
+                            unpack threshold: Nat from a-real-threshold-exists {
+                              @the-real-spread-past-the-threshold |
+                                forall x, y: Nat; peano.less_than(threshold, x) -> peano.less_than(threshold, y) -> real.less_than(real_series.sumUpTo(m, y), real.add(real_series.sumUpTo(m, x), ep))
+                                [by hypothesis with-real-threshold]
+                              @the-magnitude-spread-proof |
+                                fix x: Nat {
+                                  @generalize-later |
+                                    fix y: Nat {
+                                      @given-x-past |
+                                        assume peano.less_than(threshold, x) {
+                                          @x-is-past |
+                                            peano.less_than(threshold, x)
+                                            [by hypothesis given-x-past]
+                                          @given-y-past |
+                                            assume peano.less_than(threshold, y) {
+                                              @y-is-past |
+                                                peano.less_than(threshold, y)
+                                                [by hypothesis given-y-past]
+                                              @the-real-sums-spread |
+                                                real.less_than(real_series.sumUpTo(m, y), real.add(real_series.sumUpTo(m, x), ep))
+                                                [using specialize the-real-spread-past-the-threshold(x, y) x-is-past y-is-past]
+                                              @the-y-fold-agrees |
+                                                magSumUpTo(a, y) = real_series.sumUpTo(m, y)
+                                                [using specialize the-folds-agree(y)]
+                                              @the-x-fold-agrees |
+                                                magSumUpTo(a, x) = real_series.sumUpTo(m, x)
+                                                [using specialize the-folds-agree(x)]
+                                              @the-spread-at-the-y-fold |
+                                                real.less_than(magSumUpTo(a, y), real.add(real_series.sumUpTo(m, x), ep))
+                                                [by rewrite the-y-fold-agrees the-real-sums-spread]
+                                              @conclusion-the-magnitude-sums-spread |
+                                                real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                                                [by rewrite the-x-fold-agrees the-spread-at-the-y-fold]
+                                            }
+                                          @conclusion-y-past-implies |
+                                            peano.less_than(threshold, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                                            [by discharge given-y-past]
+                                        }
+                                      @conclusion-x-past-implies |
+                                        peano.less_than(threshold, x) -> peano.less_than(threshold, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                                        [by discharge given-x-past]
+                                    }
+                                  @discharge-later |
+                                    forall y: Nat; peano.less_than(threshold, x) -> peano.less_than(threshold, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                                    [by generalize generalize-later]
+                                }
+                              @the-magnitude-spread-past-the-threshold |
+                                forall x, y: Nat; peano.less_than(threshold, x) -> peano.less_than(threshold, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                                [by generalize the-magnitude-spread-proof]
+                              @conclusion-a-magnitude-threshold-works |
+                                exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                                [by witness(threshold) the-magnitude-spread-past-the-threshold]
+                            }
+                          @conclusion-magnitude-threshold-exists |
+                            exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                            [by unpacked with-real-threshold]
+                        }
+                      @conclusion-ep-implies |
+                        real.less_than(real.ZERO, ep) -> exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                        [by discharge given-ep-positive]
+                    }
+                  @the-magnitude-estimate |
+                    forall ep: real.Real; real.less_than(real.ZERO, ep) -> exists n: Nat; forall x, y: Nat; peano.less_than(n, x) -> peano.less_than(n, y) -> real.less_than(magSumUpTo(a, y), real.add(magSumUpTo(a, x), ep))
+                    [by generalize the-magnitude-estimate-proof]
+                  @a-total-exists |
+                    exists total: Complex; summableTo(a, total)
+                    [using specialize the-cauchy-form-gives-a-total(a) the-magnitude-estimate]
+                  @summable-means-a-total |
+                    summable(a) iff (exists total: Complex; summableTo(a, total))
+                    [using specialize theMeaningOfSummable(a)]
+                  @conclusion-a-is-summable |
+                    summable(a)
+                    [using tautology summable-means-a-total a-total-exists]
+                }
+              @conclusion-summable-implies |
+                real_series.summable(m) -> summable(a)
+                [by discharge given-m-summable]
+            }
+          @conclusion-magnitudes-imply |
+            (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) -> real_series.summable(m) -> summable(a)
+            [by discharge given-the-magnitudes]
+        }
+      @discharge-m2 |
+        forall m: real_series.Series; (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) -> real_series.summable(m) -> summable(a)
+        [by generalize generalize-m2]
+    }
+  @conclusion |
+    forall a: Series; forall m: real_series.Series; (forall i: Nat; real_series.term(m, i) = complex_modulus.abs(term(a, i))) -> real_series.summable(m) -> summable(a)
+    [by generalize generalize-a2]
 qed
