@@ -15,6 +15,7 @@ theory peano_order <<< "std/peano/order.b4m"
 
 theory real <<< "std/real.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
+theory real_units <<< "std/real/units.b4m"
 
 theory real_exp <<< "std/real/exp.b4m"
 theory series <<< "std/real/sequence/series.b4m"
@@ -40,6 +41,8 @@ define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 
 // What this file proves (verified manifest):
 intheory thePSeriesExists
+intheory thePSeriesTermsArePositive
+intheory thePSeriesTermsAreNonincreasing
 
 // THE P-SERIES EXISTS: terms `1/(i+1)^k`. The index is shifted by one so the first term is
 // `1/1^k` rather than `1/0^k` — `pow` is guarded on a positive base, and `0` is not one.
@@ -142,4 +145,234 @@ proof
       exists p: Series; forall i: Nat;
       term(p, i) = recip(pow(toReal(succ(i)), k))
     [by generalize generalize-exponent-p]
+qed
+
+// THE P-SERIES TERMS ARE POSITIVE — so in particular nonnegative, which is what the
+// condensation test asks for. `pow` of a positive base is positive, and so is its reciprocal.
+theorem thePSeriesTermsArePositive: forall k: Real; forall p: Series;
+  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+  (forall i: Nat; less_than(ZERO, term(p, i)))
+proof
+  @the-embedded-successor-is-positive-t |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @pow-is-positive-t |
+    forall base, ex: Real; less_than(ZERO, base) -> less_than(ZERO, pow(base, ex))
+    [using import(real_exp) anAnalyticPowerIsPositive]
+  @a-positive-is-nonzero-t |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @recip-of-positive-is-positive-t |
+    forall x: Real; nonzero(x) -> less_than(ZERO, x) -> less_than(ZERO, recip(x))
+    [using import(real) recipOfPositiveIsPositive]
+  @generalize-exponent-t |
+    fix k: Real {
+      @generalize-series-t |
+        fix p: Series {
+          @given-terms-t |
+            assume forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k)) {
+              @terms-t |
+                forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))
+                [by hypothesis given-terms-t]
+              @generalize-index-t |
+                fix i: Nat {
+                  @the-base-is-positive-t |
+                    less_than(ZERO, toReal(succ(i)))
+                    [using specialize the-embedded-successor-is-positive-t(i)]
+                  @the-power-is-positive-t |
+                    less_than(ZERO, pow(toReal(succ(i)), k))
+                    [using specialize pow-is-positive-t(toReal(succ(i)), k) the-base-is-positive-t]
+                  @the-power-is-nonzero-t |
+                    nonzero(pow(toReal(succ(i)), k))
+                    [using specialize a-positive-is-nonzero-t(pow(toReal(succ(i)), k)) the-power-is-positive-t]
+                  @the-reciprocal-is-positive-t |
+                    less_than(ZERO, recip(pow(toReal(succ(i)), k)))
+                    [using specialize recip-of-positive-is-positive-t(pow(toReal(succ(i)), k)) the-power-is-nonzero-t the-power-is-positive-t]
+                  @the-term-at-i |
+                    term(p, i) = recip(pow(toReal(succ(i)), k))
+                    [using specialize terms-t(i)]
+                  @the-term-at-i-flipped |
+                    recip(pow(toReal(succ(i)), k)) = term(p, i)
+                    [by symmetry the-term-at-i]
+                  @discharge-index-t |
+                    less_than(ZERO, term(p, i))
+                    [by rewrite the-term-at-i-flipped the-reciprocal-is-positive-t]
+                }
+              @conclusion-terms-t |
+                forall i: Nat; less_than(ZERO, term(p, i))
+                [by generalize generalize-index-t]
+            }
+          @discharge-series-t |
+            (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+              (forall i: Nat; less_than(ZERO, term(p, i)))
+            [by discharge given-terms-t]
+        }
+      @all-series-t |
+        forall p: Series;
+          (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+          (forall i: Nat; less_than(ZERO, term(p, i)))
+        [by generalize generalize-series-t]
+    }
+  @conclusion |
+    forall k: Real; forall p: Series;
+      (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+      (forall i: Nat; less_than(ZERO, term(p, i)))
+    [by generalize generalize-exponent-t]
+qed
+
+// THE P-SERIES TERMS ARE NONINCREASING, for a POSITIVE exponent: `i <= j` gives
+// `term(p, j) <= term(p, i)`.
+//
+// Two reversals compose. The embedded successors are ordered, `pow` is nondecreasing in its
+// base (`anAnalyticPowerIsNondecreasingInItsBase`, needing the positive exponent), and the
+// reciprocal REVERSES that — so the larger index has the smaller term.
+theorem thePSeriesTermsAreNonincreasing: forall k: Real; forall p: Series;
+  less_than(ZERO, k) ->
+  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i)))
+proof
+  @the-embedded-successor-is-positive-n |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @pow-is-positive-n |
+    forall base, ex: Real; less_than(ZERO, base) -> less_than(ZERO, pow(base, ex))
+    [using import(real_exp) anAnalyticPowerIsPositive]
+  @a-positive-is-nonzero-n |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @pow-is-nondecreasing-n |
+    forall a, c, ex: Real;
+      less_than(ZERO, a) -> less_than(ZERO, c) -> less_than(ZERO, ex) ->
+      less_or_equal(a, c) -> less_or_equal(pow(a, ex), pow(c, ex))
+    [using import(real_exp) anAnalyticPowerIsNondecreasingInItsBase]
+  @recip-reverses-n |
+    forall a, b: Real;
+      nonzero(a) -> nonzero(b) ->
+      less_than(ZERO, a) -> less_than(ZERO, b) -> less_or_equal(a, b) ->
+      less_or_equal(recip(b), recip(a))
+    [using import(real_units) theReciprocalReversesAtMostOnThePositives]
+  @succ-preserves-at-most-n |
+    forall m, n: Nat; nat_less_or_equal(m, n) -> nat_less_or_equal(succ(m), succ(n))
+    [using import(peano_order) succPreservesAtMost]
+  @the-embedding-preserves-order-n |
+    forall m, n: Nat; nat_less_or_equal(m, n) -> less_or_equal(toReal(m), toReal(n))
+    [using import(real_scaling) theEmbeddingPreservesOrder]
+  @generalize-exponent-n |
+    fix k: Real {
+      @generalize-series-n |
+        fix p: Series {
+          @given-exponent-positive-n |
+            assume less_than(ZERO, k) {
+              @given-terms-n |
+                assume forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k)) {
+                  @exponent-positive-n |
+                    less_than(ZERO, k)
+                    [by hypothesis given-exponent-positive-n]
+                  @terms-n |
+                    forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))
+                    [by hypothesis given-terms-n]
+                  @generalize-low-n |
+                    fix i: Nat {
+                      @generalize-high-n |
+                        fix j: Nat {
+                          @given-ordered-n |
+                            assume nat_less_or_equal(i, j) {
+                              @ordered-n |
+                                nat_less_or_equal(i, j)
+                                [by hypothesis given-ordered-n]
+                              // the embedded successors are ordered
+                              @the-successors-ordered |
+                                nat_less_or_equal(succ(i), succ(j))
+                                [using specialize succ-preserves-at-most-n(i, j) ordered-n]
+                              @the-embedded-ordered |
+                                less_or_equal(toReal(succ(i)), toReal(succ(j)))
+                                [using specialize the-embedding-preserves-order-n(succ(i), succ(j)) the-successors-ordered]
+                              // the two bases are positive, so pow is nondecreasing on them
+                              @the-low-base-positive |
+                                less_than(ZERO, toReal(succ(i)))
+                                [using specialize the-embedded-successor-is-positive-n(i)]
+                              @the-high-base-positive |
+                                less_than(ZERO, toReal(succ(j)))
+                                [using specialize the-embedded-successor-is-positive-n(j)]
+                              @the-powers-ordered |
+                                less_or_equal(pow(toReal(succ(i)), k), pow(toReal(succ(j)), k))
+                                [using specialize pow-is-nondecreasing-n(toReal(succ(i)), toReal(succ(j)), k) the-low-base-positive the-high-base-positive exponent-positive-n the-embedded-ordered]
+                              // and the reciprocal reverses it
+                              @the-low-power-positive |
+                                less_than(ZERO, pow(toReal(succ(i)), k))
+                                [using specialize pow-is-positive-n(toReal(succ(i)), k) the-low-base-positive]
+                              @the-high-power-positive |
+                                less_than(ZERO, pow(toReal(succ(j)), k))
+                                [using specialize pow-is-positive-n(toReal(succ(j)), k) the-high-base-positive]
+                              @the-low-power-nonzero |
+                                nonzero(pow(toReal(succ(i)), k))
+                                [using specialize a-positive-is-nonzero-n(pow(toReal(succ(i)), k)) the-low-power-positive]
+                              @the-high-power-nonzero |
+                                nonzero(pow(toReal(succ(j)), k))
+                                [using specialize a-positive-is-nonzero-n(pow(toReal(succ(j)), k)) the-high-power-positive]
+                              @the-reciprocals-reversed |
+                                less_or_equal(recip(pow(toReal(succ(j)), k)),
+                                  recip(pow(toReal(succ(i)), k)))
+                                [using specialize recip-reverses-n(pow(toReal(succ(i)), k), pow(toReal(succ(j)), k)) the-low-power-nonzero the-high-power-nonzero the-low-power-positive the-high-power-positive the-powers-ordered]
+                              // back to the terms
+                              @the-term-at-j |
+                                term(p, j) = recip(pow(toReal(succ(j)), k))
+                                [using specialize terms-n(j)]
+                              @the-term-at-i-n |
+                                term(p, i) = recip(pow(toReal(succ(i)), k))
+                                [using specialize terms-n(i)]
+                              @the-term-at-j-flipped |
+                                recip(pow(toReal(succ(j)), k)) = term(p, j)
+                                [by symmetry the-term-at-j]
+                              @the-term-at-i-n-flipped |
+                                recip(pow(toReal(succ(i)), k)) = term(p, i)
+                                [by symmetry the-term-at-i-n]
+                              @the-reversal-at-j |
+                                less_or_equal(term(p, j), recip(pow(toReal(succ(i)), k)))
+                                [by rewrite the-term-at-j-flipped the-reciprocals-reversed]
+                              @conclusion-ordered-n |
+                                less_or_equal(term(p, j), term(p, i))
+                                [by rewrite the-term-at-i-n-flipped the-reversal-at-j]
+                            }
+                          @discharge-high-n |
+                            nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i))
+                            [by discharge given-ordered-n]
+                        }
+                      @all-highs-n |
+                        forall j: Nat;
+                          nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i))
+                        [by generalize generalize-high-n]
+                    }
+                  @conclusion-terms-n |
+                    forall i, j: Nat;
+                      nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i))
+                    [by generalize generalize-low-n]
+                }
+              @conclusion-exponent-positive-n |
+                (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+                  (forall i, j: Nat;
+                  nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i)))
+                [by discharge given-terms-n]
+            }
+          @discharge-series-n |
+            less_than(ZERO, k) ->
+              (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+              (forall i, j: Nat;
+              nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i)))
+            [by discharge given-exponent-positive-n]
+        }
+      @all-series-n |
+        forall p: Series;
+          less_than(ZERO, k) ->
+          (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+          (forall i, j: Nat;
+          nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i)))
+        [by generalize generalize-series-n]
+    }
+  @conclusion |
+    forall k: Real; forall p: Series;
+      less_than(ZERO, k) ->
+      (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i)))
+    [by generalize generalize-exponent-n]
 qed
