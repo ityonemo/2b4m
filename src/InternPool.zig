@@ -340,11 +340,29 @@ pub const Key = union(enum) {
     /// `(universe, home)` for names absent from the SOURCE file (relativization introduces
     /// target-file symbols like `inH` into the transferred formulas; the model's home file is
     /// exactly where they resolve). `.none` for universe (no fallback).
-    pub const Model = struct { parent: Index, overlay: []const Mapping = &.{}, dischargers: []const Mapping = &.{}, home: Index = .none };
+    pub const Model = struct { parent: Index, overlay: []const Mapping = &.{}, dischargers: []const Mapping = &.{}, home: Index = .none, lexical: []const Lexical = &.{} };
 
     /// One `src -> tgt` overlay entry (both pool `Index`es). Also reused for a discharger entry
     /// (`src` = the target symbol, `tgt` = the establishing fact).
     pub const Mapping = struct { src: Index, tgt: Index };
+
+    /// One LEXICAL overlay entry: a mapping keyed by the NAME it was written at, not only by
+    /// the entity that name resolves to. A `model` mapping an ALIAS binds that NAME — it must
+    /// not re-interpret the alias's TARGET and so move every sibling alias of the same origin
+    /// (`sort A = Base` and `sort B = Base` collapse to ONE Index, so an Index-keyed overlay
+    /// has one key for both names and cannot tell them apart).
+    ///
+    /// `ns` is the NAMESPACE the name was declared in — the same `(model, file)` key IdentKV
+    /// resolves names under — so a mapping is a `(namespace, name)` pair, exactly as a
+    /// resolution is. That is what makes the key meaningful: a name alone collides across a
+    /// COMPOSED chain, where one collapsed entity is spelled differently at each layer
+    /// (`OrderedField` / `Real` / `F`) and every spelling must still follow; scoping to the
+    /// declaring namespace distinguishes "a sibling alias this model chose not to name" from
+    /// "the same entity renamed one layer up".
+    ///
+    /// `src` is the collapsed Index the name resolves to. It is load-bearing for the SIBLING
+    /// rule in `applyModelNamed`: "this entity is mapped, but under a different name here".
+    pub const Lexical = struct { ns: Index, name: StrId, src: Index, tgt: Index };
 
     /// A namespace's payload: the model it is viewed through + the file it scopes. Both
     /// are pool `Index`es (a `.model` and a `.file` respectively).
@@ -420,9 +438,10 @@ fn sigEql(a: Key.Sig, b: Key.Sig) bool {
 }
 
 fn modelEql(a: Key.Model, b: Key.Model) bool {
-    if (a.parent != b.parent or a.home != b.home or a.overlay.len != b.overlay.len or a.dischargers.len != b.dischargers.len) return false;
+    if (a.parent != b.parent or a.home != b.home or a.overlay.len != b.overlay.len or a.dischargers.len != b.dischargers.len or a.lexical.len != b.lexical.len) return false;
     for (a.overlay, b.overlay) |x, y| if (x.src != y.src or x.tgt != y.tgt) return false;
     for (a.dischargers, b.dischargers) |x, y| if (x.src != y.src or x.tgt != y.tgt) return false;
+    for (a.lexical, b.lexical) |x, y| if (x.ns != y.ns or x.name != y.name or x.src != y.src or x.tgt != y.tgt) return false;
     return true;
 }
 
@@ -1055,6 +1074,50 @@ pub fn applyModel(self: *const InternPool, model: Index, source: Index) Index {
     }
 }
 
+/// Interpret a source entity through a model BY THE NAME it was written at — the lexical
+/// form of `applyModel`, and the one a resolver should prefer whenever it has the name.
+///
+/// WHY A NAME IS NEEDED. Alias-collapse (FetchTask's `Mint.existing`) binds `sort A = Base`
+/// to Base's own Index, so sibling aliases of one origin are ONE entity: an Index-keyed
+/// overlay has a single key for `A` and `B` and must answer the same for both. Mapping `A`
+/// would therefore move `B` — and the root — which is not what `model { A: New }` says. The
+/// lexical run records which NAME each mapping was written at, so `A` moves and `B` does not.
+///
+/// Falls back to `applyModel` when the name matches no lexical entry: a mapping written at a
+/// non-alias name (the ordinary case) lives only in the Index-keyed overlay, and a name this
+/// model says nothing about must resolve to itself.
+/// The image this model gives the EXACT name `name` in `file`, or null if it says nothing
+/// about that spelling. The purely lexical question, with none of `applyModelNamed`'s
+/// sibling-or-fallback judgement — what an alias climb asks at each hop, since a name we
+/// climbed to is being asked about on its own terms.
+pub fn lexicalImageOf(self: *const InternPool, model: Index, ns: Index, name: StrId, source: Index) ?Index {
+    var cur = model;
+    while (true) {
+        const m = self.keyOf(cur).model;
+        for (m.lexical) |e| if (e.ns == ns and e.name == name and e.src == source) return e.tgt;
+        if (cur == m.parent) return null;
+        cur = m.parent;
+    }
+}
+
+pub fn applyModelNamed(self: *const InternPool, model: Index, ns: Index, name: StrId, source: Index) Index {
+    var cur = model;
+    while (true) {
+        const m = self.keyOf(cur).model;
+        // 1. a mapping written AT THIS `(namespace, name)` wins outright.
+        for (m.lexical) |e| if (e.ns == ns and e.name == name and e.src == source) return e.tgt;
+        // 2. this entity is mapped by some name IN THIS NAMESPACE, but not by ours — so ours
+        //    is a SIBLING ALIAS the model chose not to name, and is deliberately untouched.
+        //    Scoped to the namespace: a different spelling one layer UP a composed chain is
+        //    not a sibling and must still follow, which is what falls through to step 3.
+        for (m.lexical) |e| if (e.ns == ns and e.src == source) return source;
+        // 3. otherwise the Index-keyed overlay decides, as it always did.
+        for (m.overlay) |e| if (e.src == source) return e.tgt;
+        if (cur == m.parent) return source;
+        cur = m.parent;
+    }
+}
+
 /// Collect the model-nominated GUARD-DISCHARGER facts for a TARGET `symbol` (a const or func
 /// in target space) into `out` — the facts the model named to establish that symbol's
 /// refined-sort guard (13e: a const's base facts, a func's closure facts). Walks the model's
@@ -1101,6 +1164,7 @@ pub fn modelDischargers(self: *const InternPool, model: Index, symbol: Index, ou
 pub fn composeModel(self: *InternPool, io: std.Io, outer: Index, inner: Index) std.mem.Allocator.Error!Index {
     var overlay: std.ArrayList(Key.Mapping) = .empty;
     var dischargers: std.ArrayList(Key.Mapping) = .empty;
+    var lexical: std.ArrayList(Key.Lexical) = .empty;
     const home = self.keyOf(inner).model.home;
     var cur = inner;
     while (true) {
@@ -1114,12 +1178,20 @@ pub fn composeModel(self: *InternPool, io: std.Io, outer: Index, inner: Index) s
         }
         // dischargers ACCUMULATE across the chain (modelDischargers collects every level).
         for (m.dischargers) |d| try dischargers.append(self.arena, .{ .src = d.src, .tgt = self.applyModel(outer, d.tgt) });
+        // lexical entries follow the overlay's nearest-level-wins rule, keyed by (file, name)
+        // since that pair is the entry's identity.
+        for (m.lexical) |e| {
+            const seen = for (lexical.items) |have| {
+                if (have.ns == e.ns and have.name == e.name and have.src == e.src) break true;
+            } else false;
+            if (!seen) try lexical.append(self.arena, .{ .ns = e.ns, .name = e.name, .src = e.src, .tgt = self.applyModel(outer, e.tgt) });
+        }
         if (cur == m.parent) break; // universe fixpoint
         cur = m.parent;
     }
     // `intern` synchronizes itself; no caller-held lock (see `write_lock`).
     _ = io;
-    return self.intern(.{ .model = .{ .parent = outer, .overlay = overlay.items, .dischargers = dischargers.items, .home = home } });
+    return self.intern(.{ .model = .{ .parent = outer, .overlay = overlay.items, .dischargers = dischargers.items, .home = home, .lexical = lexical.items } });
 }
 
 // -- model encoding (`[parent, overlay_count, src0, tgt0, …]`) -------------------------
@@ -1145,6 +1217,16 @@ fn addModel(self: *InternPool, m: Key.Model) std.mem.Allocator.Error!u32 {
         buf.appendAssumeCapacity(@intFromEnum(d.src));
         buf.appendAssumeCapacity(@intFromEnum(d.tgt));
     }
+    // the LEXICAL run is a TRIPLE per entry (name, src, tgt), so it cannot share the pair
+    // reinterpretation the other two runs use; it is still one contiguous block.
+    try buf.ensureUnusedCapacity(self.scratch, 1 + m.lexical.len * 4);
+    buf.appendAssumeCapacity(@intCast(m.lexical.len));
+    for (m.lexical) |l| {
+        buf.appendAssumeCapacity(@intFromEnum(l.ns));
+        buf.appendAssumeCapacity(@intFromEnum(l.name));
+        buf.appendAssumeCapacity(@intFromEnum(l.src));
+        buf.appendAssumeCapacity(@intFromEnum(l.tgt));
+    }
     return self.extra.appendSliceContiguous(self.arena, buf.items);
 }
 
@@ -1159,7 +1241,10 @@ fn modelData(self: *const InternPool, off: u32) Key.Model {
     const dcount_at = off + 3 + on * 2;
     const dn = self.extra.get(dcount_at);
     const disch_raw = self.extra.sliceContiguous(dcount_at + 1, dn * 2);
-    return .{ .parent = parent, .home = home, .overlay = @ptrCast(overlay_raw), .dischargers = @ptrCast(disch_raw) };
+    const lcount_at = dcount_at + 1 + dn * 2;
+    const ln = self.extra.get(lcount_at);
+    const lex_raw = self.extra.sliceContiguous(lcount_at + 1, ln * 4);
+    return .{ .parent = parent, .home = home, .overlay = @ptrCast(overlay_raw), .dischargers = @ptrCast(disch_raw), .lexical = @ptrCast(lex_raw) };
 }
 
 // -- signature encoding (`[result, result_refined, argc, a0, …]`) ----------------------

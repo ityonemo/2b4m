@@ -103,6 +103,11 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
     // here (const-vs-func kind check) since the target's KIND is resolved at this point.
     var overlay: std.ArrayList(InternPool.Key.Mapping) = .empty;
     var dischargers: std.ArrayList(InternPool.Key.Mapping) = .empty; // (target-symbol, establishing-fact)
+    // LEXICAL entries: a mapping written at an ALIAS name binds that NAME, not the alias's
+    // target — otherwise mapping one of two sibling aliases of a single origin would move the
+    // other (and the root), since alias-collapse makes them ONE Index. Populated alongside the
+    // Index-keyed overlay whenever the mapping's source resolves to an alias declaration.
+    var lexical: std.ArrayList(InternPool.Key.Lexical) = .empty;
     // `src: D` with D a DEFINE (a macro, no Index): not an overlay entry — recorded on the
     // Context at publish so the expansion pass substitutes D's body for `src` in a transfer.
     var define_targets: std.ArrayList(Context.ModelDefineTarget) = .empty;
@@ -111,7 +116,9 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         const mapping = identMapping(im);
         // the SHAPE of a `:` map, read off the source's own declaration before any demand
         // resolves it (the demand tables would only say "names a fact, not a symbol", twice).
+        var src_file = task.file; // the file the mapping's source NAME was written in
         if (try mappingDecl(self, h, task.file, mapping.source, &blocker)) |sd| {
+            src_file = sd.file;
             const t = try tokText(self, mapping.source);
             switch (sd.decl.*) {
                 .define => return diagAt(self, task, mapping.source.start, "'{s}' is a transparent (`define`d) symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead", .{t}),
@@ -132,6 +139,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         const tgt = try resolveEntity(self, h, task.file, source, mapping.target, .ident, &blocker);
         if (src) |s| if (tgt) |t| {
             try overlay.append(self.arena, .{ .src = s, .tgt = t });
+            try lexical.append(self.arena, .{ .ns = try self.interner.namespace(.universe, src_file), .name = mapping.source.name, .src = s, .tgt = t });
             // witness clauses: kind-check against the resolved TARGET, resolve each discharger
             // fact, and record `(target-symbol, fact)` into the model's discharger table (keyed
             // by the target symbol so the transfer's discharge walk finds it in target space).
@@ -146,7 +154,9 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         // reads a file's declarations, and demanding that parse early perturbs the engine's
         // schedule corpus-wide.
         var src_arms: usize = 0;
+        var src_file = task.file; // the file the mapping's source NAME was written in
         if (try mappingDecl(self, h, task.file, mapping.source, &blocker)) |sd| {
+            src_file = sd.file;
             const t = try tokText(self, mapping.source);
             switch (sd.decl.*) {
                 // A DEFINITION BLOCK's symbol IS a legal `<-` source: its clauses are axioms
@@ -259,7 +269,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
 
     // everything resolved — build the model (deduped via get, under the write lock) and
     // publish its Index into IdentKV under M's name; then record its define targets.
-    const model_ix = try self.idents.publish(self.io, key, .{ .model = .{ .parent = .universe, .overlay = try overlay.toOwnedSlice(self.arena), .dischargers = try dischargers.toOwnedSlice(self.arena), .home = task.file } });
+    const model_ix = try self.idents.publish(self.io, key, .{ .model = .{ .parent = .universe, .overlay = try overlay.toOwnedSlice(self.arena), .dischargers = try dischargers.toOwnedSlice(self.arena), .home = task.file, .lexical = try lexical.toOwnedSlice(self.arena) } });
     try self.recordModelDefineTargets(model_ix, define_targets.items);
 }
 
@@ -311,7 +321,7 @@ fn mappingDecl(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: T
                 if (owner != h.self_index) blocker.* = owner;
                 return null;
             },
-            .done => |ix| switch (self.interner.keyOf(ix)) {
+            .done => |d| switch (self.interner.keyOf(d.index)) {
                 .import => |imp| target_file = self.interner.keyOf(imp.namespace).namespace.file,
                 else => return null,
             },
@@ -418,7 +428,7 @@ fn resolveEntity(self: *Context, h: *Engine.Handle, file: InternPool.Index, sour
                 if (owner != h.self_index) blocker.* = owner;
                 return null;
             },
-            .done => |ix| switch (self.interner.keyOf(ix)) {
+            .done => |d| switch (self.interner.keyOf(d.index)) {
                 .import => |imp| {
                     target_ns = imp.namespace;
                     target_file = self.interner.keyOf(imp.namespace).namespace.file;
@@ -435,7 +445,7 @@ fn resolveEntity(self: *Context, h: *Engine.Handle, file: InternPool.Index, sour
                 return null;
             };
             return switch (st) {
-                .done => |ix| ix,
+                .done => |d| d.index,
                 .in_flight => |owner| blk: {
                     if (owner != h.self_index) blocker.* = owner;
                     break :blk null;
@@ -474,7 +484,7 @@ fn resolveProjection(self: *Context, h: *Engine.Handle, file: InternPool.Index, 
         return null;
     };
     const model_ix = switch (mstate) {
-        .done => |ix| ix,
+        .done => |d| d.index,
         .in_flight => |owner| {
             if (owner != h.self_index) blocker.* = owner;
             return null;
@@ -494,7 +504,7 @@ fn resolveProjection(self: *Context, h: *Engine.Handle, file: InternPool.Index, 
                 if (owner != h.self_index) blocker.* = owner;
                 return null;
             },
-            .done => |ix| switch (self.interner.keyOf(ix)) {
+            .done => |d| switch (self.interner.keyOf(d.index)) {
                 .import => |imp| proj_file = self.interner.keyOf(imp.namespace).namespace.file,
                 else => return null,
             },
@@ -597,8 +607,8 @@ test "model: overlay populated from same-file symbol + obligation mappings; dedu
     try testing.expectEqual(@as(usize, 2), model.model.overlay.len);
 
     // resolve the four entities independently to check the overlay maps src->tgt correctly.
-    const srcF = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("srcF") }).?).done;
-    const tgtF = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("tgtF") }).?).done;
+    const srcF = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("srcF") }).?).done.index;
+    const tgtF = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("tgtF") }).?).done.index;
     const srcAx = (ctx.facts.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("srcAx") }).?).proven;
     const tgtAx = (ctx.facts.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("tgtAx") }).?).proven;
 
@@ -614,4 +624,84 @@ test "model: overlay populated from same-file symbol + obligation mappings; dedu
         }
     }
     try testing.expect(saw_sym and saw_obl);
+}
+
+test "model: a sort-alias mapping is LEXICAL — siblings of the alias target are untouched" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var threaded: std.Io.Threaded = .init(arena, .{});
+    const io = threaded.io();
+
+    // USER SPEC 2026-12-08. A `model` mapping an ALIAS binds the NAME it is given; it does NOT
+    // re-interpret the alias's TARGET. So mapping `MySort1` must leave `MySort2` (a SIBLING
+    // alias of the same root) alone, while `MySort3` (which aliases `MySort1`) INHERITS the
+    // remapping. The root itself is never overloaded.
+    //
+    //   MySort1 -> NewSort    (mapped directly)
+    //   MySort2 -> BaseSort   (reaches the root independently — untouched)
+    //   MySort3 -> NewSort    (aliases MySort1, so it follows)
+    //   BaseSort -> BaseSort  (the root is never overloaded)
+    //
+    // Alias-collapse (`Mint.existing`) gives all three aliases BaseSort's Index, so the
+    // Index-keyed overlay alone has ONE key for four names. Two things make the spec hold:
+    // the model's LEXICAL run (a mapping is a `(namespace, name)` pair) and `Done.via` (the
+    // one-hop alias edge, so MySort3 can ask whether MySort1 is mapped).
+    const ctx = try fixtureCtx(arena, io, "/t/lex.b4m",
+        \\sort BaseSort
+        \\sort MySort1 = BaseSort
+        \\sort MySort2 = BaseSort
+        \\sort MySort3 = MySort1
+        \\sort NewSort
+        \\const useOne: MySort1
+        \\const useTwo: MySort2
+        \\const useThree: MySort3
+        \\model SubstituteSorts {
+        \\  MySort1: NewSort
+        \\  }
+    );
+    const f = try ctx.fileIndex("/t/lex.b4m");
+    const mname = try ctx.interner.internString("SubstituteSorts");
+
+    var eng = Engine.init(arena, ctx, ctx.io);
+    defer eng.deinit();
+    _ = try eng.rack(try new(arena, .{ .file = f, .name = mname, .loc = 0 }));
+    // resolution is DEMAND-DRIVEN: racking the model alone demands only the names its block
+    // mentions, so the sibling alias and the chained one must be demanded explicitly.
+    for ([_][]const u8{ "BaseSort", "MySort1", "MySort2", "MySort3", "NewSort" }) |n| {
+        _ = try eng.rack(try FetchTask.new(arena, .{ .file = f, .name = try ctx.interner.internString(n), .loc = 0 }));
+    }
+    try eng.run();
+    try testing.expectEqual(eng.racked, eng.completed);
+    try testing.expectEqual(@as(usize, 0), ctx.sink.list.items.len);
+
+    const ns = try ctx.interner.namespace(.universe, f);
+    const model_ix = (ctx.idents.lookup(io, .{ .namespace = ns, .name = mname }).?).done.index;
+
+    const base = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("BaseSort") }).?).done.index;
+    const new_sort = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("NewSort") }).?).done.index;
+    const s1 = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("MySort1") }).?).done.index;
+    const s2 = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("MySort2") }).?).done.index;
+    const s3 = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("MySort3") }).?).done.index;
+
+    // DIAGNOSTIC DUMP while this is red: print what each name resolves to, so a reader sees
+    // the collapse rather than inferring it from one failed assertion.
+    // resolution goes through `IdentKV.modelImage`: `applyModel` alone keys on the Index,
+    // which alias-collapse has made identical for all four spellings.
+    const image = struct {
+        fn of(c: *Context, m: InternPool.Index, n: InternPool.Index, nm: []const u8) !InternPool.Index {
+            const k: IdentKV.Key = .{ .namespace = n, .name = try c.interner.internString(nm) };
+            return c.idents.modelImage(c.io, m, k, c.idents.lookup(c.io, k).?.done);
+        }
+    };
+    _ = .{ s1, s2, s3 }; // demanded above so every name is resolved; the images are read by name
+
+    // the MAPPED name moves
+    try testing.expectEqual(new_sort, try image.of(ctx, model_ix, ns, "MySort1"));
+    // the name that ALIASES the mapped one FOLLOWS it — one hop up `Done.via`
+    try testing.expectEqual(new_sort, try image.of(ctx, model_ix, ns, "MySort3"));
+    // the SIBLING alias does NOT move — it reaches the root independently
+    try testing.expectEqual(base, try image.of(ctx, model_ix, ns, "MySort2"));
+    // nor does the ROOT itself
+    try testing.expectEqual(base, try image.of(ctx, model_ix, ns, "BaseSort"));
 }

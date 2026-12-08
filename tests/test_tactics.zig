@@ -470,6 +470,32 @@ pub fn addTests(
     // the unmapped axiom stays in source terms and fails to match the relativized claim.
     ctx.fail(&.{ "check", "tests/cases/model/alias/model_alias_borrowed_bad.b4m" }, "tests/cases/model/alias/model_alias_borrowed_base.b4m:12:4: error: Undischarged@unitTwice: step claims 'forall a: T; add(Z, a) = a' but the axiom derives 'forall a: S; op(U, a) = a'\n");
 
+    // TWO ALIASES OF ONE ORIGIN, PLAYING TWO ROLES — a model maps one and must leave the other
+    // alone. `model_alias_two_roles_source.b4m` declares `sort Value = b.Thing` and
+    // `sort Tag = b.Thing`; the model sends the VALUE role to `Target` and leaves the TAG role at
+    // `Thing`. THE INTENDED READING (user ruling 2026-12-08) is that a `:` mapping binds the NAME
+    // it is given, lexically — alias collapse at DECLARATION is correct and stays, but `model`
+    // should not re-interpret the alias's TARGET and so drag every other alias of that origin
+    // along.
+    //
+    // HOW: alias-collapse gives `Value` and `Tag` ONE Index, so the Index-keyed overlay alone
+    // has one key for both names and `applyModel` had to answer the same for each — mapping
+    // `Value` moved `Tag`, and `tag_below` read as taking the mapped sort. A model now also
+    // carries a LEXICAL run — each `:` mapping as the `(namespace, name)` pair it was written
+    // at — and `IdentKV.modelImage` consults that first (see `InternPool.applyModelNamed`).
+    // Regression: the minimal trigger was a `forall` binder at the UNMAPPED role, failing at
+    // the transferred STATEMENT rather than at any proof step.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles.b4m" });
+
+    // ... and the full spec at the integration level: a root with TWO sibling aliases plus a
+    // THIRD aliasing one of them, and a model mapping exactly one name. The three transfers
+    // in `model_alias_lexical_chain_user.b4m` land in two places — the mapped name AND the
+    // one chained off it arrive over `NewSort` (the chain follows one `IdentKV.Done.via` hop
+    // at a time), the SIBLING arrives unchanged over `BaseSort`. Regression: the sibling used
+    // to arrive over `NewSort` too, and the chained one could not follow at all because the
+    // alias edge was consumed by collapse and recorded nowhere.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_lexical_chain_user.b4m" });
+
     // SCHEMA TRANSFER through a guarded model: a source induction SCHEMA (elemInduction) is
     // discharged by a local guard-relativized schema (goodInduction); a local schema cites it
     // `[using model(...) source.elemInduction]`, and INSTANTIATING that schema makes the step

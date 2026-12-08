@@ -48,7 +48,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
                     if (owner != h.self_index) blocker = owner;
                     continue;
                 },
-                .done => |ix| switch (ctx.interner.keyOf(ix)) {
+                .done => |d| switch (ctx.interner.keyOf(d.index)) {
                     .import => |m| {
                         target_ns = m.namespace;
                         target_file = ctx.interner.keyOf(m.namespace).namespace.file;
@@ -211,7 +211,7 @@ fn factOrigin(
                 return .suspended;
             };
             const ix = switch (state) {
-                .done => |ix| ix,
+                .done => |resolved| resolved.index,
                 .in_flight => |owner| {
                     if (owner != h.self_index) h.suspendOn(owner);
                     return .suspended;

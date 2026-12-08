@@ -452,7 +452,7 @@ fn demandQualifiedCiteFiles(self: *Prove, c: ast.Step.Claim) Allocator.Error!?En
         if (tok.qualifier == InternPool.Index.none) continue;
         const state = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = self.ns, .name = tok.qualifier }) orelse continue;
         const ix = switch (state) {
-            .done => |x| x,
+            .done => |d| d.index,
             .in_flight => continue,
         };
         const nsix = switch (self.ctx.interner.keyOf(ix)) {
@@ -706,7 +706,7 @@ fn qualifierFile(self: *Prove, tok: lexer.Token) Error!?InternPool.Index {
 fn importFile(self: *Prove, itok: lexer.Token) Error!?InternPool.Index {
     const st = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = self.ns, .name = tokName(itok) }) orelse return null;
     const ix = switch (st) {
-        .done => |x| x,
+        .done => |d| d.index,
         .in_flight => return null,
     };
     return switch (self.ctx.interner.keyOf(ix)) {
@@ -2003,7 +2003,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
             return .{ .blocked = try self.h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = self.file, .name = mtok.qualifier, .loc = mtok.start, .loc_file = self.file })) };
         switch (qst) {
             .in_flight => |owner| return .{ .blocked = owner },
-            .done => |ix| switch (self.ctx.interner.keyOf(ix)) {
+            .done => |d| switch (self.ctx.interner.keyOf(d.index)) {
                 .import => |imp| model_ns = imp.namespace,
                 else => {
                     self.ctx.sink.add(self.diagFile(), mtok.start, "'{s}' does not name an import, so '{s}' cannot be a model in it", .{ self.ctx.interner.stringBytes(mtok.qualifier), self.text(mtok) }) catch return error.OutOfMemory;
@@ -2023,7 +2023,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
         return .failed;
     };
     const model_ix = switch (mstate) {
-        .done => |ix| ix,
+        .done => |d| d.index,
         .in_flight => |owner| return .{ .blocked = owner },
     };
     if (self.ctx.interner.keyOf(model_ix) != .model) {
@@ -2054,7 +2054,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
             return .{ .blocked = try self.h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = self.file, .name = rtok.qualifier, .loc = rtok.start, .loc_file = self.file })) };
         };
         break :blk switch (imp_state) {
-            .done => |ix| switch (self.ctx.interner.keyOf(ix)) {
+            .done => |d| switch (self.ctx.interner.keyOf(d.index)) {
                 .import => |imp| self.ctx.interner.keyOf(imp.namespace).namespace.file,
                 else => {
                     self.ctx.sink.add(self.diagFile(), rtok.start, "'{s}' is not a namespace", .{qtext}) catch return error.OutOfMemory;
@@ -2150,7 +2150,7 @@ fn transfersSchema(self: *Prove, c: ast.Step.Claim) Allocator.Error!union(enum) 
             return .{ .blocked = try self.h.rackIndexed(try FetchTask.new(self.ctx.arena, .{ .file = self.file, .name = rtok.qualifier, .loc = rtok.start, .loc_file = self.file })) };
         switch (st) {
             .in_flight => |owner| return if (owner != self.h.self_index) .{ .blocked = owner } else .no,
-            .done => |ix| switch (self.ctx.interner.keyOf(ix)) {
+            .done => |d| switch (self.ctx.interner.keyOf(d.index)) {
                 .import => |imp| src_file = self.ctx.interner.keyOf(imp.namespace).namespace.file,
                 else => return .no,
             },
@@ -2390,7 +2390,7 @@ fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
     const istate = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = self.ns, .name = tokName(itok) }) orelse
         return self.fail(itok.start, "unknown import '{s}'", .{self.text(itok)});
     const imp_ix = switch (istate) {
-        .done => |ix| ix,
+        .done => |d| d.index,
         .in_flight => return self.fail(itok.start, "unknown import '{s}'", .{self.text(itok)}),
     };
     const imp_ns = switch (self.ctx.interner.keyOf(imp_ix)) {
@@ -3064,7 +3064,7 @@ fn admitModel(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     const mstate = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = model_ns, .name = tokName(mtok) }) orelse
         return self.fail(mtok.start, "unknown model '{s}'", .{self.text(mtok)});
     const model_ix = switch (mstate) {
-        .done => |ix| ix,
+        .done => |d| d.index,
         .in_flight => return self.fail(mtok.start, "unknown model '{s}'", .{self.text(mtok)}),
     };
     if (self.ctx.interner.keyOf(model_ix) != .model)

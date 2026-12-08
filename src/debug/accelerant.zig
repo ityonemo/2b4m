@@ -644,7 +644,7 @@ fn resolveTower(arena: Allocator, loaded: root.LoadedProject, models: []const []
         const st = loaded.context.idents.lookup(loaded.context.io, .{ .namespace = ns, .name = name_id }) orelse
             return .{ .err = try std.fmt.allocPrint(arena, "error: no model '{s}' in this file\n", .{name}) };
         const ix = switch (st) {
-            .done => |d| d,
+            .done => |d| d.index,
             .in_flight => return .{ .err = try std.fmt.allocPrint(arena, "error: '{s}' did not finish resolving\n", .{name}) },
         };
         if (loaded.interner.keyOf(ix) != .model)
@@ -721,7 +721,7 @@ fn modelLabel(
         const name_id = loaded.interner.internString(name) catch return error.OutOfMemory;
         const st = loaded.context.idents.lookup(loaded.context.io, .{ .namespace = ns, .name = name_id }) orelse continue;
         const declared = switch (st) {
-            .done => |dd| dd,
+            .done => |dd| dd.index,
             .in_flight => continue,
         };
         if (declared == ix) return try std.fmt.allocPrint(arena, "--model {s}", .{name});

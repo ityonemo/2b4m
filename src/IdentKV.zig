@@ -26,8 +26,24 @@ pub const Key = struct { namespace: InternPool.Index, name: InternPool.StrId };
 /// The stored value: `done` (the interned identifier token — durable) or `in_flight` (the
 /// `TaskIndex` currently fetching it; others block on it). "Absent" = no map entry.
 pub const State = union(enum) {
-    done: InternPool.Index,
+    done: Done,
     in_flight: Engine.TaskIndex,
+};
+
+/// A resolved identifier: its interned `Index`, plus — when this name is an ALIAS — the
+/// IMMEDIATE target it aliases, one hop up.
+///
+/// WHY THE HOP IS KEPT. Alias-collapse binds `sort A = B` to B's own Index, which is what the
+/// kernel wants (identity by origin) but erases that `A` got there VIA `B`. A `model` mapping
+/// an alias binds a NAME, so resolving `A` under a model must be able to ask "is my immediate
+/// target mapped?" and climb one link at a time. The question is asked LAZILY, when `A` is
+/// demanded — which is why the edge is recorded at publish rather than found by scanning a
+/// file's aliases: a forward scan sees only what has already been fetched, and fetch order is
+/// scheduling, not content.
+pub const Done = struct {
+    index: InternPool.Index,
+    /// the immediate alias target's `(namespace, name)`, or null when this is not an alias
+    via: ?Key = null,
 };
 
 /// What `claimOrLookup` tells a FetchTask to do (the entry protocol's 3 branches):
@@ -70,7 +86,7 @@ pub fn nameOf(self: *IdentKV, io: std.Io, namespace: InternPool.Index, index: In
     while (it.next()) |entry| {
         if (entry.key_ptr.namespace != namespace) continue;
         switch (entry.value_ptr.*) {
-            .done => |ix| if (ix == index) return entry.key_ptr.name,
+            .done => |d| if (d.index == index) return entry.key_ptr.name,
             .in_flight => {},
         }
     }
@@ -84,7 +100,7 @@ pub fn claimOrLookup(self: *IdentKV, io: std.Io, key: Key, self_task: Engine.Tas
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
     if (self.map.get(key)) |state| return switch (state) {
-        .done => |index| .{ .done = index },
+        .done => |d| .{ .done = d.index },
         .in_flight => |task| .{ .in_flight = task },
     };
     try self.map.put(self.pool.arena, key, .{ .in_flight = self_task });
@@ -109,8 +125,44 @@ pub const Mint = union(enum) {
     /// local name to the target's origin Index, so kernel terms + lookups coincide
     /// (identity by origin, transitive to the defining entity). The fetcher resolves the
     /// target (demanding it + walking a chain of aliases) and publishes its Index here.
-    existing: InternPool.Index,
+    /// `via` is the IMMEDIATE target's key, kept so model resolution can climb one hop (see
+    /// `Done.via`); null for a non-alias mint.
+    existing: struct { index: InternPool.Index, via: ?Key = null },
 };
+
+/// The MODEL IMAGE of a resolved name: what `key` denotes under `model`.
+///
+/// The rule — a model maps `(namespace, name)` PAIRS, and an alias follows what it aliases:
+///   1. if the model maps `key` itself, that is the answer;
+///   2. else if `key` is an alias (`resolved.via`), ask the same question of its IMMEDIATE
+///      target, one hop at a time;
+///   3. else `applyModelNamed` decides for the name as written — which is where a SIBLING
+///      alias of a mapped name is left untouched, and where the Index-keyed overlay still
+///      applies to a name the model never spelled.
+///
+/// Each hop asks only "is this exact pair mapped?" (`lexicalImageOf`): a name we climbed to
+/// is asked about on its own terms, so the sibling verdict — which speaks for the name the
+/// caller WROTE — must not short-circuit the walk. Lazy-safe: every `via` edge was recorded
+/// when its own name was fetched, so no hop depends on declarations not yet demanded.
+pub fn modelImage(self: *IdentKV, io: std.Io, model: InternPool.Index, key: Key, resolved: Done) InternPool.Index {
+    if (model == InternPool.Index.none or model == .universe) return resolved.index;
+    var cur_key = key;
+    var cur = resolved;
+    var hops: usize = 0;
+    while (hops < 64) : (hops += 1) { // a cycle is impossible (an alias resolves before it publishes), but never spin
+        if (self.pool.lexicalImageOf(model, cur_key.namespace, cur_key.name, cur.index)) |mapped| return mapped;
+        const via = cur.via orelse break; // not an alias: nothing left to ask
+        const up = self.lookup(io, via) orelse break;
+        switch (up) {
+            .done => |d| {
+                cur_key = via;
+                cur = d;
+            },
+            .in_flight => break,
+        }
+    }
+    return self.pool.applyModelNamed(model, key.namespace, key.name, resolved.index);
+}
 
 /// SUCCESS transition: the claiming task fetched `key`, so mint its concrete identifier
 /// (per `mint`) and flip the entry in_flight -> done. Returns the identifier `Index`. The
@@ -120,7 +172,8 @@ pub fn publish(self: *IdentKV, io: std.Io, key: Key, mint: Mint) std.mem.Allocat
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
     const index = try self.mintUnderLock(mint);
-    try self.map.put(self.pool.arena, key, .{ .done = index });
+    const via: ?Key = if (mint == .existing) mint.existing.via else null;
+    try self.map.put(self.pool.arena, key, .{ .done = .{ .index = index, .via = via } });
     return index;
 }
 
@@ -134,7 +187,7 @@ fn mintUnderLock(self: *IdentKV, mint: Mint) std.mem.Allocator.Error!InternPool.
         .pred => |c| self.pool.mintPred(c),
         .import => |m| self.pool.mintImport(m),
         .model => |m| self.pool.intern(.{ .model = m }), // deduped by content (parent+overlay)
-        .existing => |ix| ix, // alias-collapse: bind to the target's origin Index, mint nothing
+        .existing => |e| e.index, // alias-collapse: bind to the target's origin Index, mint nothing
     };
 }
 

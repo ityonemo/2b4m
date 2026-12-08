@@ -142,7 +142,7 @@ const Expander = struct {
             return null;
         };
         const imp = switch (state) {
-            .done => |ix| ix,
+            .done => |d| d.index,
             .in_flight => |owner| {
                 self.blocker = owner;
                 return null;
@@ -293,7 +293,7 @@ const Expander = struct {
             return null;
         };
         return switch (state) {
-            .done => |ix| ix,
+            .done => |d| d.index,
             .in_flight => |owner| {
                 self.blocker = owner;
                 return null;

@@ -1063,11 +1063,16 @@ fn resolveQualified(self: *Elab, tok: lexer.Token) Error!Qualified {
 
 /// A `done` IdentKV entry's Index, or null. The read pass ran first, so a live name is
 /// expected to be done; absent/in-flight reads as unresolved (diagnosed by callers).
-/// The resolved source Index is filtered through `self.model` (identity for `.universe`),
-/// so a model proof remaps source symbols to their targets (Step 13).
+/// The resolved name is filtered through `self.model` BY NAME (`IdentKV.modelImage`; identity
+/// for `.universe`), so a model proof remaps source symbols to their targets (Step 13) without
+/// an alias mapping leaking onto its siblings or its root.
 fn lookupIdent(self: *Elab, ns: InternPool.Index, name: StrId) ?InternPool.Index {
     if (self.idents.lookup(self.io, .{ .namespace = ns, .name = name })) |state| switch (state) {
-        .done => |ix| return self.interner.applyModel(self.model, ix),
+        // BY NAME, not only by Index: a model mapping written at an ALIAS binds that NAME, and
+        // alias-collapse makes sibling aliases of one origin a single Index (see
+        // `InternPool.applyModelNamed`). CLIMB the alias chain one hop at a time, so a name
+        // that aliases a mapped name follows it (`Done.via` is that edge).
+        .done => |d| return self.modelImageOf(ns, name, d),
         .in_flight => return null,
     };
     // MODEL-HOME fallback (13e): a transferred proof's re-elaborated synthetics mention
@@ -1079,12 +1084,18 @@ fn lookupIdent(self: *Elab, ns: InternPool.Index, name: StrId) ?InternPool.Index
             const hns = self.interner.namespace(.universe, home) catch return null;
             if (hns != ns) if (self.idents.lookup(self.io, .{ .namespace = hns, .name = name })) |state| switch (state) {
                 // a home-file symbol is already in TARGET terms — no applyModel remap.
-                .done => |ix| return ix,
+                .done => |d| return d.index,
                 .in_flight => return null,
             };
         }
     }
     return null;
+}
+
+/// The model image of a resolved name — the climb lives on IdentKV (`modelImage`), beside the
+/// `via` edges it walks.
+fn modelImageOf(self: *Elab, ns: InternPool.Index, name: StrId, resolved: IdentKV.Done) InternPool.Index {
+    return self.idents.modelImage(self.io, self.model, .{ .namespace = ns, .name = name }, resolved);
 }
 
 /// A quantifier binder may not shadow an expression-local, a proof-local, or an
@@ -1564,7 +1575,7 @@ test "elab: a `requires` guard is REQUIRED at the call — unknown is one diagno
     // TEACH `le(a, a)` (as a proved step 7 of the root block) → accepted, no new diagnosis, and
     // the teaching step is recorded reachable.
     k.missed = false;
-    const a_ix = w.idents.lookup(w.io, .{ .namespace = w.ns, .name = try w.interner.internString("a") }).?.done;
+    const a_ix = w.idents.lookup(w.io, .{ .namespace = w.ns, .name = try w.interner.internString("a") }).?.done.index;
     const a_term = try w.scratch.addApp(.app, @enumFromInt(@intFromEnum(a_ix)), &.{});
     const le_a_a = try w.scratch.addApp(.pred, @enumFromInt(@intFromEnum(w.le_p)), &.{ a_term, a_term });
     try k.teach(arena, le_a_a, @enumFromInt(0), 7);
@@ -1685,7 +1696,7 @@ test "elab: the proof table — a taught COMPOUND is found at another occurrence
     k.* = .{ .blocks = blocks };
 
     // teach `inH(add(a, a))` INSIDE block 1 (say by a step there).
-    const a_ix = w.idents.lookup(w.io, .{ .namespace = w.ns, .name = try w.interner.internString("a") }).?.done;
+    const a_ix = w.idents.lookup(w.io, .{ .namespace = w.ns, .name = try w.interner.internString("a") }).?.done.index;
     const a_term = try w.scratch.addApp(.app, @enumFromInt(@intFromEnum(a_ix)), &.{});
     const aa = try w.scratch.addApp(.app, @enumFromInt(@intFromEnum(w.add_f)), &.{ a_term, a_term });
     const inh_aa = try w.scratch.addApp(.pred, @enumFromInt(@intFromEnum(w.inh_p)), &.{aa});
@@ -1722,7 +1733,7 @@ test "elab: collectObligations reads a term's guarded applications — refined p
     const w = try World.init(arena);
     try w.publishGuardedDiv();
     const p = w.scratch;
-    const a_ix = w.idents.lookup(w.io, .{ .namespace = w.ns, .name = try w.interner.internString("a") }).?.done;
+    const a_ix = w.idents.lookup(w.io, .{ .namespace = w.ns, .name = try w.interner.internString("a") }).?.done.index;
     const a_term = try p.addApp(.app, @enumFromInt(@intFromEnum(a_ix)), &.{});
     const aa = try p.addApp(.app, @enumFromInt(@intFromEnum(w.add_f)), &.{ a_term, a_term });
     const inh_aa = try p.addApp(.pred, @enumFromInt(@intFromEnum(w.inh_p)), &.{aa});

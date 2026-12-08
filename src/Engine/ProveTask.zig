@@ -593,7 +593,7 @@ fn demandFactTarget(self: *Context, task: *ProveTask, h: *Engine.Handle, tok: le
                 if (owner != h.self_index) h.suspendOn(owner);
                 return null;
             },
-            .done => |ix| switch (self.interner.keyOf(ix)) {
+            .done => |d| switch (self.interner.keyOf(d.index)) {
                 .import => |m| {
                     target_ns = m.namespace;
                     target_file = self.interner.keyOf(m.namespace).namespace.file;

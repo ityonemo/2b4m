@@ -54,8 +54,8 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
         }
         switch (st.?) {
             .in_flight => |owner| return owner,
-            .done => |ix| if (site.ctx.interner.keyOf(ix) == .import) {
-                tfile = site.ctx.interner.keyOf(site.ctx.interner.keyOf(ix).import.namespace).namespace.file;
+            .done => |d| if (site.ctx.interner.keyOf(d.index) == .import) {
+                tfile = site.ctx.interner.keyOf(site.ctx.interner.keyOf(d.index).import.namespace).namespace.file;
             },
         }
     }
@@ -182,7 +182,7 @@ fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops) Err
                 site.producer_blocker = owner;
                 return null;
             },
-            .done => |ix| switch (site.ctx.interner.keyOf(ix)) {
+            .done => |d| switch (site.ctx.interner.keyOf(d.index)) {
                 .import => |m| {
                     ns = m.namespace;
                     file = site.ctx.interner.keyOf(m.namespace).namespace.file;
@@ -208,7 +208,7 @@ fn demandWellKnown(site: *Site, ns: InternPool.Index, file: InternPool.Index, na
         return null;
     };
     const ix = switch (st) {
-        .done => |x| site.ctx.interner.applyModel(site.model, x),
+        .done => |d| site.ctx.interner.applyModel(site.model, d.index),
         .in_flight => |owner| {
             site.producer_blocker = owner;
             return null;

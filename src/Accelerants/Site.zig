@@ -119,7 +119,7 @@ pub fn citedFactFile(self: *const Site, t: lexer.Token) ?InternPool.Index {
     if (t.qualifier == InternPool.Index.none) return self.file;
     const st = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = self.ns, .name = t.qualifier }) orelse return null;
     const ix = switch (st) {
-        .done => |x| x,
+        .done => |d| d.index,
         .in_flight => return null,
     };
     if (self.ctx.interner.keyOf(ix) != .import) return null;
@@ -366,7 +366,7 @@ pub fn resolveQualifier(self: *const Site, tok: lexer.Token) Error!InternPool.In
         return self.fail(tok.start, "unknown namespace '{s}'", .{qtext});
     };
     return switch (state) {
-        .done => |ix| switch (self.ctx.interner.keyOf(ix)) {
+        .done => |d| switch (self.ctx.interner.keyOf(d.index)) {
             .import => |m| m.namespace,
             else => self.fail(tok.start, "'{s}' is not a namespace", .{qtext}),
         },

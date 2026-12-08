@@ -153,7 +153,10 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
                         error.OutOfMemory => return error.OutOfMemory,
                         error.Unresolved => return,
                     };
-                    _ = try self.idents.publish(self.io, key, .{ .existing = target });
+                    // carry the ALIAS EDGE (this name -> its IMMEDIATE target) so a model
+                    // mapping can climb one hop at a time; see `IdentKV.Done.via`.
+                    const via = try aliasVia(self, h, task.file, a.target);
+                    _ = try self.idents.publish(self.io, key, .{ .existing = .{ .index = target, .via = via } });
                     return;
                 },
                 // `sort H = G where inH [and inK …]` → a REFINED sort
@@ -315,7 +318,29 @@ fn publishAlias(self: *Context, h: *Engine.Handle, task: FetchTask, key: IdentKV
         self.sink.add(self.diagFile(task.file), a.target.start, "'{s}' is not a {s}", .{ self.interner.stringBytes(a.target.name), kind.label() }) catch return error.OutOfMemory;
         return; // no publish
     }
-    _ = try self.idents.publish(self.io, key, .{ .existing = target });
+    const via = try aliasVia(self, h, task.file, a.target);
+    _ = try self.idents.publish(self.io, key, .{ .existing = .{ .index = target, .via = via } });
+}
+
+/// The `(namespace, name)` an alias's TARGET TOKEN names — the one-hop edge recorded in
+/// `IdentKV.Done.via`. A qualified target resolves through its import to the child file's
+/// namespace; an unqualified one stays in `file`'s own. Returns null if the qualifier is not
+/// resolvable yet (the edge is an optimisation for model resolution, never a correctness
+/// requirement, so a miss degrades to today's behaviour rather than suspending).
+fn aliasVia(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: lexer.Token) std.mem.Allocator.Error!?IdentKV.Key {
+    _ = h;
+    var ns = self.interner.namespace(.universe, file) catch return null;
+    if (tok.qualifier != InternPool.Index.none) {
+        const st = self.idents.lookup(self.io, .{ .namespace = ns, .name = tok.qualifier }) orelse return null;
+        switch (st) {
+            .done => |d| switch (self.interner.keyOf(d.index)) {
+                .import => |imp| ns = imp.namespace,
+                else => return null,
+            },
+            .in_flight => return null,
+        }
+    }
+    return .{ .namespace = ns, .name = tok.name };
 }
 
 // --- layer-2 sub-demand resolution ----------------------------------------------------
@@ -333,7 +358,7 @@ const Demand = union(enum) { done: InternPool.Index, pending: Engine.TaskIndex }
 fn demandIdent(self: *Context, h: *Engine.Handle, file: InternPool.Index, name: InternPool.StrId, loc: u32) std.mem.Allocator.Error!Demand {
     const ns = try self.interner.namespace(.universe, file);
     if (self.idents.lookup(self.io, .{ .namespace = ns, .name = name })) |state| switch (state) {
-        .done => |ix| return .{ .done = ix },
+        .done => |d| return .{ .done = d.index },
         .in_flight => |owner| return .{ .pending = owner },
     };
     // absent: rack the sub-fetch ourselves. (A racing demander racks a duplicate — the
@@ -697,11 +722,11 @@ test "fetch: a `where`-alias produces a refined sort {parent, [guard]}" {
     try testing.expectEqual(@as(usize, 0), ctx.sink.list.items.len);
 
     const ns = try ctx.interner.namespace(.universe, f);
-    const pos_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = pos }).?.done;
+    const pos_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = pos }).?.done.index;
     const key = ctx.interner.keyOf(pos_ix).sort;
     try testing.expect(key.refinement != null); // a refined sort
-    const nat_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("Nat") }).?.done;
-    const nz_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("nonzero") }).?.done;
+    const nat_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("Nat") }).?.done.index;
+    const nz_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("nonzero") }).?.done.index;
     try testing.expectEqual(nat_ix, key.refinement.?.parent);
     try testing.expectEqual(@as(usize, 1), key.refinement.?.qualifiers.len);
     try testing.expectEqual(nz_ix, key.refinement.?.qualifiers[0]);
@@ -812,10 +837,10 @@ test "fetch layer 2: a func's sorts are sub-demanded; sig + param names assemble
 
     const ns = try ctx.interner.namespace(.universe, f);
     const nat_state = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("Nat") }).?;
-    const nat = nat_state.done; // the sub-demanded sort published
+    const nat = nat_state.done.index; // the sub-demanded sort published
 
     { // func add: sig (Nat,Nat)->Nat, unguarded, param names [a,b]
-        const add_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = add }).?.done;
+        const add_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = add }).?.done.index;
         const c = ctx.interner.keyOf(add_ix).func;
         try testing.expectEqual(InternPool.no_term, c.guard);
         const sig = ctx.interner.keyOf(c.sig).sig;
@@ -827,13 +852,13 @@ test "fetch layer 2: a func's sorts are sub-demanded; sig + param names assemble
         try testing.expectEqual(try ctx.interner.internString("b"), c.param_names[1]);
     }
     { // pred le: result is the reserved Prop
-        const le_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = le }).?.done;
+        const le_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = le }).?.done.index;
         const sig = ctx.interner.keyOf(ctx.interner.keyOf(le_ix).pred.sig).sig;
         try testing.expectEqual(InternPool.Index.none, sig.result); // a pred has NO result sort
         try testing.expectEqual(@as(usize, 2), sig.args.len);
     }
     { // const ZERO: sort Nat
-        const zero_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = zero }).?.done;
+        const zero_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = zero }).?.done.index;
         try testing.expectEqual(nat, ctx.interner.keyOf(zero_ix).constant.sort);
     }
 }
@@ -873,8 +898,8 @@ test "fetch layer 2: a qualified param sort walks import -> child file's sort" {
     const parent_ns = try ctx.interner.namespace(.universe, parent);
     const child_file = try ctx.fileIndex("/t/child.b4m");
     const child_ns = try ctx.interner.namespace(.universe, child_file);
-    const nat = ctx.idents.lookup(io, .{ .namespace = child_ns, .name = try ctx.interner.internString("Nat") }).?.done;
-    const dbl = ctx.idents.lookup(io, .{ .namespace = parent_ns, .name = double }).?.done;
+    const nat = ctx.idents.lookup(io, .{ .namespace = child_ns, .name = try ctx.interner.internString("Nat") }).?.done.index;
+    const dbl = ctx.idents.lookup(io, .{ .namespace = parent_ns, .name = double }).?.done.index;
     const sig = ctx.interner.keyOf(ctx.interner.keyOf(dbl).func.sig).sig;
     try testing.expectEqual(nat, sig.result);
     try testing.expectEqual(nat, sig.args[0]);
@@ -902,15 +927,15 @@ test "fetch layer 2: a guarded func ('requires') reifies its precondition into t
 
     try testing.expectEqual(@as(usize, 0), ctx.sink.list.items.len);
     const ns = try ctx.interner.namespace(.universe, f);
-    const dec_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = dec }).?.done;
+    const dec_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = dec }).?.done.index;
     const c = ctx.interner.keyOf(dec_ix).func;
     // a guard was reified (not `no_term`); rebuild it and check it is `pos(#g0)` — the
     // precondition over the param-0 fvar, ready for a call site to substitute the actual arg.
     try testing.expect(c.guard != InternPool.no_term);
     var scratch: term.Pool = .init(arena, arena);
     const g = try scratch.copyIn(ctx.interner, c.guard);
-    const pos_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("pos") }).?.done;
-    const nat_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("Nat") }).?.done;
+    const pos_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("pos") }).?.done.index;
+    const nat_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("Nat") }).?.done.index;
     const fv = try scratch.add(.{ .fvar = .{ .name = try ctx.interner.internString("#g0"), .sort = @enumFromInt(@intFromEnum(nat_ix)) } });
     const want = try scratch.addApp(.pred, @enumFromInt(@intFromEnum(pos_ix)), &.{fv});
     try testing.expect(scratch.alphaEq(g, want));

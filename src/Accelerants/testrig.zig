@@ -97,7 +97,7 @@ pub const Rig = struct {
     }
 
     fn lookup(ctx: *Context, ns: InternPool.Index, name: []const u8) !InternPool.Index {
-        return ctx.idents.lookup(ctx.io, .{ .namespace = ns, .name = try ctx.interner.internString(name) }).?.done;
+        return ctx.idents.lookup(ctx.io, .{ .namespace = ns, .name = try ctx.interner.internString(name) }).?.done.index;
     }
 
     /// A free variable of the ring sort.
