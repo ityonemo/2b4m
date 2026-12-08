@@ -151,13 +151,66 @@ vocabulary in T's namespace (`src/Accelerants/polycanon.zig` is the list) and ne
 a definition block, since it cites the clause as `definition{sub}{0}`; and a `model` block counts
 as "the first proof" for `--library`'s header rule, so it must sit BELOW every axiom of its file.
 
-**2. Re-root `cauchy-product.b4m`.** Replace `sort Real = real.Real` by the two-role pair;
-`crossTerm`, `diagonalUpTo`, `triangleUpTo`, `rowUpTo`, `shortenedRowsUpTo`,
-`weightedPartialSums`, `boundedWeightSum` land in `Value`; `abs`, `magSumUpTo`, bounds and ε's
-stay `Real`. The 39 cross-file facts it imports split the same way — the `real.*` order and
-arithmetic facts stay as they are (they are about bounds), the `series.*`/`limit.*` facts
-become `normed_series.*`. Expect this to be where the real work is: ~50 import lines and the
-guard obligations they carry. Check after every theorem; `exp-series.b4m` is the only consumer.
+**2. Re-root `cauchy-product.b4m` — DONE** (`5584f3f`, `1e91550`). The file moved to
+`std/real/normed-series/cauchy-product.b4m` and is a theory over `Value`: every series, fold and
+cross term in `Value`, every bound, ε and magnitude partial sum in `Real`. All 32 theorems carry
+over as the same proofs with the roles spelled apart; 35 theorems with 3 helper lemmas.
+`OK: 1891 declarations, 35 theorems proven`.
+
+What changed shape, and why:
+- **The absolute-convergence hypothesis is a REAL SEQUENCE, not a companion series.** A
+  companion `mags: Series` with `term(mags, i) = abs(term(a, i))` would be a series over `Real`,
+  and the abstract layer has one `Series` sort, over `Value`. Mertens now takes
+  `mags: sequence.Seq` with `at(mags, k) = magSumUpTo(a, k)` converging to `mtot`. Two lemmas
+  read it — `aConvergentRealSequenceHasSmallLateGaps` (a convergent real sequence is Cauchy) and
+  `theMagnitudeSumsAreAtMostTheirLimit` (the fold is nondecreasing) — replacing the three
+  `series_convergence.*` facts the ℝ file cited.
+- **The uniform bound on the shifted tails is re-proved** through the real sequence
+  `k ↦ |B_k − B|`, built by ℝ's `sequenceFromSpec`, shown to converge to zero from the normed
+  layer's ε–N meaning of convergence, then bounded by ℝ's `aConvergentSequenceIsBounded`. The
+  old proof applied that ℝ theorem to the `Value` partial-sum sequence directly.
+- **`normed-series.b4m` gained three obligations** — `theMeaningOfConvergence` (ε–N, in
+  `abs(sub(…))` form, which both carriers state verbatim once ℂ's `dist` macro expands),
+  `sequenceFromSpec` and `seriesFromSpec` for its own `Seq`/`Series` — discharged from each
+  carrier's limit and sequence theories exactly as `abstract_series` already is. Plus
+  `theMagnitudeFoldIsNondecreasing`, `theMagnitudeFoldIsMonotone`, `theMagnitudeIsNeverBelowZero`.
+- **ℝ's file at the old path is thin**: the six folds re-declared over `Real` with their 14
+  recursion axioms, one model block `ARealSeriesHasACauchyProduct` (repeating
+  `ARealSeriesIsNormed` line for line — a model is one overlay and cannot borrow another block's
+  discharges), and `mertensTheorem` restated in the companion-series form through
+  `theMagnitudeFoldIsTheCompanionsPartialSum`. `exp-series.b4m` is byte-for-byte untouched.
+- **A carrier re-declares the folds.** Confirmed by the phase-0 fixture and again here: a
+  transferred proof needs a target for every symbol it reaches, and the folds are the abstract
+  theory's own. Fourteen axioms per carrier is the price; the proofs are not repeated.
+
+Lessons that will recur in phase 3:
+- **The checker is the role auditor.** Rename the Real role out of the way first
+  (`edit rename ZERO REAL_ZERO`, keeping the file green), rewrite the header, then let
+  `check --fast` name each mismatched site; batch the fixes as line-range `sed`/`perl`
+  substitutions anchored on the theorem (`rng`/`lnum` helpers computed at run time) and
+  re-check. ~25 rounds for 7,000 lines. Multi-line formulas need `perl -0` patterns; a
+  single-line `sed` silently misses them.
+- **Hoisted ℝ identities split by role.** A hoist like `forall x, t, y: Real;
+  sub(add(x, t), y) = add(sub(x, y), t)` was used on BOTH roles; it needs a `Value` twin
+  (`aTermMovesOutOfADifference`, a lemma, since a hoist is flat and the proof needs blocks).
+- **A discharge of the wrong SHAPE is accepted at the block and fails at the first transfer.**
+  `theMagnitudeIsNonnegative <- real_abs.absIsNonnegative` (`0 <= |a|` vs `not (|a| < 0)`) sat
+  green through phase 1 and broke when `theMagnitudeIsNeverBelowZero` transferred.
+  `absIsAtLeastZero` now carries the at-most form; check a `<-` target's statement, not its name.
+- **`--fast` cannot verify a file whose model discharges a definition block on ℂ.**
+  `check --fast std/complex/sequence/series.b4m` fails with `'sub' has no stated formula`
+  while the plain check passes; ℝ's identical block passes both. Recorded in PAINPOINTS; the
+  plain check is the gate, and `edit` operations on that file report "kept despite the failing
+  check" for every edit.
+
+The phase-3 gap this exposed: `exp`'s terms are `mul(power(x, i), recip(toReal(factorial(i))))`
+— a `Value` raised to a power, SCALED BY A REAL. The abstract core needs `power: Value × Nat →
+Value` (ℝ `real_units.power`, ℂ `polar.power`, both with the same two recursion axioms) AND a
+real scaling `scale: Real × Value → Value` with the ℝ-algebra laws and `|scale(r, z)| =
+|r|·|z|` (ℝ: `real.mul`; ℂ: `mul(fromReal(r), z)`, discharged from `fromReal`'s homomorphism
+axioms). The binomial theorem the diagonal identity uses (`std/real/binomial.b4m`, ℕ-scaling)
+is ℝ-specific and would need the same treatment over `Value`. Phase 3 is therefore larger than
+"two inductions"; see the open question at the end.
 
 **3. Split `exp-series.b4m`.** The shared core moves to a new `std/real/exp-series-core.b4m`
 rooted on `Value` (or the file is re-rooted and the growth theorems move OUT to
@@ -224,3 +277,33 @@ then Euler by term matching). Record it; do not start it here.
 - "This theorem reads value order so it cannot share" is wrong when the value-order read is
   inside a sub-case that the other carrier does not take. Check what the ALL-INPUTS theorem
   actually cites before classifying.
+
+## Open question for phase 3 (2026-12-08)
+
+`exp`'s terms are `mul(power(x, i), recip(toReal(factorial(i))))`: a `Value` to a ℕ power,
+scaled by a REAL. Re-rooting `exp-series.b4m` therefore needs, on the abstract layer:
+
+1. `power: Value × Nat → Value` with the two recursion axioms (ℝ: `real_units.power`, ℂ:
+   `polar.power` — both already shaped `power(z, 0) = ONE`, `power(z, succ n) = mul(power(z, n), z)`,
+   to be confirmed).
+2. `scale: Real × Value → Value`, an ℝ-ALGEBRA structure: `scale(1, z) = z`,
+   `scale(r, scale(s, z)) = scale(r·s, z)`, `scale(r, mul(z, w)) = mul(scale(r, z), w)`,
+   distribution over `add` both ways, and `|scale(r, z)| = |r|·|z|`. ℝ discharges with
+   `real.mul`; ℂ with `mul(fromReal(r), z)`, each law one line from `fromReal`'s homomorphism
+   axioms and `absMul`.
+3. The BINOMIAL THEOREM over `Value`. `std/real/binomial.b4m` is ℝ-specific (its coefficients
+   enter by ℕ-scaling, its one `toReal` fact is ℝ's) but uses no order — it is commutative-ring
+   algebra. Either re-root it the way the Cauchy product was (a `std/ring/binomial.b4m` or a
+   `Value` version, with ℝ as a thin instance re-declaring its three folds), or re-prove the
+   diagonal identity directly over `Value` in the core.
+
+Then the shared core (`expSeries`, `exp` as the total, summability at every point through the
+magnitude bridge to the REAL series at `|z|`, `exp(0) = 1`, `exp(a+b) = exp(a)exp(b)`) is a
+`Value` theory, and ℝ/ℂ each model it. The growth theorems (positivity, monotonicity,
+injectivity, the `1 + x` bound) stay on ℝ.
+
+Decisions needed: (a) `scale` as above, or `fromReal: Real → Value` as the primitive (ℝ then
+needs an identity operation it does not have); (b) binomial re-rooted as its own abstract file
+or inlined; (c) whether `std/real/exp-series.b4m` is re-rooted in place with the growth
+theorems moved out, or a new core file is cut out of it. The plan's own preference is (c) =
+whichever leaves `exp.b4m`'s imports untouched.

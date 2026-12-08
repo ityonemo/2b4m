@@ -1973,3 +1973,54 @@ in isolation with byte-aligned fixtures and ruled out. Three wrong diagnoses wer
 `debug model` was consulted; consult it first.
 
 Fixture: `tests/cases/model/alias/model_alias_two_roles_series.b4m` (the passing form).
+
+## 45. `--fast` REJECTS A MODEL THAT DISCHARGES A DEFINITION BLOCK — ON ℂ, NOT ON ℝ
+
+**Live; the plain check is unaffected, so this is a `--fast`-only gap, but it blinds `2b4m edit`.**
+
+**THE SYMPTOM.** `check --fast std/complex/sequence/series.b4m` fails with
+
+    std/complex.b4m:26:6: error: 'sub' has no stated formula (an alias or a non-fact)
+
+while the plain `check` of the same file passes (`OK: 2394 declarations, 12 theorems proven`).
+Line 26 of `complex.b4m` is `oper sub(a: Complex, b: Complex) => Complex:` — a DEFINITION
+BLOCK — and the file's model `AComplexSeriesIsNormed` discharges the normed layer's `sub`
+definitionally, `normed_series.sub <- complex.sub`. ℝ's twin block in
+`std/real/sequence/series/convergence.b4m` has the identical line `normed_series.sub <- real.sub`
+against ℝ's identical definition block and passes BOTH checks.
+
+**WHAT IT COSTS.** Every `2b4m edit` operation on the ℂ file runs `check --fast` to verify
+itself and reports "kept despite the failing check" (or REVERTS, for `rename`/`prune`/`replace`
+without `--norevert`), so the tool's safety net is off for that file. Run the plain check by
+hand after each edit there.
+
+**WHAT IT IS NOT.** Not the definitional-discharge mechanism (the plain check accepts it and the
+transferred theorems rest on the right clauses), and not the ℂ file's own `sub` (it has none —
+the target is `complex.sub`, qualified). The asymmetry with ℝ is unexplained; whatever the
+`--fast` admit path looks up for a `<-` target, it finds a statement for `real.sub` and none for
+`complex.sub`. Start at the `--fast` model-admit path's handling of a definition-block target.
+
+Repro: the two carrier files at `1e91550`.
+
+## 46. A `<-` DISCHARGE OF THE WRONG SHAPE IS ACCEPTED AT THE BLOCK AND FAILS AT THE FIRST TRANSFER
+
+**By design (see [[theorem-schema-transfer]]'s note on schemas: the per-use check is the gate),
+but it bites a model author one phase late.**
+
+**THE SYMPTOM.** `normed_series.theMagnitudeIsNonnegative <- real_abs.absIsNonnegative` — the
+source axiom is `real_at_most(REAL_ZERO, abs(a))`, the target theorem is
+`not less_than(abs(a), ZERO)`. Same fact, different formula. The block checked green and the
+library gate passed. One commit later, the first theorem whose transfer CITES that discharge
+(`theMagnitudeIsNeverBelowZero`, re-proved under the ℝ model) failed with
+
+    step claims 'less_than(ZERO, abs(a)) or ZERO = abs(a)' but instantiate derives 'not less_than(abs(a), ZERO)'
+
+**THE RULE.** A `<-` target must be α-equal to the source statement after mapping, not merely
+equivalent; nothing checks that at the block. When writing a discharge, read the target's
+STATEMENT, not its name — `absIsNonnegative` sounds like `0 <= |a|` and is not. The fix here
+was `real_abs.absIsAtLeastZero`, the at-most form, added for the purpose.
+
+**THE FIX WANTED.** `2b4m debug model` could render each `<-` pair's two statements side by
+side (source remapped vs target) and flag the non-α-equal ones; the information is in
+`ModelTask`. Until then: `debug model` the block, then `check` a theorem that cites each
+discharge you are unsure of.
