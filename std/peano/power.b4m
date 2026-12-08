@@ -24,9 +24,10 @@ axiom powerSucc: forall b: Nat; forall e: Nat; power(b, succ(e)) = mul(b, power(
 // What this file proves (verified manifest):
 intheory powerOne
 intheory aPositiveBaseHasPositivePowers
-intheory aPositiveBaseHasPositivePowers
 intheory aPowerOfTwoDoubles
 intheory anIndexIsBelowItsPowerOfTwo
+intheory aValueIsAtMostItsPositiveMultiple
+intheory aPowerOfTwoIsNondecreasing
 
 // b^1 = b.
 theorem powerOne: forall b: Nat; power(b, succ(ZERO)) = b
@@ -356,4 +357,222 @@ proof
   @conclusion |
     forall n: Nat; less_than(n, power(succ(succ(ZERO)), n))
     [using instantiation induction((fun n: Nat => less_than(n, power(succ(succ(ZERO)), n)))) base-case induction-step-for-all-n]
+qed
+
+// A VALUE IS AT MOST ITSELF TIMES A POSITIVE: `0 < b` gives `a <= a*b`.
+//
+// `multiplicationPreservesAtMost` at `1 <= b` gives `a*1 <= a*b`, and `a*1` is `a`.
+theorem aValueIsAtMostItsPositiveMultiple: forall a, b: Nat;
+  less_than(ZERO, b) -> less_or_equal(a, mul(a, b))
+proof
+  @mul-preserves-at-most |
+    forall p, q, c: Nat; less_or_equal(p, q) -> less_or_equal(mul(c, p), mul(c, q))
+    [using import(peano_order) multiplicationPreservesAtMost]
+  @one-is-succ-zero |
+    ONE = succ(ZERO)
+    [by cite oneIsSuccZero]
+  @strict-to-successor |
+    forall p, q: Nat; less_than(p, q) -> less_or_equal(succ(p), q)
+    [using import(peano_order) aStrictBoundIsASuccessorBound]
+  @generalize-value |
+    fix a: Nat {
+      @generalize-factor |
+        fix b: Nat {
+          @given-factor-positive |
+            assume less_than(ZERO, b) {
+              @factor-positive |
+                less_than(ZERO, b)
+                [by hypothesis given-factor-positive]
+              // 0 < b is succ(0) <= b, i.e. ONE <= b
+              @one-at-most-the-factor |
+                less_or_equal(succ(ZERO), b)
+                [using specialize strict-to-successor(ZERO, b) factor-positive]
+              @the-scaled-bound |
+                less_or_equal(mul(a, succ(ZERO)), mul(a, b))
+                [using specialize mul-preserves-at-most(succ(ZERO), b, a) one-at-most-the-factor]
+              @a-times-one |
+                mul(a, ONE) = a
+                [using specialize mulOneRight(a)]
+              @a-times-succ-zero |
+                mul(a, succ(ZERO)) = a
+                [by rewrite one-is-succ-zero a-times-one]
+              @conclusion-factor-positive |
+                less_or_equal(a, mul(a, b))
+                [by rewrite a-times-succ-zero the-scaled-bound]
+            }
+          @discharge-factor |
+            less_than(ZERO, b) -> less_or_equal(a, mul(a, b))
+            [by discharge given-factor-positive]
+        }
+      @all-factors |
+        forall b: Nat; less_than(ZERO, b) -> less_or_equal(a, mul(a, b))
+        [by generalize generalize-factor]
+    }
+  @conclusion |
+    forall a, b: Nat; less_than(ZERO, b) -> less_or_equal(a, mul(a, b))
+    [by generalize generalize-value]
+qed
+
+// POWERS OF TWO ARE NONDECREASING: `m <= n` gives `2^m <= 2^n`.
+//
+// From the two facts above: each step up multiplies by 2, and `aValueIsAtMostItsPositiveMultiple`
+// says multiplying by a positive does not decrease. Induction on the GAP — `lessOrEqualIsGapExistential`
+// names it — so the claim is `2^m <= 2^(m+d)` for every `d`.
+theorem aPowerOfTwoIsNondecreasing: forall m, n: Nat;
+  less_or_equal(m, n) ->
+  less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), n))
+proof
+  @the-gap |
+    forall p, q: Nat; less_or_equal(p, q) iff (exists d: Nat; peano.add(p, d) = q)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @at-most-transitive-here |
+    forall p, q, c: Nat; less_or_equal(p, q) -> less_or_equal(q, c) -> less_or_equal(p, c)
+    [using import(peano_order) lessOrEqualTransitive]
+  @at-most-refl |
+    forall p: Nat; less_or_equal(p, p)
+    [using import(peano_order) lessOrEqualRefl]
+  @add-succ-right |
+    forall p, q: Nat; peano.add(p, succ(q)) = succ(peano.add(p, q))
+    [using import(peano) addSuccRight]
+  @add-zero-right-here |
+    forall p: Nat; peano.add(p, ZERO) = p
+    [using import(peano) addZeroRight]
+  @doubles-here |
+    forall e: Nat;
+      power(succ(succ(ZERO)), succ(e))
+      = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
+    [by cite aPowerOfTwoDoubles]
+  @at-most-itself-plus-anything |
+    forall p, q: Nat; less_or_equal(p, peano.add(p, q))
+    [using import(peano_order) aValueIsAtMostItselfPlusAnything]
+  @generalize-lower |
+    fix m: Nat {
+      @the-gap-at-zero |
+        peano.add(m, ZERO) = m
+        [using specialize add-zero-right-here(m)]
+      @the-power-at-itself |
+        less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), m))
+        [using specialize at-most-refl(power(succ(succ(ZERO)), m))]
+      @base-case |
+        less_or_equal(power(succ(succ(ZERO)), m),
+          power(succ(succ(ZERO)), peano.add(m, ZERO)))
+        [by rewrite the-gap-at-zero the-power-at-itself]
+      @generalize-gap |
+        fix d: Nat {
+          @given-inductive-hypothesis |
+            assume less_or_equal(power(succ(succ(ZERO)), m),
+              power(succ(succ(ZERO)), peano.add(m, d))) {
+              @inductive-hypothesis |
+                less_or_equal(power(succ(succ(ZERO)), m),
+                  power(succ(succ(ZERO)), peano.add(m, d)))
+                [by hypothesis given-inductive-hypothesis]
+              // 2^(m+d) <= 2^(m+d) + 2^(m+d) = 2^(m+d+1)
+              @the-double |
+                power(succ(succ(ZERO)), succ(peano.add(m, d)))
+                  = peano.add(power(succ(succ(ZERO)), peano.add(m, d)),
+                  power(succ(succ(ZERO)), peano.add(m, d)))
+                [using specialize doubles-here(peano.add(m, d))]
+              @the-summand-is-at-most-the-sum |
+                less_or_equal(power(succ(succ(ZERO)), peano.add(m, d)),
+                  peano.add(power(succ(succ(ZERO)), peano.add(m, d)),
+                  power(succ(succ(ZERO)), peano.add(m, d))))
+                [using specialize at-most-itself-plus-anything(power(succ(succ(ZERO)), peano.add(m, d)), power(succ(succ(ZERO)), peano.add(m, d)))]
+              @the-double-flipped |
+                peano.add(power(succ(succ(ZERO)), peano.add(m, d)),
+                  power(succ(succ(ZERO)), peano.add(m, d)))
+                  = power(succ(succ(ZERO)), succ(peano.add(m, d)))
+                [by symmetry the-double]
+              @the-power-grows |
+                less_or_equal(power(succ(succ(ZERO)), peano.add(m, d)),
+                  power(succ(succ(ZERO)), succ(peano.add(m, d))))
+                [by rewrite the-double-flipped the-summand-is-at-most-the-sum]
+              // and succ(m+d) IS m + succ(d)
+              @the-index-respells |
+                peano.add(m, succ(d)) = succ(peano.add(m, d))
+                [using specialize add-succ-right(m, d)]
+              @the-index-flipped |
+                succ(peano.add(m, d)) = peano.add(m, succ(d))
+                [by symmetry the-index-respells]
+              @the-power-grows-respelled |
+                less_or_equal(power(succ(succ(ZERO)), peano.add(m, d)),
+                  power(succ(succ(ZERO)), peano.add(m, succ(d))))
+                [by rewrite the-index-flipped the-power-grows]
+              @conclusion-step |
+                less_or_equal(power(succ(succ(ZERO)), m),
+                  power(succ(succ(ZERO)), peano.add(m, succ(d))))
+                [using specialize at-most-transitive-here(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), peano.add(m, d)), power(succ(succ(ZERO)), peano.add(m, succ(d)))) inductive-hypothesis the-power-grows-respelled]
+            }
+          @conclusion-at-d |
+            less_or_equal(power(succ(succ(ZERO)), m),
+              power(succ(succ(ZERO)), peano.add(m, d))) ->
+              less_or_equal(power(succ(succ(ZERO)), m),
+              power(succ(succ(ZERO)), peano.add(m, succ(d))))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-d |
+        forall d: Nat;
+          less_or_equal(power(succ(succ(ZERO)), m),
+          power(succ(succ(ZERO)), peano.add(m, d))) ->
+          less_or_equal(power(succ(succ(ZERO)), m),
+          power(succ(succ(ZERO)), peano.add(m, succ(d))))
+        [by generalize generalize-gap]
+      @discharge-lower |
+        forall d: Nat;
+          less_or_equal(power(succ(succ(ZERO)), m),
+          power(succ(succ(ZERO)), peano.add(m, d)))
+        [using instantiation induction((fun d: Nat => less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), peano.add(m, d))))) base-case induction-step-for-all-d]
+    }
+  @at-every-gap |
+    forall m: Nat; forall d: Nat;
+      less_or_equal(power(succ(succ(ZERO)), m),
+      power(succ(succ(ZERO)), peano.add(m, d)))
+    [by generalize generalize-lower]
+  @generalize-lower-final |
+    fix m: Nat {
+      @generalize-upper-final |
+        fix n: Nat {
+          @given-at-most |
+            assume less_or_equal(m, n) {
+              @at-most |
+                less_or_equal(m, n)
+                [by hypothesis given-at-most]
+              @the-gap-here |
+                less_or_equal(m, n) iff (exists d: Nat; peano.add(m, d) = n)
+                [using specialize the-gap(m, n)]
+              @a-gap-exists |
+                exists d: Nat; peano.add(m, d) = n
+                [using tautology the-gap-here at-most]
+              @with-the-gap |
+                unpack d: Nat from a-gap-exists {
+                  @the-gap-value |
+                    peano.add(m, d) = n
+                    [by hypothesis with-the-gap]
+                  @the-bound-at-the-gap |
+                    less_or_equal(power(succ(succ(ZERO)), m),
+                      power(succ(succ(ZERO)), peano.add(m, d)))
+                    [using specialize at-every-gap(m, d)]
+                  @conclusion-with-the-gap |
+                    less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), n))
+                    [by rewrite the-gap-value the-bound-at-the-gap]
+                }
+              @conclusion-at-most |
+                less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), n))
+                [by unpacked with-the-gap]
+            }
+          @discharge-upper-final |
+            less_or_equal(m, n) ->
+              less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), n))
+            [by discharge given-at-most]
+        }
+      @all-uppers-final |
+        forall n: Nat;
+          less_or_equal(m, n) ->
+          less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), n))
+        [by generalize generalize-upper-final]
+    }
+  @conclusion |
+    forall m, n: Nat;
+      less_or_equal(m, n) ->
+      less_or_equal(power(succ(succ(ZERO)), m), power(succ(succ(ZERO)), n))
+    [by generalize generalize-lower-final]
 qed
