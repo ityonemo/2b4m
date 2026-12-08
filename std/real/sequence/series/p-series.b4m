@@ -16,17 +16,26 @@ theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
 theory real_units <<< "std/real/units.b4m"
+theory peano_power <<< "std/peano/power.b4m"
 
 theory real_exp <<< "std/real/exp.b4m"
 theory series <<< "std/real/sequence/series.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
 
 sort Nat = peano.Nat
 
+const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
 
 sort Real = real.Real
 const ZERO = real.ZERO
 
+const ONE = real.ONE
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper neg = real.neg
 oper recip = real.recip
 oper pow = real_exp.pow
 oper toReal = real_scaling.toReal
@@ -39,10 +48,16 @@ oper term = series.term
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 
+// `2^n` on ℕ, matching `series/convergence.b4m`'s spelling so the condensation test applies
+// without respelling. A `define` is file-local, so it is restated rather than imported.
+define twoTo(n) = peano_power.power(peano.succ(peano.succ(NAT_ZERO)), n)
+oper blockStart = convergence.blockStart
+
 // What this file proves (verified manifest):
 intheory thePSeriesExists
 intheory thePSeriesTermsArePositive
 intheory thePSeriesTermsAreNonincreasing
+intheory theCondensedPTermIsAPowerOfTwo
 
 // THE P-SERIES EXISTS: terms `1/(i+1)^k`. The index is shifted by one so the first term is
 // `1/1^k` rather than `1/0^k` — `pow` is guarded on a positive base, and `0` is not one.
@@ -375,4 +390,210 @@ proof
       (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
       (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(p, j), term(p, i)))
     [by generalize generalize-exponent-n]
+qed
+
+// THE CONDENSED TERM IS A POWER OF TWO:
+// `scale(2^j, term(p, blockStart(j))) = pow(TWO, toReal(j)*(1-k))`.
+//
+// THE HEART OF THE P-SERIES, and the reason the blocks start at `blockStart(j) = 2^j - 1`
+// rather than at `2^j`. The term at `blockStart(j)` is `1/(succ(blockStart(j)))^k`, and
+// `succ(blockStart(j))` IS `2^j` — so the condensed term is a power of two and the
+// condensation is geometric. At `2^j` the term would be `1/(2^j + 1)^k` and it would not be.
+//
+// The chain, each link a committed fact:
+//   succ(blockStart(j))        = 2^j                   theSuccessorOfABlockStartIsThePowerOfTwo
+//   scale(2^j, x)              = toReal(2^j) * x       scaleIsProduct
+//   toReal(2^j)                = pow(2, toReal j)      theEmbeddedPowerOfTwoIsAnAnalyticPower
+//   pow(pow(2, toReal j), k)   = pow(2, toReal j * k)  the composition law
+//   1/pow(2, y)                = pow(2, -y)            the negated-exponent law
+//   pow(2, u) * pow(2, v)      = pow(2, u + v)         exponent addition
+// and `polynomial(real)` collects the exponent into `toReal j * (1 - k)`.
+theorem theCondensedPTermIsAPowerOfTwo: forall k: Real; forall p: Series;
+  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+  (forall j: Nat;
+  real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+  = pow(TWO, mul(toReal(j), sub(ONE, k))))
+proof
+  @two-is-positive-c |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @the-start-successor |
+    forall n: Nat; succ(blockStart(n)) = twoTo(n)
+    [using import(convergence) theSuccessorOfABlockStartIsThePowerOfTwo]
+  @scale-is-product-c |
+    forall t: Real; forall n: Nat; real_scaling.scale(n, t) = mul(toReal(n), t)
+    [using import(real_scaling) scaleIsProduct]
+  @the-embedded-power-c |
+    forall j: Nat; toReal(twoTo(j)) = pow(TWO, toReal(j))
+    [using import(real_exp) theEmbeddedPowerOfTwoIsAnAnalyticPower]
+  @the-composition-c |
+    forall base, p1, q1: Real;
+      less_than(ZERO, base) -> less_than(ZERO, pow(base, p1)) ->
+      pow(pow(base, p1), q1) = pow(base, mul(p1, q1))
+    [using import(real_exp) anAnalyticPowerOfAnAnalyticPowerMultipliesTheExponents]
+  @the-negated-exponent-c |
+    forall base, ex: Real;
+      less_than(ZERO, base) -> nonzero(pow(base, ex)) ->
+      pow(base, neg(ex)) = recip(pow(base, ex))
+    [using import(real_exp) anAnalyticPowerOfANegatedExponentIsTheReciprocal]
+  @the-sum-of-exponents-c |
+    forall base: Real;
+      less_than(ZERO, base) ->
+      (forall p1, q1: Real; pow(base, add(p1, q1)) = mul(pow(base, p1), pow(base, q1)))
+    [using import(real_exp) theAnalyticPowerOfASumOfExponentsIsTheProduct]
+  @pow-is-positive-c |
+    forall base, ex: Real; less_than(ZERO, base) -> less_than(ZERO, pow(base, ex))
+    [using import(real_exp) anAnalyticPowerIsPositive]
+  @a-positive-is-nonzero-c |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @the-embedded-successor-is-positive-c |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @generalize-exponent-c |
+    fix k: Real {
+      @generalize-series-c |
+        fix p: Series {
+          @given-terms-c |
+            assume forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k)) {
+              @terms-c |
+                forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))
+                [by hypothesis given-terms-c]
+              @generalize-index-c |
+                fix j: Nat {
+                  // the guards, in this block
+                  @the-power-of-two-is-positive |
+                    less_than(ZERO, pow(TWO, toReal(j)))
+                    [using specialize pow-is-positive-c(TWO, toReal(j)) two-is-positive-c]
+                  @the-inner-is-nonzero |
+                    nonzero(pow(TWO, mul(toReal(j), k)))
+                    [using specialize a-positive-is-nonzero-c(pow(TWO, mul(toReal(j), k))) the-inner-is-positive]
+                  @the-inner-is-positive |
+                    less_than(ZERO, pow(TWO, mul(toReal(j), k)))
+                    [using specialize pow-is-positive-c(TWO, mul(toReal(j), k)) two-is-positive-c]
+                  // STEP 1: the term at the block start, through succ(blockStart j) = 2^j
+                  @the-start-base-is-positive |
+                    less_than(ZERO, toReal(succ(blockStart(j))))
+                    [using specialize the-embedded-successor-is-positive-c(blockStart(j))]
+                  @the-start-power-is-positive |
+                    less_than(ZERO, pow(toReal(succ(blockStart(j))), k))
+                    [using specialize pow-is-positive-c(toReal(succ(blockStart(j))), k) the-start-base-is-positive]
+                  @the-start-power-is-nonzero |
+                    nonzero(pow(toReal(succ(blockStart(j))), k))
+                    [using specialize a-positive-is-nonzero-c(pow(toReal(succ(blockStart(j))), k)) the-start-power-is-positive]
+                  @the-term-at-the-start |
+                    term(p, blockStart(j)) = recip(pow(toReal(succ(blockStart(j))), k))
+                    [using specialize terms-c(blockStart(j))]
+                  @the-start-successor-at-j |
+                    succ(blockStart(j)) = twoTo(j)
+                    [using specialize the-start-successor(j)]
+                  @the-two-power-base-is-positive |
+                    less_than(ZERO, toReal(twoTo(j)))
+                    [by rewrite the-start-successor-at-j the-start-base-is-positive]
+                  @the-two-power-power-is-positive |
+                    less_than(ZERO, pow(toReal(twoTo(j)), k))
+                    [using specialize pow-is-positive-c(toReal(twoTo(j)), k) the-two-power-base-is-positive]
+                  @the-two-power-power-is-nonzero |
+                    nonzero(pow(toReal(twoTo(j)), k))
+                    [using specialize a-positive-is-nonzero-c(pow(toReal(twoTo(j)), k)) the-two-power-power-is-positive]
+                  @the-term-as-a-power-of-two |
+                    term(p, blockStart(j)) = recip(pow(toReal(twoTo(j)), k))
+                    [by rewrite the-start-successor-at-j the-term-at-the-start]
+                  // STEP 2: the embedded index becomes an analytic power
+                  @the-embedded-at-j |
+                    toReal(twoTo(j)) = pow(TWO, toReal(j))
+                    [using specialize the-embedded-power-c(j)]
+                  @the-nested-power-is-positive |
+                    less_than(ZERO, pow(pow(TWO, toReal(j)), k))
+                    [using specialize pow-is-positive-c(pow(TWO, toReal(j)), k) the-power-of-two-is-positive]
+                  @the-nested-power-is-nonzero |
+                    nonzero(pow(pow(TWO, toReal(j)), k))
+                    [using specialize a-positive-is-nonzero-c(pow(pow(TWO, toReal(j)), k)) the-nested-power-is-positive]
+                  @the-term-with-the-analytic-base |
+                    term(p, blockStart(j)) = recip(pow(pow(TWO, toReal(j)), k))
+                    [by rewrite the-embedded-at-j the-term-as-a-power-of-two]
+                  // STEP 3: composition collapses the nested power
+                  @the-composition-at-j |
+                    pow(pow(TWO, toReal(j)), k) = pow(TWO, mul(toReal(j), k))
+                    [using specialize the-composition-c(TWO, toReal(j), k) two-is-positive-c the-power-of-two-is-positive]
+                  @the-term-collapsed |
+                    term(p, blockStart(j)) = recip(pow(TWO, mul(toReal(j), k)))
+                    [by rewrite the-composition-at-j the-term-with-the-analytic-base]
+                  // STEP 4: the reciprocal becomes a negated exponent
+                  @the-negated-at-j |
+                    pow(TWO, neg(mul(toReal(j), k))) = recip(pow(TWO, mul(toReal(j), k)))
+                    [using specialize the-negated-exponent-c(TWO, mul(toReal(j), k)) two-is-positive-c the-inner-is-nonzero]
+                  @the-negated-at-j-flipped |
+                    recip(pow(TWO, mul(toReal(j), k))) = pow(TWO, neg(mul(toReal(j), k)))
+                    [by symmetry the-negated-at-j]
+                  @the-term-as-a-negated-power |
+                    term(p, blockStart(j)) = pow(TWO, neg(mul(toReal(j), k)))
+                    [using chain the-term-collapsed the-negated-at-j-flipped]
+                  // STEP 5: the scale becomes a product, which is 2^(toReal j) times the term
+                  @the-scale-expands |
+                    real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                      = mul(toReal(twoTo(j)), term(p, blockStart(j)))
+                    [using specialize scale-is-product-c(term(p, blockStart(j)), twoTo(j))]
+                  @the-scale-with-the-analytic-factor |
+                    real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                      = mul(pow(TWO, toReal(j)), term(p, blockStart(j)))
+                    [by rewrite the-embedded-at-j the-scale-expands]
+                  @the-scale-with-the-term |
+                    real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                      = mul(pow(TWO, toReal(j)), pow(TWO, neg(mul(toReal(j), k))))
+                    [by rewrite the-term-as-a-negated-power the-scale-with-the-analytic-factor]
+                  // STEP 6: exponent addition collects the two powers
+                  @the-sum-at-two |
+                    forall p1, q1: Real;
+                      pow(TWO, add(p1, q1)) = mul(pow(TWO, p1), pow(TWO, q1))
+                    [using specialize the-sum-of-exponents-c(TWO) two-is-positive-c]
+                  @the-product-of-the-powers |
+                    pow(TWO, add(toReal(j), neg(mul(toReal(j), k))))
+                      = mul(pow(TWO, toReal(j)), pow(TWO, neg(mul(toReal(j), k))))
+                    [using specialize the-sum-at-two(toReal(j), neg(mul(toReal(j), k)))]
+                  @the-product-of-the-powers-flipped |
+                    mul(pow(TWO, toReal(j)), pow(TWO, neg(mul(toReal(j), k))))
+                      = pow(TWO, add(toReal(j), neg(mul(toReal(j), k))))
+                    [by symmetry the-product-of-the-powers]
+                  @the-scale-as-one-power |
+                    real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                      = pow(TWO, add(toReal(j), neg(mul(toReal(j), k))))
+                    [using chain the-scale-with-the-term the-product-of-the-powers-flipped]
+                  // STEP 7: collect the exponent
+                  @the-exponents-collect |
+                    add(toReal(j), neg(mul(toReal(j), k))) = mul(toReal(j), sub(ONE, k))
+                    [using polynomial(real)]
+                  @conclusion-index-c |
+                    real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                      = pow(TWO, mul(toReal(j), sub(ONE, k)))
+                    [by rewrite the-exponents-collect the-scale-as-one-power]
+                }
+              @conclusion-terms-c |
+                forall j: Nat;
+                  real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                  = pow(TWO, mul(toReal(j), sub(ONE, k)))
+                [by generalize generalize-index-c]
+            }
+          @discharge-series-c |
+            (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+              (forall j: Nat;
+              real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+              = pow(TWO, mul(toReal(j), sub(ONE, k))))
+            [by discharge given-terms-c]
+        }
+      @all-series-c |
+        forall p: Series;
+          (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+          (forall j: Nat;
+          real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+          = pow(TWO, mul(toReal(j), sub(ONE, k))))
+        [by generalize generalize-series-c]
+    }
+  @conclusion |
+    forall k: Real; forall p: Series;
+      (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+      (forall j: Nat;
+      real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+      = pow(TWO, mul(toReal(j), sub(ONE, k))))
+    [by generalize generalize-exponent-c]
 qed
