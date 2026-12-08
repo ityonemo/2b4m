@@ -11,6 +11,7 @@ theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory series <<< "std/real/sequence/series.b4m"
@@ -75,6 +76,7 @@ intheory aDominatedSeriesHasTheSmallerTotal
 intheory aScaledSeriesHasScaledPartialSums
 intheory aScaledSeriesSumsToTheScaledTotal
 intheory aStepwiseNonincreasingSeriesIsNonincreasing
+intheory aBlockIsUnderItsFirstTermScaled
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -3228,4 +3230,193 @@ proof
       (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
       (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
     [by generalize generalize-series]
+qed
+
+// A BLOCK OF A NONINCREASING SERIES IS UNDER ITS FIRST TERM, SCALED:
+// `sumUpTo(s, i+g) <= sumUpTo(s, i) + g * term(s, i)`.
+//
+// THE CORE OF CAUCHY CONDENSATION, and the reason it needs no range-sum operator. Induction
+// on the GAP `g`, never naming the block sum: the base is `g = 0` with `scale(0, _) = 0`, and
+// the step appends one term, which nonincreasingness bounds by `term(s, i)` — exactly what
+// `scaleSucc` adds.
+//
+// A range-sum fold was the obvious route and is not needed. Stating the bound at `i+g` rather
+// than the block itself is what collapses it.
+theorem aBlockIsUnderItsFirstTermScaled: forall s: Series;
+  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+  (forall i, g: Nat;
+  less_or_equal(sumUpTo(s, peano.add(i, g)),
+  add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))))
+proof
+  @appends |
+    forall e: Series; forall k: Nat;
+      sumUpTo(e, peano.succ(k)) = add(sumUpTo(e, k), term(e, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @scale-zero |
+    forall t: Real; real_scaling.scale(NAT_ZERO, t) = ZERO
+    [using import(real_scaling) scaleZero]
+  @scale-succ |
+    forall n: Nat; forall t: Real;
+      real_scaling.scale(peano.succ(n), t) = add(real_scaling.scale(n, t), t)
+    [using import(real_scaling) scaleSucc]
+  @add-zero-right-real |
+    forall x: Real; add(x, ZERO) = x
+    [using import(real) addZeroRight]
+  @add-succ-right-nat |
+    forall p, q: Nat; peano.add(p, peano.succ(q)) = peano.succ(peano.add(p, q))
+    [using import(peano) addSuccRight]
+  @add-zero-right-nat |
+    forall p: Nat; peano.add(p, NAT_ZERO) = p
+    [using import(peano) addZeroRight]
+  @at-most-refl-real |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @add-both-at-most |
+    forall x, y, p, q: Real;
+      less_or_equal(x, y) -> less_or_equal(p, q) -> less_or_equal(add(x, p), add(y, q))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-itself-plus-anything-nat |
+    forall p, q: Nat; nat_less_or_equal(p, peano.add(p, q))
+    [using import(peano_order) aValueIsAtMostItselfPlusAnything]
+  @generalize-series-block |
+    fix s: Series {
+      @given-nonincreasing-block |
+        assume forall i, j: Nat;
+          nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)) {
+          @nonincreasing-block |
+            forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
+            [by hypothesis given-nonincreasing-block]
+          @generalize-start |
+            fix i: Nat {
+              @the-index-at-zero |
+                peano.add(i, NAT_ZERO) = i
+                [using specialize add-zero-right-nat(i)]
+              @the-scale-at-zero |
+                real_scaling.scale(NAT_ZERO, term(s, i)) = ZERO
+                [using specialize scale-zero(term(s, i))]
+              @the-right-at-zero |
+                add(sumUpTo(s, i), ZERO) = sumUpTo(s, i)
+                [using specialize add-zero-right-real(sumUpTo(s, i))]
+              @the-sum-at-itself |
+                less_or_equal(sumUpTo(s, i), sumUpTo(s, i))
+                [using specialize at-most-refl-real(sumUpTo(s, i))]
+              @the-base-left |
+                less_or_equal(sumUpTo(s, peano.add(i, NAT_ZERO)), sumUpTo(s, i))
+                [by rewrite the-index-at-zero the-sum-at-itself]
+              @the-right-at-zero-flipped |
+                sumUpTo(s, i) = add(sumUpTo(s, i), ZERO)
+                [by symmetry the-right-at-zero]
+              @the-base-with-zero |
+                less_or_equal(sumUpTo(s, peano.add(i, NAT_ZERO)), add(sumUpTo(s, i), ZERO))
+                [by rewrite the-right-at-zero-flipped the-base-left]
+              @the-scale-at-zero-flipped |
+                ZERO = real_scaling.scale(NAT_ZERO, term(s, i))
+                [by symmetry the-scale-at-zero]
+              @base-case-block |
+                less_or_equal(sumUpTo(s, peano.add(i, NAT_ZERO)),
+                  add(sumUpTo(s, i), real_scaling.scale(NAT_ZERO, term(s, i))))
+                [by rewrite the-scale-at-zero-flipped the-base-with-zero]
+              @generalize-gap-block |
+                fix g: Nat {
+                  @given-inductive-hypothesis-block |
+                    assume less_or_equal(sumUpTo(s, peano.add(i, g)),
+                      add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))) {
+                      @inductive-hypothesis-block |
+                        less_or_equal(sumUpTo(s, peano.add(i, g)),
+                          add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))))
+                        [by hypothesis given-inductive-hypothesis-block]
+                      // the next partial sum appends the term at i+g
+                      @the-index-steps |
+                        peano.add(i, peano.succ(g)) = peano.succ(peano.add(i, g))
+                        [using specialize add-succ-right-nat(i, g)]
+                      @the-sum-appends |
+                        sumUpTo(s, peano.succ(peano.add(i, g)))
+                          = add(sumUpTo(s, peano.add(i, g)), term(s, peano.add(i, g)))
+                        [using specialize appends(s, peano.add(i, g))]
+                      @the-sum-at-the-next-index |
+                        sumUpTo(s, peano.add(i, peano.succ(g)))
+                          = add(sumUpTo(s, peano.add(i, g)), term(s, peano.add(i, g)))
+                        [by rewrite the-index-steps the-sum-appends]
+                      // nonincreasingness bounds that term by the block`s first
+                      @the-start-is-below |
+                        nat_less_or_equal(i, peano.add(i, g))
+                        [using specialize at-most-itself-plus-anything-nat(i, g)]
+                      @the-term-is-bounded |
+                        less_or_equal(term(s, peano.add(i, g)), term(s, i))
+                        [using specialize nonincreasing-block(i, peano.add(i, g)) the-start-is-below]
+                      // add the two bounds
+                      @the-sum-bound |
+                        less_or_equal(add(sumUpTo(s, peano.add(i, g)), term(s, peano.add(i, g))),
+                          add(add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))), term(s, i)))
+                        [using specialize add-both-at-most(sumUpTo(s, peano.add(i, g)), add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))), term(s, peano.add(i, g)), term(s, i)) inductive-hypothesis-block the-term-is-bounded]
+                      @the-sum-at-the-next-index-flipped |
+                        add(sumUpTo(s, peano.add(i, g)), term(s, peano.add(i, g)))
+                          = sumUpTo(s, peano.add(i, peano.succ(g)))
+                        [by symmetry the-sum-at-the-next-index]
+                      @the-next-sum-bound |
+                        less_or_equal(sumUpTo(s, peano.add(i, peano.succ(g))),
+                          add(add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))), term(s, i)))
+                        [by rewrite the-sum-at-the-next-index-flipped the-sum-bound]
+                      // and that right side IS sumUpTo(s,i) + scale(succ g, term(s,i))
+                      @the-scale-steps |
+                        real_scaling.scale(peano.succ(g), term(s, i))
+                          = add(real_scaling.scale(g, term(s, i)), term(s, i))
+                        [using specialize scale-succ(g, term(s, i))]
+                      @the-right-reassociates |
+                        add(add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))), term(s, i))
+                          = add(sumUpTo(s, i), add(real_scaling.scale(g, term(s, i)), term(s, i)))
+                        [using polynomial(real)]
+                      @the-scale-steps-flipped |
+                        add(real_scaling.scale(g, term(s, i)), term(s, i))
+                          = real_scaling.scale(peano.succ(g), term(s, i))
+                        [by symmetry the-scale-steps]
+                      @the-right-with-the-scale |
+                        add(add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))), term(s, i))
+                          = add(sumUpTo(s, i), real_scaling.scale(peano.succ(g), term(s, i)))
+                        [by rewrite the-scale-steps-flipped the-right-reassociates]
+                      @conclusion-step-block |
+                        less_or_equal(sumUpTo(s, peano.add(i, peano.succ(g))),
+                          add(sumUpTo(s, i), real_scaling.scale(peano.succ(g), term(s, i))))
+                        [by rewrite the-right-with-the-scale the-next-sum-bound]
+                    }
+                  @conclusion-at-gap |
+                    less_or_equal(sumUpTo(s, peano.add(i, g)),
+                      add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))) ->
+                      less_or_equal(sumUpTo(s, peano.add(i, peano.succ(g))),
+                      add(sumUpTo(s, i), real_scaling.scale(peano.succ(g), term(s, i))))
+                    [by discharge given-inductive-hypothesis-block]
+                }
+              @induction-step-for-all-gaps |
+                forall g: Nat;
+                  less_or_equal(sumUpTo(s, peano.add(i, g)),
+                  add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))) ->
+                  less_or_equal(sumUpTo(s, peano.add(i, peano.succ(g))),
+                  add(sumUpTo(s, i), real_scaling.scale(peano.succ(g), term(s, i))))
+                [by generalize generalize-gap-block]
+              @discharge-start |
+                forall g: Nat;
+                  less_or_equal(sumUpTo(s, peano.add(i, g)),
+                  add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))))
+                [using instantiation peano.induction((fun g: Nat => less_or_equal(sumUpTo(s, peano.add(i, g)), add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))))) base-case-block induction-step-for-all-gaps]
+            }
+          @conclusion-nonincreasing-block |
+            forall i, g: Nat;
+              less_or_equal(sumUpTo(s, peano.add(i, g)),
+              add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))))
+            [by generalize generalize-start]
+        }
+      @discharge-series-block |
+        (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+          (forall i, g: Nat;
+          less_or_equal(sumUpTo(s, peano.add(i, g)),
+          add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))))
+        [by discharge given-nonincreasing-block]
+    }
+  @conclusion |
+    forall s: Series;
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+      (forall i, g: Nat;
+      less_or_equal(sumUpTo(s, peano.add(i, g)),
+      add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))))
+    [by generalize generalize-series-block]
 qed
