@@ -102,11 +102,32 @@ Index and every existing proof is unchanged — that is the regression guard. Un
 
 ## Phases — bottom-up, each independently green
 
-**0. The probe (first, before any `std` edit).** A stripped copy of `cauchy-product.b4m`'s ten
-pure-algebra theorems (`theProductPartialSumDecomposes`, `theCauchyProductSeriesExists`, the
-triangle/row/diagonal rearrangements) with the value role aliased separately, modelled onto ℂ.
-This measures whether the engine accepts the shape at all BEFORE 12,700 lines are touched. If
-it does not, the plan stops here and the finding goes to PAINPOINTS.
+**0. The probe — DONE, and the engine accepts the shape.** `aRowIsItsFactorTimesAPartialSum`
+(the smallest Cauchy-product theorem that exercises `crossTerm`, with two `polynomial(real)`
+steps) copied byte-faithfully into a two-role file — `sort Value = real.Real` for what the series
+carries, the magnitude role untouched — and transferred to ℂ:
+`OK: 1234 declarations, 1 theorems proven`, resting on `complex.b4m`'s ring axioms and
+`complex/sequence/series.b4m`'s fold axioms (not ℝ's); dropping any one `<-` fails it.
+
+What it took, and what it did NOT take:
+- **The model block must span EVERY namespace the re-proof reaches** — `src`, `real` AND
+  `series` — because a transfer re-proves the source body, and `polynomial(real)`'s certificate
+  cites `real.mulZeroRight` while the proof's own steps cite `import(series)
+  aPartialSumAppendsTheNextTerm`. A `:` at the alias is not enough; the axioms of each reached
+  namespace need their `<-`. `2b4m debug model <file> <M>` lists exactly what is missing, per
+  namespace ("45 undischarged (<-): …").
+- It did NOT need `field` or `ring` even though `real.mulZeroRight` is proved by
+  `model(RealField) field.mulZeroRight` by `model(FieldIsRing) ring.mulZeroRight`: once
+  `real.*`'s ring axioms are discharged the composed chain resolves them there. Composed models
+  (depth 2 and 3, sibling model-step in the same proof, definition blocks in the inner layer)
+  were all tested in isolation and all work — none was the obstacle.
+- The minimal block is 12 `real.*` lines + 12 `series.*` lines. `recip`/`fieldInverse`/
+  `oneNotZero` are not needed for the algebraic half.
+- NOT the ℂ-from-ℝ circularity: mapping `real.Real` onto a fresh sort `T` with no ℝ inside
+  behaves identically, so `re`/`im`/`fromReal` are not in play for this half. They WILL be for
+  the ℂ bridge lemma in phase 4, which is where that hazard has to be watched.
+
+The fixture lives at `tests/cases/model/alias/model_alias_two_roles_series.b4m`.
 
 **1. Extend `normed-series.b4m` with multiplication.** `oper mul(a, b: Value) => Value`, the
 ring laws the Cauchy product uses (associativity, commutativity, distributivity over `add` —

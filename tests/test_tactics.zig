@@ -496,6 +496,15 @@ pub fn addTests(
     // alias edge was consumed by collapse and recorded nowhere.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_lexical_chain_user.b4m" });
 
+    // ... and the two-roles trick at the shape it was built for: a Cauchy-product theorem —
+    // `polynomial(real)` steps included — over `sort Value = real.Real`, transferred to ℂ by
+    // mapping only that alias. The model block spans `src`, `real` AND `series`: a transfer
+    // re-proves the source body, so every namespace that body reaches (a tactic certificate
+    // citing `real.mulZeroRight`; an `import(series)` cite) needs its `<-`s, not only the one
+    // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
+    // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });
+
     // SCHEMA TRANSFER through a guarded model: a source induction SCHEMA (elemInduction) is
     // discharged by a local guard-relativized schema (goodInduction); a local schema cites it
     // `[using model(...) source.elemInduction]`, and INSTANTIATING that schema makes the step

@@ -1930,3 +1930,46 @@ message or a file comment must keep pointing at the same thing.
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.
 Their git history holds the per-chapter narrative if the context of a particular entry is
 wanted.
+
+## 44. A CROSS-NAMESPACE MODEL'S MISSING `<-` REPORTS AS TWO IDENTICAL FORMULAS
+
+**Live; the fix is a RENDERER change, and the workaround is `2b4m debug model`.**
+
+**THE SYMPTOM.** A model block maps a source file's alias (`src.Value: Complex`) and transfers
+a theorem whose proof cites a fact from a namespace the block never mentions — here
+`[using import(series) aPartialSumAppendsTheNextTerm]`, ℝ's series layer. The rejection is:
+
+    step claims 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
+    but the axiom derives 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
+
+Byte-for-byte the same string on both sides. The two `Series` are DIFFERENT SORTS — the
+claim's resolved through the model to `complex/sequence/series.b4m`'s, the axiom's is still
+`real/sequence/series.b4m`'s, because that namespace was never mapped and an un-overloaded
+entity maps to itself — but `InternPool.sortName` (`src/InternPool.zig:710`) prints the bare
+`name` StrId with no namespace, so the reader is shown a tautology and told it failed.
+
+**THE MECHANISM, which is correct.** A transfer re-proves the SOURCE BODY under the overlay.
+Every fact that body reaches — by `import(X)`, by a tactic's certificate (`polynomial(real)`
+cites `real.mulZeroRight`), by a nested `model(...)` step — resolves in its own namespace, and
+if the block has no `<-` for it, the cite arrives in source terms. The rule is: **a model block
+must span every namespace the re-proof reaches, not only the one the mapped alias lives in.**
+That is by design (a model is a full overlay over the universe), and it is exactly what makes
+the two-roles trick work — but nothing tells the author which namespaces those are.
+
+**THE WORKAROUND, which is good.** `2b4m debug model <file> <Model>` prints the surface per
+source namespace with `— N undischarged (<-): …` under each. In the case above it listed 45
+undischarged facts under `from real` and no `from series` block at all; adding the named
+lines was mechanical. Reach for it on the first "step claims X but the axiom derives X".
+
+**THE FIX WANTED.** When the two formulas in a claim-vs-derivation rejection render identically,
+qualify every sort and symbol whose Index differs between the two sides with its declaring
+file (`series.Series` vs `cseries.Series`), and append one sentence: "the model block does not
+map namespace `series`; see `2b4m debug model`." The information is all present at the
+failure site (`Prove.zig:1652` has both Indexes); only the rendering discards it.
+
+**WHAT IT IS NOT.** Not alias collapse, not composed-model depth (2 and 3 both verified
+working), not definition blocks in an inner layer, not ℂ being built from ℝ — each was tested
+in isolation with byte-aligned fixtures and ruled out. Three wrong diagnoses were made before
+`debug model` was consulted; consult it first.
+
+Fixture: `tests/cases/model/alias/model_alias_two_roles_series.b4m` (the passing form).
