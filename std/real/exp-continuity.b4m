@@ -36,6 +36,7 @@ oper neg = real.neg
 oper sub = real.sub
 oper mul = real.mul
 oper div = real.div
+oper recip = real.recip
 oper abs = real_abs.abs
 oper toReal = real_scaling.toReal
 oper min = real.min
@@ -55,6 +56,8 @@ define dist(x, y) = abs(sub(x, y))
 // What this file proves (verified manifest):
 intheory theExponentialFunctionExists
 intheory theExponentialIsContinuousAtZero
+intheory theExponentialIsContinuousEverywhere
+intheory theDifferenceFactorsThroughTheShift
 
 // THE EXPONENTIAL AS A FUNCTION OBJECT. `continuousAt` asks about an `Fn`, and `expValue` is an
 // `oper`, so the two must be bridged by a function whose `apply` IS `expValue`.
@@ -437,5 +440,423 @@ proof
     }
   @conclusion |
     forall g: Fn; (forall z: Real; apply(g, z) = expValue(z)) -> continuousAt(g, ZERO)
+    [by generalize generalize-function]
+qed
+
+// THE DIFFERENCE FACTORS THROUGH THE SHIFT: `exp(z) - exp(x) = exp(x) * (exp(z-x) - 1)`.
+//
+// This is the identity that makes continuity at zero suffice everywhere. It is multiplicativity
+// (`exp(x)*exp(z-x) = exp(z)`) plus one distribution.
+theorem theDifferenceFactorsThroughTheShift: forall x, z: Real;
+  sub(expValue(z), expValue(x)) = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+proof
+  @multiplicative |
+    forall a, b: Real; mul(expValue(b), expValue(a)) = expValue(add(a, b))
+    [using import(exp_series) theExponentialIsMultiplicative]
+  @the-gap-unfolds |
+    forall a, b: Real; sub(a, b) = add(a, neg(b))
+    [using import(real) definition(0) sub]
+  @generalize-point |
+    fix x: Real {
+      @generalize-other |
+        fix z: Real {
+          @the-product |
+            mul(expValue(x), expValue(sub(z, x))) = expValue(add(sub(z, x), x))
+            [using specialize multiplicative(sub(z, x), x)]
+          @the-gap-at-z-and-x |
+            sub(z, x) = add(z, neg(x))
+            [using specialize the-gap-unfolds(z, x)]
+          @the-exponent-expanded |
+            add(add(z, neg(x)), x) = z
+            [using polynomial(real)]
+          @the-exponent-respelled |
+            add(sub(z, x), x) = add(add(z, neg(x)), x)
+            [by rewrite the-gap-at-z-and-x]
+          @the-exponent-collapses |
+            add(sub(z, x), x) = z
+            [using chain the-exponent-respelled the-exponent-expanded]
+          @the-product-is-the-value |
+            mul(expValue(x), expValue(sub(z, x))) = expValue(z)
+            [by rewrite the-exponent-collapses the-product]
+          // expand both subtractions, then it is a ring identity in exp(x) and exp(z-x)
+          @the-shifted-gap-unfolds |
+            sub(expValue(sub(z, x)), ONE) = add(expValue(sub(z, x)), neg(ONE))
+            [using specialize the-gap-unfolds(expValue(sub(z, x)), ONE)]
+          @the-value-gap-unfolds |
+            sub(expValue(z), expValue(x)) = add(expValue(z), neg(expValue(x)))
+            [using specialize the-gap-unfolds(expValue(z), expValue(x))]
+          @the-product-expands |
+            mul(expValue(x), add(expValue(sub(z, x)), neg(ONE)))
+              = add(mul(expValue(x), expValue(sub(z, x))), neg(expValue(x)))
+            [using polynomial(real)]
+          @the-product-with-the-value |
+            mul(expValue(x), add(expValue(sub(z, x)), neg(ONE)))
+              = add(expValue(z), neg(expValue(x)))
+            [by rewrite the-product-is-the-value the-product-expands]
+          @the-right-side-respelled |
+            mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+              = add(expValue(z), neg(expValue(x)))
+            [by rewrite the-shifted-gap-unfolds the-product-with-the-value]
+          @the-right-side-flipped |
+            add(expValue(z), neg(expValue(x)))
+              = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+            [by symmetry the-right-side-respelled]
+          @discharge-other |
+            sub(expValue(z), expValue(x)) = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+            [using chain the-value-gap-unfolds the-right-side-flipped]
+        }
+      @discharge-point |
+        forall z: Real;
+          sub(expValue(z), expValue(x)) = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+        [by generalize generalize-other]
+    }
+  @conclusion |
+    forall x, z: Real;
+      sub(expValue(z), expValue(x)) = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+    [by generalize generalize-point]
+qed
+
+// CONTINUITY AT EVERY POINT, from continuity at zero alone. This is why no uniform-convergence
+// machinery is needed: multiplicativity transports one estimate across the whole line.
+//
+//     exp(z) - exp(x) = exp(x) * (exp(z - x) - 1)
+//
+// so to make the left side small it is enough to make `exp(z-x) - 1` small, which is continuity
+// at zero, scaled by the fixed factor `exp(x)`. Given epsilon at `x`, run continuity at zero at
+// `epsilon / (exp(x) + 1)` — the `+1` because `aBoundedFactorScalesTheError` wants a STRICT
+// bound on the factor and `exp(x)` is not strictly below itself.
+theorem theExponentialIsContinuousEverywhere: forall g: Fn;
+  (forall z: Real; apply(g, z) = expValue(z)) ->
+  (forall x: Real; continuousAt(g, x))
+proof
+  @continuous-unfolds-here |
+    forall f: Fn; forall a: Real; continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+    [using import(continuity) definitionOfContinuousAt]
+  @tends-to-unfolds-here |
+    forall f: Fn; forall a, el: Real;
+      tendsTo(f, a, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a)) -> less_than(dist(z, a), d) ->
+      less_than(dist(apply(f, z), el), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @the-difference-factors |
+    forall x, z: Real;
+      sub(expValue(z), expValue(x)) = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+    [by cite theDifferenceFactorsThroughTheShift]
+  @continuous-at-zero |
+    forall f: Fn; (forall z: Real; apply(f, z) = expValue(z)) -> continuousAt(f, ZERO)
+    [by cite theExponentialIsContinuousAtZero]
+  @is-positive |
+    forall x: Real; less_than(ZERO, expValue(x))
+    [using import(exp_series) theExponentialIsPositive]
+  @a-bounded-factor-scales-the-error |
+    forall x, y, m, e: Real;
+      nonzero(m) -> less_than(ZERO, m) -> less_than(ZERO, e) ->
+      less_than(abs(x), m) -> less_than(abs(y), div(e, m)) ->
+      less_than(abs(mul(x, y)), e)
+    [using import(real_abs) aBoundedFactorScalesTheError]
+  @abs-of-a-nonnegative-here |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @a-positive-is-nonzero |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @add-preserves-strict |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(a, c), add(b, c))
+    [using import(real) lessThanAddRight]
+  @one-is-positive-here |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @transitive-strict |
+    forall a, b, c: Real; less_than(a, b) -> less_than(b, c) -> less_than(a, c)
+    [using import(real) lessThanTransitive]
+  @add-zero-on-the-left |
+    forall a: Real; add(ZERO, a) = a
+    [using import(real) addZeroLeft]
+  @asymmetric |
+    forall a, b: Real; less_than(a, b) -> (not less_than(b, a))
+    [using import(real) lessThanAsymmetric]
+  @recip-of-positive-is-positive |
+    forall a: Real; nonzero(a) -> less_than(ZERO, a) -> less_than(ZERO, recip(a))
+    [using import(real) recipOfPositiveIsPositive]
+  @positive-product |
+    forall a, b: Real; less_than(ZERO, a) -> less_than(ZERO, b) -> less_than(ZERO, mul(a, b))
+    [using import(real) positiveProduct]
+  @the-quotient-is-a-product |
+    forall a, b: Real; div(a, b) = mul(a, recip(b))
+    [using import(real) definition(0) div]
+  @subtracting-zero |
+    forall a: Real; sub(a, ZERO) = a
+    [by cite subtractingZeroChangesNothing]
+  @generalize-function |
+    fix g: Fn {
+      @given-is-exp |
+        assume forall z: Real; apply(g, z) = expValue(z) {
+          @is-exp |
+            forall z: Real; apply(g, z) = expValue(z)
+            [by hypothesis given-is-exp]
+          @at-zero-is-one-here |
+            expValue(ZERO) = ONE
+            [using import(exp_series) theExponentialAtZeroIsOne]
+          @the-function-at-zero |
+            apply(g, ZERO) = expValue(ZERO)
+            [using specialize is-exp(ZERO)]
+          @the-function-at-zero-is-one |
+            apply(g, ZERO) = ONE
+            [using chain the-function-at-zero at-zero-is-one-here]
+          @the-function-is-continuous-at-zero |
+            continuousAt(g, ZERO)
+            [using specialize continuous-at-zero(g) is-exp]
+          @the-zero-continuity-unfolds |
+            continuousAt(g, ZERO) iff tendsTo(g, ZERO, apply(g, ZERO))
+            [using specialize continuous-unfolds-here(g, ZERO)]
+          @the-function-tends-to-its-value-at-zero |
+            tendsTo(g, ZERO, apply(g, ZERO))
+            [using tautology the-zero-continuity-unfolds the-function-is-continuous-at-zero]
+          @the-zero-tends-to-unfolds |
+            tendsTo(g, ZERO, apply(g, ZERO)) iff
+              (forall ep: Real; less_than(ZERO, ep) ->
+              exists d: Real; less_than(ZERO, d) and
+              (forall z: Real;
+              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+              less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+            [using specialize tends-to-unfolds-here(g, ZERO, apply(g, ZERO))]
+          @the-zero-epsilon-delta |
+            forall ep: Real; less_than(ZERO, ep) ->
+              (exists d: Real; less_than(ZERO, d) and
+              (forall z: Real;
+              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+              less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+            [using tautology the-zero-tends-to-unfolds the-function-tends-to-its-value-at-zero]
+          @generalize-point |
+            fix x: Real {
+              @the-value-is-positive |
+                less_than(ZERO, expValue(x))
+                [using specialize is-positive(x)]
+              // the strict bound the error-scaling lemma wants
+              @zero-below-one-shifted |
+                less_than(add(ZERO, expValue(x)), add(ONE, expValue(x)))
+                [using specialize add-preserves-strict(ZERO, ONE, expValue(x)) one-is-positive-here]
+              @zero-plus-the-value |
+                add(ZERO, expValue(x)) = expValue(x)
+                [using specialize add-zero-on-the-left(expValue(x))]
+              @one-plus-the-value-commutes |
+                add(ONE, expValue(x)) = add(expValue(x), ONE)
+                [using polynomial(real)]
+              @the-value-below-the-shifted-one |
+                less_than(expValue(x), add(ONE, expValue(x)))
+                [by rewrite zero-plus-the-value zero-below-one-shifted]
+              @the-bound-exceeds-the-value |
+                less_than(expValue(x), add(expValue(x), ONE))
+                [by rewrite one-plus-the-value-commutes the-value-below-the-shifted-one]
+              @the-bound-is-positive |
+                less_than(ZERO, add(expValue(x), ONE))
+                [using specialize transitive-strict(ZERO, expValue(x), add(expValue(x), ONE)) the-value-is-positive the-bound-exceeds-the-value]
+              @the-bound-is-nonzero |
+                nonzero(add(expValue(x), ONE))
+                [using specialize a-positive-is-nonzero(add(expValue(x), ONE)) the-bound-is-positive]
+              // |exp(x)| IS exp(x), since it is positive
+              @the-value-is-not-negative |
+                not less_than(expValue(x), ZERO)
+                [using specialize asymmetric(ZERO, expValue(x)) the-value-is-positive]
+              @the-magnitude-is-the-value |
+                abs(expValue(x)) = expValue(x)
+                [using specialize abs-of-a-nonnegative-here(expValue(x)) the-value-is-not-negative]
+              @the-magnitude-is-the-value-flipped |
+                expValue(x) = abs(expValue(x))
+                [by symmetry the-magnitude-is-the-value]
+              @the-magnitude-is-under-the-bound |
+                less_than(abs(expValue(x)), add(expValue(x), ONE))
+                [by rewrite the-magnitude-is-the-value-flipped the-bound-exceeds-the-value]
+              @generalize-epsilon |
+                fix ep: Real {
+                  @given-positive |
+                    assume less_than(ZERO, ep) {
+                      @positive |
+                        less_than(ZERO, ep)
+                        [by hypothesis given-positive]
+                      // run continuity at zero at the SCALED epsilon
+                      @the-bounds-reciprocal-is-positive |
+                        less_than(ZERO, recip(add(expValue(x), ONE)))
+                        [using specialize recip-of-positive-is-positive(add(expValue(x), ONE)) the-bound-is-nonzero the-bound-is-positive]
+                      @the-scaled-epsilon-as-a-product |
+                        less_than(ZERO, mul(ep, recip(add(expValue(x), ONE))))
+                        [using specialize positive-product(ep, recip(add(expValue(x), ONE))) positive the-bounds-reciprocal-is-positive]
+                      @the-quotient-unfolds |
+                        div(ep, add(expValue(x), ONE)) = mul(ep, recip(add(expValue(x), ONE)))
+                        [using specialize the-quotient-is-a-product(ep, add(expValue(x), ONE))]
+                      @the-quotient-flipped |
+                        mul(ep, recip(add(expValue(x), ONE))) = div(ep, add(expValue(x), ONE))
+                        [by symmetry the-quotient-unfolds]
+                      @the-scaled-epsilon-is-positive |
+                        less_than(ZERO, div(ep, add(expValue(x), ONE)))
+                        [by rewrite the-quotient-flipped the-scaled-epsilon-as-a-product]
+                      @a-delta-exists |
+                        exists d: Real; less_than(ZERO, d) and
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                          less_than(dist(apply(g, z), apply(g, ZERO)), div(ep, add(expValue(x), ONE))))
+                        [using specialize the-zero-epsilon-delta(div(ep, add(expValue(x), ONE))) the-scaled-epsilon-is-positive]
+                      @with-the-delta |
+                        unpack d: Real from a-delta-exists {
+                          @the-delta-works-at-zero |
+                            less_than(ZERO, d) and
+                              (forall z: Real;
+                              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                              less_than(dist(apply(g, z), apply(g, ZERO)), div(ep, add(expValue(x), ONE))))
+                            [by hypothesis with-the-delta]
+                          @the-delta-is-positive |
+                            less_than(ZERO, d)
+                            [by and_lhs the-delta-works-at-zero]
+                          @the-delta-bounds-at-zero |
+                            forall z: Real;
+                              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                              less_than(dist(apply(g, z), apply(g, ZERO)), div(ep, add(expValue(x), ONE)))
+                            [by and_rhs the-delta-works-at-zero]
+                          @generalize-nearby |
+                            fix z: Real {
+                              @given-distinct |
+                                assume less_than(ZERO, dist(z, x)) {
+                                  @given-near |
+                                    assume less_than(dist(z, x), d) {
+                                      @distinct |
+                                        less_than(ZERO, dist(z, x))
+                                        [by hypothesis given-distinct]
+                                      @near |
+                                        less_than(dist(z, x), d)
+                                        [by hypothesis given-near]
+                                      @the-shift-to-zero |
+                                        sub(sub(z, x), ZERO) = sub(z, x)
+                                        [using specialize subtracting-zero(sub(z, x))]
+                                      @the-shift-distance-is-positive |
+                                        less_than(ZERO, dist(sub(z, x), ZERO))
+                                        [by rewrite the-shift-to-zero distinct]
+                                      @the-shift-distance-is-near |
+                                        less_than(dist(sub(z, x), ZERO), d)
+                                        [by rewrite the-shift-to-zero near]
+                                      @the-zero-bound-at-the-shift |
+                                        less_than(dist(apply(g, sub(z, x)), apply(g, ZERO)), div(ep, add(expValue(x), ONE)))
+                                        [using specialize the-delta-bounds-at-zero(sub(z, x)) the-shift-distance-is-positive the-shift-distance-is-near]
+                                      @the-value-at-the-shift |
+                                        apply(g, sub(z, x)) = expValue(sub(z, x))
+                                        [using specialize is-exp(sub(z, x))]
+                                      @the-shift-bound-in-values |
+                                        less_than(abs(sub(expValue(sub(z, x)), apply(g, ZERO))), div(ep, add(expValue(x), ONE)))
+                                        [by rewrite the-value-at-the-shift the-zero-bound-at-the-shift]
+                                      @the-shift-bound |
+                                        less_than(abs(sub(expValue(sub(z, x)), ONE)), div(ep, add(expValue(x), ONE)))
+                                        [by rewrite the-function-at-zero-is-one the-shift-bound-in-values]
+                                      @the-product-is-under-the-epsilon |
+                                        less_than(abs(mul(expValue(x), sub(expValue(sub(z, x)), ONE))), ep)
+                                        [using specialize a-bounded-factor-scales-the-error(expValue(x), sub(expValue(sub(z, x)), ONE), add(expValue(x), ONE), ep) the-bound-is-nonzero the-bound-is-positive positive the-magnitude-is-under-the-bound the-shift-bound]
+                                      @the-difference-at-z-and-x |
+                                        sub(expValue(z), expValue(x)) = mul(expValue(x), sub(expValue(sub(z, x)), ONE))
+                                        [using specialize the-difference-factors(x, z)]
+                                      @the-difference-flipped |
+                                        mul(expValue(x), sub(expValue(sub(z, x)), ONE)) = sub(expValue(z), expValue(x))
+                                        [by symmetry the-difference-at-z-and-x]
+                                      @the-difference-is-under-the-epsilon |
+                                        less_than(abs(sub(expValue(z), expValue(x))), ep)
+                                        [by rewrite the-difference-flipped the-product-is-under-the-epsilon]
+                                      @the-value-at-z |
+                                        apply(g, z) = expValue(z)
+                                        [using specialize is-exp(z)]
+                                      @the-value-at-z-flipped |
+                                        expValue(z) = apply(g, z)
+                                        [by symmetry the-value-at-z]
+                                      @the-value-at-x |
+                                        apply(g, x) = expValue(x)
+                                        [using specialize is-exp(x)]
+                                      @the-value-at-x-flipped |
+                                        expValue(x) = apply(g, x)
+                                        [by symmetry the-value-at-x]
+                                      @the-difference-at-the-function |
+                                        less_than(abs(sub(apply(g, z), expValue(x))), ep)
+                                        [by rewrite the-value-at-z-flipped the-difference-is-under-the-epsilon]
+                                      @conclusion-near |
+                                        less_than(dist(apply(g, z), apply(g, x)), ep)
+                                        [by rewrite the-value-at-x-flipped the-difference-at-the-function]
+                                    }
+                                  @given-near-implies-conclusion |
+                                    less_than(dist(z, x), d) -> less_than(dist(apply(g, z), apply(g, x)), ep)
+                                    [by discharge given-near]
+
+                                }
+                              @given-distinct-implies-conclusion |
+                                less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) -> less_than(dist(apply(g, z), apply(g, x)), ep)
+                                [by discharge given-distinct]
+
+                            }
+                          @discharge-z |
+                            forall z: Real; less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) -> less_than(dist(apply(g, z), apply(g, x)), ep)
+                            [by generalize generalize-nearby]
+                          @the-delta-works-at-x |
+                            less_than(ZERO, d) and
+                              (forall z: Real;
+                              less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) ->
+                              less_than(dist(apply(g, z), apply(g, x)), ep))
+                            [by both the-delta-is-positive discharge-z]
+                          @conclusion-with-the-delta |
+                            exists d2: Real; less_than(ZERO, d2) and
+                              (forall z: Real;
+                              less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d2) ->
+                              less_than(dist(apply(g, z), apply(g, x)), ep))
+                            [by witness(d) the-delta-works-at-x]
+                        }
+                      @conclusion-positive |
+                        exists d: Real; less_than(ZERO, d) and
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) ->
+                          less_than(dist(apply(g, z), apply(g, x)), ep))
+                        [by unpacked with-the-delta]
+                    }
+                  @discharge-epsilon |
+                    less_than(ZERO, ep) ->
+                      (exists d: Real; less_than(ZERO, d) and
+                      (forall z: Real;
+                      less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) ->
+                      less_than(dist(apply(g, z), apply(g, x)), ep)))
+                    [by discharge given-positive]
+                }
+              @the-epsilon-delta-at-x |
+                forall ep: Real; less_than(ZERO, ep) ->
+                  (exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) ->
+                  less_than(dist(apply(g, z), apply(g, x)), ep)))
+                [by generalize generalize-epsilon]
+              @the-tends-to-at-x |
+                tendsTo(g, x, apply(g, x)) iff
+                  (forall ep: Real; less_than(ZERO, ep) ->
+                  exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, x)) -> less_than(dist(z, x), d) ->
+                  less_than(dist(apply(g, z), apply(g, x)), ep)))
+                [using specialize tends-to-unfolds-here(g, x, apply(g, x))]
+              @the-function-tends-to-its-value-at-x |
+                tendsTo(g, x, apply(g, x))
+                [using tautology the-tends-to-at-x the-epsilon-delta-at-x]
+              @the-continuity-at-x |
+                continuousAt(g, x) iff tendsTo(g, x, apply(g, x))
+                [using specialize continuous-unfolds-here(g, x)]
+              @discharge-point |
+                continuousAt(g, x)
+                [using tautology the-continuity-at-x the-function-tends-to-its-value-at-x]
+            }
+          @conclusion-is-exp |
+            forall x: Real; continuousAt(g, x)
+            [by generalize generalize-point]
+        }
+      @discharge-function |
+        (forall z: Real; apply(g, z) = expValue(z)) ->
+          (forall x: Real; continuousAt(g, x))
+        [by discharge given-is-exp]
+    }
+  @conclusion |
+    forall g: Fn;
+      (forall z: Real; apply(g, z) = expValue(z)) ->
+      (forall x: Real; continuousAt(g, x))
     [by generalize generalize-function]
 qed
