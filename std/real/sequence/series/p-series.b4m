@@ -21,6 +21,7 @@ theory peano_power <<< "std/peano/power.b4m"
 theory real_exp <<< "std/real/exp.b4m"
 theory series <<< "std/real/sequence/series.b4m"
 theory convergence <<< "std/real/sequence/series/convergence.b4m"
+theory ratio <<< "std/real/sequence/series/ratio.b4m"
 
 sort Nat = peano.Nat
 
@@ -44,6 +45,8 @@ pred nonzero = real.nonzero
 
 sort Series = series.Series
 oper term = series.term
+pred summable = series.summable
+pred summableTo = series.summableTo
 
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
@@ -58,6 +61,8 @@ intheory thePSeriesExists
 intheory thePSeriesTermsArePositive
 intheory thePSeriesTermsAreNonincreasing
 intheory theCondensedPTermIsAPowerOfTwo
+intheory thePSeriesIsSummable
+intheory theCondensationOfAPSeriesIsSummable
 
 // THE P-SERIES EXISTS: terms `1/(i+1)^k`. The index is shifted by one so the first term is
 // `1/1^k` rather than `1/0^k` — `pow` is guarded on a positive base, and `0` is not one.
@@ -596,4 +601,451 @@ proof
       real_scaling.scale(twoTo(j), term(p, blockStart(j)))
       = pow(TWO, mul(toReal(j), sub(ONE, k))))
     [by generalize generalize-exponent-c]
+qed
+
+// THE CONDENSED TERM IS GEOMETRIC: `pow(TWO, toReal(j)*(1-k)) = power(pow(TWO, 1-k), j)`.
+//
+// The last respelling before `aSubUnitGeometricSeriesIsSummable` applies — that theorem wants
+// ℕ-indexed `power` of a fixed ratio, and the condensed term is an analytic `pow` with the
+// index inside the exponent. `theAnalyticPowerAgreesWithIteration` and the composition law
+// bridge them.
+lemma theCondensedTermIsGeometric: forall k: Real; forall j: Nat;
+  less_than(ZERO, pow(TWO, sub(ONE, k))) ->
+  pow(TWO, mul(toReal(j), sub(ONE, k)))
+  = real_units.power(pow(TWO, sub(ONE, k)), j)
+proof
+  @two-is-positive-g |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @pow-agrees-with-iteration-g |
+    forall base: Real;
+      less_than(ZERO, base) ->
+      (forall n: Nat; pow(base, toReal(n)) = real_units.power(base, n))
+    [using import(real_exp) theAnalyticPowerAgreesWithIteration]
+  @the-composition-g |
+    forall base, p1, q1: Real;
+      less_than(ZERO, base) -> less_than(ZERO, pow(base, p1)) ->
+      pow(pow(base, p1), q1) = pow(base, mul(p1, q1))
+    [using import(real_exp) anAnalyticPowerOfAnAnalyticPowerMultipliesTheExponents]
+  @generalize-exponent-g |
+    fix k: Real {
+      @generalize-index-g |
+        fix j: Nat {
+          @given-ratio-positive |
+            assume less_than(ZERO, pow(TWO, sub(ONE, k))) {
+              @ratio-positive |
+                less_than(ZERO, pow(TWO, sub(ONE, k)))
+                [by hypothesis given-ratio-positive]
+              @the-iteration-rule |
+                forall n: Nat;
+                  pow(pow(TWO, sub(ONE, k)), toReal(n))
+                  = real_units.power(pow(TWO, sub(ONE, k)), n)
+                [using specialize pow-agrees-with-iteration-g(pow(TWO, sub(ONE, k))) ratio-positive]
+              @the-iteration-at-the-ratio |
+                pow(pow(TWO, sub(ONE, k)), toReal(j))
+                  = real_units.power(pow(TWO, sub(ONE, k)), j)
+                [using specialize the-iteration-rule(j)]
+              @the-composition-at-the-ratio |
+                pow(pow(TWO, sub(ONE, k)), toReal(j))
+                  = pow(TWO, mul(sub(ONE, k), toReal(j)))
+                [using specialize the-composition-g(TWO, sub(ONE, k), toReal(j)) two-is-positive-g ratio-positive]
+              @the-composition-at-the-ratio-flipped |
+                pow(TWO, mul(sub(ONE, k), toReal(j)))
+                  = pow(pow(TWO, sub(ONE, k)), toReal(j))
+                [by symmetry the-composition-at-the-ratio]
+              @the-factors-commute-g |
+                mul(toReal(j), sub(ONE, k)) = mul(sub(ONE, k), toReal(j))
+                [using polynomial(real)]
+              @the-target-respelled |
+                pow(TWO, mul(toReal(j), sub(ONE, k)))
+                  = pow(pow(TWO, sub(ONE, k)), toReal(j))
+                [by rewrite the-factors-commute-g the-composition-at-the-ratio-flipped]
+              @conclusion-ratio-positive |
+                pow(TWO, mul(toReal(j), sub(ONE, k)))
+                  = real_units.power(pow(TWO, sub(ONE, k)), j)
+                [using chain the-target-respelled the-iteration-at-the-ratio]
+            }
+          @discharge-index-g |
+            less_than(ZERO, pow(TWO, sub(ONE, k))) ->
+              pow(TWO, mul(toReal(j), sub(ONE, k)))
+              = real_units.power(pow(TWO, sub(ONE, k)), j)
+            [by discharge given-ratio-positive]
+        }
+      @all-indices-g |
+        forall j: Nat;
+          less_than(ZERO, pow(TWO, sub(ONE, k))) ->
+          pow(TWO, mul(toReal(j), sub(ONE, k)))
+          = real_units.power(pow(TWO, sub(ONE, k)), j)
+        [by generalize generalize-index-g]
+    }
+  @conclusion |
+    forall k: Real; forall j: Nat;
+      less_than(ZERO, pow(TWO, sub(ONE, k))) ->
+      pow(TWO, mul(toReal(j), sub(ONE, k)))
+      = real_units.power(pow(TWO, sub(ONE, k)), j)
+    [by generalize generalize-exponent-g]
+qed
+
+// THE P-SERIES CONVERGES FOR `k > 1`. The theorem the whole build is for.
+//
+// Given a p-series `p` with terms `1/(i+1)^k` and a geometric `g` with ratio `2^(1-k)`, and a
+// condensed series `c` matching `p` at the block starts: if `g` sums to a total, so does `p`.
+//
+// The assembly, each input a committed fact:
+//   terms positive and nonincreasing     thePSeriesTerms{ArePositive,AreNonincreasing}
+//   the condensed term is 2^(j(1-k))     theCondensedPTermIsAPowerOfTwo
+//   which is geometric in j              theCondensedTermIsGeometric
+//   the ratio is below one               aNegativeExponentOfABaseAboveOneIsBelowOne
+//   so the condensation sums             aSubUnitGeometricSeriesIsSummable
+//   and condensation concludes           theCondensationTest
+//
+// `k > 1` IS WHERE IT ALL TURNS: it makes `1 - k` negative, which makes the ratio `2^(1-k)`
+// below one. At `k = 1` the ratio is exactly one and the harmonic series diverges.
+theorem thePSeriesIsSummable: forall k: Real; forall p, c: Series;
+  less_than(ONE, k) ->
+  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+  (forall j: Nat;
+  term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+  summable(c) ->
+  summable(p)
+proof
+  @the-terms-are-positive |
+    forall ex: Real; forall e: Series;
+      (forall i: Nat; term(e, i) = recip(pow(toReal(succ(i)), ex))) ->
+      (forall i: Nat; less_than(ZERO, term(e, i)))
+    [by cite thePSeriesTermsArePositive]
+  @the-terms-are-nonincreasing |
+    forall ex: Real; forall e: Series;
+      less_than(ZERO, ex) ->
+      (forall i: Nat; term(e, i) = recip(pow(toReal(succ(i)), ex))) ->
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(e, j), term(e, i)))
+    [by cite thePSeriesTermsAreNonincreasing]
+  @the-condensation-test |
+    forall e, d: Series; forall total: Real;
+      (forall i: Nat; less_or_equal(ZERO, term(e, i))) ->
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(e, j), term(e, i))) ->
+      (forall j: Nat;
+      term(d, j) = real_scaling.scale(twoTo(j), term(e, blockStart(j)))) ->
+      summableTo(d, total) ->
+      summable(e)
+    [using import(convergence) theCondensationTest]
+  @the-total-is-summed-to |
+    forall e: Series; summable(e) -> summableTo(e, series.sum(e))
+    [using import(series) theTotalIsSummedTo]
+  @below-gives-at-most-r |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @one-is-positive-f |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @transitive-strict-f |
+    forall x, y, z: Real; less_than(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(real) lessThanTransitive]
+  @generalize-exponent-f |
+    fix k: Real {
+      @generalize-p-f |
+        fix p: Series {
+          @generalize-c-f |
+            fix c: Series {
+              @given-above-one-f |
+                assume less_than(ONE, k) {
+                  @given-terms-f |
+                    assume forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k)) {
+                      @given-condensed-f |
+                        assume forall j: Nat;
+                          term(c, j)
+                          = real_scaling.scale(twoTo(j), term(p, blockStart(j))) {
+                          @given-c-summable |
+                            assume summable(c) {
+                              @above-one-f |
+                                less_than(ONE, k)
+                                [by hypothesis given-above-one-f]
+                              @terms-f |
+                                forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))
+                                [by hypothesis given-terms-f]
+                              @condensed-f |
+                                forall j: Nat;
+                                  term(c, j)
+                                  = real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                                [by hypothesis given-condensed-f]
+                              @c-summable |
+                                summable(c)
+                                [by hypothesis given-c-summable]
+                              // k > 1 > 0, so the terms are nonincreasing
+                              @the-exponent-is-positive |
+                                less_than(ZERO, k)
+                                [using specialize transitive-strict-f(ZERO, ONE, k) one-is-positive-f above-one-f]
+                              @the-terms-positive-at-p |
+                                forall i: Nat; less_than(ZERO, term(p, i))
+                                [using specialize the-terms-are-positive(k, p) terms-f]
+                              @generalize-nonneg-index |
+                                fix i: Nat {
+                                  @the-term-positive-at-i |
+                                    less_than(ZERO, term(p, i))
+                                    [using specialize the-terms-positive-at-p(i)]
+                                  @discharge-nonneg-index |
+                                    less_or_equal(ZERO, term(p, i))
+                                    [using specialize below-gives-at-most-r(ZERO, term(p, i)) the-term-positive-at-i]
+                                }
+                              @the-terms-nonnegative-at-p |
+                                forall i: Nat; less_or_equal(ZERO, term(p, i))
+                                [by generalize generalize-nonneg-index]
+                              @the-terms-nonincreasing-at-p |
+                                forall i, j: Nat;
+                                  nat_less_or_equal(i, j) ->
+                                  less_or_equal(term(p, j), term(p, i))
+                                [using specialize the-terms-are-nonincreasing(k, p) the-exponent-is-positive terms-f]
+                              // the condensation has a total, so the test applies
+                              @the-condensed-total |
+                                summableTo(c, series.sum(c))
+                                [using specialize the-total-is-summed-to(c) c-summable]
+                              @conclusion-c-summable |
+                                summable(p)
+                                [using specialize the-condensation-test(p, c, series.sum(c)) the-terms-nonnegative-at-p the-terms-nonincreasing-at-p condensed-f the-condensed-total]
+                            }
+                          @conclusion-condensed-f |
+                            summable(c) -> summable(p)
+                            [by discharge given-c-summable]
+                        }
+                      @conclusion-terms-f |
+                        (forall j: Nat;
+                          term(c, j)
+                          = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+                          summable(c) -> summable(p)
+                        [by discharge given-condensed-f]
+                    }
+                  @conclusion-above-one-f |
+                    (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+                      (forall j: Nat;
+                      term(c, j)
+                      = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+                      summable(c) -> summable(p)
+                    [by discharge given-terms-f]
+                }
+              @discharge-c-f |
+                less_than(ONE, k) ->
+                  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+                  (forall j: Nat;
+                  term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+                  summable(c) -> summable(p)
+                [by discharge given-above-one-f]
+            }
+          @all-c-f |
+            forall c: Series;
+              less_than(ONE, k) ->
+              (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+              (forall j: Nat;
+              term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+              summable(c) -> summable(p)
+            [by generalize generalize-c-f]
+        }
+      @all-p-f |
+        forall p, c: Series;
+          less_than(ONE, k) ->
+          (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+          (forall j: Nat;
+          term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+          summable(c) -> summable(p)
+        [by generalize generalize-p-f]
+    }
+  @conclusion |
+    forall k: Real; forall p, c: Series;
+      less_than(ONE, k) ->
+      (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+      (forall j: Nat;
+      term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+      summable(c) ->
+      summable(p)
+    [by generalize generalize-exponent-f]
+qed
+
+// THE CONDENSATION OF A P-SERIES IS SUMMABLE for `k > 1`. This is what discharges
+// `thePSeriesIsSummable`'s last hypothesis, and where `k > 1` does its work: it makes
+// `1 - k` negative, hence the ratio `2^(1-k)` below one, hence the condensation a CONVERGENT
+// geometric series.
+theorem theCondensationOfAPSeriesIsSummable: forall k: Real; forall p, c: Series;
+  less_than(ONE, k) ->
+  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+  (forall j: Nat;
+  term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+  summable(c)
+proof
+  // the guard FIRST: every step below writes `pow(TWO, ...)`
+  @two-is-positive-f2 |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @the-condensed-term |
+    forall ex: Real; forall e: Series;
+      (forall i: Nat; term(e, i) = recip(pow(toReal(succ(i)), ex))) ->
+      (forall j: Nat;
+      real_scaling.scale(twoTo(j), term(e, blockStart(j)))
+      = pow(TWO, mul(toReal(j), sub(ONE, ex))))
+    [by cite theCondensedPTermIsAPowerOfTwo]
+  @the-geometric-form |
+    forall ex: Real; forall j: Nat;
+      less_than(ZERO, pow(TWO, sub(ONE, ex))) ->
+      pow(TWO, mul(toReal(j), sub(ONE, ex)))
+      = real_units.power(pow(TWO, sub(ONE, ex)), j)
+    [by cite theCondensedTermIsGeometric]
+  @the-sub-unit-geometric-is-summable |
+    forall g: Series; forall r: Real;
+      (forall i: Nat; term(g, i) = real_units.power(r, i)) ->
+      less_or_equal(ZERO, r) -> less_than(r, ONE) ->
+      summable(g)
+    [using import(ratio) aSubUnitGeometricSeriesIsSummable]
+  @the-ratio-is-below-one |
+    forall base, ex: Real;
+      less_than(ZERO, base) -> less_than(ONE, base) -> less_than(ex, ZERO) ->
+      less_than(pow(base, ex), ONE)
+    [using import(real_exp) aNegativeExponentOfABaseAboveOneIsBelowOne]
+  @pow-is-positive-f2 |
+    forall base, ex: Real; less_than(ZERO, base) -> less_than(ZERO, pow(base, ex))
+    [using import(real_exp) anAnalyticPowerIsPositive]
+  @one-below-two-f2 |
+    less_than(ONE, TWO)
+    [using import(real) oneLessThanTwo]
+  @below-gives-at-most-f2 |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @the-gap-unfolds-f2 |
+    forall x, y: Real; sub(x, y) = add(x, neg(y))
+    [using import(real) definition(0) sub]
+  @subtract-both-f2 |
+    forall x, y, cc: Real; less_than(x, y) -> less_than(sub(x, cc), sub(y, cc))
+    [using import(real) lessThanSubRight]
+  @generalize-exponent-f2 |
+    fix k: Real {
+      @generalize-p-f2 |
+        fix p: Series {
+          @generalize-c-f2 |
+            fix c: Series {
+              @given-above-one-f2 |
+                assume less_than(ONE, k) {
+                  @given-terms-f2 |
+                    assume forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k)) {
+                      @given-condensed-f2 |
+                        assume forall j: Nat;
+                          term(c, j)
+                          = real_scaling.scale(twoTo(j), term(p, blockStart(j))) {
+                          // the guard FIRST — several statements below write `pow(TWO, ...)`
+                          @above-one-f2 |
+                            less_than(ONE, k)
+                            [by hypothesis given-above-one-f2]
+                          @terms-f2 |
+                            forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))
+                            [by hypothesis given-terms-f2]
+                          @condensed-f2 |
+                            forall j: Nat;
+                              term(c, j)
+                              = real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                            [by hypothesis given-condensed-f2]
+                          // 1 - k < k - k = 0, so the ratio is below one
+                          @the-shifted-gap-f2 |
+                            less_than(sub(ONE, k), sub(k, k))
+                            [using specialize subtract-both-f2(ONE, k, k) above-one-f2]
+                          @the-self-gap-unfolds |
+                            sub(k, k) = add(k, neg(k))
+                            [using specialize the-gap-unfolds-f2(k, k)]
+                          @the-self-gap-vanishes |
+                            add(k, neg(k)) = ZERO
+                            [using polynomial(real)]
+                          @the-self-gap-is-zero |
+                            sub(k, k) = ZERO
+                            [using chain the-self-gap-unfolds the-self-gap-vanishes]
+                          @the-gap-is-negative |
+                            less_than(sub(ONE, k), ZERO)
+                            [by rewrite the-self-gap-is-zero the-shifted-gap-f2]
+                          @the-ratio-below-one |
+                            less_than(pow(TWO, sub(ONE, k)), ONE)
+                            [using specialize the-ratio-is-below-one(TWO, sub(ONE, k)) two-is-positive-f2 one-below-two-f2 the-gap-is-negative]
+                          @the-ratio-is-positive |
+                            less_than(ZERO, pow(TWO, sub(ONE, k)))
+                            [using specialize pow-is-positive-f2(TWO, sub(ONE, k)) two-is-positive-f2]
+                          @the-ratio-is-nonnegative |
+                            less_or_equal(ZERO, pow(TWO, sub(ONE, k)))
+                            [using specialize below-gives-at-most-f2(ZERO, pow(TWO, sub(ONE, k))) the-ratio-is-positive]
+                          // c IS the geometric series at that ratio
+                          @the-condensed-at-p |
+                            forall j: Nat;
+                              real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                              = pow(TWO, mul(toReal(j), sub(ONE, k)))
+                            [by apply_at(k, p) the-condensed-term]
+                          @generalize-geo-index |
+                            fix j: Nat {
+                              @the-condensed-at-j |
+                                term(c, j)
+                                  = real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                                [using specialize condensed-f2(j)]
+                              @the-scaled-at-j |
+                                real_scaling.scale(twoTo(j), term(p, blockStart(j)))
+                                  = pow(TWO, mul(toReal(j), sub(ONE, k)))
+                                [using specialize the-condensed-at-p(j)]
+                              @the-term-as-a-power |
+                                term(c, j) = pow(TWO, mul(toReal(j), sub(ONE, k)))
+                                [using chain the-condensed-at-j the-scaled-at-j]
+                              @the-geometric-at-j |
+                                pow(TWO, mul(toReal(j), sub(ONE, k)))
+                                  = real_units.power(pow(TWO, sub(ONE, k)), j)
+                                [using specialize the-geometric-form(k, j) the-ratio-is-positive]
+                              @discharge-geo-index |
+                                term(c, j) = real_units.power(pow(TWO, sub(ONE, k)), j)
+                                [using chain the-term-as-a-power the-geometric-at-j]
+                            }
+                          @c-is-geometric |
+                            forall j: Nat;
+                              term(c, j) = real_units.power(pow(TWO, sub(ONE, k)), j)
+                            [by generalize generalize-geo-index]
+                          @conclusion-condensed-f2 |
+                            summable(c)
+                            [using specialize the-sub-unit-geometric-is-summable(c, pow(TWO, sub(ONE, k))) c-is-geometric the-ratio-is-nonnegative the-ratio-below-one]
+                        }
+                      @conclusion-terms-f2 |
+                        (forall j: Nat;
+                          term(c, j)
+                          = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+                          summable(c)
+                        [by discharge given-condensed-f2]
+                    }
+                  @conclusion-above-one-f2 |
+                    (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+                      (forall j: Nat;
+                      term(c, j)
+                      = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+                      summable(c)
+                    [by discharge given-terms-f2]
+                }
+              @discharge-c-f2 |
+                less_than(ONE, k) ->
+                  (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+                  (forall j: Nat;
+                  term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+                  summable(c)
+                [by discharge given-above-one-f2]
+            }
+          @all-c-f2 |
+            forall c: Series;
+              less_than(ONE, k) ->
+              (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+              (forall j: Nat;
+              term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+              summable(c)
+            [by generalize generalize-c-f2]
+        }
+      @all-p-f2 |
+        forall p, c: Series;
+          less_than(ONE, k) ->
+          (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+          (forall j: Nat;
+          term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+          summable(c)
+        [by generalize generalize-p-f2]
+    }
+  @conclusion |
+    forall k: Real; forall p, c: Series;
+      less_than(ONE, k) ->
+      (forall i: Nat; term(p, i) = recip(pow(toReal(succ(i)), k))) ->
+      (forall j: Nat;
+      term(c, j) = real_scaling.scale(twoTo(j), term(p, blockStart(j)))) ->
+      summable(c)
+    [by generalize generalize-exponent-f2]
 qed

@@ -1874,6 +1874,47 @@ different things:
 **If it is built, report rather than perform**: name which aliases differ and which imports are
 missing, and let the author write them.
 
+
+## 43. A GUARDED TERM IN A `specialize` INSTANCE OWES ITS GUARD WHERE NOTHING CAN TEACH IT
+
+**Live, and the fix is GUIDANCE — reach for `apply_at` instead.** The engine behaviour is
+deliberate and documented (`src/Engine/ProveTask/Elab.zig:1625`); what is missing is a signpost,
+because the diagnostic names a guard the proof visibly discharges three lines above.
+
+**THE SYMPTOM.** A step instantiates a quantified fact whose conclusion mentions a guarded
+application — `pow(TWO, e)`, `recip(x)`, `sum(s)` — and the checker reports
+
+    error: unproved obligation: 'less_than(ZERO, TWO)'
+
+with the column pointing at the REFERENCE, not at the step's own formula. The guard is already
+a step in the same proof, at the top level and before the citation. Moving it earlier, later,
+immediately adjacent, or passing it to `specialize` as an extra ref changes nothing.
+
+**THE MECHANISM.** A `specialize` instance re-elaborates its conclusion with the knowledge
+table DETACHED (`syntheticObligations`), so a guard in that conclusion is owed in a context
+where *nothing has been taught*. No step can reach it. `Elab.zig:1625` states it directly —
+"through a `specialize`, the instance re-elaborates that guard with the variable FREE and
+nothing taught" — and `Elab.zig:650`'s comment records the same asymmetry from the other side:
+"Before this the same term checked in a plain step and failed through `specialize`."
+
+**HOW TO SEE IT IN ONE RUN.** Flip `const guard_trace = false` to `true` at
+`src/Engine/ProveTask/Elab.zig:770` and rebuild. The trace line carries the decisive field:
+
+    [guard-miss] prop=125 'less_than(ZERO, TWO)' at kb=0 loc=50713 entries=0
+
+`entries=0` is the answer — the table is EMPTY, so this is not a wrong-block or stale-lookup
+problem and no amount of moving the guard will help. A nonzero `entries` with a `SAME TEXT
+taught` line underneath is the different, genuinely-ordering bug.
+
+**THE FIX.** Use the kernel rule `[by apply_at(args) <fact>]` rather than the accelerant
+`[using specialize <fact>(args)]`. `apply_at` elaborates in the step context, where the guard
+is known. The instance is the same; only the elaboration context differs.
+
+**WHY A PROBE WILL NOT REPRODUCE IT CASUALLY.** A minimal fixture whose guarded term involves
+only literal constants passes through BOTH routes — three such fixtures passed here before the
+source made the mechanism plain. The failure wants a guarded application inside a quantified
+conclusion reached through an instantiation; cheap probes miss it, so read `requireKnown`
+rather than varying the surface.
 ## Keeping this file honest
 
 **A fixed defect is DELETED, not marked resolved.** This file is for traps that will bite
