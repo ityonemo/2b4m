@@ -212,12 +212,27 @@ axioms). The binomial theorem the diagonal identity uses (`std/real/binomial.b4m
 is ℝ-specific and would need the same treatment over `Value`. Phase 3 is therefore larger than
 "two inductions"; see the open question at the end.
 
-**3. Split `exp-series.b4m`.** The shared core moves to a new `std/real/exp-series-core.b4m`
-rooted on `Value` (or the file is re-rooted and the growth theorems move OUT to
-`exp-growth.b4m` — decide by which leaves `exp.b4m`'s imports untouched; prefer that one).
-Needs `power` on `Value` (iterated `mul`) and `scale : Nat × Value → Value`; both are one
-induction each. The all-reals summability proof stays as written, citing the ℝ-only
-nonnegative case through the magnitude bridge.
+**3. Split `exp-series.b4m` — DONE** (`c33df12`, `4dfa4e5`, `dd84906`). Three layers under
+the user's ruling that the carrier is spelled `Real` and ℝ substitutes to ℂ (`sort Real =
+normed_series.Value`; the fixed ℝ is `Magnitude`):
+- `std/ring/commutative.b4m` (commutative ring with unit, the `polynomial` vocabulary surfaced
+  once) and `std/ring/binomial.b4m` (the binomial theorem re-rooted there, with `natEmbed`,
+  `scale`, `power` as its own folds). `std/real/binomial.b4m` is ℝ's thin instance.
+- `std/real/scale.b4m`: the ℝ-action `scale(z, c)` on the normed carrier, six laws, scalar
+  second so ℝ's `mul(power(x, i), recip(f))` IS the scaled form. `normed-series.b4m` gained
+  `power`, `theMagnitudeOfOneIsOne`, `aSummableSeriesHasOneTotal`, finite support and
+  eventually-constant convergence.
+- `std/real/exp-series/nonnegative.b4m`: the REAL series and everything about it that does not
+  mention `exp` (33 theorems, text unchanged). `std/real/normed-series/exp.b4m`: the shared core
+  (14 theorems: existence, summability through the magnitude bridge to the real series at `|x|`,
+  `exp` as the total, `exp(0) = 1`, the binomial diagonal through the model of
+  `std/ring/binomial.b4m`, multiplicativity by the abstract Mertens). `std/real/exp-series.b4m`:
+  `exp` as the sum, the model `TheRealExponential`, four transfers, the growth theorems.
+  `std/real/exp.b4m` and every other consumer untouched.
+
+Caught: a `<-` discharge is instantiated in the SOURCE's binder order (PAINPOINTS 46 again, by
+position rather than shape). Measured: `polynomial` cannot cancel `T + neg(T)` when `T` is an
+opaque application; state such identities at variables and specialize (the corpus already does).
 
 **4. ℂ's `exp` as the series total.** In `std/complex/exp.b4m`: model the core at
 `Value = Complex`, define `cexp` by `theExponentialIsItsSeriesTotal`, prove the ONE bridge
