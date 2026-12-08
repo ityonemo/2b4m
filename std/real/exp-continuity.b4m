@@ -20,6 +20,7 @@ theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
+theory real_units <<< "std/real/units.b4m"
 theory function <<< "std/real/function.b4m"
 theory continuity <<< "std/real/continuity.b4m"
 theory exp_series <<< "std/real/exp-series.b4m"
@@ -58,6 +59,8 @@ intheory theExponentialFunctionExists
 intheory theExponentialIsContinuousAtZero
 intheory theExponentialIsContinuousEverywhere
 intheory theDifferenceFactorsThroughTheShift
+intheory theExponentialReachesEveryNonnegativeTarget
+intheory theExponentialDropsBelowEveryPositiveTarget
 
 // THE EXPONENTIAL AS A FUNCTION OBJECT. `continuousAt` asks about an `Fn`, and `expValue` is an
 // `oper`, so the two must be bridged by a function whose `apply` IS `expValue`.
@@ -859,4 +862,197 @@ proof
       (forall z: Real; apply(g, z) = expValue(z)) ->
       (forall x: Real; continuousAt(g, x))
     [by generalize generalize-function]
+qed
+
+// A POINT WHERE THE EXPONENTIAL REACHES A NONNEGATIVE TARGET. For `0 <= y` the keystone
+// `1 + y <= exp(y)` already puts `exp(y)` above `y`, so the target point is `y` itself — no
+// Archimedean search needed.
+theorem theExponentialReachesEveryNonnegativeTarget: forall y: Real;
+  less_or_equal(ZERO, y) -> less_or_equal(y, expValue(y))
+proof
+  @the-keystone |
+    forall x: Real; less_or_equal(ZERO, x) -> less_or_equal(add(ONE, x), expValue(x))
+    [using import(exp_series) theExponentialDominatesOnePlusTheBase]
+  @add-preserves-strict-here |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(a, c), add(b, c))
+    [using import(real) lessThanAddRight]
+  @one-is-positive-again |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @add-zero-on-the-left-again |
+    forall a: Real; add(ZERO, a) = a
+    [using import(real) addZeroLeft]
+  @below-then-at-most-again |
+    forall a, b, c: Real; less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @below-gives-at-most-again |
+    forall a, b: Real; less_than(a, b) -> less_or_equal(a, b)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-target |
+    fix y: Real {
+      @given-nonnegative |
+        assume less_or_equal(ZERO, y) {
+          @nonnegative |
+            less_or_equal(ZERO, y)
+            [by hypothesis given-nonnegative]
+          @the-keystone-at-y |
+            less_or_equal(add(ONE, y), expValue(y))
+            [using specialize the-keystone(y) nonnegative]
+          // y < 1 + y, since 0 < 1
+          @the-shifted-one |
+            less_than(add(ZERO, y), add(ONE, y))
+            [using specialize add-preserves-strict-here(ZERO, ONE, y) one-is-positive-again]
+          @zero-plus-y |
+            add(ZERO, y) = y
+            [using specialize add-zero-on-the-left-again(y)]
+          @y-is-below-one-plus-y |
+            less_than(y, add(ONE, y))
+            [by rewrite zero-plus-y the-shifted-one]
+          @y-is-below-the-value |
+            less_than(y, expValue(y))
+            [using specialize below-then-at-most-again(y, add(ONE, y), expValue(y)) y-is-below-one-plus-y the-keystone-at-y]
+          @conclusion-nonnegative |
+            less_or_equal(y, expValue(y))
+            [using specialize below-gives-at-most-again(y, expValue(y)) y-is-below-the-value]
+        }
+      @discharge-target |
+        less_or_equal(ZERO, y) -> less_or_equal(y, expValue(y))
+        [by discharge given-nonnegative]
+    }
+  @conclusion |
+    forall y: Real; less_or_equal(ZERO, y) -> less_or_equal(y, expValue(y))
+    [by generalize generalize-target]
+qed
+
+// A POINT WHERE THE EXPONENTIAL DROPS BELOW A POSITIVE TARGET. For `0 < y` the point is
+// `-1/y`:
+//
+//     exp(-1/y) = 1/exp(1/y)   <= 1/(1 + 1/y)   <= 1/(1/y)   = y
+//
+// the first step the reciprocal identity, the second the keystone `1 + x <= exp(x)` reversed by
+// the reciprocal, the third `1/y <= 1 + 1/y`, and the last the involution.
+theorem theExponentialDropsBelowEveryPositiveTarget: forall y: Real;
+  nonzero(y) -> less_than(ZERO, y) -> less_or_equal(expValue(neg(recip(y))), y)
+proof
+  @the-keystone-again |
+    forall x: Real; less_or_equal(ZERO, x) -> less_or_equal(add(ONE, x), expValue(x))
+    [using import(exp_series) theExponentialDominatesOnePlusTheBase]
+  @the-negation-is-the-reciprocal |
+    forall x: Real; expValue(neg(x)) = recip(expValue(x))
+    [using import(exp_series) theExponentialAtTheNegationIsTheReciprocal]
+  @is-positive-again |
+    forall x: Real; less_than(ZERO, expValue(x))
+    [using import(exp_series) theExponentialIsPositive]
+  @the-reciprocal-reverses |
+    forall a, b: Real;
+      nonzero(a) -> nonzero(b) ->
+      less_than(ZERO, a) -> less_than(ZERO, b) -> less_or_equal(a, b) ->
+      less_or_equal(recip(b), recip(a))
+    [using import(real_units) theReciprocalReversesAtMostOnThePositives]
+  @the-reciprocal-is-an-involution |
+    forall a: Real; nonzero(a) -> nonzero(recip(a)) -> recip(recip(a)) = a
+    [using import(real_units) theReciprocalIsAnInvolution]
+  @recip-of-nonzero-is-nonzero-again |
+    forall a: Real; nonzero(a) -> nonzero(recip(a))
+    [using import(real_units) recipOfNonzeroIsNonzero]
+  @recip-of-positive-is-positive-again |
+    forall a: Real; nonzero(a) -> less_than(ZERO, a) -> less_than(ZERO, recip(a))
+    [using import(real) recipOfPositiveIsPositive]
+  @a-positive-is-nonzero-again |
+    forall a: Real; less_than(ZERO, a) -> nonzero(a)
+    [using import(real) aPositiveIsNonzero]
+  @add-preserves-strict-twice |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(a, c), add(b, c))
+    [using import(real) lessThanAddRight]
+  @one-is-positive-thrice |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @add-zero-on-the-left-thrice |
+    forall a: Real; add(ZERO, a) = a
+    [using import(real) addZeroLeft]
+  @below-gives-at-most-thrice |
+    forall a, b: Real; less_than(a, b) -> less_or_equal(a, b)
+    [using import(real) lessThanToLessOrEqual]
+  @below-then-at-most-thrice |
+    forall a, b, c: Real; less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @generalize-target |
+    fix y: Real {
+      @given-y-nonzero |
+        assume nonzero(y) {
+          @given-positive |
+            assume less_than(ZERO, y) {
+              @positive |
+                less_than(ZERO, y)
+                [by hypothesis given-positive]
+              @y-nonzero |
+                nonzero(y)
+                [by hypothesis given-y-nonzero]
+              @the-reciprocal-of-y-is-positive |
+                less_than(ZERO, recip(y))
+                [using specialize recip-of-positive-is-positive-again(y) y-nonzero positive]
+              @the-reciprocal-of-y-is-nonzero |
+                nonzero(recip(y))
+                [using specialize recip-of-nonzero-is-nonzero-again(y) y-nonzero]
+              @the-reciprocal-of-y-is-nonnegative |
+                less_or_equal(ZERO, recip(y))
+                [using specialize below-gives-at-most-thrice(ZERO, recip(y)) the-reciprocal-of-y-is-positive]
+              // exp(1/y) >= 1 + 1/y >= 1/y
+              @the-keystone-at-the-reciprocal |
+                less_or_equal(add(ONE, recip(y)), expValue(recip(y)))
+                [using specialize the-keystone-again(recip(y)) the-reciprocal-of-y-is-nonnegative]
+              @the-shifted-reciprocal |
+                less_than(add(ZERO, recip(y)), add(ONE, recip(y)))
+                [using specialize add-preserves-strict-twice(ZERO, ONE, recip(y)) one-is-positive-thrice]
+              @zero-plus-the-reciprocal |
+                add(ZERO, recip(y)) = recip(y)
+                [using specialize add-zero-on-the-left-thrice(recip(y))]
+              @the-reciprocal-is-below-its-shift |
+                less_than(recip(y), add(ONE, recip(y)))
+                [by rewrite zero-plus-the-reciprocal the-shifted-reciprocal]
+              @the-reciprocal-is-under-the-value |
+                less_than(recip(y), expValue(recip(y)))
+                [using specialize below-then-at-most-thrice(recip(y), add(ONE, recip(y)), expValue(recip(y))) the-reciprocal-is-below-its-shift the-keystone-at-the-reciprocal]
+              @the-reciprocal-is-at-most-the-value |
+                less_or_equal(recip(y), expValue(recip(y)))
+                [using specialize below-gives-at-most-thrice(recip(y), expValue(recip(y))) the-reciprocal-is-under-the-value]
+              // reversing it: 1/exp(1/y) <= 1/(1/y) = y
+              @the-value-at-the-reciprocal-is-positive |
+                less_than(ZERO, expValue(recip(y)))
+                [using specialize is-positive-again(recip(y))]
+              @the-value-at-the-reciprocal-is-nonzero |
+                nonzero(expValue(recip(y)))
+                [using specialize a-positive-is-nonzero-again(expValue(recip(y))) the-value-at-the-reciprocal-is-positive]
+              @the-reversal |
+                less_or_equal(recip(expValue(recip(y))), recip(recip(y)))
+                [using specialize the-reciprocal-reverses(recip(y), expValue(recip(y))) the-reciprocal-of-y-is-nonzero the-value-at-the-reciprocal-is-nonzero the-reciprocal-of-y-is-positive the-value-at-the-reciprocal-is-positive the-reciprocal-is-at-most-the-value]
+              @the-double-reciprocal-is-y |
+                recip(recip(y)) = y
+                [using specialize the-reciprocal-is-an-involution(y) y-nonzero the-reciprocal-of-y-is-nonzero]
+              @the-reversal-at-y |
+                less_or_equal(recip(expValue(recip(y))), y)
+                [by rewrite the-double-reciprocal-is-y the-reversal]
+              // and 1/exp(1/y) IS exp(-1/y)
+              @the-negation-at-the-reciprocal |
+                expValue(neg(recip(y))) = recip(expValue(recip(y)))
+                [using specialize the-negation-is-the-reciprocal(recip(y))]
+              @the-negation-flipped-here |
+                recip(expValue(recip(y))) = expValue(neg(recip(y)))
+                [by symmetry the-negation-at-the-reciprocal]
+              @conclusion-positive |
+                less_or_equal(expValue(neg(recip(y))), y)
+                [by rewrite the-negation-flipped-here the-reversal-at-y]
+            }
+          @conclusion-given-y-nonzero |
+            less_than(ZERO, y) -> less_or_equal(expValue(neg(recip(y))), y)
+            [by discharge given-positive]
+        }
+      @discharge-target |
+        nonzero(y) -> less_than(ZERO, y) -> less_or_equal(expValue(neg(recip(y))), y)
+        [by discharge given-y-nonzero]
+    }
+  @conclusion |
+    forall y: Real;
+      nonzero(y) -> less_than(ZERO, y) -> less_or_equal(expValue(neg(recip(y))), y)
+    [by generalize generalize-target]
 qed
