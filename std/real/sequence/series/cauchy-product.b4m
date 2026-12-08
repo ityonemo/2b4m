@@ -1,0 +1,412 @@
+// std/real/sequence/series/cauchy-product.b4m — THE CAUCHY PRODUCT of two REAL series, and
+// MERTENS' THEOREM for them.
+//
+// The development lives in `std/real/normed-series/cauchy-product.b4m`, over the normed layer's
+// abstract carrier; this file is ℝ's instance of it. It re-declares the six folds over `Real` —
+// a model needs a target for every symbol a transferred proof reaches, and the folds are the
+// abstract theory's own — models the abstract theory onto ℝ, and restates Mertens in the form a
+// real-analytic caller has in hand: the magnitudes `|a_i|` as a COMPANION SERIES `mags` summable
+// to a total, where the abstract theory takes the real sequence of magnitude partial sums. The
+// bridge between the two is `theMagnitudeFoldIsTheCompanionsPartialSum`.
+//
+// The model block repeats `ARealSeriesIsNormed` (`std/real/sequence/series/convergence.b4m`)
+// line for line: a model is one overlay, so the normed-layer discharges a transferred
+// Cauchy-product proof reaches cannot be borrowed from another block.
+theory peano <<< "std/peano.b4m"
+theory peano_sub <<< "std/peano/subtraction.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory series_convergence <<< "std/real/sequence/series/convergence.b4m"
+theory normed_series <<< "std/real/normed-series.b4m"
+theory cauchy_product <<< "std/real/normed-series/cauchy-product.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper monus = peano_sub.monus
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper add = real.add
+oper mul = real.mul
+oper abs = real_abs.abs
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+
+sort Series = series.Series
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+pred summableTo = series.summableTo
+oper magSumUpTo = series_convergence.magSumUpTo
+
+// -- the product's anti-diagonals, over ℝ --------------------------------------------------------
+//
+// `crossTerm(a, b, j, k)` is the single cross term `a_j · b_k`. The folds accumulate it two ways —
+// along anti-diagonals and along truncated rows — exactly as the abstract theory declares them.
+define crossTerm(a, b, j, k) = mul(term(a, j), term(b, k))
+
+// `diagonalUpTo(a, b, i, c)` = the first `c` entries of the `i`-th anti-diagonal.
+oper diagonalUpTo(a: Series, b: Series, i: Nat, c: Nat) => Real
+axiom theEmptyDiagonalIsZero: forall a, b: Series; forall i: Nat;
+  diagonalUpTo(a, b, i, NAT_ZERO) = ZERO
+axiom aDiagonalAppendsTheNextEntry: forall a, b: Series; forall i, c: Nat;
+  diagonalUpTo(a, b, i, succ(c))
+  = add(diagonalUpTo(a, b, i, c), crossTerm(a, b, c, monus(i, c)))
+
+// `triangleUpTo(a, b, n)` = the first `n` anti-diagonals: every pair `(j, k)` with `j + k < n`.
+oper triangleUpTo(a: Series, b: Series, n: Nat) => Real
+axiom theEmptyTriangleIsZero: forall a, b: Series;
+  triangleUpTo(a, b, NAT_ZERO) = ZERO
+axiom aTriangleAppendsTheNextDiagonal: forall a, b: Series; forall n: Nat;
+  triangleUpTo(a, b, succ(n))
+  = add(triangleUpTo(a, b, n), diagonalUpTo(a, b, n, succ(n)))
+
+// `rowUpTo(a, b, j, n)` = `a_j · (b_0 + … + b_{n-1})`, accumulated entrywise.
+oper rowUpTo(a: Series, b: Series, j: Nat, n: Nat) => Real
+axiom theEmptyRowIsZero: forall a, b: Series; forall j: Nat;
+  rowUpTo(a, b, j, NAT_ZERO) = ZERO
+axiom aRowAppendsTheNextEntry: forall a, b: Series; forall j, n: Nat;
+  rowUpTo(a, b, j, succ(n)) = add(rowUpTo(a, b, j, n), crossTerm(a, b, j, n))
+
+// `shortenedRowsUpTo(a, b, m, n)` = the first `m` rows, each truncated at `n - j`.
+oper shortenedRowsUpTo(a: Series, b: Series, m: Nat, n: Nat) => Real
+axiom theEmptyRowCollectionIsZero: forall a, b: Series; forall n: Nat;
+  shortenedRowsUpTo(a, b, NAT_ZERO, n) = ZERO
+axiom aRowCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
+  shortenedRowsUpTo(a, b, succ(m), n)
+  = add(shortenedRowsUpTo(a, b, m, n), rowUpTo(a, b, m, monus(n, m)))
+
+// `weightedPartialSums(a, b, m, n)` = Σ_{j<m} a_j · B_{n-j}.
+oper weightedPartialSums(a: Series, b: Series, m: Nat, n: Nat) => Real
+axiom theEmptyWeightedCollectionIsZero: forall a, b: Series; forall n: Nat;
+  weightedPartialSums(a, b, NAT_ZERO, n) = ZERO
+axiom aWeightedCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
+  weightedPartialSums(a, b, succ(m), n)
+  = add(weightedPartialSums(a, b, m, n),
+  mul(term(a, m), sumUpTo(b, monus(n, m))))
+
+// `boundedWeightSum(a, w, m)` = Σ_{j<m} a_j · w_j, a fold over a WEIGHT SEQUENCE.
+oper boundedWeightSum(a: Series, w: Seq, m: Nat) => Real
+axiom theEmptyWeightSumIsZero: forall a: Series; forall w: Seq;
+  boundedWeightSum(a, w, NAT_ZERO) = ZERO
+axiom aWeightSumAppendsTheNextProduct: forall a: Series; forall w: Seq; forall m: Nat;
+  boundedWeightSum(a, w, succ(m))
+  = add(boundedWeightSum(a, w, m), mul(term(a, m), at(w, m)))
+
+// What this file proves (verified manifest):
+intheory mertensTheorem
+
+// -- ℝ is an instance of the abstract Cauchy product -------------------------------------------
+model ARealSeriesHasACauchyProduct {
+  normed_series.Value: Real
+  normed_series.ZERO: ZERO
+  normed_series.ONE: real.ONE
+  normed_series.add: add
+  normed_series.mul: mul
+  normed_series.neg: real.neg
+  normed_series.sub <- real.sub
+  normed_series.abs: abs
+  normed_series.dist: limit.dist
+  normed_series.Nat: Nat
+  normed_series.Seq: Seq
+  normed_series.at: at
+  normed_series.isCauchy: limit.isCauchy
+  normed_series.convergesTo: limit.convergesTo
+  normed_series.Series: Series
+  normed_series.term: term
+  normed_series.sumUpTo: sumUpTo
+  normed_series.summableTo: summableTo
+  normed_series.magSumUpTo: magSumUpTo
+  normed_series.theDistanceToAShiftedPointIsTheShiftsMagnitude <- limit.theDistanceToAShiftedPointIsTheShiftsMagnitude
+  normed_series.theMeaningOfCauchy <- limit.theMeaningOfCauchy
+  normed_series.theMeaningOfConvergence <- limit.convergesToMeaning
+  normed_series.sequenceFromSpec <- sequence.sequenceFromSpec
+  normed_series.seriesFromSpec <- series.seriesFromSpec
+  normed_series.theMagnitudeOfZeroIsZero <- real_abs.absOfZeroIsZero
+  normed_series.theTriangleInequality <- real_abs.triangleInequality
+  normed_series.addZeroLeft <- real.addZeroLeft
+  normed_series.mulAddDistribRight <- real.mulAddDistribRight
+  normed_series.theDistanceTriangleInequality <- limit.theTriangleInequalityForDistances
+  normed_series.theDistanceIsSymmetric <- limit.theDistanceIsSymmetricOnReals
+  normed_series.cauchySequencesConverge <- limit.aCauchySequenceConverges
+  normed_series.theEmptySumIsZero <- series.theEmptySumIsZero
+  normed_series.aPartialSumAppendsTheNextTerm <- series.aPartialSumAppendsTheNextTerm
+  normed_series.theEmptyMagnitudeSumIsZero <- series_convergence.theEmptyMagnitudeSumIsZero
+  normed_series.aMagnitudePartialSumAppendsTheNextTerm <- series_convergence.aMagnitudePartialSumAppendsTheNextTerm
+  normed_series.theMeaningOfSummableTo <- series.theMeaningOfSummableTo
+  normed_series.thePartialSumSequenceExists <- series.thePartialSumSequenceExists
+  normed_series.theMagnitudeIsNonnegative <- real_abs.absIsAtLeastZero
+  normed_series.addIsAssociative <- real.addIsAssociative
+  normed_series.addIsCommutative <- real.addIsCommutative
+  normed_series.addNegLeft <- real.addNegLeft
+  normed_series.mulIsAssociative <- real.mulIsAssociative
+  normed_series.mulIsCommutative <- real.mulIsCommutative
+  normed_series.mulOneLeft <- real.mulOneLeft
+  normed_series.mulAddDistribLeft <- real.mulAddDistribLeft
+  normed_series.theMagnitudeOfAProductIsTheProductOfTheMagnitudes <- real_abs.absOfAProduct
+  normed_series.theDistanceIsTheMagnitudeOfTheDifference <- series_convergence.theDistanceIsTheMagnitudeOfTheDifference
+  cauchy_product.diagonalUpTo: diagonalUpTo
+  cauchy_product.triangleUpTo: triangleUpTo
+  cauchy_product.rowUpTo: rowUpTo
+  cauchy_product.shortenedRowsUpTo: shortenedRowsUpTo
+  cauchy_product.weightedPartialSums: weightedPartialSums
+  cauchy_product.boundedWeightSum: boundedWeightSum
+  cauchy_product.theEmptyDiagonalIsZero <- theEmptyDiagonalIsZero
+  cauchy_product.aDiagonalAppendsTheNextEntry <- aDiagonalAppendsTheNextEntry
+  cauchy_product.theEmptyTriangleIsZero <- theEmptyTriangleIsZero
+  cauchy_product.aTriangleAppendsTheNextDiagonal <- aTriangleAppendsTheNextDiagonal
+  cauchy_product.theEmptyRowIsZero <- theEmptyRowIsZero
+  cauchy_product.aRowAppendsTheNextEntry <- aRowAppendsTheNextEntry
+  cauchy_product.theEmptyRowCollectionIsZero <- theEmptyRowCollectionIsZero
+  cauchy_product.aRowCollectionAppendsTheNextRow <- aRowCollectionAppendsTheNextRow
+  cauchy_product.theEmptyWeightedCollectionIsZero <- theEmptyWeightedCollectionIsZero
+  cauchy_product.aWeightedCollectionAppendsTheNextRow <- aWeightedCollectionAppendsTheNextRow
+  cauchy_product.theEmptyWeightSumIsZero <- theEmptyWeightSumIsZero
+  cauchy_product.aWeightSumAppendsTheNextProduct <- aWeightSumAppendsTheNextProduct
+}
+
+// -- Mertens' theorem for real series -------------------------------------------------------------
+//
+// MERTENS' THEOREM in the companion-series form: `mags` is the series of magnitudes `|a_i|`,
+// summable to some total. The abstract theorem reads the magnitudes as the real sequence of
+// partial sums `k ↦ Σ_{i<k} |a_i|`; `mags`'s own partial-sum sequence IS that sequence, because
+// the magnitude fold of `a` is the companion's partial sum.
+theorem mertensTheorem: forall a, mags, b, c: Series; forall atot, mtot, btot: Real;
+  ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+  and summableTo(mags, mtot)
+  and summableTo(a, atot)
+  and summableTo(b, btot)
+  and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+  summableTo(c, mul(btot, atot))
+proof
+  @the-abstract-theorem |
+    forall a2: Series; forall mags2: Seq; forall b2, c2: Series;
+      forall atot2: Real; forall mtot2: Real; forall btot2: Real;
+      ((forall k: Nat; at(mags2, k) = magSumUpTo(a2, k))
+      and limit.convergesTo(mags2, mtot2)
+      and summableTo(a2, atot2)
+      and summableTo(b2, btot2)
+      and (forall n: Nat; term(c2, n) = diagonalUpTo(a2, b2, n, succ(n)))) ->
+      summableTo(c2, mul(btot2, atot2))
+    [using model(ARealSeriesHasACauchyProduct) cauchy_product.mertensTheorem]
+  @the-fold-is-the-companion |
+    forall a2, m2: Series;
+      (forall i: Nat; term(m2, i) = abs(term(a2, i))) ->
+      (forall k: Nat; magSumUpTo(a2, k) = sumUpTo(m2, k))
+    [using import(series_convergence) theMagnitudeFoldIsTheCompanionsPartialSum]
+  @summable-to-unfolds |
+    forall s: Series; forall total: Real;
+      summableTo(s, total) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and limit.convergesTo(p, total))
+    [using import(series) theMeaningOfSummableTo]
+  @generalize-a |
+    fix a: Series {
+      @generalize-mags |
+        fix mags: Series {
+          @generalize-b |
+            fix b: Series {
+              @generalize-c |
+                fix c: Series {
+                  @generalize-atot |
+                    fix atot: Real {
+                      @generalize-mtot |
+                        fix mtot: Real {
+                          @generalize-btot |
+                            fix btot: Real {
+                              @given-the-hypotheses |
+                                assume (forall i: Nat; term(mags, i) = abs(term(a, i)))
+                                  and summableTo(mags, mtot)
+                                  and summableTo(a, atot)
+                                  and summableTo(b, btot)
+                                  and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n))) {
+                                  @the-hypotheses |
+                                    (forall i: Nat; term(mags, i) = abs(term(a, i)))
+                                      and summableTo(mags, mtot)
+                                      and summableTo(a, atot)
+                                      and summableTo(b, btot)
+                                      and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))
+                                    [by hypothesis given-the-hypotheses]
+                                  @the-diagonals-are-the-terms |
+                                    forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n))
+                                    [by and_rhs the-hypotheses]
+                                  @the-first-four |
+                                    (forall i: Nat; term(mags, i) = abs(term(a, i)))
+                                      and summableTo(mags, mtot)
+                                      and summableTo(a, atot)
+                                      and summableTo(b, btot)
+                                    [by and_lhs the-hypotheses]
+                                  @b-sums-to-its-total |
+                                    summableTo(b, btot)
+                                    [by and_rhs the-first-four]
+                                  @the-first-three |
+                                    (forall i: Nat; term(mags, i) = abs(term(a, i)))
+                                      and summableTo(mags, mtot)
+                                      and summableTo(a, atot)
+                                    [by and_lhs the-first-four]
+                                  @a-sums-to-its-total |
+                                    summableTo(a, atot)
+                                    [by and_rhs the-first-three]
+                                  @the-first-two |
+                                    (forall i: Nat; term(mags, i) = abs(term(a, i)))
+                                      and summableTo(mags, mtot)
+                                    [by and_lhs the-first-three]
+                                  @the-companion-carries-the-magnitudes |
+                                    forall i: Nat; term(mags, i) = abs(term(a, i))
+                                    [by and_lhs the-first-two]
+                                  @the-magnitudes-total |
+                                    summableTo(mags, mtot)
+                                    [by and_rhs the-first-two]
+                                  // the companion's partial sums are the magnitude fold
+                                  @the-folds-agree |
+                                    forall k: Nat; magSumUpTo(a, k) = sumUpTo(mags, k)
+                                    [using specialize the-fold-is-the-companion(a, mags) the-companion-carries-the-magnitudes]
+                                  @the-magnitudes-total-unfolds |
+                                    summableTo(mags, mtot) iff
+                                      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(mags, k))
+                                      and limit.convergesTo(p, mtot))
+                                    [using specialize summable-to-unfolds(mags, mtot)]
+                                  @a-partial-sum-sequence-exists |
+                                    exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(mags, k))
+                                      and limit.convergesTo(p, mtot)
+                                    [using tautology the-magnitudes-total-unfolds the-magnitudes-total]
+                                  @with-partial-sums-p |
+                                    unpack p: Seq from a-partial-sum-sequence-exists {
+                                      @p-is-the-sums-and-converges |
+                                        (forall k: Nat; at(p, k) = sumUpTo(mags, k))
+                                          and limit.convergesTo(p, mtot)
+                                        [by hypothesis with-partial-sums-p]
+                                      @p-is-the-companion-sums |
+                                        forall k: Nat; at(p, k) = sumUpTo(mags, k)
+                                        [by and_lhs p-is-the-sums-and-converges]
+                                      @p-converges |
+                                        limit.convergesTo(p, mtot)
+                                        [by and_rhs p-is-the-sums-and-converges]
+                                      @generalize-k |
+                                        fix k: Nat {
+                                          @the-entry-is-the-companion-sum |
+                                            at(p, k) = sumUpTo(mags, k)
+                                            [using specialize p-is-the-companion-sums(k)]
+                                          @the-fold-at-k |
+                                            magSumUpTo(a, k) = sumUpTo(mags, k)
+                                            [using specialize the-folds-agree(k)]
+                                          @conclusion-the-entry-is-the-fold |
+                                            at(p, k) = magSumUpTo(a, k)
+                                            [by rewrite the-fold-at-k the-entry-is-the-companion-sum]
+                                        }
+                                      @p-is-the-magnitude-fold |
+                                        forall k: Nat; at(p, k) = magSumUpTo(a, k)
+                                        [by generalize generalize-k]
+                                      // ASSEMBLE the abstract hypotheses
+                                      @the-abstract-first-two |
+                                        (forall k: Nat; at(p, k) = magSumUpTo(a, k))
+                                          and limit.convergesTo(p, mtot)
+                                        [by both p-is-the-magnitude-fold p-converges]
+                                      @the-abstract-first-three |
+                                        (forall k: Nat; at(p, k) = magSumUpTo(a, k))
+                                          and limit.convergesTo(p, mtot)
+                                          and summableTo(a, atot)
+                                        [by both the-abstract-first-two a-sums-to-its-total]
+                                      @the-abstract-first-four |
+                                        (forall k: Nat; at(p, k) = magSumUpTo(a, k))
+                                          and limit.convergesTo(p, mtot)
+                                          and summableTo(a, atot)
+                                          and summableTo(b, btot)
+                                        [by both the-abstract-first-three b-sums-to-its-total]
+                                      @the-abstract-hypotheses |
+                                        (forall k: Nat; at(p, k) = magSumUpTo(a, k))
+                                          and limit.convergesTo(p, mtot)
+                                          and summableTo(a, atot)
+                                          and summableTo(b, btot)
+                                          and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))
+                                        [by both the-abstract-first-four the-diagonals-are-the-terms]
+                                      @conclusion-with-p |
+                                        summableTo(c, mul(btot, atot))
+                                        [using specialize the-abstract-theorem(a, p, b, c, atot, mtot, btot) the-abstract-hypotheses]
+                                    }
+                                  @conclusion-the-product-converges |
+                                    summableTo(c, mul(btot, atot))
+                                    [by unpacked with-partial-sums-p]
+                                }
+                              @conclusion-at-btot |
+                                ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+                                  and summableTo(mags, mtot)
+                                  and summableTo(a, atot)
+                                  and summableTo(b, btot)
+                                  and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+                                  summableTo(c, mul(btot, atot))
+                                [by discharge given-the-hypotheses]
+                            }
+                          @discharge-btot |
+                            forall btot: Real;
+                              ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+                              and summableTo(mags, mtot)
+                              and summableTo(a, atot)
+                              and summableTo(b, btot)
+                              and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+                              summableTo(c, mul(btot, atot))
+                            [by generalize generalize-btot]
+                        }
+                      @discharge-mtot |
+                        forall mtot, btot: Real;
+                          ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+                          and summableTo(mags, mtot)
+                          and summableTo(a, atot)
+                          and summableTo(b, btot)
+                          and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+                          summableTo(c, mul(btot, atot))
+                        [by generalize generalize-mtot]
+                    }
+                  @discharge-atot |
+                    forall atot, mtot, btot: Real;
+                      ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+                      and summableTo(mags, mtot)
+                      and summableTo(a, atot)
+                      and summableTo(b, btot)
+                      and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+                      summableTo(c, mul(btot, atot))
+                    [by generalize generalize-atot]
+                }
+              @discharge-c |
+                forall c: Series; forall atot, mtot, btot: Real;
+                  ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+                  and summableTo(mags, mtot)
+                  and summableTo(a, atot)
+                  and summableTo(b, btot)
+                  and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+                  summableTo(c, mul(btot, atot))
+                [by generalize generalize-c]
+            }
+          @discharge-b |
+            forall b, c: Series; forall atot, mtot, btot: Real;
+              ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+              and summableTo(mags, mtot)
+              and summableTo(a, atot)
+              and summableTo(b, btot)
+              and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+              summableTo(c, mul(btot, atot))
+            [by generalize generalize-b]
+        }
+      @discharge-mags |
+        forall mags, b, c: Series; forall atot, mtot, btot: Real;
+          ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+          and summableTo(mags, mtot)
+          and summableTo(a, atot)
+          and summableTo(b, btot)
+          and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+          summableTo(c, mul(btot, atot))
+        [by generalize generalize-mags]
+    }
+  @conclusion |
+    forall a, mags, b, c: Series; forall atot, mtot, btot: Real;
+      ((forall i: Nat; term(mags, i) = abs(term(a, i)))
+      and summableTo(mags, mtot)
+      and summableTo(a, atot)
+      and summableTo(b, btot)
+      and (forall n: Nat; term(c, n) = diagonalUpTo(a, b, n, succ(n)))) ->
+      summableTo(c, mul(btot, atot))
+    [by generalize generalize-a]
+qed
