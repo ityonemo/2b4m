@@ -12,6 +12,7 @@ theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
+theory peano_power <<< "std/peano/power.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory limit <<< "std/real/sequence/limit.b4m"
 theory series <<< "std/real/sequence/series.b4m"
@@ -47,6 +48,10 @@ pred less_than = real.less_than
 // `sub`, so it unfolds on contact rather than carrying axioms of its own.
 define dist(x, y) = abs(sub(x, y))
 
+// `2^n` on ℕ, spelled once. Cauchy condensation indexes by it throughout, and
+// `power(succ(succ(ZERO)), n)` written out at every occurrence makes the proofs unreadable.
+define twoTo(n) = peano_power.power(peano.succ(peano.succ(NAT_ZERO)), n)
+
 // `magSumUpTo(s, k)` is the sum of the first `k` terms' MAGNITUDES. On ℝ value and magnitude
 // share a sort, so this is not a different sort from `sumUpTo` — it is a different FOLD, over
 // `abs(term(s, i))` rather than `term(s, i))`, and absolute convergence is a statement about it.
@@ -76,7 +81,8 @@ intheory aDominatedSeriesHasTheSmallerTotal
 intheory aScaledSeriesHasScaledPartialSums
 intheory aScaledSeriesSumsToTheScaledTotal
 intheory aStepwiseNonincreasingSeriesIsNonincreasing
-intheory aBlockIsUnderItsFirstTermScaled
+intheory theCondensationTest
+intheory aCondensedSeriesExists
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -3242,7 +3248,7 @@ qed
 //
 // A range-sum fold was the obvious route and is not needed. Stating the bound at `i+g` rather
 // than the block itself is what collapses it.
-theorem aBlockIsUnderItsFirstTermScaled: forall s: Series;
+lemma aBlockIsUnderItsFirstTermScaled: forall s: Series;
   (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
   (forall i, g: Nat;
   less_or_equal(sumUpTo(s, peano.add(i, g)),
@@ -3419,4 +3425,597 @@ proof
       less_or_equal(sumUpTo(s, peano.add(i, g)),
       add(sumUpTo(s, i), real_scaling.scale(g, term(s, i)))))
     [by generalize generalize-series-block]
+qed
+
+// THE CONDENSED SERIES EXISTS: `c(j) = 2^j * s(2^j)`, the series Cauchy condensation compares
+// against. Its factor VARIES with the index, so `aScaledSeriesExists` (a constant scale) does
+// not build it — `seriesFromSpec` does, with the equation`s single-valuedness.
+//
+// INSTANTIATED INSIDE THE `fix`, because the lambda captures `s`.
+theorem aCondensedSeriesExists: forall s: Series;
+  exists c: Series; forall j: Nat;
+  term(c, j) = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+  term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+proof
+  @generalize-series-condensed |
+    fix s: Series {
+      @builder |
+        (forall j: Nat; exists v: Real;
+          v = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+          term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+          and (forall v2: Real;
+          v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+          term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) -> v = v2))
+          -> (exists c: Series; forall j: Nat;
+          term(c, j) = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+          term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))))
+        [using instantiation series.seriesFromSpec((fun j: Nat, v: Real => v = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j), term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))))]
+      @generalize-index-condensed |
+        fix j: Nat {
+          @reflexive-condensed |
+            real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+              = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+            [by reflexivity]
+          @generalize-other-condensed |
+            fix v2: Real {
+              @given-equal-condensed |
+                assume v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+                  term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) {
+                  @equal-condensed |
+                    v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+                      term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+                    [by hypothesis given-equal-condensed]
+                  @conclusion-flipped-condensed |
+                    real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+                      term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) = v2
+                    [by symmetry equal-condensed]
+                }
+              @discharge-other-condensed |
+                v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+                  term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) ->
+                  real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+                  term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) = v2
+                [by discharge given-equal-condensed]
+            }
+          @unique-at-index |
+            forall v2: Real;
+              v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) ->
+              real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) = v2
+            [by generalize generalize-other-condensed]
+          @both-at-index |
+            real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+              = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+              and (forall v2: Real;
+              v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) ->
+              real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) = v2)
+            [by both reflexive-condensed unique-at-index]
+          @discharge-index-condensed |
+            exists v: Real;
+              v = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+              and (forall v2: Real;
+              v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+              term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) -> v = v2)
+            [by witness(real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j), term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))) both-at-index]
+        }
+      @single-valued-condensed |
+        forall j: Nat; exists v: Real;
+          v = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+          term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+          and (forall v2: Real;
+          v2 = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+          term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j))) -> v = v2)
+        [by generalize generalize-index-condensed]
+      @discharge-series-condensed |
+        exists c: Series; forall j: Nat;
+          term(c, j) = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+          term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+        [using tautology builder single-valued-condensed]
+    }
+  @conclusion |
+    forall s: Series; exists c: Series; forall j: Nat;
+      term(c, j) = real_scaling.scale(peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j),
+      term(s, peano_power.power(peano.succ(peano.succ(NAT_ZERO)), j)))
+    [by generalize generalize-series-condensed]
+qed
+
+// CAUCHY CONDENSATION, THE COMPARISON: for a nonincreasing series,
+// `sumUpTo(s, 2^n) <= sumUpTo(s, 1) + sumUpTo(c, n)` where `c` is the condensed series.
+//
+// THE FIRST TERM IS CARRIED, and it has to be. Without it the claim is FALSE at `n = 0`: the
+// left side is `sumUpTo(s, 1) = term(s, 0)` and the right the empty sum `0`, so it would need
+// `term(s, 0) <= 0`. Carrying `sumUpTo(s, 1)` makes the base case `term(s,0) <= term(s,0) + 0`
+// and costs nothing downstream — a summable `c` still bounds every partial sum of `s`.
+//
+// Induction on `n`. The step rewrites `2^(n+1)` as `2^n + 2^n` (`aPowerOfTwoDoubles`), applies
+// the block bound at `i = 2^n`, `g = 2^n` — giving `sumUpTo(s, 2^n) + 2^n * term(s, 2^n)` —
+// and that scaled term IS `term(c, n)` by construction.
+lemma theCondensedPartialSumsDominatePastTheFirst: forall s, c: Series;
+  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+  (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+  (forall n: Nat;
+  less_or_equal(sumUpTo(s, twoTo(n)),
+  add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))))
+proof
+  @the-block-bound |
+    forall e: Series;
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(e, j), term(e, i))) ->
+      (forall i, g: Nat;
+      less_or_equal(sumUpTo(e, peano.add(i, g)),
+      add(sumUpTo(e, i), real_scaling.scale(g, term(e, i)))))
+    [by cite aBlockIsUnderItsFirstTermScaled]
+  @doubles-cond |
+    forall e: Nat; twoTo(peano.succ(e)) = peano.add(twoTo(e), twoTo(e))
+    [using import(peano_power) aPowerOfTwoDoubles]
+  @appends-cond |
+    forall e: Series; forall k: Nat;
+      sumUpTo(e, peano.succ(k)) = add(sumUpTo(e, k), term(e, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @empty-sum-cond |
+    forall e: Series; sumUpTo(e, NAT_ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @power-zero-cond |
+    forall base: Nat; peano_power.power(base, NAT_ZERO) = peano.ONE
+    [using import(peano_power) powerZero]
+  @one-is-succ-zero-cond |
+    peano.ONE = peano.succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @at-most-refl-cond |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @add-both-at-most-cond |
+    forall x, y, p, q: Real;
+      less_or_equal(x, y) -> less_or_equal(p, q) -> less_or_equal(add(x, p), add(y, q))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-transitive-cond |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @add-zero-right-cond |
+    forall x: Real; add(x, ZERO) = x
+    [using import(real) addZeroRight]
+  @generalize-s-cond |
+    fix s: Series {
+      @generalize-c-cond |
+        fix c: Series {
+          @given-nonincreasing-cond |
+            assume forall i, j: Nat;
+              nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)) {
+              @given-condensed |
+                assume forall j: Nat;
+                  term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j))) {
+                  @nonincreasing-cond |
+                    forall i, j: Nat;
+                      nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
+                    [by hypothesis given-nonincreasing-cond]
+                  @condensed |
+                    forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))
+                    [by hypothesis given-condensed]
+                  @the-block-bound-at-s |
+                    forall i, g: Nat;
+                      less_or_equal(sumUpTo(s, peano.add(i, g)),
+                      add(sumUpTo(s, i), real_scaling.scale(g, term(s, i))))
+                    [using specialize the-block-bound(s) nonincreasing-cond]
+                  // 2^0 = 1, so the left side IS sumUpTo(s, 1); the right adds the empty sum
+                  @two-to-zero |
+                    twoTo(NAT_ZERO) = peano.ONE
+                    [using specialize power-zero-cond(peano.succ(peano.succ(NAT_ZERO)))]
+                  @two-to-zero-is-one |
+                    twoTo(NAT_ZERO) = peano.succ(NAT_ZERO)
+                    [using chain two-to-zero one-is-succ-zero-cond]
+                  @the-condensed-empty |
+                    sumUpTo(c, NAT_ZERO) = ZERO
+                    [using specialize empty-sum-cond(c)]
+                  @the-first-sum-at-itself |
+                    less_or_equal(sumUpTo(s, peano.succ(NAT_ZERO)),
+                      sumUpTo(s, peano.succ(NAT_ZERO)))
+                    [using specialize at-most-refl-cond(sumUpTo(s, peano.succ(NAT_ZERO)))]
+                  @the-right-collapses-cond |
+                    add(sumUpTo(s, peano.succ(NAT_ZERO)), ZERO)
+                      = sumUpTo(s, peano.succ(NAT_ZERO))
+                    [using specialize add-zero-right-cond(sumUpTo(s, peano.succ(NAT_ZERO)))]
+                  @the-right-collapses-flipped |
+                    sumUpTo(s, peano.succ(NAT_ZERO))
+                      = add(sumUpTo(s, peano.succ(NAT_ZERO)), ZERO)
+                    [by symmetry the-right-collapses-cond]
+                  @the-base-with-the-empty |
+                    less_or_equal(sumUpTo(s, peano.succ(NAT_ZERO)),
+                      add(sumUpTo(s, peano.succ(NAT_ZERO)), ZERO))
+                    [by rewrite the-right-collapses-flipped the-first-sum-at-itself]
+                  @the-condensed-empty-flipped |
+                    ZERO = sumUpTo(c, NAT_ZERO)
+                    [by symmetry the-condensed-empty]
+                  @the-base-at-one |
+                    less_or_equal(sumUpTo(s, peano.succ(NAT_ZERO)),
+                      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, NAT_ZERO)))
+                    [by rewrite the-condensed-empty-flipped the-base-with-the-empty]
+                  @base-case-cond |
+                    less_or_equal(sumUpTo(s, twoTo(NAT_ZERO)),
+                      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, NAT_ZERO)))
+                    [by rewrite two-to-zero-is-one the-base-at-one]
+                  @generalize-n-cond |
+                    fix n: Nat {
+                      @given-inductive-hypothesis-cond |
+                        assume less_or_equal(sumUpTo(s, twoTo(n)),
+                          add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))) {
+                          @inductive-hypothesis-cond |
+                            less_or_equal(sumUpTo(s, twoTo(n)),
+                              add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)))
+                            [by hypothesis given-inductive-hypothesis-cond]
+                          // 2^(n+1) is 2^n + 2^n, so the block bound applies at i = g = 2^n
+                          @the-index-doubles |
+                            twoTo(peano.succ(n)) = peano.add(twoTo(n), twoTo(n))
+                            [using specialize doubles-cond(n)]
+                          @the-block-at-the-power |
+                            less_or_equal(sumUpTo(s, peano.add(twoTo(n), twoTo(n))),
+                              add(sumUpTo(s, twoTo(n)),
+                              real_scaling.scale(twoTo(n), term(s, twoTo(n)))))
+                            [using specialize the-block-bound-at-s(twoTo(n), twoTo(n))]
+                          @the-index-doubles-flipped |
+                            peano.add(twoTo(n), twoTo(n)) = twoTo(peano.succ(n))
+                            [by symmetry the-index-doubles]
+                          @the-block-at-the-next-index |
+                            less_or_equal(sumUpTo(s, twoTo(peano.succ(n))),
+                              add(sumUpTo(s, twoTo(n)),
+                              real_scaling.scale(twoTo(n), term(s, twoTo(n)))))
+                            [by rewrite the-index-doubles-flipped the-block-at-the-power]
+                          // that scaled term IS term(c, n)
+                          @the-condensed-at-n |
+                            term(c, n) = real_scaling.scale(twoTo(n), term(s, twoTo(n)))
+                            [using specialize condensed(n)]
+                          @the-condensed-at-n-flipped |
+                            real_scaling.scale(twoTo(n), term(s, twoTo(n))) = term(c, n)
+                            [by symmetry the-condensed-at-n]
+                          @the-block-with-the-condensed-term |
+                            less_or_equal(sumUpTo(s, twoTo(peano.succ(n))),
+                              add(sumUpTo(s, twoTo(n)), term(c, n)))
+                            [by rewrite the-condensed-at-n-flipped the-block-at-the-next-index]
+                          // the inductive hypothesis bounds the left summand
+                          @the-term-at-itself |
+                            less_or_equal(term(c, n), term(c, n))
+                            [using specialize at-most-refl-cond(term(c, n))]
+                          @the-summed-bound |
+                            less_or_equal(add(sumUpTo(s, twoTo(n)), term(c, n)),
+                              add(add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)),
+                              term(c, n)))
+                            [using specialize add-both-at-most-cond(sumUpTo(s, twoTo(n)), add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)), term(c, n), term(c, n)) inductive-hypothesis-cond the-term-at-itself]
+                          @the-chained-bound |
+                            less_or_equal(sumUpTo(s, twoTo(peano.succ(n))),
+                              add(add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)),
+                              term(c, n)))
+                            [using specialize at-most-transitive-cond(sumUpTo(s, twoTo(peano.succ(n))), add(sumUpTo(s, twoTo(n)), term(c, n)), add(add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)), term(c, n))) the-block-with-the-condensed-term the-summed-bound]
+                          // and that right side IS sumUpTo(s,1) + sumUpTo(c, n+1)
+                          @the-condensed-appends |
+                            sumUpTo(c, peano.succ(n)) = add(sumUpTo(c, n), term(c, n))
+                            [using specialize appends-cond(c, n)]
+                          @the-right-reassociates-cond |
+                            add(add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)), term(c, n))
+                              = add(sumUpTo(s, peano.succ(NAT_ZERO)),
+                              add(sumUpTo(c, n), term(c, n)))
+                            [using polynomial(real)]
+                          @the-condensed-appends-flipped |
+                            add(sumUpTo(c, n), term(c, n)) = sumUpTo(c, peano.succ(n))
+                            [by symmetry the-condensed-appends]
+                          @the-right-is-the-next |
+                            add(add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)), term(c, n))
+                              = add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, peano.succ(n)))
+                            [by rewrite the-condensed-appends-flipped the-right-reassociates-cond]
+                          @conclusion-step-cond |
+                            less_or_equal(sumUpTo(s, twoTo(peano.succ(n))),
+                              add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, peano.succ(n))))
+                            [by rewrite the-right-is-the-next the-chained-bound]
+                        }
+                      @conclusion-at-n-cond |
+                        less_or_equal(sumUpTo(s, twoTo(n)),
+                          add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))) ->
+                          less_or_equal(sumUpTo(s, twoTo(peano.succ(n))),
+                          add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, peano.succ(n))))
+                        [by discharge given-inductive-hypothesis-cond]
+                    }
+                  @induction-step-for-all-n-cond |
+                    forall n: Nat;
+                      less_or_equal(sumUpTo(s, twoTo(n)),
+                      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))) ->
+                      less_or_equal(sumUpTo(s, twoTo(peano.succ(n))),
+                      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, peano.succ(n))))
+                    [by generalize generalize-n-cond]
+                  @conclusion-condensed |
+                    forall n: Nat;
+                      less_or_equal(sumUpTo(s, twoTo(n)),
+                      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)))
+                    [using instantiation peano.induction((fun n: Nat => less_or_equal(sumUpTo(s, twoTo(n)), add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))))) base-case-cond induction-step-for-all-n-cond]
+                }
+              @conclusion-nonincreasing-cond |
+                (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+                  (forall n: Nat;
+                  less_or_equal(sumUpTo(s, twoTo(n)),
+                  add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))))
+                [by discharge given-condensed]
+            }
+          @discharge-c-cond |
+            (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+              (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+              (forall n: Nat;
+              less_or_equal(sumUpTo(s, twoTo(n)),
+              add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))))
+            [by discharge given-nonincreasing-cond]
+        }
+      @all-c-cond |
+        forall c: Series;
+          (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+          (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+          (forall n: Nat;
+          less_or_equal(sumUpTo(s, twoTo(n)),
+          add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))))
+        [by generalize generalize-c-cond]
+    }
+  @conclusion |
+    forall s, c: Series;
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+      (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+      (forall n: Nat;
+      less_or_equal(sumUpTo(s, twoTo(n)),
+      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n))))
+    [by generalize generalize-s-cond]
+qed
+
+// CAUCHY CONDENSATION: a nonnegative nonincreasing series is summable when its condensation
+// `c(j) = 2^j * s(2^j)` is.
+//
+// This is what the p-series runs on. `1/n^k` is not geometrically bounded — its ratio tends to
+// one — so neither the ratio test nor a geometric comparison reaches it. Condensing turns it
+// INTO a geometric series, with ratio `2^(1-k) < 1` exactly when `k > 1`.
+//
+// THE BOUND REACHES EVERY INDEX, not just the powers of two: `k <= 2^k`
+// (`anIndexIsBelowItsPowerOfTwo`) and nonnegative partial sums are monotone, so a bound at
+// `2^k` bounds at `k`.
+theorem theCondensationTest: forall s, c: Series; forall total: Real;
+  (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+  (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+  summableTo(c, total) ->
+  summable(s)
+proof
+  @the-condensation-bound |
+    forall e, d: Series;
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(e, j), term(e, i))) ->
+      (forall j: Nat; term(d, j) = real_scaling.scale(twoTo(j), term(e, twoTo(j)))) ->
+      (forall n: Nat;
+      less_or_equal(sumUpTo(e, twoTo(n)),
+      add(sumUpTo(e, peano.succ(NAT_ZERO)), sumUpTo(d, n))))
+    [by cite theCondensedPartialSumsDominatePastTheFirst]
+  @bounded-partial-sums-are-summable |
+    forall e: Series; forall b: Real;
+      (forall i: Nat; less_or_equal(ZERO, term(e, i))) ->
+      (forall k: Nat; less_or_equal(sumUpTo(e, k), b)) ->
+      summable(e)
+    [by cite aNonnegativeSeriesWithBoundedPartialSumsIsSummable]
+  @monotone-partial-sums |
+    forall e: Series;
+      (forall i: Nat; less_or_equal(ZERO, term(e, i))) ->
+      (forall k, j: Nat; nat_less_or_equal(k, j) -> less_or_equal(sumUpTo(e, k), sumUpTo(e, j)))
+    [by cite aNonnegativeSeriesHasMonotonePartialSums]
+  @index-below-its-power |
+    forall n: Nat; peano_order.less_than(n, twoTo(n))
+    [using import(peano_power) anIndexIsBelowItsPowerOfTwo]
+  @below-gives-at-most-nat |
+    forall p, q: Nat; peano_order.less_than(p, q) -> nat_less_or_equal(p, q)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @condensed-partial-sums-under-the-total |
+    forall e: Series; forall t: Real;
+      (forall i: Nat; less_or_equal(ZERO, term(e, i))) ->
+      summableTo(e, t) ->
+      (forall k: Nat; less_or_equal(sumUpTo(e, k), t))
+    [by cite thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal]
+  @at-most-transitive-test |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @add-both-at-most-test |
+    forall x, y, p, q: Real;
+      less_or_equal(x, y) -> less_or_equal(p, q) -> less_or_equal(add(x, p), add(y, q))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-refl-test |
+    forall x: Real; less_or_equal(x, x)
+    [using import(real) lessOrEqualRefl]
+  @scale-is-product |
+    forall t: Real; forall n: Nat;
+      real_scaling.scale(n, t) = mul(real_scaling.toReal(n), t)
+    [using import(real_scaling) scaleIsProduct]
+  @embedding-is-nonnegative |
+    forall n: Nat; less_or_equal(ZERO, real_scaling.toReal(n))
+    [using import(real_scaling) toRealNonneg]
+  @mul-nonneg-test |
+    forall x, y: Real;
+      less_or_equal(ZERO, x) -> less_or_equal(ZERO, y) -> less_or_equal(ZERO, mul(x, y))
+    [using import(real) mulNonneg]
+  @generalize-s-test |
+    fix s: Series {
+      @generalize-c-test |
+        fix c: Series {
+          @generalize-total-test |
+            fix total: Real {
+              @given-nonneg-test |
+                assume forall i: Nat; less_or_equal(ZERO, term(s, i)) {
+                  @given-noninc-test |
+                    assume forall i, j: Nat;
+                      nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)) {
+                      @given-condensed-test |
+                        assume forall j: Nat;
+                          term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j))) {
+                          @given-c-sums |
+                            assume summableTo(c, total) {
+                              @nonneg-test |
+                                forall i: Nat; less_or_equal(ZERO, term(s, i))
+                                [by hypothesis given-nonneg-test]
+                              @noninc-test |
+                                forall i, j: Nat;
+                                  nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
+                                [by hypothesis given-noninc-test]
+                              @condensed-test |
+                                forall j: Nat;
+                                  term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))
+                                [by hypothesis given-condensed-test]
+                              @c-sums |
+                                summableTo(c, total)
+                                [by hypothesis given-c-sums]
+                              // c has nonnegative terms, so its partial sums are under its total
+                              @generalize-condensed-index |
+                                fix j: Nat {
+                                  @the-term-at-the-power |
+                                    less_or_equal(ZERO, term(s, twoTo(j)))
+                                    [using specialize nonneg-test(twoTo(j))]
+                                  @the-scale-as-a-product |
+                                    real_scaling.scale(twoTo(j), term(s, twoTo(j)))
+                                      = mul(real_scaling.toReal(twoTo(j)), term(s, twoTo(j)))
+                                    [using specialize scale-is-product(term(s, twoTo(j)), twoTo(j))]
+                                  @the-count-is-nonnegative |
+                                    less_or_equal(ZERO, real_scaling.toReal(twoTo(j)))
+                                    [using specialize embedding-is-nonnegative(twoTo(j))]
+                                  @the-product-is-nonnegative |
+                                    less_or_equal(ZERO,
+                                      mul(real_scaling.toReal(twoTo(j)), term(s, twoTo(j))))
+                                    [using specialize mul-nonneg-test(real_scaling.toReal(twoTo(j)), term(s, twoTo(j))) the-count-is-nonnegative the-term-at-the-power]
+                                  @the-scale-as-a-product-flipped |
+                                    mul(real_scaling.toReal(twoTo(j)), term(s, twoTo(j)))
+                                      = real_scaling.scale(twoTo(j), term(s, twoTo(j)))
+                                    [by symmetry the-scale-as-a-product]
+                                  @the-scaled-is-nonnegative |
+                                    less_or_equal(ZERO,
+                                      real_scaling.scale(twoTo(j), term(s, twoTo(j))))
+                                    [by rewrite the-scale-as-a-product-flipped the-product-is-nonnegative]
+                                  @the-condensed-term-at-j |
+                                    term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))
+                                    [using specialize condensed-test(j)]
+                                  @the-condensed-term-flipped |
+                                    real_scaling.scale(twoTo(j), term(s, twoTo(j))) = term(c, j)
+                                    [by symmetry the-condensed-term-at-j]
+                                  @discharge-condensed-index |
+                                    less_or_equal(ZERO, term(c, j))
+                                    [by rewrite the-condensed-term-flipped the-scaled-is-nonnegative]
+                                }
+                              @the-condensed-terms-are-nonnegative |
+                                forall j: Nat; less_or_equal(ZERO, term(c, j))
+                                [by generalize generalize-condensed-index]
+                              @the-condensed-sums-are-under-the-total |
+                                forall k: Nat; less_or_equal(sumUpTo(c, k), total)
+                                [using specialize condensed-partial-sums-under-the-total(c, total) the-condensed-terms-are-nonnegative c-sums]
+                              // every partial sum of s is under sumUpTo(s,1) + total
+                              @the-condensation-at-s |
+                                forall n: Nat;
+                                  less_or_equal(sumUpTo(s, twoTo(n)),
+                                  add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, n)))
+                                [using specialize the-condensation-bound(s, c) noninc-test condensed-test]
+                              @the-monotone-sums |
+                                forall k, j: Nat;
+                                  nat_less_or_equal(k, j) ->
+                                  less_or_equal(sumUpTo(s, k), sumUpTo(s, j))
+                                [using specialize monotone-partial-sums(s) nonneg-test]
+                              @generalize-bound-index |
+                                fix k: Nat {
+                                  // k <= 2^k, so the bound at 2^k reaches k
+                                  @k-below-its-power |
+                                    peano_order.less_than(k, twoTo(k))
+                                    [using specialize index-below-its-power(k)]
+                                  @k-at-most-its-power |
+                                    nat_less_or_equal(k, twoTo(k))
+                                    [using specialize below-gives-at-most-nat(k, twoTo(k)) k-below-its-power]
+                                  @the-sum-at-k-is-under |
+                                    less_or_equal(sumUpTo(s, k), sumUpTo(s, twoTo(k)))
+                                    [using specialize the-monotone-sums(k, twoTo(k)) k-at-most-its-power]
+                                  @the-sum-at-the-power-is-under |
+                                    less_or_equal(sumUpTo(s, twoTo(k)),
+                                      add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, k)))
+                                    [using specialize the-condensation-at-s(k)]
+                                  @the-condensed-sum-at-k |
+                                    less_or_equal(sumUpTo(c, k), total)
+                                    [using specialize the-condensed-sums-are-under-the-total(k)]
+                                  @the-first-sum-at-itself-test |
+                                    less_or_equal(sumUpTo(s, peano.succ(NAT_ZERO)),
+                                      sumUpTo(s, peano.succ(NAT_ZERO)))
+                                    [using specialize at-most-refl-test(sumUpTo(s, peano.succ(NAT_ZERO)))]
+                                  @the-shifted-bound |
+                                    less_or_equal(add(sumUpTo(s, peano.succ(NAT_ZERO)),
+                                      sumUpTo(c, k)),
+                                      add(sumUpTo(s, peano.succ(NAT_ZERO)), total))
+                                    [using specialize add-both-at-most-test(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, k), total) the-first-sum-at-itself-test the-condensed-sum-at-k]
+                                  @the-power-sum-under-the-cap |
+                                    less_or_equal(sumUpTo(s, twoTo(k)),
+                                      add(sumUpTo(s, peano.succ(NAT_ZERO)), total))
+                                    [using specialize at-most-transitive-test(sumUpTo(s, twoTo(k)), add(sumUpTo(s, peano.succ(NAT_ZERO)), sumUpTo(c, k)), add(sumUpTo(s, peano.succ(NAT_ZERO)), total)) the-sum-at-the-power-is-under the-shifted-bound]
+                                  @discharge-bound-index |
+                                    less_or_equal(sumUpTo(s, k),
+                                      add(sumUpTo(s, peano.succ(NAT_ZERO)), total))
+                                    [using specialize at-most-transitive-test(sumUpTo(s, k), sumUpTo(s, twoTo(k)), add(sumUpTo(s, peano.succ(NAT_ZERO)), total)) the-sum-at-k-is-under the-power-sum-under-the-cap]
+                                }
+                              @every-partial-sum-is-bounded |
+                                forall k: Nat;
+                                  less_or_equal(sumUpTo(s, k),
+                                  add(sumUpTo(s, peano.succ(NAT_ZERO)), total))
+                                [by generalize generalize-bound-index]
+                              @conclusion-c-sums |
+                                summable(s)
+                                [using specialize bounded-partial-sums-are-summable(s, add(sumUpTo(s, peano.succ(NAT_ZERO)), total)) nonneg-test every-partial-sum-is-bounded]
+                            }
+                          @conclusion-condensed-test |
+                            summableTo(c, total) -> summable(s)
+                            [by discharge given-c-sums]
+                        }
+                      @conclusion-noninc-test |
+                        (forall j: Nat;
+                          term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+                          summableTo(c, total) -> summable(s)
+                        [by discharge given-condensed-test]
+                    }
+                  @conclusion-nonneg-test |
+                    (forall i, j: Nat;
+                      nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+                      (forall j: Nat;
+                      term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+                      summableTo(c, total) -> summable(s)
+                    [by discharge given-noninc-test]
+                }
+              @discharge-total-test |
+                (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+                  (forall i, j: Nat;
+                  nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+                  (forall j: Nat;
+                  term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+                  summableTo(c, total) -> summable(s)
+                [by discharge given-nonneg-test]
+            }
+          @all-totals-test |
+            forall total: Real;
+              (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+              (forall i, j: Nat;
+              nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+              (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+              summableTo(c, total) -> summable(s)
+            [by generalize generalize-total-test]
+        }
+      @all-c-test |
+        forall c: Series; forall total: Real;
+          (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+          (forall i, j: Nat;
+          nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+          (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+          summableTo(c, total) -> summable(s)
+        [by generalize generalize-c-test]
+    }
+  @conclusion |
+    forall s, c: Series; forall total: Real;
+      (forall i: Nat; less_or_equal(ZERO, term(s, i))) ->
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))) ->
+      (forall j: Nat; term(c, j) = real_scaling.scale(twoTo(j), term(s, twoTo(j)))) ->
+      summableTo(c, total) ->
+      summable(s)
+    [by generalize generalize-s-test]
 qed
