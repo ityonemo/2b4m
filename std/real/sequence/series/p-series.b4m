@@ -1,0 +1,145 @@
+// std/real/sequence/series/p-series.b4m — THE P-SERIES: `Σ 1/n^k` is summable for `k > 1`.
+//
+// WHY IT NEEDS ITS OWN FILE, and its own machinery. `1/n^k` is NOT geometrically bounded —
+// consecutive ratios tend to one — so neither the ratio test nor a geometric comparison
+// reaches it. Cauchy condensation does: `std/real/sequence/series/convergence.b4m`'s
+// `theCondensationTest` compares against `c(j) = 2^j * s(2^j)`, and for this series that
+// condensation IS geometric, with ratio `2^(1-k)`, which is below one exactly when `k > 1`.
+//
+// WHAT IT IS FOR. A Dirichlet L-series `Σ χ(n)/n^s` converges absolutely for `Re(s) > 1`
+// because `|χ(n)/n^s| <= 1/n^Re(s)` and THIS series dominates it. The exponent is an arbitrary
+// real, which is why the analytic `pow` is needed rather than ℕ-indexed iteration: there is no
+// natural number between 1 and 1.5.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+
+theory real <<< "std/real.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+
+theory real_exp <<< "std/real/exp.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+sort Nat = peano.Nat
+
+oper succ = peano.succ
+
+sort Real = real.Real
+const ZERO = real.ZERO
+
+oper recip = real.recip
+oper pow = real_exp.pow
+oper toReal = real_scaling.toReal
+pred less_than = real.less_than
+pred nonzero = real.nonzero
+
+sort Series = series.Series
+oper term = series.term
+
+define less_or_equal(a, b) = real.less_or_equal(a, b)
+define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
+
+// What this file proves (verified manifest):
+intheory thePSeriesExists
+
+// THE P-SERIES EXISTS: terms `1/(i+1)^k`. The index is shifted by one so the first term is
+// `1/1^k` rather than `1/0^k` — `pow` is guarded on a positive base, and `0` is not one.
+theorem thePSeriesExists: forall k: Real;
+  exists p: Series; forall i: Nat;
+  term(p, i) = recip(pow(toReal(succ(i)), k))
+proof
+  // the two guards the terms owe, OUTSIDE every block: `toReal(succ i)` is positive so
+  // `pow` is writable, and `pow` of a positive is positive so `recip` is too.
+  @the-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @pow-is-positive-p |
+    forall base, ex: Real; less_than(ZERO, base) -> less_than(ZERO, pow(base, ex))
+    [using import(real_exp) anAnalyticPowerIsPositive]
+  @a-positive-is-nonzero-p |
+    forall x: Real; less_than(ZERO, x) -> nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @generalize-exponent-p |
+    fix k: Real {
+      @generalize-guard-index |
+        fix i: Nat {
+          @the-base-is-positive |
+            less_than(ZERO, toReal(succ(i)))
+            [using specialize the-embedded-successor-is-positive(i)]
+          @the-power-is-positive-p |
+            less_than(ZERO, pow(toReal(succ(i)), k))
+            [using specialize pow-is-positive-p(toReal(succ(i)), k) the-base-is-positive]
+          @discharge-guard-index |
+            nonzero(pow(toReal(succ(i)), k))
+            [using specialize a-positive-is-nonzero-p(pow(toReal(succ(i)), k)) the-power-is-positive-p]
+        }
+      @the-powers-are-nonzero |
+        forall i: Nat; nonzero(pow(toReal(succ(i)), k))
+        [by generalize generalize-guard-index]
+      @builder-p |
+        (forall i: Nat; exists v: Real;
+          v = recip(pow(toReal(succ(i)), k))
+          and (forall v2: Real; v2 = recip(pow(toReal(succ(i)), k)) -> v = v2))
+          -> (exists p: Series; forall i: Nat;
+          term(p, i) = recip(pow(toReal(succ(i)), k)))
+        [using instantiation series.seriesFromSpec((fun i: Nat, v: Real => v = recip(pow(toReal(succ(i)), k))))]
+      @generalize-index-p |
+        fix i: Nat {
+          // the guards again, in THIS block: owed wherever the term is written
+          @the-base-is-positive-again |
+            less_than(ZERO, toReal(succ(i)))
+            [using specialize the-embedded-successor-is-positive(i)]
+          @the-power-is-nonzero-again |
+            nonzero(pow(toReal(succ(i)), k))
+            [using specialize the-powers-are-nonzero(i)]
+          @reflexive-p |
+            recip(pow(toReal(succ(i)), k)) = recip(pow(toReal(succ(i)), k))
+            [by reflexivity]
+          @generalize-other-p |
+            fix v2: Real {
+              @given-equal-p |
+                assume v2 = recip(pow(toReal(succ(i)), k)) {
+                  @equal-p |
+                    v2 = recip(pow(toReal(succ(i)), k))
+                    [by hypothesis given-equal-p]
+                  @conclusion-flipped-p |
+                    recip(pow(toReal(succ(i)), k)) = v2
+                    [by symmetry equal-p]
+                }
+              @discharge-other-p |
+                v2 = recip(pow(toReal(succ(i)), k)) ->
+                  recip(pow(toReal(succ(i)), k)) = v2
+                [by discharge given-equal-p]
+            }
+          @unique-at-index-p |
+            forall v2: Real;
+              v2 = recip(pow(toReal(succ(i)), k)) ->
+              recip(pow(toReal(succ(i)), k)) = v2
+            [by generalize generalize-other-p]
+          @both-at-index-p |
+            recip(pow(toReal(succ(i)), k)) = recip(pow(toReal(succ(i)), k))
+              and (forall v2: Real;
+              v2 = recip(pow(toReal(succ(i)), k)) ->
+              recip(pow(toReal(succ(i)), k)) = v2)
+            [by both reflexive-p unique-at-index-p]
+          @discharge-index-p |
+            exists v: Real;
+              v = recip(pow(toReal(succ(i)), k))
+              and (forall v2: Real; v2 = recip(pow(toReal(succ(i)), k)) -> v = v2)
+            [by witness(recip(pow(toReal(succ(i)), k))) both-at-index-p]
+        }
+      @single-valued-p |
+        forall i: Nat; exists v: Real;
+          v = recip(pow(toReal(succ(i)), k))
+          and (forall v2: Real; v2 = recip(pow(toReal(succ(i)), k)) -> v = v2)
+        [by generalize generalize-index-p]
+      @discharge-exponent-p |
+        exists p: Series; forall i: Nat;
+          term(p, i) = recip(pow(toReal(succ(i)), k))
+        [using tautology builder-p single-valued-p]
+    }
+  @conclusion |
+    forall k: Real;
+      exists p: Series; forall i: Nat;
+      term(p, i) = recip(pow(toReal(succ(i)), k))
+    [by generalize generalize-exponent-p]
+qed
