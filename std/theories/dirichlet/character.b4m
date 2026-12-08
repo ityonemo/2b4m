@@ -23,6 +23,10 @@
 theory mod_n <<< "std/integer/mod-n.b4m"
 theory complex_units <<< "std/complex/units.b4m"
 theory homomorphism <<< "std/group/homomorphism.b4m"
+theory unit_order <<< "std/integer/mod-n-units-order.b4m"
+theory polar <<< "std/complex/polar.b4m"
+theory int_embedding <<< "std/integer/embedding.b4m"
+theory peano <<< "std/peano.b4m"
 
 // ℂ owns the bare names here: a character's VALUES are complex, and the file's subject is the
 // map into them. The domain ℤ/N visits under `zn_`/`ZN_`.
@@ -40,6 +44,16 @@ oper zn_mul = mod_n.mul
 oper zn_inverse = mod_n.unitInverse
 pred isUnit = mod_n.isUnit
 
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper toInt = int_embedding.toInt
+oper unitPower = unit_order.unitPower
+oper power = polar.power
+fact toIntSucc = int_embedding.toIntSucc
+fact toIntZero = int_embedding.toIntZero
+fact induction = peano.induction
+
 // What this file proves (verified manifest):
 intheory aCharacterIsNeverZero
 intheory aCharacterSendsAnInverseToTheReciprocal
@@ -48,6 +62,7 @@ intheory theKernelOfACharacterIsClosedUnderMultiplication
 intheory theKernelOfACharacterIsClosedUnderInverses
 intheory theKernelOfACharacterIsNormal
 intheory aCharacterWithATrivialKernelIsInjective
+intheory theCharacterOfAPowerIsThePowerOfTheCharacter
 
 // -- the character ----------------------------------------------------------------------------
 
@@ -206,4 +221,111 @@ proof
     (forall u: Units; inKernelOfCharacter(u) -> u = ZN_ONE) ->
       forall u, v: Units; chi(u) = chi(v) -> u = v
     [using model(TheKernelOfACharacter) homomorphism.aTrivialKernelMakesPhiInjective]
+qed
+
+// chi(u^k) = chi(u)^k at natural exponents: induction on k. The base is chi(1) = 1; the step
+// is multiplicativity, since u^(k+1) = u^k · u on one side and chi(u)^(k+1) = chi(u)^k · chi(u)
+// on the other.
+theorem theCharacterOfAPowerIsThePowerOfTheCharacter: forall u: Units; forall k: Nat;
+  chi(unitPower(u, toInt(k))) = power(chi(u), k)
+proof
+  @generalize-u |
+    fix u: Units {
+      @u-is-a-unit |
+        isUnit(u)
+        [by predicate generalize-u]
+      @the-zeroth-unit-power-is-one |
+        unitPower(u, mod_n.INT_ZERO) = ZN_ONE
+        [using specialize unit_order.unitPowerZero(u) u-is-a-unit]
+      @zero-embeds |
+        toInt(NAT_ZERO) = mod_n.INT_ZERO
+        [by cite toIntZero]
+      @the-zeroth-power-at-the-embedded-zero |
+        unitPower(u, toInt(NAT_ZERO)) = ZN_ONE
+        [by rewrite zero-embeds the-zeroth-unit-power-is-one]
+      @the-unit-is-a-unit |
+        isUnit(ZN_ONE)
+        [using import(mod_n) oneIsUnit]
+      @the-zeroth-power-is-a-unit |
+        isUnit(unitPower(u, toInt(NAT_ZERO)))
+        [by rewrite the-zeroth-power-at-the-embedded-zero the-unit-is-a-unit]
+      @the-character-at-the-zeroth-power |
+        chi(unitPower(u, toInt(NAT_ZERO))) = chi(ZN_ONE)
+        [by rewrite the-zeroth-power-at-the-embedded-zero]
+      @the-character-sends-the-unit-to-one |
+        chi(ZN_ONE) = ONE
+        [by cite aCharacterSendsTheUnitToOne]
+      @the-character-at-the-zeroth-power-is-one |
+        chi(unitPower(u, toInt(NAT_ZERO))) = ONE
+        [using chain the-character-at-the-zeroth-power the-character-sends-the-unit-to-one]
+      @the-zeroth-complex-power-is-one |
+        power(chi(u), NAT_ZERO) = ONE
+        [using specialize polar.powerZero(chi(u))]
+      @base-case |
+        chi(unitPower(u, toInt(NAT_ZERO))) = power(chi(u), NAT_ZERO)
+        [using chain the-character-at-the-zeroth-power-is-one the-zeroth-complex-power-is-one]
+      @induction-step |
+        fix k: Nat {
+          @the-k-th-power-is-a-unit-here |
+            isUnit(unitPower(u, toInt(k)))
+            [using specialize unit_order.unitPowerIsUnit(u, toInt(k)) u-is-a-unit]
+          @the-stepped-power-is-a-unit-here |
+            isUnit(unitPower(u, toInt(succ(k))))
+            [using specialize unit_order.unitPowerIsUnit(u, toInt(succ(k))) u-is-a-unit]
+          @given-inductive-hypothesis |
+            assume chi(unitPower(u, toInt(k))) = power(chi(u), k) {
+              @inductive-hypothesis |
+                chi(unitPower(u, toInt(k))) = power(chi(u), k)
+                [by hypothesis given-inductive-hypothesis]
+              @the-exponent-steps |
+                toInt(succ(k)) = mod_n.int_succ(toInt(k))
+                [using specialize toIntSucc(k)]
+              @the-unit-power-steps |
+                unitPower(u, mod_n.int_succ(toInt(k))) = zn_mul(unitPower(u, toInt(k)), u)
+                [using specialize unit_order.unitPowerSucc(u, toInt(k)) u-is-a-unit]
+              @the-power-at-the-stepped-exponent |
+                unitPower(u, toInt(succ(k))) = zn_mul(unitPower(u, toInt(k)), u)
+                [by rewrite the-exponent-steps the-unit-power-steps]
+              @the-k-th-power-is-a-unit |
+                isUnit(unitPower(u, toInt(k)))
+                [using specialize unit_order.unitPowerIsUnit(u, toInt(k)) u-is-a-unit]
+              @the-product-is-a-unit |
+                isUnit(zn_mul(unitPower(u, toInt(k)), u))
+                [using specialize mod_n.unitsClosedMul(unitPower(u, toInt(k)), u) the-k-th-power-is-a-unit u-is-a-unit]
+              @the-stepped-power-is-a-unit |
+                isUnit(unitPower(u, toInt(succ(k))))
+                [by rewrite the-power-at-the-stepped-exponent the-product-is-a-unit]
+              @the-character-at-the-stepped-power |
+                chi(unitPower(u, toInt(succ(k)))) = chi(zn_mul(unitPower(u, toInt(k)), u))
+                [by rewrite the-power-at-the-stepped-exponent]
+              @the-character-is-multiplicative-here |
+                chi(zn_mul(unitPower(u, toInt(k)), u)) = mul(chi(unitPower(u, toInt(k))), chi(u))
+                [using specialize aCharacterIsMultiplicative(unitPower(u, toInt(k)), u) the-k-th-power-is-a-unit u-is-a-unit]
+              @the-character-splits |
+                chi(unitPower(u, toInt(succ(k)))) = mul(chi(unitPower(u, toInt(k))), chi(u))
+                [using chain the-character-at-the-stepped-power the-character-is-multiplicative-here]
+              @the-factor-is-the-k-th-complex-power |
+                chi(unitPower(u, toInt(succ(k)))) = mul(power(chi(u), k), chi(u))
+                [by rewrite inductive-hypothesis the-character-splits]
+              @the-complex-power-steps |
+                power(chi(u), succ(k)) = mul(power(chi(u), k), chi(u))
+                [using specialize polar.powerSucc(chi(u), k)]
+              @conclusion-induction-step-at-k |
+                chi(unitPower(u, toInt(succ(k)))) = power(chi(u), succ(k))
+                [using chain the-factor-is-the-k-th-complex-power the-complex-power-steps]
+            }
+          @conclusion-step-implies |
+            chi(unitPower(u, toInt(k))) = power(chi(u), k) -> chi(unitPower(u, toInt(succ(k)))) = power(chi(u), succ(k))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat; chi(unitPower(u, toInt(k))) = power(chi(u), k) -> chi(unitPower(u, toInt(succ(k)))) = power(chi(u), succ(k))
+        [by generalize induction-step]
+      @conclusion-for-u |
+        forall k: Nat; chi(unitPower(u, toInt(k))) = power(chi(u), k)
+        [using instantiation induction((fun k: Nat => chi(unitPower(u, toInt(k))) = power(chi(u), k))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall u: Units; forall k: Nat; chi(unitPower(u, toInt(k))) = power(chi(u), k)
+    [by generalize generalize-u]
 qed
