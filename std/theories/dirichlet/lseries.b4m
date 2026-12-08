@@ -28,6 +28,9 @@ theory extended <<< "std/theories/dirichlet/extended.b4m"
 theory modulus <<< "std/complex/modulus.b4m"
 theory real_exp <<< "std/real/exp.b4m"
 theory real_units <<< "std/real/units.b4m"
+theory real_series <<< "std/real/sequence/series.b4m"
+theory real_convergence <<< "std/real/sequence/series/convergence.b4m"
+theory p_series <<< "std/real/sequence/series/p-series.b4m"
 
 sort Nat = peano.Nat
 oper succ = peano.succ
@@ -55,6 +58,7 @@ oper real_pow = real_exp.pow
 // What this file proves (verified manifest):
 intheory theLSeriesExists
 intheory theIndexedTermIsUnderThePSeriesTerm
+intheory theLSeriesConvergesAboveTheCriticalLine
 
 // THE BASE IS POSITIVE at every index, because the sum runs from 1.
 lemma theIndexedBaseIsPositive: forall i: Nat; real_less_than(REAL_ZERO, toReal(succ(i)))
@@ -404,4 +408,186 @@ proof
   @conclusion |
     forall i: Nat; forall s: Complex; real.less_or_equal(modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))), real.recip(real_pow(toReal(succ(i)), re(s))))
     [by generalize generalize-i3]
+qed
+
+// THE L-SERIES CONVERGES FOR Re(s) > 1 — the headline, and what makes `sum(lSeries(s))`
+// reachable at all.
+//
+// The route: each term's modulus is under the p-series term at exponent Re(s)
+// (`theIndexedTermIsUnderThePSeriesTerm`), the p-series is summable there because Re(s) > 1
+// (`thePSeriesIsSummable` with its condensation discharged by
+// `theCondensationOfAPSeriesIsSummable`), so the magnitude series is summable by comparison,
+// and a complex series with summable magnitudes is summable.
+//
+// THE SERIES ARE TAKEN AS PARAMETERS rather than built here: each is an existence statement in
+// its own layer, so a caller unpacks the witnesses it already holds. The hypotheses pin them to
+// their terms.
+theorem theLSeriesConvergesAboveTheCriticalLine: forall s: Complex;
+  forall ell: Series; forall mags, p, c: real_series.Series;
+  real_less_than(real.ONE, re(s)) ->
+  (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) ->
+  (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) ->
+  (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) ->
+  (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) ->
+  series.summable(ell)
+proof
+  @the-p-series-is-summable |
+    forall k: real.Real; forall p2, c2: real_series.Series; real_less_than(real.ONE, k) -> (forall i: Nat; real_series.term(p2, i) = real.recip(real_pow(toReal(succ(i)), k))) -> (forall j: Nat; real_series.term(c2, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p2, p_series.blockStart(j)))) -> real_series.summable(c2) -> real_series.summable(p2)
+    [using import(p_series) thePSeriesIsSummable]
+  @the-condensation-is-summable |
+    forall k: real.Real; forall p2, c2: real_series.Series; real_less_than(real.ONE, k) -> (forall i: Nat; real_series.term(p2, i) = real.recip(real_pow(toReal(succ(i)), k))) -> (forall j: Nat; real_series.term(c2, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p2, p_series.blockStart(j)))) -> real_series.summable(c2)
+    [using import(p_series) theCondensationOfAPSeriesIsSummable]
+  @the-comparison-test |
+    forall a2, b2: real_series.Series; (forall i: Nat; real.less_or_equal(REAL_ZERO, real_series.term(a2, i))) -> (forall i: Nat; real.less_or_equal(real_series.term(a2, i), real_series.term(b2, i))) -> real_series.summable(b2) -> real_series.summable(a2)
+    [using import(real_convergence) theComparisonTest]
+  @summable-magnitudes-give-summability |
+    forall a2: Series; forall m2: real_series.Series; (forall i: Nat; real_series.term(m2, i) = modulus.abs(term(a2, i))) -> real_series.summable(m2) -> series.summable(a2)
+    [using import(series) aComplexSeriesWithSummableMagnitudesIsSummable]
+  @the-modulus-is-nonneg |
+    forall z: Complex; real.less_or_equal(REAL_ZERO, modulus.abs(z))
+    [using import(modulus) absNonneg]
+  @generalize-s4 |
+    fix s: Complex {
+      @generalize-ell |
+        fix ell: Series {
+          @generalize-mags |
+            fix mags: real_series.Series {
+              @generalize-p |
+                fix p: real_series.Series {
+                  @generalize-c |
+                    fix c: real_series.Series {
+                      @given-above-one |
+                        assume real_less_than(real.ONE, re(s)) {
+                          @the-real-part-is-above-one |
+                            real_less_than(real.ONE, re(s))
+                            [by hypothesis given-above-one]
+                          @given-ell-terms |
+                            assume (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) {
+                              @the-ell-terms |
+                                forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+                                [by hypothesis given-ell-terms]
+                              @given-mag-terms |
+                                assume (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) {
+                                  @the-mag-terms |
+                                    forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))
+                                    [by hypothesis given-mag-terms]
+                                  @given-p-terms |
+                                    assume (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) {
+                                      @the-p-terms |
+                                        forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))
+                                        [by hypothesis given-p-terms]
+                                      @given-c-terms |
+                                        assume (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) {
+                                          @the-c-terms |
+                                            forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))
+                                            [by hypothesis given-c-terms]
+                                          @the-condensation-here-is-summable |
+                                            real_series.summable(c)
+                                            [using specialize the-condensation-is-summable(re(s), p, c) the-real-part-is-above-one the-p-terms the-c-terms]
+                                          @the-p-series-here-is-summable |
+                                            real_series.summable(p)
+                                            [using specialize the-p-series-is-summable(re(s), p, c) the-real-part-is-above-one the-p-terms the-c-terms the-condensation-here-is-summable]
+                                          @the-magnitudes-are-nonneg |
+                                            fix i: Nat {
+                                              @the-mag-term-is-the-modulus |
+                                                real_series.term(mags, i) = modulus.abs(term(ell, i))
+                                                [using specialize the-mag-terms(i)]
+                                              @the-modulus-here-is-nonneg |
+                                                real.less_or_equal(REAL_ZERO, modulus.abs(term(ell, i)))
+                                                [using specialize the-modulus-is-nonneg(term(ell, i))]
+                                              @conclusion-mag-term-is-nonneg |
+                                                real.less_or_equal(REAL_ZERO, real_series.term(mags, i))
+                                                [by rewrite the-mag-term-is-the-modulus the-modulus-here-is-nonneg]
+                                            }
+                                          @every-magnitude-is-nonneg |
+                                            forall i: Nat; real.less_or_equal(REAL_ZERO, real_series.term(mags, i))
+                                            [by generalize the-magnitudes-are-nonneg]
+                                          @the-magnitudes-are-dominated |
+                                            fix i: Nat {
+                                              @the-base-here-is-a-positive-real |
+                                                im(fromReal(toReal(succ(i)))) = REAL_ZERO and real_less_than(REAL_ZERO, re(fromReal(toReal(succ(i)))))
+                                                [using specialize theEmbeddedBaseIsAPositiveReal(i)]
+                                              @the-base-here-is-positive |
+                                                real_less_than(REAL_ZERO, toReal(succ(i)))
+                                                [using specialize theIndexedBaseIsPositive(i)]
+                                              @the-real-power-here-is-positive |
+                                                real_less_than(REAL_ZERO, real_pow(toReal(succ(i)), re(s)))
+                                                [using specialize real_exp.anAnalyticPowerIsPositive(toReal(succ(i)), re(s)) the-base-here-is-positive]
+                                              @the-real-power-here-is-nonzero |
+                                                real.nonzero(real_pow(toReal(succ(i)), re(s)))
+                                                [using specialize real.aPositiveIsNonzero(real_pow(toReal(succ(i)), re(s))) the-real-power-here-is-positive]
+                                              @the-complex-power-here-is-nonzero |
+                                                nonzero(pow(fromReal(toReal(succ(i))), s))
+                                                [using specialize theIndexedPowerIsNonzero(i, s)]
+                                              @the-mag-term-is-the-modulus-again |
+                                                real_series.term(mags, i) = modulus.abs(term(ell, i))
+                                                [using specialize the-mag-terms(i)]
+                                              @the-ell-term-is-the-quotient |
+                                                term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+                                                [using specialize the-ell-terms(i)]
+                                              @the-quotient-modulus-is-bounded |
+                                                real.less_or_equal(modulus.abs(div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))), real.recip(real_pow(toReal(succ(i)), re(s))))
+                                                [using specialize theIndexedTermIsUnderThePSeriesTerm(i, s)]
+                                              @the-ell-modulus-is-bounded |
+                                                real.less_or_equal(modulus.abs(term(ell, i)), real.recip(real_pow(toReal(succ(i)), re(s))))
+                                                [by rewrite the-ell-term-is-the-quotient the-quotient-modulus-is-bounded]
+                                              @the-mag-term-is-bounded |
+                                                real.less_or_equal(real_series.term(mags, i), real.recip(real_pow(toReal(succ(i)), re(s))))
+                                                [by rewrite the-mag-term-is-the-modulus-again the-ell-modulus-is-bounded]
+                                              @the-p-term-here |
+                                                real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))
+                                                [using specialize the-p-terms(i)]
+                                              @conclusion-mag-term-is-under-the-p-term |
+                                                real.less_or_equal(real_series.term(mags, i), real_series.term(p, i))
+                                                [by rewrite the-p-term-here the-mag-term-is-bounded]
+                                            }
+                                          @every-magnitude-is-under-the-p-term |
+                                            forall i: Nat; real.less_or_equal(real_series.term(mags, i), real_series.term(p, i))
+                                            [by generalize the-magnitudes-are-dominated]
+                                          @the-magnitudes-are-summable |
+                                            real_series.summable(mags)
+                                            [using specialize the-comparison-test(mags, p) every-magnitude-is-nonneg every-magnitude-is-under-the-p-term the-p-series-here-is-summable]
+                                          @conclusion-ell-is-summable |
+                                            series.summable(ell)
+                                            [using specialize summable-magnitudes-give-summability(ell, mags) the-mag-terms the-magnitudes-are-summable]
+                                        }
+                                      @conclusion-c-implies |
+                                        (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                                        [by discharge given-c-terms]
+                                    }
+                                  @conclusion-p-implies |
+                                    (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                                    [by discharge given-p-terms]
+                                }
+                              @conclusion-mags-implies |
+                                (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                                [by discharge given-mag-terms]
+                            }
+                          @conclusion-ell-terms-implies |
+                            (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                            [by discharge given-ell-terms]
+                        }
+                      @conclusion-above-one-implies |
+                        real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                        [by discharge given-above-one]
+                    }
+                  @discharge-c |
+                    forall c: real_series.Series; real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                    [by generalize generalize-c]
+                }
+              @discharge-p |
+                forall p, c: real_series.Series; real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+                [by generalize generalize-p]
+            }
+          @discharge-mags |
+            forall mags, p, c: real_series.Series; real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+            [by generalize generalize-mags]
+        }
+      @discharge-ell |
+        forall ell: Series; forall mags, p, c: real_series.Series; real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+        [by generalize generalize-ell]
+    }
+  @conclusion |
+    forall s: Complex; forall ell: Series; forall mags, p, c: real_series.Series; real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+    [by generalize generalize-s4]
 qed
