@@ -129,13 +129,27 @@ What it took, and what it did NOT take:
 
 The fixture lives at `tests/cases/model/alias/model_alias_two_roles_series.b4m`.
 
-**1. Extend `normed-series.b4m` with multiplication.** `oper mul(a, b: Value) => Value`, the
-ring laws the Cauchy product uses (associativity, commutativity, distributivity over `add` —
-check which by `query uses` on the algebraic half), and `absOfAProduct`. Discharged by ℝ
-(`real.mul`, `real_abs.absOfAProduct`) and ℂ (`complex.mul`, `complex_modulus.absMul`) in their
-existing models `ARealSeriesIsNormed` / `AComplexSeriesIsNormed`. Nothing else models
-normed-series (measured: `metric.b4m`, `convergence.b4m`, `complex/sequence/{limit,series}` —
-all through those two models). `--library` must stay 3519.
+**1. Extend `normed-series.b4m` with multiplication — DONE.** `Value` is now a commutative
+ring with a multiplicative magnitude: `ONE`, `mul`, `neg`, and `sub` as a DEFINITION block (the
+same clause ℝ, ℂ and ℚ declare, so a carrier discharges it arm-for-arm with
+`normed_series.sub <- real.sub`); the ring axioms spelled exactly as `std/ring.b4m` spells them
+(left identity and inverse, both distributive laws) plus `mulIsCommutative` and `mulOneLeft`;
+`theMagnitudeIsNonnegative`, `theMagnitudeOfAProductIsTheProductOfTheMagnitudes`,
+`theDistanceIsTheMagnitudeOfTheDifference`. `theZeroIsAdditivelyNeutral` is gone — it was
+`addZeroRight`, which now transfers. `std/ring.b4m` is modelled onto `Value` (`AValueIsARing`)
+and the derived laws `polynomial(normed_series)` cites BY NAME — `addZeroRight`, `addNegRight`,
+`mulZeroLeft/Right`, `negAdd`, `negZero`, `negNeg`, `mulNegLeft/Right`, `addLeftSwap`,
+`aSelfDifferenceIsZero` — are one-line transfers, with `mulOneRight` and `mulLeftSwap` derived
+(ring does not assume commutative `mul`). This is exactly `std/field.b4m`'s shim pattern, and
+it is what phase 2's `polynomial(normed_series)` steps resolve against. Discharged by ℝ and ℂ in
+`ARealSeriesIsNormed` / `AComplexSeriesIsNormed`; each carrier adds one theorem,
+`theDistanceIsTheMagnitudeOfTheDifference` (reflexivity through its `dist` define). `--library`
+3519 → 3537, suite 235/235, aata 506.
+
+Two things learned here that phase 2 inherits: `polynomial(T)` needs the WHOLE ring-lemma
+vocabulary in T's namespace (`src/Accelerants/polycanon.zig` is the list) and needs `sub` to be
+a definition block, since it cites the clause as `definition{sub}{0}`; and a `model` block counts
+as "the first proof" for `--library`'s header rule, so it must sit BELOW every axiom of its file.
 
 **2. Re-root `cauchy-product.b4m`.** Replace `sort Real = real.Real` by the two-role pair;
 `crossTerm`, `diagonalUpTo`, `triangleUpTo`, `rowUpTo`, `shortenedRowsUpTo`,

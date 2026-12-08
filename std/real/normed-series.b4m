@@ -8,6 +8,9 @@
 //   - the FINITE triangle inequality `|sumUpTo(s, k)| <= magSumUpTo(s, k)`, by induction on k
 //   - the TAIL BOUND `dist(S_i, S_{i+g}) + T_i <= T_{i+g}`, by induction on the GAP
 //   - ABSOLUTE CONVERGENCE: if the magnitude sums are Cauchy, the series converges
+// plus the RING VOCABULARY a Cauchy-product argument over `Value` needs: `Value` is a
+// commutative ring whose magnitude is multiplicative, `std/ring.b4m` is modelled onto it, and
+// the derived ring laws `polynomial(normed_series)` cites by name are surfaced as theorems.
 //
 // ABSOLUTE CONVERGENCE rests on an OBLIGATION the carrier owes: `cauchySequencesConverge`. That is
 // a COMPLETENESS property, not a metric one, so it cannot be derived here — ℝ discharges it from
@@ -22,6 +25,7 @@ theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory element <<< "std/element.b4m"
+theory ring <<< "std/ring.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -43,11 +47,24 @@ const ZERO: Value
 oper add(a: Value, b: Value) => Value
 oper abs(a: Value) => Real
 
+// THE RING STRUCTURE on the carrier. A series argument that MULTIPLIES terms — the Cauchy
+// product, and `exp(a+b) = exp(a)exp(b)` through it — needs `Value` to be a commutative ring
+// whose magnitude is multiplicative. `ONE` is the multiplicative unit; `neg` and `sub` give the
+// differences a weighted-sum estimate takes. Both carriers are fields, so each discharges these
+// from its own ring laws; ℝ's `abs` and ℂ's modulus are both multiplicative.
+//
+// `sub` is a DEFINITION, the same clause every carrier declares, so a carrier discharges it
+// arm-for-arm (`normed_series.sub <- real.sub`) and `polynomial(normed_series)` can unfold it.
+const ONE: Value
+oper mul(a: Value, b: Value) => Value
+oper neg(a: Value) => Value
+oper sub(a: Value, b: Value) => Value:
+  sub(a, b) = add(a, neg(b)).
+
 // THE DISTANCE, which is what `isCauchy` is stated in terms of up in the metric layer. It is
-// carrier vocabulary rather than a `define` here because `Value` has no subtraction: this layer
-// has `add` and `ZERO` only, so `abs(sub(a, b))` is not writable.
-// One axiom ties it to the magnitude, in the form a partial-sum argument consumes — the
-// distance from a point to that point plus an increment IS the increment's magnitude.
+// carrier vocabulary, tied to the magnitude two ways: along a shift, in the form a partial-sum
+// argument consumes (the distance from a point to that point plus an increment IS the
+// increment's magnitude), and as `abs(sub(a, b))`, which the weighted-sum estimates read.
 oper dist(a: Value, b: Value) => Real
 axiom theDistanceToAShiftedPointIsTheShiftsMagnitude: forall a, t: Value;
   dist(a, add(a, t)) = abs(t)
@@ -79,21 +96,57 @@ axiom theMeaningOfCauchy: forall p: Seq;
 intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
 intheory aLaterPartialSumIsWithinTheMagnitudeGap
 intheory absoluteConvergenceImpliesConvergence
+intheory theMagnitudeOfACrossTermIsTheProductOfTheMagnitudes
+intheory addZeroRight
+intheory addNegRight
+intheory mulZeroLeft
+intheory mulZeroRight
+intheory negAdd
+intheory negZero
+intheory negNeg
+intheory mulNegLeft
+intheory mulNegRight
+intheory addLeftSwap
+intheory aSelfDifferenceIsZero
+intheory mulOneRight
+intheory mulLeftSwap
+intheory aDistanceIsNonnegative
+intheory theDistanceFromAPointToItselfIsZero
 
 // -- what the carrier owes ----------------------------------------------------------------------
 
-// THE TRIANGLE INEQUALITY, and that the zero has zero magnitude.
+// THE TRIANGLE INEQUALITY, that the zero has zero magnitude, and that no magnitude is negative.
+axiom theMagnitudeIsNonnegative: forall a: Value; real_at_most(REAL_ZERO, abs(a))
 axiom theMagnitudeOfZeroIsZero: abs(ZERO) = REAL_ZERO
 axiom theTriangleInequality: forall a, b: Value;
   real_at_most(abs(add(a, b)), real_add(abs(a), abs(b)))
 
-// THE ZERO IS ADDITIVELY NEUTRAL. The fold axioms below pin `sumUpTo` without ever relating
-// `ZERO` to `add`; the tail bound DOES need it, to read the empty shift.
-axiom theZeroIsAdditivelyNeutral: forall a: Value; add(a, ZERO) = a
+// THE COMMUTATIVE RING LAWS, stated as `std/ring.b4m` states them (left identity and inverse,
+// both distributive laws) plus commutativity of `mul` and the unit, so that `ring` models onto
+// `Value` directly below and its derived laws transfer rather than being re-proved. They are
+// the carrier's obligations, so a transferred proof cites THESE rather than ℝ's, which is
+// what lets ℂ take the whole development by one model.
+axiom addIsAssociative: forall a, b, c: Value; add(add(a, b), c) = add(a, add(b, c))
+axiom addZeroLeft: forall a: Value; add(ZERO, a) = a
+axiom addNegLeft: forall a: Value; add(neg(a), a) = ZERO
+axiom addIsCommutative: forall a, b: Value; add(a, b) = add(b, a)
+axiom mulIsAssociative: forall a, b, c: Value; mul(mul(a, b), c) = mul(a, mul(b, c))
+axiom mulIsCommutative: forall a, b: Value; mul(a, b) = mul(b, a)
+axiom mulOneLeft: forall a: Value; mul(ONE, a) = a
+axiom mulAddDistribLeft: forall a, b, c: Value; mul(a, add(b, c)) = add(mul(a, b), mul(a, c))
+axiom mulAddDistribRight: forall a, b, c: Value; mul(add(a, b), c) = add(mul(a, c), mul(b, c))
 
-// THE DISTANCE'S OWN TRIANGLE INEQUALITY, over three points. This does not follow from the
-// magnitude's: `dist` is only tied to `abs` along a SHIFT, and recovering the general
-// `dist(a, c)` from magnitudes would need the subtraction `Value` does not have.
+// THE MAGNITUDE IS MULTIPLICATIVE, and the distance is the magnitude of the difference. The
+// first is what bounds a cross term `|a_j · b_k|` by `|a_j| · |b_k|`; the second is what lets a
+// `dist` stated by the metric layer meet an `abs(sub(…))` written by a weighted-sum estimate.
+axiom theMagnitudeOfAProductIsTheProductOfTheMagnitudes: forall a, b: Value;
+  abs(mul(a, b)) = real.mul(abs(a), abs(b))
+axiom theDistanceIsTheMagnitudeOfTheDifference: forall a, b: Value;
+  dist(a, b) = abs(sub(a, b))
+
+// THE DISTANCE'S OWN TRIANGLE INEQUALITY, over three points. Stated as a carrier obligation
+// rather than derived through `abs(sub(a, c))`: both carriers prove it in their metric layers,
+// and the Cauchy arguments here read it in `dist` form directly.
 axiom theDistanceTriangleInequality: forall a, b, c: Value;
   real_at_most(dist(a, c), real_add(dist(a, b), dist(b, c)))
 
@@ -129,7 +182,262 @@ axiom theEmptyMagnitudeSumIsZero: forall m: Series; magSumUpTo(m, NAT_ZERO) = RE
 axiom aMagnitudePartialSumAppendsTheNextTerm: forall m: Series; forall k: Nat;
   magSumUpTo(m, succ(k)) = real_add(magSumUpTo(m, k), abs(term(m, k)))
 
+// `Value` IS A RING. The additive group, the zero/negation folds and the sign laws arrive
+// through this model; `polynomial(normed_series)` cites them by name, so they are surfaced as
+// bare theorems below exactly as `std/field.b4m` surfaces them for `polynomial(field)`.
+model AValueIsARing {
+  ring.Ring: Value
+  ring.ZERO: ZERO
+  ring.ONE: ONE
+  ring.add: add
+  ring.mul: mul
+  ring.neg: neg
+  ring.sub <- sub
+  ring.addIsAssociative <- addIsAssociative
+  ring.addZeroLeft <- addZeroLeft
+  ring.addNegLeft <- addNegLeft
+  ring.addIsCommutative <- addIsCommutative
+  ring.mulIsAssociative <- mulIsAssociative
+  ring.mulAddDistribLeft <- mulAddDistribLeft
+  ring.mulAddDistribRight <- mulAddDistribRight
+}
+
 // -- the finite triangle inequality -------------------------------------------------------------
+
+// |a_j · b_k| = |a_j| · |b_k| — the magnitude of a CROSS TERM, which is every Cauchy-product
+// estimate's first move: a product of two terms is bounded by the product of their magnitudes,
+// and the right-hand side lives in ℝ where the estimates are read. One specialization of the
+// multiplicative-magnitude obligation at two series entries.
+theorem theMagnitudeOfACrossTermIsTheProductOfTheMagnitudes: forall a, b: Series; forall j, k: Nat;
+  abs(mul(term(a, j), term(b, k))) = real.mul(abs(term(a, j)), abs(term(b, k)))
+proof
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-j |
+            fix j: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @conclusion-at-k |
+                    abs(mul(term(a, j), term(b, k))) = real.mul(abs(term(a, j)), abs(term(b, k)))
+                    [using specialize theMagnitudeOfAProductIsTheProductOfTheMagnitudes(term(a, j), term(b, k))]
+                }
+              @discharge-k |
+                forall k: Nat; abs(mul(term(a, j), term(b, k))) = real.mul(abs(term(a, j)), abs(term(b, k)))
+                [by generalize generalize-k]
+            }
+          @discharge-j |
+            forall j, k: Nat; abs(mul(term(a, j), term(b, k))) = real.mul(abs(term(a, j)), abs(term(b, k)))
+            [by generalize generalize-j]
+        }
+      @discharge-b |
+        forall b: Series; forall j, k: Nat; abs(mul(term(a, j), term(b, k))) = real.mul(abs(term(a, j)), abs(term(b, k)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall j, k: Nat; abs(mul(term(a, j), term(b, k))) = real.mul(abs(term(a, j)), abs(term(b, k)))
+    [by generalize generalize-a]
+qed
+
+// -- the ring laws `polynomial(normed_series)` cites by name --------------------------------------
+//
+// Each is a one-line transfer of `ring`'s like-named theorem through `AValueIsARing`; the two
+// `mul` facts that need commutativity (`mulOneRight`, `mulLeftSwap`) are derived here, since the
+// ring theory does not assume it.
+
+theorem addZeroRight: forall a: Value; add(a, ZERO) = a
+proof
+  @conclusion |
+    forall a: Value; add(a, ZERO) = a
+    [using model(AValueIsARing) ring.addZeroRight]
+qed
+
+theorem addNegRight: forall a: Value; add(a, neg(a)) = ZERO
+proof
+  @conclusion |
+    forall a: Value; add(a, neg(a)) = ZERO
+    [using model(AValueIsARing) ring.addNegRight]
+qed
+
+theorem mulZeroLeft: forall a: Value; mul(ZERO, a) = ZERO
+proof
+  @conclusion |
+    forall a: Value; mul(ZERO, a) = ZERO
+    [using model(AValueIsARing) ring.mulZeroLeft]
+qed
+
+theorem mulZeroRight: forall a: Value; mul(a, ZERO) = ZERO
+proof
+  @conclusion |
+    forall a: Value; mul(a, ZERO) = ZERO
+    [using model(AValueIsARing) ring.mulZeroRight]
+qed
+
+theorem negAdd: forall a, b: Value; neg(add(a, b)) = add(neg(a), neg(b))
+proof
+  @conclusion |
+    forall a, b: Value; neg(add(a, b)) = add(neg(a), neg(b))
+    [using model(AValueIsARing) ring.negAdd]
+qed
+
+theorem negZero: neg(ZERO) = ZERO
+proof
+  @conclusion |
+    neg(ZERO) = ZERO
+    [using model(AValueIsARing) ring.negZero]
+qed
+
+theorem negNeg: forall a: Value; neg(neg(a)) = a
+proof
+  @conclusion |
+    forall a: Value; neg(neg(a)) = a
+    [using model(AValueIsARing) ring.negNeg]
+qed
+
+theorem mulNegLeft: forall a, b: Value; mul(neg(a), b) = neg(mul(a, b))
+proof
+  @conclusion |
+    forall a, b: Value; mul(neg(a), b) = neg(mul(a, b))
+    [using model(AValueIsARing) ring.mulNegLeft]
+qed
+
+theorem mulNegRight: forall a, b: Value; mul(a, neg(b)) = neg(mul(a, b))
+proof
+  @conclusion |
+    forall a, b: Value; mul(a, neg(b)) = neg(mul(a, b))
+    [using model(AValueIsARing) ring.mulNegRight]
+qed
+
+theorem addLeftSwap: forall a, b, c: Value; add(a, add(b, c)) = add(b, add(a, c))
+proof
+  @conclusion |
+    forall a, b, c: Value; add(a, add(b, c)) = add(b, add(a, c))
+    [using model(AValueIsARing) ring.addLeftSwap]
+qed
+
+theorem aSelfDifferenceIsZero: forall a: Value; sub(a, a) = ZERO
+proof
+  @conclusion |
+    forall a: Value; sub(a, a) = ZERO
+    [using model(AValueIsARing) ring.aSelfDifferenceIsZero]
+qed
+
+// a · 1 = a: commute, then the left unit law.
+theorem mulOneRight: forall a: Value; mul(a, ONE) = a
+proof
+  @generalize-a |
+    fix a: Value {
+      @commute-the-unit |
+        mul(a, ONE) = mul(ONE, a)
+        [using specialize mulIsCommutative(a, ONE)]
+      @the-unit-on-the-left |
+        mul(ONE, a) = a
+        [using specialize mulOneLeft(a)]
+      @conclusion-at-a |
+        mul(a, ONE) = a
+        [using chain commute-the-unit the-unit-on-the-left]
+    }
+  @conclusion |
+    forall a: Value; mul(a, ONE) = a
+    [by generalize generalize-a]
+qed
+
+// mul left-swap: a·(b·c) = b·(a·c). Regroup left (associativity), commute the outer pair,
+// regroup right.
+theorem mulLeftSwap: forall a, b, c: Value; mul(a, mul(b, c)) = mul(b, mul(a, c))
+proof
+  @generalize-a |
+    fix a: Value {
+      @generalize-b |
+        fix b: Value {
+          @generalize-c |
+            fix c: Value {
+              @associate-a-b |
+                mul(mul(a, b), c) = mul(a, mul(b, c))
+                [using specialize mulIsAssociative(a, b, c)]
+              @regroup-to-left |
+                mul(a, mul(b, c)) = mul(mul(a, b), c)
+                [by symmetry associate-a-b]
+              @commute-a-b |
+                mul(a, b) = mul(b, a)
+                [using specialize mulIsCommutative(a, b)]
+              @swap-factors |
+                mul(a, mul(b, c)) = mul(mul(b, a), c)
+                [by rewrite commute-a-b regroup-to-left]
+              @associate-b-a |
+                mul(mul(b, a), c) = mul(b, mul(a, c))
+                [using specialize mulIsAssociative(b, a, c)]
+              @conclusion-swap |
+                mul(a, mul(b, c)) = mul(b, mul(a, c))
+                [using chain swap-factors associate-b-a]
+            }
+          @discharge-c |
+            forall c: Value; mul(a, mul(b, c)) = mul(b, mul(a, c))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Value; mul(a, mul(b, c)) = mul(b, mul(a, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Value; mul(a, mul(b, c)) = mul(b, mul(a, c))
+    [by generalize generalize-a]
+qed
+
+// -- the distance through the magnitude ---------------------------------------------------------
+
+// 0 <= dist(a, b): the distance is the magnitude of the difference, and no magnitude is negative.
+theorem aDistanceIsNonnegative: forall a, b: Value; real_at_most(REAL_ZERO, dist(a, b))
+proof
+  @generalize-a |
+    fix a: Value {
+      @generalize-b |
+        fix b: Value {
+          @the-distance-is-a-magnitude |
+            dist(a, b) = abs(sub(a, b))
+            [using specialize theDistanceIsTheMagnitudeOfTheDifference(a, b)]
+          @the-magnitude-is-nonnegative |
+            real_at_most(REAL_ZERO, abs(sub(a, b)))
+            [using specialize theMagnitudeIsNonnegative(sub(a, b))]
+          @conclusion-at-b |
+            real_at_most(REAL_ZERO, dist(a, b))
+            [by rewrite the-distance-is-a-magnitude the-magnitude-is-nonnegative]
+        }
+      @discharge-b |
+        forall b: Value; real_at_most(REAL_ZERO, dist(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Value; real_at_most(REAL_ZERO, dist(a, b))
+    [by generalize generalize-a]
+qed
+
+// dist(a, a) = 0: the self-difference is the zero, whose magnitude is zero.
+theorem theDistanceFromAPointToItselfIsZero: forall a: Value; dist(a, a) = REAL_ZERO
+proof
+  @generalize-a |
+    fix a: Value {
+      @the-distance-is-a-magnitude |
+        dist(a, a) = abs(sub(a, a))
+        [using specialize theDistanceIsTheMagnitudeOfTheDifference(a, a)]
+      @the-self-difference-vanishes |
+        sub(a, a) = ZERO
+        [using specialize aSelfDifferenceIsZero(a)]
+      @the-distance-is-the-magnitude-of-zero |
+        dist(a, a) = abs(ZERO)
+        [by rewrite the-self-difference-vanishes the-distance-is-a-magnitude]
+      @the-zero-has-zero-magnitude |
+        abs(ZERO) = REAL_ZERO
+        [by cite theMagnitudeOfZeroIsZero]
+      @conclusion-at-a |
+        dist(a, a) = REAL_ZERO
+        [using chain the-distance-is-the-magnitude-of-zero the-zero-has-zero-magnitude]
+    }
+  @conclusion |
+    forall a: Value; dist(a, a) = REAL_ZERO
+    [by generalize generalize-a]
+qed
 
 // |sumUpTo(s, k)| <= magSumUpTo(s, k), by induction on k. The base is |0| = 0; the step appends
 // one term to each side and applies the triangle inequality.
@@ -272,7 +580,7 @@ proof
             [using specialize theDistanceToAShiftedPointIsTheShiftsMagnitude(sumUpTo(s, i), ZERO)]
           @adding-zero-changes-nothing |
             add(sumUpTo(s, i), ZERO) = sumUpTo(s, i)
-            [using specialize theZeroIsAdditivelyNeutral(sumUpTo(s, i))]
+            [using specialize addZeroRight(sumUpTo(s, i))]
           @the-distance-to-itself-is-the-zero-magnitude |
             dist(sumUpTo(s, i), sumUpTo(s, i)) = abs(ZERO)
             [by rewrite adding-zero-changes-nothing the-same-point-is-a-shift-by-zero]
@@ -580,7 +888,7 @@ proof
         [using specialize the-shift-by-zero(u)]
       @neutral |
         add(u, ZERO) = u
-        [using specialize theZeroIsAdditivelyNeutral(u)]
+        [using specialize addZeroRight(u)]
       @at-itself |
         dist(u, u) = abs(ZERO)
         [by rewrite neutral the-shift]
