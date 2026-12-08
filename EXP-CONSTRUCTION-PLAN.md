@@ -204,30 +204,40 @@ Step 4 is the one that was missing from my first reading; it exists.
 ### Order of work
 
 1. ~~the tail bound `exp(h) − 1 <= 2h` for `0 <= h <= 1/2`~~ — **DONE**,
-   `theExponentialTailIsUnderTwiceTheBase`. Needed five supporting theorems that did not
-   exist: a shifted series' total, a dominated series' total, a scaled series' total, the
-   half-geometric's total, and a scaled-series builder. All general, all now in `std`.
+   `theExponentialTailIsUnderTwiceTheBase`.
 2. ~~the two-sided version, for `|h| <= 1/2`~~ — **DONE**, `theTwoSidedTailBound`. The
-   negative side is NOT a mirror image: for `h < 0` the series' terms alternate, so the
-   termwise domination does not apply. It goes through the reciprocal instead
-   (`exp(-k) = 1/exp(k)`), which needed four more absent general facts — reciprocal-order on
-   ℝ (two), the `<=` negation flip, and "two bounds give a magnitude bound". Each is the
-   non-strict companion to a strict fact that already existed.
-3. ~~`continuousAt(exp, 0)`~~ — **DONE**, `theExponentialIsContinuousAtZero` in the new
-   `std/real/exp-continuity.b4m`. δ = min(ε/2, 1/2). No series reasoning, as expected, but
-   `sub(z, ZERO) = z` did not exist anywhere and `polynomial(real)` needs `TWO` expanded to
-   `add(ONE, ONE)` by hand before it will touch `2 * (x/2)`.
-4. ~~`continuousAt(exp, x)` for every x, by multiplicativity~~ — **DONE**,
-   `theExponentialIsContinuousEverywhere`, via `theDifferenceFactorsThroughTheShift`
-   (`exp(z) - exp(x) = exp(x) * (exp(z-x) - 1)`). Given ε at `x`, run step 3 at
-   `ε / (exp(x) + 1)`; the `+1` is forced because `aBoundedFactorScalesTheError` wants a
-   STRICT bound on the factor.
-5. **NEXT**: IVT + unboundedness gives surjectivity onto the positives, and `log` becomes an
-   implicit definition with both obligations discharged. `uniqueness:` is already done
-   (`theExponentialIsInjective`). For `existence:` the pieces are: IVT (built, in
-   `std/real/continuity/intermediate-value.b4m`), the continuity just proved, and
-   unboundedness from the keystone `1 + x <= exp(x)` — above any target `y`, take `x = y`;
-   below it, use `exp(-x) = 1/exp(x)` to get arbitrarily small values.
+   negative side is NOT a mirror image (the terms alternate); it goes through the reciprocal.
+3. ~~`continuousAt(exp, 0)`~~ — **DONE**, `theExponentialIsContinuousAtZero` in
+   `std/real/exp-continuity.b4m`. δ = min(ε/2, 1/2).
+4. ~~`continuousAt(exp, x)` for every x~~ — **DONE**,
+   `theExponentialIsContinuousEverywhere`, via `theDifferenceFactorsThroughTheShift`.
+5. ~~IVT + unboundedness gives surjectivity~~ — **DONE**,
+   `theExponentialIsSurjectiveOntoThePositives`. IVT on `exp - y` over `[-1/y, y]`.
+
+**BOTH OF `log`'S DETERMINACY OBLIGATIONS ARE NOW DISCHARGED**:
+`uniqueness:` by `theExponentialIsInjective`, `existence:` by the surjectivity above.
+
+### What the whole chain cost, measured
+
+Nineteen theorems across six files, and the striking part is how few were about `exp`.
+The ones that were genuinely absent general facts:
+
+- series: a shifted series' total, a dominated series' total, a scaled series' total and its
+  builder, the half-geometric's total
+- ℝ order: reciprocal-order (three facts), the `<=` negation flip, quotient positivity
+- `abs`: two bounds give a magnitude bound
+- functions: a pointwise shift preserves continuity
+- misc: `sub(z, ZERO) = z`, the reciprocal involution, `recipIsUnique` on plain `Real`
+
+THE RECURRING PATTERN, worth expecting next time: the `<` version of an order fact existed
+(built when the limit layer needed it) and the `<=` version did not. Six of the above are
+exactly that.
+
+### What remains for `log` itself
+
+Rewrite `log` in `std/real/exp.b4m` as an implicit definition citing the two obligations,
+and retire `logOfExp`/`expOfLog` as axioms. That is bookkeeping against the determinacy
+checker rather than new mathematics.
 
 ### What NOT to try
 
