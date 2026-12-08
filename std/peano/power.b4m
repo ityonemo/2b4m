@@ -4,12 +4,14 @@
 // side is read as a clause variable.)
 
 theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 
 sort Nat = peano.Nat
 const ZERO = peano.ZERO
 const ONE = peano.ONE
 oper succ = peano.succ
 oper mul = peano.mul
+pred less_than = peano_order.less_than
 fact induction = peano.induction
 fact oneIsSuccZero = peano.oneIsSuccZero
 fact mulOneRight = peano.mulOneRight
@@ -20,6 +22,8 @@ axiom powerSucc: forall b: Nat; forall e: Nat; power(b, succ(e)) = mul(b, power(
 
 // What this file proves (verified manifest):
 intheory powerOne
+intheory aPositiveBaseHasPositivePowers
+intheory aPositiveBaseHasPositivePowers
 
 // b^1 = b.
 theorem powerOne: forall b: Nat; power(b, succ(ZERO)) = b
@@ -45,4 +49,145 @@ proof
   @conclusion |
     forall b: Nat; power(b, succ(ZERO)) = b
     [by generalize generalize-b]
+qed
+
+// A POSITIVE BASE HAS POSITIVE POWERS: `0 < b` gives `0 < b^e`, by induction on `e`.
+//
+// `b^0 = 1 > 0` is the base; the step multiplies a positive by a positive, which
+// `multiplicationPreservesOrder` at `a = ZERO` supplies (`0 < x` gives
+// `succ(c)*0 < succ(c)*x`, and the left side is zero).
+theorem aPositiveBaseHasPositivePowers: forall b: Nat;
+  less_than(ZERO, b) -> (forall e: Nat; less_than(ZERO, power(b, e)))
+proof
+  @mul-preserves-order |
+    forall p, q, c: Nat; less_than(p, q) -> less_than(mul(succ(c), p), mul(succ(c), q))
+    [using import(peano_order) multiplicationPreservesOrder]
+  @one-covers-zero-full |
+    less_than(ZERO, ONE) and (forall n: Nat; not (less_than(ZERO, n) and less_than(n, ONE)))
+    [using import(peano_order) oneCoversZero]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [by and_lhs one-covers-zero-full]
+  @not-below-zero |
+    forall p: Nat; not less_than(p, ZERO)
+    [using import(peano_order) notLessThanZero]
+  @mul-zero-right |
+    forall p: Nat; mul(p, ZERO) = ZERO
+    [using import(peano) mulZeroRight]
+  @zero-or-succ |
+    forall n: Nat; n = ZERO or (exists m: Nat; n = succ(m))
+    [using import(peano) zeroOrSucc]
+  @power-zero |
+    forall base: Nat; power(base, ZERO) = ONE
+    [by cite powerZero]
+  @power-succ |
+    forall base, ex: Nat; power(base, succ(ex)) = mul(base, power(base, ex))
+    [by cite powerSucc]
+  @generalize-base |
+    fix b: Nat {
+      @given-positive |
+        assume less_than(ZERO, b) {
+          @positive |
+            less_than(ZERO, b)
+            [by hypothesis given-positive]
+          // b is a successor, which is what `multiplicationPreservesOrder` scales by
+          @b-splits |
+            b = ZERO or (exists k: Nat; b = succ(k))
+            [using specialize zero-or-succ(b)]
+          @b-is-not-zero-via-irreflexivity |
+            not less_than(ZERO, ZERO)
+            [using specialize not-below-zero(ZERO)]
+          // b = ZERO would make `0 < b` read `0 < 0`
+          @given-b-is-zero |
+            assume b = ZERO {
+              @b-is-zero |
+                b = ZERO
+                [by hypothesis given-b-is-zero]
+              @zero-below-zero |
+                less_than(ZERO, ZERO)
+                [by rewrite b-is-zero positive]
+              @conclusion-b-is-zero |
+                b != ZERO
+                [by ex_falso zero-below-zero b-is-not-zero-via-irreflexivity]
+            }
+          @zero-is-impossible |
+            b = ZERO -> b != ZERO
+            [by discharge given-b-is-zero]
+          @b-is-not-zero |
+            b != ZERO
+            [using tautology zero-is-impossible]
+          @b-is-a-successor |
+            exists k: Nat; b = succ(k)
+            [using tautology b-splits b-is-not-zero]
+          @with-the-predecessor |
+            unpack k: Nat from b-is-a-successor {
+              @b-value |
+                b = succ(k)
+                [by hypothesis with-the-predecessor]
+              @the-empty-power |
+                power(b, ZERO) = ONE
+                [using specialize power-zero(b)]
+              @the-empty-power-flipped |
+                ONE = power(b, ZERO)
+                [by symmetry the-empty-power]
+              @base-case |
+                less_than(ZERO, power(b, ZERO))
+                [by rewrite the-empty-power-flipped one-is-positive]
+              @generalize-exponent |
+                fix e: Nat {
+                  @given-inductive-hypothesis |
+                    assume less_than(ZERO, power(b, e)) {
+                      @inductive-hypothesis |
+                        less_than(ZERO, power(b, e))
+                        [by hypothesis given-inductive-hypothesis]
+                      // succ(k) * 0 < succ(k) * b^e, and the left side is zero
+                      @the-scaled-inequality |
+                        less_than(mul(succ(k), ZERO), mul(succ(k), power(b, e)))
+                        [using specialize mul-preserves-order(ZERO, power(b, e), k) inductive-hypothesis]
+                      @the-left-is-zero |
+                        mul(succ(k), ZERO) = ZERO
+                        [using specialize mul-zero-right(succ(k))]
+                      @the-scaled-from-zero |
+                        less_than(ZERO, mul(succ(k), power(b, e)))
+                        [by rewrite the-left-is-zero the-scaled-inequality]
+                      // and succ(k) IS b, so that product is the next power
+                      @b-value-flipped |
+                        succ(k) = b
+                        [by symmetry b-value]
+                      @the-scaled-at-b |
+                        less_than(ZERO, mul(b, power(b, e)))
+                        [by rewrite b-value-flipped the-scaled-from-zero]
+                      @the-next-power |
+                        power(b, succ(e)) = mul(b, power(b, e))
+                        [using specialize power-succ(b, e)]
+                      @the-next-power-flipped |
+                        mul(b, power(b, e)) = power(b, succ(e))
+                        [by symmetry the-next-power]
+                      @conclusion-step |
+                        less_than(ZERO, power(b, succ(e)))
+                        [by rewrite the-next-power-flipped the-scaled-at-b]
+                    }
+                  @conclusion-at-e |
+                    less_than(ZERO, power(b, e)) -> less_than(ZERO, power(b, succ(e)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-e |
+                forall e: Nat;
+                  less_than(ZERO, power(b, e)) -> less_than(ZERO, power(b, succ(e)))
+                [by generalize generalize-exponent]
+              @conclusion-with-the-predecessor |
+                forall e: Nat; less_than(ZERO, power(b, e))
+                [using instantiation induction((fun e: Nat => less_than(ZERO, power(b, e)))) base-case induction-step-for-all-e]
+            }
+          @conclusion-positive |
+            forall e: Nat; less_than(ZERO, power(b, e))
+            [by unpacked with-the-predecessor]
+        }
+      @discharge-base |
+        less_than(ZERO, b) -> (forall e: Nat; less_than(ZERO, power(b, e)))
+        [by discharge given-positive]
+    }
+  @conclusion |
+    forall b: Nat; less_than(ZERO, b) -> (forall e: Nat; less_than(ZERO, power(b, e)))
+    [by generalize generalize-base]
 qed
