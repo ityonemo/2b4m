@@ -32,11 +32,13 @@ const NAT_ZERO = peano.ZERO
 oper succ = peano.succ
 oper nat_add = peano.add
 pred nat_less_than = peano_order.less_than
+pred nat_at_most = peano_order.less_or_equal
 
 // ℝ is the magnitude's codomain and ε's sort. FIXED: a model maps `Value`, never this.
 sort Real = real.Real
 const REAL_ZERO = real.ZERO
 oper real_add = real.add
+oper real_sub = real.sub
 pred real_at_most = real.less_or_equal
 pred real_less_than = real.less_than
 
@@ -83,6 +85,27 @@ oper term(s: Series, i: Nat) => Value
 oper sumUpTo(s: Series, k: Nat) => Value
 pred summableTo(s: Series, total: Value)
 
+// CONVERGENCE, in magnitude terms: every positive ε is eventually beaten by `|p_i − el|`. Both
+// carriers state it this way (ℂ through its `dist` abbreviation), and it is what a partial-sum
+// estimate written as `abs(sub(S_n, total)) < ep` meets.
+axiom theMeaningOfConvergence: forall p: Seq; forall el: Value;
+  convergesTo(p, el) iff
+  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+  exists n: Nat; forall i: Nat;
+  nat_less_than(n, i) -> real_less_than(abs(sub(at(p, i), el)), ep))
+
+// CONSTRUCTION BY SPECIFICATION: a single-valued relation on indices determines a sequence, and
+// a series. The schemas every carrier declares for its own `Seq`/`Series`, owed here because
+// this layer declares its own.
+axiom sequenceFromSpec(spec(Nat, Value)):
+  (forall i: Nat; exists v: Value;
+  spec(i, v) and (forall v2: Value; spec(i, v2) -> v = v2))
+  -> (exists p: Seq; forall i: Nat; spec(i, at(p, i)))
+axiom seriesFromSpec(spec(Nat, Value)):
+  (forall i: Nat; exists v: Value;
+  spec(i, v) and (forall v2: Value; spec(i, v2) -> v = v2))
+  -> (exists s: Series; forall i: Nat; spec(i, term(s, i)))
+
 // CAUCHY on the carrier, in `dist` terms — the same ε–N shape `std/real/metric.b4m` states, so a
 // carrier that is a metric space discharges it by its own `theMeaningOfCauchy`.
 pred isCauchy(p: Seq)
@@ -112,6 +135,9 @@ intheory mulOneRight
 intheory mulLeftSwap
 intheory aDistanceIsNonnegative
 intheory theDistanceFromAPointToItselfIsZero
+intheory theMagnitudeFoldIsNondecreasing
+intheory theMagnitudeFoldIsMonotone
+intheory theMagnitudeIsNeverBelowZero
 
 // -- what the carrier owes ----------------------------------------------------------------------
 
@@ -436,6 +462,264 @@ proof
     }
   @conclusion |
     forall a: Value; dist(a, a) = REAL_ZERO
+    [by generalize generalize-a]
+qed
+
+// -- the magnitude fold is monotone ---------------------------------------------------------------
+
+// THE MAGNITUDE FOLD IS NONDECREASING: each step adds `|a_k|`, which is never negative, so the
+// gap `T_{i+g} − T_i` is nonnegative. Needed wherever a magnitude gap stands in for its own
+// absolute value.
+theorem theMagnitudeFoldIsNondecreasing: forall a: Series; forall i, g: Nat;
+  real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, g)), magSumUpTo(a, i)))
+proof
+  @the-fold-steps |
+    forall s: Series; forall k: Nat;
+      magSumUpTo(s, succ(k)) = real_add(magSumUpTo(s, k), abs(term(s, k)))
+    [by cite aMagnitudePartialSumAppendsTheNextTerm]
+  @a-magnitude-is-nonnegative |
+    forall x: Value; real_at_most(REAL_ZERO, abs(x))
+    [by cite theMagnitudeIsNonnegative]
+  @the-sum-grows-by-the-gap |
+    forall x, g2: Nat; nat_add(x, succ(g2)) = succ(nat_add(x, g2))
+    [using import(peano) addSuccRight]
+  @adding-nothing-changes-nothing |
+    forall x: Nat; nat_add(x, NAT_ZERO) = x
+    [using import(peano) addZeroRight]
+  @at-most-is-reflexive |
+    forall x: Real; real_at_most(x, x)
+    [using import(real) lessOrEqualRefl]
+  @a-gap-grows-by-a-nonnegative |
+    forall d, t: Real;
+      real_at_most(REAL_ZERO, d) -> real_at_most(REAL_ZERO, t) -> real_at_most(REAL_ZERO, real_add(d, t))
+    [using import(real) addNonneg]
+  // (X + t) − Y = (X − Y) + t, over plain variables where nothing is opaque to `polynomial`.
+  @a-term-moves-out-of-a-difference |
+    forall x, t, y: Real; real_sub(real_add(x, t), y) = real_add(real_sub(x, y), t)
+    [by generalize generalize-move-x]
+  @generalize-move-x |
+    fix x: Real {
+      @generalize-move-t |
+        fix t: Real {
+          @generalize-move-y |
+            fix y: Real {
+              @conclusion-move |
+                real_sub(real_add(x, t), y) = real_add(real_sub(x, y), t)
+                [using polynomial(real)]
+            }
+          @discharge-move-y |
+            forall y: Real; real_sub(real_add(x, t), y) = real_add(real_sub(x, y), t)
+            [by generalize generalize-move-y]
+        }
+      @discharge-move-t |
+        forall t, y: Real; real_sub(real_add(x, t), y) = real_add(real_sub(x, y), t)
+        [by generalize generalize-move-t]
+    }
+  @generalize-a |
+    fix a: Series {
+      @generalize-i |
+        fix i: Nat {
+          @the-empty-gap |
+            nat_add(i, NAT_ZERO) = i
+            [using specialize adding-nothing-changes-nothing(i)]
+          @a-self-difference-vanishes |
+            real_sub(magSumUpTo(a, i), magSumUpTo(a, i)) = REAL_ZERO
+            [using polynomial(real)]
+          @zero-is-at-least-zero |
+            real_at_most(REAL_ZERO, REAL_ZERO)
+            [using specialize at-most-is-reflexive(REAL_ZERO)]
+          @the-empty-gap-is-nonnegative |
+            real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, i), magSumUpTo(a, i)))
+            [by rewrite a-self-difference-vanishes zero-is-at-least-zero]
+          @base-case |
+            real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, NAT_ZERO)), magSumUpTo(a, i)))
+            [by rewrite the-empty-gap the-empty-gap-is-nonnegative]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i))) {
+                  @inductive-hypothesis |
+                    real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i)))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-raised-gap |
+                    nat_add(i, succ(k)) = succ(nat_add(i, k))
+                    [using specialize the-sum-grows-by-the-gap(i, k)]
+                  @the-fold-grows |
+                    magSumUpTo(a, succ(nat_add(i, k)))
+                      = real_add(magSumUpTo(a, nat_add(i, k)), abs(term(a, nat_add(i, k))))
+                    [using specialize the-fold-steps(a, nat_add(i, k))]
+                  @the-new-term-is-nonnegative |
+                    real_at_most(REAL_ZERO, abs(term(a, nat_add(i, k))))
+                    [using specialize a-magnitude-is-nonnegative(term(a, nat_add(i, k)))]
+                  @the-raised-gap-splits |
+                    real_sub(real_add(magSumUpTo(a, nat_add(i, k)), abs(term(a, nat_add(i, k)))), magSumUpTo(a, i))
+                      = real_add(real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i)), abs(term(a, nat_add(i, k))))
+                    [using specialize a-term-moves-out-of-a-difference(magSumUpTo(a, nat_add(i, k)), abs(term(a, nat_add(i, k))), magSumUpTo(a, i))]
+                  @the-split-gap-is-nonnegative |
+                    real_at_most(REAL_ZERO, real_add(real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i)), abs(term(a, nat_add(i, k)))))
+                    [using specialize a-gap-grows-by-a-nonnegative(real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i)), abs(term(a, nat_add(i, k)))) inductive-hypothesis the-new-term-is-nonnegative]
+                  @the-unsplit-gap-is-nonnegative |
+                    real_at_most(REAL_ZERO, real_sub(real_add(magSumUpTo(a, nat_add(i, k)), abs(term(a, nat_add(i, k)))), magSumUpTo(a, i)))
+                    [by rewrite the-raised-gap-splits the-split-gap-is-nonnegative]
+                  @the-folded-gap-is-nonnegative |
+                    real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, succ(nat_add(i, k))), magSumUpTo(a, i)))
+                    [by rewrite the-fold-grows the-unsplit-gap-is-nonnegative]
+                  @conclusion-at-the-raised-gap |
+                    real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, succ(k))), magSumUpTo(a, i)))
+                    [by rewrite the-raised-gap the-folded-gap-is-nonnegative]
+                }
+              @induction-step-at-k |
+                real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i))) ->
+                  real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, succ(k))), magSumUpTo(a, i)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, k)), magSumUpTo(a, i))) ->
+              real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, succ(k))), magSumUpTo(a, i)))
+            [by generalize induction-step]
+          @discharge-g |
+            forall g: Nat;
+              real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, g)), magSumUpTo(a, i)))
+            [using instantiation peano.induction((fun g: Nat => real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, g)), magSumUpTo(a, i))))) base-case induction-step-for-all-k]
+        }
+      @discharge-i |
+        forall i, g: Nat;
+          real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, g)), magSumUpTo(a, i)))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall a: Series; forall i, g: Nat;
+      real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, g)), magSumUpTo(a, i)))
+    [by generalize generalize-a]
+qed
+
+// THE MAGNITUDE FOLD IS MONOTONE: `i <= j` gives `T_i <= T_j`, the gap form above read through
+// `j = i + d`.
+theorem theMagnitudeFoldIsMonotone: forall a: Series; forall i, j: Nat;
+  nat_at_most(i, j) -> real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+proof
+  @at-most-is-a-gap |
+    forall x, y: Nat; nat_at_most(x, y) iff (exists d: Nat; nat_add(x, d) = y)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @adding-a-nonnegative-does-not-decrease |
+    forall x, y: Real; real_at_most(REAL_ZERO, y) -> real_at_most(x, real_add(x, y))
+    [using import(real) addingANonnegativeDoesNotDecrease]
+  // x + (y − x) = y, over plain variables where nothing is opaque to `polynomial`.
+  @a-start-plus-its-gap-is-the-end |
+    forall x, y: Real; real_add(x, real_sub(y, x)) = y
+    [by generalize generalize-gap-x]
+  @generalize-gap-x |
+    fix x: Real {
+      @generalize-gap-y |
+        fix y: Real {
+          @conclusion-gap |
+            real_add(x, real_sub(y, x)) = y
+            [using polynomial(real)]
+        }
+      @discharge-gap-y |
+        forall y: Real; real_add(x, real_sub(y, x)) = y
+        [by generalize generalize-gap-y]
+    }
+  @generalize-a |
+    fix a: Series {
+      @generalize-i |
+        fix i: Nat {
+          @generalize-j |
+            fix j: Nat {
+              @given-i-at-most-j |
+                assume nat_at_most(i, j) {
+                  @i-at-most-j |
+                    nat_at_most(i, j)
+                    [by hypothesis given-i-at-most-j]
+                  @at-most-is-a-gap-here |
+                    nat_at_most(i, j) iff (exists d: Nat; nat_add(i, d) = j)
+                    [using specialize at-most-is-a-gap(i, j)]
+                  @a-gap-exists |
+                    exists d: Nat; nat_add(i, d) = j
+                    [using tautology at-most-is-a-gap-here i-at-most-j]
+                  @with-gap-d |
+                    unpack d: Nat from a-gap-exists {
+                      @the-gap |
+                        nat_add(i, d) = j
+                        [by hypothesis with-gap-d]
+                      @the-gap-is-nonnegative |
+                        real_at_most(REAL_ZERO, real_sub(magSumUpTo(a, nat_add(i, d)), magSumUpTo(a, i)))
+                        [using specialize theMagnitudeFoldIsNondecreasing(a, i, d)]
+                      @adding-the-gap-does-not-decrease |
+                        real_at_most(magSumUpTo(a, i), real_add(magSumUpTo(a, i), real_sub(magSumUpTo(a, nat_add(i, d)), magSumUpTo(a, i))))
+                        [using specialize adding-a-nonnegative-does-not-decrease(magSumUpTo(a, i), real_sub(magSumUpTo(a, nat_add(i, d)), magSumUpTo(a, i))) the-gap-is-nonnegative]
+                      @the-start-plus-the-gap-is-the-end |
+                        real_add(magSumUpTo(a, i), real_sub(magSumUpTo(a, nat_add(i, d)), magSumUpTo(a, i))) = magSumUpTo(a, nat_add(i, d))
+                        [using specialize a-start-plus-its-gap-is-the-end(magSumUpTo(a, i), magSumUpTo(a, nat_add(i, d)))]
+                      @ordered-at-the-gap |
+                        real_at_most(magSumUpTo(a, i), magSumUpTo(a, nat_add(i, d)))
+                        [by rewrite the-start-plus-the-gap-is-the-end adding-the-gap-does-not-decrease]
+                      @conclusion-with-the-gap |
+                        real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+                        [by rewrite the-gap ordered-at-the-gap]
+                    }
+                  @conclusion-at-j |
+                    real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+                    [by unpacked with-gap-d]
+                }
+              @discharge-the-order |
+                nat_at_most(i, j) -> real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+                [by discharge given-i-at-most-j]
+            }
+          @discharge-j |
+            forall j: Nat; nat_at_most(i, j) -> real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+            [by generalize generalize-j]
+        }
+      @discharge-i |
+        forall i, j: Nat; nat_at_most(i, j) -> real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall a: Series; forall i, j: Nat;
+      nat_at_most(i, j) -> real_at_most(magSumUpTo(a, i), magSumUpTo(a, j))
+    [by generalize generalize-a]
+qed
+
+// NO MAGNITUDE IS BELOW ZERO, in the negated form `absOfANonnegativeIsItself` and its kin consume:
+// `0 <= |a|` is `0 < |a| or 0 = |a|`; asymmetry kills the first case and irreflexivity the second.
+theorem theMagnitudeIsNeverBelowZero: forall a: Value; not real_less_than(abs(a), REAL_ZERO)
+proof
+  @strictness-is-asymmetric |
+    forall x, y: Real; real_less_than(x, y) -> (not real_less_than(y, x))
+    [using import(real) lessThanAsymmetric]
+  @nothing-is-below-itself |
+    forall x: Real; not real_less_than(x, x)
+    [using import(real) lessThanIrreflexive]
+  @generalize-a |
+    fix a: Value {
+      @the-magnitude-is-nonnegative |
+        real_at_most(REAL_ZERO, abs(a))
+        [using specialize theMagnitudeIsNonnegative(a)]
+      @the-asymmetry-at-the-magnitude |
+        real_less_than(REAL_ZERO, abs(a)) -> (not real_less_than(abs(a), REAL_ZERO))
+        [using specialize strictness-is-asymmetric(REAL_ZERO, abs(a))]
+      @the-magnitude-is-not-below-itself |
+        not real_less_than(abs(a), abs(a))
+        [using specialize nothing-is-below-itself(abs(a))]
+      @given-zero-is-the-magnitude |
+        assume REAL_ZERO = abs(a) {
+          @zero-is-the-magnitude |
+            REAL_ZERO = abs(a)
+            [by hypothesis given-zero-is-the-magnitude]
+          @conclusion-when-zero |
+            not real_less_than(abs(a), REAL_ZERO)
+            [by rewrite zero-is-the-magnitude the-magnitude-is-not-below-itself]
+        }
+      @the-equal-case |
+        REAL_ZERO = abs(a) -> (not real_less_than(abs(a), REAL_ZERO))
+        [by discharge given-zero-is-the-magnitude]
+      @conclusion-at-a |
+        not real_less_than(abs(a), REAL_ZERO)
+        [using tautology the-magnitude-is-nonnegative the-asymmetry-at-the-magnitude the-equal-case]
+    }
+  @conclusion |
+    forall a: Value; not real_less_than(abs(a), REAL_ZERO)
     [by generalize generalize-a]
 qed
 
