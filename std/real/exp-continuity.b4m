@@ -1,0 +1,441 @@
+// std/real/exp-continuity.b4m — THE EXPONENTIAL IS CONTINUOUS, from its series.
+//
+// WHY A SEPARATE FILE. `std/real/exp-series.b4m` constructs `expValue` and proves its
+// identities and bounds, knowing nothing about the function layer; `std/real/continuity.b4m`
+// defines `continuousAt` over `Fn`, knowing nothing about `exp`. Continuity is the bridge, so it
+// imports both rather than forcing either to import the other.
+//
+// THE ROUTE. Continuity at EVERY point reduces to continuity at ZERO:
+//
+//     exp(x + h) − exp(x) = exp(x) · (exp(h) − 1)
+//
+// so one epsilon-delta estimate transports everywhere by multiplicativity. That is what makes
+// this reachable without uniform convergence, which the corpus does not have — a general
+// power-series continuity theorem would need it, and `exp` does not.
+//
+// AT ZERO the estimate is `|exp(h) − 1| <= 2|h|` for `|h| <= 1/2`
+// (`theExponentialTailIsUnderTwiceTheBase` and its two-sided assembly), so given epsilon take
+// `delta = min(epsilon/2, 1/2)`: within delta the magnitude is under `2 · epsilon/2 = epsilon`.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory function <<< "std/real/function.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+theory exp_series <<< "std/real/exp-series.b4m"
+
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
+oper add = real.add
+oper neg = real.neg
+oper sub = real.sub
+oper mul = real.mul
+oper div = real.div
+oper abs = real_abs.abs
+oper toReal = real_scaling.toReal
+oper min = real.min
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+pred nonzero = real.nonzero
+
+sort Fn = function.Fn
+oper apply = function.apply
+pred continuousAt = continuity.continuousAt
+pred tendsTo = continuity.tendsTo
+
+oper expValue = exp_series.expValue
+
+define dist(x, y) = abs(sub(x, y))
+
+// What this file proves (verified manifest):
+intheory theExponentialFunctionExists
+intheory theExponentialIsContinuousAtZero
+
+// THE EXPONENTIAL AS A FUNCTION OBJECT. `continuousAt` asks about an `Fn`, and `expValue` is an
+// `oper`, so the two must be bridged by a function whose `apply` IS `expValue`.
+//
+// The spec `\z v. v = expValue(z)` picks exactly one value per argument, so `functionFromSpec`
+// realizes it: reflexivity gives existence and the explicit symmetry block gives
+// single-valuedness, the flip of an equation not being propositional.
+theorem theExponentialFunctionExists:
+  exists g: Fn; forall z: Real; apply(g, z) = expValue(z)
+proof
+  @builder |
+    (forall z: Real; exists v: Real;
+      v = expValue(z) and (forall v2: Real; v2 = expValue(z) -> v = v2))
+      -> (exists g: Fn; forall z: Real; apply(g, z) = expValue(z))
+    [using instantiation function.functionFromSpec((fun z: Real, v: Real => v = expValue(z)))]
+  @generalize-argument |
+    fix z: Real {
+      @reflexive |
+        expValue(z) = expValue(z)
+        [by reflexivity]
+      @generalize-other |
+        fix v2: Real {
+          @given-equal |
+            assume v2 = expValue(z) {
+              @equal |
+                v2 = expValue(z)
+                [by hypothesis given-equal]
+              @conclusion-flipped |
+                expValue(z) = v2
+                [by symmetry equal]
+            }
+          @discharge-other |
+            v2 = expValue(z) -> expValue(z) = v2
+            [by discharge given-equal]
+        }
+      @unique-at-z |
+        forall v2: Real; v2 = expValue(z) -> expValue(z) = v2
+        [by generalize generalize-other]
+      @both-at-z |
+        expValue(z) = expValue(z)
+          and (forall v2: Real; v2 = expValue(z) -> expValue(z) = v2)
+        [by both reflexive unique-at-z]
+      @discharge-argument |
+        exists v: Real; v = expValue(z) and (forall v2: Real; v2 = expValue(z) -> v = v2)
+        [by witness(expValue(z)) both-at-z]
+    }
+  @single-valued |
+    forall z: Real; exists v: Real;
+      v = expValue(z) and (forall v2: Real; v2 = expValue(z) -> v = v2)
+    [by generalize generalize-argument]
+  @conclusion |
+    exists g: Fn; forall z: Real; apply(g, z) = expValue(z)
+    [using tautology builder single-valued]
+qed
+
+// SUBTRACTING ZERO CHANGES NOTHING — `sub(z, ZERO) = add(z, neg(ZERO)) = add(z, ZERO) = z`.
+// Local because it is one unfold and `std/real.b4m` has no `sub`-at-zero fact to re-export.
+lemma subtractingZeroChangesNothing: forall z: Real; sub(z, ZERO) = z
+proof
+  @the-gap-unfolds |
+    forall x, y: Real; sub(x, y) = add(x, neg(y))
+    [using import(real) definition(0) sub]
+  @neg-zero-is-zero |
+    neg(ZERO) = ZERO
+    [using import(real) negZero]
+  @add-zero-on-the-right |
+    forall x: Real; add(x, ZERO) = x
+    [using import(real) addZeroRight]
+  @generalize-point |
+    fix z: Real {
+      @the-gap-at-zero |
+        sub(z, ZERO) = add(z, neg(ZERO))
+        [using specialize the-gap-unfolds(z, ZERO)]
+      @the-gap-with-zero |
+        sub(z, ZERO) = add(z, ZERO)
+        [by rewrite neg-zero-is-zero the-gap-at-zero]
+      @the-sum-collapses |
+        add(z, ZERO) = z
+        [using specialize add-zero-on-the-right(z)]
+      @discharge-point |
+        sub(z, ZERO) = z
+        [using chain the-gap-with-zero the-sum-collapses]
+    }
+  @conclusion |
+    forall z: Real; sub(z, ZERO) = z
+    [by generalize generalize-point]
+qed
+
+// CONTINUITY AT ZERO. The whole epsilon-delta content of the exponential`s continuity: given
+// epsilon, `delta = min(epsilon/2, 1/2)` works, because within delta the two-sided tail bound
+// gives `|exp(h) - 1| <= 2|h| < 2 * epsilon/2 = epsilon`.
+//
+// `dist(z, ZERO)` is `|z - 0| = |z|`, and `apply(g, ZERO) = expValue(ZERO) = ONE`, so the
+// goal`s `dist(apply(g, z), apply(g, ZERO))` is exactly `|exp(z) - 1|`.
+theorem theExponentialIsContinuousAtZero: forall g: Fn;
+  (forall z: Real; apply(g, z) = expValue(z)) -> continuousAt(g, ZERO)
+proof
+  @continuous-unfolds |
+    forall f: Fn; forall a: Real; continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+    [using import(continuity) definitionOfContinuousAt]
+  @tends-to-unfolds |
+    forall f: Fn; forall a, el: Real;
+      tendsTo(f, a, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a)) -> less_than(dist(z, a), d) ->
+      less_than(dist(apply(f, z), el), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @the-two-sided-bound |
+    forall h: Real;
+      less_or_equal(mul(TWO, abs(h)), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(abs(sub(expValue(h), ONE)), mul(abs(h), TWO))
+    [using import(exp_series) theTwoSidedTailBound]
+  @at-zero-is-one |
+    expValue(ZERO) = ONE
+    [using import(exp_series) theExponentialAtZeroIsOne]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-of-a-positive-is-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @a-minimum-of-positives-is-positive |
+    forall a, b: Real;
+      less_than(ZERO, a) -> less_than(ZERO, b) -> less_than(ZERO, min(a, b))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @min-is-at-most-the-left |
+    forall a, b: Real; less_or_equal(min(a, b), a)
+    [using import(real) minIsAtMostTheLeft]
+  @min-is-at-most-the-right |
+    forall a, b: Real; less_or_equal(min(a, b), b)
+    [using import(real) minIsAtMostTheRight]
+  @half-is-positive |
+    less_than(ZERO, div(ONE, TWO))
+    [using specialize half-of-a-positive-is-positive(ONE) one-is-positive]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @subtracting-zero |
+    forall x: Real; sub(x, ZERO) = x
+    [by cite subtractingZeroChangesNothing]
+  @below-then-at-most |
+    forall x, y, c: Real; less_than(x, y) -> less_or_equal(y, c) -> less_than(x, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @scale-strictly |
+    forall x, y, c: Real; less_than(x, y) -> less_than(ZERO, c) -> less_than(mul(x, c), mul(y, c))
+    [using import(real) lessThanMulPositiveRight]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @two-halves-make-a-whole |
+    forall x: Real; add(div(x, TWO), div(x, TWO)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @the-two-halves-of-one |
+    add(div(ONE, TWO), div(ONE, TWO)) = ONE
+    [using specialize two-halves-make-a-whole(ONE)]
+  @nat-one-is-succ-zero |
+    peano.ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @the-embedding-of-one |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @at-most-then-below |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-function |
+    fix g: Fn {
+      @given-is-exp |
+        assume forall z: Real; apply(g, z) = expValue(z) {
+          @is-exp |
+            forall z: Real; apply(g, z) = expValue(z)
+            [by hypothesis given-is-exp]
+          @the-value-at-zero |
+            apply(g, ZERO) = expValue(ZERO)
+            [using specialize is-exp(ZERO)]
+          @the-value-at-zero-is-one |
+            apply(g, ZERO) = ONE
+            [using chain the-value-at-zero at-zero-is-one]
+          @generalize-epsilon |
+            fix ep: Real {
+              @given-positive |
+                assume less_than(ZERO, ep) {
+                  @positive |
+                    less_than(ZERO, ep)
+                    [by hypothesis given-positive]
+                  @the-half-epsilon-is-positive |
+                    less_than(ZERO, div(ep, TWO))
+                    [using specialize half-of-a-positive-is-positive(ep) positive]
+                  @the-delta-is-positive |
+                    less_than(ZERO, min(div(ep, TWO), div(ONE, TWO)))
+                    [using specialize a-minimum-of-positives-is-positive(div(ep, TWO), div(ONE, TWO)) the-half-epsilon-is-positive half-is-positive]
+                  @generalize-point |
+                    fix z: Real {
+                      @given-above-zero |
+                        assume less_than(ZERO, dist(z, ZERO)) {
+                          @given-within-delta |
+                            assume less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) {
+                              @within-delta |
+                                less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO)))
+                                [by hypothesis given-within-delta]
+                              // dist(z, 0) is |z|
+                              @the-gap-to-zero |
+                                sub(z, ZERO) = z
+                                [using specialize subtracting-zero(z)]
+                              @the-magnitude-is-the-distance |
+                                less_than(abs(z), min(div(ep, TWO), div(ONE, TWO)))
+                                [by rewrite the-gap-to-zero within-delta]
+                              // |z| < delta <= 1/2, so 2|z| <= 1
+                              @the-delta-is-under-a-half |
+                                less_or_equal(min(div(ep, TWO), div(ONE, TWO)), div(ONE, TWO))
+                                [using specialize min-is-at-most-the-right(div(ep, TWO), div(ONE, TWO))]
+                              @the-magnitude-is-under-a-half |
+                                less_than(abs(z), div(ONE, TWO))
+                                [using specialize below-then-at-most(abs(z), min(div(ep, TWO), div(ONE, TWO)), div(ONE, TWO)) the-magnitude-is-the-distance the-delta-is-under-a-half]
+                              @the-scaled-magnitude |
+                                less_than(mul(abs(z), TWO), mul(div(ONE, TWO), TWO))
+                                [using specialize scale-strictly(abs(z), div(ONE, TWO), TWO) the-magnitude-is-under-a-half two-is-positive]
+                              @two-is-one-plus-one |
+                                TWO = add(ONE, ONE)
+                                [using import(real) definitionOfTwo]
+                              @the-doubled-half-expanded |
+                                mul(add(ONE, ONE), div(ONE, TWO)) = add(div(ONE, TWO), div(ONE, TWO))
+                                [using polynomial(real)]
+                              @the-doubled-half-is-two-halves |
+                                mul(TWO, div(ONE, TWO)) = add(div(ONE, TWO), div(ONE, TWO))
+                                [by rewrite two-is-one-plus-one the-doubled-half-expanded]
+                              @the-halves-commute |
+                                mul(div(ONE, TWO), TWO) = mul(TWO, div(ONE, TWO))
+                                [using polynomial(real)]
+                              @the-half-doubles-to-one |
+                                mul(div(ONE, TWO), TWO) = ONE
+                                [using chain the-halves-commute the-doubled-half-is-two-halves the-two-halves-of-one]
+                              @the-scaled-magnitude-is-under-one |
+                                less_than(mul(abs(z), TWO), ONE)
+                                [by rewrite the-half-doubles-to-one the-scaled-magnitude]
+                              @the-factors-commute-at-z |
+                                mul(TWO, abs(z)) = mul(abs(z), TWO)
+                                [using polynomial(real)]
+                              @the-factors-commute-at-z-flipped |
+                                mul(abs(z), TWO) = mul(TWO, abs(z))
+                                [by symmetry the-factors-commute-at-z]
+                              @twice-the-magnitude-is-below-one |
+                                less_than(mul(TWO, abs(z)), ONE)
+                                [by rewrite the-factors-commute-at-z-flipped the-scaled-magnitude-is-under-one]
+                              @one-embeds |
+                                toReal(succ(NAT_ZERO)) = ONE
+                                [by rewrite nat-one-is-succ-zero the-embedding-of-one]
+                              @one-embeds-flipped |
+                                ONE = toReal(succ(NAT_ZERO))
+                                [by symmetry one-embeds]
+                              @twice-the-magnitude-is-below-the-embedding |
+                                less_than(mul(TWO, abs(z)), toReal(succ(NAT_ZERO)))
+                                [by rewrite one-embeds-flipped twice-the-magnitude-is-below-one]
+                              @twice-the-magnitude-is-under-one |
+                                less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO)))
+                                [by either_lhs twice-the-magnitude-is-below-the-embedding]
+                              // so the two-sided tail bound applies
+                              @the-tail-bound-at-z |
+                                less_or_equal(abs(sub(expValue(z), ONE)), mul(abs(z), TWO))
+                                [using specialize the-two-sided-bound(z) twice-the-magnitude-is-under-one]
+                              // and |z| < epsilon/2 makes 2|z| < epsilon
+                              @the-delta-is-under-the-half-epsilon |
+                                less_or_equal(min(div(ep, TWO), div(ONE, TWO)), div(ep, TWO))
+                                [using specialize min-is-at-most-the-left(div(ep, TWO), div(ONE, TWO))]
+                              @the-magnitude-is-under-the-half-epsilon |
+                                less_than(abs(z), div(ep, TWO))
+                                [using specialize below-then-at-most(abs(z), min(div(ep, TWO), div(ONE, TWO)), div(ep, TWO)) the-magnitude-is-the-distance the-delta-is-under-the-half-epsilon]
+                              // 2|z| < 2 * (epsilon/2) = epsilon
+                              @the-scaled-magnitude-under-the-epsilon |
+                                less_than(mul(abs(z), TWO), mul(div(ep, TWO), TWO))
+                                [using specialize scale-strictly(abs(z), div(ep, TWO), TWO) the-magnitude-is-under-the-half-epsilon two-is-positive]
+                              @the-doubled-half-epsilon-expanded |
+                                mul(add(ONE, ONE), div(ep, TWO)) = add(div(ep, TWO), div(ep, TWO))
+                                [using polynomial(real)]
+                              @the-doubled-half-epsilon |
+                                mul(TWO, div(ep, TWO)) = add(div(ep, TWO), div(ep, TWO))
+                                [by rewrite two-is-one-plus-one the-doubled-half-epsilon-expanded]
+                              @the-halves-of-epsilon-commute |
+                                mul(div(ep, TWO), TWO) = mul(TWO, div(ep, TWO))
+                                [using polynomial(real)]
+                              @the-two-halves-of-epsilon |
+                                add(div(ep, TWO), div(ep, TWO)) = ep
+                                [using specialize two-halves-make-a-whole(ep)]
+                              @the-half-epsilon-doubles-to-the-epsilon |
+                                mul(div(ep, TWO), TWO) = ep
+                                [using chain the-halves-of-epsilon-commute the-doubled-half-epsilon the-two-halves-of-epsilon]
+                              @the-scaled-magnitude-is-under-the-epsilon |
+                                less_than(mul(abs(z), TWO), ep)
+                                [by rewrite the-half-epsilon-doubles-to-the-epsilon the-scaled-magnitude-under-the-epsilon]
+                              // so the tail bound chains under epsilon
+                              @the-tail-is-under-the-epsilon |
+                                less_than(abs(sub(expValue(z), ONE)), ep)
+                                [using specialize at-most-then-below(abs(sub(expValue(z), ONE)), mul(abs(z), TWO), ep) the-tail-bound-at-z the-scaled-magnitude-is-under-the-epsilon]
+                              // and the goal`s spelling IS that: apply(g, z) = exp(z) and
+                              // apply(g, ZERO) = ONE
+                              @the-value-at-z |
+                                apply(g, z) = expValue(z)
+                                [using specialize is-exp(z)]
+                              @the-value-at-z-flipped |
+                                expValue(z) = apply(g, z)
+                                [by symmetry the-value-at-z]
+                              @the-tail-at-the-function |
+                                less_than(abs(sub(apply(g, z), ONE)), ep)
+                                [by rewrite the-value-at-z-flipped the-tail-is-under-the-epsilon]
+                              @the-one-is-the-value-at-zero |
+                                ONE = apply(g, ZERO)
+                                [by symmetry the-value-at-zero-is-one]
+                              @discharge-within-delta |
+                                less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                                [by rewrite the-one-is-the-value-at-zero the-tail-at-the-function]
+                            }
+                          @discharge-above-zero |
+                            less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                              less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                            [by discharge given-within-delta]
+                        }
+                      @discharge-point |
+                        less_than(ZERO, dist(z, ZERO)) ->
+                          less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                          less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                        [by discharge given-above-zero]
+                    }
+                  @the-bound-holds-at-the-delta |
+                    forall z: Real;
+                      less_than(ZERO, dist(z, ZERO)) ->
+                      less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                      less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                    [by generalize generalize-point]
+                  @the-delta-works |
+                    less_than(ZERO, min(div(ep, TWO), div(ONE, TWO)))
+                      and (forall z: Real;
+                      less_than(ZERO, dist(z, ZERO)) ->
+                      less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                      less_than(dist(apply(g, z), apply(g, ZERO)), ep))
+                    [by both the-delta-is-positive the-bound-holds-at-the-delta]
+                  @conclusion-positive |
+                    exists d: Real; less_than(ZERO, d) and
+                      (forall z: Real;
+                      less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                      less_than(dist(apply(g, z), apply(g, ZERO)), ep))
+                    [by witness(min(div(ep, TWO), div(ONE, TWO))) the-delta-works]
+                }
+              @discharge-epsilon |
+                less_than(ZERO, ep) ->
+                  (exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                  less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+                [by discharge given-positive]
+            }
+          @the-epsilon-delta-statement |
+            forall ep: Real; less_than(ZERO, ep) ->
+              (exists d: Real; less_than(ZERO, d) and
+              (forall z: Real;
+              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+              less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+            [by generalize generalize-epsilon]
+          @the-tends-to-statement |
+            tendsTo(g, ZERO, apply(g, ZERO)) iff
+              (forall ep: Real; less_than(ZERO, ep) ->
+              exists d: Real; less_than(ZERO, d) and
+              (forall z: Real;
+              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+              less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+            [using specialize tends-to-unfolds(g, ZERO, apply(g, ZERO))]
+          @the-function-tends-to-its-value |
+            tendsTo(g, ZERO, apply(g, ZERO))
+            [using tautology the-tends-to-statement the-epsilon-delta-statement]
+          @the-continuity-statement |
+            continuousAt(g, ZERO) iff tendsTo(g, ZERO, apply(g, ZERO))
+            [using specialize continuous-unfolds(g, ZERO)]
+          @conclusion-is-exp |
+            continuousAt(g, ZERO)
+            [using tautology the-continuity-statement the-function-tends-to-its-value]
+        }
+      @discharge-function |
+        (forall z: Real; apply(g, z) = expValue(z)) -> continuousAt(g, ZERO)
+        [by discharge given-is-exp]
+    }
+  @conclusion |
+    forall g: Fn; (forall z: Real; apply(g, z) = expValue(z)) -> continuousAt(g, ZERO)
+    [by generalize generalize-function]
+qed
