@@ -31,11 +31,11 @@ log monotonicity  ->  pow base-monotonicity
 cannot link the order atoms, so it needs the trichotomy cases eliminated through `exp`'s
 monotonicity and injectivity. Both are in hand.
 
-**Two bridges are still OWED** between the exponent operations, neither built —
-`pow(a, b) = power(a, b)` for `b : Nat` and `0 < a` (induction on `b`, `expAdd` as the step),
-and `pow(e, x) = exp(x)` through `log e = 1`. `.claude/rules/std-guide.md` records the
-three-operation convention they bridge. Until they exist, a proof cannot move between `pow`
-and `power`.
+**The `pow`/`power` bridges are BUILT** — `theAnalyticPowerAgreesWithIteration`
+(`pow(a, toReal(n)) = power(a, n)` for `0 < a`) and
+`anAnalyticPowerOfEulersNumberIsTheExponential` (`pow(e, x) = exp(x)`), both in
+`std/real/exp.b4m`. `.claude/rules/std-guide.md` records the three-operation convention they
+bridge.
 
 ## What NOT to try
 

@@ -215,9 +215,10 @@ case split. Monotonicity in the exponent is simply false at base 0. The zero bas
 `power`'s job; a caller who needs `0^b` case-splits where it knows the branch, as with `sub`
 on ℕ and `recip`.
 
-**Two bridges are OWED** (neither built yet): `pow(a, b) = power(a, b)` for `b : Nat` and
-`0 < a` — induction on `b` with `expAdd` as the step; and `pow(e, x) = exp(x)` through
-`log e = 1`. Until they exist, do not assume a proof can move between the two operations.
+**Both bridges BETWEEN the operations are BUILT**, in `std/real/exp.b4m`:
+`theAnalyticPowerAgreesWithIteration` is `pow(a, toReal(n)) = power(a, n)` for `0 < a`, and
+`anAnalyticPowerOfEulersNumberIsTheExponential` is `pow(e, x) = exp(x)`. A proof CAN move
+between `pow` and `power` — at a `Nat` exponent embedded with `toReal`, and only there.
 
 **The slip to watch for.** `exp` is what most libraries call `e^x` and `pow` is what most call
 iteration, so the names are convention-matching in isolation but the pair invites crossing.
