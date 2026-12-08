@@ -12,12 +12,16 @@
 // THE BASE IS EMBEDDED: `pow` is ℂ-ℂ, so the real `i+1` enters as `fromReal(toReal(succ i))`,
 // and the guard is read off that embedding's components.
 //
-// CONVERGENCE HOLDS ABOVE Re(s) = 1, and only there, so `sum` stays GUARDED by
-// `summable`: `theLSeriesConvergesAboveTheCriticalLine` is what a consumer at Re(s) > 1
-// discharges that guard with, and below the line there is nothing to discharge it with because
-// the series diverges. The route is absolute convergence — each term's modulus is under the
-// p-series term at exponent Re(s), so the magnitudes sum by comparison and
+// CONVERGENCE HOLDS ABOVE Re(s) = 1, AND ONLY THERE, which is why `L` is guarded by
+// Re(s) > 1 rather than total. The route is absolute convergence — each term's modulus is
+// under the p-series term at exponent Re(s), so the magnitudes sum by comparison and
 // `std/complex/sequence/series.b4m` carries that to the complex series.
+//
+// TWO FORMS OF THE CONVERGENCE THEOREM, both wanted.
+// `theLSeriesConvergesAboveTheCriticalLine` takes the L-series, the magnitude series, the
+// p-series and its condensation as PARAMETERS, for a caller already holding them.
+// `theLSeriesIsSummableAboveTheCriticalLine` builds every witness itself, so its only
+// hypothesis is Re(s) > 1 — that is the one a consumer of `L` wants.
 theory peano <<< "std/peano.b4m"
 theory int_embedding <<< "std/integer/embedding.b4m"
 theory real <<< "std/real.b4m"
@@ -54,12 +58,44 @@ oper im = complex.im
 
 sort Series = series.Series
 oper term = series.term
+
+// -- THE L-SERIES AS AN OPERATION -------------------------------------------------------------
+//
+// `lSeries(s)` NAMES the series whose terms are χ̃(i+1)/(i+1)ˢ, the same shape
+// `std/real/exp-series.b4m` gives `expSeries`. It is an `oper` pinned by its terms rather than
+// an existential a caller unpacks, and that is sound because `seriesExtensionality` makes the
+// terms determine the series: two series with the same terms ARE the same series. So this is a
+// DESCRIPTION, not a choice — `theLSeriesExists` below proves there is something to describe.
+//
+// TOTAL, with nothing invented: the series exists at every s. Convergence is a separate
+// question, and it is `sum`'s guard that carries it.
+oper lSeries(s: Complex) => Series
+
+// -- L(χ, s) ITSELF -----------------------------------------------------------------------
+//
+// `L(s)` is the series total where the series converges. GUARDED by Re(s) > 1 rather than
+// total, because that is exactly where the sum exists:
+// `theLSeriesIsSummableAboveTheCriticalLine` discharges `sum`'s own guard there, and below the
+// line the series diverges so no value could be named without inventing one.
+//
+// Mathlib's `LFunction` is the ANALYTIC CONTINUATION, which agrees with this on Re(s) > 1 and
+// extends past it. That continuation is step 5 of the GRH path and is not built; this is the
+// series half.
+oper L(s: Complex) => Complex requires real_less_than(real.ONE, re(s))
+axiom theLFunctionIsTheSeriesTotal: forall s: Complex;
+  real_less_than(real.ONE, re(s)) -> L(s) = series.sum(lSeries(s))
+
+axiom theLSeriesHasItsTerms: forall s: Complex; forall i: Nat;
+  term(lSeries(s), i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+
 oper real_pow = real_exp.pow
 
 // What this file proves (verified manifest):
 intheory theLSeriesExists
 intheory theIndexedTermIsUnderThePSeriesTerm
 intheory theLSeriesConvergesAboveTheCriticalLine
+intheory theLSeriesIsSummableAboveTheCriticalLine
+intheory theLSeriesSumsToTheLFunction
 
 // THE BASE IS POSITIVE at every index, because the sum runs from 1.
 lemma theIndexedBaseIsPositive: forall i: Nat; real_less_than(REAL_ZERO, toReal(succ(i)))
@@ -591,4 +627,134 @@ proof
   @conclusion |
     forall s: Complex; forall ell: Series; forall mags, p, c: real_series.Series; real_less_than(real.ONE, re(s)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
     [by generalize generalize-s4]
+qed
+
+// L(χ, s) CONVERGES FOR Re(s) > 1 — the headline, with no series to supply.
+//
+// `theLSeriesConvergesAboveTheCriticalLine` takes the four series as parameters, which is the
+// right shape for a caller that already holds them. This is the form a caller actually wants:
+// every witness is built inside — the magnitude series by `theMagnitudeSeriesExists`, the
+// p-series by `thePSeriesExists`, its condensation by `aBlockIndexedCondensationExists` — so
+// the only hypothesis left is the one that carries real content, Re(s) > 1.
+//
+// THIS IS WHAT DISCHARGES `sum`'s GUARD at Re(s) > 1, and the reason `sum` stays guarded: below
+// the line the series diverges, so there is nothing to discharge it with there.
+theorem theLSeriesIsSummableAboveTheCriticalLine: forall s: Complex;
+  real_less_than(real.ONE, re(s)) -> series.summable(lSeries(s))
+proof
+  @the-parameterized-form |
+    forall s2: Complex; forall ell: Series; forall mags, p, c: real_series.Series; real_less_than(real.ONE, re(s2)) -> (forall i: Nat; term(ell, i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s2))) -> (forall i: Nat; real_series.term(mags, i) = modulus.abs(term(ell, i))) -> (forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s2)))) -> (forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))) -> series.summable(ell)
+    [by cite theLSeriesConvergesAboveTheCriticalLine]
+  @the-magnitude-series-exists |
+    forall a: Series; exists m: real_series.Series; forall i: Nat; real_series.term(m, i) = modulus.abs(term(a, i))
+    [using import(series) theMagnitudeSeriesExists]
+  @the-p-series-exists |
+    forall k: real.Real; exists p: real_series.Series; forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), k))
+    [using import(p_series) thePSeriesExists]
+  @the-condensation-exists |
+    forall p: real_series.Series; exists c: real_series.Series; forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))
+    [using import(real_convergence) aBlockIndexedCondensationExists]
+  @the-l-series-has-its-terms |
+    forall s2: Complex; forall i: Nat; term(lSeries(s2), i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s2))
+    [by cite theLSeriesHasItsTerms]
+  @generalize-s5 |
+    fix s: Complex {
+      @given-above-one5 |
+        assume real_less_than(real.ONE, re(s)) {
+          @the-real-part-is-above-one |
+            real_less_than(real.ONE, re(s))
+            [by hypothesis given-above-one5]
+          @these-l-terms |
+            forall i: Nat; term(lSeries(s), i) = div(extendedChi(toInt(succ(i))), pow(fromReal(toReal(succ(i))), s))
+            [using specialize the-l-series-has-its-terms(s)]
+          @a-magnitude-series-exists-here |
+            exists m: real_series.Series; forall i: Nat; real_series.term(m, i) = modulus.abs(term(lSeries(s), i))
+            [using specialize the-magnitude-series-exists(lSeries(s))]
+          @with-magnitudes |
+            unpack mags: real_series.Series from a-magnitude-series-exists-here {
+              @these-mag-terms |
+                forall i: Nat; real_series.term(mags, i) = modulus.abs(term(lSeries(s), i))
+                [by hypothesis with-magnitudes]
+              @a-p-series-exists-here |
+                exists p: real_series.Series; forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))
+                [using specialize the-p-series-exists(re(s))]
+              @with-p-series |
+                unpack p: real_series.Series from a-p-series-exists-here {
+                  @these-p-terms |
+                    forall i: Nat; real_series.term(p, i) = real.recip(real_pow(toReal(succ(i)), re(s)))
+                    [by hypothesis with-p-series]
+                  @a-condensation-exists-here |
+                    exists c: real_series.Series; forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))
+                    [using specialize the-condensation-exists(p)]
+                  @with-condensation |
+                    unpack c: real_series.Series from a-condensation-exists-here {
+                      @these-c-terms |
+                        forall j: Nat; real_series.term(c, j) = real_scaling.scale(p_series.twoTo(j), real_series.term(p, p_series.blockStart(j)))
+                        [by hypothesis with-condensation]
+                      @conclusion-summable-with-witnesses |
+                        series.summable(lSeries(s))
+                        [using specialize the-parameterized-form(s, lSeries(s), mags, p, c) the-real-part-is-above-one these-l-terms these-mag-terms these-p-terms these-c-terms]
+                    }
+                  @conclusion-summable-after-c |
+                    series.summable(lSeries(s))
+                    [by unpacked with-condensation]
+                }
+              @conclusion-summable-after-p |
+                series.summable(lSeries(s))
+                [by unpacked with-p-series]
+            }
+          @conclusion-summable-after-mags |
+            series.summable(lSeries(s))
+            [by unpacked with-magnitudes]
+        }
+      @conclusion-above-one-implies |
+        real_less_than(real.ONE, re(s)) -> series.summable(lSeries(s))
+        [by discharge given-above-one5]
+    }
+  @conclusion |
+    forall s: Complex; real_less_than(real.ONE, re(s)) -> series.summable(lSeries(s))
+    [by generalize generalize-s5]
+qed
+
+// THE SERIES SUMS TO L(s) above the critical line — the fact a consumer of `L` actually uses,
+// since `summableTo` is the relation every series theorem is stated over.
+theorem theLSeriesSumsToTheLFunction: forall s: Complex;
+  real_less_than(real.ONE, re(s)) -> series.summableTo(lSeries(s), L(s))
+proof
+  @the-total-is-summed-to |
+    forall a: Series; series.summable(a) -> series.summableTo(a, series.sum(a))
+    [using import(series) theTotalIsSummedTo]
+  @l-is-the-total |
+    forall s2: Complex; real_less_than(real.ONE, re(s2)) -> L(s2) = series.sum(lSeries(s2))
+    [by cite theLFunctionIsTheSeriesTotal]
+  @the-series-is-summable |
+    forall s2: Complex; real_less_than(real.ONE, re(s2)) -> series.summable(lSeries(s2))
+    [by cite theLSeriesIsSummableAboveTheCriticalLine]
+  @generalize-s6 |
+    fix s: Complex {
+      @given-above-one6 |
+        assume real_less_than(real.ONE, re(s)) {
+          @the-real-part-is-above-one |
+            real_less_than(real.ONE, re(s))
+            [by hypothesis given-above-one6]
+          @summable-here |
+            series.summable(lSeries(s))
+            [using specialize the-series-is-summable(s) the-real-part-is-above-one]
+          @sums-to-its-total |
+            series.summableTo(lSeries(s), series.sum(lSeries(s)))
+            [using specialize the-total-is-summed-to(lSeries(s)) summable-here]
+          @l-is-the-total-here |
+            L(s) = series.sum(lSeries(s))
+            [using specialize l-is-the-total(s) the-real-part-is-above-one]
+          @conclusion-sums-to-l |
+            series.summableTo(lSeries(s), L(s))
+            [by rewrite l-is-the-total-here sums-to-its-total]
+        }
+      @conclusion-above-one-implies |
+        real_less_than(real.ONE, re(s)) -> series.summableTo(lSeries(s), L(s))
+        [by discharge given-above-one6]
+    }
+  @conclusion |
+    forall s: Complex; real_less_than(real.ONE, re(s)) -> series.summableTo(lSeries(s), L(s))
+    [by generalize generalize-s6]
 qed
