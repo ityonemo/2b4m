@@ -26,6 +26,7 @@ theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory element <<< "std/element.b4m"
 theory ring <<< "std/ring.b4m"
+theory real_units <<< "std/real/units.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -37,7 +38,10 @@ pred nat_at_most = peano_order.less_or_equal
 // ℝ is the magnitude's codomain and ε's sort. FIXED: a model maps `Value`, never this.
 sort Real = real.Real
 const REAL_ZERO = real.ZERO
+const REAL_ONE = real.ONE
 oper real_add = real.add
+oper real_mul = real.mul
+oper real_power = real_units.power
 oper real_sub = real.sub
 pred real_at_most = real.less_or_equal
 pred real_less_than = real.less_than
@@ -62,6 +66,10 @@ oper mul(a: Value, b: Value) => Value
 oper neg(a: Value) => Value
 oper sub(a: Value, b: Value) => Value:
   sub(a, b) = add(a, neg(b)).
+
+// POWERS, by iterated multiplication — a power series' terms. The carrier's own fold, so each
+// carrier discharges the two recursion axioms from its own `power`.
+oper power(a: Value, n: Nat) => Value
 
 // THE DISTANCE, which is what `isCauchy` is stated in terms of up in the metric layer. It is
 // carrier vocabulary, tied to the magnitude two ways: along a shift, in the form a partial-sum
@@ -138,6 +146,9 @@ intheory theDistanceFromAPointToItselfIsZero
 intheory theMagnitudeFoldIsNondecreasing
 intheory theMagnitudeFoldIsMonotone
 intheory theMagnitudeIsNeverBelowZero
+intheory theMagnitudeOfAPowerIsThePowerOfTheMagnitude
+intheory anEventuallyConstantSequenceConvergesToItsValue
+intheory aSeriesWhoseTermsVanishSumsToItsFinitePart
 
 // -- what the carrier owes ----------------------------------------------------------------------
 
@@ -167,6 +178,9 @@ axiom mulAddDistribRight: forall a, b, c: Value; mul(add(a, b), c) = add(mul(a, 
 // `dist` stated by the metric layer meet an `abs(sub(…))` written by a weighted-sum estimate.
 axiom theMagnitudeOfAProductIsTheProductOfTheMagnitudes: forall a, b: Value;
   abs(mul(a, b)) = real.mul(abs(a), abs(b))
+axiom theMagnitudeOfOneIsOne: abs(ONE) = REAL_ONE
+axiom powerZero: forall a: Value; power(a, NAT_ZERO) = ONE
+axiom powerSucc: forall a: Value; forall n: Nat; power(a, succ(n)) = mul(power(a, n), a)
 axiom theDistanceIsTheMagnitudeOfTheDifference: forall a, b: Value;
   dist(a, b) = abs(sub(a, b))
 
@@ -189,6 +203,8 @@ axiom theMeaningOfSummableTo: forall s: Series; forall total: Value;
   (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, total))
 axiom thePartialSumSequenceExists: forall s: Series;
   exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+axiom aSummableSeriesHasOneTotal: forall s: Series; forall t1, t2: Value;
+  summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
 
 // COMPLETENESS, the one obligation this file cannot discharge. It is not a metric property —
 // `dist` alone never forces a Cauchy sequence to have a limit — so it is the carrier's to supply:
@@ -721,6 +737,398 @@ proof
   @conclusion |
     forall a: Value; not real_less_than(abs(a), REAL_ZERO)
     [by generalize generalize-a]
+qed
+
+// THE MAGNITUDE OF A POWER IS THE POWER OF THE MAGNITUDE: `|a^n| = |a|^n`, by induction with the
+// product law at each step. This is what lets a bound proved for a NONNEGATIVE real base reach
+// every carrier element through absolute convergence — the magnitude series does not see the
+// element, only its size.
+theorem theMagnitudeOfAPowerIsThePowerOfTheMagnitude: forall a: Value; forall n: Nat;
+  abs(power(a, n)) = real_power(abs(a), n)
+proof
+  @generalize-a |
+    fix a: Value {
+      @empty-power |
+        power(a, NAT_ZERO) = ONE
+        [using specialize powerZero(a)]
+      @empty-magnitude-power |
+        real_power(abs(a), NAT_ZERO) = REAL_ONE
+        [using specialize real_units.powerZero(abs(a))]
+      @base-left |
+        abs(power(a, NAT_ZERO)) = REAL_ONE
+        [using chain empty-power theMagnitudeOfOneIsOne]
+      @base-case |
+        abs(power(a, NAT_ZERO)) = real_power(abs(a), NAT_ZERO)
+        [using chain base-left empty-magnitude-power]
+      @induction-step |
+        fix n: Nat {
+          @given-inductive-hypothesis |
+            assume abs(power(a, n)) = real_power(abs(a), n) {
+              @inductive-hypothesis |
+                abs(power(a, n)) = real_power(abs(a), n)
+                [by hypothesis given-inductive-hypothesis]
+              @left-unfolds |
+                power(a, succ(n)) = mul(power(a, n), a)
+                [using specialize powerSucc(a, n)]
+              @right-unfolds |
+                real_power(abs(a), succ(n)) = real_mul(real_power(abs(a), n), abs(a))
+                [using specialize real_units.powerSucc(abs(a), n)]
+              @magnitude-splits |
+                abs(mul(power(a, n), a)) = real_mul(abs(power(a, n)), abs(a))
+                [using specialize theMagnitudeOfAProductIsTheProductOfTheMagnitudes(power(a, n), a)]
+              @magnitude-via-hypothesis |
+                real_mul(abs(power(a, n)), abs(a)) = real_mul(real_power(abs(a), n), abs(a))
+                [using chain inductive-hypothesis]
+              @left-is-the-split |
+                abs(power(a, succ(n))) = real_mul(abs(power(a, n)), abs(a))
+                [using chain left-unfolds magnitude-splits]
+              @conclusion-at-successor |
+                abs(power(a, succ(n))) = real_power(abs(a), succ(n))
+                [using chain left-is-the-split magnitude-via-hypothesis right-unfolds]
+            }
+          @conclusion-at-n |
+            abs(power(a, n)) = real_power(abs(a), n) ->
+              abs(power(a, succ(n))) = real_power(abs(a), succ(n))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-n |
+        forall n: Nat; abs(power(a, n)) = real_power(abs(a), n) ->
+          abs(power(a, succ(n))) = real_power(abs(a), succ(n))
+        [by generalize induction-step]
+      @conclusion-at-a |
+        forall n: Nat; abs(power(a, n)) = real_power(abs(a), n)
+        [using instantiation peano.induction((fun n: Nat => abs(power(a, n)) = real_power(abs(a), n))) base-case induction-step-for-all-n]
+    }
+  @conclusion |
+    forall a: Value; forall n: Nat; abs(power(a, n)) = real_power(abs(a), n)
+    [by generalize generalize-a]
+qed
+
+// -- eventually constant sequences and finitely supported series ----------------------------------
+
+// AN EVENTUALLY CONSTANT SEQUENCE CONVERGES TO ITS VALUE: past `n` every entry is `c`, so every
+// late distance to `c` is `|c − c| = 0`, below any positive ε.
+theorem anEventuallyConstantSequenceConvergesToItsValue: forall p: Seq; forall c: Value; forall n: Nat;
+  (forall i: Nat; nat_less_than(n, i) -> at(p, i) = c) ->
+  convergesTo(p, c)
+proof
+  @convergence-meaning |
+    forall p2: Seq; forall el: Value;
+      convergesTo(p2, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n2: Nat; forall i: Nat;
+      nat_less_than(n2, i) -> real_less_than(abs(sub(at(p2, i), el)), ep))
+    [by cite theMeaningOfConvergence]
+  @a-self-difference-vanishes |
+    forall v: Value; sub(v, v) = ZERO
+    [by cite aSelfDifferenceIsZero]
+  @generalize-p |
+    fix p: Seq {
+      @generalize-c |
+        fix c: Value {
+          @generalize-n |
+            fix n: Nat {
+              @given-eventually-constant |
+                assume forall i: Nat; nat_less_than(n, i) -> at(p, i) = c {
+                  @eventually-constant |
+                    forall i: Nat; nat_less_than(n, i) -> at(p, i) = c
+                    [by hypothesis given-eventually-constant]
+                  @generalize-epsilon |
+                    fix ep: Real {
+                      @given-positive |
+                        assume real_less_than(REAL_ZERO, ep) {
+                          @epsilon-positive |
+                            real_less_than(REAL_ZERO, ep)
+                            [by hypothesis given-positive]
+                          @generalize-index |
+                            fix i: Nat {
+                              @given-past |
+                                assume nat_less_than(n, i) {
+                                  @past |
+                                    nat_less_than(n, i)
+                                    [by hypothesis given-past]
+                                  @entry-is-the-constant |
+                                    at(p, i) = c
+                                    [using specialize eventually-constant(i) past]
+                                  @difference-vanishes |
+                                    sub(c, c) = ZERO
+                                    [using specialize a-self-difference-vanishes(c)]
+                                  @distance-is-zero |
+                                    sub(at(p, i), c) = ZERO
+                                    [by rewrite entry-is-the-constant difference-vanishes]
+                                  @magnitude-is-zero |
+                                    abs(sub(at(p, i), c)) = REAL_ZERO
+                                    [using chain distance-is-zero theMagnitudeOfZeroIsZero]
+                                  @conclusion-at-index |
+                                    real_less_than(abs(sub(at(p, i), c)), ep)
+                                    [by rewrite magnitude-is-zero epsilon-positive]
+                                }
+                              @conclusion-past |
+                                nat_less_than(n, i) -> real_less_than(abs(sub(at(p, i), c)), ep)
+                                [by discharge given-past]
+                            }
+                          @every-index-past-n |
+                            forall i: Nat; nat_less_than(n, i) -> real_less_than(abs(sub(at(p, i), c)), ep)
+                            [by generalize generalize-index]
+                          @conclusion-at-epsilon |
+                            exists n2: Nat; forall i: Nat;
+                              nat_less_than(n2, i) -> real_less_than(abs(sub(at(p, i), c)), ep)
+                            [by witness(n) every-index-past-n]
+                        }
+                      @conclusion-positive |
+                        real_less_than(REAL_ZERO, ep) ->
+                          (exists n2: Nat; forall i: Nat;
+                          nat_less_than(n2, i) -> real_less_than(abs(sub(at(p, i), c)), ep))
+                        [by discharge given-positive]
+                    }
+                  @the-epsilon-condition |
+                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      (exists n2: Nat; forall i: Nat;
+                      nat_less_than(n2, i) -> real_less_than(abs(sub(at(p, i), c)), ep))
+                    [by generalize generalize-epsilon]
+                  @meaning-at-p-c |
+                    convergesTo(p, c) iff
+                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                      exists n2: Nat; forall i: Nat;
+                      nat_less_than(n2, i) -> real_less_than(abs(sub(at(p, i), c)), ep))
+                    [using specialize convergence-meaning(p, c)]
+                  @conclusion-eventually-constant |
+                    convergesTo(p, c)
+                    [using tautology meaning-at-p-c the-epsilon-condition]
+                }
+              @conclusion-at-n |
+                (forall i: Nat; nat_less_than(n, i) -> at(p, i) = c) -> convergesTo(p, c)
+                [by discharge given-eventually-constant]
+            }
+          @discharge-n |
+            forall n: Nat; (forall i: Nat; nat_less_than(n, i) -> at(p, i) = c) -> convergesTo(p, c)
+            [by generalize generalize-n]
+        }
+      @discharge-c |
+        forall c: Value; forall n: Nat;
+          (forall i: Nat; nat_less_than(n, i) -> at(p, i) = c) -> convergesTo(p, c)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall p: Seq; forall c: Value; forall n: Nat;
+      (forall i: Nat; nat_less_than(n, i) -> at(p, i) = c) -> convergesTo(p, c)
+    [by generalize generalize-p]
+qed
+
+// Once the terms vanish past `n`, the partial sums are constant from `n` on.
+lemma thePartialSumsAreConstantOnceTheTermsVanish: forall s: Series; forall n: Nat;
+  (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) ->
+  (forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n))
+proof
+  @generalize-s |
+    fix s: Series {
+      @generalize-n |
+        fix n: Nat {
+          @given-vanishing |
+            assume forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO {
+              @vanishing |
+                forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO
+                [by hypothesis given-vanishing]
+              @gap-zero |
+                nat_add(n, NAT_ZERO) = n
+                [using specialize peano.addZeroRight(n)]
+              @base-reflexive |
+                sumUpTo(s, n) = sumUpTo(s, n)
+                [by reflexivity]
+              @base-case |
+                sumUpTo(s, nat_add(n, NAT_ZERO)) = sumUpTo(s, n)
+                [by rewrite gap-zero base-reflexive]
+              @induction-step |
+                fix g: Nat {
+                  @given-inductive-hypothesis |
+                    assume sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n) {
+                      @inductive-hypothesis |
+                        sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n)
+                        [by hypothesis given-inductive-hypothesis]
+                      @gap-successor |
+                        nat_add(n, succ(g)) = succ(nat_add(n, g))
+                        [using specialize peano.addSuccRight(n, g)]
+                      @appends |
+                        sumUpTo(s, succ(nat_add(n, g))) = add(sumUpTo(s, nat_add(n, g)), term(s, nat_add(n, g)))
+                        [using specialize aPartialSumAppendsTheNextTerm(s, nat_add(n, g))]
+                      @n-is-below-the-gap |
+                        nat_at_most(n, nat_add(n, g))
+                        [using specialize peano_order.aValueIsAtMostItselfPlusAnything(n, g)]
+                      @term-vanishes |
+                        term(s, nat_add(n, g)) = ZERO
+                        [using specialize vanishing(nat_add(n, g)) n-is-below-the-gap]
+                      @appends-zero |
+                        sumUpTo(s, succ(nat_add(n, g))) = add(sumUpTo(s, nat_add(n, g)), ZERO)
+                        [by rewrite term-vanishes appends]
+                      @plus-zero |
+                        add(sumUpTo(s, nat_add(n, g)), ZERO) = sumUpTo(s, nat_add(n, g))
+                        [using specialize addZeroRight(sumUpTo(s, nat_add(n, g)))]
+                      @unchanged |
+                        sumUpTo(s, succ(nat_add(n, g))) = sumUpTo(s, nat_add(n, g))
+                        [using chain appends-zero plus-zero]
+                      @at-the-successor |
+                        sumUpTo(s, succ(nat_add(n, g))) = sumUpTo(s, n)
+                        [using chain unchanged inductive-hypothesis]
+                      @conclusion-at-successor |
+                        sumUpTo(s, nat_add(n, succ(g))) = sumUpTo(s, n)
+                        [by rewrite gap-successor at-the-successor]
+                    }
+                  @conclusion-at-g |
+                    sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n) -> sumUpTo(s, nat_add(n, succ(g))) = sumUpTo(s, n)
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-g |
+                forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n) -> sumUpTo(s, nat_add(n, succ(g))) = sumUpTo(s, n)
+                [by generalize induction-step]
+              @conclusion-vanishing |
+                forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n)
+                [using instantiation peano.induction((fun g: Nat => sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n))) base-case induction-step-for-all-g]
+            }
+          @conclusion-at-n |
+            (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) ->
+              (forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n))
+            [by discharge given-vanishing]
+        }
+      @discharge-n |
+        forall n: Nat;
+          (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) ->
+          (forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Series; forall n: Nat;
+      (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) ->
+      (forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n))
+    [by generalize generalize-s]
+qed
+
+// A SERIES WHOSE TERMS VANISH past `n` sums to its `n`-th partial sum: the partial sums are
+// constant from `n` on, and an eventually constant sequence converges to its value.
+theorem aSeriesWhoseTermsVanishSumsToItsFinitePart: forall s: Series; forall n: Nat;
+  (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) ->
+  summableTo(s, sumUpTo(s, n))
+proof
+  @partial-sums-constant |
+    forall s2: Series; forall n2: Nat;
+      (forall j: Nat; nat_at_most(n2, j) -> term(s2, j) = ZERO) ->
+      (forall g: Nat; sumUpTo(s2, nat_add(n2, g)) = sumUpTo(s2, n2))
+    [by cite thePartialSumsAreConstantOnceTheTermsVanish]
+  @eventually-constant-converges |
+    forall p: Seq; forall c: Value; forall n2: Nat;
+      (forall i: Nat; nat_less_than(n2, i) -> at(p, i) = c) -> convergesTo(p, c)
+    [by cite anEventuallyConstantSequenceConvergesToItsValue]
+  @gap-characterization |
+    forall u, v: Nat; nat_at_most(u, v) iff (exists d: Nat; nat_add(u, d) = v)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @below-is-at-most |
+    forall u, v: Nat; nat_less_than(u, v) -> nat_at_most(u, v)
+    [using import(peano_order) lessThanToLessOrEqual]
+  @summable-to-meaning |
+    forall s2: Series; forall total: Value;
+      summableTo(s2, total) iff
+      (exists p: Seq; (forall k: Nat; at(p, k) = sumUpTo(s2, k)) and convergesTo(p, total))
+    [by cite theMeaningOfSummableTo]
+  @partial-sums-exist |
+    forall s2: Series; exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s2, k)
+    [by cite thePartialSumSequenceExists]
+  @generalize-s |
+    fix s: Series {
+      @generalize-n |
+        fix n: Nat {
+          @given-vanishing |
+            assume forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO {
+              @vanishing |
+                forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO
+                [by hypothesis given-vanishing]
+              @constant-past-n |
+                forall g: Nat; sumUpTo(s, nat_add(n, g)) = sumUpTo(s, n)
+                [using specialize partial-sums-constant(s, n) vanishing]
+              @partial-sum-sequence-exists |
+                exists p: Seq; forall k: Nat; at(p, k) = sumUpTo(s, k)
+                [using specialize partial-sums-exist(s)]
+              @with-partial-sums |
+                unpack p: Seq from partial-sum-sequence-exists {
+                  @entries-are-partial-sums |
+                    forall k: Nat; at(p, k) = sumUpTo(s, k)
+                    [by hypothesis with-partial-sums]
+                  @generalize-index |
+                    fix i: Nat {
+                      @given-past |
+                        assume nat_less_than(n, i) {
+                          @past |
+                            nat_less_than(n, i)
+                            [by hypothesis given-past]
+                          @at-most |
+                            nat_at_most(n, i)
+                            [using specialize below-is-at-most(n, i) past]
+                          @gap-at-n |
+                            nat_at_most(n, i) iff (exists d: Nat; nat_add(n, d) = i)
+                            [using specialize gap-characterization(n, i)]
+                          @gap-exists |
+                            exists d: Nat; nat_add(n, d) = i
+                            [using tautology gap-at-n at-most]
+                          @with-gap |
+                            unpack d: Nat from gap-exists {
+                              @gap-value |
+                                nat_add(n, d) = i
+                                [by hypothesis with-gap]
+                              @constant-at-the-gap |
+                                sumUpTo(s, nat_add(n, d)) = sumUpTo(s, n)
+                                [using specialize constant-past-n(d)]
+                              @constant-at-i |
+                                sumUpTo(s, i) = sumUpTo(s, n)
+                                [by rewrite gap-value constant-at-the-gap]
+                              @entry-at-i |
+                                at(p, i) = sumUpTo(s, i)
+                                [using specialize entries-are-partial-sums(i)]
+                              @conclusion-with-gap |
+                                at(p, i) = sumUpTo(s, n)
+                                [using chain entry-at-i constant-at-i]
+                            }
+                          @conclusion-at-index |
+                            at(p, i) = sumUpTo(s, n)
+                            [by unpacked with-gap]
+                        }
+                      @conclusion-past |
+                        nat_less_than(n, i) -> at(p, i) = sumUpTo(s, n)
+                        [by discharge given-past]
+                    }
+                  @eventually-constant |
+                    forall i: Nat; nat_less_than(n, i) -> at(p, i) = sumUpTo(s, n)
+                    [by generalize generalize-index]
+                  @partial-sums-converge |
+                    convergesTo(p, sumUpTo(s, n))
+                    [using specialize eventually-constant-converges(p, sumUpTo(s, n), n) eventually-constant]
+                  @both-halves |
+                    (forall k: Nat; at(p, k) = sumUpTo(s, k)) and convergesTo(p, sumUpTo(s, n))
+                    [by both entries-are-partial-sums partial-sums-converge]
+                  @a-witness-exists |
+                    exists q: Seq; (forall k: Nat; at(q, k) = sumUpTo(s, k)) and convergesTo(q, sumUpTo(s, n))
+                    [by witness(p) both-halves]
+                  @meaning-at-s |
+                    summableTo(s, sumUpTo(s, n)) iff
+                      (exists q: Seq; (forall k: Nat; at(q, k) = sumUpTo(s, k)) and convergesTo(q, sumUpTo(s, n)))
+                    [using specialize summable-to-meaning(s, sumUpTo(s, n))]
+                  @conclusion-with-partial-sums |
+                    summableTo(s, sumUpTo(s, n))
+                    [using tautology meaning-at-s a-witness-exists]
+                }
+              @conclusion-vanishing |
+                summableTo(s, sumUpTo(s, n))
+                [by unpacked with-partial-sums]
+            }
+          @conclusion-at-n |
+            (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) -> summableTo(s, sumUpTo(s, n))
+            [by discharge given-vanishing]
+        }
+      @discharge-n |
+        forall n: Nat; (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) -> summableTo(s, sumUpTo(s, n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Series; forall n: Nat;
+      (forall j: Nat; nat_at_most(n, j) -> term(s, j) = ZERO) -> summableTo(s, sumUpTo(s, n))
+    [by generalize generalize-s]
 qed
 
 // |sumUpTo(s, k)| <= magSumUpTo(s, k), by induction on k. The base is |0| = 0; the step appends
