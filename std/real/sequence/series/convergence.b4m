@@ -74,6 +74,7 @@ intheory theMagnitudeFoldIsNondecreasing
 intheory aDominatedSeriesHasTheSmallerTotal
 intheory aScaledSeriesHasScaledPartialSums
 intheory aScaledSeriesSumsToTheScaledTotal
+intheory aStepwiseNonincreasingSeriesIsNonincreasing
 
 // -- partial sums of a nonnegative series -----------------------------------------------------
 
@@ -3112,4 +3113,119 @@ proof
       summableTo(d, t) ->
       summableTo(u, mul(c, t))
     [by generalize generalize-d]
+qed
+
+// A STEPWISE-NONINCREASING SERIES IS NONINCREASING: if each term is at most its predecessor,
+// then `i <= j` gives `term(s, j) <= term(s, i)`.
+//
+// The sequence layer proves this (`aStepwiseNonincreasingSequenceIsNonincreasing`) and the
+// SeriesIsASequence model cannot carry it — that model`s source is `std/real/sequence.b4m`,
+// which has the sort and its builders but no order facts. So the transport goes through
+// `asSequence` instead, whose terms ARE the series` terms by axiom.
+//
+// Cauchy condensation needs exactly this: the block at `j` is bounded by its FIRST term, and
+// `2^j <= i` is the general form rather than a chain of single steps.
+theorem aStepwiseNonincreasingSeriesIsNonincreasing: forall s: Series;
+  (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
+  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
+proof
+  @the-sequence-version |
+    forall q: Seq;
+      (forall k: Nat; less_or_equal(at(q, peano.succ(k)), at(q, k))) ->
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(q, j), at(q, i)))
+    [using import(limit) aStepwiseNonincreasingSequenceIsNonincreasing]
+  @the-terms-agree |
+    forall e: Series; forall i: Nat; at(series.asSequence(e), i) = term(e, i)
+    [using import(series) theSequenceOfASeriesHasItsTerms]
+  @generalize-series |
+    fix s: Series {
+      @given-stepwise |
+        assume forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k)) {
+          @stepwise |
+            forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))
+            [by hypothesis given-stepwise]
+          // the companion sequence is stepwise-nonincreasing, term for term
+          @generalize-step-index |
+            fix k: Nat {
+              @the-step-at-k |
+                less_or_equal(term(s, peano.succ(k)), term(s, k))
+                [using specialize stepwise(k)]
+              @the-sequence-at-succ-k |
+                at(series.asSequence(s), peano.succ(k)) = term(s, peano.succ(k))
+                [using specialize the-terms-agree(s, peano.succ(k))]
+              @the-sequence-at-k |
+                at(series.asSequence(s), k) = term(s, k)
+                [using specialize the-terms-agree(s, k)]
+              @the-sequence-at-succ-k-flipped |
+                term(s, peano.succ(k)) = at(series.asSequence(s), peano.succ(k))
+                [by symmetry the-sequence-at-succ-k]
+              @the-sequence-at-k-flipped |
+                term(s, k) = at(series.asSequence(s), k)
+                [by symmetry the-sequence-at-k]
+              @the-step-in-the-sequence-left |
+                less_or_equal(at(series.asSequence(s), peano.succ(k)), term(s, k))
+                [by rewrite the-sequence-at-succ-k-flipped the-step-at-k]
+              @discharge-step-index |
+                less_or_equal(at(series.asSequence(s), peano.succ(k)),
+                  at(series.asSequence(s), k))
+                [by rewrite the-sequence-at-k-flipped the-step-in-the-sequence-left]
+            }
+          @the-sequence-is-stepwise |
+            forall k: Nat;
+              less_or_equal(at(series.asSequence(s), peano.succ(k)),
+              at(series.asSequence(s), k))
+            [by generalize generalize-step-index]
+          @the-sequence-is-nonincreasing |
+            forall i, j: Nat;
+              nat_less_or_equal(i, j) ->
+              less_or_equal(at(series.asSequence(s), j), at(series.asSequence(s), i))
+            [using specialize the-sequence-version(series.asSequence(s)) the-sequence-is-stepwise]
+          // and back to the series
+          @generalize-low |
+            fix i: Nat {
+              @generalize-high |
+                fix j: Nat {
+                  @given-ordered |
+                    assume nat_less_or_equal(i, j) {
+                      @ordered |
+                        nat_less_or_equal(i, j)
+                        [by hypothesis given-ordered]
+                      @the-sequence-bound |
+                        less_or_equal(at(series.asSequence(s), j), at(series.asSequence(s), i))
+                        [using specialize the-sequence-is-nonincreasing(i, j) ordered]
+                      @the-sequence-at-j |
+                        at(series.asSequence(s), j) = term(s, j)
+                        [using specialize the-terms-agree(s, j)]
+                      @the-sequence-at-i |
+                        at(series.asSequence(s), i) = term(s, i)
+                        [using specialize the-terms-agree(s, i)]
+                      @the-bound-at-j |
+                        less_or_equal(term(s, j), at(series.asSequence(s), i))
+                        [by rewrite the-sequence-at-j the-sequence-bound]
+                      @conclusion-ordered |
+                        less_or_equal(term(s, j), term(s, i))
+                        [by rewrite the-sequence-at-i the-bound-at-j]
+                    }
+                  @discharge-high |
+                    nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
+                    [by discharge given-ordered]
+                }
+              @all-highs |
+                forall j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
+                [by generalize generalize-high]
+            }
+          @conclusion-stepwise |
+            forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
+            [by generalize generalize-low]
+        }
+      @discharge-series |
+        (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
+          (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
+        [by discharge given-stepwise]
+    }
+  @conclusion |
+    forall s: Series;
+      (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
+      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
+    [by generalize generalize-series]
 qed
