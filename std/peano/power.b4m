@@ -12,6 +12,7 @@ const ONE = peano.ONE
 oper succ = peano.succ
 oper mul = peano.mul
 pred less_than = peano_order.less_than
+define less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 fact induction = peano.induction
 fact oneIsSuccZero = peano.oneIsSuccZero
 fact mulOneRight = peano.mulOneRight
@@ -24,6 +25,8 @@ axiom powerSucc: forall b: Nat; forall e: Nat; power(b, succ(e)) = mul(b, power(
 intheory powerOne
 intheory aPositiveBaseHasPositivePowers
 intheory aPositiveBaseHasPositivePowers
+intheory aPowerOfTwoDoubles
+intheory anIndexIsBelowItsPowerOfTwo
 
 // b^1 = b.
 theorem powerOne: forall b: Nat; power(b, succ(ZERO)) = b
@@ -190,4 +193,167 @@ proof
   @conclusion |
     forall b: Nat; less_than(ZERO, b) -> (forall e: Nat; less_than(ZERO, power(b, e)))
     [by generalize generalize-base]
+qed
+
+// DOUBLING: `2^(e+1) = 2^e + 2^e`. The step `n < 2^n` runs on, and the reason condensation's
+// blocks have the sizes they do — the block at `j` holds `2^j` indices.
+theorem aPowerOfTwoDoubles: forall e: Nat;
+  power(succ(succ(ZERO)), succ(e))
+  = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
+proof
+  @power-succ-here |
+    forall base, ex: Nat; power(base, succ(ex)) = mul(base, power(base, ex))
+    [by cite powerSucc]
+  @mul-succ-left |
+    forall p, q: Nat; mul(succ(p), q) = peano.add(mul(p, q), q)
+    [using import(peano) mulSuccLeft]
+  @mul-zero-left |
+    forall p: Nat; mul(ZERO, p) = ZERO
+    [using import(peano) mulZeroLeft]
+  @add-zero-left |
+    forall p: Nat; peano.add(ZERO, p) = p
+    [using import(peano) addZeroLeft]
+  @generalize-exponent |
+    fix e: Nat {
+      // 2 * x = (1 + 1) * x unfolds twice to x + x
+      @two-times |
+        mul(succ(succ(ZERO)), power(succ(succ(ZERO)), e))
+          = peano.add(mul(succ(ZERO), power(succ(succ(ZERO)), e)), power(succ(succ(ZERO)), e))
+        [using specialize mul-succ-left(succ(ZERO), power(succ(succ(ZERO)), e))]
+      @one-times |
+        mul(succ(ZERO), power(succ(succ(ZERO)), e))
+          = peano.add(mul(ZERO, power(succ(succ(ZERO)), e)), power(succ(succ(ZERO)), e))
+        [using specialize mul-succ-left(ZERO, power(succ(succ(ZERO)), e))]
+      @zero-times |
+        mul(ZERO, power(succ(succ(ZERO)), e)) = ZERO
+        [using specialize mul-zero-left(power(succ(succ(ZERO)), e))]
+      @one-times-with-zero |
+        mul(succ(ZERO), power(succ(succ(ZERO)), e))
+          = peano.add(ZERO, power(succ(succ(ZERO)), e))
+        [by rewrite zero-times one-times]
+      @zero-plus |
+        peano.add(ZERO, power(succ(succ(ZERO)), e)) = power(succ(succ(ZERO)), e)
+        [using specialize add-zero-left(power(succ(succ(ZERO)), e))]
+      @one-times-collapses |
+        mul(succ(ZERO), power(succ(succ(ZERO)), e)) = power(succ(succ(ZERO)), e)
+        [using chain one-times-with-zero zero-plus]
+      @two-times-doubles |
+        mul(succ(succ(ZERO)), power(succ(succ(ZERO)), e))
+          = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
+        [by rewrite one-times-collapses two-times]
+      @the-next-power-here |
+        power(succ(succ(ZERO)), succ(e)) = mul(succ(succ(ZERO)), power(succ(succ(ZERO)), e))
+        [using specialize power-succ-here(succ(succ(ZERO)), e)]
+      @discharge-exponent |
+        power(succ(succ(ZERO)), succ(e))
+          = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
+        [using chain the-next-power-here two-times-doubles]
+    }
+  @conclusion |
+    forall e: Nat;
+      power(succ(succ(ZERO)), succ(e))
+      = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
+    [by generalize generalize-exponent]
+qed
+
+// `n < 2^n`. This is what makes condensation's blocks COVER: summing the first `2^n` terms
+// reaches past index `n`, so every term lands in some block.
+//
+// Induction: `0 < 1 = 2^0` is the base. The step takes `n < 2^n` to `succ n <= 2^n`, then
+// `2^n < 2^n + 2^n = 2^(n+1)` because `2^n` is positive — so `succ n < 2^(succ n)`.
+theorem anIndexIsBelowItsPowerOfTwo: forall n: Nat;
+  less_than(n, power(succ(succ(ZERO)), n))
+proof
+  @powers-are-positive |
+    forall b: Nat; less_than(ZERO, b) -> (forall e: Nat; less_than(ZERO, power(b, e)))
+    [by cite aPositiveBaseHasPositivePowers]
+  @doubles |
+    forall e: Nat;
+      power(succ(succ(ZERO)), succ(e))
+      = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
+    [by cite aPowerOfTwoDoubles]
+  @add-preserves-order |
+    forall p, q, c: Nat; less_than(p, q) -> less_than(peano.add(c, p), peano.add(c, q))
+    [using import(peano_order) additionPreservesOrder]
+  @add-zero-right |
+    forall p: Nat; peano.add(p, ZERO) = p
+    [using import(peano) addZeroRight]
+  @below-succ-gives-at-most |
+    forall p, q: Nat; less_than(p, succ(q)) -> less_or_equal(p, q)
+    [using import(peano_order) lessThanSuccToLessOrEqual]
+  @at-most-then-below |
+    forall p, q, c: Nat; less_or_equal(p, q) -> less_than(q, c) -> less_than(p, c)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @succ-preserves |
+    forall p, q: Nat; less_than(p, q) -> less_than(succ(p), succ(q))
+    [using import(peano_order) succPreservesOrder]
+  @zero-below-any-successor |
+    forall k: Nat; less_than(ZERO, succ(k))
+    [using import(peano_order) zeroBelowSucc]
+  @two-is-positive-nat |
+    less_than(ZERO, succ(succ(ZERO)))
+    [using specialize zero-below-any-successor(succ(ZERO))]
+  @two-powers-are-positive |
+    forall e: Nat; less_than(ZERO, power(succ(succ(ZERO)), e))
+    [using specialize powers-are-positive(succ(succ(ZERO))) two-is-positive-nat]
+  @base-case |
+    less_than(ZERO, power(succ(succ(ZERO)), ZERO))
+    [using specialize two-powers-are-positive(ZERO)]
+  @generalize-index |
+    fix n: Nat {
+      @given-inductive-hypothesis |
+        assume less_than(n, power(succ(succ(ZERO)), n)) {
+          @inductive-hypothesis |
+            less_than(n, power(succ(succ(ZERO)), n))
+            [by hypothesis given-inductive-hypothesis]
+          // n < 2^n gives succ n <= 2^n
+          @succ-n-below-succ-power |
+            less_than(succ(n), succ(power(succ(succ(ZERO)), n)))
+            [using specialize succ-preserves(n, power(succ(succ(ZERO)), n)) inductive-hypothesis]
+          @succ-n-at-most-the-power |
+            less_or_equal(succ(n), power(succ(succ(ZERO)), n))
+            [using specialize below-succ-gives-at-most(succ(n), power(succ(succ(ZERO)), n)) succ-n-below-succ-power]
+          // and 2^n < 2^n + 2^n, since 2^n is positive
+          @the-power-is-positive |
+            less_than(ZERO, power(succ(succ(ZERO)), n))
+            [using specialize two-powers-are-positive(n)]
+          @the-shifted-sum |
+            less_than(peano.add(power(succ(succ(ZERO)), n), ZERO),
+              peano.add(power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), n)))
+            [using specialize add-preserves-order(ZERO, power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), n)) the-power-is-positive]
+          @the-left-collapses |
+            peano.add(power(succ(succ(ZERO)), n), ZERO) = power(succ(succ(ZERO)), n)
+            [using specialize add-zero-right(power(succ(succ(ZERO)), n))]
+          @the-power-below-its-double |
+            less_than(power(succ(succ(ZERO)), n),
+              peano.add(power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), n)))
+            [by rewrite the-left-collapses the-shifted-sum]
+          @the-double-is-the-next-power |
+            power(succ(succ(ZERO)), succ(n))
+              = peano.add(power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), n))
+            [using specialize doubles(n)]
+          @the-double-flipped |
+            peano.add(power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), n))
+              = power(succ(succ(ZERO)), succ(n))
+            [by symmetry the-double-is-the-next-power]
+          @the-power-below-the-next |
+            less_than(power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), succ(n)))
+            [by rewrite the-double-flipped the-power-below-its-double]
+          @conclusion-step |
+            less_than(succ(n), power(succ(succ(ZERO)), succ(n)))
+            [using specialize at-most-then-below(succ(n), power(succ(succ(ZERO)), n), power(succ(succ(ZERO)), succ(n))) succ-n-at-most-the-power the-power-below-the-next]
+        }
+      @conclusion-at-n |
+        less_than(n, power(succ(succ(ZERO)), n)) ->
+          less_than(succ(n), power(succ(succ(ZERO)), succ(n)))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-n |
+    forall n: Nat;
+      less_than(n, power(succ(succ(ZERO)), n)) ->
+      less_than(succ(n), power(succ(succ(ZERO)), succ(n)))
+    [by generalize generalize-index]
+  @conclusion |
+    forall n: Nat; less_than(n, power(succ(succ(ZERO)), n))
+    [using instantiation induction((fun n: Nat => less_than(n, power(succ(succ(ZERO)), n)))) base-case induction-step-for-all-n]
 qed
