@@ -1,11 +1,18 @@
 // std/real/exp.b4m — the EXPONENTIAL and the NATURAL LOGARITHM on ℝ.
 //
-// `exp(x) = Σ xⁿ/n!`. The five identities below are what that construction derives; they stand
-// as axioms until it lands.
+// `exp` IS THE SERIES TOTAL — `std/real/exp-series.b4m` constructs it as `Σ xⁿ/n!` and this
+// file aliases that symbol. Nothing here is assumed about it: `expZero`, `expAdd` and
+// `expIsPositive` are THEOREMS, cited from the construction.
 //
-// THE IDENTITIES DO NOT DETERMINE `exp` — every `a^x` with `a > 0`, `a != 1` satisfies them —
-// so monotonicity and growth facts like `1 + x <= exp(x)` do NOT follow from them. They come
-// from the series.
+// `log` IS AN IMPLICIT DEFINITION, characterized by `exp(log(x)) = x`, with both determinacy
+// obligations discharged — existence from surjectivity onto the positives (IVT on the
+// continuous `exp`), uniqueness from injectivity. The two round trips `logOfExp` and
+// `expOfLog` follow from the clause rather than pinning the symbol.
+//
+// WHY THAT MATTERS, and not only for axiom economy: the identities alone do NOT determine an
+// exponential — every `a^x` with `a > 0`, `a != 1` satisfies them — so growth facts like
+// `1 + x <= exp(x)`, and everything resting on them (monotonicity, `log` monotonicity, `pow`
+// base-monotonicity, the p-series) are unreachable from identities and come from the series.
 //
 // `exp` IS TOTAL and invents nothing: e^x is defined at every real. `log` IS GUARDED on the
 // POSITIVES — `requires less_than(ZERO, x)` — because log of zero or a negative has no real
@@ -27,6 +34,8 @@ theory real <<< "std/real.b4m"
 theory peano <<< "std/peano.b4m"
 theory real_units <<< "std/real/units.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
+theory exp_series <<< "std/real/exp-series.b4m"
+theory exp_continuity <<< "std/real/exp-continuity.b4m"
 
 sort Real = real.Real
 const ZERO = real.ZERO
@@ -39,8 +48,15 @@ oper sub = real.sub
 pred less_than = real.less_than
 pred nonzero = real.nonzero
 
-oper exp(x: Real) => Real
-oper log(x: Real) => Real requires less_than(ZERO, x)
+oper exp = exp_series.exp
+// THE NATURAL LOGARITHM, an IMPLICIT DEFINITION: `log(x)` is the number `exp` sends to `x`.
+// Both determinacy obligations are DISCHARGED rather than assumed —
+// `theLogarithmExists` is surjectivity onto the positives (IVT on the continuous `exp`) and
+// `theLogarithmIsUnique` is injectivity. So this characterizes `log` without adjoining it.
+oper log(x: Real) => Real requires less_than(ZERO, x):
+  exp(log(x)) = x.
+  existence: exp_continuity.theLogarithmExists,
+  uniqueness: exp_continuity.theLogarithmIsUnique
 
 // THE ANALYTIC POWER, a^b for a POSITIVE base and ANY real exponent. Guarded exactly as `log`
 // is: `e^(b · log a)` is meaningless where `log a` is.
@@ -68,20 +84,12 @@ oper nat_succ = peano.succ
 oper power = real_units.power
 oper toReal = real.toReal
 
-// -- defining identities ----------------------------------------------------------------------
-
-// exp(0) = 1 and the addition law. These two alone make `exp` a homomorphism (ℝ, +) → (ℝ*, ·).
-axiom expZero: exp(ZERO) = ONE
-axiom expAdd: forall a, b: Real; exp(add(a, b)) = mul(exp(a), exp(b))
-
-// exp is STRICTLY POSITIVE everywhere, which is what makes `log(exp(x))` writable.
-axiom expIsPositive: forall x: Real; less_than(ZERO, exp(x))
-
-// the two round trips. `log` is the inverse of `exp` on the positives.
-axiom logOfExp: forall x: Real; log(exp(x)) = x
-axiom expOfLog: forall x: Real; less_than(ZERO, x) -> exp(log(x)) = x
-
 // What this file proves (verified manifest):
+intheory expZero
+intheory expIsPositive
+intheory expAdd
+intheory expOfLog
+intheory logOfExp
 intheory expOfADifferenceIsAQuotient
 intheory logOfOneIsZero
 intheory logOfAProductIsTheSum
@@ -94,6 +102,110 @@ intheory theAnalyticPowerOfASumOfExponentsIsTheProduct
 intheory theAnalyticPowerAgreesWithIteration
 intheory theLogarithmOfEulersNumberIsOne
 intheory anAnalyticPowerOfEulersNumberIsTheExponential
+// -- defining identities ----------------------------------------------------------------------
+
+// exp(0) = 1 and the addition law. These two alone make `exp` a homomorphism (ℝ, +) → (ℝ*, ·).
+theorem expZero: exp(ZERO) = ONE
+proof
+  @conclusion |
+    exp(ZERO) = ONE
+    [using import(exp_series) theExponentialAtZeroIsOne]
+qed
+theorem expAdd: forall a, b: Real; exp(add(a, b)) = mul(exp(a), exp(b))
+proof
+  @multiplicative |
+    forall x, y: Real; mul(exp(y), exp(x)) = exp(add(x, y))
+    [using import(exp_series) theExponentialIsMultiplicative]
+  @generalize-first |
+    fix a: Real {
+      @generalize-second |
+        fix b: Real {
+          // the source states it with the factors the other way round
+          @the-product-at-b-and-a |
+            mul(exp(b), exp(a)) = exp(add(a, b))
+            [using specialize multiplicative(a, b)]
+          @the-factors-commute |
+            mul(exp(a), exp(b)) = mul(exp(b), exp(a))
+            [using polynomial(real)]
+          @the-product-in-order |
+            mul(exp(a), exp(b)) = exp(add(a, b))
+            [using chain the-factors-commute the-product-at-b-and-a]
+          @discharge-second |
+            exp(add(a, b)) = mul(exp(a), exp(b))
+            [by symmetry the-product-in-order]
+        }
+      @all-seconds |
+        forall b: Real; exp(add(a, b)) = mul(exp(a), exp(b))
+        [by generalize generalize-second]
+    }
+  @conclusion |
+    forall a, b: Real; exp(add(a, b)) = mul(exp(a), exp(b))
+    [by generalize generalize-first]
+qed
+
+// exp is STRICTLY POSITIVE everywhere, which is what makes `log(exp(x))` writable.
+theorem expIsPositive: forall x: Real; less_than(ZERO, exp(x))
+proof
+  @conclusion |
+    forall x: Real; less_than(ZERO, exp(x))
+    [using import(exp_series) theExponentialIsPositive]
+qed
+
+// the two round trips. `log` is the inverse of `exp` on the positives.
+// THE ROUND TRIP THE OTHER WAY. The clause gives `exp(log(exp x)) = exp(x)` — `exp(x)` is
+// positive, so `log` applies to it — and injectivity cancels the outer `exp`.
+theorem logOfExp: forall x: Real; log(exp(x)) = x
+proof
+  @the-clause-again |
+    forall y: Real; exp(log(y)) = y
+    [by definition(0) log]
+  @injective |
+    forall a, b: Real; exp(a) = exp(b) -> a = b
+    [using import(exp_series) theExponentialIsInjective]
+  // the guard the clause needs at `exp(x)`, derived OUTSIDE the `fix` so every spelling
+  // the proof writes is covered where the conclusion is elaborated
+  @the-value-is-positive |
+    forall y: Real; less_than(ZERO, exp(y))
+    [by cite expIsPositive]
+  @generalize-point-again |
+    fix x: Real {
+      @the-guard-at-the-value |
+        less_than(ZERO, exp(x))
+        [using specialize the-value-is-positive(x)]
+      @the-clause-at-the-value |
+        exp(log(exp(x))) = exp(x)
+        [using specialize the-clause-again(exp(x))]
+      @discharge-point-again |
+        log(exp(x)) = x
+        [using specialize injective(log(exp(x)), x) the-clause-at-the-value]
+    }
+  @conclusion |
+    forall x: Real; log(exp(x)) = x
+    [by generalize generalize-point-again]
+qed
+// THE ROUND TRIP THROUGH `log` FIRST — now the definition clause itself, with the guard
+// threaded so a caller can discharge it from positivity rather than carrying it.
+theorem expOfLog: forall x: Real; less_than(ZERO, x) -> exp(log(x)) = x
+proof
+  @the-clause |
+    forall x: Real; exp(log(x)) = x
+    [by definition(0) log]
+  @generalize-point |
+    fix x: Real {
+      @given-positive |
+        assume less_than(ZERO, x) {
+          @conclusion-positive |
+            exp(log(x)) = x
+            [using specialize the-clause(x)]
+        }
+      @discharge-point |
+        less_than(ZERO, x) -> exp(log(x)) = x
+        [by discharge given-positive]
+    }
+  @conclusion |
+    forall x: Real; less_than(ZERO, x) -> exp(log(x)) = x
+    [by generalize generalize-point]
+qed
 
 // -- consequences -----------------------------------------------------------------------------
 
