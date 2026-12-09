@@ -2085,3 +2085,60 @@ ROOT spelling — so a guarded model over a two-role source relativizes both rol
 composed model is complete as an OUTER only: its entries keep no target spelling, so it must
 not be the inner of a further composition (`Prove` never does that; `debug accelerant`
 composes left to right for the same reason).
+
+## 49. NUMERAL ARITHMETIC IS NOT CERTIFIABLE, AND A LONG PROOF PAYS FOR IT EVERY RUN
+
+**WHAT HAPPENS.** `arithmetic` DECIDES a ground numeral identity and then cannot certify it.
+Measured, all three with `succ`-tower operands:
+
+| goal | verdict |
+|---|---|
+| `mul(2, 3) = 6` | `'arithmetic' is valid but no certifier could prove it here` |
+| `add(3, 3) = 6` | same |
+| `factorial(4) = 24` | `'factorial(succ(succ(succ(succ(ZERO)))))' is outside linear arithmetic` |
+
+`polynomial(peano)` gets one step further and stops in a different place: it expands `2·3` to
+`add(3, 3)` and then reports `sides expand differently: 'add(succ(succ(succ(ZERO))),
+succ(succ(succ(ZERO))))' vs 'succ(succ(succ(succ(succ(succ(ZERO))))))'` — it normalizes the
+product but has no rule that folds a `succ` tower.
+
+So every ground numeral fact is hand-unfolded from the recursion axioms: `factorialSucc` per
+factor, `mulOneRight`/`mulOneLeft` to close each product, `oneIsSuccZero` to reconcile
+`peano.ONE` against `succ(ZERO)` (they are DISTINCT TERMS, and a `specialize` of
+`mulOneRight` lands on `mul(n, ONE)` where a goal written with `succ(ZERO)` wants
+`mul(n, succ(ZERO))` — a mismatch the error reports as two near-identical formulae).
+`theFactorialAtOneIsOne` in `std/real/exp/summable.b4m` is 17 lines for `1! = 1`, and that is
+the cheapest case.
+
+**WHY IT IS NOT A BUG.** The certifier is declining to admit what it cannot prove, which is
+the kernel working. Widening `arithmetic` to evaluate factorials and numeral products means a
+new decision procedure inside the trusted path — the user ruled that out explicitly
+(2026-12-09): "I don't think I necessarily want to build in an arithmetic engine, because that
+exposes a potential undesirable kernel soundness boundary."
+
+**THE COST IS RE-PAID ON EVERY CHECK.** The work is not just writing it once. A locate-a-sign
+argument (`cos 2 < 0`: a partial sum through index 8, four factorials, four powers, each
+embedded into ℝ, then exact rational arithmetic through guarded reciprocals) is several
+hundred steps of pure bookkeeping with no mathematical content, and the whole of it is
+re-certified on every `check`.
+
+**THE FIX WANTED (user, 2026-12-09), and why it is NOT the ruled-out engine change.** Let a
+theorem be MARKED as dumb computation and skipped under `--fast`. That changes nothing about
+what the kernel admits: the certificate is still required by plain `check`, and the marker
+only says which obligations a developer chooses not to re-verify on every iteration. It is the
+existing `--fast` trust boundary applied per-theorem instead of per-`using`-word — declared at
+the theorem, visible in the file, and reported by `--axioms` like any other trust declaration.
+
+Open questions it needs answering first: whether the marker is a new keyword or an attribute
+on `theorem`; whether `--fast` skipping it is enough or a `check` cache keyed on the
+statement hash is the real want (the proof never changes, so re-certifying it is pure waste);
+and whether the marker should be REFUSED on a theorem whose statement is not ground, so it
+cannot creep onto real mathematics.
+
+**THE WORKAROUND, meanwhile: choose the inequality, not the value.** A sign argument rarely
+needs an exact rational. `cos 2 < 0` wants `sumUpTo(cosSeries(2), 8) + tail < 0`, and the
+partial sum `1 − 2 + 2/3 − 4/45` does not have to be evaluated: with the tail bounded by
+`4/315`, any upper bound `T_4 <= 3/4` suffices, and the negative term `T_6 <= 0` can be
+dropped entirely. That trades an exact rational for one integer comparison (`64 <= 72`).
+**Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
+gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
