@@ -437,3 +437,82 @@ stays adjoined).
 **Consumers to keep green:** `std/complex/polar.b4m` (cis, DeMoivre, roots of unity use
 `cosPi`/`sinPi`/`twoPi`), `std/complex/exp.b4m` (`cexp`, `pow`), `std/theories/dirichlet/lseries.b4m`
 (`complex_exp.pow`, `aComplexPowerIsNonzero`).
+
+## Phase 5 progress — stages 1 through 4 DELIVERED, stage 5 (π) is the only gap
+
+Stages 1–4 are built, green and committed. `check std --library` and `check aata` have exactly
+ONE remaining error across the whole corpus — `twoPi` unresolved in `std/complex/polar.b4m` —
+and the suite's 10 failures are all that same reference. Nothing else regressed.
+
+### What landed
+
+| stage | result |
+|---|---|
+| 1 | `peano/parity.evenForm`; `complex/i-powers.b4m`'s three powers-of-`i` facts; one export |
+| 2 | `sin`/`cos` CONSTRUCTED off sparse series in `std/real/trig.b4m`; the seven axioms gone |
+| 3 | `theImaginaryExponentialIsCosinePlusISine` — EULER, termwise then at the totals; `cexp` collapsed to `oper cexp = exp` |
+| 4 | `std/real/trig/addition.b4m` — `cosAdd`, `sinAdd`, `pythagorean` re-exported |
+
+Also `cosZero`/`sinZero` as theorems, and `cos` even / `sin` odd (`cosNeg`/`sinNeg`), which
+`pythagorean` needs.
+
+### The infrastructure Euler turned out to need (none of it in the plan)
+
+The plan said stage 3 would be "the easy one". The termwise identity was; carrying it to the
+totals was not, because ℂ's limit and series layers had no algebra at all:
+
+- `complex/sequence/limit.b4m`: `theDistanceBetweenSumsIsAtMostTheSumOfDistances` and
+  `aPointwiseSumConvergesToTheSum` (the ε/2 sum rule); then
+  `theDistanceBetweenMultiplesScalesByTheModulus` and `aUnitMultipleConvergesToTheMultiple`.
+  The unit restriction is deliberate: a general factor needs ε/|c| plus a `c = 0` branch, and
+  the only consumer is Euler, where the factor is `i`.
+- `complex/sequence/series.b4m`: the same two at series level, plus
+  `aSeriesWithPrescribedTermsExists` taking a TERM FUNCTION.
+- `complex/modulus.b4m`: `|i| = 1`, which is what makes multiplication by `i` an isometry.
+- The ℝ twins could not serve: the series Euler combines are COMPLEX.
+
+### THE STRUCTURAL FINDING: `power` was in the wrong file, and it was a cycle
+
+`polar.b4m` declared `oper power(z, n)` — ℂ's natural powers — and `complex/exp.b4m` needs
+`power`, while `polar.b4m`'s addition formulas now come FROM Euler in `exp.b4m`. So `polar`
+sat both above and below `exp`.
+
+Fixed by moving the operation to a new `std/complex/power.b4m` with what multiplication alone
+proves (`powerOfOne`, `theModulusOfAPowerIsThePowerOfTheModulus`, `re`/`im` of `ONE`, and
+`reOfImaginaryTerm`/`imOfImaginaryTerm`); DeMoivre and the roots of unity read `cis` and stayed.
+`polar.b4m` aliases the nine names it re-exports. That is also why Euler is STATED AGAINST
+`cos`/`sin` and not against `polar.cis`, and why `cosAdd` lives in a new file above `exp.b4m`
+rather than in `trig.b4m`: `trig.b4m` sits below ℂ and cannot cite ℂ's exponential.
+
+### Two plan corrections worth keeping
+
+- **`conjAdd` is not needed, and neither is any conjugation.** `pythagorean` comes from
+  `exp(it)·exp(−it) = exp(0) = 1` with `cos` even and `sin` odd — the plan already said this;
+  what it did not say is that cos/sin PARITY then has to be proved, which is five facts off
+  the series (`theExponentialSeriesAtANegationAlternates`, the even/odd powers of −1, the two
+  termwise parity lemmas, then `cosNeg`/`sinNeg`).
+- **The sparse shape paid off exactly as designed.** No reindexing anywhere in stages 2–4.
+  `cosZero`/`sinZero` came straight off the index-0 term facts.
+
+### Stage 5 — what is left, and the one thing that still needs designing
+
+`std/complex/polar.b4m` needs `pi` and `twoPi`; `cosTwoPi`/`sinTwoPi` then follow from
+`cosPi`/`sinPi` and the addition formulas, and belong in `trig/addition.b4m` (their old proofs
+in `git show 7f5d979:std/real/trig.b4m` transfer unchanged).
+
+The route in `~/.claude/plans/mighty-whistling-shannon.md` still holds: `cos` as an `Fn`,
+continuity, the sign change at 2, the IVT (root form — apply it to `neg(cos)` or flip the
+interval), and `pi/2` as the SUPREMUM of `{t : 0 ≤ t ≤ 2 and cos positive on [0, t]}`, since
+`completeness` is a least-upper-bound schema and not a minimum principle.
+
+**The open design question is the continuity estimate.** `exp/continuity.b4m` transports one
+estimate at zero by the addition formula, and that half carries over — from `cosAdd`/`sinAdd`
+plus `|cos| ≤ 1` and `|sin| ≤ 1` (both from `pythagorean`),
+`|cos(x+h) − cos x| ≤ |cos h − 1| + |sin h|`. What is NOT in hand is the estimate AT ZERO.
+`exp.theTwoSidedTailBound` cannot be copied: it rests on the exponential's strict monotonicity,
+which the trig functions do not have. The available route is a termwise one — `cos h − 1` and
+`sin h` are each a tail of a series dominated by `expSeries(|h|)`'s tail from index 1, and
+`convergence.aDominatedSeriesHasTheSmallerTotal` would close it — but it needs a series
+pinned by a TWO-CLAUSE definition (zero at index 0, `term(expSeries(|h|), n)` above it) rather
+than a shift, because `series.b4m:540` declined to build index shifting. That construction is
+the unbuilt piece; it is a day's work, not a blocker.
