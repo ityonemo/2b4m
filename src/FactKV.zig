@@ -45,6 +45,11 @@ pub const Outcome = union(enum) {
 
 pool: *InternPool,
 map: std.AutoHashMapUnmanaged(Key, State) = .empty,
+/// The IMMEDIATE alias target of each fact ALIAS (`fact X = ns.y` records `X -> ns.y`), kept
+/// so `modelImage` can climb one hop at a time — the fact-side twin of `IdentKV.Done.via`.
+/// Alias-collapse binds the alias to the origin's Index, which erases how it got there; a
+/// model maps NAMES, so the hop must be recorded.
+via: std.AutoHashMapUnmanaged(Key, Key) = .empty,
 lock: std.Io.RwLock = .init,
 
 pub fn init(pool: *InternPool) FactKV {
@@ -129,10 +134,37 @@ pub fn publishSchema(self: *FactKV, io: std.Io, key: Key, s: InternPool.Key.Sche
 /// origin was kernel-checked by its own ProveTask; the alias re-uses that verified fact
 /// (sound in strict mode — the formula IS the origin's). Transitive: aliasing an alias binds
 /// to the origin the first alias already collapsed to.
-pub fn publishExisting(self: *FactKV, io: std.Io, key: Key, index: InternPool.Index) std.mem.Allocator.Error!void {
+pub fn publishExisting(self: *FactKV, io: std.Io, key: Key, index: InternPool.Index, via: Key) std.mem.Allocator.Error!void {
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
     try self.map.put(self.pool.arena, key, .{ .proven = index });
+    try self.via.put(self.pool.arena, key, via);
+}
+
+/// Is `key` a fact ALIAS (published through `publishExisting`)? Model mappings record whether
+/// their source spelling is an alias or the entity's own declaration.
+pub fn isAlias(self: *FactKV, io: std.Io, key: Key) bool {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    return self.via.contains(key);
+}
+
+/// The MODEL IMAGE of a fact resolved by name: what the citation `key` denotes under `model` —
+/// the local fact a `<-` discharges it with, or `resolved` itself when the model never spelled
+/// this name. Same rule as `IdentKV.modelImage`: the model maps the `(namespace, name)` pairs
+/// its block writes; an alias follows its immediate target one hop at a time (`via`); any
+/// other spelling denotes itself. Must not be called with the lock held (takes it).
+pub fn modelImage(self: *FactKV, io: std.Io, model: InternPool.Index, key: Key, resolved: InternPool.Index) InternPool.Index {
+    if (model == InternPool.Index.none or model == .universe) return resolved;
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    var cur = key;
+    var hops: usize = 0;
+    while (hops < 64) : (hops += 1) { // a cycle is impossible (an alias resolves before it publishes), but never spin
+        if (self.pool.lexicalImageOf(model, cur.namespace, cur.name, resolved)) |mapped| return mapped;
+        cur = self.via.get(cur) orelse break;
+    }
+    return resolved;
 }
 
 test "FactKV demand table: claim -> in_flight -> publish -> proven; the entry protocol" {

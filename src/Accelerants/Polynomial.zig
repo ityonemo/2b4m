@@ -208,7 +208,7 @@ fn demandWellKnown(site: *Site, ns: InternPool.Index, file: InternPool.Index, na
         return null;
     };
     const ix = switch (st) {
-        .done => |d| site.ctx.interner.applyModel(site.model, d.index),
+        .done => |d| site.ctx.idents.modelImage(site.ctx.io, site.model, .{ .namespace = ns, .name = nid }, d),
         .in_flight => |owner| {
             site.producer_blocker = owner;
             return null;

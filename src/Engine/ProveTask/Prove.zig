@@ -2075,7 +2075,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     const effective_model = if (self.model == InternPool.Index.universe)
         model_ix
     else blk: {
-        const composed = self.ctx.interner.composeModel(self.ctx.io, self.model, model_ix) catch return error.OutOfMemory;
+        const composed = self.ctx.composeModel(self.model, model_ix) catch return error.OutOfMemory;
         try self.ctx.copyModelDefineTargets(composed, self.model, model_ix); // define targets ride along
         break :blk composed;
     };
@@ -2095,7 +2095,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
                     .proven => |u| u,
                     .in_flight => ix,
                 } else ix;
-                const mapped = self.ctx.interner.applyModel(effective_model, universe_ix);
+                const mapped = self.ctx.facts.modelImage(self.ctx.io, effective_model, .{ .namespace = uns, .name = base }, universe_ix);
                 if (mapped == universe_ix) {
                     // NO DISCHARGE. With EXPLICIT args that is not an error: instantiate the
                     // SOURCE schema directly, under the model's interpretation. The args are

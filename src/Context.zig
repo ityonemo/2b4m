@@ -254,14 +254,19 @@ hole_taint: std.AutoHashMapUnmanaged(InternPool.Index, []const InternPool.StrId)
 expand_fresh: u32 = 0,
 expand_linted: std.AutoHashMapUnmanaged(DefineKey, void) = .empty,
 /// MODEL MAPPINGS ONTO DEFINES: `model M { src.UNIT: DOUBLED }` where `DOUBLED` is a define. A
-/// define has no pool Index, so it cannot sit in M's overlay; instead the mapping is recorded
-/// here — (M, source symbol) → the define — and the expansion pass, expanding a source proof
-/// under M, treats that source symbol AS the define (substituting its body, in the parent
-/// space). Filled by ModelTask at publish; composed models copy their inner's entries
-/// (`copyModelDefineTargets`), and the pass walks a model's parent chain for the rest.
-model_define_targets: std.AutoHashMapUnmanaged(ModelDefineKey, DefineKey) = .empty,
+/// define has no pool Index, so it cannot sit in M's mapping table; instead the mapping is
+/// recorded here — (M, the source NAME as written) → the define — and the expansion pass,
+/// expanding a source proof under M, treats that source name AS the define (substituting its
+/// body, in the parent space). Keyed by `(namespace, name)` like every other mapping, so one
+/// spelling of an entity can expand to a define while a sibling spelling stays a symbol; the
+/// entity Index rides along for composition. Filled by ModelTask at publish; composed models
+/// copy their inner's entries (`copyModelDefineTargets`), and the pass walks a model's parent
+/// chain for the rest.
+model_define_targets: std.AutoHashMapUnmanaged(ModelDefineKey, ModelDefineHit) = .empty,
 
-pub const ModelDefineKey = struct { model: InternPool.Index, src: InternPool.Index };
+pub const ModelDefineKey = struct { model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId };
+/// What a define-target key maps to: the define, plus the source entity the name resolves to.
+pub const ModelDefineHit = struct { src: InternPool.Index, def: DefineKey };
 
 /// `cites` is the CITED-HOLE locator (`hole x cites "src": …`), interned; `.none` for a bare
 /// hole. A cited hole is still disclosed, but it does not fail a strict check — the citation
@@ -354,29 +359,53 @@ pub fn registerDecl(self: *Context, file: FileId, decl: *const ast.Decl) std.mem
     return !gop.found_existing;
 }
 
-/// The define a source symbol maps onto under `model` (or a model up its parent chain — a
-/// composed model's parent is its outer model, whose entries apply to every symbol the inner
-/// leaves alone). Null = no define mapping.
+/// The define a source NAME (written at `(ns, name)`) maps onto under `model` (or a model up
+/// its parent chain — a composed model's parent is its outer model, whose entries apply to
+/// every name the inner leaves alone). Null = no define mapping.
 /// Takes `side_lock`: `copyModelDefineTargets` writes this map DURING proving (a ModelTask
 /// composing two models), and a rehash under an unguarded read walks freed metadata.
-pub fn modelDefineTarget(self: *const Context, model: InternPool.Index, src: InternPool.Index) ?DefineKey {
+pub fn modelDefineTarget(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
     const lock = @constCast(&self.side_lock);
     lock.lock();
     defer lock.unlock();
-    return self.modelDefineTargetLocked(model, src);
+    return self.modelDefineTargetLocked(model, ns, name);
 }
 
 /// The lookup proper — callers already holding `side_lock` use this.
-fn modelDefineTargetLocked(self: *const Context, model: InternPool.Index, src: InternPool.Index) ?DefineKey {
+fn modelDefineTargetLocked(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
     var cur = model;
     while (cur != InternPool.Index.none and cur != .universe) {
-        if (self.model_define_targets.get(.{ .model = cur, .src = src })) |d| return d;
+        if (self.model_define_targets.get(.{ .model = cur, .ns = ns, .name = name })) |d| return d.def;
         const m = self.interner.keyOf(cur).model;
         if (m.parent == cur) break;
         cur = m.parent;
     }
     return null;
 }
+
+/// COMPOSE two models, `outer ∘ inner`, resolving each inner target under the outer model BY
+/// THE SPELLING IT WAS WRITTEN AT — the same way a name in a proof resolves, alias climb
+/// included — so the composed model agrees with name resolution. A target with no spelling (a
+/// projected transfer) falls back to its root Index. See `InternPool.composeModelWith`.
+pub fn composeModel(self: *Context, outer: InternPool.Index, inner: InternPool.Index) std.mem.Allocator.Error!InternPool.Index {
+    return self.interner.composeModelWith(self.io, outer, inner, ByName{ .ctx = self });
+}
+
+const ByName = struct {
+    ctx: *Context,
+    pub fn image(self: ByName, outer: InternPool.Index, e: InternPool.Key.Lexical) InternPool.Index {
+        if (e.tgt_ns == InternPool.Index.none) return self.ctx.interner.applyModel(outer, e.tgt);
+        if (self.ctx.idents.lookup(self.ctx.io, .{ .namespace = e.tgt_ns, .name = e.tgt_name })) |st| switch (st) {
+            .done => |d| return self.ctx.idents.modelImage(self.ctx.io, outer, .{ .namespace = e.tgt_ns, .name = e.tgt_name }, d),
+            .in_flight => {},
+        };
+        if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = e.tgt_ns, .name = e.tgt_name })) |st| switch (st) {
+            .proven => |x| return self.ctx.facts.modelImage(self.ctx.io, outer, .{ .namespace = e.tgt_ns, .name = e.tgt_name }, x),
+            .in_flight => {},
+        };
+        return self.ctx.interner.applyModel(outer, e.tgt);
+    }
+};
 
 /// After `composed = outer ∘ inner`: the inner's define mappings apply to the composed model
 /// as-is (its sources are the composed model's sources); an outer define mapping of a symbol
@@ -389,14 +418,15 @@ pub fn copyModelDefineTargets(self: *Context, composed: InternPool.Index, outer:
     self.side_lock.lock();
     defer self.side_lock.unlock();
     var it = self.model_define_targets.iterator();
-    var pending: std.ArrayList(struct { key: ModelDefineKey, def: DefineKey }) = .empty;
+    var pending: std.ArrayList(struct { key: ModelDefineKey, hit: ModelDefineHit }) = .empty;
     while (it.next()) |e| {
-        if (e.key_ptr.model == inner) try pending.append(self.arena, .{ .key = .{ .model = composed, .src = e.key_ptr.src }, .def = e.value_ptr.* });
+        if (e.key_ptr.model == inner) try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = e.key_ptr.ns, .name = e.key_ptr.name }, .hit = e.value_ptr.* });
     }
-    for (self.interner.keyOf(inner).model.overlay) |m| {
-        if (self.modelDefineTargetLocked(outer, m.tgt)) |d| try pending.append(self.arena, .{ .key = .{ .model = composed, .src = m.src }, .def = d });
+    for (self.interner.keyOf(inner).model.lexical) |m| {
+        if (m.tgt_ns == InternPool.Index.none) continue; // a target with no spelling names no define
+        if (self.modelDefineTargetLocked(outer, m.tgt_ns, m.tgt_name)) |d| try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = m.ns, .name = m.name }, .hit = .{ .src = m.src, .def = d } });
     }
-    for (pending.items) |p| try self.model_define_targets.put(self.arena, p.key, p.def);
+    for (pending.items) |p| try self.model_define_targets.put(self.arena, p.key, p.hit);
 }
 
 /// Resolve a decl by NAME in a file (registry lookup; null = no such decl). Replaces the
@@ -540,15 +570,16 @@ pub const Root = struct { path: []const u8, theorem: ?[]const u8 = null };
 /// `sink.add` takes its file explicitly (see diagnostics.zig — it must never be ambient
 /// state), and the demand tasks hold pool `.file` Indexes, so this is the bridge. 0 when
 /// the file is undiscovered: an offset with nowhere to anchor, which `render` clamps.
-/// One model-define mapping: the source symbol and the define it maps onto.
-pub const ModelDefineTarget = struct { src: InternPool.Index, def: DefineKey };
+/// One model-define mapping: the source name as written (`ns`, `name`), the entity it resolves
+/// to, and the define it maps onto.
+pub const ModelDefineTarget = struct { ns: InternPool.Index, name: InternPool.StrId, src: InternPool.Index, def: DefineKey };
 
 /// Record a model's define targets. Guarded: a ModelTask publishes these DURING proving,
 /// while other tasks are calling `modelDefineTarget`.
 pub fn recordModelDefineTargets(self: *Context, model: InternPool.Index, targets: []const ModelDefineTarget) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();
-    for (targets) |t| try self.model_define_targets.put(self.arena, .{ .model = model, .src = t.src }, t.def);
+    for (targets) |t| try self.model_define_targets.put(self.arena, .{ .model = model, .ns = t.ns, .name = t.name }, .{ .src = t.src, .def = t.def });
 }
 
 /// Was this define-forwarding site already linted? Guarded: the expansion pass reads and

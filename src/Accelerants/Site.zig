@@ -316,9 +316,9 @@ pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) 
         }
     }
     const ix = switch (state) {
-        // in a model transfer, a source-axiom citation remaps (via the overlay) to its
-        // discharging LOCAL fact — an obligation. `.universe` = identity (ordinary proof).
-        .proven => |x| self.ctx.interner.applyModel(self.model, x),
+        // in a model transfer, a source-axiom citation remaps — BY THE NAME IT WAS CITED AT — to
+        // its discharging LOCAL fact, an obligation. `.universe` = identity (ordinary proof).
+        .proven => |x| self.ctx.facts.modelImage(self.ctx.io, self.model, .{ .namespace = ns, .name = tokName(tok) }, x),
         .in_flight => unreachable, // handled above
     };
     // a SCHEMA lives in the fact table too (a fact-with-params), but it is NOT a citable ground

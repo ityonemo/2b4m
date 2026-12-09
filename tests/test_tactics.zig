@@ -481,8 +481,8 @@ pub fn addTests(
     // HOW: alias-collapse gives `Value` and `Tag` ONE Index, so the Index-keyed overlay alone
     // has one key for both names and `applyModel` had to answer the same for each — mapping
     // `Value` moved `Tag`, and `tag_below` read as taking the mapped sort. A model now also
-    // carries a LEXICAL run — each `:` mapping as the `(namespace, name)` pair it was written
-    // at — and `IdentKV.modelImage` consults that first (see `InternPool.applyModelNamed`).
+    // maps the `(namespace, name)` pairs its block writes and nothing else — `IdentKV.modelImage`
+    // and `FactKV.modelImage` resolve by that key, climbing an alias one hop at a time.
     // Regression: the minimal trigger was a `forall` binder at the UNMAPPED role, failing at
     // the transferred STATEMENT rather than at any proof step.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles.b4m" });
@@ -504,6 +504,15 @@ pub fn addTests(
     // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
     // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });
+
+    // ... and the two roles spelled in DIFFERENT FILES: the value role through `value`'s aliases
+    // (sort, operation AND axiom), the bound role through the base's own names, one source
+    // theorem reaching both. The model names only `value.*`, so the transferred theorem lands
+    // with the value role on `T`/`tadd` and the bound role untouched — including every citation
+    // of `base.addComm` inside the source proof, though `value.vaddComm` collapses to that fact.
+    // Regression: a `<-` keyed by Index redirected the bound role's citation too, and the
+    // Index-keyed fallback moved `base.R` because no mapped name shared its namespace.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_cross.b4m" });
 
     // SCHEMA TRANSFER through a guarded model: a source induction SCHEMA (elemInduction) is
     // discharged by a local guard-relativized schema (goodInduction); a local schema cites it

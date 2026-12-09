@@ -551,7 +551,10 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
             return .handled;
         }
     }
-    try self.facts.publishExisting(self.io, key, origin);
+    // the hop is recorded with the collapse: a model maps NAMES, so resolving this alias
+    // under one must be able to ask whether its immediate target is mapped (`FactKV.modelImage`).
+    const via = FactKV.Key{ .namespace = try self.interner.namespace(.universe, target.file), .name = target.name };
+    try self.facts.publishExisting(self.io, key, origin, via);
     return .handled;
 }
 

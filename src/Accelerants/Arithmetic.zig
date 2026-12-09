@@ -130,7 +130,7 @@ fn resolveArithSym(site: *Site, name: []const u8, comptime kind: enum { func, pr
     const nid = site.ctx.interner.internString(name) catch return null;
     const state = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = nid }) orelse return null;
     const ix = switch (state) {
-        .done => |d| site.ctx.interner.applyModel(site.model, d.index),
+        .done => |d| site.ctx.idents.modelImage(site.ctx.io, site.model, .{ .namespace = site.ns, .name = nid }, d),
         .in_flight => return null,
     };
     return switch (site.ctx.interner.keyOf(ix)) {

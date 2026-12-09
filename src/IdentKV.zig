@@ -136,14 +136,16 @@ pub const Mint = union(enum) {
 ///   1. if the model maps `key` itself, that is the answer;
 ///   2. else if `key` is an alias (`resolved.via`), ask the same question of its IMMEDIATE
 ///      target, one hop at a time;
-///   3. else `applyModelNamed` decides for the name as written — which is where a SIBLING
-///      alias of a mapped name is left untouched, and where the Index-keyed overlay still
-///      applies to a name the model never spelled.
+///   3. else the name is one the model never spelled, and it denotes itself.
 ///
-/// Each hop asks only "is this exact pair mapped?" (`lexicalImageOf`): a name we climbed to
-/// is asked about on its own terms, so the sibling verdict — which speaks for the name the
-/// caller WROTE — must not short-circuit the walk. Lazy-safe: every `via` edge was recorded
-/// when its own name was fetched, so no hop depends on declarations not yet demanded.
+/// So a sibling alias of a mapped name, and the root the aliases collapse to, stay where they
+/// are: a model moves exactly the spellings its block writes (and what aliases them). That is
+/// what lets one entity play two roles in a source file — `real.Real` as the values a series
+/// takes and as the magnitudes that bound it — with a model moving one role and not the other.
+///
+/// Each hop asks only "is this exact pair mapped?" (`lexicalImageOf`): a name we climbed to is
+/// asked about on its own terms. Lazy-safe: every `via` edge was recorded when its own name
+/// was fetched, so no hop depends on declarations not yet demanded.
 pub fn modelImage(self: *IdentKV, io: std.Io, model: InternPool.Index, key: Key, resolved: Done) InternPool.Index {
     if (model == InternPool.Index.none or model == .universe) return resolved.index;
     var cur_key = key;
@@ -161,7 +163,7 @@ pub fn modelImage(self: *IdentKV, io: std.Io, model: InternPool.Index, key: Key,
             .in_flight => break,
         }
     }
-    return self.pool.applyModelNamed(model, key.namespace, key.name, resolved.index);
+    return resolved.index;
 }
 
 /// SUCCESS transition: the claiming task fetched `key`, so mint its concrete identifier

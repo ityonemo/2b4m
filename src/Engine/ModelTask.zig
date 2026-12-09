@@ -95,18 +95,16 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
     }
     const m = found.?.model;
 
-    // resolve all mapping src+tgt; collect overlay entries. Rack + suspend on the FIRST
+    // resolve all mapping src+tgt; collect the mappings. Rack + suspend on the FIRST
     // unresolved (re-run resolves one more each wake; the ones already done are cheap). The
-    // `:` identifier maps and the `<-` obligation discharges are two lists; the overlay is
-    // uniform (src Index → tgt Index). A `:` map may also carry GUARD-DISCHARGER witnesses
-    // (`tgt(f…)` for a const→refined sort, `tgt -| f` for a func→refined result) — validated
-    // here (const-vs-func kind check) since the target's KIND is resolved at this point.
-    var overlay: std.ArrayList(InternPool.Key.Mapping) = .empty;
+    // `:` identifier maps and the `<-` obligation discharges are two syntactic lists but ONE
+    // table: every mapping is recorded at the `(namespace, name)` its SOURCE was written at
+    // (`addMapping`) — a model maps spellings, so mapping one of two aliases of a single origin
+    // moves that name alone, not its sibling or the root. A `:` map may also carry
+    // GUARD-DISCHARGER witnesses (`tgt(f…)` for a const→refined sort, `tgt -| f` for a
+    // func→refined result) — validated here (const-vs-func kind check) since the target's
+    // KIND is resolved at this point.
     var dischargers: std.ArrayList(InternPool.Key.Mapping) = .empty; // (target-symbol, establishing-fact)
-    // LEXICAL entries: a mapping written at an ALIAS name binds that NAME, not the alias's
-    // target — otherwise mapping one of two sibling aliases of a single origin would move the
-    // other (and the root), since alias-collapse makes them ONE Index. Populated alongside the
-    // Index-keyed overlay whenever the mapping's source resolves to an alias declaration.
     var lexical: std.ArrayList(InternPool.Key.Lexical) = .empty;
     // `src: D` with D a DEFINE (a macro, no Index): not an overlay entry — recorded on the
     // Context at publish so the expansion pass substitutes D's body for `src` in a transfer.
@@ -127,19 +125,20 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 else => {},
             }
         } else if (blocker) |b| return h.suspendOn(b);
+        const src_ns = try self.interner.namespace(.universe, src_file);
         const src = try resolveEntity(self, h, task.file, source, mapping.source, .ident, &blocker);
         if (try defineTargetOf(self, h, task.file, mapping.target, &blocker)) |def| {
             if (im != .basic) {
                 try demandDiag(self, task, "'{s}' is a define; a define target takes no guard-witness clause", .{self.interner.stringBytes(mapping.target.name)});
                 return;
             }
-            if (src) |s| try define_targets.append(self.arena, .{ .src = s, .def = def });
+            if (src) |s| try define_targets.append(self.arena, .{ .ns = src_ns, .name = mapping.source.name, .src = s, .def = def });
             continue;
         }
         const tgt = try resolveEntity(self, h, task.file, source, mapping.target, .ident, &blocker);
         if (src) |s| if (tgt) |t| {
-            try overlay.append(self.arena, .{ .src = s, .tgt = t });
-            try lexical.append(self.arena, .{ .ns = try self.interner.namespace(.universe, src_file), .name = mapping.source.name, .src = s, .tgt = t });
+            const ts = try targetSpelling(self, h, task, mapping.target, &blocker);
+            try lexical.append(self.arena, mappingEntry(self, src_ns, mapping.source.name, s, t, ts, .ident));
             // witness clauses: kind-check against the resolved TARGET, resolve each discharger
             // fact, and record `(target-symbol, fact)` into the model's discharger table (keyed
             // by the target symbol so the transfer's discharge walk finds it in target space).
@@ -195,6 +194,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 else => {},
             }
         } else if (blocker) |b| return h.suspendOn(b);
+        const src_ns = try self.interner.namespace(.universe, src_file);
         // A definition symbol has no fact of its OWN name, so resolving one would rack a doomed
         // ProveTask — skip it; the per-arm resolution below supplies the sources instead.
         const src = if (src_arms != 0) null else try resolveEntity(self, h, task.file, source, mapping.source, .fact, &blocker);
@@ -207,7 +207,8 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
             // is the TRANSFERRED `(NamedModel, proj-file).thm`.
             const tgt = try resolveProjection(self, h, task.file, source, mapping.target, proj, &blocker);
             if (src) |s| if (tgt) |t| {
-                try overlay.append(self.arena, .{ .src = s, .tgt = t });
+                // a transferred fact has no spelling of its own: composition falls back to the Index
+                try lexical.append(self.arena, mappingEntry(self, src_ns, mapping.source.name, s, t, .{}, .fact));
                 try self.recordModelDischarged(t);
             };
             continue;
@@ -244,7 +245,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
             // IS definitional). That is `:` alone, and it is correct.
             if (try resolveEntity(self, h, task.file, source, mapping.source, .ident, &blocker)) |ssym|
                 if (try resolveEntity(self, h, task.file, source, mapping.target, .ident, &blocker)) |tsym|
-                    try overlay.append(self.arena, .{ .src = ssym, .tgt = tsym });
+                    try lexical.append(self.arena, mappingEntry(self, src_ns, mapping.source.name, ssym, tsym, .{ .ns = try self.interner.namespace(.universe, tgt_md.file), .name = mapping.target.name }, .ident));
             for (0..src_arms) |arm| {
                 var s_tok = mapping.source;
                 s_tok.name = try self.interner.definitionClauseName(self.arena, src_sym, arm);
@@ -253,7 +254,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 const s = try resolveEntity(self, h, task.file, source, s_tok, .fact, &blocker);
                 const t = try resolveEntity(self, h, task.file, source, t_tok, .fact, &blocker);
                 if (s) |sx| if (t) |tx| {
-                    try overlay.append(self.arena, .{ .src = sx, .tgt = tx });
+                    try lexical.append(self.arena, mappingEntry(self, src_ns, s_tok.name, sx, tx, .{ .ns = try self.interner.namespace(.universe, tgt_md.file), .name = t_tok.name }, .fact));
                     try self.recordModelDischarged(tx);
                 };
             }
@@ -261,7 +262,8 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         }
         const tgt = try resolveEntity(self, h, task.file, source, mapping.target, .fact, &blocker);
         if (src) |s| if (tgt) |t| {
-            try overlay.append(self.arena, .{ .src = s, .tgt = t });
+            const ts = try targetSpelling(self, h, task, mapping.target, &blocker);
+            try lexical.append(self.arena, mappingEntry(self, src_ns, mapping.source.name, s, t, ts, .fact));
             try self.recordModelDischarged(t); // the local fact is USED
         };
     }
@@ -269,7 +271,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
 
     // everything resolved — build the model (deduped via get, under the write lock) and
     // publish its Index into IdentKV under M's name; then record its define targets.
-    const model_ix = try self.idents.publish(self.io, key, .{ .model = .{ .parent = .universe, .overlay = try overlay.toOwnedSlice(self.arena), .dischargers = try dischargers.toOwnedSlice(self.arena), .home = task.file, .lexical = try lexical.toOwnedSlice(self.arena) } });
+    const model_ix = try self.idents.publish(self.io, key, .{ .model = .{ .parent = .universe, .dischargers = try dischargers.toOwnedSlice(self.arena), .home = task.file, .lexical = try lexical.toOwnedSlice(self.arena) } });
     try self.recordModelDefineTargets(model_ix, define_targets.items);
 }
 
@@ -350,6 +352,31 @@ fn tokText(self: *Context, tok: Token) std.mem.Allocator.Error![]const u8 {
 /// A diagnostic at a token of the model's OWN declaration (not the citing site).
 fn diagAt(self: *Context, task: ModelTask, loc: u32, comptime fmt: []const u8, args: anytype) std.mem.Allocator.Error!void {
     self.sink.add(self.diagFile(task.file), loc, fmt, args) catch return error.OutOfMemory;
+}
+
+/// A spelling: the `(namespace, name)` a token was written at. `.none` = no spelling.
+const Spelling = struct { ns: InternPool.Index = .none, name: InternPool.StrId = .none };
+
+/// The spelling of a mapping's TARGET token: its name, in the namespace of the file its
+/// declaration (alias or root) lives in. `.none` when the declaration is not in the registry.
+fn targetSpelling(self: *Context, h: *Engine.Handle, task: ModelTask, tok: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!Spelling {
+    const td = (try mappingDecl(self, h, task.file, tok, blocker)) orelse return .{};
+    return .{ .ns = try self.interner.namespace(.universe, td.file), .name = tok.name };
+}
+
+/// One mapping: keyed by the spelling of its SOURCE, remembering the spelling of its TARGET
+/// (so `Context.composeModel` can ask an outer model about the target by name), and marked
+/// with whether the source spelling is the entity's own declaration or an alias of it — the
+/// Index form of the model (`InternPool.applyModel`) honours root spellings only.
+fn mappingEntry(self: *Context, src_ns: InternPool.Index, src_name: InternPool.StrId, src: InternPool.Index, tgt: InternPool.Index, target: Spelling, comptime kind: enum { ident, fact }) InternPool.Key.Lexical {
+    const is_alias = switch (kind) {
+        .ident => if (self.idents.lookup(self.io, .{ .namespace = src_ns, .name = src_name })) |st| switch (st) {
+            .done => |d| d.via != null,
+            .in_flight => false,
+        } else false,
+        .fact => self.facts.isAlias(self.io, .{ .namespace = src_ns, .name = src_name }),
+    };
+    return .{ .ns = src_ns, .name = src_name, .src = src, .tgt = tgt, .tgt_ns = target.ns, .tgt_name = target.name, .src_root = if (is_alias) .alias else .root };
 }
 
 /// Which demand table a mapping token resolves against.
@@ -604,9 +631,9 @@ test "model: overlay populated from same-file symbol + obligation mappings; dedu
     const model = ctx.interner.keyOf(outcome.done);
     try testing.expect(model == .model);
     try testing.expectEqual(InternPool.Index.universe, model.model.parent);
-    try testing.expectEqual(@as(usize, 2), model.model.overlay.len);
+    try testing.expectEqual(@as(usize, 2), model.model.lexical.len);
 
-    // resolve the four entities independently to check the overlay maps src->tgt correctly.
+    // resolve the four entities independently to check the mappings send src->tgt correctly.
     const srcF = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("srcF") }).?).done.index;
     const tgtF = (ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("tgtF") }).?).done.index;
     const srcAx = (ctx.facts.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("srcAx") }).?).proven;
@@ -614,7 +641,7 @@ test "model: overlay populated from same-file symbol + obligation mappings; dedu
 
     var saw_sym = false;
     var saw_obl = false;
-    for (model.model.overlay) |e| {
+    for (model.model.lexical) |e| {
         if (e.src == srcF) {
             try testing.expectEqual(tgtF, e.tgt);
             saw_sym = true;
