@@ -234,13 +234,19 @@ Caught: a `<-` discharge is instantiated in the SOURCE's binder order (PAINPOINT
 position rather than shape). Measured: `polynomial` cannot cancel `T + neg(T)` when `T` is an
 opaque application; state such identities at variables and specialize (the corpus already does).
 
-**4. ℂ's `exp` as the series total.** In `std/complex/exp.b4m`: model the core at
-`Value = Complex`, define `cexp` by `theExponentialIsItsSeriesTotal`, prove the ONE bridge
-lemma `|zⁿ/n!| = |z|ⁿ/n!` from `theModulusOfAPowerIsThePowerOfTheModulus` + `absMul` +
-`theModulusOfANonnegativeRealIsItself` (all present), and get `cexp(a+b) = cexp(a)cexp(b)` and
-`cexp(0) = 1` as transfers. `cexp` has NO consumer outside `complex/exp.b4m` (measured), so
-superseding the Euler `define` ripples nowhere. Keep `theComplexExponentialOfARealIsTheRealExponential`
-— the agreement-on-the-cut fact — re-proved from the two series having the same terms.
+**4. ℂ's `exp` as the series total — DONE** (`5e10c6f`, `71bf002`). In a NEW file,
+`std/complex/exp-series.b4m`, not in `complex/exp.b4m`: the plan's premise that the Euler
+`cexp` had no consumer was wrong INSIDE that file — its complex powers rest on `|cexp(z)| =
+exp(re z)` and `cexp(fromReal r) = fromReal(exp r)`, which the Euler form gives and the series
+form cannot without Euler's formula (phase 5). So the two coexist: `complex/exp.b4m` keeps
+`cexp` (Euler) and `pow`; `complex/exp-series.b4m` has the SERIES exponential `exp`, an
+IMPLICIT DEFINITION (the total of `expSeries(z)`; existence = the shared summability theorem
+transferred, uniqueness = a series has one total), with `exp(0) = 1`, `exp(z + w) =
+exp(z)·exp(w)` and `exp(fromReal(r)) = fromReal(exp(r))`. What ℂ supplies the model: the real
+scaling `mul(z, fromReal(c))` and its six laws, `natEmbed`/`natScale` as definitions, the
+binomial and Cauchy-product folds (re-declared, 18 axioms), `theModulusOfARealIsItsAbsoluteValue`.
+22 theorems. The bridge lemma the plan named is `theMagnitudeOfATermIsTheTermAtTheMagnitude`
+in the core, proved once for every carrier.
 
 **5. Euler's formula as a theorem** — `cexp(it) = cos t + i sin t`. NOT in this branch's scope:
 `sin`/`cos` are ADJOINED on ℝ (`trig.b4m`, four axioms), not series, so there is nothing to

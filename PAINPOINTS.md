@@ -2024,3 +2024,28 @@ was `real_abs.absIsAtLeastZero`, the at-most form, added for the purpose.
 side (source remapped vs target) and flag the non-α-equal ones; the information is in
 `ModelTask`. Until then: `debug model` the block, then `check` a theorem that cites each
 discharge you are unsure of.
+
+## 47. A MODEL `:` MAPPING ONTO ANOTHER FILE'S `define` ELABORATES ONLY WHEN THAT FILE IS THE CHECK ROOT
+
+**Live; the workaround is a local macro.**
+
+**THE SYMPTOM.** `std/complex/sequence/series.b4m` mapped `normed_series.dist: limit.dist`, where
+`limit.dist` is `define dist(z, w) = abs(sub(z, w))` in `std/complex/sequence/limit.b4m`.
+`check std/complex/sequence/series.b4m` passed, and so did `check std --library`. But
+`check std/theories/dirichlet/lseries.b4m` — which reaches the series file by import — failed on
+that line:
+
+    std/complex/sequence/series.b4m:216:23: error: 'dist' is a define — it expands where it is used and cannot be named here
+
+The same line in `std/real/sequence/series/cauchy-product.b4m` passed its own check and the
+checks of its importers, while a fresh `std/real/exp-series.b4m` with the identical mapping was
+rejected on its own check. So whether a qualified macro is accepted as a mapping target depends
+on which file the check is rooted at and on how the import is reached, not on the mapping.
+
+**THE WORKAROUND.** Spell the macro locally and map that — `define dist(z, w) = abs(sub(z, w))`
+in the model's own file, `normed_series.dist: dist` — which is what
+`std/real/sequence/series/convergence.b4m` always did. Both ℝ and ℂ blocks now do.
+
+**THE FIX WANTED.** Either accept a qualified macro as a `:` target uniformly (it is a macro
+either way; the mapping could expand it once) or reject it uniformly at the block, with the
+local-macro form named in the message. The root-dependence is the bug.
