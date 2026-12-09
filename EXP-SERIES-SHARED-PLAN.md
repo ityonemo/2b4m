@@ -393,6 +393,14 @@ unifying `exp` with `cexp`) remains out of scope.
 
 ## Phase 5 — Euler's formula (APPROVED 2026-12-09, not started)
 
+**The executable version of this section — verified against the files, with four corrections the
+sketch below does not carry — is `~/.claude/plans/mighty-whistling-shannon.md`.** Read that one
+before starting. The corrections: summability cannot use `theRatioTest` on the alternating series
+(use absolute convergence, and ratio-test the BUILT magnitude series instead); `conjAdd`,
+`power(i, n)` and an exported powers-of-a-negation fact are all absent and must be stated;
+`completeness` is least-upper-bound only, so π is an initial-segment supremum rather than a
+minimum; and stage 0 spikes the even/odd split in `drafts/` first.
+
 **The obstacle that decides the shape.** `std/real/trig.b4m` adjoins `sin`, `cos`, `pi` with
 seven axioms (values at 0, the two addition formulas, Pythagoras, the values at π). They do NOT
 determine the functions: for any odd `k`, `cos(kt), sin(kt)` satisfies all seven. So
