@@ -163,7 +163,13 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 // `base.f <- tgt.f` pairs them arm-for-arm — see `pairDefinitionClauses`. A
                 // symbol with NO clauses is the old error: nothing to discharge.
                 .func, .pred => {
-                    src_arms = try definitionArmCount(self, sd.file, mapping.source.name);
+                    // an ALIAS of a definition symbol carries the origin's clauses under its own
+                    // spelling (`ProveTask.factAlias`), so count the arms where they are declared.
+                    const origin = (try definitionOrigin(self, h, sd.file, mapping.source.name, &blocker)) orelse {
+                        if (blocker) |b| return h.suspendOn(b);
+                        return diagAt(self, task, mapping.source.start, "reference not found: '{s}'", .{t});
+                    };
+                    src_arms = try definitionArmCount(self, origin.file, origin.name);
                     if (src_arms == 0)
                         return diagAt(self, task, mapping.source.start, "'{s}' is a symbol with no definition clauses, so there is nothing to discharge — map it with `:` (`{s}: <target>`), not `<-`", .{ t, t });
                 },
@@ -226,7 +232,11 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 if (blocker) |b| return h.suspendOn(b);
                 return diagAt(self, task, mapping.target.start, "reference not found: '{s}'", .{try tokText(self, mapping.target)});
             };
-            const tgt_arms = try definitionArmCount(self, tgt_md.file, mapping.target.name);
+            const tgt_origin = (try definitionOrigin(self, h, tgt_md.file, mapping.target.name, &blocker)) orelse {
+                if (blocker) |b| return h.suspendOn(b);
+                return diagAt(self, task, mapping.target.start, "reference not found: '{s}'", .{try tokText(self, mapping.target)});
+            };
+            const tgt_arms = try definitionArmCount(self, tgt_origin.file, tgt_origin.name);
             if (tgt_arms == 0)
                 return diagAt(self, task, mapping.target.start, "'{s}' discharges the definition '{s}', so it must itself be a definition block (a definitional axiom is overloadable only by a definition)", .{ try tokText(self, mapping.target), try tokText(self, mapping.source) });
             if (tgt_arms != src_arms)
@@ -294,6 +304,35 @@ fn definitionArmCount(self: *Context, file: InternPool.Index, name: InternPool.S
         if (self.declOf(fid, clause) == null) return arm;
         arm += 1;
     }
+}
+
+/// Where a symbol's DEFINITION CLAUSES are declared: the symbol itself when it is a definition
+/// block (or any non-alias), else the end of its alias chain. `oper sub = real.sub` has its
+/// clauses in `std/real.b4m` under `sub`. Null = unresolved (blocked) or undeclared.
+const DefinitionOrigin = struct { file: InternPool.Index, name: InternPool.StrId };
+fn definitionOrigin(self: *Context, h: *Engine.Handle, file: InternPool.Index, name: InternPool.StrId, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?DefinitionOrigin {
+    var cur_file = file;
+    var cur_name = name;
+    var hops: usize = 0;
+    while (hops < 64) : (hops += 1) {
+        const fid = self.fileOf(cur_file) orelse return null;
+        const decl = self.declOf(fid, cur_name) orelse return null;
+        const target: Token = switch (decl.*) {
+            .func => |f| switch (f) {
+                .alias => |x| x.target,
+                .local => return .{ .file = cur_file, .name = cur_name },
+            },
+            .pred => |p| switch (p) {
+                .alias => |x| x.target,
+                .local => return .{ .file = cur_file, .name = cur_name },
+            },
+            else => return .{ .file = cur_file, .name = cur_name },
+        };
+        const md = (try mappingDecl(self, h, cur_file, target, blocker)) orelse return null;
+        cur_file = md.file;
+        cur_name = target.name;
+    }
+    return null;
 }
 
 /// Is a `:` mapping's TARGET token a define (in the model's file, or an imported file)? A

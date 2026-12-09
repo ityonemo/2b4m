@@ -136,7 +136,9 @@ pub fn addTests(
     // message naming the form that works.
     ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_base.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_import_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
+    // (the follow-on lines are the qualified citation then failing to resolve: `sub` IS aliased
+    // here, so the local clause now exists, and what is missing is the spelling `base.sub`.)
+    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
 
     // THE soundness property: the tactic proves nothing itself, so it cannot be unsound.
     // Conditions that CAN both hold do not match the vacuity schema's shape, so the kernel's
@@ -513,6 +515,13 @@ pub fn addTests(
     // Regression: a `<-` keyed by Index redirected the bound role's citation too, and the
     // Index-keyed fallback moved `base.R` because no mapped name shared its namespace.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_cross.b4m" });
+
+    // AN ALIAS OF A DEFINITION SYMBOL CARRIES ITS CLAUSES. `oper sub = base.sub` lets the aliasing
+    // file cite `[by definition(0) sub]` — the clause `definition{sub}{0}` it never declared resolves
+    // as an alias of the base's — and lets a model discharge `value.sub <- tsub` arm for arm at the
+    // alias's spelling. A two-role ℝ file leans on this to speak of `real.sub` in its own spelling.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_definition_clauses_value.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_definition_clauses.b4m" });
 
     // SCHEMA TRANSFER through a guarded model: a source induction SCHEMA (elemInduction) is
     // discharged by a local guard-relativized schema (goodInduction); a local schema cites it
