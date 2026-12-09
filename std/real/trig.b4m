@@ -1,88 +1,1100 @@
-// std/real/trig.b4m — SINE, COSINE and π on ℝ.
+// std/real/trig.b4m — SINE, COSINE and π on ℝ, CONSTRUCTED from their power series.
 //
-// The analytic construction (power series, or the inverse of an arc-length integral) is
-// beyond what the tower needs; as with `sqrt` (std/real/sqrt.b4m), the functions are
-// adjoined and pinned by their characterizing identities: the values at 0, the angle-
-// addition formulas, the Pythagorean identity, and the values at π. Everything the polar
-// form of ℂ needs (std/complex/polar.b4m) — the product rule cis θ · cis φ = cis(θ + φ),
-// DeMoivre's theorem, |cis θ| = 1, and the periodicity that makes cis(2kπ/n) an n-th root
-// of unity — follows from these.
-
+// `cos` and `sin` are the TOTALS of two series, not adjoined symbols:
+//
+//     cos t = Σ (−1)^k t^(2k)/(2k)!        sin t = Σ (−1)^k t^(2k+1)/(2k+1)!
+//
+// WHY CONSTRUCTED AND NOT PINNED BY IDENTITIES. The identities alone do not determine these
+// functions: for any odd `k`, the pair `cos(kt), sin(kt)` satisfies the values at zero, both
+// angle-addition formulas, and the Pythagorean identity. So `exp(i·t) = cis(t)` — Euler's
+// formula — is INDEPENDENT of those identities and cannot be proved from them. It is a theorem
+// about the series, which is why the series are what the symbols mean here. (`exp` was moved off
+// its axioms for the same reason; `sqrt` keeps its, because nothing needs to prove anything
+// about `sqrt` that its axioms leave undetermined.)
+//
+// THE SERIES ARE SPARSE: one entry per index of `exp`'s series, zero where the expansion has no
+// term. `cosSeries(t)` carries `±t^n/n!` at even `n` and ZERO at odd `n`; `sinSeries(t)` the
+// reverse. That makes Euler's formula a TERMWISE identity against `exp`'s series — at each index
+// one of the two is zero and `i^n` supplies the sign — rather than a reindexing of partial sums,
+// which would need an even/odd subseries theorem the corpus does not have.
+//
+// The cost is dead indices: half of each series is zero forever. Nothing here reads a term
+// except these proofs. A consumer that one day wants a gap-free Taylor series should add it
+// alongside, with a theorem that it sums to the same value.
+//
+// SUMMABILITY is absolute convergence against the exponential. The terms alternate in sign, so
+// the comparison and ratio tests — both of which demand nonnegative terms at EVERY index — do
+// not apply directly; but the MAGNITUDE of each term is a term of `expSeries(|t|)` at the SAME
+// index, or zero, so the magnitude series is dominated termwise and absolute convergence closes
+// it.
+theory peano <<< "std/peano.b4m"
+theory peano_parity <<< "std/peano/parity.b4m"
 theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory real_power <<< "std/real/power.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
+theory exp_summable <<< "std/real/exp/summable.b4m"
+
+sort Nat = peano.Nat
+oper succ = peano.succ
+oper nat_add = peano.add
+fact evenOrOdd = peano_parity.evenOrOdd
+fact evenForm = peano_parity.evenForm
+fact oddForm = peano_parity.oddForm
 
 sort Real = real.Real
 const ZERO = real.ZERO
 const ONE = real.ONE
-oper add = real.add
 oper mul = real.mul
 oper neg = real.neg
+oper abs = real_abs.abs
+oper power = real_units.power
+pred less_or_equal = real.less_or_equal
 
-oper sin(x: Real) => Real
-oper cos(x: Real) => Real
-const pi: Real
+sort Series = series.Series
+oper term = series.term
+pred summable = series.summable
+pred summableTo = series.summableTo
 
-// -- defining identities --------------------------------------------------------------------
-axiom cosZero: cos(ZERO) = ONE
-axiom sinZero: sin(ZERO) = ZERO
-axiom cosAdd: forall a, b: Real; cos(add(a, b)) = add(mul(cos(a), cos(b)), neg(mul(sin(a), sin(b))))
-axiom sinAdd: forall a, b: Real; sin(add(a, b)) = add(mul(sin(a), cos(b)), mul(cos(a), sin(b)))
-axiom pythagorean: forall x: Real; add(mul(cos(x), cos(x)), mul(sin(x), sin(x))) = ONE
-axiom cosPi: cos(pi) = neg(ONE)
-axiom sinPi: sin(pi) = ZERO
+oper expSeries = exp_summable.expSeries
+fact theExponentialSeriesHasItsTerms = exp_summable.theExponentialSeriesHasItsTerms
+fact theExponentialSeriesIsAlwaysSummable = exp_summable.theExponentialSeriesIsAlwaysSummable
+fact anEmbeddedFactorialIsNonzero = exp_summable.anEmbeddedFactorialIsNonzero
 
-// -- the full turn: cos 2π = 1, sin 2π = 0 -----------------------------------------------------
-define twoPi = add(pi, pi)
+// -- THE TWO SERIES -----------------------------------------------------------------------------
+//
+// Each is pinned at BOTH index parities, which covers ℕ by `evenOrOdd`. The surviving entry is
+// written THROUGH `term(expSeries(t), n)` rather than as `t^n/n!` spelled out again: that is what
+// makes the termwise comparison against `exp`'s series in `std/complex/exp.b4m` an algebraic
+// step rather than a re-derivation.
+//
+// The sign is `(−1)^k` at index `2k` and at index `2k+1` alike — the `k`-th surviving term of
+// either series carries it — so `power(neg(ONE), k)` appears in both.
+oper cosSeries(t: Real) => Series
+axiom theCosineSeriesAtAnEvenIndex: forall t: Real; forall k: Nat;
+  term(cosSeries(t), nat_add(k, k))
+  = mul(power(neg(ONE), k), term(expSeries(t), nat_add(k, k)))
+axiom theCosineSeriesVanishesAtAnOddIndex: forall t: Real; forall k: Nat;
+  term(cosSeries(t), succ(nat_add(k, k))) = ZERO
+
+oper sinSeries(t: Real) => Series
+axiom theSineSeriesVanishesAtAnEvenIndex: forall t: Real; forall k: Nat;
+  term(sinSeries(t), nat_add(k, k)) = ZERO
+axiom theSineSeriesAtAnOddIndex: forall t: Real; forall k: Nat;
+  term(sinSeries(t), succ(nat_add(k, k)))
+  = mul(power(neg(ONE), k), term(expSeries(t), succ(nat_add(k, k))))
+
+// -- `cos` AND `sin`, AS THE TOTALS ------------------------------------------------------------
+//
+// Implicit definitions, both determinacy obligations discharged below: a total exists at every
+// real, and a series has only one. This is the shape `exp` takes in `std/real/exp.b4m`.
+oper cos(t: Real) => Real:
+  summableTo(cosSeries(t), cos(t)).
+  existence: theCosineSeriesHasATotal,
+  uniqueness: theCosineHasOneValue
+
+oper sin(t: Real) => Real:
+  summableTo(sinSeries(t), sin(t)).
+  existence: theSineSeriesHasATotal,
+  uniqueness: theSineHasOneValue
 
 // What this file proves (verified manifest):
-intheory cosTwoPi
-intheory sinTwoPi
+intheory everyIndexIsDoubledOrItsSuccessor
+intheory theCosineTermIsZeroOrAnExponentialTerm
+intheory theSineTermIsZeroOrAnExponentialTerm
+intheory theCosineSeriesIsSummable
+intheory theSineSeriesIsSummable
+intheory theCosineSeriesHasATotal
+intheory theCosineHasOneValue
+intheory theSineSeriesHasATotal
+intheory theSineHasOneValue
 
-theorem cosTwoPi: cos(twoPi) = ONE
+intheory theCosineSeriesIsSummable
+intheory theSineSeriesIsSummable
+intheory theCosineSeriesHasATotal
+intheory theSineSeriesHasATotal
+
+// -- the index dichotomy, in the form the term facts need ---------------------------------------
+//
+// `evenOrOdd` splits on `divides(TWO, ·)`; what a term fact wants is the index written as a
+// doubling or a doubled successor, which is what `evenForm`/`oddForm` deliver once the parity is
+// known. `TWO` there is `add(ONE, ONE)` and `mul(TWO, j)` is `j + j` after expansion.
+theorem everyIndexIsDoubledOrItsSuccessor: forall n: Nat;
+  (exists k: Nat; n = nat_add(k, k)) or (exists k: Nat; n = succ(nat_add(k, k)))
 proof
-  @unfolded |
-    cos(add(pi, pi)) = add(mul(cos(pi), cos(pi)), neg(mul(sin(pi), sin(pi))))
-    [using specialize cosAdd(pi, pi)]
-  @cos-pi |
-    cos(pi) = neg(ONE)
-    [by cite cosPi]
-  @sin-pi |
-    sin(pi) = ZERO
-    [by cite sinPi]
-  @with-cos |
-    cos(add(pi, pi)) = add(mul(neg(ONE), neg(ONE)), neg(mul(sin(pi), sin(pi))))
-    [by rewrite cos-pi unfolded]
-  @with-values |
-    cos(add(pi, pi)) = add(mul(neg(ONE), neg(ONE)), neg(mul(ZERO, ZERO)))
-    [by rewrite sin-pi with-cos]
-  @arithmetic |
-    add(mul(neg(ONE), neg(ONE)), neg(mul(ZERO, ZERO))) = ONE
-    [using polynomial(real)]
+  @the-dichotomy |
+    forall m: Nat; peano_parity.divides(peano_parity.TWO, m)
+      or peano_parity.divides(peano_parity.TWO, succ(m))
+    [by cite evenOrOdd]
+  @even-gives-a-double |
+    forall m: Nat; peano_parity.divides(peano_parity.TWO, m)
+      -> (exists j: Nat; m = peano.mul(peano_parity.TWO, j))
+    [by cite evenForm]
+  @odd-gives-a-successor |
+    forall m: Nat; peano_parity.divides(peano_parity.TWO, succ(m))
+      -> (exists j: Nat; m = succ(peano.mul(peano_parity.TWO, j)))
+    [by cite oddForm]
+  @doubling-is-addition |
+    forall j: Nat; peano.mul(peano_parity.TWO, j) = nat_add(j, j)
+    [using arithmetic(peano)]
+  @generalize-n |
+    fix n: Nat {
+      @split |
+        peano_parity.divides(peano_parity.TWO, n)
+          or peano_parity.divides(peano_parity.TWO, succ(n))
+        [using specialize the-dichotomy(n)]
+      @conclusion-at-n |
+        (exists k: Nat; n = nat_add(k, k)) or (exists k: Nat; n = succ(nat_add(k, k)))
+        case split {
+          @when-even |
+            assume peano_parity.divides(peano_parity.TWO, n) {
+              @even |
+                peano_parity.divides(peano_parity.TWO, n)
+                [by hypothesis when-even]
+              @a-double-exists |
+                exists j: Nat; n = peano.mul(peano_parity.TWO, j)
+                [using specialize even-gives-a-double(n) even]
+              @with-the-half |
+                unpack j: Nat from a-double-exists {
+                  @doubled |
+                    n = peano.mul(peano_parity.TWO, j)
+                    [by hypothesis with-the-half]
+                  @as-addition |
+                    peano.mul(peano_parity.TWO, j) = nat_add(j, j)
+                    [using specialize doubling-is-addition(j)]
+                  @n-is-a-sum |
+                    n = nat_add(j, j)
+                    [using chain doubled as-addition]
+                  @the-left-disjunct |
+                    exists k: Nat; n = nat_add(k, k)
+                    [by witness(j) n-is-a-sum]
+                  @conclusion-with-the-half |
+                    (exists k: Nat; n = nat_add(k, k))
+                      or (exists k: Nat; n = succ(nat_add(k, k)))
+                    [by either_lhs the-left-disjunct]
+                }
+              @conclusion-when-even |
+                (exists k: Nat; n = nat_add(k, k))
+                  or (exists k: Nat; n = succ(nat_add(k, k)))
+                [by unpacked with-the-half]
+            }
+          @when-odd |
+            assume peano_parity.divides(peano_parity.TWO, succ(n)) {
+              @odd |
+                peano_parity.divides(peano_parity.TWO, succ(n))
+                [by hypothesis when-odd]
+              @a-successor-exists |
+                exists j: Nat; n = succ(peano.mul(peano_parity.TWO, j))
+                [using specialize odd-gives-a-successor(n) odd]
+              @with-the-half-odd |
+                unpack j: Nat from a-successor-exists {
+                  @as-successor |
+                    n = succ(peano.mul(peano_parity.TWO, j))
+                    [by hypothesis with-the-half-odd]
+                  @as-addition-odd |
+                    peano.mul(peano_parity.TWO, j) = nat_add(j, j)
+                    [using specialize doubling-is-addition(j)]
+                  @n-is-a-successor |
+                    n = succ(nat_add(j, j))
+                    [by rewrite as-addition-odd as-successor]
+                  @the-right-disjunct |
+                    exists k: Nat; n = succ(nat_add(k, k))
+                    [by witness(j) n-is-a-successor]
+                  @conclusion-with-the-half-odd |
+                    (exists k: Nat; n = nat_add(k, k))
+                      or (exists k: Nat; n = succ(nat_add(k, k)))
+                    [by either_rhs the-right-disjunct]
+                }
+              @conclusion-when-odd |
+                (exists k: Nat; n = nat_add(k, k))
+                  or (exists k: Nat; n = succ(nat_add(k, k)))
+                [by unpacked with-the-half-odd]
+            }
+        }
+    }
   @conclusion |
-    cos(twoPi) = ONE
-    [using chain with-values arithmetic]
+    forall n: Nat;
+      (exists k: Nat; n = nat_add(k, k)) or (exists k: Nat; n = succ(nat_add(k, k)))
+    [by generalize generalize-n]
 qed
 
-theorem sinTwoPi: sin(twoPi) = ZERO
+// -- each term is zero or signed exponential term, at EVERY index -------------------------------
+//
+// The form summability reads: whatever the parity, a term is either ZERO or `±` an exponential
+// term at the same index. The magnitude bound follows from this without a case split at the use
+// site.
+theorem theCosineTermIsZeroOrAnExponentialTerm: forall t: Real; forall n: Nat;
+  term(cosSeries(t), n) = ZERO
+  or (exists k: Nat; term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
 proof
-  @unfolded |
-    sin(add(pi, pi)) = add(mul(sin(pi), cos(pi)), mul(cos(pi), sin(pi)))
-    [using specialize sinAdd(pi, pi)]
-  @cos-pi |
-    cos(pi) = neg(ONE)
-    [by cite cosPi]
-  @sin-pi |
-    sin(pi) = ZERO
-    [by cite sinPi]
-  @with-sin |
-    sin(add(pi, pi)) = add(mul(ZERO, cos(pi)), mul(cos(pi), ZERO))
-    [by rewrite sin-pi unfolded]
-  @with-values |
-    sin(add(pi, pi)) = add(mul(ZERO, neg(ONE)), mul(neg(ONE), ZERO))
-    [by rewrite cos-pi with-sin]
-  @arithmetic |
-    add(mul(ZERO, neg(ONE)), mul(neg(ONE), ZERO)) = ZERO
-    [using polynomial(real)]
+  @the-index-dichotomy |
+    forall m: Nat; (exists k: Nat; m = nat_add(k, k)) or (exists k: Nat; m = succ(nat_add(k, k)))
+    [by cite everyIndexIsDoubledOrItsSuccessor]
+  @even-terms |
+    forall s: Real; forall k: Nat;
+      term(cosSeries(s), nat_add(k, k))
+      = mul(power(neg(ONE), k), term(expSeries(s), nat_add(k, k)))
+    [by cite theCosineSeriesAtAnEvenIndex]
+  @odd-terms |
+    forall s: Real; forall k: Nat; term(cosSeries(s), succ(nat_add(k, k))) = ZERO
+    [by cite theCosineSeriesVanishesAtAnOddIndex]
+  @generalize-t |
+    fix t: Real {
+      @generalize-n |
+        fix n: Nat {
+          @split |
+            (exists k: Nat; n = nat_add(k, k)) or (exists k: Nat; n = succ(nat_add(k, k)))
+            [using specialize the-index-dichotomy(n)]
+          @conclusion-at-n |
+            term(cosSeries(t), n) = ZERO
+              or (exists k: Nat;
+              term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+            case split {
+              @when-even |
+                assume exists k: Nat; n = nat_add(k, k) {
+                  @even-index |
+                    exists k: Nat; n = nat_add(k, k)
+                    [by hypothesis when-even]
+                  @with-the-half |
+                    unpack k: Nat from even-index {
+                      @doubled |
+                        n = nat_add(k, k)
+                        [by hypothesis with-the-half]
+                      @the-even-term |
+                        term(cosSeries(t), nat_add(k, k))
+                          = mul(power(neg(ONE), k), term(expSeries(t), nat_add(k, k)))
+                        [using specialize even-terms(t, k)]
+                      @at-n |
+                        term(cosSeries(t), n)
+                          = mul(power(neg(ONE), k), term(expSeries(t), n))
+                        [by rewrite doubled the-even-term]
+                      @the-right-disjunct |
+                        exists k2: Nat;
+                          term(cosSeries(t), n)
+                          = mul(power(neg(ONE), k2), term(expSeries(t), n))
+                        [by witness(k) at-n]
+                      @conclusion-with-the-half |
+                        term(cosSeries(t), n) = ZERO
+                          or (exists k2: Nat;
+                          term(cosSeries(t), n)
+                          = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                        [by either_rhs the-right-disjunct]
+                    }
+                  @conclusion-when-even |
+                    term(cosSeries(t), n) = ZERO
+                      or (exists k2: Nat;
+                      term(cosSeries(t), n)
+                      = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                    [by unpacked with-the-half]
+                }
+              @when-odd |
+                assume exists k: Nat; n = succ(nat_add(k, k)) {
+                  @odd-index |
+                    exists k: Nat; n = succ(nat_add(k, k))
+                    [by hypothesis when-odd]
+                  @with-the-half-odd |
+                    unpack k: Nat from odd-index {
+                      @as-successor |
+                        n = succ(nat_add(k, k))
+                        [by hypothesis with-the-half-odd]
+                      @the-odd-term |
+                        term(cosSeries(t), succ(nat_add(k, k))) = ZERO
+                        [using specialize odd-terms(t, k)]
+                      @at-n-odd |
+                        term(cosSeries(t), n) = ZERO
+                        [by rewrite as-successor the-odd-term]
+                      @conclusion-with-the-half-odd |
+                        term(cosSeries(t), n) = ZERO
+                          or (exists k2: Nat;
+                          term(cosSeries(t), n)
+                          = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                        [by either_lhs at-n-odd]
+                    }
+                  @conclusion-when-odd |
+                    term(cosSeries(t), n) = ZERO
+                      or (exists k2: Nat;
+                      term(cosSeries(t), n)
+                      = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                    [by unpacked with-the-half-odd]
+                }
+            }
+        }
+      @discharge-n |
+        forall n: Nat;
+          term(cosSeries(t), n) = ZERO
+          or (exists k: Nat;
+          term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+        [by generalize generalize-n]
+    }
   @conclusion |
-    sin(twoPi) = ZERO
-    [using chain with-values arithmetic]
+    forall t: Real; forall n: Nat;
+      term(cosSeries(t), n) = ZERO
+      or (exists k: Nat;
+      term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+    [by generalize generalize-t]
+qed
+
+// The same for the sine series, with the parities exchanged.
+theorem theSineTermIsZeroOrAnExponentialTerm: forall t: Real; forall n: Nat;
+  term(sinSeries(t), n) = ZERO
+  or (exists k: Nat; term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+proof
+  @the-index-dichotomy |
+    forall m: Nat; (exists k: Nat; m = nat_add(k, k)) or (exists k: Nat; m = succ(nat_add(k, k)))
+    [by cite everyIndexIsDoubledOrItsSuccessor]
+  @even-terms |
+    forall s: Real; forall k: Nat; term(sinSeries(s), nat_add(k, k)) = ZERO
+    [by cite theSineSeriesVanishesAtAnEvenIndex]
+  @odd-terms |
+    forall s: Real; forall k: Nat;
+      term(sinSeries(s), succ(nat_add(k, k)))
+      = mul(power(neg(ONE), k), term(expSeries(s), succ(nat_add(k, k))))
+    [by cite theSineSeriesAtAnOddIndex]
+  @generalize-t |
+    fix t: Real {
+      @generalize-n |
+        fix n: Nat {
+          @split |
+            (exists k: Nat; n = nat_add(k, k)) or (exists k: Nat; n = succ(nat_add(k, k)))
+            [using specialize the-index-dichotomy(n)]
+          @conclusion-at-n |
+            term(sinSeries(t), n) = ZERO
+              or (exists k: Nat;
+              term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+            case split {
+              @when-even |
+                assume exists k: Nat; n = nat_add(k, k) {
+                  @even-index |
+                    exists k: Nat; n = nat_add(k, k)
+                    [by hypothesis when-even]
+                  @with-the-half |
+                    unpack k: Nat from even-index {
+                      @doubled |
+                        n = nat_add(k, k)
+                        [by hypothesis with-the-half]
+                      @the-even-term |
+                        term(sinSeries(t), nat_add(k, k)) = ZERO
+                        [using specialize even-terms(t, k)]
+                      @at-n |
+                        term(sinSeries(t), n) = ZERO
+                        [by rewrite doubled the-even-term]
+                      @conclusion-with-the-half |
+                        term(sinSeries(t), n) = ZERO
+                          or (exists k2: Nat;
+                          term(sinSeries(t), n)
+                          = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                        [by either_lhs at-n]
+                    }
+                  @conclusion-when-even |
+                    term(sinSeries(t), n) = ZERO
+                      or (exists k2: Nat;
+                      term(sinSeries(t), n)
+                      = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                    [by unpacked with-the-half]
+                }
+              @when-odd |
+                assume exists k: Nat; n = succ(nat_add(k, k)) {
+                  @odd-index |
+                    exists k: Nat; n = succ(nat_add(k, k))
+                    [by hypothesis when-odd]
+                  @with-the-half-odd |
+                    unpack k: Nat from odd-index {
+                      @as-successor |
+                        n = succ(nat_add(k, k))
+                        [by hypothesis with-the-half-odd]
+                      @the-odd-term |
+                        term(sinSeries(t), succ(nat_add(k, k)))
+                          = mul(power(neg(ONE), k), term(expSeries(t), succ(nat_add(k, k))))
+                        [using specialize odd-terms(t, k)]
+                      @at-n-odd |
+                        term(sinSeries(t), n)
+                          = mul(power(neg(ONE), k), term(expSeries(t), n))
+                        [by rewrite as-successor the-odd-term]
+                      @the-right-disjunct |
+                        exists k2: Nat;
+                          term(sinSeries(t), n)
+                          = mul(power(neg(ONE), k2), term(expSeries(t), n))
+                        [by witness(k) at-n-odd]
+                      @conclusion-with-the-half-odd |
+                        term(sinSeries(t), n) = ZERO
+                          or (exists k2: Nat;
+                          term(sinSeries(t), n)
+                          = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                        [by either_rhs the-right-disjunct]
+                    }
+                  @conclusion-when-odd |
+                    term(sinSeries(t), n) = ZERO
+                      or (exists k2: Nat;
+                      term(sinSeries(t), n)
+                      = mul(power(neg(ONE), k2), term(expSeries(t), n)))
+                    [by unpacked with-the-half-odd]
+                }
+            }
+        }
+      @discharge-n |
+        forall n: Nat;
+          term(sinSeries(t), n) = ZERO
+          or (exists k: Nat;
+          term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall t: Real; forall n: Nat;
+      term(sinSeries(t), n) = ZERO
+      or (exists k: Nat;
+      term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+    [by generalize generalize-t]
+qed
+
+// -- SUMMABILITY, by absolute convergence against the exponential ------------------------------
+
+// THE ALTERNATING SIGN HAS MAGNITUDE ONE: |(-1)^k| = |-1|^k = 1^k = 1. What lets a signed term's
+// magnitude be read off the exponential term's.
+lemma theMagnitudeOfTheAlternatingSignIsOne: forall k: Nat;
+  abs(power(neg(ONE), k)) = ONE
+proof
+  @magnitude-of-a-power |
+    forall x: Real; forall n: Nat; abs(power(x, n)) = power(abs(x), n)
+    [using import(real_power) theMagnitudeOfAPowerIsThePowerOfTheMagnitude]
+  @abs-is-symmetric |
+    forall a: Real; abs(neg(a)) = abs(a)
+    [using import(real_abs) absIsSymmetric]
+  @abs-of-one |
+    abs(ONE) = ONE
+    [using import(real_abs) absOfOneIsOne]
+  @powers-of-one |
+    forall n: Nat; power(ONE, n) = ONE
+    [using import(real_power) everyPowerOfOneIsOne]
+  @abs-of-neg-one |
+    abs(neg(ONE)) = abs(ONE)
+    [using specialize abs-is-symmetric(ONE)]
+  @abs-of-neg-one-is-one |
+    abs(neg(ONE)) = ONE
+    [using chain abs-of-neg-one abs-of-one]
+  @generalize-k |
+    fix k: Nat {
+      @as-a-power-of-the-magnitude |
+        abs(power(neg(ONE), k)) = power(abs(neg(ONE)), k)
+        [using specialize magnitude-of-a-power(neg(ONE), k)]
+      @at-one |
+        abs(power(neg(ONE), k)) = power(ONE, k)
+        [by rewrite abs-of-neg-one-is-one as-a-power-of-the-magnitude]
+      @one-to-the-k |
+        power(ONE, k) = ONE
+        [using specialize powers-of-one(k)]
+      @conclusion-at-k |
+        abs(power(neg(ONE), k)) = ONE
+        [using chain at-one one-to-the-k]
+    }
+  @conclusion |
+    forall k: Nat; abs(power(neg(ONE), k)) = ONE
+    [by generalize generalize-k]
+qed
+
+// A TERM'S MAGNITUDE IS DOMINATED by the exponential's at the magnitude of the base, at every
+// index: at a surviving index the sign has magnitude one so the two agree, and at a vanishing one
+// the magnitude is zero, which the exponential's nonnegative term dominates.
+lemma aCosineMagnitudeIsUnderTheExponentialTerm: forall t: Real; forall n: Nat;
+  less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+proof
+  @terms-are-zero-or-signed |
+    forall s: Real; forall j: Nat;
+      term(cosSeries(s), j) = ZERO
+      or (exists k: Nat; term(cosSeries(s), j) = mul(power(neg(ONE), k), term(expSeries(s), j)))
+    [by cite theCosineTermIsZeroOrAnExponentialTerm]
+  @the-sign-has-magnitude-one |
+    forall k: Nat; abs(power(neg(ONE), k)) = ONE
+    [by cite theMagnitudeOfTheAlternatingSignIsOne]
+  @magnitude-of-a-product |
+    forall a, b: Real; abs(mul(a, b)) = mul(abs(a), abs(b))
+    [using import(real_abs) absOfAProduct]
+  @magnitudes-at-the-magnitude |
+    forall s: Real; forall j: Nat; abs(term(expSeries(s), j)) = term(expSeries(abs(s)), j)
+    [using import(exp_summable) theMagnitudesAreTheTermsAtTheMagnitude]
+  @magnitudes-are-nonneg |
+    forall a: Real; less_or_equal(ZERO, abs(a))
+    [using import(real_abs) absIsAtLeastZero]
+  @zero-magnitude |
+    abs(ZERO) = ZERO
+    [using import(real_abs) absOfZeroIsZero]
+  @order-is-reflexive |
+    forall a: Real; less_or_equal(a, a)
+    [using import(real) lessOrEqualRefl]
+  @generalize-t |
+    fix t: Real {
+      @generalize-n |
+        fix n: Nat {
+          @split |
+            term(cosSeries(t), n) = ZERO
+              or (exists k: Nat;
+              term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+            [using specialize terms-are-zero-or-signed(t, n)]
+          @conclusion-at-n |
+            less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+            case split {
+              @when-vanishing |
+                assume term(cosSeries(t), n) = ZERO {
+                  @vanishes |
+                    term(cosSeries(t), n) = ZERO
+                    [by hypothesis when-vanishing]
+                  @magnitude-vanishes |
+                    abs(term(cosSeries(t), n)) = ZERO
+                    [by rewrite vanishes zero-magnitude]
+                  // the exponential's term at a nonnegative base is its own magnitude, hence >= 0
+                  @the-exponential-term-is-a-magnitude |
+                    abs(term(expSeries(t), n)) = term(expSeries(abs(t)), n)
+                    [using specialize magnitudes-at-the-magnitude(t, n)]
+                  @that-magnitude-is-nonneg |
+                    less_or_equal(ZERO, abs(term(expSeries(t), n)))
+                    [using specialize magnitudes-are-nonneg(term(expSeries(t), n))]
+                  @the-exponential-term-is-nonneg |
+                    less_or_equal(ZERO, term(expSeries(abs(t)), n))
+                    [by rewrite the-exponential-term-is-a-magnitude that-magnitude-is-nonneg]
+                  @conclusion-when-vanishing |
+                    less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+                    [by rewrite magnitude-vanishes the-exponential-term-is-nonneg]
+                }
+              @when-surviving |
+                assume exists k: Nat;
+                  term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)) {
+                  @signed |
+                    exists k: Nat;
+                      term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n))
+                    [by hypothesis when-surviving]
+                  @with-the-sign |
+                    unpack k: Nat from signed {
+                      @the-term |
+                        term(cosSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n))
+                        [by hypothesis with-the-sign]
+                      @magnitude-splits |
+                        abs(mul(power(neg(ONE), k), term(expSeries(t), n)))
+                          = mul(abs(power(neg(ONE), k)), abs(term(expSeries(t), n)))
+                        [using specialize magnitude-of-a-product(power(neg(ONE), k), term(expSeries(t), n))]
+                      @sign-magnitude |
+                        abs(power(neg(ONE), k)) = ONE
+                        [using specialize the-sign-has-magnitude-one(k)]
+                      @one-times |
+                        mul(ONE, abs(term(expSeries(t), n))) = abs(term(expSeries(t), n))
+                        [using polynomial(real)]
+                      @magnitude-is-the-exponentials |
+                        abs(mul(power(neg(ONE), k), term(expSeries(t), n)))
+                          = abs(term(expSeries(t), n))
+                        [using simplify magnitude-splits sign-magnitude one-times]
+                      @at-the-magnitude |
+                        abs(term(expSeries(t), n)) = term(expSeries(abs(t)), n)
+                        [using specialize magnitudes-at-the-magnitude(t, n)]
+                      @the-magnitude-is-the-term |
+                        abs(mul(power(neg(ONE), k), term(expSeries(t), n)))
+                          = term(expSeries(abs(t)), n)
+                        [using chain magnitude-is-the-exponentials at-the-magnitude]
+                      @our-magnitude |
+                        abs(term(cosSeries(t), n)) = term(expSeries(abs(t)), n)
+                        [by rewrite the-term the-magnitude-is-the-term]
+                      @reflexive |
+                        less_or_equal(term(expSeries(abs(t)), n), term(expSeries(abs(t)), n))
+                        [using specialize order-is-reflexive(term(expSeries(abs(t)), n))]
+                      @conclusion-with-the-sign |
+                        less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+                        [by rewrite our-magnitude reflexive]
+                    }
+                  @conclusion-when-surviving |
+                    less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+                    [by unpacked with-the-sign]
+                }
+            }
+        }
+      @discharge-n |
+        forall n: Nat;
+          less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall t: Real; forall n: Nat;
+      less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+    [by generalize generalize-t]
+qed
+
+// THE COSINE SERIES IS SUMMABLE at every real. Its magnitude series exists (the magnitudes are
+// single-valued, so `seriesFromSpec` realizes it), is dominated termwise by `expSeries(|t|)`
+// which is summable everywhere, hence is summable by comparison — and absolute convergence
+// carries that to the alternating series itself.
+theorem theCosineSeriesIsSummable: forall t: Real; summable(cosSeries(t))
+proof
+  @dominated |
+    forall s: Real; forall n: Nat;
+      less_or_equal(abs(term(cosSeries(s), n)), term(expSeries(abs(s)), n))
+    [by cite aCosineMagnitudeIsUnderTheExponentialTerm]
+  @magnitudes-are-nonneg |
+    forall a: Real; less_or_equal(ZERO, abs(a))
+    [using import(real_abs) absIsAtLeastZero]
+  @the-exponential-is-summable |
+    forall s: Real; summable(expSeries(s))
+    [by cite theExponentialSeriesIsAlwaysSummable]
+  @comparison |
+    forall a, b: Series;
+      (forall n: Nat; less_or_equal(ZERO, term(a, n))) ->
+      (forall n: Nat; less_or_equal(term(a, n), term(b, n))) ->
+      summable(b) -> summable(a)
+    [using import(convergence) theComparisonTest]
+  @absolute-convergence |
+    forall a, m: Series;
+      (forall n: Nat; term(m, n) = abs(term(a, n))) ->
+      summable(m) -> summable(a)
+    [using import(convergence) absoluteConvergenceImpliesConvergence]
+  @generalize-t |
+    fix t: Real {
+      // the magnitude series exists: each magnitude is one value
+      @generalize-n-spec |
+        fix n: Nat {
+          @the-value-is-itself |
+            abs(term(cosSeries(t), n)) = abs(term(cosSeries(t), n))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-equal |
+                assume v2 = abs(term(cosSeries(t), n)) {
+                  @equal |
+                    v2 = abs(term(cosSeries(t), n))
+                    [by hypothesis given-equal]
+                  @conclusion-flipped |
+                    abs(term(cosSeries(t), n)) = v2
+                    [by symmetry equal]
+                }
+              @conclusion-at-v2 |
+                v2 = abs(term(cosSeries(t), n)) -> abs(term(cosSeries(t), n)) = v2
+                [by discharge given-equal]
+            }
+          @single-valued-at-n |
+            forall v2: Real;
+              v2 = abs(term(cosSeries(t), n)) -> abs(term(cosSeries(t), n)) = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            abs(term(cosSeries(t), n)) = abs(term(cosSeries(t), n))
+              and (forall v2: Real;
+              v2 = abs(term(cosSeries(t), n)) -> abs(term(cosSeries(t), n)) = v2)
+            [by both the-value-is-itself single-valued-at-n]
+          @conclusion-spec-at-n |
+            exists v: Real;
+              v = abs(term(cosSeries(t), n))
+              and (forall v2: Real; v2 = abs(term(cosSeries(t), n)) -> v = v2)
+            [by witness(abs(term(cosSeries(t), n))) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall n: Nat; exists v: Real;
+          v = abs(term(cosSeries(t), n))
+          and (forall v2: Real; v2 = abs(term(cosSeries(t), n)) -> v = v2)
+        [by generalize generalize-n-spec]
+      @a-magnitude-series-exists |
+        exists m: Series; forall n: Nat; term(m, n) = abs(term(cosSeries(t), n))
+        [using instantiation series.seriesFromSpec((fun n: Nat, v: Real => v = abs(term(cosSeries(t), n)))) the-spec-is-single-valued]
+      @with-the-magnitudes |
+        unpack m: Series from a-magnitude-series-exists {
+          @the-magnitudes |
+            forall n: Nat; term(m, n) = abs(term(cosSeries(t), n))
+            [by hypothesis with-the-magnitudes]
+          @generalize-n-nonneg |
+            fix n: Nat {
+              @the-magnitude-at-n |
+                term(m, n) = abs(term(cosSeries(t), n))
+                [using specialize the-magnitudes(n)]
+              @that-is-nonneg |
+                less_or_equal(ZERO, abs(term(cosSeries(t), n)))
+                [using specialize magnitudes-are-nonneg(term(cosSeries(t), n))]
+              @conclusion-nonneg-at-n |
+                less_or_equal(ZERO, term(m, n))
+                [by rewrite the-magnitude-at-n that-is-nonneg]
+            }
+          @magnitudes-nonneg |
+            forall n: Nat; less_or_equal(ZERO, term(m, n))
+            [by generalize generalize-n-nonneg]
+          @generalize-n-bound |
+            fix n: Nat {
+              @the-magnitude-at-n-again |
+                term(m, n) = abs(term(cosSeries(t), n))
+                [using specialize the-magnitudes(n)]
+              @the-bound |
+                less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+                [using specialize dominated(t, n)]
+              @conclusion-bound-at-n |
+                less_or_equal(term(m, n), term(expSeries(abs(t)), n))
+                [by rewrite the-magnitude-at-n-again the-bound]
+            }
+          @magnitudes-bounded |
+            forall n: Nat; less_or_equal(term(m, n), term(expSeries(abs(t)), n))
+            [by generalize generalize-n-bound]
+          @the-dominator-is-summable |
+            summable(expSeries(abs(t)))
+            [using specialize the-exponential-is-summable(abs(t))]
+          @the-magnitudes-are-summable |
+            summable(m)
+            [using specialize comparison(m, expSeries(abs(t))) magnitudes-nonneg magnitudes-bounded the-dominator-is-summable]
+          @conclusion-with-the-magnitudes |
+            summable(cosSeries(t))
+            [using specialize absolute-convergence(cosSeries(t), m) the-magnitudes the-magnitudes-are-summable]
+        }
+      @conclusion-at-t |
+        summable(cosSeries(t))
+        [by unpacked with-the-magnitudes]
+    }
+  @conclusion |
+    forall t: Real; summable(cosSeries(t))
+    [by generalize generalize-t]
+qed
+
+// A TERM'S MAGNITUDE IS DOMINATED by the exponential's at the magnitude of the base, at every
+// index: at a surviving index the sign has magnitude one so the two agree, and at a vanishing one
+// the magnitude is zero, which the exponential's nonnegative term dominates.
+lemma aSineMagnitudeIsUnderTheExponentialTerm: forall t: Real; forall n: Nat;
+  less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+proof
+  @terms-are-zero-or-signed |
+    forall s: Real; forall j: Nat;
+      term(sinSeries(s), j) = ZERO
+      or (exists k: Nat; term(sinSeries(s), j) = mul(power(neg(ONE), k), term(expSeries(s), j)))
+    [by cite theSineTermIsZeroOrAnExponentialTerm]
+  @the-sign-has-magnitude-one |
+    forall k: Nat; abs(power(neg(ONE), k)) = ONE
+    [by cite theMagnitudeOfTheAlternatingSignIsOne]
+  @magnitude-of-a-product |
+    forall a, b: Real; abs(mul(a, b)) = mul(abs(a), abs(b))
+    [using import(real_abs) absOfAProduct]
+  @magnitudes-at-the-magnitude |
+    forall s: Real; forall j: Nat; abs(term(expSeries(s), j)) = term(expSeries(abs(s)), j)
+    [using import(exp_summable) theMagnitudesAreTheTermsAtTheMagnitude]
+  @magnitudes-are-nonneg |
+    forall a: Real; less_or_equal(ZERO, abs(a))
+    [using import(real_abs) absIsAtLeastZero]
+  @zero-magnitude |
+    abs(ZERO) = ZERO
+    [using import(real_abs) absOfZeroIsZero]
+  @order-is-reflexive |
+    forall a: Real; less_or_equal(a, a)
+    [using import(real) lessOrEqualRefl]
+  @generalize-t |
+    fix t: Real {
+      @generalize-n |
+        fix n: Nat {
+          @split |
+            term(sinSeries(t), n) = ZERO
+              or (exists k: Nat;
+              term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)))
+            [using specialize terms-are-zero-or-signed(t, n)]
+          @conclusion-at-n |
+            less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+            case split {
+              @when-vanishing |
+                assume term(sinSeries(t), n) = ZERO {
+                  @vanishes |
+                    term(sinSeries(t), n) = ZERO
+                    [by hypothesis when-vanishing]
+                  @magnitude-vanishes |
+                    abs(term(sinSeries(t), n)) = ZERO
+                    [by rewrite vanishes zero-magnitude]
+                  // the exponential's term at a nonnegative base is its own magnitude, hence >= 0
+                  @the-exponential-term-is-a-magnitude |
+                    abs(term(expSeries(t), n)) = term(expSeries(abs(t)), n)
+                    [using specialize magnitudes-at-the-magnitude(t, n)]
+                  @that-magnitude-is-nonneg |
+                    less_or_equal(ZERO, abs(term(expSeries(t), n)))
+                    [using specialize magnitudes-are-nonneg(term(expSeries(t), n))]
+                  @the-exponential-term-is-nonneg |
+                    less_or_equal(ZERO, term(expSeries(abs(t)), n))
+                    [by rewrite the-exponential-term-is-a-magnitude that-magnitude-is-nonneg]
+                  @conclusion-when-vanishing |
+                    less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+                    [by rewrite magnitude-vanishes the-exponential-term-is-nonneg]
+                }
+              @when-surviving |
+                assume exists k: Nat;
+                  term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n)) {
+                  @signed |
+                    exists k: Nat;
+                      term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n))
+                    [by hypothesis when-surviving]
+                  @with-the-sign |
+                    unpack k: Nat from signed {
+                      @the-term |
+                        term(sinSeries(t), n) = mul(power(neg(ONE), k), term(expSeries(t), n))
+                        [by hypothesis with-the-sign]
+                      @magnitude-splits |
+                        abs(mul(power(neg(ONE), k), term(expSeries(t), n)))
+                          = mul(abs(power(neg(ONE), k)), abs(term(expSeries(t), n)))
+                        [using specialize magnitude-of-a-product(power(neg(ONE), k), term(expSeries(t), n))]
+                      @sign-magnitude |
+                        abs(power(neg(ONE), k)) = ONE
+                        [using specialize the-sign-has-magnitude-one(k)]
+                      @one-times |
+                        mul(ONE, abs(term(expSeries(t), n))) = abs(term(expSeries(t), n))
+                        [using polynomial(real)]
+                      @magnitude-is-the-exponentials |
+                        abs(mul(power(neg(ONE), k), term(expSeries(t), n)))
+                          = abs(term(expSeries(t), n))
+                        [using simplify magnitude-splits sign-magnitude one-times]
+                      @at-the-magnitude |
+                        abs(term(expSeries(t), n)) = term(expSeries(abs(t)), n)
+                        [using specialize magnitudes-at-the-magnitude(t, n)]
+                      @the-magnitude-is-the-term |
+                        abs(mul(power(neg(ONE), k), term(expSeries(t), n)))
+                          = term(expSeries(abs(t)), n)
+                        [using chain magnitude-is-the-exponentials at-the-magnitude]
+                      @our-magnitude |
+                        abs(term(sinSeries(t), n)) = term(expSeries(abs(t)), n)
+                        [by rewrite the-term the-magnitude-is-the-term]
+                      @reflexive |
+                        less_or_equal(term(expSeries(abs(t)), n), term(expSeries(abs(t)), n))
+                        [using specialize order-is-reflexive(term(expSeries(abs(t)), n))]
+                      @conclusion-with-the-sign |
+                        less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+                        [by rewrite our-magnitude reflexive]
+                    }
+                  @conclusion-when-surviving |
+                    less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+                    [by unpacked with-the-sign]
+                }
+            }
+        }
+      @discharge-n |
+        forall n: Nat;
+          less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall t: Real; forall n: Nat;
+      less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+    [by generalize generalize-t]
+qed
+
+// THE COSINE SERIES IS SUMMABLE at every real. Its magnitude series exists (the magnitudes are
+// single-valued, so `seriesFromSpec` realizes it), is dominated termwise by `expSeries(|t|)`
+// which is summable everywhere, hence is summable by comparison — and absolute convergence
+// carries that to the alternating series itself.
+theorem theSineSeriesIsSummable: forall t: Real; summable(sinSeries(t))
+proof
+  @dominated |
+    forall s: Real; forall n: Nat;
+      less_or_equal(abs(term(sinSeries(s), n)), term(expSeries(abs(s)), n))
+    [by cite aSineMagnitudeIsUnderTheExponentialTerm]
+  @magnitudes-are-nonneg |
+    forall a: Real; less_or_equal(ZERO, abs(a))
+    [using import(real_abs) absIsAtLeastZero]
+  @the-exponential-is-summable |
+    forall s: Real; summable(expSeries(s))
+    [by cite theExponentialSeriesIsAlwaysSummable]
+  @comparison |
+    forall a, b: Series;
+      (forall n: Nat; less_or_equal(ZERO, term(a, n))) ->
+      (forall n: Nat; less_or_equal(term(a, n), term(b, n))) ->
+      summable(b) -> summable(a)
+    [using import(convergence) theComparisonTest]
+  @absolute-convergence |
+    forall a, m: Series;
+      (forall n: Nat; term(m, n) = abs(term(a, n))) ->
+      summable(m) -> summable(a)
+    [using import(convergence) absoluteConvergenceImpliesConvergence]
+  @generalize-t |
+    fix t: Real {
+      // the magnitude series exists: each magnitude is one value
+      @generalize-n-spec |
+        fix n: Nat {
+          @the-value-is-itself |
+            abs(term(sinSeries(t), n)) = abs(term(sinSeries(t), n))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-equal |
+                assume v2 = abs(term(sinSeries(t), n)) {
+                  @equal |
+                    v2 = abs(term(sinSeries(t), n))
+                    [by hypothesis given-equal]
+                  @conclusion-flipped |
+                    abs(term(sinSeries(t), n)) = v2
+                    [by symmetry equal]
+                }
+              @conclusion-at-v2 |
+                v2 = abs(term(sinSeries(t), n)) -> abs(term(sinSeries(t), n)) = v2
+                [by discharge given-equal]
+            }
+          @single-valued-at-n |
+            forall v2: Real;
+              v2 = abs(term(sinSeries(t), n)) -> abs(term(sinSeries(t), n)) = v2
+            [by generalize generalize-v2]
+          @both-halves |
+            abs(term(sinSeries(t), n)) = abs(term(sinSeries(t), n))
+              and (forall v2: Real;
+              v2 = abs(term(sinSeries(t), n)) -> abs(term(sinSeries(t), n)) = v2)
+            [by both the-value-is-itself single-valued-at-n]
+          @conclusion-spec-at-n |
+            exists v: Real;
+              v = abs(term(sinSeries(t), n))
+              and (forall v2: Real; v2 = abs(term(sinSeries(t), n)) -> v = v2)
+            [by witness(abs(term(sinSeries(t), n))) both-halves]
+        }
+      @the-spec-is-single-valued |
+        forall n: Nat; exists v: Real;
+          v = abs(term(sinSeries(t), n))
+          and (forall v2: Real; v2 = abs(term(sinSeries(t), n)) -> v = v2)
+        [by generalize generalize-n-spec]
+      @a-magnitude-series-exists |
+        exists m: Series; forall n: Nat; term(m, n) = abs(term(sinSeries(t), n))
+        [using instantiation series.seriesFromSpec((fun n: Nat, v: Real => v = abs(term(sinSeries(t), n)))) the-spec-is-single-valued]
+      @with-the-magnitudes |
+        unpack m: Series from a-magnitude-series-exists {
+          @the-magnitudes |
+            forall n: Nat; term(m, n) = abs(term(sinSeries(t), n))
+            [by hypothesis with-the-magnitudes]
+          @generalize-n-nonneg |
+            fix n: Nat {
+              @the-magnitude-at-n |
+                term(m, n) = abs(term(sinSeries(t), n))
+                [using specialize the-magnitudes(n)]
+              @that-is-nonneg |
+                less_or_equal(ZERO, abs(term(sinSeries(t), n)))
+                [using specialize magnitudes-are-nonneg(term(sinSeries(t), n))]
+              @conclusion-nonneg-at-n |
+                less_or_equal(ZERO, term(m, n))
+                [by rewrite the-magnitude-at-n that-is-nonneg]
+            }
+          @magnitudes-nonneg |
+            forall n: Nat; less_or_equal(ZERO, term(m, n))
+            [by generalize generalize-n-nonneg]
+          @generalize-n-bound |
+            fix n: Nat {
+              @the-magnitude-at-n-again |
+                term(m, n) = abs(term(sinSeries(t), n))
+                [using specialize the-magnitudes(n)]
+              @the-bound |
+                less_or_equal(abs(term(sinSeries(t), n)), term(expSeries(abs(t)), n))
+                [using specialize dominated(t, n)]
+              @conclusion-bound-at-n |
+                less_or_equal(term(m, n), term(expSeries(abs(t)), n))
+                [by rewrite the-magnitude-at-n-again the-bound]
+            }
+          @magnitudes-bounded |
+            forall n: Nat; less_or_equal(term(m, n), term(expSeries(abs(t)), n))
+            [by generalize generalize-n-bound]
+          @the-dominator-is-summable |
+            summable(expSeries(abs(t)))
+            [using specialize the-exponential-is-summable(abs(t))]
+          @the-magnitudes-are-summable |
+            summable(m)
+            [using specialize comparison(m, expSeries(abs(t))) magnitudes-nonneg magnitudes-bounded the-dominator-is-summable]
+          @conclusion-with-the-magnitudes |
+            summable(sinSeries(t))
+            [using specialize absolute-convergence(sinSeries(t), m) the-magnitudes the-magnitudes-are-summable]
+        }
+      @conclusion-at-t |
+        summable(sinSeries(t))
+        [by unpacked with-the-magnitudes]
+    }
+  @conclusion |
+    forall t: Real; summable(sinSeries(t))
+    [by generalize generalize-t]
+qed
+
+// -- the obligations of the implicit definitions -----------------------------------------------
+
+// A TOTAL EXISTS for each series — `summable` unfolded.
+theorem theCosineSeriesHasATotal: forall t: Real;
+  exists total: Real; summableTo(cosSeries(t), total)
+proof
+  @summable-means-a-total |
+    forall s: Series; summable(s) iff (exists total: Real; summableTo(s, total))
+    [using import(series) theMeaningOfSummable]
+  @the-series-is-summable |
+    forall s: Real; summable(cosSeries(s))
+    [by cite theCosineSeriesIsSummable]
+  @generalize-t |
+    fix t: Real {
+      @summable-at-t |
+        summable(cosSeries(t))
+        [using specialize the-series-is-summable(t)]
+      @the-equivalence |
+        summable(cosSeries(t)) iff (exists total: Real; summableTo(cosSeries(t), total))
+        [using specialize summable-means-a-total(cosSeries(t))]
+      @forward |
+        summable(cosSeries(t)) -> (exists total: Real; summableTo(cosSeries(t), total))
+        [by equiv_forward the-equivalence]
+      @conclusion-at-t |
+        exists total: Real; summableTo(cosSeries(t), total)
+        [by modus_ponens forward summable-at-t]
+    }
+  @conclusion |
+    forall t: Real; exists total: Real; summableTo(cosSeries(t), total)
+    [by generalize generalize-t]
+qed
+
+// THE TOTAL IS UNIQUE, at the cosine series.
+theorem theCosineHasOneValue: forall t: Real;
+  forall v, w: Real; summableTo(cosSeries(t), v) -> summableTo(cosSeries(t), w) -> v = w
+proof
+  @totals-are-unique |
+    forall s: Series; forall t1, t2: Real;
+      summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [using import(series) aSummableSeriesHasOneTotal]
+  @generalize-t |
+    fix t: Real {
+      @conclusion-at-t |
+        forall v, w: Real;
+          summableTo(cosSeries(t), v) -> summableTo(cosSeries(t), w) -> v = w
+        [using specialize totals-are-unique(cosSeries(t))]
+    }
+  @conclusion |
+    forall t: Real; forall v, w: Real;
+      summableTo(cosSeries(t), v) -> summableTo(cosSeries(t), w) -> v = w
+    [by generalize generalize-t]
+qed
+
+// -- the obligations of the implicit definitions -----------------------------------------------
+
+// A TOTAL EXISTS for each series — `summable` unfolded.
+theorem theSineSeriesHasATotal: forall t: Real;
+  exists total: Real; summableTo(sinSeries(t), total)
+proof
+  @summable-means-a-total |
+    forall s: Series; summable(s) iff (exists total: Real; summableTo(s, total))
+    [using import(series) theMeaningOfSummable]
+  @the-series-is-summable |
+    forall s: Real; summable(sinSeries(s))
+    [by cite theSineSeriesIsSummable]
+  @generalize-t |
+    fix t: Real {
+      @summable-at-t |
+        summable(sinSeries(t))
+        [using specialize the-series-is-summable(t)]
+      @the-equivalence |
+        summable(sinSeries(t)) iff (exists total: Real; summableTo(sinSeries(t), total))
+        [using specialize summable-means-a-total(sinSeries(t))]
+      @forward |
+        summable(sinSeries(t)) -> (exists total: Real; summableTo(sinSeries(t), total))
+        [by equiv_forward the-equivalence]
+      @conclusion-at-t |
+        exists total: Real; summableTo(sinSeries(t), total)
+        [by modus_ponens forward summable-at-t]
+    }
+  @conclusion |
+    forall t: Real; exists total: Real; summableTo(sinSeries(t), total)
+    [by generalize generalize-t]
+qed
+
+// THE TOTAL IS UNIQUE, at the sine series.
+theorem theSineHasOneValue: forall t: Real;
+  forall v, w: Real; summableTo(sinSeries(t), v) -> summableTo(sinSeries(t), w) -> v = w
+proof
+  @totals-are-unique |
+    forall s: Series; forall t1, t2: Real;
+      summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [using import(series) aSummableSeriesHasOneTotal]
+  @generalize-t |
+    fix t: Real {
+      @conclusion-at-t |
+        forall v, w: Real;
+          summableTo(sinSeries(t), v) -> summableTo(sinSeries(t), w) -> v = w
+        [using specialize totals-are-unique(sinSeries(t))]
+    }
+  @conclusion |
+    forall t: Real; forall v, w: Real;
+      summableTo(sinSeries(t), v) -> summableTo(sinSeries(t), w) -> v = w
+    [by generalize generalize-t]
 qed
