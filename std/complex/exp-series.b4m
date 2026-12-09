@@ -33,6 +33,12 @@ theory normed_series <<< "std/real/normed-series.b4m"
 theory real_scale <<< "std/real/scale.b4m"
 theory cauchy_product <<< "std/real/normed-series/cauchy-product.b4m"
 theory exp_value <<< "std/real/normed-series/exp.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory real_sequence <<< "std/real/sequence.b4m"
+theory real_limit <<< "std/real/sequence/limit.b4m"
+theory real_series <<< "std/real/sequence/series.b4m"
+theory exp_nonnegative <<< "std/real/exp-series/nonnegative.b4m"
+theory real_exp_series <<< "std/real/exp-series.b4m"
 
 sort Nat = peano.Nat
 const NAT_ZERO = peano.ZERO
@@ -50,6 +56,19 @@ oper real_mul = real.mul
 oper real_recip = real.recip
 oper real_abs = real_abs_theory.abs
 oper toReal = real.toReal
+oper real_sub = real.sub
+oper real_neg = real.neg
+oper real_power = real_units.power
+pred real_less_than = real.less_than
+sort RealSeq = real_sequence.Seq
+oper real_at = real_sequence.at
+pred real_convergesTo = real_limit.convergesTo
+sort RealSeries = real_series.Series
+oper real_term = real_series.term
+oper real_sumUpTo = real_series.sumUpTo
+pred real_summableTo = real_series.summableTo
+oper realExpSeries = exp_nonnegative.expSeries
+oper real_exp = real_exp_series.exp
 
 sort Complex = complex.Complex
 const ZERO = complex.ZERO
@@ -191,6 +210,12 @@ intheory theExponentialIsItsSeriesTotal
 intheory theExponentialIsTheValueTheSeriesConvergesTo
 intheory theExponentialAtZeroIsOne
 intheory theExponentialIsMultiplicative
+intheory thePowerOfAnEmbeddedRealIsTheEmbeddedPower
+intheory theTermsAtAnEmbeddedRealAreEmbedded
+intheory theEmbeddingSubtracts
+intheory thePartialSumsOfAnEmbeddedSeriesAreEmbedded
+intheory anEmbeddedSeriesSumsToTheEmbeddedTotal
+intheory theComplexExponentialOfARealIsTheRealExponential
 
 // -- ℂ is an instance of the shared exponential ----------------------------------------------------
 model TheComplexExponential {
@@ -820,4 +845,622 @@ proof
   @conclusion |
     forall z, w: Complex; mul(exp(w), exp(z)) = exp(add(z, w))
     [using model(TheComplexExponential) exp_value.theExponentialIsMultiplicative]
+qed
+
+// -- agreement with the real exponential on the real line ----------------------------------------------
+//
+// `fromReal` is a ring homomorphism, so it carries powers, the terms of the series, the partial
+// sums, and finally the total: the series at an embedded real is the embedded real series, and
+// sums to the embedded real total. `exp(fromReal(r)) = fromReal(exp(r))` follows by uniqueness.
+
+// (fromReal r)ⁿ = fromReal(rⁿ), by induction on the exponent.
+theorem thePowerOfAnEmbeddedRealIsTheEmbeddedPower: forall r: Real; forall n: Nat;
+  power(fromReal(r), n) = fromReal(real_power(r, n))
+proof
+  @one-embeds-to-one |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @the-embedding-multiplies |
+    forall a, b: Real; fromReal(real_mul(a, b)) = mul(fromReal(a), fromReal(b))
+    [using import(complex) fromRealMul]
+  @generalize-r |
+    fix r: Real {
+      @the-empty-complex-power |
+        power(fromReal(r), NAT_ZERO) = ONE
+        [using specialize polar.powerZero(fromReal(r))]
+      @the-empty-real-power |
+        real_power(r, NAT_ZERO) = REAL_ONE
+        [using specialize real_units.powerZero(r)]
+      @the-empty-real-power-embeds |
+        fromReal(real_power(r, NAT_ZERO)) = ONE
+        [using chain the-empty-real-power one-embeds-to-one]
+      @the-empty-real-power-embeds-flipped |
+        ONE = fromReal(real_power(r, NAT_ZERO))
+        [by symmetry the-empty-real-power-embeds]
+      @base-case |
+        power(fromReal(r), NAT_ZERO) = fromReal(real_power(r, NAT_ZERO))
+        [using chain the-empty-complex-power the-empty-real-power-embeds-flipped]
+      @induction-step |
+        fix n: Nat {
+          @given-inductive-hypothesis |
+            assume power(fromReal(r), n) = fromReal(real_power(r, n)) {
+              @inductive-hypothesis |
+                power(fromReal(r), n) = fromReal(real_power(r, n))
+                [by hypothesis given-inductive-hypothesis]
+              @the-complex-power-steps |
+                power(fromReal(r), succ(n)) = mul(power(fromReal(r), n), fromReal(r))
+                [using specialize polar.powerSucc(fromReal(r), n)]
+              @by-the-hypothesis |
+                power(fromReal(r), succ(n)) = mul(fromReal(real_power(r, n)), fromReal(r))
+                [by rewrite inductive-hypothesis the-complex-power-steps]
+              @the-embeddings-multiply |
+                fromReal(real_mul(real_power(r, n), r)) = mul(fromReal(real_power(r, n)), fromReal(r))
+                [using specialize the-embedding-multiplies(real_power(r, n), r)]
+              @the-embeddings-multiply-flipped |
+                mul(fromReal(real_power(r, n)), fromReal(r)) = fromReal(real_mul(real_power(r, n), r))
+                [by symmetry the-embeddings-multiply]
+              @the-real-power-steps |
+                real_power(r, succ(n)) = real_mul(real_power(r, n), r)
+                [using specialize real_units.powerSucc(r, n)]
+              @the-real-power-steps-flipped |
+                real_mul(real_power(r, n), r) = real_power(r, succ(n))
+                [by symmetry the-real-power-steps]
+              @as-one-embedding |
+                power(fromReal(r), succ(n)) = fromReal(real_mul(real_power(r, n), r))
+                [using chain by-the-hypothesis the-embeddings-multiply-flipped]
+              @conclusion-at-successor |
+                power(fromReal(r), succ(n)) = fromReal(real_power(r, succ(n)))
+                [by rewrite the-real-power-steps-flipped as-one-embedding]
+            }
+          @conclusion-at-n |
+            power(fromReal(r), n) = fromReal(real_power(r, n)) ->
+              power(fromReal(r), succ(n)) = fromReal(real_power(r, succ(n)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-n |
+        forall n: Nat; power(fromReal(r), n) = fromReal(real_power(r, n)) ->
+          power(fromReal(r), succ(n)) = fromReal(real_power(r, succ(n)))
+        [by generalize induction-step]
+      @conclusion-at-r |
+        forall n: Nat; power(fromReal(r), n) = fromReal(real_power(r, n))
+        [using instantiation peano.induction((fun n: Nat => power(fromReal(r), n) = fromReal(real_power(r, n)))) base-case induction-step-for-all-n]
+    }
+  @conclusion |
+    forall r: Real; forall n: Nat; power(fromReal(r), n) = fromReal(real_power(r, n))
+    [by generalize generalize-r]
+qed
+
+// The terms of the series at an embedded real are the embedded terms of the real series.
+theorem theTermsAtAnEmbeddedRealAreEmbedded: forall r: Real; forall i: Nat;
+  term(expSeries(fromReal(r)), i) = fromReal(real_term(realExpSeries(r), i))
+proof
+  @the-complex-terms |
+    forall z: Complex; forall j: Nat;
+      term(expSeries(z), j) = scale(power(z, j), real_recip(toReal(factorial(j))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @the-real-terms |
+    forall x: Real; forall j: Nat;
+      real_term(realExpSeries(x), j) = real_mul(real_power(x, j), real_recip(toReal(factorial(j))))
+    [using import(exp_nonnegative) theExponentialSeriesHasItsTerms]
+  @the-divisors-are-nonzero |
+    forall j: Nat; real.nonzero(toReal(factorial(j)))
+    [using import(exp_nonnegative) anEmbeddedFactorialIsNonzero]
+  @the-scaling-clause |
+    forall u: Complex; forall c: Real; scale(u, c) = mul(u, fromReal(c))
+    [by definition(0) scale]
+  @the-embedding-multiplies |
+    forall a, b: Real; fromReal(real_mul(a, b)) = mul(fromReal(a), fromReal(b))
+    [using import(complex) fromRealMul]
+  @the-power-embeds |
+    forall x: Real; forall j: Nat; power(fromReal(x), j) = fromReal(real_power(x, j))
+    [by cite thePowerOfAnEmbeddedRealIsTheEmbeddedPower]
+  @generalize-r |
+    fix r: Real {
+      @generalize-i |
+        fix i: Nat {
+          @divisor-nonzero |
+            real.nonzero(toReal(factorial(i)))
+            [using specialize the-divisors-are-nonzero(i)]
+          @the-complex-term |
+            term(expSeries(fromReal(r)), i) = scale(power(fromReal(r), i), real_recip(toReal(factorial(i))))
+            [using specialize the-complex-terms(fromReal(r), i)]
+          @unfolded |
+            scale(power(fromReal(r), i), real_recip(toReal(factorial(i))))
+              = mul(power(fromReal(r), i), fromReal(real_recip(toReal(factorial(i)))))
+            [using specialize the-scaling-clause(power(fromReal(r), i), real_recip(toReal(factorial(i))))]
+          @the-power-embeds-here |
+            power(fromReal(r), i) = fromReal(real_power(r, i))
+            [using specialize the-power-embeds(r, i)]
+          @with-the-embedded-power |
+            scale(power(fromReal(r), i), real_recip(toReal(factorial(i))))
+              = mul(fromReal(real_power(r, i)), fromReal(real_recip(toReal(factorial(i)))))
+            [by rewrite the-power-embeds-here unfolded]
+          @the-embeddings-multiply |
+            fromReal(real_mul(real_power(r, i), real_recip(toReal(factorial(i)))))
+              = mul(fromReal(real_power(r, i)), fromReal(real_recip(toReal(factorial(i)))))
+            [using specialize the-embedding-multiplies(real_power(r, i), real_recip(toReal(factorial(i))))]
+          @the-embeddings-multiply-flipped |
+            mul(fromReal(real_power(r, i)), fromReal(real_recip(toReal(factorial(i)))))
+              = fromReal(real_mul(real_power(r, i), real_recip(toReal(factorial(i)))))
+            [by symmetry the-embeddings-multiply]
+          @the-real-term |
+            real_term(realExpSeries(r), i) = real_mul(real_power(r, i), real_recip(toReal(factorial(i))))
+            [using specialize the-real-terms(r, i)]
+          @the-real-term-flipped |
+            real_mul(real_power(r, i), real_recip(toReal(factorial(i)))) = real_term(realExpSeries(r), i)
+            [by symmetry the-real-term]
+          @as-the-embedded-real-term |
+            mul(fromReal(real_power(r, i)), fromReal(real_recip(toReal(factorial(i)))))
+              = fromReal(real_term(realExpSeries(r), i))
+            [by rewrite the-real-term-flipped the-embeddings-multiply-flipped]
+          @conclusion-at-i |
+            term(expSeries(fromReal(r)), i) = fromReal(real_term(realExpSeries(r), i))
+            [using chain the-complex-term with-the-embedded-power as-the-embedded-real-term]
+        }
+      @discharge-i |
+        forall i: Nat; term(expSeries(fromReal(r)), i) = fromReal(real_term(realExpSeries(r), i))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall r: Real; forall i: Nat; term(expSeries(fromReal(r)), i) = fromReal(real_term(realExpSeries(r), i))
+    [by generalize generalize-r]
+qed
+
+// fromReal(a − b) = fromReal(a) − fromReal(b): both differences are a sum with a negation.
+theorem theEmbeddingSubtracts: forall a, b: Real; fromReal(real_sub(a, b)) = sub(fromReal(a), fromReal(b))
+proof
+  @the-real-subtraction-clause |
+    forall x, y: Real; real_sub(x, y) = real_add(x, real_neg(y))
+    [using import(real) definition(0) sub]
+  @the-complex-subtraction-clause |
+    forall u, v: Complex; sub(u, v) = add(u, neg(v))
+    [using import(complex) definition(0) sub]
+  @the-embedding-adds |
+    forall x, y: Real; fromReal(real_add(x, y)) = add(fromReal(x), fromReal(y))
+    [using import(complex) fromRealAdd]
+  @the-embedding-negates |
+    forall x: Real; fromReal(real_neg(x)) = neg(fromReal(x))
+    [using import(complex) fromRealNeg]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @the-real-difference-unfolds |
+            real_sub(a, b) = real_add(a, real_neg(b))
+            [using specialize the-real-subtraction-clause(a, b)]
+          @the-embedding-reflexive |
+            fromReal(real_sub(a, b)) = fromReal(real_sub(a, b))
+            [by reflexivity]
+          @the-embedded-difference-unfolds |
+            fromReal(real_sub(a, b)) = fromReal(real_add(a, real_neg(b)))
+            [by rewrite the-real-difference-unfolds the-embedding-reflexive]
+          @the-embedding-splits |
+            fromReal(real_add(a, real_neg(b))) = add(fromReal(a), fromReal(real_neg(b)))
+            [using specialize the-embedding-adds(a, real_neg(b))]
+          @the-negation-embeds |
+            fromReal(real_neg(b)) = neg(fromReal(b))
+            [using specialize the-embedding-negates(b)]
+          @the-embedding-splits-plainly |
+            fromReal(real_add(a, real_neg(b))) = add(fromReal(a), neg(fromReal(b)))
+            [by rewrite the-negation-embeds the-embedding-splits]
+          @the-complex-difference-unfolds |
+            sub(fromReal(a), fromReal(b)) = add(fromReal(a), neg(fromReal(b)))
+            [using specialize the-complex-subtraction-clause(fromReal(a), fromReal(b))]
+          @the-complex-difference-folds |
+            add(fromReal(a), neg(fromReal(b))) = sub(fromReal(a), fromReal(b))
+            [by symmetry the-complex-difference-unfolds]
+          @conclusion-at-b |
+            fromReal(real_sub(a, b)) = sub(fromReal(a), fromReal(b))
+            [using chain the-embedded-difference-unfolds the-embedding-splits-plainly the-complex-difference-folds]
+        }
+      @discharge-b |
+        forall b: Real; fromReal(real_sub(a, b)) = sub(fromReal(a), fromReal(b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real; fromReal(real_sub(a, b)) = sub(fromReal(a), fromReal(b))
+    [by generalize generalize-a]
+qed
+
+// A series whose terms are embedded real terms has embedded partial sums.
+theorem thePartialSumsOfAnEmbeddedSeriesAreEmbedded: forall e: Series; forall s: RealSeries;
+  (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) ->
+  (forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)))
+proof
+  @the-complex-sum-starts-empty |
+    forall e2: Series; sumUpTo(e2, NAT_ZERO) = ZERO
+    [using import(cseries) theEmptySumIsZero]
+  @the-complex-sum-steps |
+    forall e2: Series; forall k: Nat; sumUpTo(e2, succ(k)) = add(sumUpTo(e2, k), term(e2, k))
+    [using import(cseries) aPartialSumAppendsTheNextTerm]
+  @the-real-sum-starts-empty |
+    forall s2: RealSeries; real_sumUpTo(s2, NAT_ZERO) = REAL_ZERO
+    [using import(real_series) theEmptySumIsZero]
+  @the-real-sum-steps |
+    forall s2: RealSeries; forall k: Nat; real_sumUpTo(s2, succ(k)) = real_add(real_sumUpTo(s2, k), real_term(s2, k))
+    [using import(real_series) aPartialSumAppendsTheNextTerm]
+  @the-real-zero-embeds |
+    fromReal(REAL_ZERO) = ZERO
+    [using import(complex) fromRealZero]
+  @the-embedding-adds |
+    forall x, y: Real; fromReal(real_add(x, y)) = add(fromReal(x), fromReal(y))
+    [using import(complex) fromRealAdd]
+  @generalize-e |
+    fix e: Series {
+      @generalize-s |
+        fix s: RealSeries {
+          @given-the-terms |
+            assume forall i: Nat; term(e, i) = fromReal(real_term(s, i)) {
+              @the-terms |
+                forall i: Nat; term(e, i) = fromReal(real_term(s, i))
+                [by hypothesis given-the-terms]
+              @the-complex-sum-at-zero |
+                sumUpTo(e, NAT_ZERO) = ZERO
+                [using specialize the-complex-sum-starts-empty(e)]
+              @the-real-sum-at-zero |
+                real_sumUpTo(s, NAT_ZERO) = REAL_ZERO
+                [using specialize the-real-sum-starts-empty(s)]
+              @the-real-sum-at-zero-embeds |
+                fromReal(real_sumUpTo(s, NAT_ZERO)) = ZERO
+                [using chain the-real-sum-at-zero the-real-zero-embeds]
+              @the-real-sum-at-zero-embeds-flipped |
+                ZERO = fromReal(real_sumUpTo(s, NAT_ZERO))
+                [by symmetry the-real-sum-at-zero-embeds]
+              @base-case |
+                sumUpTo(e, NAT_ZERO) = fromReal(real_sumUpTo(s, NAT_ZERO))
+                [using chain the-complex-sum-at-zero the-real-sum-at-zero-embeds-flipped]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)) {
+                      @inductive-hypothesis |
+                        sumUpTo(e, k) = fromReal(real_sumUpTo(s, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-complex-sum-steps-here |
+                        sumUpTo(e, succ(k)) = add(sumUpTo(e, k), term(e, k))
+                        [using specialize the-complex-sum-steps(e, k)]
+                      @the-term-at-k |
+                        term(e, k) = fromReal(real_term(s, k))
+                        [using specialize the-terms(k)]
+                      @with-the-embedded-term |
+                        sumUpTo(e, succ(k)) = add(sumUpTo(e, k), fromReal(real_term(s, k)))
+                        [by rewrite the-term-at-k the-complex-sum-steps-here]
+                      @with-the-embedded-sum |
+                        sumUpTo(e, succ(k)) = add(fromReal(real_sumUpTo(s, k)), fromReal(real_term(s, k)))
+                        [by rewrite inductive-hypothesis with-the-embedded-term]
+                      @the-embedding-splits |
+                        fromReal(real_add(real_sumUpTo(s, k), real_term(s, k))) = add(fromReal(real_sumUpTo(s, k)), fromReal(real_term(s, k)))
+                        [using specialize the-embedding-adds(real_sumUpTo(s, k), real_term(s, k))]
+                      @the-embedding-joins |
+                        add(fromReal(real_sumUpTo(s, k)), fromReal(real_term(s, k))) = fromReal(real_add(real_sumUpTo(s, k), real_term(s, k)))
+                        [by symmetry the-embedding-splits]
+                      @the-real-sum-steps-here |
+                        real_sumUpTo(s, succ(k)) = real_add(real_sumUpTo(s, k), real_term(s, k))
+                        [using specialize the-real-sum-steps(s, k)]
+                      @the-real-sum-steps-flipped |
+                        real_add(real_sumUpTo(s, k), real_term(s, k)) = real_sumUpTo(s, succ(k))
+                        [by symmetry the-real-sum-steps-here]
+                      @as-one-embedding |
+                        sumUpTo(e, succ(k)) = fromReal(real_add(real_sumUpTo(s, k), real_term(s, k)))
+                        [using chain with-the-embedded-sum the-embedding-joins]
+                      @conclusion-at-successor |
+                        sumUpTo(e, succ(k)) = fromReal(real_sumUpTo(s, succ(k)))
+                        [by rewrite the-real-sum-steps-flipped as-one-embedding]
+                    }
+                  @conclusion-at-k |
+                    sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)) -> sumUpTo(e, succ(k)) = fromReal(real_sumUpTo(s, succ(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)) -> sumUpTo(e, succ(k)) = fromReal(real_sumUpTo(s, succ(k)))
+                [by generalize induction-step]
+              @conclusion-for-all-k |
+                forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k))
+                [using instantiation peano.induction((fun k: Nat => sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)))) base-case induction-step-for-all-k]
+            }
+          @conclusion-at-s |
+            (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) -> (forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)))
+            [by discharge given-the-terms]
+        }
+      @discharge-s |
+        forall s: RealSeries;
+          (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) -> (forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall e: Series; forall s: RealSeries;
+      (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) ->
+      (forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k)))
+    [by generalize generalize-e]
+qed
+
+// AN EMBEDDED SERIES SUMS TO THE EMBEDDED TOTAL: its partial sums are the embedded real partial
+// sums, and the embedding preserves every distance, so the real ε–N condition is the complex one.
+theorem anEmbeddedSeriesSumsToTheEmbeddedTotal: forall e: Series; forall s: RealSeries; forall t: Real;
+  (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) ->
+  real_summableTo(s, t) ->
+  summableTo(e, fromReal(t))
+proof
+  @the-real-meaning |
+    forall s2: RealSeries; forall total: Real;
+      real_summableTo(s2, total) iff
+      (exists p: RealSeq; (forall k: Nat; real_at(p, k) = real_sumUpTo(s2, k)) and real_convergesTo(p, total))
+    [using import(real_series) theMeaningOfSummableTo]
+  @the-real-convergence-meaning |
+    forall p2: RealSeq; forall el: Real;
+      real_convergesTo(p2, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      peano.less_than(n, i) -> real_less_than(real_abs(real_sub(real_at(p2, i), el)), ep))
+    [using import(real_limit) convergesToMeaning]
+  @the-complex-meaning |
+    forall e2: Series; forall total: Complex;
+      summableTo(e2, total) iff
+      (exists q: Seq; (forall k: Nat; at(q, k) = sumUpTo(e2, k)) and convergesTo(q, total))
+    [using import(cseries) theMeaningOfSummableTo]
+  @the-complex-partial-sums-exist |
+    forall e2: Series; exists q: Seq; forall k: Nat; at(q, k) = sumUpTo(e2, k)
+    [using import(cseries) thePartialSumSequenceExists]
+  @the-complex-convergence-meaning |
+    forall q2: Seq; forall el: Complex;
+      convergesTo(q2, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      peano.less_than(n, i) -> real_less_than(abs(sub(at(q2, i), el)), ep))
+    [using import(limit) theMeaningOfConvergence]
+  @the-partial-sums-embed |
+    forall e2: Series; forall s2: RealSeries;
+      (forall i: Nat; term(e2, i) = fromReal(real_term(s2, i))) ->
+      (forall k: Nat; sumUpTo(e2, k) = fromReal(real_sumUpTo(s2, k)))
+    [by cite thePartialSumsOfAnEmbeddedSeriesAreEmbedded]
+  @the-embedding-subtracts |
+    forall a, b: Real; fromReal(real_sub(a, b)) = sub(fromReal(a), fromReal(b))
+    [by cite theEmbeddingSubtracts]
+  @the-modulus-of-an-embedded-real |
+    forall a: Real; abs(fromReal(a)) = real_abs(a)
+    [using import(complex_modulus) theModulusOfARealIsItsAbsoluteValue]
+  @generalize-e |
+    fix e: Series {
+      @generalize-s |
+        fix s: RealSeries {
+          @generalize-t |
+            fix t: Real {
+              @given-the-terms |
+                assume forall i: Nat; term(e, i) = fromReal(real_term(s, i)) {
+                  @given-the-real-total |
+                    assume real_summableTo(s, t) {
+                      @the-terms |
+                        forall i: Nat; term(e, i) = fromReal(real_term(s, i))
+                        [by hypothesis given-the-terms]
+                      @the-real-total |
+                        real_summableTo(s, t)
+                        [by hypothesis given-the-real-total]
+                      @the-real-meaning-here |
+                        real_summableTo(s, t) iff
+                          (exists p: RealSeq; (forall k: Nat; real_at(p, k) = real_sumUpTo(s, k)) and real_convergesTo(p, t))
+                        [using specialize the-real-meaning(s, t)]
+                      @a-real-partial-sum-sequence-exists |
+                        exists p: RealSeq; (forall k: Nat; real_at(p, k) = real_sumUpTo(s, k)) and real_convergesTo(p, t)
+                        [using tautology the-real-meaning-here the-real-total]
+                      @the-sums-embed |
+                        forall k: Nat; sumUpTo(e, k) = fromReal(real_sumUpTo(s, k))
+                        [using specialize the-partial-sums-embed(e, s) the-terms]
+                      @a-complex-partial-sum-sequence-exists |
+                        exists q: Seq; forall k: Nat; at(q, k) = sumUpTo(e, k)
+                        [using specialize the-complex-partial-sums-exist(e)]
+                      @with-real-sums-p |
+                        unpack p: RealSeq from a-real-partial-sum-sequence-exists {
+                          @p-is-the-sums-and-converges |
+                            (forall k: Nat; real_at(p, k) = real_sumUpTo(s, k)) and real_convergesTo(p, t)
+                            [by hypothesis with-real-sums-p]
+                          @p-is-the-sums |
+                            forall k: Nat; real_at(p, k) = real_sumUpTo(s, k)
+                            [by and_lhs p-is-the-sums-and-converges]
+                          @p-converges |
+                            real_convergesTo(p, t)
+                            [by and_rhs p-is-the-sums-and-converges]
+                          @p-convergence-here |
+                            real_convergesTo(p, t) iff
+                              (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                              exists n: Nat; forall i: Nat;
+                              peano.less_than(n, i) -> real_less_than(real_abs(real_sub(real_at(p, i), t)), ep))
+                            [using specialize the-real-convergence-meaning(p, t)]
+                          @the-real-condition |
+                            forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                              exists n: Nat; forall i: Nat;
+                              peano.less_than(n, i) -> real_less_than(real_abs(real_sub(real_at(p, i), t)), ep)
+                            [using tautology p-convergence-here p-converges]
+                          @with-complex-sums-q |
+                            unpack q: Seq from a-complex-partial-sum-sequence-exists {
+                              @q-is-the-sums |
+                                forall k: Nat; at(q, k) = sumUpTo(e, k)
+                                [by hypothesis with-complex-sums-q]
+                              @generalize-ep |
+                                fix ep: Real {
+                                  @given-ep-positive |
+                                    assume real_less_than(REAL_ZERO, ep) {
+                                      @ep-positive |
+                                        real_less_than(REAL_ZERO, ep)
+                                        [by hypothesis given-ep-positive]
+                                      @a-threshold-exists |
+                                        exists n: Nat; forall i: Nat;
+                                          peano.less_than(n, i) -> real_less_than(real_abs(real_sub(real_at(p, i), t)), ep)
+                                        [using specialize the-real-condition(ep) ep-positive]
+                                      @with-threshold-n |
+                                        unpack n: Nat from a-threshold-exists {
+                                          @past-n |
+                                            forall i: Nat;
+                                              peano.less_than(n, i) -> real_less_than(real_abs(real_sub(real_at(p, i), t)), ep)
+                                            [by hypothesis with-threshold-n]
+                                          @generalize-i |
+                                            fix i: Nat {
+                                              @given-i-past-n |
+                                                assume peano.less_than(n, i) {
+                                                  @i-past-n |
+                                                    peano.less_than(n, i)
+                                                    [by hypothesis given-i-past-n]
+                                                  @the-real-sums-are-close |
+                                                    real_less_than(real_abs(real_sub(real_at(p, i), t)), ep)
+                                                    [using specialize past-n(i) i-past-n]
+                                                  @p-at-i |
+                                                    real_at(p, i) = real_sumUpTo(s, i)
+                                                    [using specialize p-is-the-sums(i)]
+                                                  @the-real-sums-are-close-in-sums |
+                                                    real_less_than(real_abs(real_sub(real_sumUpTo(s, i), t)), ep)
+                                                    [by rewrite p-at-i the-real-sums-are-close]
+                                                  @q-at-i |
+                                                    at(q, i) = sumUpTo(e, i)
+                                                    [using specialize q-is-the-sums(i)]
+                                                  @the-sum-at-i-embeds |
+                                                    sumUpTo(e, i) = fromReal(real_sumUpTo(s, i))
+                                                    [using specialize the-sums-embed(i)]
+                                                  @q-at-i-embedded |
+                                                    at(q, i) = fromReal(real_sumUpTo(s, i))
+                                                    [using chain q-at-i the-sum-at-i-embeds]
+                                                  @the-difference-embeds |
+                                                    fromReal(real_sub(real_sumUpTo(s, i), t)) = sub(fromReal(real_sumUpTo(s, i)), fromReal(t))
+                                                    [using specialize the-embedding-subtracts(real_sumUpTo(s, i), t)]
+                                                  @the-difference-embeds-flipped |
+                                                    sub(fromReal(real_sumUpTo(s, i)), fromReal(t)) = fromReal(real_sub(real_sumUpTo(s, i), t))
+                                                    [by symmetry the-difference-embeds]
+                                                  @the-modulus-of-the-embedded-difference |
+                                                    abs(fromReal(real_sub(real_sumUpTo(s, i), t))) = real_abs(real_sub(real_sumUpTo(s, i), t))
+                                                    [using specialize the-modulus-of-an-embedded-real(real_sub(real_sumUpTo(s, i), t))]
+                                                  @the-distance-reflexive |
+                                                    abs(sub(fromReal(real_sumUpTo(s, i)), fromReal(t))) = abs(sub(fromReal(real_sumUpTo(s, i)), fromReal(t)))
+                                                    [by reflexivity]
+                                                  @the-distance-as-an-embedded-modulus |
+                                                    abs(sub(fromReal(real_sumUpTo(s, i)), fromReal(t))) = abs(fromReal(real_sub(real_sumUpTo(s, i), t)))
+                                                    [by rewrite the-difference-embeds-flipped the-distance-reflexive]
+                                                  @the-distance |
+                                                    abs(sub(fromReal(real_sumUpTo(s, i)), fromReal(t))) = real_abs(real_sub(real_sumUpTo(s, i), t))
+                                                    [using chain the-distance-as-an-embedded-modulus the-modulus-of-the-embedded-difference]
+                                                  @the-distance-is-small |
+                                                    real_less_than(abs(sub(fromReal(real_sumUpTo(s, i)), fromReal(t))), ep)
+                                                    [by rewrite the-distance the-real-sums-are-close-in-sums]
+                                                  @conclusion-at-i |
+                                                    real_less_than(abs(sub(at(q, i), fromReal(t))), ep)
+                                                    [by rewrite q-at-i-embedded the-distance-is-small]
+                                                }
+                                              @conclusion-past-n |
+                                                peano.less_than(n, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep)
+                                                [by discharge given-i-past-n]
+                                            }
+                                          @past-n-q-is-close |
+                                            forall i: Nat; peano.less_than(n, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep)
+                                            [by generalize generalize-i]
+                                          @a-complex-threshold-exists |
+                                            exists n2: Nat; forall i: Nat;
+                                              peano.less_than(n2, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep)
+                                            [by witness(n) past-n-q-is-close]
+                                        }
+                                      @conclusion-a-complex-threshold-exists |
+                                        exists n2: Nat; forall i: Nat;
+                                          peano.less_than(n2, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep)
+                                        [by unpacked with-threshold-n]
+                                    }
+                                  @conclusion-at-ep |
+                                    real_less_than(REAL_ZERO, ep) ->
+                                      (exists n2: Nat; forall i: Nat;
+                                      peano.less_than(n2, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep))
+                                    [by discharge given-ep-positive]
+                                }
+                              @the-complex-condition |
+                                forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  (exists n2: Nat; forall i: Nat;
+                                  peano.less_than(n2, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep))
+                                [by generalize generalize-ep]
+                              @q-convergence-here |
+                                convergesTo(q, fromReal(t)) iff
+                                  (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                  exists n: Nat; forall i: Nat;
+                                  peano.less_than(n, i) -> real_less_than(abs(sub(at(q, i), fromReal(t))), ep))
+                                [using specialize the-complex-convergence-meaning(q, fromReal(t))]
+                              @q-converges |
+                                convergesTo(q, fromReal(t))
+                                [using tautology q-convergence-here the-complex-condition]
+                              @q-is-the-sums-and-converges |
+                                (forall k: Nat; at(q, k) = sumUpTo(e, k)) and convergesTo(q, fromReal(t))
+                                [by both q-is-the-sums q-converges]
+                              @a-witness-exists |
+                                exists q2: Seq; (forall k: Nat; at(q2, k) = sumUpTo(e, k)) and convergesTo(q2, fromReal(t))
+                                [by witness(q) q-is-the-sums-and-converges]
+                              @the-complex-meaning-here |
+                                summableTo(e, fromReal(t)) iff
+                                  (exists q2: Seq; (forall k: Nat; at(q2, k) = sumUpTo(e, k)) and convergesTo(q2, fromReal(t)))
+                                [using specialize the-complex-meaning(e, fromReal(t))]
+                              @conclusion-with-q |
+                                summableTo(e, fromReal(t))
+                                [using tautology the-complex-meaning-here a-witness-exists]
+                            }
+                          @conclusion-with-p |
+                            summableTo(e, fromReal(t))
+                            [by unpacked with-complex-sums-q]
+                        }
+                      @conclusion-given-the-total |
+                        summableTo(e, fromReal(t))
+                        [by unpacked with-real-sums-p]
+                    }
+                  @conclusion-given-the-terms |
+                    real_summableTo(s, t) -> summableTo(e, fromReal(t))
+                    [by discharge given-the-real-total]
+                }
+              @conclusion-at-t |
+                (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) -> real_summableTo(s, t) -> summableTo(e, fromReal(t))
+                [by discharge given-the-terms]
+            }
+          @discharge-t |
+            forall t: Real;
+              (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) -> real_summableTo(s, t) -> summableTo(e, fromReal(t))
+            [by generalize generalize-t]
+        }
+      @discharge-s |
+        forall s: RealSeries; forall t: Real;
+          (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) -> real_summableTo(s, t) -> summableTo(e, fromReal(t))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall e: Series; forall s: RealSeries; forall t: Real;
+      (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) ->
+      real_summableTo(s, t) ->
+      summableTo(e, fromReal(t))
+    [by generalize generalize-e]
+qed
+
+// THE COMPLEX EXPONENTIAL OF A REAL IS THE REAL EXPONENTIAL: the series at `fromReal(r)` is the
+// embedded real series, which sums to the embedded real exponential; the total is unique.
+theorem theComplexExponentialOfARealIsTheRealExponential: forall r: Real;
+  exp(fromReal(r)) = fromReal(real_exp(r))
+proof
+  @the-terms-embed |
+    forall x: Real; forall i: Nat; term(expSeries(fromReal(x)), i) = fromReal(real_term(realExpSeries(x), i))
+    [by cite theTermsAtAnEmbeddedRealAreEmbedded]
+  @the-real-series-sums-to-the-real-exponential |
+    forall x: Real; real_summableTo(realExpSeries(x), real_exp(x))
+    [using import(real_exp_series) theExponentialSeriesSumsToTheExponential]
+  @an-embedded-series-sums-to-the-embedded-total |
+    forall e: Series; forall s: RealSeries; forall t: Real;
+      (forall i: Nat; term(e, i) = fromReal(real_term(s, i))) -> real_summableTo(s, t) -> summableTo(e, fromReal(t))
+    [by cite anEmbeddedSeriesSumsToTheEmbeddedTotal]
+  @the-value-is-the-total |
+    forall z: Complex; forall total: Complex; summableTo(expSeries(z), total) -> exp(z) = total
+    [by cite theExponentialIsTheValueTheSeriesConvergesTo]
+  @generalize-r |
+    fix r: Real {
+      @the-terms-at-r |
+        forall i: Nat; term(expSeries(fromReal(r)), i) = fromReal(real_term(realExpSeries(r), i))
+        [using specialize the-terms-embed(r)]
+      @the-real-series-at-r-sums |
+        real_summableTo(realExpSeries(r), real_exp(r))
+        [using specialize the-real-series-sums-to-the-real-exponential(r)]
+      @the-embedded-series-sums |
+        summableTo(expSeries(fromReal(r)), fromReal(real_exp(r)))
+        [using specialize an-embedded-series-sums-to-the-embedded-total(expSeries(fromReal(r)), realExpSeries(r), real_exp(r)) the-terms-at-r the-real-series-at-r-sums]
+      @conclusion-at-r |
+        exp(fromReal(r)) = fromReal(real_exp(r))
+        [using specialize the-value-is-the-total(fromReal(r), fromReal(real_exp(r))) the-embedded-series-sums]
+    }
+  @conclusion |
+    forall r: Real; exp(fromReal(r)) = fromReal(real_exp(r))
+    [by generalize generalize-r]
 qed
