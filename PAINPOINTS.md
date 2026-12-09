@@ -2049,3 +2049,39 @@ in the model's own file, `normed_series.dist: dist` — which is what
 **THE FIX WANTED.** Either accept a qualified macro as a `:` target uniformly (it is a macro
 either way; the mapping could expand it once) or reject it uniformly at the block, with the
 local-macro form named in the message. The root-dependence is the bug.
+
+## 48. A MODEL BLOCK THAT NAMES AN ALIAS BUT NOT THE ROOT FAILS AT THE CITATION, NOT AT THE BLOCK
+
+**Live; the rule is in GUIDE.md "What a mapping names", the fix is to name the root.**
+
+**THE SYMPTOM.** A block maps a theory through a re-exporting file's aliases —
+`group_power.Grp: Perm`, `group_power.op: compose`, `group_power.opAssoc <- composeAssoc` —
+and transfers fine until a transferred proof reaches `group.b4m`'s own theorems, which are
+re-proved in `group.b4m`'s spelling. Nothing there was named, so `Grp`/`op` stay, and the
+failure surfaces at the first step that meets both spellings: `expected sort 'Grp', got 'Fn'`
+at a `specialize`, or — when the block mixes spellings, naming `group.opAssoc` at the root but
+`op` through the alias — `assoc: sides differ by more than associativity` inside `group.b4m`,
+with a lemma over `compose` and a goal over `op`. Neither message names the block or the
+missing spelling.
+
+**THE MECHANISM, which is correct.** A model maps the spellings it writes; an alias follows
+the name it aliases, never the other way round. Mapping `group_power.Grp` cannot reach
+`group.Grp`, because that would also drag every OTHER alias of `group.Grp` along — the thing
+the two-roles design needs it not to do.
+
+**THE FIX.** Name the ROOT: `group.Grp: Perm`, `group.op: compose`, `group.opAssoc <- …`.
+Every alias above it then follows, so the alias-level lines become redundant and can go.
+`2b4m debug model` lists the block per namespace; a namespace whose root the proofs reach
+but which the block never names is the gap.
+
+**THE FIX WANTED.** When a transferred step fails a sort match and the mismatched sort has a
+spelling the model never named while an ALIAS of it is named, say so: "`group.Grp` is not
+mapped; the block names `group_power.Grp`, an alias of it — name the root." The information
+is at the failure site (the sort Index and the block's entries carry their rootness).
+
+**TWO RESIDUALS, by design.** A site that holds an elaborated TERM and no spelling (guard
+relativization of a binder's sort, a schema argument's sort) reads what the model does to the
+ROOT spelling — so a guarded model over a two-role source relativizes both roles alike. And a
+composed model is complete as an OUTER only: its entries keep no target spelling, so it must
+not be the inner of a further composition (`Prove` never does that; `debug accelerant`
+composes left to right for the same reason).

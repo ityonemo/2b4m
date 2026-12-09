@@ -228,6 +228,14 @@ where a bare numeral could satisfy either, which is the one place to read twice.
 
 ## Aliasing, not re-declaring
 
+**A MODEL MAPS SPELLINGS — NAME THE ROOT.** A `model` block maps the `(namespace, name)`
+pairs it writes; an alias follows the name it aliases, and nothing else moves. So a block that
+models `group` names `group.Grp`, `group.op`, `group.opAssoc` — not `group_power.Grp` or
+`subgroup.grpAssoc`, which move only that spelling and leave `group.b4m`'s own proofs, re-proved
+under the model, at `Grp` (PAINPOINTS 48). Naming an alias ALONE is the two-roles trick: one
+entity under two spellings in a source file, a model moving one of them (`std/real/exp.b4m`'s
+value role versus its magnitude role). Reach for it only when that is what you mean.
+
 **A MODEL SOURCE'S DEFINITION BLOCK CANNOT BE AN ALIAS.** Where a carrier discharges a symbol
 arm-for-arm with `<-` (the definitional-discharge form), the source must hold a real definition
 block: an alias is a symbol with no clauses, and there is nothing for `<-` to pair against —
