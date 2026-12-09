@@ -94,10 +94,12 @@ intheory theSecondTermIsTheBase
 intheory theFirstPartialSumIsOne
 intheory theMagnitudesAreTheTermsAtTheMagnitude
 intheory theTailTermsAreGeometricBelowAHalf
+intheory theTailTermsDecayGeometricallyPastAnyThreshold
 intheory onePlusAGapIsItsSuccessor
 intheory theTailTermsAreUnderTheScaledGeometric
 intheory theFirstTermIsOne
 intheory theCrossTermIsTheBinomialSummandOverTheFactorial
+intheory theNextTermIsAtMostHalfOfTheTermPastTheThreshold
 
 // THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
 // `factorial(i)` is a successor, and the embedding of a successor is positive.
@@ -506,7 +508,7 @@ qed
 // PAST THE THRESHOLD EACH TERM IS AT MOST HALF THE ONE BEFORE: the recursion scales a term by
 // `x/(i+1)`, and that scale is at most 1/2 once `n <= i` with `2x <= n`. This is the exponential's
 // whole contribution to its own summability; the rest is the ratio test.
-lemma theNextTermIsAtMostHalfOfTheTermPastTheThreshold: forall x: Real; forall e: Series; forall n: Nat;
+theorem theNextTermIsAtMostHalfOfTheTermPastTheThreshold: forall x: Real; forall e: Series; forall n: Nat;
   (forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))) ->
   less_or_equal(ZERO, x) ->
   less_or_equal(mul(TWO, x), toReal(n)) ->
@@ -1933,4 +1935,117 @@ proof
       nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn ->
       mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
     [by generalize generalize-c]
+qed
+
+// THE TAIL TERMS DECAY GEOMETRICALLY PAST ANY THRESHOLD: for `2x <= toReal(n)`, the exponential
+// series' terms from index `n` on are at most `term(expSeries(x), n) · (1/2)^g`.
+//
+// The threshold-1 case is `theTailTermsAreGeometricBelowAHalf`, whose hypothesis `2x <= 1`
+// confines it to `|x| <= 1/2`. The two facts it leans on —
+// `theNextTermIsAtMostHalfOfTheTermPastTheThreshold` and
+// `ratio.aRatioBoundDecaysGeometrically` — are already generic in the threshold, so the only
+// thing the narrow statement was doing was fixing `n` to 1.
+//
+// WHAT THE WIDTH BUYS. A caller at `x = 2` takes `n = 8`: the hypothesis `4 <= 8` holds, where
+// `4 <= 1` does not. That is what makes a sign of `cos` reachable — the near-zero bounds are all
+// guarded by `2|x| <= 1` and say nothing at `x = 2`.
+theorem theTailTermsDecayGeometricallyPastAnyThreshold: forall x: Real; forall n: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(mul(TWO, x), toReal(n)) ->
+  (forall g: Nat;
+  less_or_equal(term(expSeries(x), peano.add(n, g)),
+  mul(term(expSeries(x), n), power(recip(TWO), g))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @two-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @half-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+  @half-nonneg |
+    less_or_equal(ZERO, recip(TWO))
+    [by either_lhs half-positive]
+  @the-terms |
+    forall y: Real; forall i: Nat;
+      term(expSeries(y), i) = mul(power(y, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @the-ratio-past-the-threshold |
+    forall y: Real; forall e: Series; forall m: Nat;
+      (forall j: Nat; term(e, j) = mul(power(y, j), recip(toReal(factorial(j))))) ->
+      less_or_equal(ZERO, y) ->
+      less_or_equal(mul(TWO, y), toReal(m)) ->
+      (forall i: Nat; peano.less_or_equal(m, i) ->
+      less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+    [by cite theNextTermIsAtMostHalfOfTheTermPastTheThreshold]
+  @the-decay |
+    forall s: Series; forall r: Real; forall m: Nat;
+      less_or_equal(ZERO, r) ->
+      (forall i: Nat; peano.less_or_equal(m, i) ->
+      less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+      (forall g: Nat; less_or_equal(term(s, peano.add(m, g)), mul(term(s, m), power(r, g))))
+    [using import(ratio) aRatioBoundDecaysGeometrically]
+  @generalize-x |
+    fix x: Real {
+      @generalize-threshold |
+        fix n: Nat {
+          @given-nonneg |
+            assume less_or_equal(ZERO, x) {
+              @given-past-the-threshold |
+                assume less_or_equal(mul(TWO, x), toReal(n)) {
+                  @x-nonneg |
+                    less_or_equal(ZERO, x)
+                    [by hypothesis given-nonneg]
+                  @past-the-threshold |
+                    less_or_equal(mul(TWO, x), toReal(n))
+                    [by hypothesis given-past-the-threshold]
+                  @the-terms-at-x |
+                    forall i: Nat;
+                      term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+                    [using specialize the-terms(x)]
+                  @the-ratio-bound |
+                    forall i: Nat; peano.less_or_equal(n, i) ->
+                      less_or_equal(term(expSeries(x), succ(i)),
+                      mul(recip(TWO), term(expSeries(x), i)))
+                    [using specialize the-ratio-past-the-threshold(x, expSeries(x), n) the-terms-at-x x-nonneg past-the-threshold]
+                  @conclusion-past-the-threshold |
+                    forall g: Nat;
+                      less_or_equal(term(expSeries(x), peano.add(n, g)),
+                      mul(term(expSeries(x), n), power(recip(TWO), g)))
+                    [using specialize the-decay(expSeries(x), recip(TWO), n) half-nonneg the-ratio-bound]
+                }
+              @conclusion-nonneg |
+                less_or_equal(mul(TWO, x), toReal(n)) ->
+                  (forall g: Nat;
+                  less_or_equal(term(expSeries(x), peano.add(n, g)),
+                  mul(term(expSeries(x), n), power(recip(TWO), g))))
+                [by discharge given-past-the-threshold]
+            }
+          @conclusion-at-the-threshold |
+            less_or_equal(ZERO, x) ->
+              less_or_equal(mul(TWO, x), toReal(n)) ->
+              (forall g: Nat;
+              less_or_equal(term(expSeries(x), peano.add(n, g)),
+              mul(term(expSeries(x), n), power(recip(TWO), g))))
+            [by discharge given-nonneg]
+        }
+      @discharge-threshold |
+        forall n: Nat;
+          less_or_equal(ZERO, x) ->
+          less_or_equal(mul(TWO, x), toReal(n)) ->
+          (forall g: Nat;
+          less_or_equal(term(expSeries(x), peano.add(n, g)),
+          mul(term(expSeries(x), n), power(recip(TWO), g))))
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall x: Real; forall n: Nat;
+      less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      (forall g: Nat;
+      less_or_equal(term(expSeries(x), peano.add(n, g)),
+      mul(term(expSeries(x), n), power(recip(TWO), g))))
+    [by generalize generalize-x]
 qed
