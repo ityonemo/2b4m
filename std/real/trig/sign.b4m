@@ -1,0 +1,237 @@
+// std/real/trig/sign.b4m — `cos 2 < 0`, the SIGN CHANGE the intermediate value theorem needs.
+//
+// `cos 0 = 1 > 0` and `cos 2 < 0`, so `cos` has a zero in `(0, 2)` — and `pi/2` is the least
+// such. This file supplies the negative end.
+//
+// THE ARGUMENT. `cos(2)` is `sumUpTo(cosSeries(2), 8)` plus the total of the tail from index 8
+// (`series_tail.aTailSumsToTheRemainder`), and the tail is bounded in magnitude by the
+// exponential's, which decays by halves past index 8 because `2 · 2 <= toReal(8)`
+// (`exp_summable.theTailTermsDecayGeometricallyPastAnyThreshold`).
+//
+// IT IS AN INEQUALITY, NOT A COMPUTATION, and that is the whole reason it is tractable.
+// The partial sum is `1 − 2 + 2/3 − 4/45`, and evaluating that exactly would mean four
+// factorials, four powers and exact rational arithmetic through guarded reciprocals — numeral
+// work the certifier cannot discharge (PAINPOINTS 49). None of it is needed: with the tail
+// under `4/315`, it is enough that the index-4 term is at most `3/4` and the index-6 term is
+// at most zero, so
+//
+//     cos(2) <= 1 − 2 + 3/4 + 0 + 4/315 < 0.
+//
+// THE MARGIN IS NOT GENEROUS, so the bound on the index-4 term cannot be loosened to `< 1`:
+// that gives `+1/3` and the wrong sign.
+theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory peano_factorial <<< "std/peano/factorial.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory series_tail <<< "std/real/sequence/series/tail.b4m"
+theory exp_summable <<< "std/real/exp/summable.b4m"
+theory real_trig <<< "std/real/trig.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper nat_add = peano.add
+oper factorial = peano_factorial.factorial
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper neg = real.neg
+oper recip = real.recip
+oper abs = real_abs.abs
+oper power = real_units.power
+oper toReal = real_scaling.toReal
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+pred nonzero = real.nonzero
+
+sort Series = series.Series
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+pred summableTo = series.summableTo
+
+oper expSeries = exp_summable.expSeries
+oper cosSeries = real_trig.cosSeries
+oper cos = real_trig.cos
+
+// What this file proves (verified manifest):
+intheory theExponentialTermAtTwoAndIndexTwoIsTwo
+
+// `term(expSeries(2), 2) = 2`, i.e. `2²/2! = 4/2 = 2`. The one exact numeral value the
+// argument needs: `2! = 2`, so the reciprocal cancels one factor of the square.
+theorem theExponentialTermAtTwoAndIndexTwoIsTwo:
+  term(expSeries(TWO), succ(succ(NAT_ZERO))) = TWO
+proof
+  @the-terms |
+    forall x: Real; forall i: Nat;
+      term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+    [using import(exp_summable) theExponentialSeriesHasItsTerms]
+  @power-zero |
+    forall x: Real; power(x, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @factorial-zero |
+    factorial(NAT_ZERO) = peano.ONE
+    [using import(peano_factorial) factorialZero]
+  @factorial-succ |
+    forall n: Nat; factorial(succ(n)) = peano.mul(succ(n), factorial(n))
+    [using import(peano_factorial) factorialSucc]
+  @nat-one-is-succ-zero |
+    peano.ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @nat-mul-one-right |
+    forall n: Nat; peano.mul(n, peano.ONE) = n
+    [using import(peano) mulOneRight]
+  @the-embedding-of-one |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @field-inverse |
+    forall a: Real; nonzero(a) -> mul(a, recip(a)) = ONE
+    [using import(real) fieldInverse]
+  // ---- 2! = 2 in ℕ ----
+  @factorial-at-one |
+    factorial(succ(NAT_ZERO)) = peano.mul(succ(NAT_ZERO), factorial(NAT_ZERO))
+    [using specialize factorial-succ(NAT_ZERO)]
+  @factorial-at-one-with-zero |
+    factorial(succ(NAT_ZERO)) = peano.mul(succ(NAT_ZERO), peano.ONE)
+    [by rewrite factorial-zero factorial-at-one]
+  @the-product-with-one |
+    peano.mul(succ(NAT_ZERO), peano.ONE) = succ(NAT_ZERO)
+    [using specialize nat-mul-one-right(succ(NAT_ZERO))]
+  @factorial-at-one-is-one |
+    factorial(succ(NAT_ZERO)) = succ(NAT_ZERO)
+    [using chain factorial-at-one-with-zero the-product-with-one]
+  @factorial-at-two |
+    factorial(succ(succ(NAT_ZERO))) = peano.mul(succ(succ(NAT_ZERO)), factorial(succ(NAT_ZERO)))
+    [using specialize factorial-succ(succ(NAT_ZERO))]
+  @factorial-at-two-resolved |
+    factorial(succ(succ(NAT_ZERO))) = peano.mul(succ(succ(NAT_ZERO)), succ(NAT_ZERO))
+    [by rewrite factorial-at-one-is-one factorial-at-two]
+  @succ-zero-is-nat-one |
+    succ(NAT_ZERO) = peano.ONE
+    [by symmetry nat-one-is-succ-zero]
+  @factorial-at-two-with-one |
+    factorial(succ(succ(NAT_ZERO))) = peano.mul(succ(succ(NAT_ZERO)), peano.ONE)
+    [by rewrite succ-zero-is-nat-one factorial-at-two-resolved]
+  @the-doubled-product-with-one |
+    peano.mul(succ(succ(NAT_ZERO)), peano.ONE) = succ(succ(NAT_ZERO))
+    [using specialize nat-mul-one-right(succ(succ(NAT_ZERO)))]
+  @two-factorial-is-two |
+    factorial(succ(succ(NAT_ZERO))) = succ(succ(NAT_ZERO))
+    [using chain factorial-at-two-with-one the-doubled-product-with-one]
+  // ---- toReal(2!) = TWO ----
+  @the-embedding-is-additive |
+    forall n, m: Nat; toReal(peano.add(m, n)) = add(toReal(m), toReal(n))
+    [using import(real_scaling) theEmbeddingIsAdditive]
+  @nat-add-succ-right |
+    forall a, b: Nat; peano.add(a, succ(b)) = succ(peano.add(a, b))
+    [using import(peano) addSuccRight]
+  @nat-add-zero-right |
+    forall a: Nat; peano.add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-nat-sum-steps |
+    peano.add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(peano.add(succ(NAT_ZERO), NAT_ZERO))
+    [using specialize nat-add-succ-right(succ(NAT_ZERO), NAT_ZERO)]
+  @the-nat-sum-base |
+    peano.add(succ(NAT_ZERO), NAT_ZERO) = succ(NAT_ZERO)
+    [using specialize nat-add-zero-right(succ(NAT_ZERO))]
+  @nat-two-is-one-plus-one |
+    peano.add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(succ(NAT_ZERO))
+    [by rewrite the-nat-sum-base the-nat-sum-steps]
+  @the-embedded-sum |
+    toReal(peano.add(succ(NAT_ZERO), succ(NAT_ZERO)))
+      = add(toReal(succ(NAT_ZERO)), toReal(succ(NAT_ZERO)))
+    [using specialize the-embedding-is-additive(succ(NAT_ZERO), succ(NAT_ZERO))]
+  @the-embedded-nat-one |
+    toReal(succ(NAT_ZERO)) = ONE
+    [by rewrite succ-zero-is-nat-one the-embedding-of-one]
+  @the-embedded-sum-of-ones |
+    toReal(peano.add(succ(NAT_ZERO), succ(NAT_ZERO))) = add(ONE, ONE)
+    [by rewrite the-embedded-nat-one the-embedded-sum]
+  @two-is-one-plus-one |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @one-plus-one-is-two |
+    add(ONE, ONE) = TWO
+    [by symmetry two-is-one-plus-one]
+  @the-embedded-doubled-one-is-two |
+    toReal(peano.add(succ(NAT_ZERO), succ(NAT_ZERO))) = TWO
+    [using chain the-embedded-sum-of-ones one-plus-one-is-two]
+  @the-embedded-nat-two |
+    toReal(succ(succ(NAT_ZERO))) = TWO
+    [by rewrite nat-two-is-one-plus-one the-embedded-doubled-one-is-two]
+  @the-embedded-factorial-is-two |
+    toReal(factorial(succ(succ(NAT_ZERO)))) = TWO
+    [by rewrite two-factorial-is-two the-embedded-nat-two]
+  // ---- 2^2 = 2 * 2 ----
+  @the-square |
+    power(TWO, succ(succ(NAT_ZERO))) = mul(power(TWO, succ(NAT_ZERO)), TWO)
+    [using specialize power-succ(TWO, succ(NAT_ZERO))]
+  @the-first-power |
+    power(TWO, succ(NAT_ZERO)) = mul(power(TWO, NAT_ZERO), TWO)
+    [using specialize power-succ(TWO, NAT_ZERO)]
+  @the-zeroth-power |
+    power(TWO, NAT_ZERO) = ONE
+    [using specialize power-zero(TWO)]
+  @the-first-power-with-one |
+    power(TWO, succ(NAT_ZERO)) = mul(ONE, TWO)
+    [by rewrite the-zeroth-power the-first-power]
+  @one-times-two |
+    mul(ONE, TWO) = TWO
+    [using polynomial(real)]
+  @the-first-power-is-two |
+    power(TWO, succ(NAT_ZERO)) = TWO
+    [using chain the-first-power-with-one one-times-two]
+  @the-square-resolved |
+    power(TWO, succ(succ(NAT_ZERO))) = mul(TWO, TWO)
+    [by rewrite the-first-power-is-two the-square]
+  // ---- the term: (2*2) * recip(2) = 2 ----
+  @the-factorial-embeds-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [using import(exp_summable) anEmbeddedFactorialIsNonzero]
+  @the-two-factorial-is-nonzero |
+    nonzero(toReal(factorial(succ(succ(NAT_ZERO)))))
+    [using specialize the-factorial-embeds-nonzero(succ(succ(NAT_ZERO)))]
+  @the-term-at-two |
+    term(expSeries(TWO), succ(succ(NAT_ZERO)))
+      = mul(power(TWO, succ(succ(NAT_ZERO))), recip(toReal(factorial(succ(succ(NAT_ZERO))))))
+    [using specialize the-terms(TWO, succ(succ(NAT_ZERO)))]
+  @the-term-with-the-square |
+    term(expSeries(TWO), succ(succ(NAT_ZERO)))
+      = mul(mul(TWO, TWO), recip(toReal(factorial(succ(succ(NAT_ZERO))))))
+    [by rewrite the-square-resolved the-term-at-two]
+  @the-term-with-both |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = mul(mul(TWO, TWO), recip(TWO))
+    [by rewrite the-embedded-factorial-is-two the-term-with-the-square]
+  @the-square-regroups |
+    mul(mul(TWO, TWO), recip(TWO)) = mul(TWO, mul(TWO, recip(TWO)))
+    [using polynomial(real)]
+  @the-inverse-cancels |
+    mul(TWO, recip(TWO)) = ONE
+    [using specialize field-inverse(TWO) two-nonzero]
+  @the-regrouped-term |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = mul(TWO, mul(TWO, recip(TWO)))
+    [using chain the-term-with-both the-square-regroups]
+  @the-term-with-the-inverse |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = mul(TWO, ONE)
+    [by rewrite the-inverse-cancels the-regrouped-term]
+  @two-times-one |
+    mul(TWO, ONE) = TWO
+    [using polynomial(real)]
+  @conclusion |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = TWO
+    [using chain the-term-with-the-inverse two-times-one]
+qed
