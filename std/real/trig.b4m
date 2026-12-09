@@ -29,6 +29,9 @@
 // it.
 theory peano <<< "std/peano.b4m"
 theory peano_parity <<< "std/peano/parity.b4m"
+theory peano_factorial <<< "std/peano/factorial.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
 theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory real_units <<< "std/real/units.b4m"
@@ -47,10 +50,15 @@ fact oddForm = peano_parity.oddForm
 sort Real = real.Real
 const ZERO = real.ZERO
 const ONE = real.ONE
+oper add = real.add
 oper mul = real.mul
 oper neg = real.neg
 oper abs = real_abs.abs
 oper power = real_units.power
+oper recip = real.recip
+oper toReal = real_scaling.toReal
+oper factorial = peano_factorial.factorial
+pred nonzero = real.nonzero
 pred less_or_equal = real.less_or_equal
 
 sort Series = series.Series
@@ -115,6 +123,8 @@ intheory theCosineSeriesIsSummable
 intheory theSineSeriesIsSummable
 intheory theCosineSeriesHasATotal
 intheory theSineSeriesHasATotal
+intheory sinZero
+intheory cosZero
 
 // -- the index dichotomy, in the form the term facts need ---------------------------------------
 //
@@ -1097,4 +1107,406 @@ proof
     forall t: Real; forall v, w: Real;
       summableTo(sinSeries(t), v) -> summableTo(sinSeries(t), w) -> v = w
     [by generalize generalize-t]
+qed
+
+// AN EXPONENTIAL TERM AT ZERO VANISHES AT A SUCCESSOR INDEX: `0^(n+1)/(n+1)! = 0`. The one fact
+// about `expSeries(0)` the values at zero need, and the index is a successor at every surviving
+// sine index and at every cosine index past the first.
+lemma anExponentialTermAtZeroVanishesAtASuccessor: forall n: Nat;
+  term(expSeries(ZERO), succ(n)) = ZERO
+proof
+  @terms-of-the-series |
+    forall x: Real; forall j: Nat;
+      term(expSeries(x), j) = mul(power(x, j), recip(toReal(factorial(j))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @factorials-are-nonzero |
+    forall j: Nat; nonzero(toReal(factorial(j)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @positive-powers-of-zero-vanish |
+    forall j: Nat; power(ZERO, succ(j)) = ZERO
+    [using import(real_power) aPositivePowerOfZeroIsZero]
+  @generalize-n |
+    fix n: Nat {
+      @factorial-nonzero |
+        nonzero(toReal(factorial(succ(n))))
+        [using specialize factorials-are-nonzero(succ(n))]
+      @the-term |
+        term(expSeries(ZERO), succ(n))
+          = mul(power(ZERO, succ(n)), recip(toReal(factorial(succ(n)))))
+        [using specialize terms-of-the-series(ZERO, succ(n))]
+      @the-power-vanishes |
+        power(ZERO, succ(n)) = ZERO
+        [using specialize positive-powers-of-zero-vanish(n)]
+      @with-the-zero |
+        term(expSeries(ZERO), succ(n))
+          = mul(ZERO, recip(toReal(factorial(succ(n)))))
+        [by rewrite the-power-vanishes the-term]
+      @zero-times |
+        mul(ZERO, recip(toReal(factorial(succ(n))))) = ZERO
+        [using polynomial(real)]
+      @conclusion-at-n |
+        term(expSeries(ZERO), succ(n)) = ZERO
+        [using chain with-the-zero zero-times]
+    }
+  @conclusion |
+    forall n: Nat; term(expSeries(ZERO), succ(n)) = ZERO
+    [by generalize generalize-n]
+qed
+
+// sin 0 = 0. Every term of the sine series at zero vanishes: an even-index entry is zero by
+// construction, and an odd-index entry is a signed `term(expSeries(0), succ(k+k))`, which is
+// `0^(k+k+1)/(k+k+1)! = 0`. A series all of whose terms vanish sums to its empty partial sum.
+theorem sinZero: sin(ZERO) = ZERO
+proof
+  @the-defining-clause |
+    forall t: Real; summableTo(sinSeries(t), sin(t))
+    [by definition(0) sin]
+  @the-value-is-a-total |
+    summableTo(sinSeries(ZERO), sin(ZERO))
+    [using specialize the-defining-clause(ZERO)]
+  @terms-vanish-from-zero |
+    forall s: Series; forall n: Nat;
+      (forall j: Nat; peano_order.less_or_equal(n, j) -> term(s, j) = ZERO) ->
+      summableTo(s, series.sumUpTo(s, n))
+    [using import(convergence) aSeriesWhoseTermsVanishSumsToItsFinitePart]
+  @the-empty-sum |
+    forall s: Series; series.sumUpTo(s, peano.ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @totals-are-unique |
+    forall s: Series; forall t1, t2: Real;
+      summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [using import(series) aSummableSeriesHasOneTotal]
+  @the-index-dichotomy |
+    forall m: Nat; (exists k: Nat; m = nat_add(k, k)) or (exists k: Nat; m = succ(nat_add(k, k)))
+    [by cite everyIndexIsDoubledOrItsSuccessor]
+  @even-terms-vanish |
+    forall s: Real; forall k: Nat; term(sinSeries(s), nat_add(k, k)) = ZERO
+    [by cite theSineSeriesVanishesAtAnEvenIndex]
+  @odd-terms |
+    forall s: Real; forall k: Nat;
+      term(sinSeries(s), succ(nat_add(k, k)))
+      = mul(power(neg(ONE), k), term(expSeries(s), succ(nat_add(k, k))))
+    [by cite theSineSeriesAtAnOddIndex]
+  @exponential-vanishes |
+    forall n: Nat; term(expSeries(ZERO), succ(n)) = ZERO
+    [by cite anExponentialTermAtZeroVanishesAtASuccessor]
+  @generalize-j |
+    fix j: Nat {
+      @given-past-zero |
+        assume peano_order.less_or_equal(peano.ZERO, j) {
+          @split |
+            (exists k: Nat; j = nat_add(k, k)) or (exists k: Nat; j = succ(nat_add(k, k)))
+            [using specialize the-index-dichotomy(j)]
+          @conclusion-term-vanishes |
+            term(sinSeries(ZERO), j) = ZERO
+            case split {
+              @when-even |
+                assume exists k: Nat; j = nat_add(k, k) {
+                  @even-index |
+                    exists k: Nat; j = nat_add(k, k)
+                    [by hypothesis when-even]
+                  @with-the-half |
+                    unpack k: Nat from even-index {
+                      @doubled |
+                        j = nat_add(k, k)
+                        [by hypothesis with-the-half]
+                      @the-even-term |
+                        term(sinSeries(ZERO), nat_add(k, k)) = ZERO
+                        [using specialize even-terms-vanish(ZERO, k)]
+                      @conclusion-with-the-half |
+                        term(sinSeries(ZERO), j) = ZERO
+                        [by rewrite doubled the-even-term]
+                    }
+                  @conclusion-when-even |
+                    term(sinSeries(ZERO), j) = ZERO
+                    [by unpacked with-the-half]
+                }
+              @when-odd |
+                assume exists k: Nat; j = succ(nat_add(k, k)) {
+                  @odd-index |
+                    exists k: Nat; j = succ(nat_add(k, k))
+                    [by hypothesis when-odd]
+                  @with-the-half-odd |
+                    unpack k: Nat from odd-index {
+                      @as-successor |
+                        j = succ(nat_add(k, k))
+                        [by hypothesis with-the-half-odd]
+                      @the-odd-term |
+                        term(sinSeries(ZERO), succ(nat_add(k, k)))
+                          = mul(power(neg(ONE), k), term(expSeries(ZERO), succ(nat_add(k, k))))
+                        [using specialize odd-terms(ZERO, k)]
+                      @the-exponential-term |
+                        term(expSeries(ZERO), succ(nat_add(k, k))) = ZERO
+                        [using specialize exponential-vanishes(nat_add(k, k))]
+                      @signed-zero |
+                        term(sinSeries(ZERO), succ(nat_add(k, k)))
+                          = mul(power(neg(ONE), k), ZERO)
+                        [by rewrite the-exponential-term the-odd-term]
+                      @times-zero |
+                        mul(power(neg(ONE), k), ZERO) = ZERO
+                        [using polynomial(real)]
+                      @vanishes-at-the-index |
+                        term(sinSeries(ZERO), succ(nat_add(k, k))) = ZERO
+                        [using chain signed-zero times-zero]
+                      @conclusion-with-the-half-odd |
+                        term(sinSeries(ZERO), j) = ZERO
+                        [by rewrite as-successor vanishes-at-the-index]
+                    }
+                  @conclusion-when-odd |
+                    term(sinSeries(ZERO), j) = ZERO
+                    [by unpacked with-the-half-odd]
+                }
+            }
+        }
+      @conclusion-at-j |
+        peano_order.less_or_equal(peano.ZERO, j) -> term(sinSeries(ZERO), j) = ZERO
+        [by discharge given-past-zero]
+    }
+  @all-terms-vanish |
+    forall j: Nat; peano_order.less_or_equal(peano.ZERO, j) -> term(sinSeries(ZERO), j) = ZERO
+    [by generalize generalize-j]
+  @sums-to-the-empty-sum |
+    summableTo(sinSeries(ZERO), series.sumUpTo(sinSeries(ZERO), peano.ZERO))
+    [using specialize terms-vanish-from-zero(sinSeries(ZERO), peano.ZERO) all-terms-vanish]
+  @the-empty-sum-is-zero |
+    series.sumUpTo(sinSeries(ZERO), peano.ZERO) = ZERO
+    [using specialize the-empty-sum(sinSeries(ZERO))]
+  @sums-to-zero |
+    summableTo(sinSeries(ZERO), ZERO)
+    [by rewrite the-empty-sum-is-zero sums-to-the-empty-sum]
+  @conclusion |
+    sin(ZERO) = ZERO
+    [using specialize totals-are-unique(sinSeries(ZERO), sin(ZERO), ZERO) the-value-is-a-total sums-to-zero]
+qed
+
+// cos 0 = 1. Every term past the first vanishes at zero, so the series sums to its first partial
+// sum, which is `0 + term(cosSeries(0), 0)`; and that term is `(-1)^0 · term(expSeries(0), 0)`,
+// the sign being one and the exponential's first term being one.
+theorem cosZero: cos(ZERO) = ONE
+proof
+  @the-defining-clause |
+    forall t: Real; summableTo(cosSeries(t), cos(t))
+    [by definition(0) cos]
+  @the-value-is-a-total |
+    summableTo(cosSeries(ZERO), cos(ZERO))
+    [using specialize the-defining-clause(ZERO)]
+  @terms-vanish-from-one |
+    forall s: Series; forall n: Nat;
+      (forall j: Nat; peano_order.less_or_equal(n, j) -> term(s, j) = ZERO) ->
+      summableTo(s, series.sumUpTo(s, n))
+    [using import(convergence) aSeriesWhoseTermsVanishSumsToItsFinitePart]
+  @the-partial-sum-step |
+    forall s: Series; forall k: Nat;
+      series.sumUpTo(s, succ(k)) = add(series.sumUpTo(s, k), term(s, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @the-empty-sum |
+    forall s: Series; series.sumUpTo(s, peano.ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @totals-are-unique |
+    forall s: Series; forall t1, t2: Real;
+      summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [using import(series) aSummableSeriesHasOneTotal]
+  @the-index-dichotomy |
+    forall m: Nat; (exists k: Nat; m = nat_add(k, k)) or (exists k: Nat; m = succ(nat_add(k, k)))
+    [by cite everyIndexIsDoubledOrItsSuccessor]
+  @even-terms |
+    forall s: Real; forall k: Nat;
+      term(cosSeries(s), nat_add(k, k))
+      = mul(power(neg(ONE), k), term(expSeries(s), nat_add(k, k)))
+    [by cite theCosineSeriesAtAnEvenIndex]
+  @odd-terms-vanish |
+    forall s: Real; forall k: Nat; term(cosSeries(s), succ(nat_add(k, k))) = ZERO
+    [by cite theCosineSeriesVanishesAtAnOddIndex]
+  @exponential-vanishes |
+    forall n: Nat; term(expSeries(ZERO), succ(n)) = ZERO
+    [by cite anExponentialTermAtZeroVanishesAtASuccessor]
+  @powers-at-zero |
+    forall x: Real; power(x, peano.ZERO) = ONE
+    [using import(real_units) powerZero]
+  // EVERY TERM PAST THE FIRST VANISHES. An odd index vanishes by construction; an even index
+  // past zero is `k + k` with `k` a successor, so the exponential term there is at a successor.
+  @generalize-j |
+    fix j: Nat {
+      @given-past-one |
+        assume peano_order.less_or_equal(succ(peano.ZERO), j) {
+          @past-one |
+            peano_order.less_or_equal(succ(peano.ZERO), j)
+            [by hypothesis given-past-one]
+          @split |
+            (exists k: Nat; j = nat_add(k, k)) or (exists k: Nat; j = succ(nat_add(k, k)))
+            [using specialize the-index-dichotomy(j)]
+          @conclusion-term-vanishes |
+            term(cosSeries(ZERO), j) = ZERO
+            case split {
+              @when-even |
+                assume exists k: Nat; j = nat_add(k, k) {
+                  @even-index |
+                    exists k: Nat; j = nat_add(k, k)
+                    [by hypothesis when-even]
+                  @with-the-half |
+                    unpack k: Nat from even-index {
+                      @doubled |
+                        j = nat_add(k, k)
+                        [by hypothesis with-the-half]
+                      // 1 <= j gives a gap `j = 1 + d`, which is a successor
+                      @the-gap-characterization |
+                        forall a, b: Nat;
+                          peano_order.less_or_equal(a, b) iff (exists d: Nat; nat_add(a, d) = b)
+                        [using import(peano_order) lessOrEqualIsGapExistential]
+                      @gap-at-one |
+                        peano_order.less_or_equal(succ(peano.ZERO), j)
+                          iff (exists d: Nat; nat_add(succ(peano.ZERO), d) = j)
+                        [using specialize the-gap-characterization(succ(peano.ZERO), j)]
+                      @gap-forward |
+                        peano_order.less_or_equal(succ(peano.ZERO), j)
+                          -> (exists d: Nat; nat_add(succ(peano.ZERO), d) = j)
+                        [by equiv_forward gap-at-one]
+                      @a-gap-exists |
+                        exists d: Nat; nat_add(succ(peano.ZERO), d) = j
+                        [by modus_ponens gap-forward past-one]
+                      @with-the-gap |
+                        unpack d: Nat from a-gap-exists {
+                          @the-gap |
+                            nat_add(succ(peano.ZERO), d) = j
+                            [by hypothesis with-the-gap]
+                          @the-gap-flipped |
+                            j = nat_add(succ(peano.ZERO), d)
+                            [by symmetry the-gap]
+                          @one-plus-is-a-successor |
+                            nat_add(succ(peano.ZERO), d) = succ(d)
+                            [using arithmetic(peano)]
+                          @j-is-a-successor |
+                            j = succ(d)
+                            [using chain the-gap-flipped one-plus-is-a-successor]
+                          @conclusion-with-the-gap |
+                            exists m: Nat; j = succ(m)
+                            [by witness(d) j-is-a-successor]
+                        }
+                      @a-predecessor-exists |
+                        exists m: Nat; j = succ(m)
+                        [by unpacked with-the-gap]
+                      @the-index-is-a-successor |
+                        exists m: Nat; nat_add(k, k) = succ(m)
+                        [by rewrite doubled a-predecessor-exists]
+                      @with-the-predecessor |
+                        unpack m: Nat from the-index-is-a-successor {
+                          @as-successor |
+                            nat_add(k, k) = succ(m)
+                            [by hypothesis with-the-predecessor]
+                          @the-even-term |
+                            term(cosSeries(ZERO), nat_add(k, k))
+                              = mul(power(neg(ONE), k), term(expSeries(ZERO), nat_add(k, k)))
+                            [using specialize even-terms(ZERO, k)]
+                          @at-the-successor |
+                            term(expSeries(ZERO), succ(m)) = ZERO
+                            [using specialize exponential-vanishes(m)]
+                          @the-exponential-term |
+                            term(expSeries(ZERO), nat_add(k, k)) = ZERO
+                            [by rewrite as-successor at-the-successor]
+                          @signed-zero |
+                            term(cosSeries(ZERO), nat_add(k, k))
+                              = mul(power(neg(ONE), k), ZERO)
+                            [by rewrite the-exponential-term the-even-term]
+                          @times-zero |
+                            mul(power(neg(ONE), k), ZERO) = ZERO
+                            [using polynomial(real)]
+                          @vanishes-at-the-index |
+                            term(cosSeries(ZERO), nat_add(k, k)) = ZERO
+                            [using chain signed-zero times-zero]
+                          @conclusion-with-the-predecessor |
+                            term(cosSeries(ZERO), j) = ZERO
+                            [by rewrite doubled vanishes-at-the-index]
+                        }
+                      @conclusion-with-the-half |
+                        term(cosSeries(ZERO), j) = ZERO
+                        [by unpacked with-the-predecessor]
+                    }
+                  @conclusion-when-even |
+                    term(cosSeries(ZERO), j) = ZERO
+                    [by unpacked with-the-half]
+                }
+              @when-odd |
+                assume exists k: Nat; j = succ(nat_add(k, k)) {
+                  @odd-index |
+                    exists k: Nat; j = succ(nat_add(k, k))
+                    [by hypothesis when-odd]
+                  @with-the-half-odd |
+                    unpack k: Nat from odd-index {
+                      @as-successor-odd |
+                        j = succ(nat_add(k, k))
+                        [by hypothesis with-the-half-odd]
+                      @the-odd-term |
+                        term(cosSeries(ZERO), succ(nat_add(k, k))) = ZERO
+                        [using specialize odd-terms-vanish(ZERO, k)]
+                      @conclusion-with-the-half-odd |
+                        term(cosSeries(ZERO), j) = ZERO
+                        [by rewrite as-successor-odd the-odd-term]
+                    }
+                  @conclusion-when-odd |
+                    term(cosSeries(ZERO), j) = ZERO
+                    [by unpacked with-the-half-odd]
+                }
+            }
+        }
+      @conclusion-at-j |
+        peano_order.less_or_equal(succ(peano.ZERO), j) -> term(cosSeries(ZERO), j) = ZERO
+        [by discharge given-past-one]
+    }
+  @all-later-terms-vanish |
+    forall j: Nat;
+      peano_order.less_or_equal(succ(peano.ZERO), j) -> term(cosSeries(ZERO), j) = ZERO
+    [by generalize generalize-j]
+  // so the series sums to its first partial sum
+  @sums-to-the-first-partial-sum |
+    summableTo(cosSeries(ZERO), series.sumUpTo(cosSeries(ZERO), succ(peano.ZERO)))
+    [using specialize terms-vanish-from-one(cosSeries(ZERO), succ(peano.ZERO)) all-later-terms-vanish]
+  @the-first-partial-sum |
+    series.sumUpTo(cosSeries(ZERO), succ(peano.ZERO))
+      = add(series.sumUpTo(cosSeries(ZERO), peano.ZERO), term(cosSeries(ZERO), peano.ZERO))
+    [using specialize the-partial-sum-step(cosSeries(ZERO), peano.ZERO)]
+  @the-empty-part |
+    series.sumUpTo(cosSeries(ZERO), peano.ZERO) = ZERO
+    [using specialize the-empty-sum(cosSeries(ZERO))]
+  // and that first term is ONE
+  @zero-is-doubled |
+    nat_add(peano.ZERO, peano.ZERO) = peano.ZERO
+    [using arithmetic(peano)]
+  @the-first-term-signed |
+    term(cosSeries(ZERO), nat_add(peano.ZERO, peano.ZERO))
+      = mul(power(neg(ONE), peano.ZERO), term(expSeries(ZERO), nat_add(peano.ZERO, peano.ZERO)))
+    [using specialize even-terms(ZERO, peano.ZERO)]
+  @the-first-term-at-zero |
+    term(cosSeries(ZERO), peano.ZERO)
+      = mul(power(neg(ONE), peano.ZERO), term(expSeries(ZERO), peano.ZERO))
+    [by rewrite zero-is-doubled the-first-term-signed]
+  @the-sign-at-zero |
+    power(neg(ONE), peano.ZERO) = ONE
+    [using specialize powers-at-zero(neg(ONE))]
+  @the-exponentials-first-terms |
+    forall x: Real; term(expSeries(x), peano.ZERO) = ONE
+    [using import(exp_summable) theFirstTermIsOne]
+  @the-exponentials-first-term |
+    term(expSeries(ZERO), peano.ZERO) = ONE
+    [using specialize the-exponentials-first-terms(ZERO)]
+  @one-times-one |
+    mul(ONE, ONE) = ONE
+    [using polynomial(real)]
+  @the-first-term-is-one |
+    term(cosSeries(ZERO), peano.ZERO) = ONE
+    [using simplify the-first-term-at-zero the-sign-at-zero the-exponentials-first-term one-times-one]
+  @the-partial-sum-is-one |
+    series.sumUpTo(cosSeries(ZERO), succ(peano.ZERO)) = add(ZERO, ONE)
+    [using simplify the-first-partial-sum the-empty-part the-first-term-is-one]
+  @zero-plus-one |
+    add(ZERO, ONE) = ONE
+    [using polynomial(real)]
+  @the-partial-sum-is-exactly-one |
+    series.sumUpTo(cosSeries(ZERO), succ(peano.ZERO)) = ONE
+    [using chain the-partial-sum-is-one zero-plus-one]
+  @sums-to-one |
+    summableTo(cosSeries(ZERO), ONE)
+    [by rewrite the-partial-sum-is-exactly-one sums-to-the-first-partial-sum]
+  @conclusion |
+    cos(ZERO) = ONE
+    [using specialize totals-are-unique(cosSeries(ZERO), cos(ZERO), ONE) the-value-is-a-total sums-to-one]
 qed
