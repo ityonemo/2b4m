@@ -1,0 +1,355 @@
+// std/real/continuity/lipschitz-at-zero.b4m — A LINEAR BOUND NEAR ZERO GIVES CONTINUITY THERE.
+//
+// The epsilon-delta arithmetic that every "continuous at zero from a tail bound" argument runs,
+// stated ONCE over an arbitrary function. If `|apply(g, z) − apply(g, 0)| <= 2|z|` for every `z`
+// with `2|z| <= 1`, then `g` is continuous at zero: given epsilon, take
+// `delta = min(epsilon/2, 1/2)`, and within delta the bound gives `2|z| < 2 · epsilon/2`.
+//
+// WHY A SEPARATE FILE. `std/real/exp/continuity.b4m` contains this argument inline, specialized
+// to `exp`, and `sin` and `cos` each need it again — three copies of 130 lines of epsilon
+// algebra differing only in which function is named. The hypothesis is exactly the shape
+// `std/real/exp.b4m`'s `theTwoSidedTailBound` and `std/real/trig/bound.b4m`'s two bounds all
+// have, so each consumer supplies its bound and gets continuity at zero in one citation.
+//
+// THE CONSTANT 2 IS NOT GENERAL, and that is deliberate: it is what all three series bounds
+// deliver, and a general Lipschitz constant `L` would need `delta = min(epsilon/L, 1/2)` plus
+// `L != 0` and `0 < L` as hypotheses, so every caller would carry two obligations to buy
+// generality nothing in the corpus uses.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory function <<< "std/real/function.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper div = real.div
+oper abs = real_abs.abs
+oper toReal = real_scaling.toReal
+oper min = real.min
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+
+sort Fn = function.Fn
+oper apply = function.apply
+pred continuousAt = continuity.continuousAt
+pred tendsTo = continuity.tendsTo
+
+define dist(x, y) = abs(sub(x, y))
+
+// What this file proves (verified manifest):
+intheory subtractingZeroChangesNothing
+intheory aLinearBoundNearZeroGivesContinuityThere
+
+// SUBTRACTING ZERO CHANGES NOTHING — one unfold of `sub`, and `std/real.b4m` has no
+// `sub`-at-zero fact to re-export.
+theorem subtractingZeroChangesNothing: forall z: Real; sub(z, ZERO) = z
+proof
+  @the-gap-unfolds |
+    forall x, y: Real; sub(x, y) = add(x, real.neg(y))
+    [using import(real) definition(0) sub]
+  @neg-zero-is-zero |
+    real.neg(ZERO) = ZERO
+    [using import(real) negZero]
+  @generalize-z |
+    fix z: Real {
+      @the-gap-at-zero |
+        sub(z, ZERO) = add(z, real.neg(ZERO))
+        [using specialize the-gap-unfolds(z, ZERO)]
+      @the-gap-with-zero |
+        sub(z, ZERO) = add(z, ZERO)
+        [by rewrite neg-zero-is-zero the-gap-at-zero]
+      @the-trailing-zero-vanishes |
+        add(z, ZERO) = z
+        [using polynomial(real)]
+      @conclusion-at-z |
+        sub(z, ZERO) = z
+        [using chain the-gap-with-zero the-trailing-zero-vanishes]
+    }
+  @conclusion |
+    forall z: Real; sub(z, ZERO) = z
+    [by generalize generalize-z]
+qed
+
+// A LINEAR BOUND NEAR ZERO GIVES CONTINUITY THERE. `delta = min(epsilon/2, 1/2)`: the right
+// half keeps `2|z| <= 1` so the hypothesis applies, and the left half makes `2|z| < epsilon`.
+theorem aLinearBoundNearZeroGivesContinuityThere: forall g: Fn;
+  (forall z: Real;
+  less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+  less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))) ->
+  continuousAt(g, ZERO)
+proof
+  @continuous-unfolds |
+    forall f: Fn; forall a: Real; continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+    [using import(continuity) definitionOfContinuousAt]
+  @tends-to-unfolds |
+    forall f: Fn; forall a, el: Real;
+      tendsTo(f, a, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a)) -> less_than(dist(z, a), d) ->
+      less_than(dist(apply(f, z), el), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @two-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-of-a-positive-is-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @a-minimum-of-positives-is-positive |
+    forall a, b: Real;
+      less_than(ZERO, a) -> less_than(ZERO, b) -> less_than(ZERO, min(a, b))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @min-is-at-most-the-left |
+    forall a, b: Real; less_or_equal(min(a, b), a)
+    [using import(real) minIsAtMostTheLeft]
+  @min-is-at-most-the-right |
+    forall a, b: Real; less_or_equal(min(a, b), b)
+    [using import(real) minIsAtMostTheRight]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @half-is-positive |
+    less_than(ZERO, div(ONE, TWO))
+    [using specialize half-of-a-positive-is-positive(ONE) one-is-positive]
+  @subtracting-zero |
+    forall z: Real; sub(z, ZERO) = z
+    [by cite subtractingZeroChangesNothing]
+  @below-then-at-most |
+    forall x, y, c: Real; less_than(x, y) -> less_or_equal(y, c) -> less_than(x, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @scale-strictly |
+    forall x, y, c: Real; less_than(x, y) -> less_than(ZERO, c) -> less_than(mul(x, c), mul(y, c))
+    [using import(real) lessThanMulPositiveRight]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @two-halves-make-a-whole |
+    forall x: Real; add(div(x, TWO), div(x, TWO)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @the-two-halves-of-one |
+    add(div(ONE, TWO), div(ONE, TWO)) = ONE
+    [using specialize two-halves-make-a-whole(ONE)]
+  @two-is-one-plus-one |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @nat-one-is-succ-zero |
+    peano.ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @the-embedding-of-one |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @at-most-then-below |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-function |
+    fix g: Fn {
+      @given-the-bound |
+        assume forall z: Real;
+          less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+          less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO)) {
+          @the-bound |
+            forall z: Real;
+              less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+              less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+            [by hypothesis given-the-bound]
+          @generalize-epsilon |
+            fix ep: Real {
+              @given-positive |
+                assume less_than(ZERO, ep) {
+                  @positive |
+                    less_than(ZERO, ep)
+                    [by hypothesis given-positive]
+                  @the-half-epsilon-is-positive |
+                    less_than(ZERO, div(ep, TWO))
+                    [using specialize half-of-a-positive-is-positive(ep) positive]
+                  @the-delta-is-positive |
+                    less_than(ZERO, min(div(ep, TWO), div(ONE, TWO)))
+                    [using specialize a-minimum-of-positives-is-positive(div(ep, TWO), div(ONE, TWO)) the-half-epsilon-is-positive half-is-positive]
+                  @generalize-point |
+                    fix z: Real {
+                      @given-above-zero |
+                        assume less_than(ZERO, dist(z, ZERO)) {
+                          @given-within-delta |
+                            assume less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) {
+                              @within-delta |
+                                less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO)))
+                                [by hypothesis given-within-delta]
+                              // dist(z, 0) is |z|
+                              @the-gap-to-zero |
+                                sub(z, ZERO) = z
+                                [using specialize subtracting-zero(z)]
+                              @the-magnitude-is-the-distance |
+                                less_than(abs(z), min(div(ep, TWO), div(ONE, TWO)))
+                                [by rewrite the-gap-to-zero within-delta]
+                              // the right half of the min keeps 2|z| <= 1
+                              @the-delta-is-under-a-half |
+                                less_or_equal(min(div(ep, TWO), div(ONE, TWO)), div(ONE, TWO))
+                                [using specialize min-is-at-most-the-right(div(ep, TWO), div(ONE, TWO))]
+                              @the-magnitude-is-under-a-half |
+                                less_than(abs(z), div(ONE, TWO))
+                                [using specialize below-then-at-most(abs(z), min(div(ep, TWO), div(ONE, TWO)), div(ONE, TWO)) the-magnitude-is-the-distance the-delta-is-under-a-half]
+                              @the-scaled-magnitude |
+                                less_than(mul(abs(z), TWO), mul(div(ONE, TWO), TWO))
+                                [using specialize scale-strictly(abs(z), div(ONE, TWO), TWO) the-magnitude-is-under-a-half two-is-positive]
+                              @the-doubled-half-expanded |
+                                mul(add(ONE, ONE), div(ONE, TWO)) = add(div(ONE, TWO), div(ONE, TWO))
+                                [using polynomial(real)]
+                              @the-doubled-half-is-two-halves |
+                                mul(TWO, div(ONE, TWO)) = add(div(ONE, TWO), div(ONE, TWO))
+                                [by rewrite two-is-one-plus-one the-doubled-half-expanded]
+                              @the-halves-commute |
+                                mul(div(ONE, TWO), TWO) = mul(TWO, div(ONE, TWO))
+                                [using polynomial(real)]
+                              @the-half-doubles-to-one |
+                                mul(div(ONE, TWO), TWO) = ONE
+                                [using chain the-halves-commute the-doubled-half-is-two-halves the-two-halves-of-one]
+                              @the-scaled-magnitude-is-under-one |
+                                less_than(mul(abs(z), TWO), ONE)
+                                [by rewrite the-half-doubles-to-one the-scaled-magnitude]
+                              @the-factors-commute-at-z |
+                                mul(TWO, abs(z)) = mul(abs(z), TWO)
+                                [using polynomial(real)]
+                              @the-factors-commute-at-z-flipped |
+                                mul(abs(z), TWO) = mul(TWO, abs(z))
+                                [by symmetry the-factors-commute-at-z]
+                              @twice-the-magnitude-is-below-one |
+                                less_than(mul(TWO, abs(z)), ONE)
+                                [by rewrite the-factors-commute-at-z-flipped the-scaled-magnitude-is-under-one]
+                              @one-embeds |
+                                toReal(succ(NAT_ZERO)) = ONE
+                                [by rewrite nat-one-is-succ-zero the-embedding-of-one]
+                              @one-embeds-flipped |
+                                ONE = toReal(succ(NAT_ZERO))
+                                [by symmetry one-embeds]
+                              @twice-the-magnitude-is-below-the-embedding |
+                                less_than(mul(TWO, abs(z)), toReal(succ(NAT_ZERO)))
+                                [by rewrite one-embeds-flipped twice-the-magnitude-is-below-one]
+                              @twice-the-magnitude-is-under-one |
+                                less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO)))
+                                [by either_lhs twice-the-magnitude-is-below-the-embedding]
+                              // so the hypothesis applies at z
+                              @the-bound-at-z |
+                                less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+                                [using specialize the-bound(z) twice-the-magnitude-is-under-one]
+                              // and the left half of the min makes 2|z| < epsilon
+                              @the-delta-is-under-the-half-epsilon |
+                                less_or_equal(min(div(ep, TWO), div(ONE, TWO)), div(ep, TWO))
+                                [using specialize min-is-at-most-the-left(div(ep, TWO), div(ONE, TWO))]
+                              @the-magnitude-is-under-the-half-epsilon |
+                                less_than(abs(z), div(ep, TWO))
+                                [using specialize below-then-at-most(abs(z), min(div(ep, TWO), div(ONE, TWO)), div(ep, TWO)) the-magnitude-is-the-distance the-delta-is-under-the-half-epsilon]
+                              @the-scaled-magnitude-under-the-epsilon |
+                                less_than(mul(abs(z), TWO), mul(div(ep, TWO), TWO))
+                                [using specialize scale-strictly(abs(z), div(ep, TWO), TWO) the-magnitude-is-under-the-half-epsilon two-is-positive]
+                              @the-doubled-half-epsilon-expanded |
+                                mul(add(ONE, ONE), div(ep, TWO)) = add(div(ep, TWO), div(ep, TWO))
+                                [using polynomial(real)]
+                              @the-doubled-half-epsilon |
+                                mul(TWO, div(ep, TWO)) = add(div(ep, TWO), div(ep, TWO))
+                                [by rewrite two-is-one-plus-one the-doubled-half-epsilon-expanded]
+                              @the-halves-of-epsilon-commute |
+                                mul(div(ep, TWO), TWO) = mul(TWO, div(ep, TWO))
+                                [using polynomial(real)]
+                              @the-two-halves-of-epsilon |
+                                add(div(ep, TWO), div(ep, TWO)) = ep
+                                [using specialize two-halves-make-a-whole(ep)]
+                              @the-half-epsilon-doubles-to-the-epsilon |
+                                mul(div(ep, TWO), TWO) = ep
+                                [using chain the-halves-of-epsilon-commute the-doubled-half-epsilon the-two-halves-of-epsilon]
+                              @the-scaled-magnitude-is-under-the-epsilon |
+                                less_than(mul(abs(z), TWO), ep)
+                                [by rewrite the-half-epsilon-doubles-to-the-epsilon the-scaled-magnitude-under-the-epsilon]
+                              @conclusion-within-delta |
+                                less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                                [using specialize at-most-then-below(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO), ep) the-bound-at-z the-scaled-magnitude-is-under-the-epsilon]
+                            }
+                          @conclusion-above-zero |
+                            less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                              less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                            [by discharge given-within-delta]
+                        }
+                      @conclusion-at-z |
+                        less_than(ZERO, dist(z, ZERO)) ->
+                          less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                          less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                        [by discharge given-above-zero]
+                    }
+                  @the-delta-works-at-every-point |
+                    forall z: Real;
+                      less_than(ZERO, dist(z, ZERO)) ->
+                      less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                      less_than(dist(apply(g, z), apply(g, ZERO)), ep)
+                    [by generalize generalize-point]
+                  @the-delta-works |
+                    less_than(ZERO, min(div(ep, TWO), div(ONE, TWO)))
+                      and (forall z: Real;
+                      less_than(ZERO, dist(z, ZERO)) ->
+                      less_than(dist(z, ZERO), min(div(ep, TWO), div(ONE, TWO))) ->
+                      less_than(dist(apply(g, z), apply(g, ZERO)), ep))
+                    [by both the-delta-is-positive the-delta-works-at-every-point]
+                  @a-delta-exists |
+                    exists d: Real; less_than(ZERO, d) and
+                      (forall z: Real;
+                      less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                      less_than(dist(apply(g, z), apply(g, ZERO)), ep))
+                    [by witness(min(div(ep, TWO), div(ONE, TWO))) the-delta-works]
+                }
+              @discharge-epsilon |
+                less_than(ZERO, ep) ->
+                  (exists d: Real; less_than(ZERO, d) and
+                  (forall z: Real;
+                  less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                  less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+                [by discharge given-positive]
+            }
+          @the-epsilon-delta-statement |
+            forall ep: Real; less_than(ZERO, ep) ->
+              (exists d: Real; less_than(ZERO, d) and
+              (forall z: Real;
+              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+              less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+            [by generalize generalize-epsilon]
+          @the-tends-to-statement |
+            tendsTo(g, ZERO, apply(g, ZERO)) iff
+              (forall ep: Real; less_than(ZERO, ep) ->
+              exists d: Real; less_than(ZERO, d) and
+              (forall z: Real;
+              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+              less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+            [using specialize tends-to-unfolds(g, ZERO, apply(g, ZERO))]
+          @the-function-tends-to-its-value |
+            tendsTo(g, ZERO, apply(g, ZERO))
+            [using tautology the-tends-to-statement the-epsilon-delta-statement]
+          @the-continuity-statement |
+            continuousAt(g, ZERO) iff tendsTo(g, ZERO, apply(g, ZERO))
+            [using specialize continuous-unfolds(g, ZERO)]
+          @conclusion-with-the-bound |
+            continuousAt(g, ZERO)
+            [using tautology the-continuity-statement the-function-tends-to-its-value]
+        }
+      @discharge-function |
+        (forall z: Real;
+          less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+          less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))) ->
+          continuousAt(g, ZERO)
+        [by discharge given-the-bound]
+    }
+  @conclusion |
+    forall g: Fn;
+      (forall z: Real;
+      less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))) ->
+      continuousAt(g, ZERO)
+    [by generalize generalize-function]
+qed
