@@ -1544,6 +1544,8 @@ fn resolveBlockRef(self: *Prove, w: *const Walk, tok: lexer.Token) Error!kernel.
 /// A resolved schema reference: the schema's file/namespace + its AST decl. Reachable only
 /// after the read pass resolved the `.schema` locator to `done`.
 const ResolvedSchema = struct {
+    /// the schema's `.schema` locator Index in the fact table
+    index: InternPool.Index,
     file: InternPool.Index,
     /// the schema's ORIGIN namespace (universe-of-`file`) — where its parameter sort tokens
     /// resolve. NOT the citing qualifier's namespace: a fact-alias resolves to the same schema
@@ -1568,6 +1570,11 @@ fn resolveSchemaRef(self: *Prove, tok: lexer.Token) Error!ResolvedSchema {
         .proven => |x| x,
         .in_flight => return self.fail(tok.start, "unknown schema '{s}'", .{self.text(tok)}),
     };
+    return self.schemaAt(ix, tok);
+}
+
+/// The `ResolvedSchema` of a `.schema` locator Index (diagnostics anchored at `tok`).
+fn schemaAt(self: *Prove, ix: InternPool.Index, tok: lexer.Token) Error!ResolvedSchema {
     const loc = switch (self.ctx.interner.keyOf(ix)) {
         .schema => |s| s,
         else => return self.fail(tok.start, "'{s}' is not a schema", .{self.text(tok)}),
@@ -1580,6 +1587,7 @@ fn resolveSchemaRef(self: *Prove, tok: lexer.Token) Error!ResolvedSchema {
         return self.fail(tok.start, "'{s}' is not a schema", .{self.text(tok)});
     const origin_ns = self.ctx.interner.namespace(.universe, loc.file) catch return error.OutOfMemory;
     return .{
+        .index = ix,
         .file = loc.file,
         .ns = origin_ns,
         .name = loc.name,
@@ -1781,24 +1789,41 @@ fn reifyArgs(self: *Prove, pnames: []const StrId, args: *const Schema.SchemaArgs
 /// accelerant plumbing passes one with the producer's fvar binds in scope); null → one is
 /// derived from `e`'s walk. Unused outside a transfer.
 fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocator.Error!InstanceOutcome {
-    const rs = self.resolveSchemaRef(c.schema.?) catch |err| switch (err) {
+    const written = self.resolveSchemaRef(c.schema.?) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .failed,
     };
+    // UNDER A MODEL, a schema the model names — a `<-` at the cited spelling or at one it
+    // aliases — is DISCHARGED: the citer instantiates the discharging schema, as an ordinary
+    // instance in the universe over ITS file. Its parameters already speak the target's sorts,
+    // so the args — elaborated under the model, in the target's spelling — bind with no model on
+    // the schema side and need no source-space twin; the body is the discharger's own. A schema
+    // the model leaves alone is monomorphized under the model, as before.
+    const cite_ns = self.resolveQualifier(c.schema.?) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Recover => return .failed,
+    };
+    const image = self.ctx.facts.modelImage(self.ctx.io, self.model, .{ .namespace = cite_ns, .name = tokName(c.schema.?) }, written.index);
+    const discharged = image != written.index;
+    const rs = if (discharged) (self.schemaAt(image, c.schema.?) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Recover => return .failed,
+    }) else written;
+    const inst_model: InternPool.Index = if (discharged) .universe else self.model;
     // the schema's PARAM SORT tokens are ITS file's names: demand them in its namespace before
     // binding the args. A schema is checked only at an instantiation, so nothing has fetched
     // them yet — a QUALIFIED cite from another file (`a.tauto`) found `Fn` absent from a's
     // namespace and failed "unknown sort" at the declaration; an aliased cite only worked when
     // the citing file happened to declare the same sort name.
-    if (try self.demandSchemaParamSorts(rs)) |blocker| return .{ .blocked = blocker };
-    const args = self.bindSchemaArgs(e, rs, c, false) catch |err| switch (err) {
+    if (try self.demandSchemaParamSorts(rs, inst_model)) |blocker| return .{ .blocked = blocker };
+    const args = self.bindSchemaArgsUnder(e, rs, c, false, if (discharged) InternPool.Index.universe else null) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .failed,
     };
     // SOURCE-space twins of the args (see `source_formulas`): bound with the model off, so a
     // source-space pass inside the instance substitutes source terms for the params. The same
-    // map outside a model transfer.
-    const args_source: *Schema.SchemaArgs = if (self.sourceSpaceAccelerants() and !self.painted_production) blk: {
+    // map outside a model transfer, and for a discharged schema (whose body is target-space).
+    const args_source: *Schema.SchemaArgs = if (!discharged and self.sourceSpaceAccelerants() and !self.painted_production) blk: {
         var derived = self.sourceElab(e.walk);
         const sp: *Elab = se orelse &derived;
         break :blk self.bindSchemaArgs(sp, rs, c, true) catch |err| switch (err) {
@@ -1812,7 +1837,7 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
     // a model transfer — the args' FREE VARIABLES of refined image sort (`freeFvarParams`).
     var pnames_list: std.ArrayList(StrId) = .empty;
     for (params) |p| try pnames_list.append(self.ctx.arena, tokName(p.name));
-    if (self.underModel()) {
+    if (self.underModel() and !discharged) {
         const base = try self.ctx.arena.dupe(StrId, pnames_list.items);
         self.freeFvarParams(rs, base, &pnames_list, args, args_source) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -1827,8 +1852,8 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
     // the instance is minted in the CURRENT model's namespace over the schema's file: an
     // instantiate inside a model TRANSFER monomorphizes UNDER that model (so the schema
     // body's source syms overlay-remap, matching the caller's remapped args). `.universe`
-    // (an ordinary proof) → the plain (universe, src_file) instance.
-    const inst_ns = self.ctx.interner.namespace(self.model, rs.file) catch return error.OutOfMemory;
+    // (an ordinary proof, or a DISCHARGED schema) → the plain (universe, src_file) instance.
+    const inst_ns = self.ctx.interner.namespace(inst_model, rs.file) catch return error.OutOfMemory;
     const key = FactKV.Key{ .namespace = inst_ns, .name = inst_name };
 
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
@@ -1850,7 +1875,7 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
         .name = inst_name,
         .loc = c.schema.?.start,
         .loc_file = self.file,
-        .model = self.model, // monomorphize the schema body UNDER the transfer's model
+        .model = inst_model, // monomorphize the schema body UNDER the transfer's model (none for a discharged schema)
         .parent = self.self_key, // proof tree: this instance exists because THIS proof cited it
         .instance = .{ .schema_name = rs.name, .params = pnames, .args = durable, .args_source = durable_source },
     }));
@@ -1860,7 +1885,7 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
 /// Demand (fetch) every sort token of `rs`'s parameter list in the schema's own namespace —
 /// `T` in `x: T` and `T -> Prop`. `Prop` and already-resolved `.symbol` tokens need nothing.
 /// Returns a blocker to suspend on, or null when all are done.
-fn demandSchemaParamSorts(self: *Prove, rs: ResolvedSchema) Allocator.Error!?Engine.TaskIndex {
+fn demandSchemaParamSorts(self: *Prove, rs: ResolvedSchema, model: InternPool.Index) Allocator.Error!?Engine.TaskIndex {
     var refs: std.ArrayList(RefScan.Ref) = .empty;
     for (rs.fact.params.?) |p| {
         for (p.argSorts()) |t| try appendSortRef(self.ctx.arena, &refs, t);
@@ -1868,7 +1893,7 @@ fn demandSchemaParamSorts(self: *Prove, rs: ResolvedSchema) Allocator.Error!?Eng
         if (p.resultSort()) |rt| try appendSortRef(self.ctx.arena, &refs, rt);
     }
     if (refs.items.len == 0) return null;
-    return Demand.resolveRefs(self.ctx, self.h, rs.file, rs.ns, self.model, self.self_key, refs.items);
+    return Demand.resolveRefs(self.ctx, self.h, rs.file, rs.ns, model, self.self_key, refs.items);
 }
 
 fn appendSortRef(arena: Allocator, refs: *std.ArrayList(RefScan.Ref), tok: lexer.Token) Allocator.Error!void {
@@ -2257,6 +2282,7 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
     // AMBIENT args: re-key the citing schema's arguments by the discharging schema's param names.
     const args, const args_source = if (explicit_args) blk: {
         const rs = ResolvedSchema{
+            .index = schema_ix,
             .file = sk.file,
             .ns = self.ctx.interner.namespace(.universe, sk.file) catch return error.OutOfMemory,
             .name = sk.name,
