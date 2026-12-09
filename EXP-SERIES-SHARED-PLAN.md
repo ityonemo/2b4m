@@ -390,3 +390,42 @@ Gone: `std/real/normed-series.b4m`, `normed-series/cauchy-product.b4m`, `normed-
 Gates at the end: `check std --library` 215 files, 3591 theorems (3607 before — the retired
 shims and thin restatements); `check aata` 506; suite 235/235. Phase 5 (Euler's formula
 unifying `exp` with `cexp`) remains out of scope.
+
+## Phase 5 — Euler's formula (APPROVED 2026-12-09, not started)
+
+**The obstacle that decides the shape.** `std/real/trig.b4m` adjoins `sin`, `cos`, `pi` with
+seven axioms (values at 0, the two addition formulas, Pythagoras, the values at π). They do NOT
+determine the functions: for any odd `k`, `cos(kt), sin(kt)` satisfies all seven. So
+`exp(i·t) = cis(t)` is not a theorem of the current trig file. Same disease the old `exp` axioms
+had; same cure: construct the functions, retire the axioms.
+
+**The route.** Euler's formula is a series rearrangement: split `exp(i·t)` into even and odd
+indices, `i^(2k) = (−1)^k` makes the halves `Σ (−1)^k t^(2k)/(2k)!` and `i·Σ (−1)^k t^(2k+1)/(2k+1)!`.
+With `cos`/`sin` DEFINED as those series the old axioms fall out: addition formulas = re/im parts
+of `exp(i(a+b)) = exp(ia)·exp(ib)` (already proved on the branch); Pythagoras =
+`exp(it)·exp(−it) = exp(0) = 1` with `exp(−it) = conj(exp(it))`; values at 0 = first terms. Only π
+is new: `pi/2` := least positive zero of `cos` — needs `cos 0 = 1`, `cos 2 < 0` (series tail
+bound), continuity of `cos`, IVT (`std/real/continuity/intermediate-value.b4m`), least-zero via
+`completeness`. `cos π = −1`, `sin π = 0` then follow from double angles at `π/2`.
+
+**Stages, each committed green:**
+1. `trig.b4m` as a construction: `sinSeries`, `cosSeries` summable by `ratio.theRatioTest`
+   (terms dominated by the exponential's), `sin`/`cos` implicit definitions exactly like `exp`.
+   Keep the seven axioms for this commit so nothing downstream moves.
+2. Two series lemmas ℝ lacks: (a) a summable series is the sum of its even and odd subseries
+   (the real work of the phase — index bookkeeping); (b) conjugation passes through a convergent
+   complex series.
+3. Euler in `std/complex/exp.b4m`: `exp(fromReal(a) + i·b) = fromReal(exp a)·cis(b)`, hence
+   `cexp = exp`; complex powers rest on the series `exp`; `cexp` goes.
+4. Addition formulas, Pythagoras, values at 0 become theorems; five axioms retired.
+5. π defined as above; `cosPi`, `sinPi` proved; last two axioms retired. `trig.b4m` has zero
+   axioms, as `exp` does today.
+
+**Sizing.** Stages 1, 3, 4: a day each on the `exp` pattern. Stage 2: a few hundred lines,
+uncertain. Stage 5: a real-analysis argument about the size of `exp/continuity.b4m`. No engine
+work foreseen. **Not** doing: axiomatizing the series expansions (definition-in-disguise, and π
+stays adjoined).
+
+**Consumers to keep green:** `std/complex/polar.b4m` (cis, DeMoivre, roots of unity use
+`cosPi`/`sinPi`/`twoPi`), `std/complex/exp.b4m` (`cexp`, `pow`), `std/theories/dirichlet/lseries.b4m`
+(`complex_exp.pow`, `aComplexPowerIsNonzero`).
