@@ -1,0 +1,823 @@
+// std/complex/exp-series.b4m — THE COMPLEX EXPONENTIAL `exp` as the sum of its series Σ zⁿ/n!,
+// with `exp(0) = 1` and `exp(z + w) = exp(z)·exp(w)`, as ℂ's instance of
+// `std/real/normed-series/exp.b4m`.
+//
+// THE SERIES IS THE SHARED ONE: ℂ is a normed carrier (`std/complex/sequence/series.b4m` models
+// `std/real/normed-series.b4m`), scaled by reals through `mul(z, fromReal(c))`, so the shared
+// exponential transfers here through the model below with `Real = Complex`. Nothing about the
+// series is re-proved; what this file supplies is the vocabulary the model needs a target for —
+// the real scaling and its laws, the naturals embedded and the natural scaling, the binomial
+// and Cauchy-product folds over ℂ — and `exp` itself, an IMPLICIT DEFINITION whose existence
+// obligation is the transferred summability theorem and whose uniqueness is the uniqueness of a
+// series' total.
+//
+// THIS IS NOT (YET) `std/complex/exp.b4m`'s `cexp`. That file defines `cexp` by Euler's formula,
+// `e^(re z)·cis(im z)`, and its complex powers rest on that form. The two agree — that IS
+// Euler's formula for the series — but proving it needs `sin` and `cos` as series, which the
+// corpus does not have; until then the two exponentials coexist, and what is proved here is
+// about the series one.
+theory peano <<< "std/peano.b4m"
+theory peano_factorial <<< "std/peano/factorial.b4m"
+theory peano_sub <<< "std/peano/subtraction.b4m"
+theory peano_binomial <<< "std/peano/binomial.b4m"
+theory real <<< "std/real.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory real_abs_theory <<< "std/real/abs.b4m"
+theory complex <<< "std/complex.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory polar <<< "std/complex/polar.b4m"
+theory sequence <<< "std/complex/sequence.b4m"
+theory limit <<< "std/complex/sequence/limit.b4m"
+theory cseries <<< "std/complex/sequence/series.b4m"
+theory normed_series <<< "std/real/normed-series.b4m"
+theory real_scale <<< "std/real/scale.b4m"
+theory cauchy_product <<< "std/real/normed-series/cauchy-product.b4m"
+theory exp_value <<< "std/real/normed-series/exp.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper factorial = peano_factorial.factorial
+oper monus = peano_sub.monus
+oper choose = peano_binomial.choose
+
+// ℝ is the scalar field and the magnitude's codomain. FIXED.
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+const REAL_ONE = real.ONE
+oper real_add = real.add
+oper real_mul = real.mul
+oper real_recip = real.recip
+oper real_abs = real_abs_theory.abs
+oper toReal = real.toReal
+
+sort Complex = complex.Complex
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+oper add = complex.add
+oper mul = complex.mul
+oper neg = complex.neg
+oper sub = complex.sub
+oper fromReal = complex.fromReal
+oper abs = complex_modulus.abs
+oper power = polar.power
+define dist(z, w) = abs(sub(z, w))
+
+sort Seq = sequence.Seq
+oper at = sequence.at
+pred convergesTo = limit.convergesTo
+sort Series = cseries.Series
+oper term = cseries.term
+oper sumUpTo = cseries.sumUpTo
+pred summableTo = cseries.summableTo
+oper magSumUpTo = cseries.magSumUpTo
+
+// -- ℂ as an ℝ-algebra ----------------------------------------------------------------------------
+//
+// SCALING BY A REAL is multiplication by its embedding; the naturals embed through ℝ; scaling by
+// a natural is scaling by its embedding. All three are DEFINITIONS, so the laws the shared layers
+// state as axioms are theorems here.
+oper scale(z: Complex, c: Real) => Complex:
+  scale(z, c) = mul(z, fromReal(c)).
+oper natEmbed(n: Nat) => Complex:
+  natEmbed(n) = fromReal(toReal(n)).
+oper natScale(n: Nat, z: Complex) => Complex:
+  natScale(n, z) = mul(z, fromReal(toReal(n))).
+
+// -- the binomial expansion folds, over ℂ -------------------------------------------------------
+//
+// Re-declared here because a model needs a target for every symbol a transferred proof reaches;
+// the shared core's binomial diagonal reaches these. Same shapes as `std/ring/binomial.b4m`.
+oper binomialSum(a: Complex, b: Complex, n: Nat, c: Nat) => Complex
+axiom binomialSumZero: forall a, b: Complex; forall n: Nat;
+  binomialSum(a, b, n, NAT_ZERO) = ZERO
+axiom binomialSumSucc: forall a, b: Complex; forall n, c: Nat;
+  binomialSum(a, b, n, succ(c))
+  = add(binomialSum(a, b, n, c),
+  natScale(choose(n, c), mul(power(a, c), power(b, monus(n, c)))))
+
+oper shiftedSum(a: Complex, b: Complex, n: Nat, c: Nat) => Complex
+axiom shiftedSumZero: forall a, b: Complex; forall n: Nat;
+  shiftedSum(a, b, n, NAT_ZERO) = ZERO
+axiom shiftedSumSucc: forall a, b: Complex; forall n, c: Nat;
+  shiftedSum(a, b, n, succ(c))
+  = add(shiftedSum(a, b, n, c),
+  natScale(choose(n, c), mul(power(a, c), power(b, monus(succ(n), c)))))
+
+oper raisedSum(a: Complex, b: Complex, n: Nat, c: Nat) => Complex
+axiom raisedSumZero: forall a, b: Complex; forall n: Nat;
+  raisedSum(a, b, n, NAT_ZERO) = ZERO
+axiom raisedSumSucc: forall a, b: Complex; forall n, c: Nat;
+  raisedSum(a, b, n, succ(c))
+  = add(raisedSum(a, b, n, c),
+  natScale(choose(n, c), mul(power(a, succ(c)), power(b, monus(n, c)))))
+
+// -- the Cauchy-product folds, over ℂ -----------------------------------------------------------
+//
+// Same shapes as `std/real/normed-series/cauchy-product.b4m`; Mertens' theorem reaches them.
+define crossTerm(a, b, j, k) = mul(term(a, j), term(b, k))
+
+oper diagonalUpTo(a: Series, b: Series, i: Nat, c: Nat) => Complex
+axiom theEmptyDiagonalIsZero: forall a, b: Series; forall i: Nat;
+  diagonalUpTo(a, b, i, NAT_ZERO) = ZERO
+axiom aDiagonalAppendsTheNextEntry: forall a, b: Series; forall i, c: Nat;
+  diagonalUpTo(a, b, i, succ(c))
+  = add(diagonalUpTo(a, b, i, c), crossTerm(a, b, c, monus(i, c)))
+
+oper triangleUpTo(a: Series, b: Series, n: Nat) => Complex
+axiom theEmptyTriangleIsZero: forall a, b: Series;
+  triangleUpTo(a, b, NAT_ZERO) = ZERO
+axiom aTriangleAppendsTheNextDiagonal: forall a, b: Series; forall n: Nat;
+  triangleUpTo(a, b, succ(n))
+  = add(triangleUpTo(a, b, n), diagonalUpTo(a, b, n, succ(n)))
+
+oper rowUpTo(a: Series, b: Series, j: Nat, n: Nat) => Complex
+axiom theEmptyRowIsZero: forall a, b: Series; forall j: Nat;
+  rowUpTo(a, b, j, NAT_ZERO) = ZERO
+axiom aRowAppendsTheNextEntry: forall a, b: Series; forall j, n: Nat;
+  rowUpTo(a, b, j, succ(n)) = add(rowUpTo(a, b, j, n), crossTerm(a, b, j, n))
+
+oper shortenedRowsUpTo(a: Series, b: Series, m: Nat, n: Nat) => Complex
+axiom theEmptyRowCollectionIsZero: forall a, b: Series; forall n: Nat;
+  shortenedRowsUpTo(a, b, NAT_ZERO, n) = ZERO
+axiom aRowCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
+  shortenedRowsUpTo(a, b, succ(m), n)
+  = add(shortenedRowsUpTo(a, b, m, n), rowUpTo(a, b, m, monus(n, m)))
+
+oper weightedPartialSums(a: Series, b: Series, m: Nat, n: Nat) => Complex
+axiom theEmptyWeightedCollectionIsZero: forall a, b: Series; forall n: Nat;
+  weightedPartialSums(a, b, NAT_ZERO, n) = ZERO
+axiom aWeightedCollectionAppendsTheNextRow: forall a, b: Series; forall m, n: Nat;
+  weightedPartialSums(a, b, succ(m), n)
+  = add(weightedPartialSums(a, b, m, n),
+  mul(term(a, m), sumUpTo(b, monus(n, m))))
+
+oper boundedWeightSum(a: Series, w: Seq, m: Nat) => Complex
+axiom theEmptyWeightSumIsZero: forall a: Series; forall w: Seq;
+  boundedWeightSum(a, w, NAT_ZERO) = ZERO
+axiom aWeightSumAppendsTheNextProduct: forall a: Series; forall w: Seq; forall m: Nat;
+  boundedWeightSum(a, w, succ(m))
+  = add(boundedWeightSum(a, w, m), mul(term(a, m), at(w, m)))
+
+// -- THE SERIES, and `exp` AS ITS TOTAL -------------------------------------------------------------
+//
+// `expSeries(z)` names the series whose terms are `zⁱ/i!`; the shared layer proves it exists.
+oper expSeries(z: Complex) => Series
+axiom theExponentialSeriesHasItsTerms: forall z: Complex; forall i: Nat;
+  term(expSeries(z), i) = scale(power(z, i), real_recip(toReal(factorial(i))))
+
+// `exp(z)` is THE total of the series — an implicit definition, with both determinacy
+// obligations discharged rather than assumed: the series is summable (the shared summability
+// theorem, transferred), and a series has one total.
+oper exp(z: Complex) => Complex:
+  summableTo(expSeries(z), exp(z)).
+  existence: theExponentialSeriesIsAlwaysSummable,
+  uniqueness: theExponentialHasOneValue
+
+// What this file proves (verified manifest):
+intheory scaleByOne
+intheory scaleByAProduct
+intheory scaleCommutesWithTheProduct
+intheory scaleDistributesOverTheSum
+intheory scaleDistributesOverTheScalarSum
+intheory theMagnitudeOfAScaling
+intheory natEmbedZero
+intheory natEmbedSucc
+intheory natScaleZero
+intheory natScaleSucc
+intheory theExponentialSeriesIsAlwaysSummable
+intheory theExponentialHasOneValue
+intheory theExponentialIsItsSeriesTotal
+intheory theExponentialIsTheValueTheSeriesConvergesTo
+intheory theExponentialAtZeroIsOne
+intheory theExponentialIsMultiplicative
+
+// -- ℂ is an instance of the shared exponential ----------------------------------------------------
+model TheComplexExponential {
+  normed_series.Value: Complex
+  normed_series.ZERO: ZERO
+  normed_series.ONE: ONE
+  normed_series.add: add
+  normed_series.mul: mul
+  normed_series.neg: neg
+  normed_series.sub <- complex.sub
+  normed_series.power: power
+  normed_series.abs: abs
+  normed_series.dist: dist
+  normed_series.Nat: Nat
+  normed_series.Seq: Seq
+  normed_series.at: at
+  normed_series.isCauchy: limit.isCauchy
+  normed_series.convergesTo: convergesTo
+  normed_series.Series: Series
+  normed_series.term: term
+  normed_series.sumUpTo: sumUpTo
+  normed_series.summableTo: summableTo
+  normed_series.magSumUpTo: magSumUpTo
+  normed_series.theDistanceToAShiftedPointIsTheShiftsMagnitude <- limit.theDistanceToAShiftedPointIsTheShiftsMagnitude
+  normed_series.theMeaningOfCauchy <- limit.theMeaningOfCauchy
+  normed_series.theMeaningOfConvergence <- limit.theMeaningOfConvergence
+  normed_series.sequenceFromSpec <- sequence.sequenceFromSpec
+  normed_series.seriesFromSpec <- cseries.seriesFromSpec
+  normed_series.theMagnitudeOfZeroIsZero <- limit.theModulusOfZeroIsZero
+  normed_series.theTriangleInequality <- complex_modulus.triangleInequality
+  normed_series.addZeroLeft <- complex.addZeroLeft
+  normed_series.mulAddDistribRight <- complex.mulAddDistribRight
+  normed_series.theDistanceTriangleInequality <- limit.theTriangleInequalityForDistances
+  normed_series.theDistanceIsSymmetric <- limit.theDistanceIsSymmetric
+  normed_series.cauchySequencesConverge <- limit.aCauchySequenceConverges
+  normed_series.theEmptySumIsZero <- cseries.theEmptySumIsZero
+  normed_series.aPartialSumAppendsTheNextTerm <- cseries.aPartialSumAppendsTheNextTerm
+  normed_series.theEmptyMagnitudeSumIsZero <- cseries.theEmptyMagnitudeSumIsZero
+  normed_series.aMagnitudePartialSumAppendsTheNextTerm <- cseries.aMagnitudePartialSumAppendsTheNextTerm
+  normed_series.theMeaningOfSummableTo <- cseries.theMeaningOfSummableTo
+  normed_series.thePartialSumSequenceExists <- cseries.thePartialSumSequenceExists
+  normed_series.theMagnitudeIsNonnegative <- complex_modulus.absNonneg
+  normed_series.addIsAssociative <- complex.addIsAssociative
+  normed_series.addIsCommutative <- complex.addIsCommutative
+  normed_series.addNegLeft <- complex.addNegLeft
+  normed_series.mulIsAssociative <- complex.mulIsAssociative
+  normed_series.mulIsCommutative <- complex.mulIsCommutative
+  normed_series.mulOneLeft <- complex.mulOneLeft
+  normed_series.mulAddDistribLeft <- complex.mulAddDistribLeft
+  normed_series.theMagnitudeOfAProductIsTheProductOfTheMagnitudes <- complex_modulus.absMul
+  normed_series.theDistanceIsTheMagnitudeOfTheDifference <- cseries.theDistanceIsTheMagnitudeOfTheDifference
+  normed_series.theMagnitudeOfOneIsOne <- complex_modulus.theModulusOfOneIsOne
+  normed_series.powerZero <- polar.powerZero
+  normed_series.powerSucc <- polar.powerSucc
+  normed_series.aSummableSeriesHasOneTotal <- cseries.aSummableSeriesHasOneTotal
+  real_scale.scale: scale
+  real_scale.scaleByOne <- scaleByOne
+  real_scale.scaleByAProduct <- scaleByAProduct
+  real_scale.scaleCommutesWithTheProduct <- scaleCommutesWithTheProduct
+  real_scale.scaleDistributesOverTheSum <- scaleDistributesOverTheSum
+  real_scale.scaleDistributesOverTheScalarSum <- scaleDistributesOverTheScalarSum
+  real_scale.theMagnitudeOfAScaling <- theMagnitudeOfAScaling
+  cauchy_product.diagonalUpTo: diagonalUpTo
+  cauchy_product.triangleUpTo: triangleUpTo
+  cauchy_product.rowUpTo: rowUpTo
+  cauchy_product.shortenedRowsUpTo: shortenedRowsUpTo
+  cauchy_product.weightedPartialSums: weightedPartialSums
+  cauchy_product.boundedWeightSum: boundedWeightSum
+  cauchy_product.theEmptyDiagonalIsZero <- theEmptyDiagonalIsZero
+  cauchy_product.aDiagonalAppendsTheNextEntry <- aDiagonalAppendsTheNextEntry
+  cauchy_product.theEmptyTriangleIsZero <- theEmptyTriangleIsZero
+  cauchy_product.aTriangleAppendsTheNextDiagonal <- aTriangleAppendsTheNextDiagonal
+  cauchy_product.theEmptyRowIsZero <- theEmptyRowIsZero
+  cauchy_product.aRowAppendsTheNextEntry <- aRowAppendsTheNextEntry
+  cauchy_product.theEmptyRowCollectionIsZero <- theEmptyRowCollectionIsZero
+  cauchy_product.aRowCollectionAppendsTheNextRow <- aRowCollectionAppendsTheNextRow
+  cauchy_product.theEmptyWeightedCollectionIsZero <- theEmptyWeightedCollectionIsZero
+  cauchy_product.aWeightedCollectionAppendsTheNextRow <- aWeightedCollectionAppendsTheNextRow
+  cauchy_product.theEmptyWeightSumIsZero <- theEmptyWeightSumIsZero
+  cauchy_product.aWeightSumAppendsTheNextProduct <- aWeightSumAppendsTheNextProduct
+  exp_value.natEmbed: natEmbed
+  exp_value.natScale: natScale
+  exp_value.binomialSum: binomialSum
+  exp_value.shiftedSum: shiftedSum
+  exp_value.raisedSum: raisedSum
+  exp_value.expSeries: expSeries
+  exp_value.exp: exp
+  exp_value.natEmbedZero <- natEmbedZero
+  exp_value.natEmbedSucc <- natEmbedSucc
+  exp_value.natScaleZero <- natScaleZero
+  exp_value.natScaleSucc <- natScaleSucc
+  exp_value.binomialSumZero <- binomialSumZero
+  exp_value.binomialSumSucc <- binomialSumSucc
+  exp_value.shiftedSumZero <- shiftedSumZero
+  exp_value.shiftedSumSucc <- shiftedSumSucc
+  exp_value.raisedSumZero <- raisedSumZero
+  exp_value.raisedSumSucc <- raisedSumSucc
+  exp_value.theExponentialSeriesHasItsTerms <- theExponentialSeriesHasItsTerms
+  exp_value.theExponentialIsItsSeriesTotal <- theExponentialIsItsSeriesTotal
+}
+
+// -- the laws of the real scaling -------------------------------------------------------------------
+
+theorem scaleByOne: forall z: Complex; scale(z, REAL_ONE) = z
+proof
+  @the-scaling-clause |
+    forall u: Complex; forall c: Real; scale(u, c) = mul(u, fromReal(c))
+    [by definition(0) scale]
+  @one-embeds-to-one |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @generalize-z |
+    fix z: Complex {
+      @unfolded |
+        scale(z, REAL_ONE) = mul(z, fromReal(REAL_ONE))
+        [using specialize the-scaling-clause(z, REAL_ONE)]
+      @by-the-unit |
+        scale(z, REAL_ONE) = mul(z, ONE)
+        [by rewrite one-embeds-to-one unfolded]
+      @times-one |
+        mul(z, ONE) = z
+        [using specialize complex.mulOneRight(z)]
+      @conclusion-at-z |
+        scale(z, REAL_ONE) = z
+        [using chain by-the-unit times-one]
+    }
+  @conclusion |
+    forall z: Complex; scale(z, REAL_ONE) = z
+    [by generalize generalize-z]
+qed
+
+theorem scaleByAProduct: forall z: Complex; forall c, d: Real;
+  scale(scale(z, c), d) = scale(z, real_mul(c, d))
+proof
+  @the-scaling-clause |
+    forall u: Complex; forall e: Real; scale(u, e) = mul(u, fromReal(e))
+    [by definition(0) scale]
+  @the-embedding-multiplies |
+    forall r, s: Real; fromReal(real_mul(r, s)) = mul(fromReal(r), fromReal(s))
+    [using import(complex) fromRealMul]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-c |
+        fix c: Real {
+          @generalize-d |
+            fix d: Real {
+              @inner-unfolded |
+                scale(z, c) = mul(z, fromReal(c))
+                [using specialize the-scaling-clause(z, c)]
+              @outer-unfolded |
+                scale(scale(z, c), d) = mul(scale(z, c), fromReal(d))
+                [using specialize the-scaling-clause(scale(z, c), d)]
+              @both-unfolded |
+                scale(scale(z, c), d) = mul(mul(z, fromReal(c)), fromReal(d))
+                [by rewrite inner-unfolded outer-unfolded]
+              @regrouped |
+                mul(mul(z, fromReal(c)), fromReal(d)) = mul(z, mul(fromReal(c), fromReal(d)))
+                [using specialize complex.mulIsAssociative(z, fromReal(c), fromReal(d))]
+              @the-embeddings-multiply |
+                fromReal(real_mul(c, d)) = mul(fromReal(c), fromReal(d))
+                [using specialize the-embedding-multiplies(c, d)]
+              @the-product-as-one-embedding |
+                mul(z, mul(fromReal(c), fromReal(d))) = mul(z, fromReal(real_mul(c, d)))
+                [by rewrite the-embeddings-multiply regrouped-reflexive]
+              @regrouped-reflexive |
+                mul(z, mul(fromReal(c), fromReal(d))) = mul(z, mul(fromReal(c), fromReal(d)))
+                [by reflexivity]
+              @the-right-unfolded |
+                scale(z, real_mul(c, d)) = mul(z, fromReal(real_mul(c, d)))
+                [using specialize the-scaling-clause(z, real_mul(c, d))]
+              @the-right-folded |
+                mul(z, fromReal(real_mul(c, d))) = scale(z, real_mul(c, d))
+                [by symmetry the-right-unfolded]
+              @conclusion-at-d |
+                scale(scale(z, c), d) = scale(z, real_mul(c, d))
+                [using chain both-unfolded regrouped the-product-as-one-embedding the-right-folded]
+            }
+          @discharge-d |
+            forall d: Real; scale(scale(z, c), d) = scale(z, real_mul(c, d))
+            [by generalize generalize-d]
+        }
+      @discharge-c |
+        forall c, d: Real; scale(scale(z, c), d) = scale(z, real_mul(c, d))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall z: Complex; forall c, d: Real; scale(scale(z, c), d) = scale(z, real_mul(c, d))
+    [by generalize generalize-z]
+qed
+
+theorem scaleCommutesWithTheProduct: forall z, w: Complex; forall c: Real;
+  mul(scale(z, c), w) = scale(mul(z, w), c)
+proof
+  @the-scaling-clause |
+    forall u: Complex; forall e: Real; scale(u, e) = mul(u, fromReal(e))
+    [by definition(0) scale]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @generalize-c |
+            fix c: Real {
+              @the-left-unfolded |
+                scale(z, c) = mul(z, fromReal(c))
+                [using specialize the-scaling-clause(z, c)]
+              @the-left-reflexive |
+                mul(scale(z, c), w) = mul(scale(z, c), w)
+                [by reflexivity]
+              @the-left-as-a-product |
+                mul(scale(z, c), w) = mul(mul(z, fromReal(c)), w)
+                [by rewrite the-left-unfolded the-left-reflexive]
+              @the-scalar-moves |
+                mul(mul(z, fromReal(c)), w) = mul(mul(z, w), fromReal(c))
+                [using polynomial(complex)]
+              @the-right-unfolded |
+                scale(mul(z, w), c) = mul(mul(z, w), fromReal(c))
+                [using specialize the-scaling-clause(mul(z, w), c)]
+              @the-right-folded |
+                mul(mul(z, w), fromReal(c)) = scale(mul(z, w), c)
+                [by symmetry the-right-unfolded]
+              @conclusion-at-c |
+                mul(scale(z, c), w) = scale(mul(z, w), c)
+                [using chain the-left-as-a-product the-scalar-moves the-right-folded]
+            }
+          @discharge-c |
+            forall c: Real; mul(scale(z, c), w) = scale(mul(z, w), c)
+            [by generalize generalize-c]
+        }
+      @discharge-w |
+        forall w: Complex; forall c: Real; mul(scale(z, c), w) = scale(mul(z, w), c)
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; forall c: Real; mul(scale(z, c), w) = scale(mul(z, w), c)
+    [by generalize generalize-z]
+qed
+
+theorem scaleDistributesOverTheSum: forall z, w: Complex; forall c: Real;
+  scale(add(z, w), c) = add(scale(z, c), scale(w, c))
+proof
+  @the-scaling-clause |
+    forall u: Complex; forall e: Real; scale(u, e) = mul(u, fromReal(e))
+    [by definition(0) scale]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @generalize-c |
+            fix c: Real {
+              @the-sum-unfolded |
+                scale(add(z, w), c) = mul(add(z, w), fromReal(c))
+                [using specialize the-scaling-clause(add(z, w), c)]
+              @distributed |
+                mul(add(z, w), fromReal(c)) = add(mul(z, fromReal(c)), mul(w, fromReal(c)))
+                [using specialize complex.mulAddDistribRight(z, w, fromReal(c))]
+              @the-first-folded |
+                mul(z, fromReal(c)) = scale(z, c)
+                [by symmetry the-first-unfolded]
+              @the-first-unfolded |
+                scale(z, c) = mul(z, fromReal(c))
+                [using specialize the-scaling-clause(z, c)]
+              @the-second-folded |
+                mul(w, fromReal(c)) = scale(w, c)
+                [by symmetry the-second-unfolded]
+              @the-second-unfolded |
+                scale(w, c) = mul(w, fromReal(c))
+                [using specialize the-scaling-clause(w, c)]
+              @distributed-and-half-folded |
+                mul(add(z, w), fromReal(c)) = add(scale(z, c), mul(w, fromReal(c)))
+                [by rewrite the-first-folded distributed]
+              @distributed-and-folded |
+                mul(add(z, w), fromReal(c)) = add(scale(z, c), scale(w, c))
+                [by rewrite the-second-folded distributed-and-half-folded]
+              @conclusion-at-c |
+                scale(add(z, w), c) = add(scale(z, c), scale(w, c))
+                [using chain the-sum-unfolded distributed-and-folded]
+            }
+          @discharge-c |
+            forall c: Real; scale(add(z, w), c) = add(scale(z, c), scale(w, c))
+            [by generalize generalize-c]
+        }
+      @discharge-w |
+        forall w: Complex; forall c: Real; scale(add(z, w), c) = add(scale(z, c), scale(w, c))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; forall c: Real; scale(add(z, w), c) = add(scale(z, c), scale(w, c))
+    [by generalize generalize-z]
+qed
+
+theorem scaleDistributesOverTheScalarSum: forall z: Complex; forall c, d: Real;
+  scale(z, real_add(c, d)) = add(scale(z, c), scale(z, d))
+proof
+  @the-scaling-clause |
+    forall u: Complex; forall e: Real; scale(u, e) = mul(u, fromReal(e))
+    [by definition(0) scale]
+  @the-embedding-adds |
+    forall r, s: Real; fromReal(real_add(r, s)) = add(fromReal(r), fromReal(s))
+    [using import(complex) fromRealAdd]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-c |
+        fix c: Real {
+          @generalize-d |
+            fix d: Real {
+              @unfolded |
+                scale(z, real_add(c, d)) = mul(z, fromReal(real_add(c, d)))
+                [using specialize the-scaling-clause(z, real_add(c, d))]
+              @the-embedding-splits |
+                fromReal(real_add(c, d)) = add(fromReal(c), fromReal(d))
+                [using specialize the-embedding-adds(c, d)]
+              @unfolded-and-split |
+                scale(z, real_add(c, d)) = mul(z, add(fromReal(c), fromReal(d)))
+                [by rewrite the-embedding-splits unfolded]
+              @distributed |
+                mul(z, add(fromReal(c), fromReal(d))) = add(mul(z, fromReal(c)), mul(z, fromReal(d)))
+                [using specialize complex.mulAddDistribLeft(z, fromReal(c), fromReal(d))]
+              @the-first-unfolded |
+                scale(z, c) = mul(z, fromReal(c))
+                [using specialize the-scaling-clause(z, c)]
+              @the-first-folded |
+                mul(z, fromReal(c)) = scale(z, c)
+                [by symmetry the-first-unfolded]
+              @the-second-unfolded |
+                scale(z, d) = mul(z, fromReal(d))
+                [using specialize the-scaling-clause(z, d)]
+              @the-second-folded |
+                mul(z, fromReal(d)) = scale(z, d)
+                [by symmetry the-second-unfolded]
+              @distributed-and-half-folded |
+                mul(z, add(fromReal(c), fromReal(d))) = add(scale(z, c), mul(z, fromReal(d)))
+                [by rewrite the-first-folded distributed]
+              @distributed-and-folded |
+                mul(z, add(fromReal(c), fromReal(d))) = add(scale(z, c), scale(z, d))
+                [by rewrite the-second-folded distributed-and-half-folded]
+              @conclusion-at-d |
+                scale(z, real_add(c, d)) = add(scale(z, c), scale(z, d))
+                [using chain unfolded-and-split distributed-and-folded]
+            }
+          @discharge-d |
+            forall d: Real; scale(z, real_add(c, d)) = add(scale(z, c), scale(z, d))
+            [by generalize generalize-d]
+        }
+      @discharge-c |
+        forall c, d: Real; scale(z, real_add(c, d)) = add(scale(z, c), scale(z, d))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall z: Complex; forall c, d: Real; scale(z, real_add(c, d)) = add(scale(z, c), scale(z, d))
+    [by generalize generalize-z]
+qed
+
+theorem theMagnitudeOfAScaling: forall z: Complex; forall c: Real;
+  abs(scale(z, c)) = real_mul(abs(z), real_abs(c))
+proof
+  @the-scaling-clause |
+    forall u: Complex; forall e: Real; scale(u, e) = mul(u, fromReal(e))
+    [by definition(0) scale]
+  @the-modulus-of-an-embedded-real |
+    forall r: Real; abs(fromReal(r)) = real_abs(r)
+    [using import(complex_modulus) theModulusOfARealIsItsAbsoluteValue]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-c |
+        fix c: Real {
+          @unfolded |
+            scale(z, c) = mul(z, fromReal(c))
+            [using specialize the-scaling-clause(z, c)]
+          @the-modulus-reflexive |
+            abs(scale(z, c)) = abs(scale(z, c))
+            [by reflexivity]
+          @the-modulus-of-the-product |
+            abs(scale(z, c)) = abs(mul(z, fromReal(c)))
+            [by rewrite unfolded the-modulus-reflexive]
+          @the-moduli-multiply |
+            abs(mul(z, fromReal(c))) = real_mul(abs(z), abs(fromReal(c)))
+            [using specialize complex_modulus.absMul(z, fromReal(c))]
+          @the-embedded-modulus |
+            abs(fromReal(c)) = real_abs(c)
+            [using specialize the-modulus-of-an-embedded-real(c)]
+          @the-moduli-multiply-plainly |
+            abs(mul(z, fromReal(c))) = real_mul(abs(z), real_abs(c))
+            [by rewrite the-embedded-modulus the-moduli-multiply]
+          @conclusion-at-c |
+            abs(scale(z, c)) = real_mul(abs(z), real_abs(c))
+            [using chain the-modulus-of-the-product the-moduli-multiply-plainly]
+        }
+      @discharge-c |
+        forall c: Real; abs(scale(z, c)) = real_mul(abs(z), real_abs(c))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall z: Complex; forall c: Real; abs(scale(z, c)) = real_mul(abs(z), real_abs(c))
+    [by generalize generalize-z]
+qed
+
+// -- the naturals in ℂ ----------------------------------------------------------------------------
+
+theorem natEmbedZero: natEmbed(NAT_ZERO) = ZERO
+proof
+  @the-embedding-clause |
+    forall n: Nat; natEmbed(n) = fromReal(toReal(n))
+    [by definition(0) natEmbed]
+  @unfolded |
+    natEmbed(NAT_ZERO) = fromReal(toReal(NAT_ZERO))
+    [using specialize the-embedding-clause(NAT_ZERO)]
+  @zero-embeds-into-the-reals |
+    toReal(NAT_ZERO) = REAL_ZERO
+    [using import(real_scaling) toRealZero]
+  @the-real-zero-embeds |
+    fromReal(REAL_ZERO) = ZERO
+    [using import(complex) fromRealZero]
+  @through-the-real-zero |
+    natEmbed(NAT_ZERO) = fromReal(REAL_ZERO)
+    [by rewrite zero-embeds-into-the-reals unfolded]
+  @conclusion |
+    natEmbed(NAT_ZERO) = ZERO
+    [using chain through-the-real-zero the-real-zero-embeds]
+qed
+
+theorem natEmbedSucc: forall n: Nat; natEmbed(succ(n)) = add(natEmbed(n), ONE)
+proof
+  @the-embedding-clause |
+    forall m: Nat; natEmbed(m) = fromReal(toReal(m))
+    [by definition(0) natEmbed]
+  @the-real-embedding-steps |
+    forall m: Nat; toReal(succ(m)) = real_add(toReal(m), REAL_ONE)
+    [using import(real_scaling) toRealSucc]
+  @the-embedding-adds |
+    forall r, s: Real; fromReal(real_add(r, s)) = add(fromReal(r), fromReal(s))
+    [using import(complex) fromRealAdd]
+  @one-embeds-to-one |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @generalize-n |
+    fix n: Nat {
+      @unfolded |
+        natEmbed(succ(n)) = fromReal(toReal(succ(n)))
+        [using specialize the-embedding-clause(succ(n))]
+      @the-real-step |
+        toReal(succ(n)) = real_add(toReal(n), REAL_ONE)
+        [using specialize the-real-embedding-steps(n)]
+      @through-the-real-step |
+        natEmbed(succ(n)) = fromReal(real_add(toReal(n), REAL_ONE))
+        [by rewrite the-real-step unfolded]
+      @the-embedding-splits |
+        fromReal(real_add(toReal(n), REAL_ONE)) = add(fromReal(toReal(n)), fromReal(REAL_ONE))
+        [using specialize the-embedding-adds(toReal(n), REAL_ONE)]
+      @split |
+        natEmbed(succ(n)) = add(fromReal(toReal(n)), fromReal(REAL_ONE))
+        [using chain through-the-real-step the-embedding-splits]
+      @with-one |
+        natEmbed(succ(n)) = add(fromReal(toReal(n)), ONE)
+        [by rewrite one-embeds-to-one split]
+      @the-smaller-unfolded |
+        natEmbed(n) = fromReal(toReal(n))
+        [using specialize the-embedding-clause(n)]
+      @conclusion-at-n |
+        natEmbed(succ(n)) = add(natEmbed(n), ONE)
+        [by rewrite the-smaller-unfolded with-one]
+    }
+  @conclusion |
+    forall n: Nat; natEmbed(succ(n)) = add(natEmbed(n), ONE)
+    [by generalize generalize-n]
+qed
+
+theorem natScaleZero: forall z: Complex; natScale(NAT_ZERO, z) = ZERO
+proof
+  @the-scaling-clause |
+    forall m: Nat; forall u: Complex; natScale(m, u) = mul(u, fromReal(toReal(m)))
+    [by definition(0) natScale]
+  @zero-embeds-into-the-reals |
+    toReal(NAT_ZERO) = REAL_ZERO
+    [using import(real_scaling) toRealZero]
+  @the-real-zero-embeds |
+    fromReal(REAL_ZERO) = ZERO
+    [using import(complex) fromRealZero]
+  @generalize-z |
+    fix z: Complex {
+      @unfolded |
+        natScale(NAT_ZERO, z) = mul(z, fromReal(toReal(NAT_ZERO)))
+        [using specialize the-scaling-clause(NAT_ZERO, z)]
+      @through-the-real-zero |
+        natScale(NAT_ZERO, z) = mul(z, fromReal(REAL_ZERO))
+        [by rewrite zero-embeds-into-the-reals unfolded]
+      @through-the-complex-zero |
+        natScale(NAT_ZERO, z) = mul(z, ZERO)
+        [by rewrite the-real-zero-embeds through-the-real-zero]
+      @times-zero |
+        mul(z, ZERO) = ZERO
+        [using specialize complex.mulZeroRight(z)]
+      @conclusion-at-z |
+        natScale(NAT_ZERO, z) = ZERO
+        [using chain through-the-complex-zero times-zero]
+    }
+  @conclusion |
+    forall z: Complex; natScale(NAT_ZERO, z) = ZERO
+    [by generalize generalize-z]
+qed
+
+theorem natScaleSucc: forall n: Nat; forall z: Complex;
+  natScale(succ(n), z) = add(natScale(n, z), z)
+proof
+  @the-scaling-clause |
+    forall m: Nat; forall u: Complex; natScale(m, u) = mul(u, fromReal(toReal(m)))
+    [by definition(0) natScale]
+  @the-real-embedding-steps |
+    forall m: Nat; toReal(succ(m)) = real_add(toReal(m), REAL_ONE)
+    [using import(real_scaling) toRealSucc]
+  @the-embedding-adds |
+    forall r, s: Real; fromReal(real_add(r, s)) = add(fromReal(r), fromReal(s))
+    [using import(complex) fromRealAdd]
+  @one-embeds-to-one |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-z |
+        fix z: Complex {
+          @unfolded |
+            natScale(succ(n), z) = mul(z, fromReal(toReal(succ(n))))
+            [using specialize the-scaling-clause(succ(n), z)]
+          @the-real-step |
+            toReal(succ(n)) = real_add(toReal(n), REAL_ONE)
+            [using specialize the-real-embedding-steps(n)]
+          @through-the-real-step |
+            natScale(succ(n), z) = mul(z, fromReal(real_add(toReal(n), REAL_ONE)))
+            [by rewrite the-real-step unfolded]
+          @the-embedding-splits |
+            fromReal(real_add(toReal(n), REAL_ONE)) = add(fromReal(toReal(n)), fromReal(REAL_ONE))
+            [using specialize the-embedding-adds(toReal(n), REAL_ONE)]
+          @split |
+            natScale(succ(n), z) = mul(z, add(fromReal(toReal(n)), fromReal(REAL_ONE)))
+            [by rewrite the-embedding-splits through-the-real-step]
+          @with-one |
+            natScale(succ(n), z) = mul(z, add(fromReal(toReal(n)), ONE))
+            [by rewrite one-embeds-to-one split]
+          @distributed |
+            mul(z, add(fromReal(toReal(n)), ONE)) = add(mul(z, fromReal(toReal(n))), mul(z, ONE))
+            [using specialize complex.mulAddDistribLeft(z, fromReal(toReal(n)), ONE)]
+          @times-one |
+            mul(z, ONE) = z
+            [using specialize complex.mulOneRight(z)]
+          @distributed-plainly |
+            mul(z, add(fromReal(toReal(n)), ONE)) = add(mul(z, fromReal(toReal(n))), z)
+            [by rewrite times-one distributed]
+          @the-smaller-unfolded |
+            natScale(n, z) = mul(z, fromReal(toReal(n)))
+            [using specialize the-scaling-clause(n, z)]
+          @the-smaller-folded |
+            mul(z, fromReal(toReal(n))) = natScale(n, z)
+            [by symmetry the-smaller-unfolded]
+          @distributed-and-folded |
+            mul(z, add(fromReal(toReal(n)), ONE)) = add(natScale(n, z), z)
+            [by rewrite the-smaller-folded distributed-plainly]
+          @conclusion-at-z |
+            natScale(succ(n), z) = add(natScale(n, z), z)
+            [using chain with-one distributed-and-folded]
+        }
+      @discharge-z |
+        forall z: Complex; natScale(succ(n), z) = add(natScale(n, z), z)
+        [by generalize generalize-z]
+    }
+  @conclusion |
+    forall n: Nat; forall z: Complex; natScale(succ(n), z) = add(natScale(n, z), z)
+    [by generalize generalize-n]
+qed
+
+// -- the obligations of the implicit definition ------------------------------------------------------
+
+// THE SERIES IS SUMMABLE at every complex number — the shared theorem, transferred.
+theorem theExponentialSeriesIsAlwaysSummable: forall z: Complex;
+  exists total: Complex; summableTo(expSeries(z), total)
+proof
+  @conclusion |
+    forall z: Complex; exists total: Complex; summableTo(expSeries(z), total)
+    [using model(TheComplexExponential) exp_value.theExponentialSeriesIsAlwaysSummable]
+qed
+
+// A SERIES HAS ONE TOTAL, at the exponential series.
+theorem theExponentialHasOneValue: forall z: Complex;
+  forall v, w: Complex; summableTo(expSeries(z), v) -> summableTo(expSeries(z), w) -> v = w
+proof
+  @totals-are-unique |
+    forall s: Series; forall t1, t2: Complex; summableTo(s, t1) -> summableTo(s, t2) -> t1 = t2
+    [using import(cseries) aSummableSeriesHasOneTotal]
+  @generalize-z |
+    fix z: Complex {
+      @conclusion-at-z |
+        forall v, w: Complex; summableTo(expSeries(z), v) -> summableTo(expSeries(z), w) -> v = w
+        [using specialize totals-are-unique(expSeries(z))]
+    }
+  @conclusion |
+    forall z: Complex; forall v, w: Complex;
+      summableTo(expSeries(z), v) -> summableTo(expSeries(z), w) -> v = w
+    [by generalize generalize-z]
+qed
+
+// -- the shared laws, as transfers --------------------------------------------------------------------
+
+// The defining clause under a citable name: `exp(z)` is a total of the series.
+theorem theExponentialIsItsSeriesTotal: forall z: Complex; summableTo(expSeries(z), exp(z))
+proof
+  @conclusion |
+    forall z: Complex; summableTo(expSeries(z), exp(z))
+    [by definition(0) exp]
+qed
+
+theorem theExponentialIsTheValueTheSeriesConvergesTo: forall z: Complex; forall total: Complex;
+  summableTo(expSeries(z), total) -> exp(z) = total
+proof
+  @conclusion |
+    forall z: Complex; forall total: Complex; summableTo(expSeries(z), total) -> exp(z) = total
+    [using model(TheComplexExponential) exp_value.theExponentialIsTheValueTheSeriesConvergesTo]
+qed
+
+theorem theExponentialAtZeroIsOne: exp(ZERO) = ONE
+proof
+  @conclusion |
+    exp(ZERO) = ONE
+    [using model(TheComplexExponential) exp_value.theExponentialAtZeroIsOne]
+qed
+
+theorem theExponentialIsMultiplicative: forall z, w: Complex;
+  mul(exp(w), exp(z)) = exp(add(z, w))
+proof
+  @conclusion |
+    forall z, w: Complex; mul(exp(w), exp(z)) = exp(add(z, w))
+    [using model(TheComplexExponential) exp_value.theExponentialIsMultiplicative]
+qed
