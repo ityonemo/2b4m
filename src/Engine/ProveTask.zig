@@ -527,6 +527,23 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
         }
     }
     var origin = target.index;
+    // the hop is recorded with the collapse: a model maps NAMES, so resolving this alias
+    // under one must be able to ask whether its immediate target is mapped (`FactKV.modelImage`).
+    const via = FactKV.Key{ .namespace = try self.interner.namespace(.universe, target.file), .name = target.name };
+    // A MODEL THAT NAMES THIS ALIAS DISCHARGES IT. A `<-` written at the alias (or at a name up
+    // its chain) makes the alias denote the discharging local fact, whatever its origin's kind —
+    // this is how a two-role source file states its interface: `fact theMagnitudeOfAProduct =
+    // real_abs.absOfAProduct` is ℝ's theorem at home and ℂ's `absMul` under ℂ's model. Asked by
+    // name, exactly as a citation is. The transfer below is for a theorem the model leaves to
+    // materialize through its mapped axioms.
+    if (task.model != InternPool.Index.none and task.model != .universe) {
+        const uns = try self.interner.namespace(.universe, task.file);
+        const image = self.interner.lexicalImageOf(task.model, uns, task.name, origin) orelse self.facts.modelImage(self.io, task.model, via, origin);
+        if (image != origin) {
+            try self.facts.publishExisting(self.io, key, image, via);
+            return .handled;
+        }
+    }
     // UNDER A MODEL TRANSFER, an aliased THEOREM binds to its TRANSFERRED copy, keyed on the
     // ORIGIN file `(model, origin_file).origin_name` — re-proved under the model there. A
     // model is an overlay over the whole universe, not scoped to one file: the borrowed
@@ -551,9 +568,6 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
             return .handled;
         }
     }
-    // the hop is recorded with the collapse: a model maps NAMES, so resolving this alias
-    // under one must be able to ask whether its immediate target is mapped (`FactKV.modelImage`).
-    const via = FactKV.Key{ .namespace = try self.interner.namespace(.universe, target.file), .name = target.name };
     try self.facts.publishExisting(self.io, key, origin, via);
     return .handled;
 }
