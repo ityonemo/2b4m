@@ -523,6 +523,14 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_definition_clauses_value.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_definition_clauses.b4m" });
 
+    // A SCHEMA DISCHARGED AT AN ALIAS: `value.every` aliases the base's axiom schema (over the
+    // root sort `R`); the model discharges it with a local schema over `T`, and the transferred
+    // proof's `instantiation every(fun x: Value => …)` must instantiate the DISCHARGING schema as an
+    // ordinary universe instance — monomorphizing the base's schema under the model would leave
+    // its root-spelled `R` in place against the lambda's `T`.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_schema_discharge_value.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_schema_discharge.b4m" });
+
     // SCHEMA TRANSFER through a guarded model: a source induction SCHEMA (elemInduction) is
     // discharged by a local guard-relativized schema (goodInduction); a local schema cites it
     // `[using model(...) source.elemInduction]`, and INSTANTIATING that schema makes the step
