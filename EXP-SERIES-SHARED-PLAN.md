@@ -328,3 +328,65 @@ needs an identity operation it does not have); (b) binomial re-rooted as its own
 or inlined; (c) whether `std/real/exp-series.b4m` is re-rooted in place with the growth
 theorems moved out, or a new core file is cut out of it. The plan's own preference is (c) =
 whichever leaves `exp.b4m`'s imports untouched.
+
+## Phase 6 — the two-role rebuild (DONE 2026-12-09)
+
+The abstract-carrier architecture of phases 1–4 was REJECTED by the user on 2026-12-08: "i wanted
+exp to be defined over R, and to substitute C over that carrier"; "we shouldn't have an 'abstract
+carrier' we should just have R"; "real/exp.b4m should have its own alias of Real, that is what
+gets overloaded when we use the formulae for Complex, and it should also have a secondary alias
+of Real for epsilons." Phase 6 rebuilt the branch to that shape. Nothing of phases 1–4's
+mathematics was lost — the theorem texts moved; the carrier's axioms became an interface of
+aliases.
+
+### The shape
+
+A TWO-ROLE FILE is an ordinary ℝ file that spells `real.Real` under two names: `Real` for the
+values a series takes, `Magnitude` for the epsilons, bounds and sizes. Every value-role
+operation and fact a proof cites is the file's OWN spelling — an alias (`oper add = real.add`,
+`fact theTriangleInequality = real_abs.triangleInequality`) or the file's own declaration —
+and the magnitude role is spelled through `real`'s names. A model that names the value
+spellings (`absolute.Real: Complex`, `absolute.theTriangleInequality <- complex_modulus.
+triangleInequality`, …) carries every theorem to ℂ with the magnitudes still real. ℝ needs no
+model: the file IS ℝ's.
+
+| file | role |
+|---|---|
+| `std/real/sequence/series/absolute.b4m` | the normed layer's theorems over ℝ in two roles; `magSumUpTo`; the interface every two-role file shares |
+| `std/real/sequence/series/cauchy-product.b4m` | the Cauchy product and Mertens, on absolute.b4m's spellings |
+| `std/real/exp.b4m` | the series, `exp` as an implicit definition, `exp(0) = 1`, multiplicativity, ℝ's order bounds; `scale`/`natEmbed`/`natScale` as spellings of ℝ's product and scaling.b4m |
+| `std/real/exp/summable.b4m` | the magnitude half (was exp-series/nonnegative.b4m) |
+| `std/real/exp/analytic.b4m` | `log`, `pow`, `e` (was exp.b4m) |
+| `std/real/exp/continuity.b4m` | continuity (was exp-continuity.b4m) |
+| `std/complex/exp.b4m` | ℂ's series `exp` by ONE model of the three two-role files, plus `cexp` and `pow` |
+
+Gone: `std/real/normed-series.b4m`, `normed-series/cauchy-product.b4m`, `normed-series/exp.b4m`,
+`std/real/exp-series.b4m`, `std/real/scale.b4m`, `std/real/binomial.b4m`,
+`std/complex/exp-series.b4m`, the thin ℝ Cauchy-product instance.
+
+### What the engine needed, each landed with a fixture
+
+- A model maps exactly the SPELLINGS its block writes (`5548de3`): facts too; no Index
+  fallback; aliases follow the name they alias; the root stays unless named. The Index-only
+  sites read the root spelling; composition resolves targets by their written spelling.
+  Six std blocks had leaned on the fallback and now name the root.
+- A `<-` at a FACT ALIAS discharges it whatever its origin's kind (`004bd89`) — the two-role
+  interface is aliases of ℝ THEOREMS.
+- An alias of a DEFINITION SYMBOL carries the origin's clauses under its own spelling
+  (`f4eb583`) — `oper sub = real.sub` is ℝ's `sub`, so the metric facts stated with it still
+  match, and `polynomial` and `[by definition(0) sub]` cite the clause in the alias's spelling;
+  a model discharges it arm for arm at the alias.
+- An `instantiation` of a schema the model discharges instantiates the DISCHARGING schema as
+  an ordinary universe instance (`74be08d`) — the aliased schema's parameters are spelled at
+  the root, which the model leaves alone.
+
+### Rules that fell out, now in GUIDE.md / std-guide
+
+- NAME THE ROOT when modelling a theory; name an alias alone only for the two-roles trick.
+- A two-role file's value role routes EVERY reach into another file through its own aliases;
+  `polynomial(<two-role import>)` so the certificate cites the aliased ring laws.
+- ℝ's helper facts a two-role file needs live in ℝ files and are aliased, never restated.
+
+Gates at the end: `check std --library` 215 files, 3591 theorems (3607 before — the retired
+shims and thin restatements); `check aata` 506; suite 235/235. Phase 5 (Euler's formula
+unifying `exp` with `cexp`) remains out of scope.

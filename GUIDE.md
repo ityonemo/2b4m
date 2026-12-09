@@ -1070,6 +1070,17 @@ spellings (`real.Real` as the values a series takes and as the magnitudes boundi
 and a model moves one role by naming only its spelling. Facts obey the same rule: a
 `<-` keyed at a fact alias discharges citations of THAT name, not of the origin axiom.
 
+**Aliases are the two-role interface, and three forms of them discharge.** A `fact` alias of
+an ℝ THEOREM (`fact theTriangleInequality = real_abs.triangleInequality`) is discharged by a
+`<-` at the alias whatever its origin's kind — at home it is the theorem, under the model the
+discharging fact. An alias of a DEFINITION SYMBOL (`oper sub = real.sub`) carries the origin's
+clauses under its own spelling: `[by definition(0) sub]` and `polynomial(<that file>)` cite
+`definition{sub}{0}` there, and `<- csub` discharges it arm for arm at the alias. A `fact`
+alias of a SCHEMA discharged by `<-` is INSTANTIATED as the discharging schema, an ordinary
+instance over its own file, so the args written in the source file's spelling meet parameters
+that already speak the target's sorts. `std/real/exp.b4m` and `std/complex/exp.b4m` are the
+worked case.
+
 **Guarded models — mapping onto a refined (subset) sort.**
 A model is **GUARDED** (relativized to a subset) exactly when a sort-mapping's
 target is a **predicated sort** — e.g. `group.Grp: GrpH` where
