@@ -516,3 +516,66 @@ which the trig functions do not have. The available route is a termwise one — 
 pinned by a TWO-CLAUSE definition (zero at index 0, `term(expSeries(|h|), n)` above it) rather
 than a shift, because `series.b4m:540` declined to build index shifting. That construction is
 the unbuilt piece; it is a day's work, not a blocker.
+
+## Stage 5 progress — continuity DONE, `cos 2 < 0` is the remaining estimate
+
+Everything stage 5 needs except the sign change and the supremum is built and green. The
+corpus still has exactly ONE unresolved reference (`twoPi` in `std/complex/polar.b4m`).
+
+| piece | state |
+|---|---|
+| `\|cos h − 1\| <= 2\|h\|`, `\|sin h\| <= 2\|h\|` | `std/real/trig/bound.b4m` |
+| `\|cos\| <= 1`, `\|sin\| <= 1` | `std/real/trig/addition.b4m` |
+| `cos`, `sin` as `Fn` values | `std/real/trig/continuity.b4m` |
+| continuity at zero | same file, one citation each |
+| continuity EVERYWHERE | same file, both functions |
+| `cos 2 < 0` | **NOT BUILT** — see below |
+| π as a supremum, `cosPi`, `sinPi` | not built |
+
+### Three reusable pieces came out of it
+
+The continuity work was written as shared lemmas rather than inline, because
+`std/real/exp/continuity.b4m` already carries the same arguments specialized to `exp` and
+`sin`/`cos` would have been a third and fourth copy:
+
+- `std/real/continuity/lipschitz-at-zero.b4m` — `aLinearBoundNearZeroGivesContinuityThere`
+  is the ε/δ algebra (`delta = min(ep/2, 1/2)`) over an arbitrary `Fn`, with the linear bound
+  as a hypothesis. The shape `exp.theTwoSidedTailBound` and both trig bounds already have.
+  Also `theDistanceFromZeroIsTheMagnitude` and `subtractingZeroChangesNothing`.
+- `continuityAtZeroSpreadsUnderAPairedIncrementBound` — the transport. **The hypothesis is a
+  PAIR of functions**, and that is the one structural difference from `exp`: `cos(x+h) − cos x`
+  reads BOTH functions' increments at zero, where `exp`'s factors through itself alone. So
+  `exp/continuity.b4m`'s multiplicative transport does not generalize, and a single-function
+  statement cannot cover trig.
+- `aUnitCombinationIsBoundedByTheParts` — `|a·u + b·v| <= |u| + |v|` for `|a|, |b| <= 1`,
+  which is what makes both increment bounds fall straight out of the addition formulas.
+
+`|cos| <= 1` is proved through the MODULUS (`cos t` is a component of `exp(i·t)`, whose modulus
+is 1), not through `pythagorean`: the square-root step `c² <= 1 -> |c| <= 1` has no
+monotone-squares fact in the corpus to lean on.
+
+### THE REMAINING ESTIMATE, and why it is not the near-zero one again
+
+`cos 2 < 0` needs the series at `t = 2`, where every near-zero tool is out of scope:
+`trig/bound.b4m`'s estimates and `exp_summable.theTailTermsAreGeometricBelowAHalf` are all
+guarded by `2|h| <= 1`, i.e. `|h| <= 1/2`.
+
+The argument is `cos 2 = 1 − 2 + 2/3 − …`, so it needs the partial sum through index 3
+(`1 − 2 + 2/3 = −1/3`) plus a bound on the tail from index 4, where the terms at `t = 2`
+shrink by a factor `4/((k+1)(k+2)) <= 4/30`. Two pieces neither of which exists:
+
+- a **four-fold shift** — `series.aShiftedSeriesExists` shifts by ONE, and
+  `series.b4m:540` deliberately declined a shift at arbitrary depth ("would want index
+  arithmetic inside the partial-sum induction for nothing gained here"), so this is four
+  iterations plus the partial-sum bookkeeping;
+- a **geometric tail bound valid at `t = 2`** — its own ratio argument, sized against
+  `exp.theExponentialTailIsUnderTwiceTheBase` (~300 lines).
+
+This is the one place the SPARSE series costs rather than saves, exactly as the plan predicted:
+the bound has to hold at the zero entries too, so every termwise step carries the vanishing
+parity along.
+
+**Then** π is the supremum of `{t : 0 <= t <= 2 and cos positive on [0, t]}` via `completeness`,
+`cosPi`/`sinPi` follow from the double-angle identities at π/2, and `cosTwoPi`/`sinTwoPi`
+transfer unchanged from `git show 7f5d979:std/real/trig.b4m` once `cosPi`/`sinPi` keep their
+names — they belong in `trig/addition.b4m`, where `cosAdd` now lives.
