@@ -58,6 +58,9 @@ theory cauchy_product <<< "std/real/sequence/series/cauchy-product.b4m"
 theory exp_summable <<< "std/real/exp/summable.b4m"
 theory exponential <<< "std/real/exp.b4m"
 theory real_analytic <<< "std/real/exp/analytic.b4m"
+theory real_trig <<< "std/real/trig.b4m"
+theory i_powers <<< "std/complex/i-powers.b4m"
+
 theory complex <<< "std/complex.b4m"
 theory complex_modulus <<< "std/complex/modulus.b4m"
 theory polar <<< "std/complex/polar.b4m"
@@ -111,6 +114,10 @@ oper im = complex.im
 oper abs = complex_modulus.abs
 pred nonzero = complex.nonzero
 oper power = polar.power
+oper cosSeries = real_trig.cosSeries
+oper sinSeries = real_trig.sinSeries
+
+oper nat_add = peano.add
 define dist(z, w) = abs(sub(z, w))
 
 sort Seq = sequence.Seq
@@ -224,7 +231,6 @@ oper exp(z: Complex) => Complex:
   existence: theExponentialSeriesIsAlwaysSummable,
   uniqueness: theExponentialHasOneValue
 
-
 // cis from the polar theory, under its own name.
 define cis(t) = polar.cis(t)
 
@@ -283,6 +289,7 @@ intheory aComplexPowerOfOneIsOne
 intheory aComplexPowerOfASumOfExponentsIsTheProduct
 intheory aComplexPowerOfARealIsTheRealPower
 intheory theModulusOfAComplexPowerIsTheRealPower
+intheory theTermsOfTheImaginaryExponentialSplit
 
 // -- ℂ is an instance of the real exponential ----------------------------------------------------
 //
@@ -2337,4 +2344,418 @@ proof
       (im(z) = REAL_ZERO and real_less_than(REAL_ZERO, re(z))) ->
       (forall w: Complex; abs(pow(z, w)) = real_pow(re(z), re(w)))
     [by generalize generalize-base-m]
+qed
+
+// -- EULER'S FORMULA, TERM BY TERM -------------------------------------------------------------
+//
+// THE TERMWISE IDENTITY, at every index: the `n`-th term of `exp(i·t)`'s series is the embedded
+// `n`-th cosine term plus `i` times the embedded `n`-th sine term. At an EVEN index the sine
+// entry is zero and `i^n` is the real `(-1)^k`; at an ODD index the cosine entry is zero and
+// `i^n` is `i` times that real. No index arithmetic: the sparse series put one entry of each
+// parity at every index of `exp`'s series.
+theorem theTermsOfTheImaginaryExponentialSplit: forall t: Real; forall n: Nat;
+  term(expSeries(mul(fromReal(t), complex.i)), n)
+  = add(fromReal(real_term(cosSeries(t), n)),
+  mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+proof
+  @even-powers-of-i |
+    forall k: Nat; power(complex.i, nat_add(k, k)) = power(neg(ONE), k)
+    [using import(i_powers) anEvenPowerOfIIsAPowerOfMinusOne]
+  @odd-powers-of-i |
+    forall k: Nat; power(complex.i, succ(nat_add(k, k))) = mul(complex.i, power(neg(ONE), k))
+    [using import(i_powers) anOddPowerOfIIsITimesAPowerOfMinusOne]
+  @cos-even |
+    forall r: Real; forall k: Nat;
+      real_term(cosSeries(r), nat_add(k, k))
+      = real_mul(real_power(real_neg(REAL_ONE), k),
+      real_term(realExpSeries(r), nat_add(k, k)))
+    [using import(real_trig) theCosineSeriesAtAnEvenIndex]
+  @cos-odd |
+    forall r: Real; forall k: Nat; real_term(cosSeries(r), succ(nat_add(k, k))) = REAL_ZERO
+    [using import(real_trig) theCosineSeriesVanishesAtAnOddIndex]
+  @sin-even |
+    forall r: Real; forall k: Nat; real_term(sinSeries(r), nat_add(k, k)) = REAL_ZERO
+    [using import(real_trig) theSineSeriesVanishesAtAnEvenIndex]
+  @sin-odd |
+    forall r: Real; forall k: Nat;
+      real_term(sinSeries(r), succ(nat_add(k, k)))
+      = real_mul(real_power(real_neg(REAL_ONE), k),
+      real_term(realExpSeries(r), succ(nat_add(k, k))))
+    [using import(real_trig) theSineSeriesAtAnOddIndex]
+  @the-index-dichotomy |
+    forall m: Nat;
+      (exists k: Nat; m = nat_add(k, k)) or (exists k: Nat; m = succ(nat_add(k, k)))
+    [using import(real_trig) everyIndexIsDoubledOrItsSuccessor]
+  // THE TERM AT ANY INDEX, before the parity split: `(t·i)^n/n!` = `t^n/n! · i^n` with the real
+  // factor embedded, i.e. the embedded exponential term times `i^n`.
+  @the-imaginary-term |
+    forall r: Real; forall j: Nat;
+      term(expSeries(mul(fromReal(r), complex.i)), j)
+      = mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+    [by cite theImaginaryExponentialTermIsTheEmbeddedTermTimesAPowerOfI]
+  @generalize-t |
+    fix t: Real {
+      @generalize-n |
+        fix n: Nat {
+          @split |
+            (exists k: Nat; n = nat_add(k, k)) or (exists k: Nat; n = succ(nat_add(k, k)))
+            [using specialize the-index-dichotomy(n)]
+          @conclusion-at-n |
+            term(expSeries(mul(fromReal(t), complex.i)), n)
+              = add(fromReal(real_term(cosSeries(t), n)),
+              mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+            case split {
+              @when-even |
+                assume exists k: Nat; n = nat_add(k, k) {
+                  @even-index |
+                    exists k: Nat; n = nat_add(k, k)
+                    [by hypothesis when-even]
+                  @with-the-half |
+                    unpack k: Nat from even-index {
+                      @doubled |
+                        n = nat_add(k, k)
+                        [by hypothesis with-the-half]
+                      // the left side: embedded exponential term times i^(2k) = (-1)^k
+                      @the-term-at-the-double |
+                        term(expSeries(mul(fromReal(t), complex.i)), nat_add(k, k))
+                          = mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))),
+                          power(complex.i, nat_add(k, k)))
+                        [using specialize the-imaginary-term(t, nat_add(k, k))]
+                      @the-even-power |
+                        power(complex.i, nat_add(k, k)) = power(neg(ONE), k)
+                        [using specialize even-powers-of-i(k)]
+                      @left-with-the-sign |
+                        term(expSeries(mul(fromReal(t), complex.i)), nat_add(k, k))
+                          = mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))),
+                          power(neg(ONE), k))
+                        [by rewrite the-even-power the-term-at-the-double]
+                      // the right side: the cosine entry is the signed real term, the sine's is zero
+                      @the-cosine-entry |
+                        real_term(cosSeries(t), nat_add(k, k))
+                          = real_mul(real_power(real_neg(REAL_ONE), k),
+                          real_term(realExpSeries(t), nat_add(k, k)))
+                        [using specialize cos-even(t, k)]
+                      @the-sine-entry |
+                        real_term(sinSeries(t), nat_add(k, k)) = REAL_ZERO
+                        [using specialize sin-even(t, k)]
+                      @the-embedded-sign |
+                        fromReal(real_mul(real_power(real_neg(REAL_ONE), k),
+                          real_term(realExpSeries(t), nat_add(k, k))))
+                          = mul(fromReal(real_power(real_neg(REAL_ONE), k)),
+                          fromReal(real_term(realExpSeries(t), nat_add(k, k))))
+                        [using specialize complex.fromRealMul(real_power(real_neg(REAL_ONE), k), real_term(realExpSeries(t), nat_add(k, k)))]
+                      @the-embedded-minus-one-powers |
+                        forall m: Nat; fromReal(real_power(real_neg(REAL_ONE), m)) = power(neg(ONE), m)
+                        [by cite theEmbeddedPowerOfMinusOneIsThePowerOfMinusOne]
+                      @the-embedded-minus-one-power |
+                        fromReal(real_power(real_neg(REAL_ONE), k)) = power(neg(ONE), k)
+                        [using specialize the-embedded-minus-one-powers(k)]
+                      @zero-embeds |
+                        fromReal(REAL_ZERO) = ZERO
+                        [using import(complex) fromRealZero]
+                      @products-with-zero |
+                        forall p: Complex; mul(p, ZERO) = ZERO
+                        [using import(complex) mulZeroRight]
+                      @i-times-zero |
+                        mul(complex.i, ZERO) = ZERO
+                        [using specialize products-with-zero(complex.i)]
+                      @sums-drop-zero |
+                        forall a: Complex; add(a, ZERO) = a
+                        [using import(complex) addZeroRight]
+                      @products-commute |
+                        forall a, b: Complex; mul(a, b) = mul(b, a)
+                        [using import(complex) mulIsCommutative]
+                      @the-product-commutes |
+                        mul(power(neg(ONE), k), fromReal(real_term(realExpSeries(t), nat_add(k, k))))
+                          = mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))), power(neg(ONE), k))
+                        [using specialize products-commute(power(neg(ONE), k), fromReal(real_term(realExpSeries(t), nat_add(k, k))))]
+                      @the-sum-drops-zero |
+                        add(mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))), power(neg(ONE), k)), ZERO)
+                          = mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))), power(neg(ONE), k))
+                        [using specialize sums-drop-zero(mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))), power(neg(ONE), k)))]
+                      @the-algebra-even |
+                        add(mul(power(neg(ONE), k), fromReal(real_term(realExpSeries(t), nat_add(k, k)))), mul(complex.i, ZERO))
+                          = mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))), power(neg(ONE), k))
+                        [using simplify i-times-zero the-product-commutes the-sum-drops-zero]
+                      @right-at-the-double |
+                        add(fromReal(real_term(cosSeries(t), nat_add(k, k))),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), nat_add(k, k)))))
+                          = mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))),
+                          power(neg(ONE), k))
+                        [using simplify the-cosine-entry the-sine-entry the-embedded-sign the-embedded-minus-one-power zero-embeds the-algebra-even]
+                      @right-flipped |
+                        mul(fromReal(real_term(realExpSeries(t), nat_add(k, k))),
+                          power(neg(ONE), k))
+                          = add(fromReal(real_term(cosSeries(t), nat_add(k, k))),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), nat_add(k, k)))))
+                        [by symmetry right-at-the-double]
+                      @at-the-double |
+                        term(expSeries(mul(fromReal(t), complex.i)), nat_add(k, k))
+                          = add(fromReal(real_term(cosSeries(t), nat_add(k, k))),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), nat_add(k, k)))))
+                        [using chain left-with-the-sign right-flipped]
+                      @conclusion-with-the-half |
+                        term(expSeries(mul(fromReal(t), complex.i)), n)
+                          = add(fromReal(real_term(cosSeries(t), n)),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+                        [by rewrite doubled at-the-double]
+                    }
+                  @conclusion-when-even |
+                    term(expSeries(mul(fromReal(t), complex.i)), n)
+                      = add(fromReal(real_term(cosSeries(t), n)),
+                      mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+                    [by unpacked with-the-half]
+                }
+              @when-odd |
+                assume exists k: Nat; n = succ(nat_add(k, k)) {
+                  @odd-index |
+                    exists k: Nat; n = succ(nat_add(k, k))
+                    [by hypothesis when-odd]
+                  @with-the-half-odd |
+                    unpack k: Nat from odd-index {
+                      @as-successor |
+                        n = succ(nat_add(k, k))
+                        [by hypothesis with-the-half-odd]
+                      @the-term-at-the-successor |
+                        term(expSeries(mul(fromReal(t), complex.i)), succ(nat_add(k, k)))
+                          = mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))),
+                          power(complex.i, succ(nat_add(k, k))))
+                        [using specialize the-imaginary-term(t, succ(nat_add(k, k)))]
+                      @the-odd-power |
+                        power(complex.i, succ(nat_add(k, k))) = mul(complex.i, power(neg(ONE), k))
+                        [using specialize odd-powers-of-i(k)]
+                      @left-with-the-sign-odd |
+                        term(expSeries(mul(fromReal(t), complex.i)), succ(nat_add(k, k)))
+                          = mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))),
+                          mul(complex.i, power(neg(ONE), k)))
+                        [by rewrite the-odd-power the-term-at-the-successor]
+                      @the-cosine-entry-odd |
+                        real_term(cosSeries(t), succ(nat_add(k, k))) = REAL_ZERO
+                        [using specialize cos-odd(t, k)]
+                      @the-sine-entry-odd |
+                        real_term(sinSeries(t), succ(nat_add(k, k)))
+                          = real_mul(real_power(real_neg(REAL_ONE), k),
+                          real_term(realExpSeries(t), succ(nat_add(k, k))))
+                        [using specialize sin-odd(t, k)]
+                      @the-embedded-sign-odd |
+                        fromReal(real_mul(real_power(real_neg(REAL_ONE), k),
+                          real_term(realExpSeries(t), succ(nat_add(k, k)))))
+                          = mul(fromReal(real_power(real_neg(REAL_ONE), k)),
+                          fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))))
+                        [using specialize complex.fromRealMul(real_power(real_neg(REAL_ONE), k), real_term(realExpSeries(t), succ(nat_add(k, k))))]
+                      @the-embedded-minus-one-powers-odd |
+                        forall m: Nat; fromReal(real_power(real_neg(REAL_ONE), m)) = power(neg(ONE), m)
+                        [by cite theEmbeddedPowerOfMinusOneIsThePowerOfMinusOne]
+                      @the-embedded-minus-one-power-odd |
+                        fromReal(real_power(real_neg(REAL_ONE), k)) = power(neg(ONE), k)
+                        [using specialize the-embedded-minus-one-powers-odd(k)]
+                      @zero-embeds-odd |
+                        fromReal(REAL_ZERO) = ZERO
+                        [using import(complex) fromRealZero]
+                      @sums-drop-zero-odd |
+                        forall a: Complex; add(ZERO, a) = a
+                        [using import(complex) addZeroLeft]
+                      @the-sum-drops-zero-odd |
+                        add(ZERO, mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))), mul(complex.i, power(neg(ONE), k))))
+                          = mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))), mul(complex.i, power(neg(ONE), k)))
+                        [using specialize sums-drop-zero-odd(mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))), mul(complex.i, power(neg(ONE), k))))]
+                      @the-algebra-odd |
+                        mul(complex.i, mul(power(neg(ONE), k), fromReal(real_term(realExpSeries(t), succ(nat_add(k, k))))))
+                          = mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))), mul(complex.i, power(neg(ONE), k)))
+                        [using polynomial(complex)]
+                      @right-at-the-successor |
+                        add(fromReal(real_term(cosSeries(t), succ(nat_add(k, k)))),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), succ(nat_add(k, k))))))
+                          = mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))),
+                          mul(complex.i, power(neg(ONE), k)))
+                        [using simplify the-cosine-entry-odd the-sine-entry-odd the-embedded-sign-odd the-embedded-minus-one-power-odd zero-embeds-odd the-algebra-odd the-sum-drops-zero-odd]
+                      @right-flipped-odd |
+                        mul(fromReal(real_term(realExpSeries(t), succ(nat_add(k, k)))),
+                          mul(complex.i, power(neg(ONE), k)))
+                          = add(fromReal(real_term(cosSeries(t), succ(nat_add(k, k)))),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), succ(nat_add(k, k))))))
+                        [by symmetry right-at-the-successor]
+                      @at-the-successor |
+                        term(expSeries(mul(fromReal(t), complex.i)), succ(nat_add(k, k)))
+                          = add(fromReal(real_term(cosSeries(t), succ(nat_add(k, k)))),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), succ(nat_add(k, k))))))
+                        [using chain left-with-the-sign-odd right-flipped-odd]
+                      @conclusion-with-the-half-odd |
+                        term(expSeries(mul(fromReal(t), complex.i)), n)
+                          = add(fromReal(real_term(cosSeries(t), n)),
+                          mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+                        [by rewrite as-successor at-the-successor]
+                    }
+                  @conclusion-when-odd |
+                    term(expSeries(mul(fromReal(t), complex.i)), n)
+                      = add(fromReal(real_term(cosSeries(t), n)),
+                      mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+                    [by unpacked with-the-half-odd]
+                }
+            }
+        }
+      @discharge-n |
+        forall n: Nat;
+          term(expSeries(mul(fromReal(t), complex.i)), n)
+          = add(fromReal(real_term(cosSeries(t), n)),
+          mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall t: Real; forall n: Nat;
+      term(expSeries(mul(fromReal(t), complex.i)), n)
+      = add(fromReal(real_term(cosSeries(t), n)),
+      mul(complex.i, fromReal(real_term(sinSeries(t), n))))
+    [by generalize generalize-t]
+qed
+
+// THE EMBEDDED POWER OF MINUS ONE is ℂ's power of minus one. `fromReal` carries negation and the
+// unit, hence carries `(-1)^k`.
+lemma theEmbeddedPowerOfMinusOneIsThePowerOfMinusOne: forall k: Nat;
+  fromReal(real_power(real_neg(REAL_ONE), k)) = power(neg(ONE), k)
+proof
+  @embedded-powers |
+    forall r: Real; forall j: Nat; power(fromReal(r), j) = fromReal(real_power(r, j))
+    [by cite thePowerOfAnEmbeddedRealIsTheEmbeddedPower]
+  @negation-embeds |
+    forall r: Real; fromReal(real_neg(r)) = neg(fromReal(r))
+    [using import(complex) fromRealNeg]
+  @one-embeds |
+    fromReal(REAL_ONE) = ONE
+    [using import(complex) fromRealOne]
+  @minus-one-embeds-raw |
+    fromReal(real_neg(REAL_ONE)) = neg(fromReal(REAL_ONE))
+    [using specialize negation-embeds(REAL_ONE)]
+  @minus-one-embeds |
+    fromReal(real_neg(REAL_ONE)) = neg(ONE)
+    [by rewrite one-embeds minus-one-embeds-raw]
+  @generalize-k |
+    fix k: Nat {
+      @at-minus-one |
+        power(fromReal(real_neg(REAL_ONE)), k)
+          = fromReal(real_power(real_neg(REAL_ONE), k))
+        [using specialize embedded-powers(real_neg(REAL_ONE), k)]
+      @flipped |
+        fromReal(real_power(real_neg(REAL_ONE), k))
+          = power(fromReal(real_neg(REAL_ONE)), k)
+        [by symmetry at-minus-one]
+      @conclusion-at-k |
+        fromReal(real_power(real_neg(REAL_ONE), k)) = power(neg(ONE), k)
+        [by rewrite minus-one-embeds flipped]
+    }
+  @conclusion |
+    forall k: Nat; fromReal(real_power(real_neg(REAL_ONE), k)) = power(neg(ONE), k)
+    [by generalize generalize-k]
+qed
+
+// THE IMAGINARY EXPONENTIAL'S TERM, before any parity split: `(t·i)^n/n!` is the embedded real
+// term times `i^n`. The power splits because ℂ's multiplication is commutative, and the real
+// factor is the embedded exponential term.
+lemma theImaginaryExponentialTermIsTheEmbeddedTermTimesAPowerOfI: forall r: Real; forall j: Nat;
+  term(expSeries(mul(fromReal(r), complex.i)), j)
+  = mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+proof
+  @the-complex-terms |
+    forall z: Complex; forall m: Nat;
+      term(expSeries(z), m) = scale(power(z, m), real_recip(toReal(factorial(m))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @the-scaling |
+    forall z: Complex; forall c: Real; scale(z, c) = mul(z, fromReal(c))
+    [by definition(0) scale]
+  @powers-split |
+    forall z, w: Complex; forall m: Nat;
+      power(mul(z, w), m) = mul(power(z, m), power(w, m))
+    [using import(i_powers) aPowerOfAProductIsTheProductOfPowers]
+  @embedded-powers |
+    forall s: Real; forall m: Nat; power(fromReal(s), m) = fromReal(real_power(s, m))
+    [by cite thePowerOfAnEmbeddedRealIsTheEmbeddedPower]
+  @the-real-terms |
+    forall s: Real; forall m: Nat;
+      real_term(realExpSeries(s), m)
+      = real_mul(real_power(s, m), real_recip(toReal(factorial(m))))
+    [using import(exp_summable) theExponentialSeriesHasItsTerms]
+  @products-embed |
+    forall a, b: Real; fromReal(real_mul(a, b)) = mul(fromReal(a), fromReal(b))
+    [using import(complex) fromRealMul]
+  @generalize-r |
+    fix r: Real {
+      @generalize-j |
+        fix j: Nat {
+          // the reciprocal is written in every term below, so its guard is owed here
+          @factorials-nonzero |
+            forall m: Nat; real.nonzero(toReal(factorial(m)))
+            [using import(exp_summable) anEmbeddedFactorialIsNonzero]
+          @factorial-nonzero |
+            real.nonzero(toReal(factorial(j)))
+            [using specialize factorials-nonzero(j)]
+          // the complex term, unfolded and split
+          @the-term |
+            term(expSeries(mul(fromReal(r), complex.i)), j)
+              = scale(power(mul(fromReal(r), complex.i), j),
+              real_recip(toReal(factorial(j))))
+            [using specialize the-complex-terms(mul(fromReal(r), complex.i), j)]
+          @the-scale-unfolds |
+            scale(power(mul(fromReal(r), complex.i), j), real_recip(toReal(factorial(j))))
+              = mul(power(mul(fromReal(r), complex.i), j),
+              fromReal(real_recip(toReal(factorial(j)))))
+            [using specialize the-scaling(power(mul(fromReal(r), complex.i), j), real_recip(toReal(factorial(j))))]
+          @the-power-splits |
+            power(mul(fromReal(r), complex.i), j)
+              = mul(power(fromReal(r), j), power(complex.i, j))
+            [using specialize powers-split(fromReal(r), complex.i, j)]
+          @the-real-power-embeds |
+            power(fromReal(r), j) = fromReal(real_power(r, j))
+            [using specialize embedded-powers(r, j)]
+          @the-term-unfolded |
+            term(expSeries(mul(fromReal(r), complex.i)), j)
+              = mul(power(mul(fromReal(r), complex.i), j),
+              fromReal(real_recip(toReal(factorial(j)))))
+            [using chain the-term the-scale-unfolds]
+          @left-expanded |
+            term(expSeries(mul(fromReal(r), complex.i)), j)
+              = mul(mul(fromReal(real_power(r, j)), power(complex.i, j)),
+              fromReal(real_recip(toReal(factorial(j)))))
+            [using simplify the-term-unfolded the-power-splits the-real-power-embeds]
+          // the right side, with the embedded real term expanded the same way
+          @the-real-term |
+            real_term(realExpSeries(r), j)
+              = real_mul(real_power(r, j), real_recip(toReal(factorial(j))))
+            [using specialize the-real-terms(r, j)]
+          @the-embedded-real-term |
+            fromReal(real_mul(real_power(r, j), real_recip(toReal(factorial(j)))))
+              = mul(fromReal(real_power(r, j)),
+              fromReal(real_recip(toReal(factorial(j)))))
+            [using specialize products-embed(real_power(r, j), real_recip(toReal(factorial(j))))]
+          @right-expanded |
+            mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+              = mul(mul(fromReal(real_power(r, j)),
+              fromReal(real_recip(toReal(factorial(j))))), power(complex.i, j))
+            [using simplify the-real-term the-embedded-real-term]
+          @the-two-sides-agree |
+            mul(mul(fromReal(real_power(r, j)), power(complex.i, j)),
+              fromReal(real_recip(toReal(factorial(j)))))
+              = mul(mul(fromReal(real_power(r, j)),
+              fromReal(real_recip(toReal(factorial(j))))), power(complex.i, j))
+            [using polynomial(complex)]
+          @right-flipped |
+            mul(mul(fromReal(real_power(r, j)),
+              fromReal(real_recip(toReal(factorial(j))))), power(complex.i, j))
+              = mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+            [by symmetry right-expanded]
+          @conclusion-at-j |
+            term(expSeries(mul(fromReal(r), complex.i)), j)
+              = mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+            [using chain left-expanded the-two-sides-agree right-flipped]
+        }
+      @discharge-j |
+        forall j: Nat;
+          term(expSeries(mul(fromReal(r), complex.i)), j)
+          = mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall r: Real; forall j: Nat;
+      term(expSeries(mul(fromReal(r), complex.i)), j)
+      = mul(fromReal(real_term(realExpSeries(r), j)), power(complex.i, j))
+    [by generalize generalize-r]
 qed
