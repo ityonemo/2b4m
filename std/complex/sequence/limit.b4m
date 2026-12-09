@@ -30,8 +30,6 @@ theory real_abs_theory <<< "std/real/abs.b4m"
 theory real_limit <<< "std/real/sequence/limit.b4m"
 theory peano_order <<< "std/peano/order.b4m"
 
-
-
 sort Nat = peano.Nat
 pred nat_less_than = peano.less_than
 
@@ -83,6 +81,8 @@ intheory aConstantSequenceConvergesToItsValue
 intheory aConvergentSequenceIsCauchy
 intheory aCauchySequenceConverges
 intheory theDistanceToAShiftedPointIsTheShiftsMagnitude
+intheory theDistanceBetweenSumsIsAtMostTheSumOfDistances
+intheory aPointwiseSumConvergesToTheSum
 
 // THE DISTANCE on ℂ. A `define`, so it unfolds on contact and the metric layer's `dist` maps
 // straight onto it.
@@ -1734,4 +1734,366 @@ proof
   @conclusion |
     forall a, t: Complex; dist(a, add(a, t)) = abs(t)
     [by generalize generalize-a]
+qed
+
+// THE DISTANCE FROM A SUM TO A SUM is at most the sum of the distances: the difference regroups
+// as `(x+y) - (a+b) = (x-a) + (y-b)`, and the modulus is subadditive. What the sum rule below
+// splits its error budget with.
+theorem theDistanceBetweenSumsIsAtMostTheSumOfDistances: forall x, y, a, b: Complex;
+  real_at_most(dist(add(x, y), add(a, b)), real_add(dist(x, a), dist(y, b)))
+proof
+  // `dist` is a define over `abs(sub(...))`, so this unfolds by reflexivity
+  @the-distance |
+    forall z, w: Complex; dist(z, w) = abs(sub(z, w))
+    [using polynomial_quantified(complex)]
+  @modulus-is-subadditive |
+    forall z, w: Complex; real_at_most(abs(add(z, w)), real_add(abs(z), abs(w)))
+    [using import(complex_modulus) triangleInequality]
+  @generalize-x |
+    fix x: Complex {
+      @generalize-y |
+        fix y: Complex {
+          @generalize-a |
+            fix a: Complex {
+              @generalize-b |
+                fix b: Complex {
+                  // the difference of the sums regroups into the sum of the differences
+                  @regroups |
+                    sub(add(x, y), add(a, b)) = add(sub(x, a), sub(y, b))
+                    [using polynomial(complex)]
+                  @the-sum-distance |
+                    dist(add(x, y), add(a, b)) = abs(sub(add(x, y), add(a, b)))
+                    [using specialize the-distance(add(x, y), add(a, b))]
+                  @as-a-modulus-of-a-sum |
+                    dist(add(x, y), add(a, b)) = abs(add(sub(x, a), sub(y, b)))
+                    [by rewrite regroups the-sum-distance]
+                  @subadditive-here |
+                    real_at_most(abs(add(sub(x, a), sub(y, b))),
+                      real_add(abs(sub(x, a)), abs(sub(y, b))))
+                    [using specialize modulus-is-subadditive(sub(x, a), sub(y, b))]
+                  @bounded-by-moduli |
+                    real_at_most(dist(add(x, y), add(a, b)),
+                      real_add(abs(sub(x, a)), abs(sub(y, b))))
+                    [by rewrite as-a-modulus-of-a-sum subadditive-here]
+                  // and those moduli ARE the two distances
+                  @first-distance |
+                    dist(x, a) = abs(sub(x, a))
+                    [using specialize the-distance(x, a)]
+                  @second-distance |
+                    dist(y, b) = abs(sub(y, b))
+                    [using specialize the-distance(y, b)]
+                  @with-the-first-distance |
+                    real_at_most(dist(add(x, y), add(a, b)),
+                      real_add(dist(x, a), abs(sub(y, b))))
+                    [by rewrite first-distance bounded-by-moduli]
+                  @conclusion-at-b |
+                    real_at_most(dist(add(x, y), add(a, b)),
+                      real_add(dist(x, a), dist(y, b)))
+                    [by rewrite second-distance with-the-first-distance]
+                }
+              @discharge-b |
+                forall b: Complex;
+                  real_at_most(dist(add(x, y), add(a, b)),
+                  real_add(dist(x, a), dist(y, b)))
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall a, b: Complex;
+              real_at_most(dist(add(x, y), add(a, b)),
+              real_add(dist(x, a), dist(y, b)))
+            [by generalize generalize-a]
+        }
+      @discharge-y |
+        forall y, a, b: Complex;
+          real_at_most(dist(add(x, y), add(a, b)),
+          real_add(dist(x, a), dist(y, b)))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, a, b: Complex;
+      real_at_most(dist(add(x, y), add(a, b)), real_add(dist(x, a), dist(y, b)))
+    [by generalize generalize-x]
+qed
+
+// THE SUM RULE for complex sequences, stated over the pointwise WITNESS rather than a `sum`
+// operation: `Seq` is observe-only, so `u` arrives as "some sequence whose entries are the sums".
+//
+// THE ε/2 SHAPE, as on ℝ: each sequence is driven within ε/2 of its own limit past its own
+// threshold, `max` fuses the two thresholds, and `theDistanceBetweenSumsIsAtMostTheSumOfDistances`
+// splits the error in two.
+theorem aPointwiseSumConvergesToTheSum: forall s, t, u: Seq; forall a, b: Complex;
+  (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+  convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+proof
+  @converges-unfolds |
+    forall q: Seq; forall el: Complex;
+      convergesTo(q, el) iff
+      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+      exists n: Nat; forall i: Nat;
+      nat_less_than(n, i) -> real_less_than(dist(at(q, i), el), ep))
+    [by cite theMeaningOfConvergence]
+  @two-is-nonzero |
+    real.nonzero(REAL_TWO)
+    [using import(real) twoIsNonzero]
+  @a-half-is-positive |
+    forall ep: Real;
+      real_less_than(REAL_ZERO, ep) -> real_less_than(REAL_ZERO, real_div(ep, REAL_TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @halves-make-a-whole |
+    forall ep: Real; real_add(real_div(ep, REAL_TWO), real_div(ep, REAL_TWO)) = ep
+    [using import(real) twoHalvesMakeAWhole]
+  @add-both-sides |
+    forall x, y, c, d: Real;
+      real_less_than(x, y) -> real_less_than(c, d) ->
+      real_less_than(real_add(x, c), real_add(y, d))
+    [using import(real) lessThanAddBoth]
+  @at-most-then-below-real |
+    forall x, y, c: Real;
+      real_at_most(x, y) -> real_less_than(y, c) -> real_less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @the-distance-splits |
+    forall x, y, c, d: Complex;
+      real_at_most(dist(add(x, y), add(c, d)), real_add(dist(x, c), dist(y, d)))
+    [by cite theDistanceBetweenSumsIsAtMostTheSumOfDistances]
+  @max-at-least-left |
+    forall x, y: Nat; peano.less_or_equal(x, nat_max(x, y))
+    [using import(peano_order) maxIsAtLeastTheLeft]
+  @max-at-least-right |
+    forall x, y: Nat; peano.less_or_equal(y, nat_max(x, y))
+    [using import(peano_order) maxIsAtLeastTheRight]
+  @at-most-then-below |
+    forall x, y, k: Nat;
+      peano.less_or_equal(x, y) -> nat_less_than(y, k) -> nat_less_than(x, k)
+    [using import(peano_order) atMostThenBelowIsBelow]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-u |
+            fix u: Seq {
+              @generalize-a |
+                fix a: Complex {
+                  @generalize-b |
+                    fix b: Complex {
+                      @given-pointwise |
+                        assume forall i: Nat; at(u, i) = add(at(s, i), at(t, i)) {
+                          @given-s-converges |
+                            assume convergesTo(s, a) {
+                              @given-t-converges |
+                                assume convergesTo(t, b) {
+                                  @entries-are-sums |
+                                    forall i: Nat; at(u, i) = add(at(s, i), at(t, i))
+                                    [by hypothesis given-pointwise]
+                                  @s-converges |
+                                    convergesTo(s, a)
+                                    [by hypothesis given-s-converges]
+                                  @t-converges |
+                                    convergesTo(t, b)
+                                    [by hypothesis given-t-converges]
+                                  @s-unfolds |
+                                    convergesTo(s, a) iff
+                                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> real_less_than(dist(at(s, i), a), ep))
+                                    [using specialize converges-unfolds(s, a)]
+                                  @t-unfolds |
+                                    convergesTo(t, b) iff
+                                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> real_less_than(dist(at(t, i), b), ep))
+                                    [using specialize converges-unfolds(t, b)]
+                                  @u-unfolds |
+                                    convergesTo(u, add(a, b)) iff
+                                      (forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) ->
+                                      real_less_than(dist(at(u, i), add(a, b)), ep))
+                                    [using specialize converges-unfolds(u, add(a, b))]
+                                  @s-epsilon-n |
+                                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> real_less_than(dist(at(s, i), a), ep)
+                                    [using tautology s-converges s-unfolds]
+                                  @t-epsilon-n |
+                                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                      exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) -> real_less_than(dist(at(t, i), b), ep)
+                                    [using tautology t-converges t-unfolds]
+                                  @generalize-ep |
+                                    fix ep: Real {
+                                      @given-ep-positive |
+                                        assume real_less_than(REAL_ZERO, ep) {
+                                          @ep-positive |
+                                            real_less_than(REAL_ZERO, ep)
+                                            [by hypothesis given-ep-positive]
+                                          @half-ep-positive |
+                                            real_less_than(REAL_ZERO, real_div(ep, REAL_TWO))
+                                            [using specialize a-half-is-positive(ep) ep-positive]
+                                          @s-threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) ->
+                                              real_less_than(dist(at(s, i), a), real_div(ep, REAL_TWO))
+                                            [using specialize s-epsilon-n(real_div(ep, REAL_TWO)) half-ep-positive]
+                                          @t-threshold-exists |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) ->
+                                              real_less_than(dist(at(t, i), b), real_div(ep, REAL_TWO))
+                                            [using specialize t-epsilon-n(real_div(ep, REAL_TWO)) half-ep-positive]
+                                          @with-s-threshold |
+                                            unpack n1: Nat from s-threshold-exists {
+                                              @past-n1 |
+                                                forall i: Nat;
+                                                  nat_less_than(n1, i) ->
+                                                  real_less_than(dist(at(s, i), a), real_div(ep, REAL_TWO))
+                                                [by hypothesis with-s-threshold]
+                                              @with-t-threshold |
+                                                unpack n2: Nat from t-threshold-exists {
+                                                  @past-n2 |
+                                                    forall i: Nat;
+                                                      nat_less_than(n2, i) ->
+                                                      real_less_than(dist(at(t, i), b), real_div(ep, REAL_TWO))
+                                                    [by hypothesis with-t-threshold]
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @given-past-max |
+                                                        assume nat_less_than(nat_max(n1, n2), i) {
+                                                          @past-max |
+                                                            nat_less_than(nat_max(n1, n2), i)
+                                                            [by hypothesis given-past-max]
+                                                          @n1-at-most-max |
+                                                            peano.less_or_equal(n1, nat_max(n1, n2))
+                                                            [using specialize max-at-least-left(n1, n2)]
+                                                          @n2-at-most-max |
+                                                            peano.less_or_equal(n2, nat_max(n1, n2))
+                                                            [using specialize max-at-least-right(n1, n2)]
+                                                          @past-n1-at-i |
+                                                            nat_less_than(n1, i)
+                                                            [using specialize at-most-then-below(n1, nat_max(n1, n2), i) n1-at-most-max past-max]
+                                                          @past-n2-at-i |
+                                                            nat_less_than(n2, i)
+                                                            [using specialize at-most-then-below(n2, nat_max(n1, n2), i) n2-at-most-max past-max]
+                                                          @s-near |
+                                                            real_less_than(dist(at(s, i), a), real_div(ep, REAL_TWO))
+                                                            [using specialize past-n1(i) past-n1-at-i]
+                                                          @t-near |
+                                                            real_less_than(dist(at(t, i), b), real_div(ep, REAL_TWO))
+                                                            [using specialize past-n2(i) past-n2-at-i]
+                                                          // the two errors beat the two halves
+                                                          @errors-below-halves |
+                                                            real_less_than(
+                                                              real_add(dist(at(s, i), a), dist(at(t, i), b)),
+                                                              real_add(real_div(ep, REAL_TWO), real_div(ep, REAL_TWO)))
+                                                            [using specialize add-both-sides(dist(at(s, i), a), real_div(ep, REAL_TWO), dist(at(t, i), b), real_div(ep, REAL_TWO)) s-near t-near]
+                                                          @halves-are-ep |
+                                                            real_add(real_div(ep, REAL_TWO), real_div(ep, REAL_TWO)) = ep
+                                                            [using specialize halves-make-a-whole(ep)]
+                                                          @errors-below-ep |
+                                                            real_less_than(
+                                                              real_add(dist(at(s, i), a), dist(at(t, i), b)), ep)
+                                                            [by rewrite halves-are-ep errors-below-halves]
+                                                          // the sum's distance is at most the two distances
+                                                          @u-at-i |
+                                                            at(u, i) = add(at(s, i), at(t, i))
+                                                            [using specialize entries-are-sums(i)]
+                                                          @the-split-here |
+                                                            real_at_most(
+                                                              dist(add(at(s, i), at(t, i)), add(a, b)),
+                                                              real_add(dist(at(s, i), a), dist(at(t, i), b)))
+                                                            [using specialize the-distance-splits(at(s, i), at(t, i), a, b)]
+                                                          @u-distance-at-most-the-errors |
+                                                            real_at_most(
+                                                              dist(at(u, i), add(a, b)),
+                                                              real_add(dist(at(s, i), a), dist(at(t, i), b)))
+                                                            [by rewrite u-at-i the-split-here]
+                                                          @conclusion-near-at-i |
+                                                            real_less_than(dist(at(u, i), add(a, b)), ep)
+                                                            [using specialize at-most-then-below-real(dist(at(u, i), add(a, b)), real_add(dist(at(s, i), a), dist(at(t, i), b)), ep) u-distance-at-most-the-errors errors-below-ep]
+                                                        }
+                                                      @conclusion-at-i |
+                                                        nat_less_than(nat_max(n1, n2), i) ->
+                                                          real_less_than(dist(at(u, i), add(a, b)), ep)
+                                                        [by discharge given-past-max]
+                                                    }
+                                                  @all-past-the-max |
+                                                    forall i: Nat;
+                                                      nat_less_than(nat_max(n1, n2), i) ->
+                                                      real_less_than(dist(at(u, i), add(a, b)), ep)
+                                                    [by generalize generalize-i]
+                                                  @conclusion-inner |
+                                                    exists n: Nat; forall i: Nat;
+                                                      nat_less_than(n, i) ->
+                                                      real_less_than(dist(at(u, i), add(a, b)), ep)
+                                                    [by witness(nat_max(n1, n2)) all-past-the-max]
+                                                }
+                                              @conclusion-with-n1 |
+                                                exists n: Nat; forall i: Nat;
+                                                  nat_less_than(n, i) ->
+                                                  real_less_than(dist(at(u, i), add(a, b)), ep)
+                                                [by unpacked with-t-threshold]
+                                            }
+                                          @conclusion-at-ep |
+                                            exists n: Nat; forall i: Nat;
+                                              nat_less_than(n, i) ->
+                                              real_less_than(dist(at(u, i), add(a, b)), ep)
+                                            [by unpacked with-s-threshold]
+                                        }
+                                      @conclusion-ep |
+                                        real_less_than(REAL_ZERO, ep) ->
+                                          (exists n: Nat; forall i: Nat;
+                                          nat_less_than(n, i) ->
+                                          real_less_than(dist(at(u, i), add(a, b)), ep))
+                                        [by discharge given-ep-positive]
+                                    }
+                                  @the-epsilon-condition |
+                                    forall ep: Real; real_less_than(REAL_ZERO, ep) ->
+                                      (exists n: Nat; forall i: Nat;
+                                      nat_less_than(n, i) ->
+                                      real_less_than(dist(at(u, i), add(a, b)), ep))
+                                    [by generalize generalize-ep]
+                                  @conclusion-u-converges |
+                                    convergesTo(u, add(a, b))
+                                    [using tautology the-epsilon-condition u-unfolds]
+                                }
+                              @conclusion-t |
+                                convergesTo(t, b) -> convergesTo(u, add(a, b))
+                                [by discharge given-t-converges]
+                            }
+                          @conclusion-s |
+                            convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                            [by discharge given-s-converges]
+                        }
+                      @conclusion-pointwise |
+                        (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+                          convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                        [by discharge given-pointwise]
+                    }
+                  @discharge-b |
+                    forall b: Complex;
+                      (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+                      convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                    [by generalize generalize-b]
+                }
+              @discharge-a |
+                forall a, b: Complex;
+                  (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+                  convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+                [by generalize generalize-a]
+            }
+          @discharge-u |
+            forall u: Seq; forall a, b: Complex;
+              (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+              convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+            [by generalize generalize-u]
+        }
+      @discharge-t |
+        forall t, u: Seq; forall a, b: Complex;
+          (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+          convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, u: Seq; forall a, b: Complex;
+      (forall i: Nat; at(u, i) = add(at(s, i), at(t, i))) ->
+      convergesTo(s, a) -> convergesTo(t, b) -> convergesTo(u, add(a, b))
+    [by generalize generalize-s]
 qed
