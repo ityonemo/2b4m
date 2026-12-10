@@ -261,6 +261,20 @@ limits — is built (`std/real/continuity/arithmetic.b4m`:
 `theIdentityHasDerivativeOne`. The product rule is the next piece, then `d/dx xⁿ` by induction,
 then `revalUpTo`, i.e. all of polynomial differentiation.
 
+**THE ONE MISSING FACT IS "DIFFERENTIABLE IMPLIES CONTINUOUS"**, which the corpus does not have
+in any form — the product rule wants it for `h(z) -> h(a)`. Its route is scoped and every step
+maps to an existing fact:
+
+1. the identity is continuous, so `z - a` tends to `0` (`theShiftTendsToTheShiftedLimit`);
+2. `theProductTendsToTheProduct` sends `q(z)*(z - a)` to `d*0`, which `polynomial(real)` makes `0`;
+3. that product AGREES WITH `f(z) - f(a)` only off `a` — which is what
+   `functionsAgreeingAwayFromAPointShareTheLimit` exists for, so the limit transfers;
+4. the sum transfer against the constant `f(a)` lifts `f(z) - f(a) -> 0` back to `f(z) -> f(a)`,
+   through the bridge a second time.
+
+The builders are all present (`std/real/function.b4m`): `aPointwiseShiftExists`,
+`aPointwiseProductExists`, `theIdentityFunctionExists`, `aConstantFunctionExists`.
+
 **What the limit work settled, and worth not re-deriving:** the decomposition
 `f·h − L·M = h·(f−L) + L·(h−M)` needs NO case split, because `h` is bounded near the point
 (it has a limit) and the second divisor `|L| + 1` is positive unconditionally. The textbook
