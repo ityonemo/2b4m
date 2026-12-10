@@ -1,7 +1,13 @@
-// std/peano/power.b4m — the POWER b^e on ℕ: b^0 = 1, b^(e+1) = b · b^e.
+// std/peano/power.b4m — the POWER b^e on ℕ: b^0 = 1, b^(e+1) = b^e · b.
 //
 // (Two axioms rather than a definition block — a bare constant on a clause's right-hand
 // side is read as a clause variable.)
+//
+// FACTOR ORDER MATCHES EVERY OTHER CARRIER. `powerSucc` puts the new factor on the RIGHT,
+// as `ring/binomial.b4m`, `field/units.b4m`, `real/units.b4m`, `rational/units.b4m`,
+// `complex/power.b4m`, `integer/divides.b4m` and `group/power.b4m` all do. This file was the
+// lone outlier (`mul(b, power(b, e))`) until 2026-12-10; the flip let `real/units.b4m` drop a
+// factor-commuting step outright, since ℕ and ℝ now agree termwise.
 
 theory peano <<< "std/peano.b4m"
 theory peano_order <<< "std/peano/order.b4m"
@@ -15,11 +21,12 @@ pred less_than = peano_order.less_than
 define less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 fact induction = peano.induction
 fact oneIsSuccZero = peano.oneIsSuccZero
+fact mulOneLeft = peano.mulOneLeft
 fact mulOneRight = peano.mulOneRight
 
 oper power(base: Nat, e: Nat) => Nat
 axiom powerZero: forall b: Nat; power(b, ZERO) = ONE
-axiom powerSucc: forall b: Nat; forall e: Nat; power(b, succ(e)) = mul(b, power(b, e))
+axiom powerSucc: forall b: Nat; forall e: Nat; power(b, succ(e)) = mul(power(b, e), b)
 
 // What this file proves (verified manifest):
 intheory powerOne
@@ -35,17 +42,17 @@ proof
   @generalize-b |
     fix b: Nat {
       @unfolds |
-        power(b, succ(ZERO)) = mul(b, power(b, ZERO))
+        power(b, succ(ZERO)) = mul(power(b, ZERO), b)
         [using specialize powerSucc(b, ZERO)]
       @zeroth-power |
         power(b, ZERO) = ONE
         [using specialize powerZero(b)]
       @times-one |
-        power(b, succ(ZERO)) = mul(b, ONE)
+        power(b, succ(ZERO)) = mul(ONE, b)
         [by rewrite zeroth-power unfolds]
       @one-is-neutral |
-        mul(b, ONE) = b
-        [using specialize mulOneRight(b)]
+        mul(ONE, b) = b
+        [using specialize mulOneLeft(b)]
       @conclusion-first-power |
         power(b, succ(ZERO)) = b
         [using chain times-one one-is-neutral]
@@ -78,6 +85,9 @@ proof
   @mul-zero-right |
     forall p: Nat; mul(p, ZERO) = ZERO
     [using import(peano) mulZeroRight]
+  @mul-is-commutative |
+    forall p, q: Nat; mul(p, q) = mul(q, p)
+    [using import(peano) mulIsCommutative]
   @zero-or-succ |
     forall n: Nat; n = ZERO or (exists m: Nat; n = succ(m))
     [using import(peano) zeroOrSucc]
@@ -85,7 +95,7 @@ proof
     forall base: Nat; power(base, ZERO) = ONE
     [by cite powerZero]
   @power-succ |
-    forall base, ex: Nat; power(base, succ(ex)) = mul(base, power(base, ex))
+    forall base, ex: Nat; power(base, succ(ex)) = mul(power(base, ex), base)
     [by cite powerSucc]
   @generalize-base |
     fix b: Nat {
@@ -161,15 +171,22 @@ proof
                       @the-scaled-at-b |
                         less_than(ZERO, mul(b, power(b, e)))
                         [by rewrite b-value-flipped the-scaled-from-zero]
+                      // the axiom now gives `b^e * b`, so commute the positive product to match
+                      @the-product-commutes |
+                        mul(b, power(b, e)) = mul(power(b, e), b)
+                        [using specialize mul-is-commutative(b, power(b, e))]
+                      @the-scaled-commuted |
+                        less_than(ZERO, mul(power(b, e), b))
+                        [by rewrite the-product-commutes the-scaled-at-b]
                       @the-next-power |
-                        power(b, succ(e)) = mul(b, power(b, e))
+                        power(b, succ(e)) = mul(power(b, e), b)
                         [using specialize power-succ(b, e)]
                       @the-next-power-flipped |
-                        mul(b, power(b, e)) = power(b, succ(e))
+                        mul(power(b, e), b) = power(b, succ(e))
                         [by symmetry the-next-power]
                       @conclusion-step |
                         less_than(ZERO, power(b, succ(e)))
-                        [by rewrite the-next-power-flipped the-scaled-at-b]
+                        [by rewrite the-next-power-flipped the-scaled-commuted]
                     }
                   @conclusion-at-e |
                     less_than(ZERO, power(b, e)) -> less_than(ZERO, power(b, succ(e)))
@@ -203,8 +220,11 @@ theorem aPowerOfTwoDoubles: forall e: Nat;
   = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
 proof
   @power-succ-here |
-    forall base, ex: Nat; power(base, succ(ex)) = mul(base, power(base, ex))
+    forall base, ex: Nat; power(base, succ(ex)) = mul(power(base, ex), base)
     [by cite powerSucc]
+  @mul-is-commutative-here |
+    forall p, q: Nat; mul(p, q) = mul(q, p)
+    [using import(peano) mulIsCommutative]
   @mul-succ-left |
     forall p, q: Nat; mul(succ(p), q) = peano.add(mul(p, q), q)
     [using import(peano) mulSuccLeft]
@@ -243,12 +263,17 @@ proof
           = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
         [by rewrite one-times-collapses two-times]
       @the-next-power-here |
-        power(succ(succ(ZERO)), succ(e)) = mul(succ(succ(ZERO)), power(succ(succ(ZERO)), e))
+        power(succ(succ(ZERO)), succ(e)) = mul(power(succ(succ(ZERO)), e), succ(succ(ZERO)))
         [using specialize power-succ-here(succ(succ(ZERO)), e)]
+      // the axiom gives `2^e * 2`; the doubling above is stated at `2 * 2^e`, so commute
+      @the-next-power-commuted |
+        mul(power(succ(succ(ZERO)), e), succ(succ(ZERO)))
+          = mul(succ(succ(ZERO)), power(succ(succ(ZERO)), e))
+        [using specialize mul-is-commutative-here(power(succ(succ(ZERO)), e), succ(succ(ZERO)))]
       @discharge-exponent |
         power(succ(succ(ZERO)), succ(e))
           = peano.add(power(succ(succ(ZERO)), e), power(succ(succ(ZERO)), e))
-        [using chain the-next-power-here two-times-doubles]
+        [using chain the-next-power-here the-next-power-commuted two-times-doubles]
     }
   @conclusion |
     forall e: Nat;
