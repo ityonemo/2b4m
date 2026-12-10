@@ -579,3 +579,66 @@ parity along.
 `cosPi`/`sinPi` follow from the double-angle identities at π/2, and `cosTwoPi`/`sinTwoPi`
 transfer unchanged from `git show 7f5d979:std/real/trig.b4m` once `cosPi`/`sinPi` keep their
 names — they belong in `trig/addition.b4m`, where `cosAdd` now lives.
+
+## Stage 5 COMPLETE — π is constructed, all seven axioms retired
+
+`check std --library` 224 files / 3736 theorems, `check aata` 506, `zig build test` passing.
+`std/real/trig.b4m` declares no axiom that constrains `sin`/`cos`; the seven are theorems:
+
+| fact | where it lives now |
+|---|---|
+| `cosZero`, `sinZero` | `std/real/trig.b4m` |
+| `cosAdd`, `sinAdd`, `pythagorean` | `std/real/trig/addition.b4m` |
+| `cosPi`, `sinPi` | `std/real/trig/pi.b4m` |
+
+`cosTwoPi`/`sinTwoPi` and `twoPi` live in `trig/pi.b4m` rather than `trig/addition.b4m` as
+predicted above — they are facts ABOUT π, and `addition.b4m` sits below π in the layering.
+
+### `cos 2 < 0` needed neither of the two pieces this doc predicted
+
+The four-fold shift and the geometric tail bound at `t = 2` were both avoided. What closed it
+(`std/real/trig/sign.b4m`, 52 theorems) was **the term ratio recursion**
+`theNextExponentialTermScalesByTheBaseOverTheIndex`: `T_{i+1} = T_i · x/(i+1)` on the TERMS,
+not on their quotient. That eliminated every factorial evaluation — the reason a tail bound
+looked expensive — and a tail from index 8 under `2·THE_BOUND` then suffices against a partial
+sum of `−1 + 2/3`.
+
+**The cost that was real** is numeral arithmetic, not series machinery: `arithmetic` cannot
+certify numeral mul/add of succ-towers and `polynomial(real)` treats `TWO` as an opaque atom,
+so numerals are written as ONE-sums and each exact value is hand-unfolded. PAINPOINTS 49.
+
+### π is a nullary `oper`, because `const` carries no definition block
+
+```
+oper halfPi() => Real:
+  less_or_equal(ZERO, halfPi()) and less_or_equal(halfPi(), TWO) and cos(halfPi()) = ZERO
+  and (forall c: Real;
+  less_or_equal(ZERO, c) -> less_or_equal(c, TWO) -> cos(c) = ZERO -> less_or_equal(halfPi(), c)).
+  existence: theLeastZeroOfTheCosineExists,
+  uniqueness: theLeastZeroOfTheCosineIsUnique
+```
+
+The parens are mandatory and the diagnostic does not point at them. PAINPOINTS 50.
+
+### The supremum sign argument is TWO branches, and branch 2 is the larger
+
+Branch 1 (`0 <= cos(m)`) collides a negative value's continuity delta with the members
+approaching the supremum from below. Branch 2 (`cos(m) <= 0`) needs the supremum to be a
+MEMBER first, then the IVT zero strictly beyond it for room, then a witness past the
+supremum — four supporting lemmas. `real.b4m`'s `aSupremumIsApproachedFromBelow` was a
+genuine gap: `completeness` gives ub + leastness but no way to FIND members near the sup.
+
+### Two residuals, both deliberate, neither a hole
+
+1. **The four trig series-shape axioms stay axioms.** A `Series` is opaque and what is pinned
+   is `term` APPLIED to it, so no definition-block clause can be headed by the symbol being
+   defined. `expSeries` (`real/exp/summable.b4m:75`) uses the identical shape — this is the
+   corpus convention for a series. GUIDE.md:680 is explicit that a declared symbol plus a
+   named axiom IS the long form of a definition, so these are definitions in long form; what
+   is missing is a way to SAY so, which would also make `consistency`/`totality` real
+   obligations here. `everyIndexIsDoubledOrItsSuccessor` in that file already proves the
+   exhaustiveness such a check would demand.
+2. **`cexp` survives as `oper cexp = exp`** with 59 spellings in `std/complex/exp.b4m`. The
+   two exponentials ARE unified (identity by origin, so `pow`'s axiom already reads `exp`);
+   collapsing the spellings is cosmetic and `2b4m edit` has no fold-an-alias-into-its-target
+   operation.
