@@ -14,123 +14,125 @@ reader actually needs.
 
 ---
 
-## 1. Move the evaluation theory to the RING layer, then flip `power` once
+## 1. `lemma` becomes DEMAND-DRIVEN, and a new `exercise` keyword
 
-**Blocked by: nothing. In progress.**
+**Status: USER DESIGN 2026-12-10, measured, NOT started. Engine work.** This BLOCKS the
+examples sweep in entry 2, so it goes first.
 
-**THE USER'S DECISION (2026-12-10): prove everything at the RING layer, then model it into
-field, ℚ, ℝ, ℂ.** Supersedes the narrower "flip the four `power` declarations" framing — the
-orientation defect is real but it is a symptom; the cause is that the whole evaluation theory
-sits one layer too high.
+### What is wrong today
 
-**MEASURED, and this is what makes the move safe:** `power` and `evalUpTo` are declared in
-`std/field/polynomial.b4m` but use only `mulF`, `addF`, `oneF`, `zeroF` — **no division, no
-inverses**. Across all fourteen facts about them, including the termination machinery and the
-root-finding lemma `aLinearFactorMultipliesTheEvaluation`, the count of `divF`/`recipF`/`invF`
-occurrences is **ZERO**, and the only field axiom cited anywhere is `field.addZeroRight`, which
-is a RING theorem (`std/ring.b4m:97`). `std/ring/polynomial.b4m` already has `oneR`, `mulR`,
-`addR`, `coeff` — and currently has NO `power` and NO `evalUpTo` at all, which is exactly the
-asymmetry.
+The uncited-lemma check is a **purely syntactic scan at parse time**
+(`src/Engine/ParseTask.zig:296-322`): for each `lemma`, loop over every other declaration and
+ask `declCites(other, name)` — does some step anywhere name this token? Its own comment says it
+is "deliberately coarse". Two consequences, both measured:
 
-**Order of work — move first, flip once** (user's call), so the four concrete files are touched
-once rather than twice and the relocated definition lands already-correct:
+- It runs BEFORE any proving, so it knows nothing about what was actually demanded. A citation
+  from a theorem that was never checked still satisfies it.
+- A `lemma` is racked as a demand ROOT like any local theorem (`ParseTask.zig:374`), so its
+  proof obligation is eager: a broken uncited lemma reports BOTH the uncited complaint and the
+  proof failure.
 
-1. **Move `power` + `evalUpTo` + their ~14 facts** from `field/polynomial.b4m` into
-   `ring/polynomial.b4m`, flipping the orientation to `mul(power(a, prev n), a)` in the new home.
-   ~510 mentions of `power`/`evalUpTo` in the field file to re-point.
-2. **Field models or aliases them** from the ring layer.
-3. **Re-point the three concrete discharges** — `fieldpoly.power <- power` /`<- cpower` /
-   `<- qpower` in `real`, `complex`, `rational` polynomial files.
+The consequence that matters: an uncited lemma is a HARD ERROR, so an examples file cannot be
+built out of lemmas — each would need a citation, which defeats the point.
 
-| file | symbol | role today |
+### The design
+
+| situation | wanted behaviour |
+|---|---|
+| whole-file or `--library` check | a lemma is proved **only if demanded** by something that was itself proved; a never-demanded lemma is reported at the END of the run |
+| single-theorem check naming a THEOREM | lemma proved only if that theorem's graph reaches it; NO uncited report (a narrow check should not report file-wide hygiene) |
+| single-theorem check naming a LEMMA | **proved** — asking for it by name IS the demand, and it bypasses the not-until-cited lockout. No uncited complaint |
+| `exercise` declaration (NEW) | proved on a file check, and **cannot be cited** by anything |
+
+1. **`lemma` racks but does not prove until cited.** The lemma is still REGISTERED, so the
+   uncited check becomes an end-of-run sweep — "which registered lemmas were never demanded?" —
+   rather than a text scan. That fits the engine's demand-driven shape instead of fighting it.
+2. **Naming a lemma explicitly bypasses the lockout.** The lockout means "do not prove
+   speculatively", not "refuse when asked". VERIFIED this already works today
+   (`2b4m check <file> <lemma>` proves it), so the requirement is that the new lockout must not
+   break it.
+3. **`exercise` is the new keyword** for what an examples file wants: triggered by `check`,
+   uncitable. Nothing should ever depend on an example, and today the only way to get a
+   file-check-triggered fact is `theorem` + `intheory`, which pollutes the export manifest with
+   things that are not exports.
+
+### Why the side effect is correct, not a regression
+
+Under this design a single-theorem check can leave a lemma unreported that a full check would
+flag. That is the right semantics (user's call): a narrow check should report only what its
+demand graph reaches. Today's syntactic scan gives a FALSE PASS in the same situation — it is
+satisfied by a citation from a theorem it never proved — so the new behaviour is strictly more
+honest.
+
+### Before implementing
+
+- The uncited-lemma rule is gated on `!self.verify.draft`, so `--draft` relaxes it; keep that.
+- `declCites` becomes dead if nothing else uses it — check before deleting.
+- The error text names the remedies ("cite it, make it a `theorem` … or delete it"); it should
+  gain `exercise` as a fourth remedy once that exists.
+- Memory `intheory-overused-vs-lemma` records the user's observation that `theorem` + `intheory`
+  gets over-used where `lemma` belongs. `exercise` removes the last legitimate reason to reach
+  for `intheory` on a non-export, so that memory should be updated when this lands.
+- Expect fixtures under `tests/cases/` asserting the current uncited-lemma message.
+
+## 2. The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
+
+**Blocked by: entry 1** (`exercise` is what an examples file should use). Pilot landed
+`c7b13c28`.
+
+**THE USER'S RESOLUTION for the headline tension:** a theory's top result is exported because it
+IS the point of the theory, not because a downstream file needs it — so cite it in the theory's
+examples file, the same job `<namespace>/examples.b4m` already does for AXIOMS under
+`--library`. Once headlines are cited, a genuinely-uncited export becomes a real signal instead
+of noise.
+
+**MEASURED: of 2655 `intheory` entries under `std/`, 700 are never named outside their own
+file.** That breaks into four very different things, and only the last is the work:
+
+| category | count | status |
 |---|---|---|
-| `std/ring/polynomial.b4m` | — | **has neither; the destination** |
-| `std/field/polynomial.b4m:2738` | `power`, `evalUpTo` | the model SOURCE today |
-| `std/real/polynomial.b4m:95` | `power` | discharges `fieldpoly.power <- power` |
-| `std/complex/polynomial.b4m:103` | `cpower` | discharges `fieldpoly.power <- cpower` |
-| `std/rational/polynomial.b4m:738` | `qpower` | discharges `fieldpoly.power <- qpower` |
+| already inside a `*examples.b4m` | 63 | by design — nothing imports an examples file, ever |
+| model-discharge targets (`<- name` in their own file) | 34 | used, just not by name from elsewhere |
+| inside a file NOTHING imports | ~180 | a bigger question than the export (below) |
+| live orphans | ~420 | the sweep |
 
-**Constraints that survive the reframing:**
+Roughly **12 theories need their examples file extended, ~20 need one created**.
 
-- **The concrete definition blocks must stay definition blocks.** A definitional axiom is
-  overloadable only by a definition, so a concrete `power` cannot become a plain alias of its
-  carrier's primitive — probed, error is explicit: *"'power' discharges the definition
-  'fieldpoly.power', so it must itself be a definition block"*. So the ~106-line termination
-  proof per concrete file STAYS. The win is correct orientation, citability against `d/dx xⁿ`,
-  and one proof of the evaluation theory instead of a field-layer one.
-- **All the discharges move together** or the models stop discharging
-  (memory `definitional-discharge-in-models`).
-- `revalUpTo`'s own termination machinery is INDEPENDENT of `power`'s — `power(a, prev k)` is a
-  value in its payload, not a recursive call. This change does not disturb it.
+**THE SWEEP IS TWO-SIDED AND CANNOT BE MECHANICAL.** The pilot proved this on
+`real/differentiable/mean-value.b4m`: `theMeanValueTheorem` and `rollesTheorem` are genuine
+headlines, but `theTiltsEndpointsAgree`, `aPointStrictlyInsideHasARadius`,
+`theTiltsQuotientIsTheShiftedQuotient` and five more are internal scaffolding that should be
+`lemma` and not exported at all. Every one of them IS cited within its own file, so nothing is
+dead — they are OVER-EXPORTED. So each name needs a judgement: headline → cite in examples,
+scaffolding → demote. Memory `intheory-overused-vs-lemma` is the same observation from the
+other direction.
 
-**Why memory `polynomial-layering-stops-at-ring` does NOT block this.** That ruling forbids
-INVENTING an abstract D[x]/UFD[x]. This is the opposite direction: pushing existing theory DOWN
-to the ring layer where its operations already live, not adding a layer.
+**THE PILOT'S SHAPE, to copy:** `std/real/differentiable/examples.b4m` restates each headline
+verbatim and closes it with one `[using import(...) <name>]`. Reachability is the point; a
+contrived instance would prove less and rot faster. Once `exercise` exists these become
+`exercise` rather than `theorem` + `intheory`.
 
-**`field/units.power` is NOT the duplicate it looks like.** `field/units.b4m` has
-`sort F = field_order.OrderedField`; `field/polynomial.b4m` has `sort F = field.Field`.
-Polynomials need no order, so the polynomial layer cannot reuse the units power — it is declared
-on a strictly narrower sort. (No cycle would have blocked the import either; the sort mismatch
-is the whole reason.)
+### The separate finding: 30 `std/` files are imported by NOTHING
 
-**ℕ's `powerSucc` was the same orientation defect one layer down and is already fixed**
-(`2e73809f`) — that flip is the worked precedent, including the lesson that `aata/` needs
-grepping too: three occurrences in `2.3-primes-exercises.md` and two integration tests asserting
-on the old output.
+14 are `*examples.b4m` (by design). Of the other 12, several are expected in-progress leaves —
+`real/heine-borel.b4m` is entry B, `real/metric/holomorphic.b4m` and `complex/contour.b4m` are
+entry A's machinery.
 
-## 2. Finish the polynomial work
+**But `std/complex/polynomial.b4m` has 51 exports, zero importers and zero consumers** — an
+entire parallel ℂ polynomial tower nothing uses. That is not export hygiene, it is a "why does
+this file exist" question and needs a decision before anyone touches its exports. The full list:
+`real/heine-borel`, `rational/abs`, `permutation/group`, `primes/divisibility-parity`,
+`real/continuity/boundedness`, `real/differentiable/mean-value`, `real/metric/holomorphic`,
+`complex/contour`, `complex/continuity`, `complex/polynomial`, `group/counted-listings`,
+`subgroup/products`.
 
-**Blocked by: entry 1.**
+### Caveats on the measurement, so it is not over-trusted
 
-`revalUpTo` by induction → all of polynomial differentiation. Polynomial CONTINUITY is unblocked
-by the same transfers (`continuity/arithmetic.b4m` already has the sum and product halves).
-
-**The ingredients are in place. Do not re-derive them.**
-
-- Linearity of the derivative is PROVED — `theSumsDerivativeIsTheSumOfTheDerivatives` and
-  `theScalingsDerivativeIsTheScaledDerivative` (`34cba476`, `f735997b`), each with the quotient
-  lemma it needed.
-- `d/dx xⁿ⁺¹ = (n+1)xⁿ` is PROVED (`89b72119`) as
-  `differentiable/arithmetic.aPowerHasThePowerRuleDerivative`, stated over `succ n` so the
-  coefficient never needs `n − 1`.
-- The product rule, `aDifferentiableFunctionIsContinuousThere`, and
-  `functionsAgreeingAwayFromAPointShareTheLimit` are all proved.
-- `rEvalZero` / `rEvalSucc` already exist in `std/real/polynomial.b4m`, and `rEvalSucc` is a
-  clean `succ`-form recursion with the `k != NAT_ZERO` guard already discharged — so the
-  definition's `peano.prev` descent never reaches the proof. Cite the theorem, not the clause.
-
-**THE BRIDGE FILE IS DECIDED (user, 2026-12-10): `std/real/polynomial/function.b4m`.**
-`revalUpTo(p, a, k)` is a term in `a` while `isDerivativeAt` takes an `Fn`, so the induction needs
-a builder giving `apply(g, z) = revalUpTo(p, z, k)`. Neither existing file can state it —
-`real/function.b4m` cannot know `RPoly` (it is low-level and widely imported, so pulling the
-polynomial tower in would cost every consumer), and `real/polynomial.b4m` does not import
-function theory at all. No cycle: nothing in polynomial's tower imports `real/function.b4m`.
-The builder was probed GREEN in that file before being backed out, on the
-`aPowerFunctionExists` template.
-
-**MEASURED, against an earlier wrong claim:** `functionFromSpec` IS citable from another file as
-`[using instantiation function.functionFromSpec(...)]`. Only the BARE spelling fails
-("reference not found"). `real/function.b4m`'s header had said a schema "cannot be reached by
-alias"; corrected in `f6145bc3`.
-
-**Two things worth not re-deriving.**
-
-A difference quotient is pinned only where `z != a`, while every limit transfer takes an
-UNCONDITIONAL pointwise spec. `functionsAgreeingAwayFromAPointShareTheLimit` is the bridge:
-`tendsTo`'s condition is `0 < dist(z, a)`, so a limit never reads the value AT the point, and a
-spec holding off `a` is as good as one holding everywhere. Expect it once per guarded equation —
-"differentiable implies continuous" uses it TWICE.
-
-There is no quotient-of-a-sum fact in the corpus, and none is needed: identify a derived quotient
-by MULTIPLYING THROUGH by the divisor, let `polynomial(real)` collapse it, then come back with
-`aFactorIsTheQuotientOfTheProduct`. `theSumOfQuotientsIsTheQuotientOfTheSum` and
-`theScaledQuotientIsTheQuotientOfTheScaled` do exactly this and are the worked examples.
-
-**A `polynomial(real)` trap, hit three times now.** It reads applied terms as OPAQUE ATOMS —
-`power(a, succ n)`, `toReal(succ n)`, `div(e, w)` — and supplying the relevant equations as
-cited rewrites does NOT substitute them; it checks them against the goal and reports "sides
-expand differently". Open the atoms with `simplify` FIRST, let `polynomial` close the residue,
-then `chain` back.
+- Matching was by NAME SUBSTRING across files, so a theorem reached only through a `model(...)`
+  transfer of an ABSTRACT source counts as uncited though it is reachable. The 34 caught above
+  are only those discharged in their own file.
+- `aata/` and `examples/` were counted as consumers, so "uncited" means uncited by anything,
+  not merely by `std/`.
 
 ## 3. Cleanup
 
