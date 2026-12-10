@@ -6,6 +6,10 @@ what a plan file is for is what remains; the commit history records what happene
 Every item below was re-probed against the tree when last touched, so none is kept on a stale
 premise.
 
+**This file is an unordered POOL.** For the ordered near-term sequence — what to do next, and
+what blocks what — see `QUEUE.md`. An item can appear in both: QUEUE fixes *when*, and the
+PINNED item remains the source of truth for *how*.
+
 ## 1. The convergence ALGEBRA on ℂ (and shared?)
 
 **Status: NOT STARTED.** The question "can we model the algebra as a ring?" is OPEN and the
