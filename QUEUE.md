@@ -20,7 +20,7 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**TWO MECHANISM PARTS FIRST — (a) and (b) below — then the three audit surfaces.** The
+**MECHANISM PARTS FIRST — (a), (a-ii) and (b) below — then the three audit surfaces.** The
 user's framing: the lemma/exercise work and the export sweep are implicitly part of this
 cleanup, not separate queue entries.
 
@@ -67,68 +67,53 @@ Known content debt to fold in, each verified today:
 orientation, removing `definitionOfSubtraction`) are real cleanups but each is a multi-file
 change with its own blast radius, so they stay pinned rather than being swept in.
 
-### 1(a). `lemma` becomes DEMAND-DRIVEN, and a new `exercise` keyword
+### 1(a). The `exercise` keyword — check-triggered, uncitable
 
-**Status: HALF DONE.** The `lemma` half LANDED (`983f55f0`, `9a4475bb`): a lemma is
-demand-driven, and the uncited check is now an end-of-run demand-graph query with the
-schema/model subtraction. **`exercise` is NOT built** — that is what remains, and it is what
-(b) needs.
+**Status: NOT BUILT. Engine work, and it BLOCKS (b).**
 
-### What is wrong today
+**WHAT IT IS.** A top-level declaration with a proof, like `theorem` and `lemma`, with two
+properties neither of those has together:
 
-The uncited-lemma check is a **purely syntactic scan at parse time**
-(`src/Engine/ParseTask.zig:296-322`): for each `lemma`, loop over every other declaration and
-ask `declCites(other, name)` — does some step anywhere name this token? Its own comment says it
-is "deliberately coarse". Two consequences, both measured:
+1. **Triggered by `check`** — proved for being declared, like a `theorem`, so a file full of
+   them is exercised by an ordinary file or directory run.
+2. **Uncitable** — nothing may name it, from its own file or any other. An example is not
+   infrastructure; depending on one should be impossible rather than merely discouraged.
 
-- It runs BEFORE any proving, so it knows nothing about what was actually demanded. A citation
-  from a theorem that was never checked still satisfies it.
-- A `lemma` is racked as a demand ROOT like any local theorem (`ParseTask.zig:374`), so its
-  proof obligation is eager: a broken uncited lemma reports BOTH the uncited complaint and the
-  proof failure.
+**WHY IT IS NEEDED.** An examples file wants both, and today no keyword gives both:
 
-The consequence that matters: an uncited lemma is a HARD ERROR, so an examples file cannot be
-built out of lemmas — each would need a citation, which defeats the point.
+| keyword | triggered by check | citable |
+|---|---|---|
+| `theorem` | yes | yes — and owes an `intheory` entry, padding the manifest with non-exports |
+| `lemma` | **no** — demand-driven as of `983f55f0`, so an uncited one is an error | own file only |
+| `exercise` | yes | **no** |
 
-### The design
+So a `<namespace>/examples.b4m` built from `theorem`s pollutes the export manifest with things
+that are not exports, and one built from `lemma`s cannot exist at all — each lemma would need a
+citation, which is the opposite of the point. Memory `intheory-overused-vs-lemma` records the
+user's observation that `theorem` + `intheory` is already over-used for non-exports; `exercise`
+removes the last legitimate reason to reach for it.
 
-| situation | wanted behaviour |
-|---|---|
-| whole-file or `--library` check | a lemma is proved **only if demanded** by something that was itself proved; a never-demanded lemma is reported at the END of the run |
-| single-theorem check naming a THEOREM | lemma proved only if that theorem's graph reaches it; NO uncited report (a narrow check should not report file-wide hygiene) |
-| single-theorem check naming a LEMMA | **proved** — asking for it by name IS the demand, and it bypasses the not-until-cited lockout. No uncited complaint |
-| `exercise` declaration (NEW) | proved on a file check, and **cannot be cited** by anything |
-
-1. **`lemma` racks but does not prove until cited.** The lemma is still REGISTERED, so the
-   uncited check becomes an end-of-run sweep — "which registered lemmas were never demanded?" —
-   rather than a text scan. That fits the engine's demand-driven shape instead of fighting it.
-2. **Naming a lemma explicitly bypasses the lockout.** The lockout means "do not prove
-   speculatively", not "refuse when asked". VERIFIED this already works today
-   (`2b4m check <file> <lemma>` proves it), so the requirement is that the new lockout must not
-   break it.
-3. **`exercise` is the new keyword** for what an examples file wants: triggered by `check`,
-   uncitable. Nothing should ever depend on an example, and today the only way to get a
-   file-check-triggered fact is `theorem` + `intheory`, which pollutes the export manifest with
-   things that are not exports.
-
-### Why the side effect is correct, not a regression
-
-Under this design a single-theorem check can leave a lemma unreported that a full check would
-flag. That is the right semantics (user's call): a narrow check should report only what its
-demand graph reaches. Today's syntactic scan gives a FALSE PASS in the same situation — it is
-satisfied by a citation from a theorem it never proved — so the new behaviour is strictly more
-honest.
+**THE GROUNDWORK IS DONE.** `lemma` is demand-driven and the uncited check is an end-of-run
+demand-graph query with the schema/model subtraction (`983f55f0`, `9a4475bb`) — which is what
+makes `exercise` a clean addition rather than a special case: it is simply a fact that seeds
+like a theorem and refuses resolution like nothing else does.
 
 ### Before implementing
 
-- The uncited-lemma rule is gated on `!self.verify.draft`, so `--draft` relaxes it; keep that.
-- `declCites` becomes dead if nothing else uses it — check before deleting.
-- The error text names the remedies ("cite it, make it a `theorem` … or delete it"); it should
-  gain `exercise` as a fourth remedy once that exists.
-- Memory `intheory-overused-vs-lemma` records the user's observation that `theorem` + `intheory`
-  gets over-used where `lemma` belongs. `exercise` removes the last legitimate reason to reach
-  for `intheory` on a non-export, so that memory should be updated when this lands.
-- Expect fixtures under `tests/cases/` asserting the current uncited-lemma message.
+- **Seeding**: rack an `exercise` as a demand root (the `l.fact.exported` branch in
+  `ParseTask.zig`'s seeding loop is the model), and give it NO `intheory` entry — the manifest
+  is a table of contents for exports.
+- **Citation refusal** is the new behaviour, and it needs a diagnostic of its own at every
+  route a name can be reached by: a bare in-file citation, a qualified cross-file one
+  (`[by cite I.name]`), an `[using import(I) name]`, and a `fact` re-export. `lemma`'s
+  cross-file refusals (`lemma_cross_file_bad`, `lemma_realias_bad`) are the fixtures to copy,
+  but `exercise` must refuse the IN-FILE route too, which `lemma` permits.
+- **The uncited-lemma message** names the remedies ("cite it, make it a `theorem` … or delete
+  it"); add `exercise` as a fourth.
+- **`2b4m edit`** has `export`/`local` for the lemma↔theorem flip; decide whether an
+  `edit exercise` belongs beside them.
+- **Update when it lands**: GUIDE (a `### KEYWORD: exercise` section), the cheat-sheet's
+  declaration-keywords line, and memory `intheory-overused-vs-lemma`.
 
 ### 1(a-ii). `check --list-proved[=PATH]` — a diffable list of what got proved
 
@@ -164,7 +149,7 @@ a `Verify` flag, not new machinery.
 
 ### 1(b). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 
-**Blocked by (a)** — `exercise` is what an examples file should use. Pilot landed `c7b13c28`.
+**Blocked by (a)** — `exercise` is what an examples file should use; the pilot (`c7b13c28`) stands in with `theorem` + `intheory` and should convert once the keyword exists.
 
 **THE USER'S RESOLUTION for the headline tension:** a theory's top result is exported because it
 IS the point of the theory, not because a downstream file needs it — so cite it in the theory's
