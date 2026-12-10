@@ -20,7 +20,9 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**MECHANISM PARTS FIRST — (a) through (d) below — then the three audit surfaces, (e)-(g).** The
+**ORDER:** the mechanism parts (a)-(d), then the audit surfaces (e)-(g), then (h) the diff
+lint, then (i) LAST — it is the one piece that touches an accelerant's generated certificate,
+so it wants a quiet tree. The
 user's framing: the lemma/exercise work and the export sweep are implicitly part of this
 cleanup, not separate queue entries.
 
@@ -225,7 +227,133 @@ this file exist" question and needs a decision before anyone touches its exports
 - `aata/` and `examples/` were counted as consumers, so "uncited" means uncited by anything,
   not merely by `std/`.
 
-### 1(d). Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
+### 1(d). CATALOG AND SETTLE THE NAMING CONVENTIONS, then sweep
+
+**Status: USER DIRECTION 2026-12-10, measured, NOT started.** Moved here from PINNED: this
+is cleanup, and it wants doing while the docs are open in (e). Two related questions surfaced
+together, and they must be SETTLED AS ONE before any editing, because the answer to the second
+decides whether the first is even a violation. **The deliverable is a written convention in
+`.claude/rules/std-guide.md` plus a sweep that makes the corpus match it** — not a sweep first.
+
+### Question A — may a sub-topic file RENAME the sort it inherits?
+
+**User ruling: no.** Do not change `Ring` to `R`, or `Field` to `F`, in any sub-topic `.b4m`
+file; a sub-topic should spell its parent theory's sort the parent's way.
+
+**Why it matters beyond tidiness.** A renamed sort reads as a DIFFERENT sort, and that mis-read
+cost real time: `ring_poly.R` looked like an abstract parameter distinct from `ring.Ring`,
+which is why a "true lift" of the evaluation theory was attempted at all. Verified while
+measuring that `sort R = ring.Ring` is a TRUE alias — a fact stated over `ring_poly.R`
+discharges a goal written `ring.Ring` — so the rename buys nothing semantically. It is pure
+spelling. (The lift then failed for an unrelated and genuine reason: a concrete carrier MODELS
+the ring rather than instantiating it, so `ring_poly.power` cannot be applied to a `Real` at
+all — `expected sort 'Ring', got 'Real'`.)
+
+**MEASURED: 24 single-letter sort aliases under `std/`, of which FIVE are genuine renames.**
+The other 19 faithfully propagate an already-renamed sort downstream, or are
+`sort Q = rational.Q` where `Q` is the origin's own name. Five root causes, each spawning a
+chain:
+
+| file | today | parent's spelling |
+|---|---|---|
+| `std/ring/polynomial.b4m:39` | `sort R = ring.Ring` | `Ring` |
+| `std/ring/factor.b4m:26` | `sort R = ring.Ring` | `Ring` |
+| `std/field/polynomial.b4m:30` | `sort F = field.Field` | `Field` |
+| `std/field/units.b4m:19` | `sort F = field_order.OrderedField` | `OrderedField` |
+| `std/subgroup/product.b4m:26` | `sort G = subgroup.Grp` | `Grp` |
+
+Downstream propagators to follow once the roots change: `field/poly-units.b4m`,
+`field/zero-count.b4m`, `ring/factor-examples.b4m`, `ring/first-isomorphism.b4m`,
+`ring/polynomial/monomial.b4m`, `group/{correspondence,first-isomorphism,third-isomorphism}.b4m`
+(all `= group_factor.G`). The ten `rational/*` files are already correct — leave them.
+
+### Question B — should `Q`, `R`, `C` be ANOINTED, retiring `Real`/`Complex`/`Rational`?
+
+**User's proposal, and it points the opposite way from A's letter-avoidance:** ℚ, ℝ, ℂ are
+universally-read mathematical NAMES rather than abbreviations, so they may deserve to be the
+canonical spellings — never `Real`, `Complex`, `Rational`.
+
+**THE CORPUS IS ALREADY INCONSISTENT AT THE ORIGIN, which is the strongest argument that this
+is drift rather than convention:** `std/rational.b4m:44` declares `sort Q`, while
+`std/real.b4m:28` declares `sort Real` and `std/complex.b4m:17` declares `sort Complex`. ℚ is
+already anointed; the other two are not.
+
+Scale, measured: `Real` ~9599 occurrences, `Q` ~2414, `Complex` ~1144 across `std/` and
+`aata/`.
+
+**THE BLOCKER, and it is why A and B must be settled together: `R` and `C` are ALREADY TAKEN
+for abstract structures.** `std/ring/isomorphism.b4m:129` declares `sort C` ("the third ring,
+for transitivity"), and four files use `R` for an abstract ring. So anointing `R` = ℝ and
+`C` = ℂ collides head-on with the very single-letter aliases Question A wants to remove —
+which is tidy if A is done FIRST (it vacates `R` and `C`), and a hard conflict if B is done
+first. **Order: settle both rules, apply A, then B.** Note `std/ring/isomorphism.b4m`'s `C` is
+a BARE declaration, not an alias, so A as stated does not reach it; the audit must decide its
+new name separately (`RingC`? `Third`?).
+
+### What else the audit should cover, since it is opening the question anyway
+
+- **The BINDER rule is a DIFFERENT question and should be stated as such.** `agents/style-guide.md`'s
+  single-letter table reserves `a, b, c` for binders over an abstract structure and `x, y` for
+  reals; `forall a: Ring` keeps its conventional one-letter binder under any answer above. The
+  audit should say explicitly that the SORT rule and the BINDER rule are independent, because
+  today a reader can mistake one for licence for the other.
+- **No contradiction to undo in the existing rule text — checked.**
+  `.claude/rules/std-guide.md:163` ("A POLYNOMIAL file is a root concept parameterized over its
+  coefficients … the bare names go to the degree/index arithmetic") is about CONST and OPERATOR
+  prefixing; its examples are `IZEROP` and `INT_ZERO`. It says nothing about sort names. So the
+  sweep needs a NEW line stating the sort rule, not a rewrite of an opposing one.
+- **The visitor-prefix rule is already written and already swept once** (`nat_`/`INT_`/`real_`,
+  ~4770 uses cleared over eight commits ending `1009499`, plus ~1300 more in a second pass).
+  Worth re-measuring for fresh drift while the audit is open rather than assuming it held.
+
+### Mechanics, from the ℕ-power flip (`2e73809f`) and the ring-evaluation branch
+
+Use `2b4m edit rename`: it refuses a taken name and leaves QUALIFIED names alone, since a
+qualified name belongs to its source theory and is never the local file's to respell. Expect
+theorem counts to stay IDENTICAL across the sweep — that is the signal it carried no
+mathematics. Vacate outgoing bare names BEFORE the incoming ones arrive, or they collide
+mid-rename. And grep `aata/` as well as `std/`: the ℕ flip missed three occurrences in
+`aata/2.3-primes-exercises.md` plus two integration tests asserting on their output.
+
+### 1(h). A DIFF-AUDITING SCRIPT for commit time
+
+**Status: USER REQUEST 2026-12-10, NOT started, NOT scoped.** Wanted: something that audits the
+staged diff when a commit is made, catching the classes of mistake this session produced
+repeatedly. It is NOT the strict gate — `pre-commit` already sweeps `std --library` and the
+changed `aata/` files — it is the LINT above that, on the diff itself.
+
+**WHAT IT SHOULD CATCH, drawn from what actually went wrong rather than invented:**
+
+- **A `.b4m` comment narrating history.** `.claude/rules/std-guide.md` forbids it absolutely
+  ("measured 2026-12-04", "this used to be", "turned out to be", dates, commit hashes) and the
+  rule is easy to violate while writing a header that explains a change. A regex over ADDED
+  comment lines in `.b4m`/`.md` would catch most of it.
+- **A doc claim the diff falsifies.** Twice this session a file header asserted something the
+  same commit made untrue — `real/function.b4m` said a schema "cannot be reached by alias", and
+  `pre-commit`'s own header said it fires on a merge. Hard to automate in general; a cheap
+  version flags an added/changed `.md` or header line containing "cannot", "never", "always",
+  "only" for a human read.
+- **A keyword or enum added without its companion lists.** Adding `exercise` needed `lexer`,
+  `parser`, `ast`, `fmt`, `edit` and two query modules; the ENUM sites were compiler errors but
+  the STRING-TAG lists were not, and `fmt` shipped broken until a fixture caught it. A check
+  for "a new `keyword_*` tag added but some `.keyword_` list unchanged" would have flagged it.
+- **An asserted fixture message changed without its test.** Several times a diagnostic's wording
+  moved and the `tests/` golden had to follow; a diff touching a `sink.add(` format string
+  without touching `tests/` is worth a prompt.
+- **A theorem-count change in a commit claiming to carry no mathematics.** A naming or docs
+  commit should leave `std --library`'s count IDENTICAL; that is the stated signal in the
+  naming-sweep notes, and a script can assert it from the pre- and post-commit counts.
+
+**DESIGN NOTES.** Run it from `pre-commit` after the strict sweeps, so a red tree fails on
+mathematics first. It should WARN by default rather than abort — these are heuristics, and a
+false positive that blocks a commit will get the whole thing disabled. Live in `.git/hooks/`
+beside the other two (untracked, per the user's call on hooks, revisitable).
+
+**NOT A SUBSTITUTE for `--fast`.** The invariant that `--fast` and strict agree BOTH ways broke
+this session because I ran only strict gates; the fix for that is running both, not a diff lint.
+Worth a line in the script that reminds, or a cheap `--fast` run when `src/` is touched.
+
+### 1(i). Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
 
 **Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
@@ -395,7 +523,7 @@ iterate operator — a closed form through `iterate` satisfies a spec-based buil
 The normed layer is `std/real/normed-series.b4m` (absolute convergence) and
 `std/real/vector.b4m` (an abstract normed real vector space, plus the Riemann integral of a
 `Value`-valued function over it — RENAMED from `normed-integral.b4m` 2026-12-10, since the
-carrier is the part other files will want; see `PINNED.md` item 9). It sits under `std/real/` because `abs`
+carrier is the part other files will want; see `PINNED.md` item 8). It sits under `std/real/` because `abs`
 and `dist` map into `Real` — a theory ABOUT ℝ parameterized over a carrier, the same reason
 `std/real/metric.b4m` sits where it does. The `normed-` prefix on the series file rather than a
 `sequence/series/` path: these are the abstractions ℝ and ℂ both MODEL, not members of either
