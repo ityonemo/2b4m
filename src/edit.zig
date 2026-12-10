@@ -86,6 +86,7 @@ fn spelled(source: []const u8, tok: Token, name: []const u8) bool {
 const DeclKind = enum {
     theorem,
     lemma,
+    exercise,
     axiom,
     hole,
     sort,
@@ -135,6 +136,7 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
         const kind: DeclKind = switch (toks[i].tag) {
             .keyword_theorem => .theorem,
             .keyword_lemma => .lemma,
+            .keyword_exercise => .exercise,
             .keyword_axiom => .axiom,
             .keyword_hole => .hole,
             .keyword_sort => .sort,
@@ -175,7 +177,7 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
                     end = toks[j].end;
                     break;
                 },
-                .keyword_theorem, .keyword_lemma, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward, .keyword_model => {
+                .keyword_theorem, .keyword_lemma, .keyword_exercise, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward, .keyword_model => {
                     if (depth == 0 and j > i + 1) break;
                 },
                 else => {},
@@ -831,6 +833,7 @@ fn lastStep(body: []const u8) ?Step {
 const FactKind = enum {
     theorem,
     lemma,
+    exercise,
     axiom,
     hole,
     model,
@@ -846,8 +849,9 @@ const FactKind = enum {
 
     /// Does this kind owe an `intheory` manifest entry? Only a `theorem` does:
     /// the manifest lists what the file EXPORTS and promises to prove. A `lemma`
-    /// is the file's own working step; an `axiom`/`hole` is an assumption, not a
-    /// promise; a `model` is structure reuse and proves nothing of its own.
+    /// is the file's own working step; an `exercise` is citable by nothing, so it
+    /// exports nothing to list; an `axiom`/`hole` is an assumption, not a promise;
+    /// a `model` is structure reuse and proves nothing of its own.
     fn owesManifest(kind: FactKind) bool {
         return kind == .theorem;
     }
@@ -862,7 +866,7 @@ const FactKind = enum {
     /// to follow the word.
     fn article(kind: FactKind) []const u8 {
         return switch (kind) {
-            .axiom => "an",
+            .axiom, .exercise => "an",
             .theorem, .lemma, .hole, .model => "a",
         };
     }
@@ -870,7 +874,8 @@ const FactKind = enum {
     fn belongsInHeader(kind: FactKind) bool {
         return switch (kind) {
             .axiom, .hole, .model => true,
-            .theorem, .lemma => false,
+            // an exercise carries a proof, so like a theorem it may follow one.
+            .theorem, .lemma, .exercise => false,
         };
     }
 };
@@ -1044,7 +1049,7 @@ pub fn newFact(
 fn isVocabulary(kind: DeclKind) bool {
     return switch (kind) {
         .sort, .konst, .oper, .pred, .fact, .theory, .define => true,
-        .theorem, .lemma, .axiom, .hole, .model, .intheory => false,
+        .theorem, .lemma, .exercise, .axiom, .hole, .model, .intheory => false,
     };
 }
 

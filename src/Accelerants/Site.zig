@@ -266,12 +266,17 @@ pub fn resolveFactRef(self: *const Site, tok: lexer.Token) Error!InternPool.Inde
 fn requireExported(self: *const Site, tok: lexer.Token, ns: InternPool.Index) Error!void {
     if (self.ctx.interner.keyOf(ns) != .namespace) return;
     const target_file = self.ctx.interner.keyOf(ns).namespace.file;
-    if (target_file == self.file) return; // same file: a lemma is local vocabulary
     const fid = self.ctx.fileOf(target_file) orelse return;
     const decl = self.ctx.declOf(fid, tokName(tok)) orelse return;
     if (decl.* != .theorem or decl.theorem != .local) return;
-    if (decl.theorem.local.fact.exported) return;
-    return self.fail(tok.start, "'{s}' is a `lemma`: it is not exported, so another file cannot cite it. Make it a `theorem` where it is declared (and add its `intheory` entry), or prove what you need locally.", .{self.text(tok)});
+    // SAME FILE: a lemma is local vocabulary and fine to cite, but an `exercise` is citable by
+    // NOTHING — including its own file — so the visibility switch runs either way.
+    if (target_file == self.file and decl.theorem.local.fact.visibility != .exercise) return;
+    switch (decl.theorem.local.fact.visibility) {
+        .theorem => return,
+        .lemma => return self.fail(tok.start, "'{s}' is a `lemma`: it is not exported, so another file cannot cite it. Make it a `theorem` where it is declared (and add its `intheory` entry), or prove what you need locally.", .{self.text(tok)}),
+        .exercise => return self.fail(tok.start, "'{s}' is an `exercise`: nothing may cite it, from any file. An exercise demonstrates what another declaration already provides — cite that instead, or make this a `theorem` where it is declared (and add its `intheory` entry).", .{self.text(tok)}),
+    }
 }
 
 /// `resolveFactRef` with the namespace already chosen: the fact `tok` names in `ns`, with the

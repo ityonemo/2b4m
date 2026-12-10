@@ -551,8 +551,12 @@ fn bindAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
     if (target.file != task.file) {
         if (self.fileOf(target.file)) |ofid| {
             if (self.declOf(ofid, target.name)) |od| {
-                if (od.* == .theorem and od.theorem == .local and !od.theorem.local.fact.exported) {
-                    try self.sink.add(@intFromEnum(fid), alias_target.start, "'{s}' is a `lemma`: it is not exported, so another file cannot re-export it either. Make it a `theorem` where it is declared (and add its `intheory` entry).", .{self.interner.stringBytes(target.name)});
+                if (od.* == .theorem and od.theorem == .local and od.theorem.local.fact.visibility != .theorem) {
+                    const what: []const u8 = if (od.theorem.local.fact.visibility == .lemma)
+                        "a `lemma`: it is not exported, so another file cannot re-export it either"
+                    else
+                        "an `exercise`: nothing may cite or re-export it, from any file";
+                    try self.sink.add(@intFromEnum(fid), alias_target.start, "'{s}' is {s}. Make it a `theorem` where it is declared (and add its `intheory` entry).", .{ self.interner.stringBytes(target.name), what });
                     return .handled;
                 }
             }

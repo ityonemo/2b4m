@@ -1778,7 +1778,7 @@ pub const Parser = struct {
     fn checkHeaderStructure(self: *Parser, decl: ast.Decl, loc: u32) void {
         const kind: []const u8 = switch (decl) {
             .theorem => |t| switch (t) {
-                .local => if (t.local.fact.exported) "theorem" else "lemma",
+                .local => @tagName(t.local.fact.visibility),
                 .alias => return, // a `theorem X = ns.y` is a re-export; parsed as `fact`
             },
             .model => "model",
@@ -1999,13 +1999,17 @@ pub const Parser = struct {
                 }
                 return .{ .hole = .{ .local = .{ .name = name, .formula = try self.parseExpr(), .params = params, .cites = cites } } };
             },
-            // `theorem` and `lemma` are the SAME declaration: identical syntax, identical
-            // proof obligation, identical kernel treatment (both intern as fact kind
-            // `theorem`). A `lemma` only clears `Fact.exported`, which says another file may
-            // not cite its name.
-            .keyword_theorem, .keyword_lemma => {
-                const exported = self.tok.tag == .keyword_theorem;
-                const kw: []const u8 = if (exported) "theorem" else "lemma";
+            // `theorem`, `lemma` and `exercise` are the SAME declaration: identical syntax,
+            // identical proof obligation, identical kernel treatment (all three intern as fact
+            // kind `theorem`). Only `Fact.visibility` differs, which decides who may cite the
+            // name and whether the proof is a root of demand.
+            .keyword_theorem, .keyword_lemma, .keyword_exercise => {
+                const visibility: ast.Visibility = switch (self.tok.tag) {
+                    .keyword_theorem => .theorem,
+                    .keyword_lemma => .lemma,
+                    else => .exercise,
+                };
+                const kw: []const u8 = @tagName(visibility);
                 _ = self.advance();
                 const name = try self.expect(.identifier);
                 // likewise `theorem X = ns.y` → `fact X = ns.y`.
@@ -2020,7 +2024,7 @@ pub const Parser = struct {
                 _ = try self.expect(.keyword_proof);
                 const steps = try self.parseSteps(.keyword_qed);
                 _ = try self.expect(.keyword_qed);
-                return .{ .theorem = .{ .local = .{ .fact = .{ .name = name, .formula = formula, .params = params, .exported = exported }, .steps = steps } } };
+                return .{ .theorem = .{ .local = .{ .fact = .{ .name = name, .formula = formula, .params = params, .visibility = visibility }, .steps = steps } } };
             },
             .keyword_model => {
                 _ = self.advance();

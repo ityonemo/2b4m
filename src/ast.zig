@@ -322,13 +322,22 @@ pub const Fact = struct {
     formula: *const Expr,
     params: ?[]const SchemaParam = null,
     cites: ?Token = null,
-    /// FALSE for a `lemma`: a theorem whose name another file may not cite. The kernel sees
-    /// no difference — a lemma's fact kind is `theorem` and its proof obligation is
-    /// identical — so this rides on the surface declaration, not on `InternPool.Fact.Kind`.
-    /// Enforcement (unreachable from another namespace, and every lemma must be cited
-    /// somewhere) is the next push; for now the bit is recorded and carried.
-    exported: bool = true,
+    /// WHICH OF THE THREE PROOF-CARRYING DECLARATIONS this is. The kernel sees no difference —
+    /// all three have fact kind `theorem` and the same proof obligation — so this rides on the
+    /// surface declaration, not on `InternPool.Fact.Kind`. What differs is reachability and
+    /// when the proof is demanded:
+    ///
+    /// - `theorem`:  citable anywhere, and a root of demand (proved for being declared).
+    ///               Owes an `intheory` manifest entry.
+    /// - `lemma`:    citable from its own file only, and DEMAND-DRIVEN — proved where a
+    ///               citation pulls on it, so one nothing cites is an error.
+    /// - `exercise`: citable by NOTHING, and a root of demand. For a file whose job is to
+    ///               exercise what it names (an `examples.b4m`) rather than to publish it:
+    ///               depending on an example should be impossible, not merely discouraged.
+    visibility: Visibility = .theorem,
 };
+
+pub const Visibility = enum { theorem, lemma, exercise };
 
 pub const Axiom = union(enum) {
     local: Fact,

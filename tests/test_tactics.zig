@@ -947,6 +947,15 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/lemma/lemma_discharges_model_ok.b4m" });
     ctx.fail(&.{ "check", "tests/cases/lemma/lemma_realias_bad.b4m" }, "tests/cases/lemma/lemma_realias_bad.b4m:6:17: error: 'helper' is a `lemma`: it is not exported, so another file cannot re-export it either. Make it a `theorem` where it is declared (and add its `intheory` entry).\n");
 
+    // `exercise` — the THIRD proof-carrying declaration: seeded as a root of demand like a
+    // theorem (so a plain file check runs it) but citable by NOTHING, and owing no `intheory`
+    // entry since the manifest lists exports.
+    ctx.okSilent(&.{ "check", "tests/cases/exercise/exercise_provider.b4m" });
+    // STRICTER THAN `lemma` IN ONE PLACE: its own file may not cite it either.
+    ctx.fail(&.{ "check", "tests/cases/exercise/exercise_same_file_bad.b4m" }, "tests/cases/exercise/exercise_same_file_bad.b4m:25:14: error: 'theExercise' is an `exercise`: nothing may cite it, from any file. An exercise demonstrates what another declaration already provides — cite that instead, or make this a `theorem` where it is declared (and add its `intheory` entry).\n");
+    ctx.fail(&.{ "check", "tests/cases/exercise/exercise_cross_file_bad.b4m" }, "tests/cases/exercise/exercise_cross_file_bad.b4m:13:29: error: 'theAxiomIsExercised' is an `exercise`: nothing may cite it, from any file. An exercise demonstrates what another declaration already provides — cite that instead, or make this a `theorem` where it is declared (and add its `intheory` entry).\n");
+    ctx.fail(&.{ "check", "tests/cases/exercise/exercise_realias_bad.b4m" }, "tests/cases/exercise/exercise_realias_bad.b4m:12:19: error: 'theAxiomIsExercised' is an `exercise`: nothing may cite or re-export it, from any file. Make it a `theorem` where it is declared (and add its `intheory` entry).\n");
+
     // SOUNDNESS negative: an iff must not license an unrelated conclusion —
     // tautology rejects `A iff B, A ⊢ C` with a countermodel that respects the iff.
     ctx.fail(&.{ "check", "tests/cases/kernel/iff_bad.b4m" }, "tests/cases/kernel/iff_bad.b4m:28:20: error: tautology: not a propositional consequence; countermodel: A() := true, B() := true, C() := false\n");

@@ -222,7 +222,9 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
     if (!self.verify.draft) {
         for (self.parsed.get(idx).decls) |decl| {
             if (decl != .theorem or decl.theorem != .local) continue;
-            if (!decl.theorem.local.fact.exported) continue; // a lemma announces nothing
+            // only a `theorem` owes a manifest entry: the header is a table of contents for
+            // what the file EXPORTS, and neither a lemma nor an exercise is that.
+            if (decl.theorem.local.fact.visibility != .theorem) continue;
             const name = decl.theorem.local.fact.name;
             // A SYNTHESIZED consistency obligation (`definition-<sym>-{i,j}`, staged for a `_`
             // entry) announces nothing either: the manifest is a table of contents for what the
@@ -311,7 +313,10 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
                         if (l.fact.params != null) {
                             // a schema is a template, instantiated on demand — neither racked
                             // nor pending.
-                        } else if (l.fact.exported) {
+                        } else if (l.fact.visibility != .lemma) {
+                            // a `theorem` OR an `exercise`: both are roots of demand, proved for
+                            // being declared. An exercise exists precisely to be run by a file
+                            // check, so it must not wait for a citation it can never receive.
                             try h.rack(try Engine.ProveTask.new(self.arena, .{ .file = file_index, .name = l.fact.name.name }));
                         } else {
                             // a LEMMA: register it PENDING instead of racking. The demand layer
