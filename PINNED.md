@@ -420,3 +420,61 @@ Three claims in this area that were wrong and are now measured:
   corrected. `std/rational/natural-wellordering.b4m`'s header still states the old flat
   impossibility plus "the nested-composition limit", and wants narrowing to the actual sort
   clash; its DECISION (prove on ℚ's own induction) stands either way.
+
+## 13. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
+
+**Status: USER QUESTION 2026-12-10, measured and deliberately deferred.** The observation that
+raised it is correct: `tendsTo`, `continuousAt` and `isDerivativeAt` are all linear, so they
+share arithmetic parameters and their sum/scaling theorems have a common shape. The question is
+whether to abstract that shape. **Not yet — and the measurement says why.**
+
+**The duplication is shallower than the statements suggest.** In
+`std/real/continuity/arithmetic.b4m`:
+
+| theorem | proof lines |
+|---|---|
+| `theSumTendsToTheSum` | 475 |
+| `theScalingTendsToTheScaling` | 310 |
+| `theSumIsContinuousWhereBothAre` | 123 |
+| `theScalingIsContinuousWhereTheFunctionIs` | 96 |
+
+The `continuousAt` pair is ALREADY thin, because each one unfolds `continuousAt` into `tendsTo`
+and defers to the limit theorem above it — that duplication is factored out by ordinary
+citation, not by an abstraction. The `tendsTo` pair is the bulk and is **not** a shared proof:
+the sum splits ε as `ε/2 + ε/2` and fuses two deltas by `min`; the scaling divides by `|m|` and
+must dodge `m = 0`. They share a skeleton (pick δ, bound, triangle-inequality) but no reusable
+lemma. So a linearity layer would unify the STATEMENTS and leave both ε–δ arguments standing,
+which is the expensive part.
+
+**Two structural obstacles, either of which must be paid first.**
+
+1. **`Fn` carries no algebraic structure.** `std/real/function.b4m` declares a bare `sort Fn`
+   with `apply`; pointwise sum and scaling exist only as BUILDER theorems
+   (`aPointwiseSumExists`, `aPointwiseScalingExists`) returning existentials, not as operations.
+   There is no `add: Fn × Fn -> Fn` term to state a homomorphism law about, so `Fn` would have
+   to become a genuine additive structure first — touching every existing builder-and-unpack
+   proof.
+2. **The predicates carry a value parameter.** The law is not "P is closed under +" but
+   "P(f, L) and P(h, M) -> P(f+h, add(L, M))" — predicate and value move together, a GRAPH
+   condition. That is the shape memory `normed-group-limit-transfer` already settled for
+   convergence, and it went to an abstract METRIC layer with guarded transfer, NOT a linearity
+   layer. The corpus has already abstracted limits once, along the axis where the ε–δ proofs
+   actually live; linearity is a different axis.
+
+There is no `vector`, `linear` or `module` theory in `std/` — this would be greenfield.
+
+**THE ACTUAL GAP, and the trigger to revisit.** `differentiable/arithmetic.b4m` has the
+constant, identity, product and power rules but **no sum rule and no scaling rule**. Those are
+missing, not abstracted. Build them as ordinary theorems citing `theSumTendsToTheSum` /
+`theScalingTendsToTheScaling` — the same cheap corollary route the `continuousAt` pair already
+uses. That makes the sum/scale pattern exist in TRIPLICATE (limits, continuity, derivatives;
+series has its own in `pointwiseSumOfSeriesExists` / `aScaledSeriesExists`), which is where
+abstraction normally starts to earn its cost. **Revisit then, not before** — abstracting from
+two instances when one pair is already a thin corollary means paying for `Fn`'s restructuring
+and getting back mostly statement-shuffling.
+
+**Related.** Item 1 asks the same "can we abstract the algebra?" question for ℂ convergence and
+reaches a compatible answer: a ring alone is not enough, it needs a norm, and the one unknown is
+whether `polynomial_quantified` canonicalizes over an abstract sort. If a normed-ring layer ever
+lands, check whether it subsumes this item before building anything separate. Item 9 (the chain
+rule) is the work that would naturally bring the derivative sum/scale rules in.
