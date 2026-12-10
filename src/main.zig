@@ -471,6 +471,7 @@ const query_usage =
     "       2b4m query whereis <file.b4m> <identifier>\n" ++
     "       2b4m query search <file.b4m|dir> <query>\n" ++
     "       2b4m query uses <file.b4m> [theorem]\n" ++
+    "       2b4m query cites <file.b4m[:theorem] | dir> [scope-dir]\n" ++
     "       2b4m query instance <file.b4m> <hash> [theorem]\n";
 
 /// Print a query op's result (stdout when ok, stderr otherwise) and map to an
@@ -574,6 +575,57 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
             else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
         };
         const result = try b4m.query.uses.uses(arena, path, source, thm);
+        return emitQuery(result.text, result.ok);
+    }
+    if (rest.len >= 1 and std.mem.eql(u8, rest[0], "cites")) {
+        // `query cites <target> [scope]` — the reverse citation query. THREE target forms:
+        // `file:theorem` (one export), `file` (that file's whole manifest), or a directory
+        // (every file's manifest). The optional second argument is the SCOPE searched for
+        // citers; it defaults to the target's own directory for a file target, and to the
+        // target itself for a directory one.
+        if (rest.len < 2 or rest.len > 3) return fail(query_usage, .{});
+        const target = rest[1];
+        // split `file.b4m:theoremName` — the colon only counts if what follows is not a path
+        var target_file: ?[]const u8 = target;
+        var target_theorem: ?[]const u8 = null;
+        if (std.mem.lastIndexOfScalar(u8, target, ':')) |ci| {
+            target_file = target[0..ci];
+            target_theorem = target[ci + 1 ..];
+        }
+        const tf = target_file.?;
+        const is_dir = blk: {
+            const st = Io.Dir.cwd().statFile(io, tf, .{}) catch break :blk false;
+            break :blk st.kind == .directory;
+        };
+        if (is_dir) {
+            target_file = null; // a directory target means "every file's exports"
+            target_theorem = null;
+        }
+        const scope = if (rest.len == 3) rest[2] else if (is_dir) tf else std.fs.path.dirname(tf) orelse ".";
+        const found = collectSearchFiles(arena, scope, std_root) catch |e| switch (e) {
+            error.FileNotFound => return fail("error: cannot open '{s}': not found\n", .{scope}),
+            else => return fail("error: cannot open '{s}': {t}\n", .{ scope, e }),
+        };
+        // the TARGET file must be in the searched set even when the scope excludes it
+        var files = found;
+        if (target_file) |want| {
+            var present = false;
+            for (found) |f| if (std.mem.eql(u8, f.path, want)) {
+                present = true;
+                break;
+            };
+            if (!present) {
+                const src = readSource(arena, want) catch |e| switch (e) {
+                    error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{want}),
+                    else => return fail("error: cannot open '{s}': {t}\n", .{ want, e }),
+                };
+                var grown = try arena.alloc(b4m.query.cites.File, found.len + 1);
+                grown[0] = .{ .path = want, .source = src };
+                @memcpy(grown[1..], found);
+                files = grown;
+            }
+        }
+        const result = try b4m.query.cites.cites(arena, files, target_file, target_theorem);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "instance")) {
@@ -795,6 +847,11 @@ pub fn main(init: std.process.Init) !u8 {
             \\to its original definition (the file-chase as one command).
             \\query uses lists, per proof, the rules/tactics it invokes and the
             \\axioms/theorems/schemas it cites (its dependency audit).
+            \\query cites is the REVERSE: who cites this export, reported at the
+            \\citing step. A `file:theorem` target asks about one; a file asks
+            \\about its whole `intheory` manifest; a directory about every file's.
+            \\Only an export is askable — a lemma is own-file-only and an exercise
+            \\is citable by nothing, so naming one is refused with the reason.
             \\
         );
         // WHICH BINARY IS THIS? A Debug build is ~35x slower than ReleaseFast, and every

@@ -11,4 +11,5 @@ pub const theorem = @import("query/theorem.zig");
 pub const whereis = @import("query/whereis.zig");
 pub const search = @import("query/search.zig");
 pub const uses = @import("query/uses.zig");
+pub const cites = @import("query/cites.zig");
 pub const instance = @import("query/instance.zig");
