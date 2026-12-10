@@ -257,9 +257,29 @@ from Bolzano-Weierstrass with no cover machinery at all.
 two facts it needed: `aDifferentiableFunctionIsContinuousThere` and, in
 `continuity/arithmetic.b4m`, `functionsAgreeingAwayFromAPointShareTheLimit`.
 
-What remains is `d/dx xⁿ = n·xⁿ⁻¹` by induction on `n` from the product rule and
+What remains is `d/dx xⁿ` by induction on `n` from the product rule and
 `theIdentityHasDerivativeOne`, then `revalUpTo` by induction, which is all of polynomial
 differentiation. Polynomial CONTINUITY is unblocked by the same work.
+
+**THE INDUCTION IS SCOPED AND ITS THREE INGREDIENTS ARE EACH PROBED GREEN** — do not re-derive
+them. State it over `succ n`, so the coefficient never needs `n − 1`:
+
+> `prop(n) := forall g: Fn; forall a: Real; (forall z; apply(g, z) = power(z, succ n)) ->`
+> `isDerivativeAt(g, a, mul(toReal(succ n), power(a, n)))`
+
+1. **A `forall`-headed induction predicate WORKS.** `peano.induction` at
+   `(fun k: Nat => forall g: Fn; …)` instantiates without complaint — probed, because each `n`
+   has its OWN function and the predicate cannot avoid quantifying over it. (A `tautology` on
+   such a goal still fails: a `forall` is one opaque atom to it.)
+2. **Base case** (`n = 0`): `power(a, succ ZERO) = a` and
+   `mul(toReal(succ ZERO), power(a, ZERO)) = ONE`, so it reduces to
+   `theIdentityHasDerivativeOne`. Needs `powerZero`, `powerSucc`, `toRealSucc`, `toRealZero`.
+3. **Step algebra**: `add(mul(a, mul(toReal(succ n), power(a, n))), mul(power(a, succ n), ONE))`
+   `= mul(toReal(succ(succ n)), power(a, succ n))`. `polynomial(real)` CANNOT do this alone —
+   it treats `toReal(succ n)` and `power(a, succ n)` as opaque atoms, so supply `powerSucc` and
+   `toRealSucc` as rewrites FIRST and let it close the residue.
+
+The builder is in place: `function.aPowerFunctionExists` (the ninth pointwise builder).
 
 **Two things worth not re-deriving.**
 
