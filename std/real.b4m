@@ -169,6 +169,8 @@ intheory theLowerTwoSidedBoundIsPositivity
 intheory theUpperTwoSidedBoundIsNegativity
 intheory negationFlipsLessOrEqual
 intheory zeroDifferenceMeansEqual
+intheory aScalarMovesAcrossAProduct
+intheory aSupremumIsApproachedFromBelow
 
 // -- ordered-field axioms (discharge the ordered-field model below) ----------
 axiom addIsAssociative: forall a, b, c: Real; add(add(a, b), c) = add(a, add(b, c))
@@ -3060,17 +3062,21 @@ fact sqrtMonotone = sqrt_theory.sqrtMonotone
 // sin, cos and π adjoined by their characterizing identities (as sqrt is); n·θ and ℕ → ℝ.
 
 theory trig_theory <<< "std/real/trig.b4m"
+theory trig_addition_theory <<< "std/real/trig/addition.b4m"
+theory trig_pi_theory <<< "std/real/trig/pi.b4m"
 theory scaling_theory <<< "std/real/scaling.b4m"
 
 oper sin = trig_theory.sin
 oper cos = trig_theory.cos
-const pi = trig_theory.pi
-define twoPi = trig_theory.twoPi
-fact cosAdd = trig_theory.cosAdd
-fact sinAdd = trig_theory.sinAdd
-fact pythagorean = trig_theory.pythagorean
-fact cosTwoPi = trig_theory.cosTwoPi
-fact sinTwoPi = trig_theory.sinTwoPi
+fact cosZero = trig_theory.cosZero
+fact sinZero = trig_theory.sinZero
+oper pi = trig_pi_theory.pi
+define twoPi = trig_pi_theory.twoPi
+fact cosAdd = trig_addition_theory.cosAdd
+fact sinAdd = trig_addition_theory.sinAdd
+fact pythagorean = trig_addition_theory.pythagorean
+fact cosTwoPi = trig_pi_theory.cosTwoPi
+fact sinTwoPi = trig_pi_theory.sinTwoPi
 oper scale = scaling_theory.scale
 oper toReal = scaling_theory.toReal
 fact scaleIsProduct = scaling_theory.scaleIsProduct
@@ -5244,4 +5250,184 @@ proof
   @conclusion |
     forall x, y: Real; less_or_equal(x, y) -> less_or_equal(neg(y), neg(x))
     [by generalize generalize-lower]
+qed
+
+// (z·c)·w = (z·w)·c — a scalar moves across a product. The shape a real SCALING of a value
+// obeys when the scaling is multiplication, cited by the exponential under that reading.
+theorem aScalarMovesAcrossAProduct: forall z, w, c: Real; mul(mul(z, c), w) = mul(mul(z, w), c)
+proof
+  @conclusion |
+    forall z, w, c: Real; mul(mul(z, c), w) = mul(mul(z, w), c)
+    [using polynomial_quantified]
+qed
+
+// A SUPREMUM IS APPROACHED FROM BELOW: for any positive gap `d`, some member of the set lies
+// strictly above `m − d`.
+//
+// Contrapositive of leastness: if every member were at most `m − d`, then `m − d` would be an
+// upper bound, so `m <= m − d`, contradicting `m − d < m`.
+//
+// Stated as a SCHEMA over the set predicate, because `completeness` is, and a caller holding a
+// supremum needs this to find members near it.
+theorem aSupremumIsApproachedFromBelow(s(Real)):
+  forall m, d: Real;
+  (forall x: Real; s(x) -> less_or_equal(x, m)) ->
+  (forall b: Real; (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b)) ->
+  less_than(ZERO, d) ->
+  (exists x: Real; s(x) and less_than(sub(m, d), x))
+proof
+  @a-positive-shift-increases |
+    forall a, h: Real; less_than(ZERO, h) -> less_than(a, add(a, h))
+    [by cite aPositiveShiftStrictlyIncreases]
+  @not-less-than-gives-at-most |
+    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
+    [by cite notLessThanImpliesLessOrEqual]
+  @at-most-is-not-above-both-ways |
+    forall x, y: Real; less_or_equal(x, y) iff (not less_than(y, x))
+    [by cite lessOrEqualIsNotGreater]
+  @generalize-supremum |
+    fix m: Real {
+      @generalize-gap |
+        fix d: Real {
+          @given-an-upper-bound |
+            assume forall x: Real; s(x) -> less_or_equal(x, m) {
+              @given-least |
+                assume forall b: Real;
+                  (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b) {
+                  @given-the-gap-positive |
+                    assume less_than(ZERO, d) {
+                      @the-gap-is-positive |
+                        less_than(ZERO, d)
+                        [by hypothesis given-the-gap-positive]
+                      @leastness |
+                        forall b: Real;
+                          (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b)
+                        [by hypothesis given-least]
+                      // m − d < m, because adding the positive gap back recovers m
+                      @the-shifted-point-is-below |
+                        less_than(sub(m, d), add(sub(m, d), d))
+                        [using specialize a-positive-shift-increases(sub(m, d), d) the-gap-is-positive]
+                      @the-gap-definition |
+                        forall a, b: Real; sub(a, b) = add(a, neg(b))
+                        [by definition(0) sub]
+                      @the-gap-unfolds |
+                        sub(m, d) = add(m, neg(d))
+                        [using specialize the-gap-definition(m, d)]
+                      @the-shift-expanded |
+                        add(sub(m, d), d) = add(add(m, neg(d)), d)
+                        [by rewrite the-gap-unfolds]
+                      @associativity |
+                        forall a, b, c: Real; add(add(a, b), c) = add(a, add(b, c))
+                        [by cite addIsAssociative]
+                      @the-shift-reassociates |
+                        add(add(m, neg(d)), d) = add(m, add(neg(d), d))
+                        [using specialize associativity(m, neg(d), d)]
+                      @the-left-inverse |
+                        forall a: Real; add(neg(a), a) = ZERO
+                        [by cite addNegLeft]
+                      @the-inverse-cancels |
+                        add(neg(d), d) = ZERO
+                        [using specialize the-left-inverse(d)]
+                      @the-shift-with-zero |
+                        add(add(m, neg(d)), d) = add(m, ZERO)
+                        [by rewrite the-inverse-cancels the-shift-reassociates]
+                      @the-right-zero |
+                        forall a: Real; add(a, ZERO) = a
+                        [by cite addZeroRight]
+                      @the-trailing-zero-drops |
+                        add(m, ZERO) = m
+                        [using specialize the-right-zero(m)]
+                      @the-shift-rebuilds-m |
+                        add(sub(m, d), d) = m
+                        [using chain the-shift-expanded the-shift-with-zero the-trailing-zero-drops]
+                      @the-shifted-point-is-below-m |
+                        less_than(sub(m, d), m)
+                        [by rewrite the-shift-rebuilds-m the-shifted-point-is-below]
+                      // suppose nothing in the set exceeds m − d
+                      @given-nothing-exceeds |
+                        assume not (exists x: Real; s(x) and less_than(sub(m, d), x)) {
+                          @nothing-exceeds |
+                            not (exists x: Real; s(x) and less_than(sub(m, d), x))
+                            [by hypothesis given-nothing-exceeds]
+                          @no-member-exceeds |
+                            forall x: Real; not (s(x) and less_than(sub(m, d), x))
+                            [using quantifier_negation nothing-exceeds]
+                          @generalize-member |
+                            fix x: Real {
+                              @given-a-member |
+                                assume s(x) {
+                                  @the-member |
+                                    s(x)
+                                    [by hypothesis given-a-member]
+                                  @not-both |
+                                    not (s(x) and less_than(sub(m, d), x))
+                                    [using specialize no-member-exceeds(x)]
+                                  @not-above-the-shift |
+                                    not less_than(sub(m, d), x)
+                                    [using tautology not-both the-member]
+                                  @conclusion-member-bounded |
+                                    less_or_equal(x, sub(m, d))
+                                    [using specialize not-less-than-gives-at-most(sub(m, d), x) not-above-the-shift]
+                                }
+                              @discharge-member |
+                                s(x) -> less_or_equal(x, sub(m, d))
+                                [by discharge given-a-member]
+                            }
+                          @the-shift-is-an-upper-bound |
+                            forall x: Real; s(x) -> less_or_equal(x, sub(m, d))
+                            [by generalize generalize-member]
+                          @m-is-under-the-shift |
+                            less_or_equal(m, sub(m, d))
+                            [using specialize leastness(sub(m, d)) the-shift-is-an-upper-bound]
+                          @the-shift-bound-iff |
+                            less_or_equal(m, sub(m, d)) iff (not less_than(sub(m, d), m))
+                            [using specialize at-most-is-not-above-both-ways(m, sub(m, d))]
+                          @the-shift-is-not-below-m |
+                            not less_than(sub(m, d), m)
+                            [using tautology the-shift-bound-iff m-is-under-the-shift]
+                        }
+                      @the-double-negation |
+                        not not (exists x: Real; s(x) and less_than(sub(m, d), x))
+                        [by contradiction given-nothing-exceeds the-shifted-point-is-below-m the-shift-is-not-below-m]
+                      @conclusion-with-the-gap |
+                        exists x: Real; s(x) and less_than(sub(m, d), x)
+                        [by double_negation the-double-negation]
+                    }
+                  @conclusion-the-gap |
+                    less_than(ZERO, d) ->
+                      (exists x: Real; s(x) and less_than(sub(m, d), x))
+                    [by discharge given-the-gap-positive]
+                }
+              @conclusion-least |
+                (forall b: Real;
+                  (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b)) ->
+                  less_than(ZERO, d) ->
+                  (exists x: Real; s(x) and less_than(sub(m, d), x))
+                [by discharge given-least]
+            }
+          @conclusion-at-the-gap |
+            (forall x: Real; s(x) -> less_or_equal(x, m)) ->
+              (forall b: Real;
+              (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b)) ->
+              less_than(ZERO, d) ->
+              (exists x: Real; s(x) and less_than(sub(m, d), x))
+            [by discharge given-an-upper-bound]
+        }
+      @discharge-gap |
+        forall d: Real;
+          (forall x: Real; s(x) -> less_or_equal(x, m)) ->
+          (forall b: Real;
+          (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b)) ->
+          less_than(ZERO, d) ->
+          (exists x: Real; s(x) and less_than(sub(m, d), x))
+        [by generalize generalize-gap]
+    }
+  @conclusion |
+    forall m, d: Real;
+      (forall x: Real; s(x) -> less_or_equal(x, m)) ->
+      (forall b: Real;
+      (forall x: Real; s(x) -> less_or_equal(x, b)) -> less_or_equal(m, b)) ->
+      less_than(ZERO, d) ->
+      (exists x: Real; s(x) and less_than(sub(m, d), x))
+    [by generalize generalize-supremum]
 qed

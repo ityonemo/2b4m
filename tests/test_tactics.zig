@@ -136,7 +136,9 @@ pub fn addTests(
     // message naming the form that works.
     ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_base.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_import_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
+    // (the follow-on lines are the qualified citation then failing to resolve: `sub` IS aliased
+    // here, so the local clause now exists, and what is missing is the spelling `base.sub`.)
+    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
 
     // THE soundness property: the tactic proves nothing itself, so it cannot be unsound.
     // Conditions that CAN both hold do not match the vacuity schema's shape, so the kernel's
@@ -481,8 +483,8 @@ pub fn addTests(
     // HOW: alias-collapse gives `Value` and `Tag` ONE Index, so the Index-keyed overlay alone
     // has one key for both names and `applyModel` had to answer the same for each — mapping
     // `Value` moved `Tag`, and `tag_below` read as taking the mapped sort. A model now also
-    // carries a LEXICAL run — each `:` mapping as the `(namespace, name)` pair it was written
-    // at — and `IdentKV.modelImage` consults that first (see `InternPool.applyModelNamed`).
+    // maps the `(namespace, name)` pairs its block writes and nothing else — `IdentKV.modelImage`
+    // and `FactKV.modelImage` resolve by that key, climbing an alias one hop at a time.
     // Regression: the minimal trigger was a `forall` binder at the UNMAPPED role, failing at
     // the transferred STATEMENT rather than at any proof step.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles.b4m" });
@@ -495,6 +497,39 @@ pub fn addTests(
     // to arrive over `NewSort` too, and the chained one could not follow at all because the
     // alias edge was consumed by collapse and recorded nowhere.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_lexical_chain_user.b4m" });
+
+    // ... and the two-roles trick at the shape it was built for: a Cauchy-product theorem —
+    // `polynomial(real)` steps included — over `sort Value = real.Real`, transferred to ℂ by
+    // mapping only that alias. The model block spans `src`, `real` AND `series`: a transfer
+    // re-proves the source body, so every namespace that body reaches (a tactic certificate
+    // citing `real.mulZeroRight`; an `import(series)` cite) needs its `<-`s, not only the one
+    // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
+    // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });
+
+    // ... and the two roles spelled in DIFFERENT FILES: the value role through `value`'s aliases
+    // (sort, operation AND axiom), the bound role through the base's own names, one source
+    // theorem reaching both. The model names only `value.*`, so the transferred theorem lands
+    // with the value role on `T`/`tadd` and the bound role untouched — including every citation
+    // of `base.addComm` inside the source proof, though `value.vaddComm` collapses to that fact.
+    // Regression: a `<-` keyed by Index redirected the bound role's citation too, and the
+    // Index-keyed fallback moved `base.R` because no mapped name shared its namespace.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_cross.b4m" });
+
+    // AN ALIAS OF A DEFINITION SYMBOL CARRIES ITS CLAUSES. `oper sub = base.sub` lets the aliasing
+    // file cite `[by definition(0) sub]` — the clause `definition{sub}{0}` it never declared resolves
+    // as an alias of the base's — and lets a model discharge `value.sub <- tsub` arm for arm at the
+    // alias's spelling. A two-role ℝ file leans on this to speak of `real.sub` in its own spelling.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_definition_clauses_value.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_definition_clauses.b4m" });
+
+    // A SCHEMA DISCHARGED AT AN ALIAS: `value.every` aliases the base's axiom schema (over the
+    // root sort `R`); the model discharges it with a local schema over `T`, and the transferred
+    // proof's `instantiation every(fun x: Value => …)` must instantiate the DISCHARGING schema as an
+    // ordinary universe instance — monomorphizing the base's schema under the model would leave
+    // its root-spelled `R` in place against the lambda's `T`.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_schema_discharge_value.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_schema_discharge.b4m" });
 
     // SCHEMA TRANSFER through a guarded model: a source induction SCHEMA (elemInduction) is
     // discharged by a local guard-relativized schema (goodInduction); a local schema cites it

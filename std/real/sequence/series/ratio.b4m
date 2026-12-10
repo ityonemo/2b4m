@@ -12,8 +12,11 @@
 // where it is paid: `theGeometricSeriesExists` realizes `term(g, i) = power(r, i)` from
 // `seriesFromSpec`, which is what lets the test below quantify over `r` alone.
 theory peano <<< "std/peano.b4m"
+theory peano_order <<< "std/peano/order.b4m"
 theory real <<< "std/real.b4m"
 theory real_units <<< "std/real/units.b4m"
+theory sequence <<< "std/real/sequence.b4m"
+theory limit <<< "std/real/sequence/limit.b4m"
 theory series <<< "std/real/sequence/series.b4m"
 theory convergence <<< "std/real/sequence/series/convergence.b4m"
 theory geometric <<< "std/real/sequence/series/geometric.b4m"
@@ -45,6 +48,9 @@ intheory theGeometricSeriesExists
 intheory aSubUnitGeometricSeriesIsSummable
 intheory aGeometricallyBoundedSeriesIsSummable
 intheory aConstantMultipleOfAGeometricBoundIsSummable
+intheory aRatioBoundDecaysGeometrically
+intheory aRatioBoundIsAGeometricBoundPastTheThreshold
+intheory theRatioTest
 
 // THE GEOMETRIC SERIES EXISTS at every ratio. The spec `\i v. v = rⁱ` picks exactly one value
 // per index, so `seriesFromSpec` realizes it.
@@ -610,5 +616,1193 @@ proof
       (forall i: Nat; less_or_equal(term(s, i), mul(c, power(r, i)))) ->
       less_or_equal(ZERO, c) -> less_or_equal(ZERO, r) ->
       less_than(r, ONE) -> summable(s)
+    [by generalize generalize-s]
+qed
+
+// -- THE RATIO TEST ---------------------------------------------------------------------------
+//
+// A nonnegative series whose consecutive terms shrink by a factor `r < 1` past some index `n`
+// is summable. The hypothesis is the RATIO past a threshold, which is what a term formula
+// usually yields; the conclusion comes through the term bounds above by absorbing the finitely
+// many terms below the threshold into one constant:
+//
+//   i >= n   the gap induction gives t(n+g) <= t(n)·r^g, which `r^g = r^(n+g)·(1/r)^n` reads
+//            as t(i) <= [t(n)·(1/r)^n]·r^i
+//   i <= n   the running maximum M of the first n+1 terms covers t(i), and M <= M·(1/r)^n·r^i
+//            because (1/r)^n·r^i = (1/r)^(n−i) >= 1
+//
+// and t(n) <= M upgrades the first constant to the second, so ONE constant `c = M·(1/r)^n`
+// serves every index and `aConstantMultipleOfAGeometricBoundIsSummable` closes it. Every gap
+// is passed as an explicit `i + g = n` so `monus` never appears.
+
+// THE GAP INDUCTION: past the threshold the terms decay geometrically, t(n+g) <= t(n)·r^g.
+// Induction on the gap, not the index, so the bound is written without a subtraction.
+theorem aRatioBoundDecaysGeometrically: forall s: Series; forall r: Real; forall n: Nat;
+  less_or_equal(ZERO, r) ->
+  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+  (forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))
+proof
+  @a-threshold-is-at-most-every-later-index |
+    forall n2, g2: Nat; peano.less_or_equal(n2, peano.add(n2, g2))
+    [using import(peano_order) theLeftSummandIsAtMostTheSum]
+  @order-is-reflexive |
+    forall a: Real; less_or_equal(a, a)
+    [using import(real) lessOrEqualRefl]
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @generalize-n |
+            fix n: Nat {
+              @given-r-nonneg |
+                assume less_or_equal(ZERO, r) {
+                  @given-ratio |
+                    assume forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i))) {
+                      @r-nonneg |
+                        less_or_equal(ZERO, r)
+                        [by hypothesis given-r-nonneg]
+                      @ratio |
+                        forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))
+                        [by hypothesis given-ratio]
+                      // base case: the gap is zero, and t(n) <= t(n)·1
+                      @gap-zero |
+                        peano.add(n, NAT_ZERO) = n
+                        [using specialize peano.addZeroRight(n)]
+                      @power-zero |
+                        power(r, NAT_ZERO) = ONE
+                        [using specialize real_units.powerZero(r)]
+                      @times-one |
+                        mul(term(s, n), ONE) = term(s, n)
+                        [using polynomial(real)]
+                      @base-right-is-the-term |
+                        mul(term(s, n), power(r, NAT_ZERO)) = term(s, n)
+                        [using chain power-zero times-one]
+                      @base-reflexive |
+                        less_or_equal(term(s, n), term(s, n))
+                        [using specialize order-is-reflexive(term(s, n))]
+                      @base-against-right |
+                        less_or_equal(term(s, n), mul(term(s, n), power(r, NAT_ZERO)))
+                        [by rewrite base-right-is-the-term base-reflexive]
+                      @base-case |
+                        less_or_equal(term(s, peano.add(n, NAT_ZERO)), mul(term(s, n), power(r, NAT_ZERO)))
+                        [by rewrite gap-zero base-against-right]
+                      @induction-step |
+                        fix g: Nat {
+                          @given-inductive-hypothesis |
+                            assume less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))) {
+                              @inductive-hypothesis |
+                                less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g)))
+                                [by hypothesis given-inductive-hypothesis]
+                              @gap-successor |
+                                peano.add(n, succ(g)) = succ(peano.add(n, g))
+                                [using specialize peano.addSuccRight(n, g)]
+                              // the ratio bound applies at n + g, which is past the threshold
+                              @past-the-threshold |
+                                peano.less_or_equal(n, peano.add(n, g))
+                                [using specialize a-threshold-is-at-most-every-later-index(n, g)]
+                              @next-under-the-ratio |
+                                less_or_equal(term(s, succ(peano.add(n, g))), mul(r, term(s, peano.add(n, g))))
+                                [using specialize ratio(peano.add(n, g)) past-the-threshold]
+                              // scale the hypothesis by the nonnegative r
+                              @scaled-hypothesis |
+                                less_or_equal(mul(term(s, peano.add(n, g)), r), mul(mul(term(s, n), power(r, g)), r))
+                                [using specialize real.lessOrEqualMulNonnegativeRight(term(s, peano.add(n, g)), mul(term(s, n), power(r, g)), r) inductive-hypothesis r-nonneg]
+                              @left-commutes |
+                                mul(term(s, peano.add(n, g)), r) = mul(r, term(s, peano.add(n, g)))
+                                [using polynomial(real)]
+                              @scaled-left-commuted |
+                                less_or_equal(mul(r, term(s, peano.add(n, g))), mul(mul(term(s, n), power(r, g)), r))
+                                [by rewrite left-commutes scaled-hypothesis]
+                              @next-power |
+                                power(r, succ(g)) = mul(power(r, g), r)
+                                [using specialize real_units.powerSucc(r, g)]
+                              @right-regroups |
+                                mul(mul(term(s, n), power(r, g)), r) = mul(term(s, n), mul(power(r, g), r))
+                                [using polynomial(real)]
+                              @right-is-the-next-bound |
+                                mul(mul(term(s, n), power(r, g)), r) = mul(term(s, n), power(r, succ(g)))
+                                [using chain right-regroups next-power]
+                              @scaled-in-the-next-form |
+                                less_or_equal(mul(r, term(s, peano.add(n, g))), mul(term(s, n), power(r, succ(g))))
+                                [by rewrite right-is-the-next-bound scaled-left-commuted]
+                              @at-the-successor-index |
+                                less_or_equal(term(s, succ(peano.add(n, g))), mul(term(s, n), power(r, succ(g))))
+                                [using specialize real.lessOrEqualTransitive(term(s, succ(peano.add(n, g))), mul(r, term(s, peano.add(n, g))), mul(term(s, n), power(r, succ(g)))) next-under-the-ratio scaled-in-the-next-form]
+                              @conclusion-at-successor |
+                                less_or_equal(term(s, peano.add(n, succ(g))), mul(term(s, n), power(r, succ(g))))
+                                [by rewrite gap-successor at-the-successor-index]
+                            }
+                          @conclusion-at-g |
+                            less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))) ->
+                              less_or_equal(term(s, peano.add(n, succ(g))), mul(term(s, n), power(r, succ(g))))
+                            [by discharge given-inductive-hypothesis]
+                        }
+                      @induction-step-for-all-g |
+                        forall g: Nat;
+                          less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))) ->
+                          less_or_equal(term(s, peano.add(n, succ(g))), mul(term(s, n), power(r, succ(g))))
+                        [by generalize induction-step]
+                      @conclusion-ratio |
+                        forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g)))
+                        [using instantiation peano.induction((fun g: Nat => less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))) base-case induction-step-for-all-g]
+                    }
+                  @conclusion-r-nonneg |
+                    (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                      (forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))
+                    [by discharge given-ratio]
+                }
+              @conclusion-at-n |
+                less_or_equal(ZERO, r) ->
+                  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                  (forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))
+                [by discharge given-r-nonneg]
+            }
+          @discharge-n |
+            forall n: Nat; less_or_equal(ZERO, r) ->
+              (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+              (forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))
+            [by generalize generalize-n]
+        }
+      @discharge-r |
+        forall r: Real; forall n: Nat; less_or_equal(ZERO, r) ->
+          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+          (forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; forall n: Nat; less_or_equal(ZERO, r) ->
+      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+      (forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g))))
+    [by generalize generalize-s]
+qed
+
+// THE INDEX-SHAPED BOUND, past the threshold: since r^g = r^(n+g)·(1/r)^n,
+//
+//     t(n+g)  <=  t(n)·r^g  =  [t(n)·(1/r)^n] · r^(n+g)
+//
+// which is a constant multiple of r^i at every i = n+g.
+theorem aRatioBoundIsAGeometricBoundPastTheThreshold: forall s: Series; forall r: Real; forall n: Nat;
+  nonzero(r) -> less_than(ZERO, r) ->
+  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+  (forall g: Nat;
+  less_or_equal(term(s, peano.add(n, g)),
+  mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+proof
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @generalize-n |
+            fix n: Nat {
+              @given-r-nonzero |
+                assume nonzero(r) {
+                  @given-r-positive |
+                    assume less_than(ZERO, r) {
+                      @given-ratio |
+                        assume forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i))) {
+                          @r-nonzero |
+                            nonzero(r)
+                            [by hypothesis given-r-nonzero]
+                          @r-positive |
+                            less_than(ZERO, r)
+                            [by hypothesis given-r-positive]
+                          @r-nonneg |
+                            less_or_equal(ZERO, r)
+                            [by either_lhs r-positive]
+                          @ratio |
+                            forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))
+                            [by hypothesis given-ratio]
+                          @decay |
+                            forall g: Nat; less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g)))
+                            [using specialize aRatioBoundDecaysGeometrically(s, r, n) r-nonneg ratio]
+                          @powers-add |
+                            forall a, b: Nat; power(r, peano.add(a, b)) = mul(power(r, a), power(r, b))
+                            [using specialize real_power.aPowerOfASumOfExponentsIsTheProduct(r)]
+                          @inverse-powers-cancel |
+                            forall k: Nat; mul(power(r, k), power(recip(r), k)) = ONE
+                            [using specialize real_power.aPowerTimesThePowerOfTheReciprocalIsOne(r) r-nonzero]
+                          @generalize-g |
+                            fix g: Nat {
+                              @decay-at-g |
+                                less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), power(r, g)))
+                                [using specialize decay(g)]
+                              // r^g = r^(n+g) · (1/r)^n
+                              @power-splits |
+                                power(r, peano.add(n, g)) = mul(power(r, n), power(r, g))
+                                [using specialize powers-add(n, g)]
+                              @cancel-at-n |
+                                mul(power(r, n), power(recip(r), n)) = ONE
+                                [using specialize inverse-powers-cancel(n)]
+                              @product-reflexive |
+                                mul(power(r, peano.add(n, g)), power(recip(r), n)) = mul(power(r, peano.add(n, g)), power(recip(r), n))
+                                [by reflexivity]
+                              @product-expanded |
+                                mul(power(r, peano.add(n, g)), power(recip(r), n)) = mul(mul(power(r, n), power(r, g)), power(recip(r), n))
+                                [by rewrite power-splits product-reflexive]
+                              @product-regrouped |
+                                mul(mul(power(r, n), power(r, g)), power(recip(r), n)) = mul(power(r, g), mul(power(r, n), power(recip(r), n)))
+                                [using polynomial(real)]
+                              @product-cancelled |
+                                mul(power(r, g), mul(power(r, n), power(recip(r), n))) = mul(power(r, g), ONE)
+                                [using simplify cancel-at-n]
+                              @times-one |
+                                mul(power(r, g), ONE) = power(r, g)
+                                [using polynomial(real)]
+                              @shift-absorbs |
+                                mul(power(r, peano.add(n, g)), power(recip(r), n)) = power(r, g)
+                                [using chain product-expanded product-regrouped product-cancelled times-one]
+                              @bound-expanded |
+                                less_or_equal(term(s, peano.add(n, g)), mul(term(s, n), mul(power(r, peano.add(n, g)), power(recip(r), n))))
+                                [by rewrite shift-absorbs decay-at-g]
+                              @regrouped |
+                                mul(term(s, n), mul(power(r, peano.add(n, g)), power(recip(r), n)))
+                                  = mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))
+                                [using polynomial(real)]
+                              @conclusion-at-g |
+                                less_or_equal(term(s, peano.add(n, g)),
+                                  mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g))))
+                                [by rewrite regrouped bound-expanded]
+                            }
+                          @conclusion-ratio |
+                            forall g: Nat;
+                              less_or_equal(term(s, peano.add(n, g)),
+                              mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g))))
+                            [by generalize generalize-g]
+                        }
+                      @conclusion-r-positive |
+                        (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                          (forall g: Nat;
+                          less_or_equal(term(s, peano.add(n, g)),
+                          mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+                        [by discharge given-ratio]
+                    }
+                  @conclusion-r-nonzero |
+                    less_than(ZERO, r) ->
+                      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                      (forall g: Nat;
+                      less_or_equal(term(s, peano.add(n, g)),
+                      mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+                    [by discharge given-r-positive]
+                }
+              @conclusion-at-n |
+                nonzero(r) -> less_than(ZERO, r) ->
+                  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                  (forall g: Nat;
+                  less_or_equal(term(s, peano.add(n, g)),
+                  mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+                [by discharge given-r-nonzero]
+            }
+          @discharge-n |
+            forall n: Nat; nonzero(r) -> less_than(ZERO, r) ->
+              (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+              (forall g: Nat;
+              less_or_equal(term(s, peano.add(n, g)),
+              mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+            [by generalize generalize-n]
+        }
+      @discharge-r |
+        forall r: Real; forall n: Nat; nonzero(r) -> less_than(ZERO, r) ->
+          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+          (forall g: Nat;
+          less_or_equal(term(s, peano.add(n, g)),
+          mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; forall n: Nat; nonzero(r) -> less_than(ZERO, r) ->
+      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+      (forall g: Nat;
+      less_or_equal(term(s, peano.add(n, g)),
+      mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g)))))
+    [by generalize generalize-s]
+qed
+
+// A GAP WITNESSES THE ORDER: `i + g = n` makes `i <= n`.
+lemma aGapWitnessesTheOrder: forall i, g, n: Nat;
+  peano.add(i, g) = n -> peano.less_or_equal(i, n)
+proof
+  @gap-characterization |
+    forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @generalize-i |
+    fix i: Nat {
+      @generalize-g |
+        fix g: Nat {
+          @generalize-n |
+            fix n: Nat {
+              @given-gap |
+                assume peano.add(i, g) = n {
+                  @gap |
+                    peano.add(i, g) = n
+                    [by hypothesis given-gap]
+                  @gap-exists |
+                    exists d: Nat; peano.add(i, d) = n
+                    [by witness(g) gap]
+                  @gap-at-i-n |
+                    peano.less_or_equal(i, n) iff (exists d: Nat; peano.add(i, d) = n)
+                    [using specialize gap-characterization(i, n)]
+                  @gap-backward |
+                    (exists d: Nat; peano.add(i, d) = n) -> peano.less_or_equal(i, n)
+                    [by equiv_converse gap-at-i-n]
+                  @conclusion-at-n |
+                    peano.less_or_equal(i, n)
+                    [by modus_ponens gap-backward gap-exists]
+                }
+              @conclusion-gap |
+                peano.add(i, g) = n -> peano.less_or_equal(i, n)
+                [by discharge given-gap]
+            }
+          @discharge-n |
+            forall n: Nat; peano.add(i, g) = n -> peano.less_or_equal(i, n)
+            [by generalize generalize-n]
+        }
+      @discharge-g |
+        forall g, n: Nat; peano.add(i, g) = n -> peano.less_or_equal(i, n)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall i, g, n: Nat; peano.add(i, g) = n -> peano.less_or_equal(i, n)
+    [by generalize generalize-i]
+qed
+
+// THE MAXIMUM SCALES TO THE GEOMETRIC BOUND. Given `t <= m` and the gap `i + g = n`:
+//
+//     t  <=  m  =  m · [r^n · (1/r)^n]  <=  m · [(1/r)^n · r^i]
+//
+// the last step because `r^n = r^(i+g) <= r^i` for a sub-unit `r`, scaled by the nonnegative
+// `m·(1/r)^n`.
+lemma theMaximumScalesToTheGeometricBound: forall m, t, r: Real; forall n, i, g: Nat;
+  nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+  less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+  less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+proof
+  @generalize-m |
+    fix m: Real {
+      @generalize-t |
+        fix t: Real {
+          @generalize-r |
+            fix r: Real {
+              @generalize-n |
+                fix n: Nat {
+                  @generalize-i |
+                    fix i: Nat {
+                      @generalize-g |
+                        fix g: Nat {
+                          @given-r-nonzero |
+                            assume nonzero(r) {
+                              @given-r-positive |
+                                assume less_than(ZERO, r) {
+                                  @given-r-at-most-one |
+                                    assume less_or_equal(r, ONE) {
+                                      @given-m-nonneg |
+                                        assume less_or_equal(ZERO, m) {
+                                          @given-bounded |
+                                            assume less_or_equal(t, m) {
+                                              @given-gap |
+                                                assume peano.add(i, g) = n {
+                                                  @r-nonzero |
+                                                    nonzero(r)
+                                                    [by hypothesis given-r-nonzero]
+                                                  @r-positive |
+                                                    less_than(ZERO, r)
+                                                    [by hypothesis given-r-positive]
+                                                  @r-nonneg |
+                                                    less_or_equal(ZERO, r)
+                                                    [by either_lhs r-positive]
+                                                  @r-at-most-one |
+                                                    less_or_equal(r, ONE)
+                                                    [by hypothesis given-r-at-most-one]
+                                                  @m-nonneg |
+                                                    less_or_equal(ZERO, m)
+                                                    [by hypothesis given-m-nonneg]
+                                                  @bounded |
+                                                    less_or_equal(t, m)
+                                                    [by hypothesis given-bounded]
+                                                  @gap |
+                                                    peano.add(i, g) = n
+                                                    [by hypothesis given-gap]
+                                                  @reciprocal-positive |
+                                                    less_than(ZERO, recip(r))
+                                                    [using specialize real.recipOfPositiveIsPositive(r) r-nonzero r-positive]
+                                                  @reciprocal-powers-positive |
+                                                    forall k: Nat; less_than(ZERO, power(recip(r), k))
+                                                    [using specialize real_power.thePowersOfAPositiveArePositive(recip(r)) reciprocal-positive]
+                                                  @powers-antitone |
+                                                    forall a2, g2: Nat; less_or_equal(power(r, peano.add(a2, g2)), power(r, a2))
+                                                    [using specialize real_power.thePowersOfASubUnitAreAntitone(r) r-nonneg r-at-most-one]
+                                                  @inverse-powers-cancel |
+                                                    forall k: Nat; mul(power(r, k), power(recip(r), k)) = ONE
+                                                    [using specialize real_power.aPowerTimesThePowerOfTheReciprocalIsOne(r) r-nonzero]
+                                                  // m = m · (r^n · (1/r)^n)
+                                                  @cancel-at-n |
+                                                    mul(power(r, n), power(recip(r), n)) = ONE
+                                                    [using specialize inverse-powers-cancel(n)]
+                                                  @m-times-one |
+                                                    mul(m, ONE) = m
+                                                    [using polynomial(real)]
+                                                  @m-reconstructed |
+                                                    mul(m, mul(power(r, n), power(recip(r), n))) = m
+                                                    [using chain cancel-at-n m-times-one]
+                                                  // r^n <= r^i, since n = i + g
+                                                  @antitone-at-i |
+                                                    less_or_equal(power(r, peano.add(i, g)), power(r, i))
+                                                    [using specialize powers-antitone(i, g)]
+                                                  @antitone-at-n |
+                                                    less_or_equal(power(r, n), power(r, i))
+                                                    [by rewrite gap antitone-at-i]
+                                                  // scale that by the nonnegative m·(1/r)^n
+                                                  @reciprocal-power-positive-at-n |
+                                                    less_than(ZERO, power(recip(r), n))
+                                                    [using specialize reciprocal-powers-positive(n)]
+                                                  @reciprocal-power-nonneg |
+                                                    less_or_equal(ZERO, power(recip(r), n))
+                                                    [by either_lhs reciprocal-power-positive-at-n]
+                                                  @scale-nonneg |
+                                                    less_or_equal(ZERO, mul(m, power(recip(r), n)))
+                                                    [using specialize real.mulNonneg(m, power(recip(r), n)) m-nonneg reciprocal-power-nonneg]
+                                                  @scaled-antitone |
+                                                    less_or_equal(mul(power(r, n), mul(m, power(recip(r), n))),
+                                                      mul(power(r, i), mul(m, power(recip(r), n))))
+                                                    [using specialize real.lessOrEqualMulNonnegativeRight(power(r, n), power(r, i), mul(m, power(recip(r), n))) antitone-at-n scale-nonneg]
+                                                  // the left side is m, the right side is the bound
+                                                  @left-regroups |
+                                                    mul(power(r, n), mul(m, power(recip(r), n))) = mul(m, mul(power(r, n), power(recip(r), n)))
+                                                    [using polynomial(real)]
+                                                  @left-is-m |
+                                                    mul(power(r, n), mul(m, power(recip(r), n))) = m
+                                                    [using chain left-regroups m-reconstructed]
+                                                  @right-regroups |
+                                                    mul(power(r, i), mul(m, power(recip(r), n))) = mul(mul(m, power(recip(r), n)), power(r, i))
+                                                    [using polynomial(real)]
+                                                  @m-under-the-bound-raw |
+                                                    less_or_equal(m, mul(power(r, i), mul(m, power(recip(r), n))))
+                                                    [by rewrite left-is-m scaled-antitone]
+                                                  @m-under-the-bound |
+                                                    less_or_equal(m, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                                    [by rewrite right-regroups m-under-the-bound-raw]
+                                                  @conclusion-at-g |
+                                                    less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                                    [using specialize real.lessOrEqualTransitive(t, m, mul(mul(m, power(recip(r), n)), power(r, i))) bounded m-under-the-bound]
+                                                }
+                                              @conclusion-gap |
+                                                peano.add(i, g) = n -> less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                                [by discharge given-gap]
+                                            }
+                                          @conclusion-bounded |
+                                            less_or_equal(t, m) -> peano.add(i, g) = n ->
+                                              less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                            [by discharge given-bounded]
+                                        }
+                                      @conclusion-m-nonneg |
+                                        less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                                          less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                        [by discharge given-m-nonneg]
+                                    }
+                                  @conclusion-r-at-most-one |
+                                    less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                                      less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                    [by discharge given-r-at-most-one]
+                                }
+                              @conclusion-r-positive |
+                                less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                                  less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                                [by discharge given-r-positive]
+                            }
+                          @conclusion-r-nonzero |
+                            nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                              less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                            [by discharge given-r-nonzero]
+                        }
+                      @discharge-g |
+                        forall g: Nat; nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                          less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                        [by generalize generalize-g]
+                    }
+                  @discharge-i |
+                    forall i, g: Nat; nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                      less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                    [by generalize generalize-i]
+                }
+              @discharge-n |
+                forall n, i, g: Nat; nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+                  less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+                [by generalize generalize-n]
+            }
+          @discharge-r |
+            forall r: Real; forall n, i, g: Nat; nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+              less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+            [by generalize generalize-r]
+        }
+      @discharge-t |
+        forall t, r: Real; forall n, i, g: Nat; nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+          less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall m, t, r: Real; forall n, i, g: Nat; nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> less_or_equal(ZERO, m) -> less_or_equal(t, m) -> peano.add(i, g) = n ->
+      less_or_equal(t, mul(mul(m, power(recip(r), n)), power(r, i)))
+    [by generalize generalize-m]
+qed
+
+// BELOW THE THRESHOLD the finitely many terms are covered by the running maximum M of the first
+// n+1 terms, and the same constant serves: for `i <= n`, `t(i) <= M <= M·(1/r)^n·r^i`. The gap
+// `i + g = n` is passed explicitly so `monus` never appears.
+lemma theTermsBelowTheThresholdAreUnderTheConstant: forall s: Series; forall r: Real;
+  forall n, i, g: Nat;
+  (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+  nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+  peano.add(i, g) = n ->
+  less_or_equal(term(s, i),
+  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+proof
+  @entries-under-the-maximum |
+    forall q: sequence.Seq; forall k: Nat; forall j: Nat;
+      peano.less_or_equal(j, k) -> less_or_equal(sequence.at(q, j), sequence.maxUpTo(q, k))
+    [using import(limit) everyEntryUpToIsAtMostTheRunningMaximum]
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-i |
+                fix i: Nat {
+                  @generalize-g |
+                    fix g: Nat {
+                      @given-nonneg |
+                        assume forall j: Nat; less_or_equal(ZERO, term(s, j)) {
+                          @given-r-nonzero |
+                            assume nonzero(r) {
+                              @given-r-positive |
+                                assume less_than(ZERO, r) {
+                                  @given-r-at-most-one |
+                                    assume less_or_equal(r, ONE) {
+                                      @given-gap |
+                                        assume peano.add(i, g) = n {
+                                          @terms-nonneg |
+                                            forall j: Nat; less_or_equal(ZERO, term(s, j))
+                                            [by hypothesis given-nonneg]
+                                          @r-nonzero |
+                                            nonzero(r)
+                                            [by hypothesis given-r-nonzero]
+                                          @r-positive |
+                                            less_than(ZERO, r)
+                                            [by hypothesis given-r-positive]
+                                          @r-at-most-one |
+                                            less_or_equal(r, ONE)
+                                            [by hypothesis given-r-at-most-one]
+                                          @gap |
+                                            peano.add(i, g) = n
+                                            [by hypothesis given-gap]
+                                          // t(i) <= M, since i is at or below n
+                                          @index-at-most-n |
+                                            peano.less_or_equal(i, n)
+                                            [using specialize aGapWitnessesTheOrder(i, g, n) gap]
+                                          @entry-under-the-maximum |
+                                            less_or_equal(sequence.at(series.asSequence(s), i), sequence.maxUpTo(series.asSequence(s), n))
+                                            [using specialize entries-under-the-maximum(series.asSequence(s), n, i) index-at-most-n]
+                                          @entry-is-the-term |
+                                            sequence.at(series.asSequence(s), i) = term(s, i)
+                                            [using specialize series.theSequenceOfASeriesHasItsTerms(s, i)]
+                                          @term-under-the-maximum |
+                                            less_or_equal(term(s, i), sequence.maxUpTo(series.asSequence(s), n))
+                                            [by rewrite entry-is-the-term entry-under-the-maximum]
+                                          // the maximum is nonnegative because the terms are
+                                          @this-term-nonneg |
+                                            less_or_equal(ZERO, term(s, i))
+                                            [using specialize terms-nonneg(i)]
+                                          @maximum-nonneg |
+                                            less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+                                            [using specialize real.lessOrEqualTransitive(ZERO, term(s, i), sequence.maxUpTo(series.asSequence(s), n)) this-term-nonneg term-under-the-maximum]
+                                          @conclusion-at-g |
+                                            less_or_equal(term(s, i),
+                                              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                            [using specialize theMaximumScalesToTheGeometricBound(sequence.maxUpTo(series.asSequence(s), n), term(s, i), r, n, i, g) r-nonzero r-positive r-at-most-one maximum-nonneg term-under-the-maximum gap]
+                                        }
+                                      @conclusion-gap |
+                                        peano.add(i, g) = n ->
+                                          less_or_equal(term(s, i),
+                                          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                        [by discharge given-gap]
+                                    }
+                                  @conclusion-r-at-most-one |
+                                    less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+                                      less_or_equal(term(s, i),
+                                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                    [by discharge given-r-at-most-one]
+                                }
+                              @conclusion-r-positive |
+                                less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+                                  less_or_equal(term(s, i),
+                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                [by discharge given-r-positive]
+                            }
+                          @conclusion-r-nonzero |
+                            nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+                              less_or_equal(term(s, i),
+                              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                            [by discharge given-r-nonzero]
+                        }
+                      @conclusion-nonneg |
+                        (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+                          nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+                          less_or_equal(term(s, i),
+                          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                        [by discharge given-nonneg]
+                    }
+                  @discharge-g |
+                    forall g: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+                      nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+                      less_or_equal(term(s, i),
+                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                    [by generalize generalize-g]
+                }
+              @discharge-i |
+                forall i, g: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+                  nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+                  less_or_equal(term(s, i),
+                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                [by generalize generalize-i]
+            }
+          @discharge-n |
+            forall n, i, g: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+              nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+              less_or_equal(term(s, i),
+              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+            [by generalize generalize-n]
+        }
+      @discharge-r |
+        forall r: Real; forall n, i, g: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+          nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+          less_or_equal(term(s, i),
+          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; forall n, i, g: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+      nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) -> peano.add(i, g) = n ->
+      less_or_equal(term(s, i),
+      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+    [by generalize generalize-s]
+qed
+
+// THE THRESHOLD TERM IS UNDER THE MAXIMUM, so a bound stated with `t(n)` upgrades to the same
+// bound stated with `M`: `t(n) <= M` because `n <= n`, then scale by the two nonnegative powers.
+lemma theThresholdTermIsUnderTheMaximum: forall s: Series; forall r: Real; forall n, i: Nat;
+  nonzero(r) -> less_than(ZERO, r) ->
+  less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+  less_or_equal(term(s, i),
+  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+proof
+  @entries-under-the-maximum |
+    forall q: sequence.Seq; forall k: Nat; forall j: Nat;
+      peano.less_or_equal(j, k) -> less_or_equal(sequence.at(q, j), sequence.maxUpTo(q, k))
+    [using import(limit) everyEntryUpToIsAtMostTheRunningMaximum]
+  @order-is-reflexive-nat |
+    forall a: Nat; peano.less_or_equal(a, a)
+    [using import(peano_order) lessOrEqualRefl]
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @generalize-n |
+            fix n: Nat {
+              @generalize-i |
+                fix i: Nat {
+                  @given-r-nonzero |
+                    assume nonzero(r) {
+                      @given-r-positive |
+                        assume less_than(ZERO, r) {
+                          @given-bounded |
+                            assume less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) {
+                              @r-nonzero |
+                                nonzero(r)
+                                [by hypothesis given-r-nonzero]
+                              @r-positive |
+                                less_than(ZERO, r)
+                                [by hypothesis given-r-positive]
+                              @r-nonneg |
+                                less_or_equal(ZERO, r)
+                                [by either_lhs r-positive]
+                              @bounded |
+                                less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i)))
+                                [by hypothesis given-bounded]
+                              @reciprocal-positive |
+                                less_than(ZERO, recip(r))
+                                [using specialize real.recipOfPositiveIsPositive(r) r-nonzero r-positive]
+                              @reciprocal-powers-positive |
+                                forall k: Nat; less_than(ZERO, power(recip(r), k))
+                                [using specialize real_power.thePowersOfAPositiveArePositive(recip(r)) reciprocal-positive]
+                              @powers-nonneg |
+                                forall k: Nat; less_or_equal(ZERO, power(r, k))
+                                [using specialize real_power.thePowersOfANonnegativeAreNonnegative(r) r-nonneg]
+                              // t(n) <= M
+                              @n-at-most-n |
+                                peano.less_or_equal(n, n)
+                                [using specialize order-is-reflexive-nat(n)]
+                              @entry-at-n-under-the-maximum |
+                                less_or_equal(sequence.at(series.asSequence(s), n), sequence.maxUpTo(series.asSequence(s), n))
+                                [using specialize entries-under-the-maximum(series.asSequence(s), n, n) n-at-most-n]
+                              @entry-at-n-is-the-term |
+                                sequence.at(series.asSequence(s), n) = term(s, n)
+                                [using specialize series.theSequenceOfASeriesHasItsTerms(s, n)]
+                              @term-at-n-under-the-maximum |
+                                less_or_equal(term(s, n), sequence.maxUpTo(series.asSequence(s), n))
+                                [by rewrite entry-at-n-is-the-term entry-at-n-under-the-maximum]
+                              // scale by (1/r)^n then by r^i, both nonnegative
+                              @reciprocal-power-positive-at-n |
+                                less_than(ZERO, power(recip(r), n))
+                                [using specialize reciprocal-powers-positive(n)]
+                              @reciprocal-power-nonneg |
+                                less_or_equal(ZERO, power(recip(r), n))
+                                [by either_lhs reciprocal-power-positive-at-n]
+                              @scaled-by-the-reciprocal-power |
+                                less_or_equal(mul(term(s, n), power(recip(r), n)), mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)))
+                                [using specialize real.lessOrEqualMulNonnegativeRight(term(s, n), sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)) term-at-n-under-the-maximum reciprocal-power-nonneg]
+                              @power-nonneg-at-i |
+                                less_or_equal(ZERO, power(r, i))
+                                [using specialize powers-nonneg(i)]
+                              @scaled-by-the-power |
+                                less_or_equal(mul(mul(term(s, n), power(recip(r), n)), power(r, i)),
+                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                [using specialize real.lessOrEqualMulNonnegativeRight(mul(term(s, n), power(recip(r), n)), mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)) scaled-by-the-reciprocal-power power-nonneg-at-i]
+                              @conclusion-at-i |
+                                less_or_equal(term(s, i),
+                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                [using specialize real.lessOrEqualTransitive(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i)), mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))) bounded scaled-by-the-power]
+                            }
+                          @conclusion-bounded |
+                            less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+                              less_or_equal(term(s, i),
+                              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                            [by discharge given-bounded]
+                        }
+                      @conclusion-r-positive |
+                        less_than(ZERO, r) ->
+                          less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+                          less_or_equal(term(s, i),
+                          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                        [by discharge given-r-positive]
+                    }
+                  @conclusion-r-nonzero |
+                    nonzero(r) -> less_than(ZERO, r) ->
+                      less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+                      less_or_equal(term(s, i),
+                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                    [by discharge given-r-nonzero]
+                }
+              @discharge-i |
+                forall i: Nat; nonzero(r) -> less_than(ZERO, r) ->
+                  less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+                  less_or_equal(term(s, i),
+                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                [by generalize generalize-i]
+            }
+          @discharge-n |
+            forall n, i: Nat; nonzero(r) -> less_than(ZERO, r) ->
+              less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+              less_or_equal(term(s, i),
+              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+            [by generalize generalize-n]
+        }
+      @discharge-r |
+        forall r: Real; forall n, i: Nat; nonzero(r) -> less_than(ZERO, r) ->
+          less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+          less_or_equal(term(s, i),
+          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; forall n, i: Nat; nonzero(r) -> less_than(ZERO, r) ->
+      less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i))) ->
+      less_or_equal(term(s, i),
+      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+    [by generalize generalize-s]
+qed
+
+// EVERY INDEX IS COVERED BY ONE CONSTANT: for each `i`, either `i <= n` (the running maximum
+// covers it) or `n <= i` (the geometric bound does, and `t(n) <= M` upgrades its constant).
+// `lessOrEqualTotal` on ℕ supplies the split; each branch's gap comes from
+// `lessOrEqualIsGapExistential`, so `monus` stays out of both.
+lemma everyTermIsUnderTheConstant: forall s: Series; forall r: Real; forall n: Nat;
+  (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+  nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+  (forall i: Nat;
+  less_or_equal(term(s, i),
+  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+proof
+  @gap-characterization |
+    forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @order-is-total |
+    forall a, b: Nat; peano.less_or_equal(a, b) or peano.less_or_equal(b, a)
+    [using import(peano_order) lessOrEqualTotal]
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @generalize-n |
+            fix n: Nat {
+              @given-nonneg |
+                assume forall j: Nat; less_or_equal(ZERO, term(s, j)) {
+                  @given-r-nonzero |
+                    assume nonzero(r) {
+                      @given-r-positive |
+                        assume less_than(ZERO, r) {
+                          @given-r-at-most-one |
+                            assume less_or_equal(r, ONE) {
+                              @given-ratio |
+                                assume forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i))) {
+                                  @terms-nonneg |
+                                    forall j: Nat; less_or_equal(ZERO, term(s, j))
+                                    [by hypothesis given-nonneg]
+                                  @r-nonzero |
+                                    nonzero(r)
+                                    [by hypothesis given-r-nonzero]
+                                  @r-positive |
+                                    less_than(ZERO, r)
+                                    [by hypothesis given-r-positive]
+                                  @r-at-most-one |
+                                    less_or_equal(r, ONE)
+                                    [by hypothesis given-r-at-most-one]
+                                  @ratio |
+                                    forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))
+                                    [by hypothesis given-ratio]
+                                  @past-bound |
+                                    forall g: Nat;
+                                      less_or_equal(term(s, peano.add(n, g)),
+                                      mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, g))))
+                                    [using specialize aRatioBoundIsAGeometricBoundPastTheThreshold(s, r, n) r-nonzero r-positive ratio]
+                                  @below-bound-general |
+                                    forall s2: Series; forall r2: Real; forall n2, i2, g2: Nat;
+                                      (forall j: Nat; less_or_equal(ZERO, term(s2, j))) ->
+                                      nonzero(r2) -> less_than(ZERO, r2) -> less_or_equal(r2, ONE) -> peano.add(i2, g2) = n2 ->
+                                      less_or_equal(term(s2, i2),
+                                      mul(mul(sequence.maxUpTo(series.asSequence(s2), n2), power(recip(r2), n2)), power(r2, i2)))
+                                    [by cite theTermsBelowTheThresholdAreUnderTheConstant]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @split |
+                                        peano.less_or_equal(i, n) or peano.less_or_equal(n, i)
+                                        [using specialize order-is-total(i, n)]
+                                      @conclusion-at-i |
+                                        less_or_equal(term(s, i),
+                                          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                        case split {
+                                          @when-below |
+                                            assume peano.less_or_equal(i, n) {
+                                              @below |
+                                                peano.less_or_equal(i, n)
+                                                [by hypothesis when-below]
+                                              @gap-at-i |
+                                                peano.less_or_equal(i, n) iff (exists d: Nat; peano.add(i, d) = n)
+                                                [using specialize gap-characterization(i, n)]
+                                              @gap-forward |
+                                                peano.less_or_equal(i, n) -> (exists d: Nat; peano.add(i, d) = n)
+                                                [by equiv_forward gap-at-i]
+                                              @gap-exists |
+                                                exists d: Nat; peano.add(i, d) = n
+                                                [by modus_ponens gap-forward below]
+                                              @with-gap-d |
+                                                unpack d: Nat from gap-exists {
+                                                  @gap-value |
+                                                    peano.add(i, d) = n
+                                                    [by hypothesis with-gap-d]
+                                                  @conclusion-with-d |
+                                                    less_or_equal(term(s, i),
+                                                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                                    [using specialize below-bound-general(s, r, n, i, d) terms-nonneg r-nonzero r-positive r-at-most-one gap-value]
+                                                }
+                                              @conclusion-when-below |
+                                                less_or_equal(term(s, i),
+                                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                                [by unpacked with-gap-d]
+                                            }
+                                          @when-past |
+                                            assume peano.less_or_equal(n, i) {
+                                              @past |
+                                                peano.less_or_equal(n, i)
+                                                [by hypothesis when-past]
+                                              @gap-at-n |
+                                                peano.less_or_equal(n, i) iff (exists d: Nat; peano.add(n, d) = i)
+                                                [using specialize gap-characterization(n, i)]
+                                              @gap-forward-past |
+                                                peano.less_or_equal(n, i) -> (exists d: Nat; peano.add(n, d) = i)
+                                                [by equiv_forward gap-at-n]
+                                              @gap-exists-past |
+                                                exists d: Nat; peano.add(n, d) = i
+                                                [by modus_ponens gap-forward-past past]
+                                              @with-past-gap |
+                                                unpack d: Nat from gap-exists-past {
+                                                  @gap-value-past |
+                                                    peano.add(n, d) = i
+                                                    [by hypothesis with-past-gap]
+                                                  @bound-at-the-gap |
+                                                    less_or_equal(term(s, peano.add(n, d)),
+                                                      mul(mul(term(s, n), power(recip(r), n)), power(r, peano.add(n, d))))
+                                                    [using specialize past-bound(d)]
+                                                  @bound-at-i |
+                                                    less_or_equal(term(s, i), mul(mul(term(s, n), power(recip(r), n)), power(r, i)))
+                                                    [by rewrite gap-value-past bound-at-the-gap]
+                                                  @conclusion-with-past-gap |
+                                                    less_or_equal(term(s, i),
+                                                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                                    [using specialize theThresholdTermIsUnderTheMaximum(s, r, n, i) r-nonzero r-positive bound-at-i]
+                                                }
+                                              @conclusion-when-past |
+                                                less_or_equal(term(s, i),
+                                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                                [by unpacked with-past-gap]
+                                            }
+                                        }
+                                    }
+                                  @conclusion-ratio |
+                                    forall i: Nat;
+                                      less_or_equal(term(s, i),
+                                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                    [by generalize generalize-i]
+                                }
+                              @conclusion-r-at-most-one |
+                                (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                                  (forall i: Nat;
+                                  less_or_equal(term(s, i),
+                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+                                [by discharge given-ratio]
+                            }
+                          @conclusion-r-positive |
+                            less_or_equal(r, ONE) ->
+                              (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                              (forall i: Nat;
+                              less_or_equal(term(s, i),
+                              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+                            [by discharge given-r-at-most-one]
+                        }
+                      @conclusion-r-nonzero |
+                        less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+                          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                          (forall i: Nat;
+                          less_or_equal(term(s, i),
+                          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+                        [by discharge given-r-positive]
+                    }
+                  @conclusion-nonneg |
+                    nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+                      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                      (forall i: Nat;
+                      less_or_equal(term(s, i),
+                      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+                    [by discharge given-r-nonzero]
+                }
+              @conclusion-at-n |
+                (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+                  nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+                  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+                  (forall i: Nat;
+                  less_or_equal(term(s, i),
+                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+                [by discharge given-nonneg]
+            }
+          @discharge-n |
+            forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+              nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+              (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+              (forall i: Nat;
+              less_or_equal(term(s, i),
+              mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+            [by generalize generalize-n]
+        }
+      @discharge-r |
+        forall r: Real; forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+          nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+          (forall i: Nat;
+          less_or_equal(term(s, i),
+          mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+      nonzero(r) -> less_than(ZERO, r) -> less_or_equal(r, ONE) ->
+      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+      (forall i: Nat;
+      less_or_equal(term(s, i),
+      mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i))))
+    [by generalize generalize-s]
+qed
+
+// THE RUNNING MAXIMUM IS NONNEGATIVE, because the first term is and the maximum dominates it.
+lemma theRunningMaximumOfANonnegativeSeriesIsNonnegative: forall s: Series; forall n: Nat;
+  (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+  less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+proof
+  @entries-under-the-maximum |
+    forall q: sequence.Seq; forall k: Nat; forall j: Nat;
+      peano.less_or_equal(j, k) -> less_or_equal(sequence.at(q, j), sequence.maxUpTo(q, k))
+    [using import(limit) everyEntryUpToIsAtMostTheRunningMaximum]
+  @gap-characterization |
+    forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+    [using import(peano_order) lessOrEqualIsGapExistential]
+  @generalize-s |
+    fix s: Series {
+      @generalize-n |
+        fix n: Nat {
+          @given-nonneg |
+            assume forall j: Nat; less_or_equal(ZERO, term(s, j)) {
+              @terms-nonneg |
+                forall j: Nat; less_or_equal(ZERO, term(s, j))
+                [by hypothesis given-nonneg]
+              @zero-plus-n |
+                peano.add(NAT_ZERO, n) = n
+                [using specialize peano.addZeroLeft(n)]
+              @zero-gap-exists |
+                exists d: Nat; peano.add(NAT_ZERO, d) = n
+                [by witness(n) zero-plus-n]
+              @gap-at-zero |
+                peano.less_or_equal(NAT_ZERO, n) iff (exists d: Nat; peano.add(NAT_ZERO, d) = n)
+                [using specialize gap-characterization(NAT_ZERO, n)]
+              @gap-backward |
+                (exists d: Nat; peano.add(NAT_ZERO, d) = n) -> peano.less_or_equal(NAT_ZERO, n)
+                [by equiv_converse gap-at-zero]
+              @zero-at-most-n |
+                peano.less_or_equal(NAT_ZERO, n)
+                [by modus_ponens gap-backward zero-gap-exists]
+              @first-entry-under-the-maximum |
+                less_or_equal(sequence.at(series.asSequence(s), NAT_ZERO), sequence.maxUpTo(series.asSequence(s), n))
+                [using specialize entries-under-the-maximum(series.asSequence(s), n, NAT_ZERO) zero-at-most-n]
+              @first-entry-is-the-term |
+                sequence.at(series.asSequence(s), NAT_ZERO) = term(s, NAT_ZERO)
+                [using specialize series.theSequenceOfASeriesHasItsTerms(s, NAT_ZERO)]
+              @first-term-under-the-maximum |
+                less_or_equal(term(s, NAT_ZERO), sequence.maxUpTo(series.asSequence(s), n))
+                [by rewrite first-entry-is-the-term first-entry-under-the-maximum]
+              @first-term-nonneg |
+                less_or_equal(ZERO, term(s, NAT_ZERO))
+                [using specialize terms-nonneg(NAT_ZERO)]
+              @conclusion-nonneg |
+                less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+                [using specialize real.lessOrEqualTransitive(ZERO, term(s, NAT_ZERO), sequence.maxUpTo(series.asSequence(s), n)) first-term-nonneg first-term-under-the-maximum]
+            }
+          @conclusion-at-n |
+            (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+              less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+            [by discharge given-nonneg]
+        }
+      @discharge-n |
+        forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+          less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall s: Series; forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+      less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+    [by generalize generalize-s]
+qed
+
+// THE RATIO TEST. A nonnegative series whose consecutive terms shrink by a factor `r`, with
+// `0 < r < 1`, past some index `n` is summable: one constant `M·(1/r)^n` puts every term under
+// a multiple of `r^i`, and the geometric comparison closes it.
+theorem theRatioTest: forall s: Series; forall r: Real; forall n: Nat;
+  (forall j: Nat; less_or_equal(ZERO, term(s, j))) ->
+  less_than(ZERO, r) -> less_than(r, ONE) ->
+  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+  summable(s)
+proof
+  @generalize-s |
+    fix s: Series {
+      @generalize-r |
+        fix r: Real {
+          @generalize-n |
+            fix n: Nat {
+              @given-nonneg |
+                assume forall j: Nat; less_or_equal(ZERO, term(s, j)) {
+                  @given-r-positive |
+                    assume less_than(ZERO, r) {
+                      @given-r-below-one |
+                        assume less_than(r, ONE) {
+                          @given-ratio |
+                            assume forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i))) {
+                              @terms-nonneg |
+                                forall j: Nat; less_or_equal(ZERO, term(s, j))
+                                [by hypothesis given-nonneg]
+                              @r-positive |
+                                less_than(ZERO, r)
+                                [by hypothesis given-r-positive]
+                              @r-below-one |
+                                less_than(r, ONE)
+                                [by hypothesis given-r-below-one]
+                              @ratio |
+                                forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))
+                                [by hypothesis given-ratio]
+                              @r-nonzero |
+                                nonzero(r)
+                                [using specialize real.aPositiveIsNonzero(r) r-positive]
+                              @r-nonneg |
+                                less_or_equal(ZERO, r)
+                                [by either_lhs r-positive]
+                              @r-at-most-one |
+                                less_or_equal(r, ONE)
+                                [using specialize real.lessThanToLessOrEqual(r, ONE) r-below-one]
+                              // every term is under the one constant
+                              @all-terms-bounded |
+                                forall i: Nat;
+                                  less_or_equal(term(s, i),
+                                  mul(mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), power(r, i)))
+                                [using specialize everyTermIsUnderTheConstant(s, r, n) terms-nonneg r-nonzero r-positive r-at-most-one ratio]
+                              // the constant M·(1/r)^n is nonnegative
+                              @maximum-nonneg |
+                                less_or_equal(ZERO, sequence.maxUpTo(series.asSequence(s), n))
+                                [using specialize theRunningMaximumOfANonnegativeSeriesIsNonnegative(s, n) terms-nonneg]
+                              @reciprocal-positive |
+                                less_than(ZERO, recip(r))
+                                [using specialize real.recipOfPositiveIsPositive(r) r-nonzero r-positive]
+                              @reciprocal-powers-positive |
+                                forall k: Nat; less_than(ZERO, power(recip(r), k))
+                                [using specialize real_power.thePowersOfAPositiveArePositive(recip(r)) reciprocal-positive]
+                              @reciprocal-power-positive-at-n |
+                                less_than(ZERO, power(recip(r), n))
+                                [using specialize reciprocal-powers-positive(n)]
+                              @reciprocal-power-nonneg |
+                                less_or_equal(ZERO, power(recip(r), n))
+                                [by either_lhs reciprocal-power-positive-at-n]
+                              @constant-nonneg |
+                                less_or_equal(ZERO, mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)))
+                                [using specialize real.mulNonneg(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)) maximum-nonneg reciprocal-power-nonneg]
+                              @conclusion-ratio |
+                                summable(s)
+                                [using specialize aConstantMultipleOfAGeometricBoundIsSummable(s, mul(sequence.maxUpTo(series.asSequence(s), n), power(recip(r), n)), r) terms-nonneg all-terms-bounded constant-nonneg r-nonneg r-below-one]
+                            }
+                          @conclusion-r-below-one |
+                            (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
+                            [by discharge given-ratio]
+                        }
+                      @conclusion-r-positive |
+                        less_than(r, ONE) ->
+                          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
+                        [by discharge given-r-below-one]
+                    }
+                  @conclusion-nonneg |
+                    less_than(ZERO, r) -> less_than(r, ONE) ->
+                      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
+                    [by discharge given-r-positive]
+                }
+              @conclusion-at-n |
+                (forall j: Nat; less_or_equal(ZERO, term(s, j))) -> less_than(ZERO, r) -> less_than(r, ONE) ->
+                  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
+                [by discharge given-nonneg]
+            }
+          @discharge-n |
+            forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) -> less_than(ZERO, r) -> less_than(r, ONE) ->
+              (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
+            [by generalize generalize-n]
+        }
+      @discharge-r |
+        forall r: Real; forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) -> less_than(ZERO, r) -> less_than(r, ONE) ->
+          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall s: Series; forall r: Real; forall n: Nat; (forall j: Nat; less_or_equal(ZERO, term(s, j))) -> less_than(ZERO, r) -> less_than(r, ONE) ->
+      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) -> summable(s)
     [by generalize generalize-s]
 qed

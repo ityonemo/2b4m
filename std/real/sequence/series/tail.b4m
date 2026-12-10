@@ -1,0 +1,444 @@
+// std/real/sequence/series/tail.b4m — THE TAIL AT ANY DEPTH, by iterating the one-step shift.
+//
+// `std/real/sequence/series.b4m` carries the shift by ONE and says in its header that a shift at
+// arbitrary depth "would want index arithmetic inside the partial-sum induction for nothing
+// gained here". This file is the consumer that gains something: locating a sign of `cos` needs
+// the series' value as a PARTIAL SUM through a fixed index plus a bounded remainder, and the
+// index is 7, not 1.
+//
+// WHAT IT AVOIDS. The induction here is on the DEPTH, not inside a partial-sum argument — each
+// step is the one-step shift applied to the previous tail, so no index arithmetic enters the
+// partial-sum recursion. That is why the thing `series.b4m` declined is cheap from here: the
+// hard part was already done once, and depth only iterates it.
+//
+// `aTailAtDepthExists` builds the tail; `aTailSumsToTheRemainder` says it sums to
+// `total − sumUpTo(s, m)`. Both are stated for every depth, so a caller instantiates at the
+// index it needs rather than chaining shifts by hand.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper nat_add = peano.add
+
+sort Real = real.Real
+const ZERO = real.ZERO
+oper add = real.add
+oper sub = real.sub
+
+sort Series = series.Series
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+pred summableTo = series.summableTo
+
+// What this file proves (verified manifest):
+intheory aTailAtDepthExists
+intheory aTailSumsToTheRemainder
+
+// A TAIL AT EVERY DEPTH EXISTS: a series whose `i`-th term is `term(s, m + i)`. Induction on `m`
+// — depth zero is `s` itself, and each step is the one-step shift of the previous tail, whose
+// terms are `term(s, succ(m + i))`.
+theorem aTailAtDepthExists: forall s: Series; forall m: Nat;
+  exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))
+proof
+  @a-shift-exists |
+    forall e: Series; exists c: Series; forall i: Nat; term(c, i) = term(e, succ(i))
+    [using import(series) aShiftedSeriesExists]
+  @add-zero-left |
+    forall b: Nat; nat_add(NAT_ZERO, b) = b
+    [using import(peano) addZeroLeft]
+  @add-succ-left |
+    forall a, b: Nat; nat_add(succ(a), b) = succ(nat_add(a, b))
+    [using import(peano) addSuccLeft]
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @generalize-s |
+    fix s: Series {
+      // depth zero: the tail IS the series
+      @generalize-base-index |
+        fix i: Nat {
+          @the-base-index |
+            nat_add(NAT_ZERO, i) = i
+            [using specialize add-zero-left(i)]
+          @the-index-flipped |
+            i = nat_add(NAT_ZERO, i)
+            [by symmetry the-base-index]
+          @the-term-is-itself |
+            term(s, i) = term(s, i)
+            [by reflexivity]
+          @conclusion-base-index |
+            term(s, i) = term(s, nat_add(NAT_ZERO, i))
+            [by rewrite the-index-flipped the-term-is-itself]
+        }
+      @the-series-is-its-own-tail |
+        forall i: Nat; term(s, i) = term(s, nat_add(NAT_ZERO, i))
+        [by generalize generalize-base-index]
+      @base-case |
+        exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(NAT_ZERO, i))
+        [by witness(s) the-series-is-its-own-tail]
+      @generalize-depth |
+        fix m: Nat {
+          @given-a-tail-at-m |
+            assume exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i)) {
+              @a-tail-at-m |
+                exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))
+                [by hypothesis given-a-tail-at-m]
+              @with-the-tail |
+                unpack dm: Series from a-tail-at-m {
+                  @the-tail-terms |
+                    forall i: Nat; term(dm, i) = term(s, nat_add(m, i))
+                    [by hypothesis with-the-tail]
+                  @the-shift-of-the-tail-exists |
+                    exists c: Series; forall i: Nat; term(c, i) = term(dm, succ(i))
+                    [using specialize a-shift-exists(dm)]
+                  @with-the-shift |
+                    unpack dnext: Series from the-shift-of-the-tail-exists {
+                      @the-shift-terms |
+                        forall i: Nat; term(dnext, i) = term(dm, succ(i))
+                        [by hypothesis with-the-shift]
+                      @generalize-step-index |
+                        fix i: Nat {
+                          @the-shift-term-at-i |
+                            term(dnext, i) = term(dm, succ(i))
+                            [using specialize the-shift-terms(i)]
+                          @the-tail-term-at-the-successor |
+                            term(dm, succ(i)) = term(s, nat_add(m, succ(i)))
+                            [using specialize the-tail-terms(succ(i))]
+                          @the-shift-term-expanded |
+                            term(dnext, i) = term(s, nat_add(m, succ(i)))
+                            [using chain the-shift-term-at-i the-tail-term-at-the-successor]
+                          // m + succ(i) = succ(m) + i, both being succ(m + i)
+                          @the-successor-on-the-right |
+                            nat_add(m, succ(i)) = succ(nat_add(m, i))
+                            [using specialize add-succ-right(m, i)]
+                          @the-successor-on-the-left |
+                            nat_add(succ(m), i) = succ(nat_add(m, i))
+                            [using specialize add-succ-left(m, i)]
+                          @the-successor-on-the-left-flipped |
+                            succ(nat_add(m, i)) = nat_add(succ(m), i)
+                            [by symmetry the-successor-on-the-left]
+                          @the-indices-agree |
+                            nat_add(m, succ(i)) = nat_add(succ(m), i)
+                            [using chain the-successor-on-the-right the-successor-on-the-left-flipped]
+                          @conclusion-step-index |
+                            term(dnext, i) = term(s, nat_add(succ(m), i))
+                            [by rewrite the-indices-agree the-shift-term-expanded]
+                        }
+                      @the-next-tail-terms |
+                        forall i: Nat; term(dnext, i) = term(s, nat_add(succ(m), i))
+                        [by generalize generalize-step-index]
+                      @a-tail-at-the-successor-inner |
+                        exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i))
+                        [by witness(dnext) the-next-tail-terms]
+                    }
+                  @a-tail-at-the-successor-after-shift |
+                    exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i))
+                    [by unpacked with-the-shift]
+                }
+              @a-tail-at-the-successor |
+                exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i))
+                [by unpacked with-the-tail]
+            }
+          @the-depth-step-at-m |
+            (exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+              (exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i)))
+            [by discharge given-a-tail-at-m]
+        }
+      @the-depth-step |
+        forall m: Nat;
+          (exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+          (exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i)))
+        [by generalize generalize-depth]
+      @all-depths |
+        forall m: Nat; exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))
+        [using instantiation peano.induction((fun m: Nat => exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i)))) base-case the-depth-step]
+    }
+  @conclusion |
+    forall s: Series; forall m: Nat;
+      exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))
+    [by generalize generalize-s]
+qed
+
+// A TAIL SUMS TO THE REMAINDER: a series whose terms are `s`'s from index `m` on sums to
+// `total − sumUpTo(s, m)`. Induction on the depth `m`.
+//
+// THE STATEMENT QUANTIFIES OVER THE TAIL rather than producing it, so the induction carries a
+// universal and not an existential: at each depth it says "ANY series with these terms sums to
+// the remainder", which is what a caller holding its own tail needs. `aTailAtDepthExists`
+// supplies one when the caller has none.
+//
+// THE STEP. From the tail at `m`, the ONE-STEP shift sums to
+// `(total − sumUpTo(s, m)) − term(tail_m, 0)`, and `term(tail_m, 0)` is `term(s, m)` because
+// `m + 0 = m`. The partial-sum recursion then folds `sumUpTo(s, m) + term(s, m)` into
+// `sumUpTo(s, succ(m))`.
+theorem aTailSumsToTheRemainder: forall s: Series; forall total: Real;
+  summableTo(s, total) ->
+  (forall m: Nat; forall d: Series;
+  (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+  summableTo(d, sub(total, sumUpTo(s, m))))
+proof
+  @a-shift-sums-to-the-total-less-the-first-term |
+    forall e, c: Series; forall t: Real;
+      (forall i: Nat; term(c, i) = term(e, succ(i))) ->
+      summableTo(e, t) ->
+      summableTo(c, sub(t, term(e, NAT_ZERO)))
+    [using import(series) aShiftSumsToTheTotalLessTheFirstTerm]
+  @a-tail-exists |
+    forall e: Series; forall j: Nat;
+      exists d: Series; forall i: Nat; term(d, i) = term(e, nat_add(j, i))
+    [by cite aTailAtDepthExists]
+  @the-empty-sum |
+    forall e: Series; sumUpTo(e, NAT_ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @a-partial-sum-appends |
+    forall e: Series; forall k: Nat;
+      sumUpTo(e, succ(k)) = add(sumUpTo(e, k), term(e, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @a-series-is-its-terms |
+    forall a, b: Series; (forall i: Nat; term(a, i) = term(b, i)) -> a = b
+    [using import(series) seriesExtensionality]
+  @add-zero-left |
+    forall b: Nat; nat_add(NAT_ZERO, b) = b
+    [using import(peano) addZeroLeft]
+  @add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @add-succ-left |
+    forall a, b: Nat; nat_add(succ(a), b) = succ(nat_add(a, b))
+    [using import(peano) addSuccLeft]
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @generalize-s |
+    fix s: Series {
+      @generalize-total |
+        fix total: Real {
+          @given-s-sums |
+            assume summableTo(s, total) {
+              @s-sums |
+                summableTo(s, total)
+                [by hypothesis given-s-sums]
+              // depth zero: the tail IS s, and the remainder is total − 0
+              @generalize-base-tail |
+                fix d: Series {
+                  @given-base-terms |
+                    assume forall i: Nat; term(d, i) = term(s, nat_add(NAT_ZERO, i)) {
+                      @the-base-terms |
+                        forall i: Nat; term(d, i) = term(s, nat_add(NAT_ZERO, i))
+                        [by hypothesis given-base-terms]
+                      @generalize-base-index |
+                        fix i: Nat {
+                          @the-term-at-i |
+                            term(d, i) = term(s, nat_add(NAT_ZERO, i))
+                            [using specialize the-base-terms(i)]
+                          @the-index-is-itself |
+                            nat_add(NAT_ZERO, i) = i
+                            [using specialize add-zero-left(i)]
+                          @conclusion-base-index |
+                            term(d, i) = term(s, i)
+                            [by rewrite the-index-is-itself the-term-at-i]
+                        }
+                      @the-terms-agree |
+                        forall i: Nat; term(d, i) = term(s, i)
+                        [by generalize generalize-base-index]
+                      @the-tail-is-the-series |
+                        d = s
+                        [using specialize a-series-is-its-terms(d, s) the-terms-agree]
+                      @the-series-is-the-tail |
+                        s = d
+                        [by symmetry the-tail-is-the-series]
+                      @the-tail-sums-to-the-total |
+                        summableTo(d, total)
+                        [by rewrite the-series-is-the-tail s-sums]
+                      @the-empty-partial-sum |
+                        sumUpTo(s, NAT_ZERO) = ZERO
+                        [using specialize the-empty-sum(s)]
+                      @the-remainder-at-zero |
+                        sub(total, ZERO) = total
+                        [using polynomial(real)]
+                      @the-remainder-at-zero-flipped |
+                        total = sub(total, ZERO)
+                        [by symmetry the-remainder-at-zero]
+                      @the-tail-sums-to-the-bare-remainder |
+                        summableTo(d, sub(total, ZERO))
+                        [by rewrite the-remainder-at-zero-flipped the-tail-sums-to-the-total]
+                      @the-empty-partial-sum-flipped |
+                        ZERO = sumUpTo(s, NAT_ZERO)
+                        [by symmetry the-empty-partial-sum]
+                      @conclusion-base-tail |
+                        summableTo(d, sub(total, sumUpTo(s, NAT_ZERO)))
+                        [by rewrite the-empty-partial-sum-flipped the-tail-sums-to-the-bare-remainder]
+                    }
+                  @conclusion-base-at-d |
+                    (forall i: Nat; term(d, i) = term(s, nat_add(NAT_ZERO, i))) ->
+                      summableTo(d, sub(total, sumUpTo(s, NAT_ZERO)))
+                    [by discharge given-base-terms]
+                }
+              @base-case |
+                forall d: Series;
+                  (forall i: Nat; term(d, i) = term(s, nat_add(NAT_ZERO, i))) ->
+                  summableTo(d, sub(total, sumUpTo(s, NAT_ZERO)))
+                [by generalize generalize-base-tail]
+              @generalize-depth |
+                fix m: Nat {
+                  @given-the-depth-hypothesis |
+                    assume forall d: Series;
+                      (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+                      summableTo(d, sub(total, sumUpTo(s, m))) {
+                      @the-depth-hypothesis |
+                        forall d: Series;
+                          (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+                          summableTo(d, sub(total, sumUpTo(s, m)))
+                        [by hypothesis given-the-depth-hypothesis]
+                      @generalize-next-tail |
+                        fix dnext: Series {
+                          @given-next-terms |
+                            assume forall i: Nat; term(dnext, i) = term(s, nat_add(succ(m), i)) {
+                              @the-next-terms |
+                                forall i: Nat; term(dnext, i) = term(s, nat_add(succ(m), i))
+                                [by hypothesis given-next-terms]
+                              // get a tail at depth m, and apply the hypothesis to it
+                              @a-tail-at-m-exists |
+                                exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))
+                                [using specialize a-tail-exists(s, m)]
+                              @with-the-tail-at-m |
+                                unpack dm: Series from a-tail-at-m-exists {
+                                  @the-tail-terms |
+                                    forall i: Nat; term(dm, i) = term(s, nat_add(m, i))
+                                    [by hypothesis with-the-tail-at-m]
+                                  @the-tail-sums |
+                                    summableTo(dm, sub(total, sumUpTo(s, m)))
+                                    [using specialize the-depth-hypothesis(dm) the-tail-terms]
+                                  // dnext IS the one-step shift of dm, term by term
+                                  @generalize-step-index |
+                                    fix i: Nat {
+                                      @the-next-term-at-i |
+                                        term(dnext, i) = term(s, nat_add(succ(m), i))
+                                        [using specialize the-next-terms(i)]
+                                      @the-tail-term-at-the-successor |
+                                        term(dm, succ(i)) = term(s, nat_add(m, succ(i)))
+                                        [using specialize the-tail-terms(succ(i))]
+                                      @the-successor-on-the-right |
+                                        nat_add(m, succ(i)) = succ(nat_add(m, i))
+                                        [using specialize add-succ-right(m, i)]
+                                      @the-successor-on-the-left |
+                                        nat_add(succ(m), i) = succ(nat_add(m, i))
+                                        [using specialize add-succ-left(m, i)]
+                                      @the-tail-term-at-the-shifted-index |
+                                        term(dm, succ(i)) = term(s, succ(nat_add(m, i)))
+                                        [by rewrite the-successor-on-the-right the-tail-term-at-the-successor]
+                                      @the-next-term-at-the-shifted-index |
+                                        term(dnext, i) = term(s, succ(nat_add(m, i)))
+                                        [by rewrite the-successor-on-the-left the-next-term-at-i]
+                                      @the-shifted-tail-term-flipped |
+                                        term(s, succ(nat_add(m, i))) = term(dm, succ(i))
+                                        [by symmetry the-tail-term-at-the-shifted-index]
+                                      @conclusion-step-index |
+                                        term(dnext, i) = term(dm, succ(i))
+                                        [using chain the-next-term-at-the-shifted-index the-shifted-tail-term-flipped]
+                                    }
+                                  @dnext-is-the-shift |
+                                    forall i: Nat; term(dnext, i) = term(dm, succ(i))
+                                    [by generalize generalize-step-index]
+                                  // so it sums to the tail's total less the tail's first term
+                                  @dnext-sums-to-the-gap |
+                                    summableTo(dnext, sub(sub(total, sumUpTo(s, m)), term(dm, NAT_ZERO)))
+                                    [using specialize a-shift-sums-to-the-total-less-the-first-term(dm, dnext, sub(total, sumUpTo(s, m))) dnext-is-the-shift the-tail-sums]
+                                  // and the tail's first term is term(s, m)
+                                  @the-tail-first-term |
+                                    term(dm, NAT_ZERO) = term(s, nat_add(m, NAT_ZERO))
+                                    [using specialize the-tail-terms(NAT_ZERO)]
+                                  @the-first-index |
+                                    nat_add(m, NAT_ZERO) = m
+                                    [using specialize add-zero-right(m)]
+                                  @the-tail-first-term-resolved |
+                                    term(dm, NAT_ZERO) = term(s, m)
+                                    [by rewrite the-first-index the-tail-first-term]
+                                  @dnext-sums-to-the-explicit-gap |
+                                    summableTo(dnext, sub(sub(total, sumUpTo(s, m)), term(s, m)))
+                                    [by rewrite the-tail-first-term-resolved dnext-sums-to-the-gap]
+                                  // the two subtractions fold into one against the next partial sum
+                                  @the-gap-regroups |
+                                    sub(sub(total, sumUpTo(s, m)), term(s, m))
+                                      = sub(total, add(sumUpTo(s, m), term(s, m)))
+                                    [using polynomial(real)]
+                                  @the-next-partial-sum |
+                                    sumUpTo(s, succ(m)) = add(sumUpTo(s, m), term(s, m))
+                                    [using specialize a-partial-sum-appends(s, m)]
+                                  @the-next-partial-sum-flipped |
+                                    add(sumUpTo(s, m), term(s, m)) = sumUpTo(s, succ(m))
+                                    [by symmetry the-next-partial-sum]
+                                  @the-gap-is-the-next-remainder |
+                                    sub(sub(total, sumUpTo(s, m)), term(s, m))
+                                      = sub(total, sumUpTo(s, succ(m)))
+                                    [using chain the-gap-regroups the-next-partial-sum-flipped]
+                                  @conclusion-next-tail-inner |
+                                    summableTo(dnext, sub(total, sumUpTo(s, succ(m))))
+                                    [by rewrite the-gap-is-the-next-remainder dnext-sums-to-the-explicit-gap]
+                                }
+                              @conclusion-next-tail |
+                                summableTo(dnext, sub(total, sumUpTo(s, succ(m))))
+                                [by unpacked with-the-tail-at-m]
+                            }
+                          @conclusion-next-at-d |
+                            (forall i: Nat; term(dnext, i) = term(s, nat_add(succ(m), i))) ->
+                              summableTo(dnext, sub(total, sumUpTo(s, succ(m))))
+                            [by discharge given-next-terms]
+                        }
+                      @the-conclusion-at-the-successor |
+                        forall d: Series;
+                          (forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i))) ->
+                          summableTo(d, sub(total, sumUpTo(s, succ(m))))
+                        [by generalize generalize-next-tail]
+                    }
+                  @the-depth-step-at-m |
+                    (forall d: Series;
+                      (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+                      summableTo(d, sub(total, sumUpTo(s, m)))) ->
+                      (forall d: Series;
+                      (forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i))) ->
+                      summableTo(d, sub(total, sumUpTo(s, succ(m)))))
+                    [by discharge given-the-depth-hypothesis]
+                }
+              @the-depth-step |
+                forall m: Nat;
+                  (forall d: Series;
+                  (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+                  summableTo(d, sub(total, sumUpTo(s, m)))) ->
+                  (forall d: Series;
+                  (forall i: Nat; term(d, i) = term(s, nat_add(succ(m), i))) ->
+                  summableTo(d, sub(total, sumUpTo(s, succ(m)))))
+                [by generalize generalize-depth]
+              @all-depths |
+                forall m: Nat;
+                  forall d: Series;
+                  (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+                  summableTo(d, sub(total, sumUpTo(s, m)))
+                [using instantiation peano.induction((fun m: Nat => forall d: Series; (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) -> summableTo(d, sub(total, sumUpTo(s, m))))) base-case the-depth-step]
+            }
+          @conclusion-at-total |
+            summableTo(s, total) ->
+              (forall m: Nat; forall d: Series;
+              (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+              summableTo(d, sub(total, sumUpTo(s, m))))
+            [by discharge given-s-sums]
+        }
+      @discharge-total |
+        forall total: Real;
+          summableTo(s, total) ->
+          (forall m: Nat; forall d: Series;
+          (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+          summableTo(d, sub(total, sumUpTo(s, m))))
+        [by generalize generalize-total]
+    }
+  @conclusion |
+    forall s: Series; forall total: Real;
+      summableTo(s, total) ->
+      (forall m: Nat; forall d: Series;
+      (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+      summableTo(d, sub(total, sumUpTo(s, m))))
+    [by generalize generalize-s]
+qed

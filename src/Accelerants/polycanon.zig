@@ -737,13 +737,13 @@ pub fn readPolyOps(site: *Site, eq_goal: TermId) Error!?Ops {
 
 /// A symbol's WELL-KNOWN name for vocabulary matching: under a TRANSFER the goal's syms are
 /// TARGET images (`tadd`), but the well-known vocabulary (add/mul/…) is the SOURCE theory's —
-/// reverse-map through the overlay to the source symbol's name.
+/// reverse-map through the model's mappings to the source symbol's name.
 pub fn vocabName(site: *Site, ix: InternPool.Index) []const u8 {
     if (site.model != InternPool.Index.none and site.model != .universe) {
         var cur = site.model;
         while (true) {
             const m = site.ctx.interner.keyOf(cur).model;
-            for (m.overlay) |mp| if (mp.tgt == ix and mp.src != ix)
+            for (m.lexical) |mp| if (mp.tgt == ix and mp.src != ix)
                 return site.ctx.interner.stringBytes(site.ctx.interner.nameOf(mp.src));
             if (cur == m.parent) break;
             cur = m.parent;

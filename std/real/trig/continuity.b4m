@@ -1,0 +1,1363 @@
+// std/real/trig/continuity.b4m — `sin` AND `cos` ARE CONTINUOUS, from their series.
+//
+// WHY A SEPARATE FILE, as with `std/real/exp/continuity.b4m`: `std/real/trig.b4m` constructs
+// `sin` and `cos` knowing nothing about the function layer, `std/real/continuity.b4m` defines
+// `continuousAt` over `Fn` knowing nothing about trigonometry, and continuity is the bridge.
+//
+// THE ROUTE. Continuity at EVERY point reduces to continuity at ZERO through the ADDITION
+// FORMULAS:
+//
+//     cos(x + h) − cos(x) = cos(x)·(cos(h) − 1) − sin(x)·sin(h)
+//     sin(x + h) − sin(x) = sin(x)·(cos(h) − 1) + cos(x)·sin(h)
+//
+// and `|cos| <= 1`, `|sin| <= 1` bound the outer factors, so the whole difference is at most
+// `|cos h − 1| + |sin h|`. The corpus has no uniform-convergence theory, so a general
+// power-series continuity theorem is not available and is not the route.
+//
+// AT ZERO the estimates are `std/real/trig/bound.b4m`'s `|cos h − 1| <= 2|h|` and
+// `|sin h| <= 2|h|`, which have exactly the shape
+// `lipschitz_at_zero.aLinearBoundNearZeroGivesContinuityThere` consumes — so continuity at zero
+// is one citation each rather than the epsilon-delta argument written out twice.
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory function <<< "std/real/function.b4m"
+theory continuity <<< "std/real/continuity.b4m"
+theory lipschitz_at_zero <<< "std/real/continuity/lipschitz-at-zero.b4m"
+theory real_trig <<< "std/real/trig.b4m"
+theory trig_bound <<< "std/real/trig/bound.b4m"
+theory trig_addition <<< "std/real/trig/addition.b4m"
+
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper abs = real_abs.abs
+oper toReal = real_scaling.toReal
+
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+
+sort Fn = function.Fn
+oper apply = function.apply
+pred continuousAt = continuity.continuousAt
+pred tendsTo = continuity.tendsTo
+
+oper sin = real_trig.sin
+oper cos = real_trig.cos
+
+define dist(x, y) = abs(sub(x, y))
+
+// What this file proves (verified manifest):
+intheory theCosineFunctionExists
+intheory theSineFunctionExists
+intheory theCosineIsContinuousAtZero
+intheory theSineIsContinuousAtZero
+intheory theCosineIsContinuousEverywhere
+intheory theSineIsContinuousEverywhere
+
+// -- the functions ------------------------------------------------------------------------------
+//
+// `continuousAt` quantifies over `Fn` with `apply`, while `cos` and `sin` are `oper`s, so the
+// two must be bridged by a function whose `apply` IS the operation. The spec `\z v. v = cos(z)`
+// picks exactly one value per argument, so `functionFromSpec` realizes it.
+theorem theCosineFunctionExists:
+  exists g: Fn; forall z: Real; apply(g, z) = cos(z)
+proof
+  @builder |
+    (forall z: Real; exists v: Real;
+      v = cos(z) and (forall v2: Real; v2 = cos(z) -> v = v2))
+      -> (exists g: Fn; forall z: Real; apply(g, z) = cos(z))
+    [using instantiation function.functionFromSpec((fun z: Real, v: Real => v = cos(z)))]
+  @generalize-argument |
+    fix z: Real {
+      @reflexive |
+        cos(z) = cos(z)
+        [by reflexivity]
+      @generalize-other |
+        fix v2: Real {
+          @given-equal |
+            assume v2 = cos(z) {
+              @equal |
+                v2 = cos(z)
+                [by hypothesis given-equal]
+              @conclusion-flipped |
+                cos(z) = v2
+                [by symmetry equal]
+            }
+          @discharge-other |
+            v2 = cos(z) -> cos(z) = v2
+            [by discharge given-equal]
+        }
+      @unique-at-z |
+        forall v2: Real; v2 = cos(z) -> cos(z) = v2
+        [by generalize generalize-other]
+      @both-at-z |
+        cos(z) = cos(z) and (forall v2: Real; v2 = cos(z) -> cos(z) = v2)
+        [by both reflexive unique-at-z]
+      @discharge-argument |
+        exists v: Real; v = cos(z) and (forall v2: Real; v2 = cos(z) -> v = v2)
+        [by witness(cos(z)) both-at-z]
+    }
+  @single-valued |
+    forall z: Real; exists v: Real;
+      v = cos(z) and (forall v2: Real; v2 = cos(z) -> v = v2)
+    [by generalize generalize-argument]
+  @conclusion |
+    exists g: Fn; forall z: Real; apply(g, z) = cos(z)
+    [using tautology builder single-valued]
+qed
+
+theorem theSineFunctionExists:
+  exists g: Fn; forall z: Real; apply(g, z) = sin(z)
+proof
+  @builder |
+    (forall z: Real; exists v: Real;
+      v = sin(z) and (forall v2: Real; v2 = sin(z) -> v = v2))
+      -> (exists g: Fn; forall z: Real; apply(g, z) = sin(z))
+    [using instantiation function.functionFromSpec((fun z: Real, v: Real => v = sin(z)))]
+  @generalize-argument |
+    fix z: Real {
+      @reflexive |
+        sin(z) = sin(z)
+        [by reflexivity]
+      @generalize-other |
+        fix v2: Real {
+          @given-equal |
+            assume v2 = sin(z) {
+              @equal |
+                v2 = sin(z)
+                [by hypothesis given-equal]
+              @conclusion-flipped |
+                sin(z) = v2
+                [by symmetry equal]
+            }
+          @discharge-other |
+            v2 = sin(z) -> sin(z) = v2
+            [by discharge given-equal]
+        }
+      @unique-at-z |
+        forall v2: Real; v2 = sin(z) -> sin(z) = v2
+        [by generalize generalize-other]
+      @both-at-z |
+        sin(z) = sin(z) and (forall v2: Real; v2 = sin(z) -> sin(z) = v2)
+        [by both reflexive unique-at-z]
+      @discharge-argument |
+        exists v: Real; v = sin(z) and (forall v2: Real; v2 = sin(z) -> v = v2)
+        [by witness(sin(z)) both-at-z]
+    }
+  @single-valued |
+    forall z: Real; exists v: Real;
+      v = sin(z) and (forall v2: Real; v2 = sin(z) -> v = v2)
+    [by generalize generalize-argument]
+  @conclusion |
+    exists g: Fn; forall z: Real; apply(g, z) = sin(z)
+    [using tautology builder single-valued]
+qed
+
+// -- continuity at zero -------------------------------------------------------------------------
+
+// `cos` is continuous at zero. `cos(0) = 1`, so `trig_bound`'s `|cos h − 1| <= 2|h|` IS the
+// hypothesis `aLinearBoundNearZeroGivesContinuityThere` takes, once the value at zero is
+// rewritten into the distance.
+theorem theCosineIsContinuousAtZero: forall g: Fn;
+  (forall z: Real; apply(g, z) = cos(z)) -> continuousAt(g, ZERO)
+proof
+  @a-linear-bound-gives-continuity |
+    forall f: Fn;
+      (forall z: Real;
+      less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(dist(apply(f, z), apply(f, ZERO)), mul(abs(z), TWO))) ->
+      continuousAt(f, ZERO)
+    [using import(lipschitz_at_zero) aLinearBoundNearZeroGivesContinuityThere]
+  @the-cosine-bound |
+    forall h: Real;
+      less_or_equal(mul(TWO, abs(h)), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(abs(sub(cos(h), ONE)), mul(abs(h), TWO))
+    [using import(trig_bound) theCosineTailIsUnderTwiceTheMagnitude]
+  @the-cosine-at-zero |
+    cos(ZERO) = ONE
+    [using import(real_trig) cosZero]
+  @generalize-function |
+    fix g: Fn {
+      @given-is-the-cosine |
+        assume forall z: Real; apply(g, z) = cos(z) {
+          @is-the-cosine |
+            forall z: Real; apply(g, z) = cos(z)
+            [by hypothesis given-is-the-cosine]
+          @the-value-at-zero |
+            apply(g, ZERO) = cos(ZERO)
+            [using specialize is-the-cosine(ZERO)]
+          @the-value-at-zero-is-one |
+            apply(g, ZERO) = ONE
+            [using chain the-value-at-zero the-cosine-at-zero]
+          @generalize-point |
+            fix z: Real {
+              @given-below-a-half |
+                assume less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) {
+                  @below-a-half |
+                    less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO)))
+                    [by hypothesis given-below-a-half]
+                  @the-bound-at-z |
+                    less_or_equal(abs(sub(cos(z), ONE)), mul(abs(z), TWO))
+                    [using specialize the-cosine-bound(z) below-a-half]
+                  // the distance unfolds to the magnitude of the difference
+                  @the-distance-is-the-magnitude |
+                    dist(apply(g, z), apply(g, ZERO))
+                      = abs(sub(apply(g, z), apply(g, ZERO)))
+                    [by reflexivity]
+                  @the-value-at-z |
+                    apply(g, z) = cos(z)
+                    [using specialize is-the-cosine(z)]
+                  @the-distance-with-the-value |
+                    dist(apply(g, z), apply(g, ZERO))
+                      = abs(sub(cos(z), apply(g, ZERO)))
+                    [by rewrite the-value-at-z the-distance-is-the-magnitude]
+                  @the-distance-with-both |
+                    dist(apply(g, z), apply(g, ZERO)) = abs(sub(cos(z), ONE))
+                    [by rewrite the-value-at-zero-is-one the-distance-with-the-value]
+                  @conclusion-at-z |
+                    less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+                    [by rewrite the-distance-with-both the-bound-at-z]
+                }
+              @conclusion-below-a-half |
+                less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+                  less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+                [by discharge given-below-a-half]
+            }
+          @the-bound-holds-everywhere |
+            forall z: Real;
+              less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+              less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+            [by generalize generalize-point]
+          @conclusion-is-the-cosine |
+            continuousAt(g, ZERO)
+            [using specialize a-linear-bound-gives-continuity(g) the-bound-holds-everywhere]
+        }
+      @discharge-function |
+        (forall z: Real; apply(g, z) = cos(z)) -> continuousAt(g, ZERO)
+        [by discharge given-is-the-cosine]
+    }
+  @conclusion |
+    forall g: Fn; (forall z: Real; apply(g, z) = cos(z)) -> continuousAt(g, ZERO)
+    [by generalize generalize-function]
+qed
+
+// `sin` is continuous at zero. `sin(0) = 0`, and the distance to zero is the magnitude, so
+// `trig_bound`'s `|sin h| <= 2|h|` is the hypothesis after one rewrite.
+theorem theSineIsContinuousAtZero: forall g: Fn;
+  (forall z: Real; apply(g, z) = sin(z)) -> continuousAt(g, ZERO)
+proof
+  @a-linear-bound-gives-continuity |
+    forall f: Fn;
+      (forall z: Real;
+      less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(dist(apply(f, z), apply(f, ZERO)), mul(abs(z), TWO))) ->
+      continuousAt(f, ZERO)
+    [using import(lipschitz_at_zero) aLinearBoundNearZeroGivesContinuityThere]
+  @the-sine-bound |
+    forall h: Real;
+      less_or_equal(mul(TWO, abs(h)), toReal(succ(NAT_ZERO))) ->
+      less_or_equal(abs(sin(h)), mul(abs(h), TWO))
+    [using import(trig_bound) theSineIsUnderTwiceTheMagnitude]
+  @the-sine-at-zero |
+    sin(ZERO) = ZERO
+    [using import(real_trig) sinZero]
+  @subtracting-zero |
+    forall x: Real; sub(x, ZERO) = x
+    [using import(lipschitz_at_zero) subtractingZeroChangesNothing]
+  @generalize-function |
+    fix g: Fn {
+      @given-is-the-sine |
+        assume forall z: Real; apply(g, z) = sin(z) {
+          @is-the-sine |
+            forall z: Real; apply(g, z) = sin(z)
+            [by hypothesis given-is-the-sine]
+          @the-value-at-zero |
+            apply(g, ZERO) = sin(ZERO)
+            [using specialize is-the-sine(ZERO)]
+          @the-value-at-zero-is-zero |
+            apply(g, ZERO) = ZERO
+            [using chain the-value-at-zero the-sine-at-zero]
+          @generalize-point |
+            fix z: Real {
+              @given-below-a-half |
+                assume less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) {
+                  @below-a-half |
+                    less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO)))
+                    [by hypothesis given-below-a-half]
+                  @the-bound-at-z |
+                    less_or_equal(abs(sin(z)), mul(abs(z), TWO))
+                    [using specialize the-sine-bound(z) below-a-half]
+                  @the-distance-is-the-magnitude |
+                    dist(apply(g, z), apply(g, ZERO))
+                      = abs(sub(apply(g, z), apply(g, ZERO)))
+                    [by reflexivity]
+                  @the-value-at-z |
+                    apply(g, z) = sin(z)
+                    [using specialize is-the-sine(z)]
+                  @the-distance-with-the-value |
+                    dist(apply(g, z), apply(g, ZERO))
+                      = abs(sub(sin(z), apply(g, ZERO)))
+                    [by rewrite the-value-at-z the-distance-is-the-magnitude]
+                  @the-distance-with-both |
+                    dist(apply(g, z), apply(g, ZERO)) = abs(sub(sin(z), ZERO))
+                    [by rewrite the-value-at-zero-is-zero the-distance-with-the-value]
+                  @the-gap-to-zero |
+                    sub(sin(z), ZERO) = sin(z)
+                    [using specialize subtracting-zero(sin(z))]
+                  @the-distance-is-the-sine-magnitude |
+                    dist(apply(g, z), apply(g, ZERO)) = abs(sin(z))
+                    [by rewrite the-gap-to-zero the-distance-with-both]
+                  @conclusion-at-z |
+                    less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+                    [by rewrite the-distance-is-the-sine-magnitude the-bound-at-z]
+                }
+              @conclusion-below-a-half |
+                less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+                  less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+                [by discharge given-below-a-half]
+            }
+          @the-bound-holds-everywhere |
+            forall z: Real;
+              less_or_equal(mul(TWO, abs(z)), toReal(succ(NAT_ZERO))) ->
+              less_or_equal(dist(apply(g, z), apply(g, ZERO)), mul(abs(z), TWO))
+            [by generalize generalize-point]
+          @conclusion-is-the-sine |
+            continuousAt(g, ZERO)
+            [using specialize a-linear-bound-gives-continuity(g) the-bound-holds-everywhere]
+        }
+      @discharge-function |
+        (forall z: Real; apply(g, z) = sin(z)) -> continuousAt(g, ZERO)
+        [by discharge given-is-the-sine]
+    }
+  @conclusion |
+    forall g: Fn; (forall z: Real; apply(g, z) = sin(z)) -> continuousAt(g, ZERO)
+    [by generalize generalize-function]
+qed
+
+// -- transport to every point -------------------------------------------------------------------
+
+// CONTINUITY SPREADS FROM ZERO when the increment at `x` is bounded by the increments at ZERO
+// of two functions that are themselves continuous there:
+//
+//     dist(g(x + h), g(x)) <= dist(g(h), g(0)) + dist(k(h), k(0))
+//
+// Given epsilon, drive each of those two within epsilon/2 of zero and `max` fuses the
+// thresholds — the same epsilon/2 shape the limit layer's sum rules use.
+//
+// WHY THE HYPOTHESIS IS A PAIR. `cos(x + h) − cos(x)` is
+// `cos(x)·(cos(h) − 1) − sin(x)·sin(h)` — it reads BOTH functions' increments, not just its
+// own, so a single-function statement cannot cover it. `exp` needed no pair because its
+// increment factors through itself alone, which is why `exp/continuity.b4m` transports by
+// multiplicativity instead.
+lemma continuityAtZeroSpreadsUnderAPairedIncrementBound: forall g, k: Fn;
+  continuousAt(g, ZERO) -> continuousAt(k, ZERO) ->
+  (forall x, h: Real;
+  less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+  add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))) ->
+  (forall x: Real; continuousAt(g, x))
+proof
+  @continuous-unfolds |
+    forall f: Fn; forall a: Real; continuousAt(f, a) iff tendsTo(f, a, apply(f, a))
+    [using import(continuity) definitionOfContinuousAt]
+  @tends-to-unfolds |
+    forall f: Fn; forall a, el: Real;
+      tendsTo(f, a, el) iff
+      (forall ep: Real; less_than(ZERO, ep) ->
+      exists d: Real; less_than(ZERO, d) and
+      (forall z: Real;
+      less_than(ZERO, dist(z, a)) -> less_than(dist(z, a), d) ->
+      less_than(dist(apply(f, z), el), ep)))
+    [using import(continuity) definitionOfTendsTo]
+  @two-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @half-of-a-positive-is-positive |
+    forall ep: Real; less_than(ZERO, ep) -> less_than(ZERO, real.div(ep, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @two-halves-make-a-whole |
+    forall x: Real; add(real.div(x, TWO), real.div(x, TWO)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @a-minimum-of-positives-is-positive |
+    forall a, b: Real;
+      less_than(ZERO, a) -> less_than(ZERO, b) -> less_than(ZERO, real.min(a, b))
+    [using import(real) aMinimumOfPositivesIsPositive]
+  @min-is-at-most-the-left |
+    forall a, b: Real; less_or_equal(real.min(a, b), a)
+    [using import(real) minIsAtMostTheLeft]
+  @min-is-at-most-the-right |
+    forall a, b: Real; less_or_equal(real.min(a, b), b)
+    [using import(real) minIsAtMostTheRight]
+  @below-then-at-most |
+    forall x, y, c: Real; less_than(x, y) -> less_or_equal(y, c) -> less_than(x, c)
+    [using import(real) lessThanThenLessOrEqual]
+  @at-most-then-below |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @add-both-sides |
+    forall x, y, c, d: Real;
+      less_than(x, y) -> less_than(c, d) -> less_than(add(x, c), add(y, d))
+    [using import(real) lessThanAddBoth]
+  @the-distance-from-zero |
+    forall h: Real; dist(h, ZERO) = abs(h)
+    [using import(lipschitz_at_zero) theDistanceFromZeroIsTheMagnitude]
+  @generalize-g |
+    fix g: Fn {
+      @generalize-k |
+        fix k: Fn {
+          @given-g-continuous |
+            assume continuousAt(g, ZERO) {
+              @given-k-continuous |
+                assume continuousAt(k, ZERO) {
+                  @given-the-increment-bound |
+                    assume forall x, h: Real;
+                      less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                      add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO)))) {
+                      @the-increment-bound |
+                        forall x, h: Real;
+                          less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                          add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                        [by hypothesis given-the-increment-bound]
+                      // both functions' epsilon-delta conditions at zero
+                      @g-continuous |
+                        continuousAt(g, ZERO)
+                        [by hypothesis given-g-continuous]
+                      @k-continuous |
+                        continuousAt(k, ZERO)
+                        [by hypothesis given-k-continuous]
+                      @the-g-continuity-unfolds |
+                        continuousAt(g, ZERO) iff tendsTo(g, ZERO, apply(g, ZERO))
+                        [using specialize continuous-unfolds(g, ZERO)]
+                      @g-tends-to-its-value |
+                        tendsTo(g, ZERO, apply(g, ZERO))
+                        [using tautology the-g-continuity-unfolds g-continuous]
+                      @the-g-tends-to-unfolds |
+                        tendsTo(g, ZERO, apply(g, ZERO)) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists d: Real; less_than(ZERO, d) and
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                          less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+                        [using specialize tends-to-unfolds(g, ZERO, apply(g, ZERO))]
+                      @the-g-epsilon-delta |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          (exists d: Real; less_than(ZERO, d) and
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                          less_than(dist(apply(g, z), apply(g, ZERO)), ep)))
+                        [using tautology the-g-tends-to-unfolds g-tends-to-its-value]
+                      @the-k-continuity-unfolds |
+                        continuousAt(k, ZERO) iff tendsTo(k, ZERO, apply(k, ZERO))
+                        [using specialize continuous-unfolds(k, ZERO)]
+                      @k-tends-to-its-value |
+                        tendsTo(k, ZERO, apply(k, ZERO))
+                        [using tautology the-k-continuity-unfolds k-continuous]
+                      @the-k-tends-to-unfolds |
+                        tendsTo(k, ZERO, apply(k, ZERO)) iff
+                          (forall ep: Real; less_than(ZERO, ep) ->
+                          exists d: Real; less_than(ZERO, d) and
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                          less_than(dist(apply(k, z), apply(k, ZERO)), ep)))
+                        [using specialize tends-to-unfolds(k, ZERO, apply(k, ZERO))]
+                      @the-k-epsilon-delta |
+                        forall ep: Real; less_than(ZERO, ep) ->
+                          (exists d: Real; less_than(ZERO, d) and
+                          (forall z: Real;
+                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                          less_than(dist(apply(k, z), apply(k, ZERO)), ep)))
+                        [using tautology the-k-tends-to-unfolds k-tends-to-its-value]
+                      @generalize-the-point |
+                        fix x: Real {
+                          @generalize-epsilon |
+                            fix ep: Real {
+                              @given-epsilon-positive |
+                                assume less_than(ZERO, ep) {
+                                  @epsilon-positive |
+                                    less_than(ZERO, ep)
+                                    [by hypothesis given-epsilon-positive]
+                                  @the-half-epsilon-is-positive |
+                                    less_than(ZERO, real.div(ep, TWO))
+                                    [using specialize half-of-a-positive-is-positive(ep) epsilon-positive]
+                                  @a-g-threshold-exists |
+                                    exists d: Real; less_than(ZERO, d) and
+                                      (forall z: Real;
+                                      less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                                      less_than(dist(apply(g, z), apply(g, ZERO)), real.div(ep, TWO)))
+                                    [using specialize the-g-epsilon-delta(real.div(ep, TWO)) the-half-epsilon-is-positive]
+                                  @a-k-threshold-exists |
+                                    exists d: Real; less_than(ZERO, d) and
+                                      (forall z: Real;
+                                      less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), d) ->
+                                      less_than(dist(apply(k, z), apply(k, ZERO)), real.div(ep, TWO)))
+                                    [using specialize the-k-epsilon-delta(real.div(ep, TWO)) the-half-epsilon-is-positive]
+                                  @with-the-g-threshold |
+                                    unpack dg: Real from a-g-threshold-exists {
+                                      @the-g-threshold-facts |
+                                        less_than(ZERO, dg) and
+                                          (forall z: Real;
+                                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), dg) ->
+                                          less_than(dist(apply(g, z), apply(g, ZERO)), real.div(ep, TWO)))
+                                        [by hypothesis with-the-g-threshold]
+                                      @the-g-threshold-is-positive |
+                                        less_than(ZERO, dg)
+                                        [by and_lhs the-g-threshold-facts]
+                                      @past-the-g-threshold |
+                                        forall z: Real;
+                                          less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), dg) ->
+                                          less_than(dist(apply(g, z), apply(g, ZERO)), real.div(ep, TWO))
+                                        [by and_rhs the-g-threshold-facts]
+                                      @with-the-k-threshold |
+                                        unpack dk: Real from a-k-threshold-exists {
+                                          @the-k-threshold-facts |
+                                            less_than(ZERO, dk) and
+                                              (forall z: Real;
+                                              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), dk) ->
+                                              less_than(dist(apply(k, z), apply(k, ZERO)), real.div(ep, TWO)))
+                                            [by hypothesis with-the-k-threshold]
+                                          @the-k-threshold-is-positive |
+                                            less_than(ZERO, dk)
+                                            [by and_lhs the-k-threshold-facts]
+                                          @past-the-k-threshold |
+                                            forall z: Real;
+                                              less_than(ZERO, dist(z, ZERO)) -> less_than(dist(z, ZERO), dk) ->
+                                              less_than(dist(apply(k, z), apply(k, ZERO)), real.div(ep, TWO))
+                                            [by and_rhs the-k-threshold-facts]
+                                          @the-fused-threshold-is-positive |
+                                            less_than(ZERO, real.min(dg, dk))
+                                            [using specialize a-minimum-of-positives-is-positive(dg, dk) the-g-threshold-is-positive the-k-threshold-is-positive]
+                                          @generalize-the-nearby-point |
+                                            fix w: Real {
+                                              @given-w-above-x |
+                                                assume less_than(ZERO, dist(w, x)) {
+                                                  @given-w-within |
+                                                    assume less_than(dist(w, x), real.min(dg, dk)) {
+                                                      @w-above-x |
+                                                        less_than(ZERO, dist(w, x))
+                                                        [by hypothesis given-w-above-x]
+                                                      @w-within |
+                                                        less_than(dist(w, x), real.min(dg, dk))
+                                                        [by hypothesis given-w-within]
+                                                      // write w as x + (w − x) so the increment bound applies
+                                                      @the-shift-rebuilds |
+                                                        add(x, sub(w, x)) = w
+                                                        [using polynomial(real)]
+                                                      @the-increment-at-x |
+                                                        less_or_equal(dist(apply(g, add(x, sub(w, x))), apply(g, x)),
+                                                          add(dist(apply(g, sub(w, x)), apply(g, ZERO)),
+                                                          dist(apply(k, sub(w, x)), apply(k, ZERO))))
+                                                        [using specialize the-increment-bound(x, sub(w, x))]
+                                                      @the-increment-at-w |
+                                                        less_or_equal(dist(apply(g, w), apply(g, x)),
+                                                          add(dist(apply(g, sub(w, x)), apply(g, ZERO)),
+                                                          dist(apply(k, sub(w, x)), apply(k, ZERO))))
+                                                        [by rewrite the-shift-rebuilds the-increment-at-x]
+                                                      // the shift's distance from zero IS dist(w, x)
+                                                      @the-shift-distance-is-the-point-distance |
+                                                        dist(sub(w, x), ZERO) = dist(w, x)
+                                                        [using specialize the-distance-from-zero(sub(w, x))]
+                                                      @the-shift-is-above-zero |
+                                                        less_than(ZERO, dist(sub(w, x), ZERO))
+                                                        [by rewrite the-shift-distance-is-the-point-distance w-above-x]
+                                                      // and it is inside both thresholds
+                                                      @the-fused-is-under-the-g-threshold |
+                                                        less_or_equal(real.min(dg, dk), dg)
+                                                        [using specialize min-is-at-most-the-left(dg, dk)]
+                                                      @the-fused-is-under-the-k-threshold |
+                                                        less_or_equal(real.min(dg, dk), dk)
+                                                        [using specialize min-is-at-most-the-right(dg, dk)]
+                                                      @w-within-the-g-threshold |
+                                                        less_than(dist(w, x), dg)
+                                                        [using specialize below-then-at-most(dist(w, x), real.min(dg, dk), dg) w-within the-fused-is-under-the-g-threshold]
+                                                      @w-within-the-k-threshold |
+                                                        less_than(dist(w, x), dk)
+                                                        [using specialize below-then-at-most(dist(w, x), real.min(dg, dk), dk) w-within the-fused-is-under-the-k-threshold]
+                                                      @the-shift-within-the-g-threshold |
+                                                        less_than(dist(sub(w, x), ZERO), dg)
+                                                        [by rewrite the-shift-distance-is-the-point-distance w-within-the-g-threshold]
+                                                      @the-shift-within-the-k-threshold |
+                                                        less_than(dist(sub(w, x), ZERO), dk)
+                                                        [by rewrite the-shift-distance-is-the-point-distance w-within-the-k-threshold]
+                                                      // so each increment at zero is under epsilon/2
+                                                      @the-g-increment-is-small |
+                                                        less_than(dist(apply(g, sub(w, x)), apply(g, ZERO)), real.div(ep, TWO))
+                                                        [using specialize past-the-g-threshold(sub(w, x)) the-shift-is-above-zero the-shift-within-the-g-threshold]
+                                                      @the-k-increment-is-small |
+                                                        less_than(dist(apply(k, sub(w, x)), apply(k, ZERO)), real.div(ep, TWO))
+                                                        [using specialize past-the-k-threshold(sub(w, x)) the-shift-is-above-zero the-shift-within-the-k-threshold]
+                                                      @the-two-halves-are-under |
+                                                        less_than(
+                                                          add(dist(apply(g, sub(w, x)), apply(g, ZERO)),
+                                                          dist(apply(k, sub(w, x)), apply(k, ZERO))),
+                                                          add(real.div(ep, TWO), real.div(ep, TWO)))
+                                                        [using specialize add-both-sides(dist(apply(g, sub(w, x)), apply(g, ZERO)), real.div(ep, TWO), dist(apply(k, sub(w, x)), apply(k, ZERO)), real.div(ep, TWO)) the-g-increment-is-small the-k-increment-is-small]
+                                                      @the-halves-make-the-epsilon |
+                                                        add(real.div(ep, TWO), real.div(ep, TWO)) = ep
+                                                        [using specialize two-halves-make-a-whole(ep)]
+                                                      @the-sum-is-under-the-epsilon |
+                                                        less_than(
+                                                          add(dist(apply(g, sub(w, x)), apply(g, ZERO)),
+                                                          dist(apply(k, sub(w, x)), apply(k, ZERO))),
+                                                          ep)
+                                                        [by rewrite the-halves-make-the-epsilon the-two-halves-are-under]
+                                                      @conclusion-near-x |
+                                                        less_than(dist(apply(g, w), apply(g, x)), ep)
+                                                        [using specialize at-most-then-below(dist(apply(g, w), apply(g, x)), add(dist(apply(g, sub(w, x)), apply(g, ZERO)), dist(apply(k, sub(w, x)), apply(k, ZERO))), ep) the-increment-at-w the-sum-is-under-the-epsilon]
+                                                    }
+                                                  @conclusion-w-above |
+                                                    less_than(dist(w, x), real.min(dg, dk)) ->
+                                                      less_than(dist(apply(g, w), apply(g, x)), ep)
+                                                    [by discharge given-w-within]
+                                                }
+                                              @conclusion-at-w |
+                                                less_than(ZERO, dist(w, x)) ->
+                                                  less_than(dist(w, x), real.min(dg, dk)) ->
+                                                  less_than(dist(apply(g, w), apply(g, x)), ep)
+                                                [by discharge given-w-above-x]
+                                            }
+                                          @the-fused-threshold-works |
+                                            forall w: Real;
+                                              less_than(ZERO, dist(w, x)) ->
+                                              less_than(dist(w, x), real.min(dg, dk)) ->
+                                              less_than(dist(apply(g, w), apply(g, x)), ep)
+                                            [by generalize generalize-the-nearby-point]
+                                          @both-halves-of-the-threshold |
+                                            less_than(ZERO, real.min(dg, dk)) and
+                                              (forall w: Real;
+                                              less_than(ZERO, dist(w, x)) ->
+                                              less_than(dist(w, x), real.min(dg, dk)) ->
+                                              less_than(dist(apply(g, w), apply(g, x)), ep))
+                                            [by both the-fused-threshold-is-positive the-fused-threshold-works]
+                                          @a-threshold-exists-inner |
+                                            exists d: Real; less_than(ZERO, d) and
+                                              (forall w: Real;
+                                              less_than(ZERO, dist(w, x)) -> less_than(dist(w, x), d) ->
+                                              less_than(dist(apply(g, w), apply(g, x)), ep))
+                                            [by witness(real.min(dg, dk)) both-halves-of-the-threshold]
+                                        }
+                                      @a-threshold-exists-after-k |
+                                        exists d: Real; less_than(ZERO, d) and
+                                          (forall w: Real;
+                                          less_than(ZERO, dist(w, x)) -> less_than(dist(w, x), d) ->
+                                          less_than(dist(apply(g, w), apply(g, x)), ep))
+                                        [by unpacked with-the-k-threshold]
+                                    }
+                                  @a-threshold-exists |
+                                    exists d: Real; less_than(ZERO, d) and
+                                      (forall w: Real;
+                                      less_than(ZERO, dist(w, x)) -> less_than(dist(w, x), d) ->
+                                      less_than(dist(apply(g, w), apply(g, x)), ep))
+                                    [by unpacked with-the-g-threshold]
+                                }
+                              @conclusion-at-epsilon |
+                                less_than(ZERO, ep) ->
+                                  (exists d: Real; less_than(ZERO, d) and
+                                  (forall w: Real;
+                                  less_than(ZERO, dist(w, x)) -> less_than(dist(w, x), d) ->
+                                  less_than(dist(apply(g, w), apply(g, x)), ep)))
+                                [by discharge given-epsilon-positive]
+                            }
+                          @the-epsilon-delta-at-x |
+                            forall ep: Real; less_than(ZERO, ep) ->
+                              (exists d: Real; less_than(ZERO, d) and
+                              (forall w: Real;
+                              less_than(ZERO, dist(w, x)) -> less_than(dist(w, x), d) ->
+                              less_than(dist(apply(g, w), apply(g, x)), ep)))
+                            [by generalize generalize-epsilon]
+                          @the-tends-to-at-x |
+                            tendsTo(g, x, apply(g, x)) iff
+                              (forall ep: Real; less_than(ZERO, ep) ->
+                              exists d: Real; less_than(ZERO, d) and
+                              (forall w: Real;
+                              less_than(ZERO, dist(w, x)) -> less_than(dist(w, x), d) ->
+                              less_than(dist(apply(g, w), apply(g, x)), ep)))
+                            [using specialize tends-to-unfolds(g, x, apply(g, x))]
+                          @g-tends-to-its-value-at-x |
+                            tendsTo(g, x, apply(g, x))
+                            [using tautology the-tends-to-at-x the-epsilon-delta-at-x]
+                          @the-continuity-at-x |
+                            continuousAt(g, x) iff tendsTo(g, x, apply(g, x))
+                            [using specialize continuous-unfolds(g, x)]
+                          @conclusion-at-x |
+                            continuousAt(g, x)
+                            [using tautology the-continuity-at-x g-tends-to-its-value-at-x]
+                        }
+                      @conclusion-everywhere |
+                        forall x: Real; continuousAt(g, x)
+                        [by generalize generalize-the-point]
+                    }
+                  @conclusion-with-the-bound |
+                    (forall x, h: Real;
+                      less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                      add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))) ->
+                      (forall x: Real; continuousAt(g, x))
+                    [by discharge given-the-increment-bound]
+                }
+              @conclusion-with-k |
+                continuousAt(k, ZERO) ->
+                  (forall x, h: Real;
+                  less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                  add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))) ->
+                  (forall x: Real; continuousAt(g, x))
+                [by discharge given-k-continuous]
+            }
+          @conclusion-at-k |
+            continuousAt(g, ZERO) -> continuousAt(k, ZERO) ->
+              (forall x, h: Real;
+              less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+              add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))) ->
+              (forall x: Real; continuousAt(g, x))
+            [by discharge given-g-continuous]
+        }
+      @discharge-k |
+        forall k: Fn;
+          continuousAt(g, ZERO) -> continuousAt(k, ZERO) ->
+          (forall x, h: Real;
+          less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+          add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))) ->
+          (forall x: Real; continuousAt(g, x))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall g, k: Fn;
+      continuousAt(g, ZERO) -> continuousAt(k, ZERO) ->
+      (forall x, h: Real;
+      less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+      add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))) ->
+      (forall x: Real; continuousAt(g, x))
+    [by generalize generalize-g]
+qed
+
+// A COMBINATION WITH UNIT COEFFICIENTS IS BOUNDED BY THE SUM OF THE PARTS: if `|a| <= 1` and
+// `|b| <= 1` then `|a·u + b·v| <= |u| + |v|`. The triangle inequality splits the sum, the product
+// rule factors each term, and `|a| <= 1` scales each magnitude down.
+//
+// This is what makes the increment bound for `sin` and `cos` fall out of the addition formulas:
+// both increments are such a combination, with `cos x` and `sin x` as the coefficients and the
+// increments at zero as the parts.
+lemma aUnitCombinationIsBoundedByTheParts: forall a, b, u, v: Real;
+  less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+  less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+proof
+  @the-triangle-inequality |
+    forall x, y: Real; less_or_equal(abs(add(x, y)), add(abs(x), abs(y)))
+    [using import(real_abs) triangleInequality]
+  @the-magnitude-of-a-product |
+    forall x, y: Real; abs(mul(x, y)) = mul(abs(x), abs(y))
+    [using import(real_abs) absOfAProduct]
+  @scale-on-the-right |
+    forall x, y, c: Real;
+      less_or_equal(x, y) -> less_or_equal(ZERO, c) -> less_or_equal(mul(x, c), mul(y, c))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @magnitudes-are-never-negative |
+    forall x: Real; not less_than(abs(x), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-gives-at-least |
+    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @add-both-sides |
+    forall x, y, c, d: Real;
+      less_or_equal(x, y) -> less_or_equal(c, d) -> less_or_equal(add(x, c), add(y, d))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-u |
+            fix u: Real {
+              @generalize-v |
+                fix v: Real {
+                  @given-a-is-a-unit |
+                    assume less_or_equal(abs(a), ONE) {
+                      @given-b-is-a-unit |
+                        assume less_or_equal(abs(b), ONE) {
+                          @a-is-a-unit |
+                            less_or_equal(abs(a), ONE)
+                            [by hypothesis given-a-is-a-unit]
+                          @b-is-a-unit |
+                            less_or_equal(abs(b), ONE)
+                            [by hypothesis given-b-is-a-unit]
+                          // split the sum
+                          @the-sum-splits |
+                            less_or_equal(abs(add(mul(a, u), mul(b, v))),
+                              add(abs(mul(a, u)), abs(mul(b, v))))
+                            [using specialize the-triangle-inequality(mul(a, u), mul(b, v))]
+                          // factor each term and scale by the unit coefficient
+                          @the-first-product |
+                            abs(mul(a, u)) = mul(abs(a), abs(u))
+                            [using specialize the-magnitude-of-a-product(a, u)]
+                          @the-second-product |
+                            abs(mul(b, v)) = mul(abs(b), abs(v))
+                            [using specialize the-magnitude-of-a-product(b, v)]
+                          @the-first-part-is-not-negative |
+                            not less_than(abs(u), ZERO)
+                            [using specialize magnitudes-are-never-negative(u)]
+                          @the-first-part-is-nonnegative |
+                            less_or_equal(ZERO, abs(u))
+                            [using specialize not-below-gives-at-least(abs(u), ZERO) the-first-part-is-not-negative]
+                          @the-second-part-is-not-negative |
+                            not less_than(abs(v), ZERO)
+                            [using specialize magnitudes-are-never-negative(v)]
+                          @the-second-part-is-nonnegative |
+                            less_or_equal(ZERO, abs(v))
+                            [using specialize not-below-gives-at-least(abs(v), ZERO) the-second-part-is-not-negative]
+                          @the-first-scales |
+                            less_or_equal(mul(abs(a), abs(u)), mul(ONE, abs(u)))
+                            [using specialize scale-on-the-right(abs(a), ONE, abs(u)) a-is-a-unit the-first-part-is-nonnegative]
+                          @the-second-scales |
+                            less_or_equal(mul(abs(b), abs(v)), mul(ONE, abs(v)))
+                            [using specialize scale-on-the-right(abs(b), ONE, abs(v)) b-is-a-unit the-second-part-is-nonnegative]
+                          @the-leading-one-vanishes-on-the-first |
+                            mul(ONE, abs(u)) = abs(u)
+                            [using polynomial(real)]
+                          @the-leading-one-vanishes-on-the-second |
+                            mul(ONE, abs(v)) = abs(v)
+                            [using polynomial(real)]
+                          @the-first-is-under-its-part |
+                            less_or_equal(mul(abs(a), abs(u)), abs(u))
+                            [by rewrite the-leading-one-vanishes-on-the-first the-first-scales]
+                          @the-second-is-under-its-part |
+                            less_or_equal(mul(abs(b), abs(v)), abs(v))
+                            [by rewrite the-leading-one-vanishes-on-the-second the-second-scales]
+                          @the-first-magnitude-is-under-its-part |
+                            less_or_equal(abs(mul(a, u)), abs(u))
+                            [by rewrite the-first-product the-first-is-under-its-part]
+                          @the-second-magnitude-is-under-its-part |
+                            less_or_equal(abs(mul(b, v)), abs(v))
+                            [by rewrite the-second-product the-second-is-under-its-part]
+                          @the-parts-bound-the-split |
+                            less_or_equal(add(abs(mul(a, u)), abs(mul(b, v))), add(abs(u), abs(v)))
+                            [using specialize add-both-sides(abs(mul(a, u)), abs(u), abs(mul(b, v)), abs(v)) the-first-magnitude-is-under-its-part the-second-magnitude-is-under-its-part]
+                          @conclusion-with-both-units |
+                            less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+                            [using specialize at-most-transitive(abs(add(mul(a, u), mul(b, v))), add(abs(mul(a, u)), abs(mul(b, v))), add(abs(u), abs(v))) the-sum-splits the-parts-bound-the-split]
+                        }
+                      @conclusion-with-a-unit |
+                        less_or_equal(abs(b), ONE) ->
+                          less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+                        [by discharge given-b-is-a-unit]
+                    }
+                  @conclusion-at-v |
+                    less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+                      less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+                    [by discharge given-a-is-a-unit]
+                }
+              @discharge-v |
+                forall v: Real;
+                  less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+                  less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+                [by generalize generalize-v]
+            }
+          @discharge-u |
+            forall u, v: Real;
+              less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+              less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+            [by generalize generalize-u]
+        }
+      @discharge-b |
+        forall b, u, v: Real;
+          less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+          less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, u, v: Real;
+      less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+      less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+    [by generalize generalize-a]
+qed
+
+// -- continuity everywhere ----------------------------------------------------------------------
+
+// `cos` is continuous at every point. The addition formula writes the increment as a UNIT
+// COMBINATION of the two increments at zero —
+//
+//     cos(x + h) − cos(x) = cos(x)·(cos(h) − 1) + sin(x)·(−sin(h))
+//
+// with `|cos x| <= 1` and `|sin x| <= 1` — so `aUnitCombinationIsBoundedByTheParts` bounds it by
+// `|cos h − 1| + |sin h|`, which is the paired increment bound the transport lemma takes.
+theorem theCosineIsContinuousEverywhere: forall g, k: Fn;
+  (forall z: Real; apply(g, z) = cos(z)) ->
+  (forall z: Real; apply(k, z) = sin(z)) ->
+  (forall x: Real; continuousAt(g, x))
+proof
+  @continuity-spreads |
+    forall f, j: Fn;
+      continuousAt(f, ZERO) -> continuousAt(j, ZERO) ->
+      (forall x, h: Real;
+      less_or_equal(dist(apply(f, add(x, h)), apply(f, x)),
+      add(dist(apply(f, h), apply(f, ZERO)), dist(apply(j, h), apply(j, ZERO))))) ->
+      (forall x: Real; continuousAt(f, x))
+    [by cite continuityAtZeroSpreadsUnderAPairedIncrementBound]
+  @a-unit-combination-is-bounded |
+    forall a, b, u, v: Real;
+      less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+      less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+    [by cite aUnitCombinationIsBoundedByTheParts]
+  @the-cosine-of-a-sum |
+    forall a, b: Real;
+      cos(add(a, b)) = add(mul(cos(a), cos(b)), real.neg(mul(sin(a), sin(b))))
+    [using import(trig_addition) cosAdd]
+  @the-cosine-is-a-unit |
+    forall t: Real; less_or_equal(abs(cos(t)), ONE)
+    [using import(trig_addition) theCosineIsBoundedByOne]
+  @the-sine-is-a-unit |
+    forall t: Real; less_or_equal(abs(sin(t)), ONE)
+    [using import(trig_addition) theSineIsBoundedByOne]
+  @the-cosine-is-continuous-at-zero |
+    forall f: Fn; (forall z: Real; apply(f, z) = cos(z)) -> continuousAt(f, ZERO)
+    [by cite theCosineIsContinuousAtZero]
+  @the-sine-is-continuous-at-zero |
+    forall f: Fn; (forall z: Real; apply(f, z) = sin(z)) -> continuousAt(f, ZERO)
+    [by cite theSineIsContinuousAtZero]
+  @the-cosine-at-zero |
+    cos(ZERO) = ONE
+    [using import(real_trig) cosZero]
+  @the-sine-at-zero |
+    sin(ZERO) = ZERO
+    [using import(real_trig) sinZero]
+  @the-distance-from-zero |
+    forall h: Real; dist(h, ZERO) = abs(h)
+    [using import(lipschitz_at_zero) theDistanceFromZeroIsTheMagnitude]
+  @generalize-cosine-function |
+    fix g: Fn {
+      @generalize-sine-function |
+        fix k: Fn {
+          @given-g-is-the-cosine |
+            assume forall z: Real; apply(g, z) = cos(z) {
+              @given-k-is-the-sine |
+                assume forall z: Real; apply(k, z) = sin(z) {
+                  @g-is-the-cosine |
+                    forall z: Real; apply(g, z) = cos(z)
+                    [by hypothesis given-g-is-the-cosine]
+                  @k-is-the-sine |
+                    forall z: Real; apply(k, z) = sin(z)
+                    [by hypothesis given-k-is-the-sine]
+                  @g-is-continuous-at-zero |
+                    continuousAt(g, ZERO)
+                    [using specialize the-cosine-is-continuous-at-zero(g) g-is-the-cosine]
+                  @k-is-continuous-at-zero |
+                    continuousAt(k, ZERO)
+                    [using specialize the-sine-is-continuous-at-zero(k) k-is-the-sine]
+                  // the values at zero
+                  @g-at-zero |
+                    apply(g, ZERO) = cos(ZERO)
+                    [using specialize g-is-the-cosine(ZERO)]
+                  @g-at-zero-is-one |
+                    apply(g, ZERO) = ONE
+                    [using chain g-at-zero the-cosine-at-zero]
+                  @k-at-zero |
+                    apply(k, ZERO) = sin(ZERO)
+                    [using specialize k-is-the-sine(ZERO)]
+                  @k-at-zero-is-zero |
+                    apply(k, ZERO) = ZERO
+                    [using chain k-at-zero the-sine-at-zero]
+                  @generalize-the-point |
+                    fix x: Real {
+                      @generalize-the-shift |
+                        fix h: Real {
+                          // the increment, written as a unit combination
+                          @the-sum-formula |
+                            cos(add(x, h)) = add(mul(cos(x), cos(h)), real.neg(mul(sin(x), sin(h))))
+                            [using specialize the-cosine-of-a-sum(x, h)]
+                          @the-increment-regroups |
+                            sub(add(mul(cos(x), cos(h)), real.neg(mul(sin(x), sin(h)))), cos(x))
+                              = add(mul(cos(x), sub(cos(h), ONE)), mul(sin(x), real.neg(sin(h))))
+                            [using polynomial(real)]
+                          @the-increment-at-the-sum |
+                            sub(cos(add(x, h)), cos(x))
+                              = sub(add(mul(cos(x), cos(h)), real.neg(mul(sin(x), sin(h)))), cos(x))
+                            [by rewrite the-sum-formula]
+                          @the-increment-is-a-combination |
+                            sub(cos(add(x, h)), cos(x))
+                              = add(mul(cos(x), sub(cos(h), ONE)), mul(sin(x), real.neg(sin(h))))
+                            [using chain the-increment-at-the-sum the-increment-regroups]
+                          // so it is bounded by the two parts' magnitudes
+                          @the-cosine-coefficient-is-a-unit |
+                            less_or_equal(abs(cos(x)), ONE)
+                            [using specialize the-cosine-is-a-unit(x)]
+                          @the-sine-coefficient-is-a-unit |
+                            less_or_equal(abs(sin(x)), ONE)
+                            [using specialize the-sine-is-a-unit(x)]
+                          @the-combination-is-bounded |
+                            less_or_equal(
+                              abs(add(mul(cos(x), sub(cos(h), ONE)), mul(sin(x), real.neg(sin(h))))),
+                              add(abs(sub(cos(h), ONE)), abs(real.neg(sin(h)))))
+                            [using specialize a-unit-combination-is-bounded(cos(x), sin(x), sub(cos(h), ONE), real.neg(sin(h))) the-cosine-coefficient-is-a-unit the-sine-coefficient-is-a-unit]
+                          @the-magnitude-ignores-the-sign |
+                            forall y: Real; abs(real.neg(y)) = abs(y)
+                            [using import(real_abs) absIsSymmetric]
+                          @the-negated-sine-has-the-same-magnitude |
+                            abs(real.neg(sin(h))) = abs(sin(h))
+                            [using specialize the-magnitude-ignores-the-sign(sin(h))]
+                          @the-combination-is-bounded-by-the-parts |
+                            less_or_equal(
+                              abs(add(mul(cos(x), sub(cos(h), ONE)), mul(sin(x), real.neg(sin(h))))),
+                              add(abs(sub(cos(h), ONE)), abs(sin(h))))
+                            [by rewrite the-negated-sine-has-the-same-magnitude the-combination-is-bounded]
+                          @the-increment-magnitude |
+                            abs(sub(cos(add(x, h)), cos(x)))
+                              = abs(add(mul(cos(x), sub(cos(h), ONE)), mul(sin(x), real.neg(sin(h)))))
+                            [by rewrite the-increment-is-a-combination]
+                          @the-increment-is-bounded |
+                            less_or_equal(abs(sub(cos(add(x, h)), cos(x))),
+                              add(abs(sub(cos(h), ONE)), abs(sin(h))))
+                            [by rewrite the-increment-magnitude the-combination-is-bounded-by-the-parts]
+                          // and both sides are the distances the transport lemma names
+                          @the-left-distance |
+                            dist(apply(g, add(x, h)), apply(g, x))
+                              = abs(sub(apply(g, add(x, h)), apply(g, x)))
+                            [by reflexivity]
+                          @g-at-the-sum |
+                            apply(g, add(x, h)) = cos(add(x, h))
+                            [using specialize g-is-the-cosine(add(x, h))]
+                          @g-at-the-point |
+                            apply(g, x) = cos(x)
+                            [using specialize g-is-the-cosine(x)]
+                          @the-left-distance-at-the-sum |
+                            dist(apply(g, add(x, h)), apply(g, x))
+                              = abs(sub(cos(add(x, h)), apply(g, x)))
+                            [by rewrite g-at-the-sum the-left-distance]
+                          @the-left-distance-resolved |
+                            dist(apply(g, add(x, h)), apply(g, x))
+                              = abs(sub(cos(add(x, h)), cos(x)))
+                            [by rewrite g-at-the-point the-left-distance-at-the-sum]
+                          @the-g-increment-at-zero |
+                            dist(apply(g, h), apply(g, ZERO))
+                              = abs(sub(apply(g, h), apply(g, ZERO)))
+                            [by reflexivity]
+                          @g-at-the-shift |
+                            apply(g, h) = cos(h)
+                            [using specialize g-is-the-cosine(h)]
+                          @the-g-increment-with-the-value |
+                            dist(apply(g, h), apply(g, ZERO)) = abs(sub(cos(h), apply(g, ZERO)))
+                            [by rewrite g-at-the-shift the-g-increment-at-zero]
+                          @the-g-increment-resolved |
+                            dist(apply(g, h), apply(g, ZERO)) = abs(sub(cos(h), ONE))
+                            [by rewrite g-at-zero-is-one the-g-increment-with-the-value]
+                          @the-k-increment-at-zero |
+                            dist(apply(k, h), apply(k, ZERO))
+                              = abs(sub(apply(k, h), apply(k, ZERO)))
+                            [by reflexivity]
+                          @k-at-the-shift |
+                            apply(k, h) = sin(h)
+                            [using specialize k-is-the-sine(h)]
+                          @the-k-increment-with-the-value |
+                            dist(apply(k, h), apply(k, ZERO)) = abs(sub(sin(h), apply(k, ZERO)))
+                            [by rewrite k-at-the-shift the-k-increment-at-zero]
+                          @the-k-increment-at-the-zero-value |
+                            dist(apply(k, h), apply(k, ZERO)) = abs(sub(sin(h), ZERO))
+                            [by rewrite k-at-zero-is-zero the-k-increment-with-the-value]
+                          @the-shift-from-zero |
+                            dist(sin(h), ZERO) = abs(sin(h))
+                            [using specialize the-distance-from-zero(sin(h))]
+                          @the-k-increment-resolved |
+                            dist(apply(k, h), apply(k, ZERO)) = abs(sin(h))
+                            [using chain the-k-increment-at-the-zero-value the-shift-from-zero]
+                          // assemble
+                          @the-bound-in-the-left-distance |
+                            less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                              add(abs(sub(cos(h), ONE)), abs(sin(h))))
+                            [by rewrite the-left-distance-resolved the-increment-is-bounded]
+                          @the-bound-with-the-g-increment |
+                            less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                              add(dist(apply(g, h), apply(g, ZERO)), abs(sin(h))))
+                            [by rewrite the-g-increment-resolved the-bound-in-the-left-distance]
+                          @conclusion-at-the-shift |
+                            less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                              add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                            [by rewrite the-k-increment-resolved the-bound-with-the-g-increment]
+                        }
+                      @the-bound-at-every-shift |
+                        forall h: Real;
+                          less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                          add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                        [by generalize generalize-the-shift]
+                    }
+                  @the-increment-bound |
+                    forall x, h: Real;
+                      less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                      add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                    [by generalize generalize-the-point]
+                  @conclusion-with-both |
+                    forall x: Real; continuousAt(g, x)
+                    [using specialize continuity-spreads(g, k) g-is-continuous-at-zero k-is-continuous-at-zero the-increment-bound]
+                }
+              @conclusion-with-the-cosine |
+                (forall z: Real; apply(k, z) = sin(z)) -> (forall x: Real; continuousAt(g, x))
+                [by discharge given-k-is-the-sine]
+            }
+          @conclusion-at-k |
+            (forall z: Real; apply(g, z) = cos(z)) ->
+              (forall z: Real; apply(k, z) = sin(z)) ->
+              (forall x: Real; continuousAt(g, x))
+            [by discharge given-g-is-the-cosine]
+        }
+      @discharge-k |
+        forall k: Fn;
+          (forall z: Real; apply(g, z) = cos(z)) ->
+          (forall z: Real; apply(k, z) = sin(z)) ->
+          (forall x: Real; continuousAt(g, x))
+        [by generalize generalize-sine-function]
+    }
+  @conclusion |
+    forall g, k: Fn;
+      (forall z: Real; apply(g, z) = cos(z)) ->
+      (forall z: Real; apply(k, z) = sin(z)) ->
+      (forall x: Real; continuousAt(g, x))
+    [by generalize generalize-cosine-function]
+qed
+
+// `sin` is continuous at every point. Its increment is the mirror combination —
+//
+//     sin(x + h) − sin(x) = sin(x)·(cos(h) − 1) + cos(x)·sin(h)
+//
+// — the SAME two parts as the cosine's, with the coefficients exchanged and no negation. So the
+// paired bound is again `|cos h − 1| + |sin h|`, and the pair the transport lemma takes is
+// (`sin`, `cos`) rather than (`cos`, `sin`): `g` is the function whose continuity is concluded,
+// `k` supplies the second increment, and here the SINE's own increment at zero is the SECOND
+// part while the cosine's is the first — so the two distances arrive in the opposite order and
+// the sum is commuted once.
+theorem theSineIsContinuousEverywhere: forall g, k: Fn;
+  (forall z: Real; apply(g, z) = sin(z)) ->
+  (forall z: Real; apply(k, z) = cos(z)) ->
+  (forall x: Real; continuousAt(g, x))
+proof
+  @continuity-spreads |
+    forall f, j: Fn;
+      continuousAt(f, ZERO) -> continuousAt(j, ZERO) ->
+      (forall x, h: Real;
+      less_or_equal(dist(apply(f, add(x, h)), apply(f, x)),
+      add(dist(apply(f, h), apply(f, ZERO)), dist(apply(j, h), apply(j, ZERO))))) ->
+      (forall x: Real; continuousAt(f, x))
+    [by cite continuityAtZeroSpreadsUnderAPairedIncrementBound]
+  @a-unit-combination-is-bounded |
+    forall a, b, u, v: Real;
+      less_or_equal(abs(a), ONE) -> less_or_equal(abs(b), ONE) ->
+      less_or_equal(abs(add(mul(a, u), mul(b, v))), add(abs(u), abs(v)))
+    [by cite aUnitCombinationIsBoundedByTheParts]
+  @the-sine-of-a-sum |
+    forall a, b: Real;
+      sin(add(a, b)) = add(mul(sin(a), cos(b)), mul(cos(a), sin(b)))
+    [using import(trig_addition) sinAdd]
+  @the-cosine-is-a-unit |
+    forall t: Real; less_or_equal(abs(cos(t)), ONE)
+    [using import(trig_addition) theCosineIsBoundedByOne]
+  @the-sine-is-a-unit |
+    forall t: Real; less_or_equal(abs(sin(t)), ONE)
+    [using import(trig_addition) theSineIsBoundedByOne]
+  @the-sine-is-continuous-at-zero |
+    forall f: Fn; (forall z: Real; apply(f, z) = sin(z)) -> continuousAt(f, ZERO)
+    [by cite theSineIsContinuousAtZero]
+  @the-cosine-is-continuous-at-zero |
+    forall f: Fn; (forall z: Real; apply(f, z) = cos(z)) -> continuousAt(f, ZERO)
+    [by cite theCosineIsContinuousAtZero]
+  @the-cosine-at-zero |
+    cos(ZERO) = ONE
+    [using import(real_trig) cosZero]
+  @the-sine-at-zero |
+    sin(ZERO) = ZERO
+    [using import(real_trig) sinZero]
+  @the-distance-from-zero |
+    forall h: Real; dist(h, ZERO) = abs(h)
+    [using import(lipschitz_at_zero) theDistanceFromZeroIsTheMagnitude]
+  @the-summands-commute |
+    forall x, y: Real; add(x, y) = add(y, x)
+    [using import(real) addIsCommutative]
+  @generalize-sine-function |
+    fix g: Fn {
+      @generalize-cosine-function |
+        fix k: Fn {
+          @given-g-is-the-sine |
+            assume forall z: Real; apply(g, z) = sin(z) {
+              @given-k-is-the-cosine |
+                assume forall z: Real; apply(k, z) = cos(z) {
+                  @g-is-the-sine |
+                    forall z: Real; apply(g, z) = sin(z)
+                    [by hypothesis given-g-is-the-sine]
+                  @k-is-the-cosine |
+                    forall z: Real; apply(k, z) = cos(z)
+                    [by hypothesis given-k-is-the-cosine]
+                  @g-is-continuous-at-zero |
+                    continuousAt(g, ZERO)
+                    [using specialize the-sine-is-continuous-at-zero(g) g-is-the-sine]
+                  @k-is-continuous-at-zero |
+                    continuousAt(k, ZERO)
+                    [using specialize the-cosine-is-continuous-at-zero(k) k-is-the-cosine]
+                  @g-at-zero |
+                    apply(g, ZERO) = sin(ZERO)
+                    [using specialize g-is-the-sine(ZERO)]
+                  @g-at-zero-is-zero |
+                    apply(g, ZERO) = ZERO
+                    [using chain g-at-zero the-sine-at-zero]
+                  @k-at-zero |
+                    apply(k, ZERO) = cos(ZERO)
+                    [using specialize k-is-the-cosine(ZERO)]
+                  @k-at-zero-is-one |
+                    apply(k, ZERO) = ONE
+                    [using chain k-at-zero the-cosine-at-zero]
+                  @generalize-the-point |
+                    fix x: Real {
+                      @generalize-the-shift |
+                        fix h: Real {
+                          @the-sum-formula |
+                            sin(add(x, h)) = add(mul(sin(x), cos(h)), mul(cos(x), sin(h)))
+                            [using specialize the-sine-of-a-sum(x, h)]
+                          @the-increment-regroups |
+                            sub(add(mul(sin(x), cos(h)), mul(cos(x), sin(h))), sin(x))
+                              = add(mul(sin(x), sub(cos(h), ONE)), mul(cos(x), sin(h)))
+                            [using polynomial(real)]
+                          @the-increment-at-the-sum |
+                            sub(sin(add(x, h)), sin(x))
+                              = sub(add(mul(sin(x), cos(h)), mul(cos(x), sin(h))), sin(x))
+                            [by rewrite the-sum-formula]
+                          @the-increment-is-a-combination |
+                            sub(sin(add(x, h)), sin(x))
+                              = add(mul(sin(x), sub(cos(h), ONE)), mul(cos(x), sin(h)))
+                            [using chain the-increment-at-the-sum the-increment-regroups]
+                          @the-sine-coefficient-is-a-unit |
+                            less_or_equal(abs(sin(x)), ONE)
+                            [using specialize the-sine-is-a-unit(x)]
+                          @the-cosine-coefficient-is-a-unit |
+                            less_or_equal(abs(cos(x)), ONE)
+                            [using specialize the-cosine-is-a-unit(x)]
+                          @the-combination-is-bounded |
+                            less_or_equal(
+                              abs(add(mul(sin(x), sub(cos(h), ONE)), mul(cos(x), sin(h)))),
+                              add(abs(sub(cos(h), ONE)), abs(sin(h))))
+                            [using specialize a-unit-combination-is-bounded(sin(x), cos(x), sub(cos(h), ONE), sin(h)) the-sine-coefficient-is-a-unit the-cosine-coefficient-is-a-unit]
+                          @the-increment-magnitude |
+                            abs(sub(sin(add(x, h)), sin(x)))
+                              = abs(add(mul(sin(x), sub(cos(h), ONE)), mul(cos(x), sin(h))))
+                            [by rewrite the-increment-is-a-combination]
+                          @the-increment-is-bounded |
+                            less_or_equal(abs(sub(sin(add(x, h)), sin(x))),
+                              add(abs(sub(cos(h), ONE)), abs(sin(h))))
+                            [by rewrite the-increment-magnitude the-combination-is-bounded]
+                          // THE ORDER DIFFERS FROM THE COSINE'S: here `g` is the sine, so its own
+                          // increment at zero is |sin h| — the SECOND part — and `k`'s is
+                          // |cos h − 1|. Commute the sum once to match what the lemma wants.
+                          @the-parts-commute |
+                            add(abs(sub(cos(h), ONE)), abs(sin(h)))
+                              = add(abs(sin(h)), abs(sub(cos(h), ONE)))
+                            [using specialize the-summands-commute(abs(sub(cos(h), ONE)), abs(sin(h)))]
+                          @the-increment-is-bounded-in-order |
+                            less_or_equal(abs(sub(sin(add(x, h)), sin(x))),
+                              add(abs(sin(h)), abs(sub(cos(h), ONE))))
+                            [by rewrite the-parts-commute the-increment-is-bounded]
+                          // the distances
+                          @the-left-distance |
+                            dist(apply(g, add(x, h)), apply(g, x))
+                              = abs(sub(apply(g, add(x, h)), apply(g, x)))
+                            [by reflexivity]
+                          @g-at-the-sum |
+                            apply(g, add(x, h)) = sin(add(x, h))
+                            [using specialize g-is-the-sine(add(x, h))]
+                          @g-at-the-point |
+                            apply(g, x) = sin(x)
+                            [using specialize g-is-the-sine(x)]
+                          @the-left-distance-at-the-sum |
+                            dist(apply(g, add(x, h)), apply(g, x))
+                              = abs(sub(sin(add(x, h)), apply(g, x)))
+                            [by rewrite g-at-the-sum the-left-distance]
+                          @the-left-distance-resolved |
+                            dist(apply(g, add(x, h)), apply(g, x))
+                              = abs(sub(sin(add(x, h)), sin(x)))
+                            [by rewrite g-at-the-point the-left-distance-at-the-sum]
+                          @the-g-increment-at-zero |
+                            dist(apply(g, h), apply(g, ZERO))
+                              = abs(sub(apply(g, h), apply(g, ZERO)))
+                            [by reflexivity]
+                          @g-at-the-shift |
+                            apply(g, h) = sin(h)
+                            [using specialize g-is-the-sine(h)]
+                          @the-g-increment-with-the-value |
+                            dist(apply(g, h), apply(g, ZERO)) = abs(sub(sin(h), apply(g, ZERO)))
+                            [by rewrite g-at-the-shift the-g-increment-at-zero]
+                          @the-g-increment-at-the-zero-value |
+                            dist(apply(g, h), apply(g, ZERO)) = abs(sub(sin(h), ZERO))
+                            [by rewrite g-at-zero-is-zero the-g-increment-with-the-value]
+                          @the-sine-from-zero |
+                            dist(sin(h), ZERO) = abs(sin(h))
+                            [using specialize the-distance-from-zero(sin(h))]
+                          @the-g-increment-resolved |
+                            dist(apply(g, h), apply(g, ZERO)) = abs(sin(h))
+                            [using chain the-g-increment-at-the-zero-value the-sine-from-zero]
+                          @the-k-increment-at-zero |
+                            dist(apply(k, h), apply(k, ZERO))
+                              = abs(sub(apply(k, h), apply(k, ZERO)))
+                            [by reflexivity]
+                          @k-at-the-shift |
+                            apply(k, h) = cos(h)
+                            [using specialize k-is-the-cosine(h)]
+                          @the-k-increment-with-the-value |
+                            dist(apply(k, h), apply(k, ZERO)) = abs(sub(cos(h), apply(k, ZERO)))
+                            [by rewrite k-at-the-shift the-k-increment-at-zero]
+                          @the-k-increment-resolved |
+                            dist(apply(k, h), apply(k, ZERO)) = abs(sub(cos(h), ONE))
+                            [by rewrite k-at-zero-is-one the-k-increment-with-the-value]
+                          // assemble
+                          @the-bound-in-the-left-distance |
+                            less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                              add(abs(sin(h)), abs(sub(cos(h), ONE))))
+                            [by rewrite the-left-distance-resolved the-increment-is-bounded-in-order]
+                          @the-bound-with-the-g-increment |
+                            less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                              add(dist(apply(g, h), apply(g, ZERO)), abs(sub(cos(h), ONE))))
+                            [by rewrite the-g-increment-resolved the-bound-in-the-left-distance]
+                          @conclusion-at-the-shift |
+                            less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                              add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                            [by rewrite the-k-increment-resolved the-bound-with-the-g-increment]
+                        }
+                      @the-bound-at-every-shift |
+                        forall h: Real;
+                          less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                          add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                        [by generalize generalize-the-shift]
+                    }
+                  @the-increment-bound |
+                    forall x, h: Real;
+                      less_or_equal(dist(apply(g, add(x, h)), apply(g, x)),
+                      add(dist(apply(g, h), apply(g, ZERO)), dist(apply(k, h), apply(k, ZERO))))
+                    [by generalize generalize-the-point]
+                  @conclusion-with-both |
+                    forall x: Real; continuousAt(g, x)
+                    [using specialize continuity-spreads(g, k) g-is-continuous-at-zero k-is-continuous-at-zero the-increment-bound]
+                }
+              @conclusion-with-the-sine |
+                (forall z: Real; apply(k, z) = cos(z)) -> (forall x: Real; continuousAt(g, x))
+                [by discharge given-k-is-the-cosine]
+            }
+          @conclusion-at-k |
+            (forall z: Real; apply(g, z) = sin(z)) ->
+              (forall z: Real; apply(k, z) = cos(z)) ->
+              (forall x: Real; continuousAt(g, x))
+            [by discharge given-g-is-the-sine]
+        }
+      @discharge-k |
+        forall k: Fn;
+          (forall z: Real; apply(g, z) = sin(z)) ->
+          (forall z: Real; apply(k, z) = cos(z)) ->
+          (forall x: Real; continuousAt(g, x))
+        [by generalize generalize-cosine-function]
+    }
+  @conclusion |
+    forall g, k: Fn;
+      (forall z: Real; apply(g, z) = sin(z)) ->
+      (forall z: Real; apply(k, z) = cos(z)) ->
+      (forall x: Real; continuousAt(g, x))
+    [by generalize generalize-sine-function]
+qed

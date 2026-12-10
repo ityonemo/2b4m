@@ -133,6 +133,9 @@ pub fn accelerant(
 /// real token prints its source span.
 pub fn tokenText(interner: *const InternPool, source: []const u8, t: Token) []const u8 {
     if (t.tag == .symbol) {
+        // a namespaced symbol token carries the NAME itself; the exact and term-derived forms
+        // carry the entity (see Elab.resolveSymbolTok)
+        if (t.qualifier != .universe and t.qualifier != InternPool.Index.none) return interner.stringBytes(t.name);
         const nm = interner.nameOf(t.name);
         return if (nm == InternPool.Index.none) "_" else interner.stringBytes(nm);
     }
@@ -634,12 +637,12 @@ fn resolveTower(arena: Allocator, loaded: root.LoadedProject, models: []const []
     const file_ix = loaded.context.fileIndex(root_path) catch return error.OutOfMemory;
     const ns = loaded.interner.namespace(.universe, file_ix) catch return error.OutOfMemory;
 
-    // compose from the INNERMOST outward, so the leftmost flag ends up the outer overlay.
+    // compose LEFT TO RIGHT: `--model A --model B` is A ∘ B, A the ambient model and B the one
+    // cited under it, which is what `Prove` builds. The accumulated composite is always the
+    // OUTER of the next step — a composed model is complete as an outer, not as an inner
+    // (`InternPool.composeModelWith`).
     var space: InternPool.Index = .universe;
-    var i = models.len;
-    while (i > 0) {
-        i -= 1;
-        const name = models[i];
+    for (models) |name| {
         const name_id = loaded.interner.internString(name) catch return error.OutOfMemory;
         const st = loaded.context.idents.lookup(loaded.context.io, .{ .namespace = ns, .name = name_id }) orelse
             return .{ .err = try std.fmt.allocPrint(arena, "error: no model '{s}' in this file\n", .{name}) };
@@ -649,13 +652,13 @@ fn resolveTower(arena: Allocator, loaded: root.LoadedProject, models: []const []
         };
         if (loaded.interner.keyOf(ix) != .model)
             return .{ .err = try std.fmt.allocPrint(arena, "error: '{s}' is not a model\n", .{name}) };
-        // the innermost flag IS the space; each further one composes OVER it. Composing with
-        // the universe is not the identity here — `composeModel` reads `inner` as a model —
-        // so the first iteration must take `ix` directly.
+        // the first flag IS the space; each further one is cited UNDER it. Composing with the
+        // universe is not the identity here — `composeModel` reads `inner` as a model — so the
+        // first iteration must take `ix` directly.
         space = if (space == .universe)
             ix
         else
-            loaded.interner.composeModel(loaded.context.io, ix, space) catch return error.OutOfMemory;
+            loaded.context.composeModel(space, ix) catch return error.OutOfMemory;
     }
     return .{ .ok = space };
 }

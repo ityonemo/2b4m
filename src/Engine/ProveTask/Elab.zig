@@ -1068,10 +1068,10 @@ fn resolveQualified(self: *Elab, tok: lexer.Token) Error!Qualified {
 /// an alias mapping leaking onto its siblings or its root.
 fn lookupIdent(self: *Elab, ns: InternPool.Index, name: StrId) ?InternPool.Index {
     if (self.idents.lookup(self.io, .{ .namespace = ns, .name = name })) |state| switch (state) {
-        // BY NAME, not only by Index: a model mapping written at an ALIAS binds that NAME, and
+        // BY NAME, not by Index: a model maps the spellings its block writes, and
         // alias-collapse makes sibling aliases of one origin a single Index (see
-        // `InternPool.applyModelNamed`). CLIMB the alias chain one hop at a time, so a name
-        // that aliases a mapped name follows it (`Done.via` is that edge).
+        // `IdentKV.modelImage`). The climb follows the alias chain one hop at a time, so a
+        // name that aliases a mapped name follows it (`Done.via` is that edge).
         .done => |d| return self.modelImageOf(ns, name, d),
         .in_flight => return null,
     };
@@ -1168,26 +1168,32 @@ pub fn lookupIdentPub(self: *Elab, ns: InternPool.Index, name: StrId) ?InternPoo
     return self.lookupIdent(ns, name);
 }
 
-/// A `.symbol` token's identity (see lexer.Token.Tag.symbol): the Index it carries, under the
-/// ambient model like any resolved name — or EXACT (qualifier `.universe`: the parent-space
-/// symbol, no model). Null for an ordinary name token.
-pub fn resolveSymbolTok(self: *const Elab, tok: lexer.Token) ?InternPool.Index {
+/// A `.symbol` token's identity (see lexer.Token.Tag.symbol), under the ambient model like any
+/// resolved name — or EXACT (qualifier `.universe`: the parent-space symbol, no model). Null
+/// for an ordinary name token.
+pub fn resolveSymbolTok(self: *Elab, tok: lexer.Token) ?InternPool.Index {
     if (tok.tag != .symbol) return null;
     // A MODEL IS APPLIED ONCE PER `using model(M)` CITATION: the cited proof is interpreted as
     // a whole (and cached under `(M, src_file).thm`). Its mapping table is origin → origin and
-    // never changes; what varies is which table a name resolution consults. Two kinds of
+    // never changes; what varies is which table a name resolution consults. Three kinds of
     // stamped symbol, told apart by the qualifier:
-    //   `.universe` — FINAL. The Index came out of a TERM produced INSIDE that one application
-    //                 (an accelerant's synthetic, a guard term): it is already interpreted.
-    //                 Applying the model to it again is a second application, wrong whenever
-    //                 a model's sources and targets overlap (`set.Element: Set` + `set.Set:
-    //                 Collection`; `Thing: Part` with `Part = Thing where inPart`).
-    //   `.none`     — a NAME from the cited source text, resolved early. `Expand` stamps a
-    //                 define body's globals this way for hygiene (they resolve in the define's
-    //                 own file, not the use site); the application interprets them here, the
-    //                 same as a written name in `lookupIdent`.
+    //   `.universe`   — FINAL. The Index came out of a TERM produced INSIDE that one
+    //                   application (an accelerant's synthetic, a guard term): it is already
+    //                   interpreted. Applying the model to it again is a second application,
+    //                   wrong whenever a model's sources and targets overlap (`set.Element:
+    //                   Set` + `set.Set: Collection`; `Thing: Part` with `Part = Thing where
+    //                   inPart`).
+    //   a NAMESPACE   — a NAME from a define body, stamped by `Expand` with the namespace it
+    //                   resolves in (hygiene: the define's own file, not the use site). The
+    //                   application interprets it here BY NAME, the same as a name written in
+    //                   the proof — so a model that moves one spelling of an entity and not
+    //                   another sees which one the define body used.
+    //   `.none`       — an Index from a delaborated TERM re-read in source space
+    //                   (`Delaborate.run`). No spelling survives a term, so the Index form of
+    //                   the model applies; exact whenever the model sends the entity one way.
     if (tok.qualifier == .universe) return tok.name;
-    return self.interner.applyModel(self.model, tok.name);
+    if (tok.qualifier == InternPool.Index.none) return self.interner.applyModel(self.model, tok.name);
+    return self.lookupIdent(tok.qualifier, tok.name);
 }
 
 /// Current expr-local scope depth — pair with `scopeTruncate` to bracket lambda binders.
@@ -1210,7 +1216,10 @@ fn text(self: *const Elab, t: lexer.Token) []const u8 {
     // A SYNTHETIC token (accelerant-generated AST) has an empty source span (start == end) but
     // carries the real interned name — render that so a diagnostic on generated code names the
     // identifier instead of an empty slice. Real tokens span their source text.
-    if (t.tag == .symbol) return self.interner.stringBytes(self.interner.nameOf(t.name));
+    if (t.tag == .symbol) return if (t.qualifier == .universe or t.qualifier == InternPool.Index.none)
+        self.interner.stringBytes(self.interner.nameOf(t.name))
+    else
+        self.interner.stringBytes(t.name);
     if (t.start == t.end and t.name != InternPool.Index.none) {
         // a hygienic `name#N` (an expanded define's binder) renders as the name the author wrote.
         const bytes = self.interner.stringBytes(t.name);

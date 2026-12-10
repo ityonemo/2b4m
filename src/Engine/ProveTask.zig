@@ -497,7 +497,31 @@ const AliasOutcome = enum { handled, not_alias };
 /// file/ns, then FactKV demand.
 fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Key) std.mem.Allocator.Error!AliasOutcome {
     const fid = self.fileOf(task.file) orelse return .not_alias; // locate reports it
-    const decl = self.declOf(fid, task.name) orelse return .not_alias; // locate reports "not found"
+    const decl = self.declOf(fid, task.name) orelse {
+        // A DEFINITION CLAUSE OF AN ALIASED SYMBOL. `oper sub = real.sub` carries real.sub's
+        // clauses under THIS file's spelling: `definition{sub}{k}` here — the name `polynomial`
+        // emits and `[by definition(k) sub]` writes — is an alias of the origin's clause k. A
+        // two-role file leans on this to speak of ℝ's `sub` in its own spelling, which a model
+        // can then discharge arm for arm (`ModelTask.definitionOrigin`).
+        const parts = InternPool.definitionClauseParts(self.interner.stringBytes(task.name)) orelse return .not_alias;
+        const sym_id = self.interner.internString(parts.symbol) catch return error.OutOfMemory;
+        const sym_decl = self.declOf(fid, sym_id) orelse return .not_alias;
+        const sym_alias: ast.Alias = switch (sym_decl.*) {
+            .func => |f| switch (f) {
+                .alias => |x| x,
+                .local => return .not_alias,
+            },
+            .pred => |p| switch (p) {
+                .alias => |x| x,
+                .local => return .not_alias,
+            },
+            else => return .not_alias,
+        };
+        const arm = std.fmt.parseInt(usize, parts.arm, 10) catch return .not_alias;
+        var clause_tok = sym_alias.target;
+        clause_tok.name = try self.interner.definitionClauseName(self.arena, self.interner.stringBytes(sym_alias.target.name), arm);
+        return bindAlias(self, task, h, key, clause_tok);
+    };
     const alias: ast.Alias = switch (decl.*) {
         // `fact X = ns.y` — the kind-agnostic re-export, alias-only by construction.
         .fact => |x| x,
@@ -511,7 +535,15 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
         },
         else => return .not_alias,
     };
-    const target = (try demandFactTarget(self, task, h, alias.target)) orelse return .handled; // suspended/diagnosed
+    return bindAlias(self, task, h, key, alias.target);
+}
+
+/// Bind the alias `key` to the fact its `target` token names (resolved in `task.file`): the
+/// shared tail of a written fact alias and of an aliased definition symbol's clause.
+fn bindAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Key, target_tok: lexer.Token) std.mem.Allocator.Error!AliasOutcome {
+    const fid = self.fileOf(task.file) orelse return .not_alias;
+    const alias_target = target_tok;
+    const target = (try demandFactTarget(self, task, h, alias_target)) orelse return .handled; // suspended/diagnosed
     // A `fact` alias is a RE-EXPORT, so it is the other way a lemma could leave its file: the
     // citation that reads the alias is local and passes `Site.requireExported`, while the
     // alias itself crosses the boundary. Checked here, where the ORIGIN file and name are
@@ -520,13 +552,30 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
         if (self.fileOf(target.file)) |ofid| {
             if (self.declOf(ofid, target.name)) |od| {
                 if (od.* == .theorem and od.theorem == .local and !od.theorem.local.fact.exported) {
-                    try self.sink.add(@intFromEnum(fid), alias.target.start, "'{s}' is a `lemma`: it is not exported, so another file cannot re-export it either. Make it a `theorem` where it is declared (and add its `intheory` entry).", .{self.interner.stringBytes(target.name)});
+                    try self.sink.add(@intFromEnum(fid), alias_target.start, "'{s}' is a `lemma`: it is not exported, so another file cannot re-export it either. Make it a `theorem` where it is declared (and add its `intheory` entry).", .{self.interner.stringBytes(target.name)});
                     return .handled;
                 }
             }
         }
     }
     var origin = target.index;
+    // the hop is recorded with the collapse: a model maps NAMES, so resolving this alias
+    // under one must be able to ask whether its immediate target is mapped (`FactKV.modelImage`).
+    const via = FactKV.Key{ .namespace = try self.interner.namespace(.universe, target.file), .name = target.name };
+    // A MODEL THAT NAMES THIS ALIAS DISCHARGES IT. A `<-` written at the alias (or at a name up
+    // its chain) makes the alias denote the discharging local fact, whatever its origin's kind —
+    // this is how a two-role source file states its interface: `fact theMagnitudeOfAProduct =
+    // real_abs.absOfAProduct` is ℝ's theorem at home and ℂ's `absMul` under ℂ's model. Asked by
+    // name, exactly as a citation is. The transfer below is for a theorem the model leaves to
+    // materialize through its mapped axioms.
+    if (task.model != InternPool.Index.none and task.model != .universe) {
+        const uns = try self.interner.namespace(.universe, task.file);
+        const image = self.interner.lexicalImageOf(task.model, uns, task.name, origin) orelse self.facts.modelImage(self.io, task.model, via, origin);
+        if (image != origin) {
+            try self.facts.publishExisting(self.io, key, image, via);
+            return .handled;
+        }
+    }
     // UNDER A MODEL TRANSFER, an aliased THEOREM binds to its TRANSFERRED copy, keyed on the
     // ORIGIN file `(model, origin_file).origin_name` — re-proved under the model there. A
     // model is an overlay over the whole universe, not scoped to one file: the borrowed
@@ -547,11 +596,11 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
                 return .handled;
             },
         } else {
-            h.suspendOn(try h.rackIndexed(try ProveTask.new(self.arena, .{ .file = target.file, .name = target.name, .loc = alias.target.start, .loc_file = task.file, .model = task.model, .parent = task.parent })));
+            h.suspendOn(try h.rackIndexed(try ProveTask.new(self.arena, .{ .file = target.file, .name = target.name, .loc = alias_target.start, .loc_file = task.file, .model = task.model, .parent = task.parent })));
             return .handled;
         }
     }
-    try self.facts.publishExisting(self.io, key, origin);
+    try self.facts.publishExisting(self.io, key, origin, via);
     return .handled;
 }
 

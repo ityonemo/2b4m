@@ -426,8 +426,17 @@ fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, sourc
     };
     const carrier = self.interner.carrierOf(parent);
     if (expanded.* == .call and expanded.call.callee.tag == .symbol) {
-        // an opaque predicate (resolved to its identity by the pass): unary over the carrier.
-        const ix = expanded.call.callee.name;
+        // an opaque predicate, resolved by the pass: unary over the carrier. The pass stamps
+        // the NAME with the namespace it resolved in (or, exact, the Index itself); a fetch
+        // resolves in the universe, so the name is looked up plainly — no model applies here.
+        const callee = expanded.call.callee;
+        const ix: InternPool.Index = if (callee.qualifier == .universe or callee.qualifier == InternPool.Index.none) callee.name else blk: {
+            const st = self.idents.lookup(self.io, .{ .namespace = callee.qualifier, .name = callee.name }) orelse return error.Unresolved;
+            break :blk switch (st) {
+                .done => |d| d.index,
+                .in_flight => return error.Unresolved,
+            };
+        };
         const cb = switch (self.interner.keyOf(ix)) {
             .pred => |c| c,
             else => {

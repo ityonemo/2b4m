@@ -1,0 +1,362 @@
+// std/complex/power.b4m — NATURAL POWERS z^n on ℂ.
+//
+// `power` lived in `std/complex/polar.b4m` until Euler's formula needed it. The dependency it
+// created was a CYCLE: `std/complex/exp.b4m` uses `power` (for the embedded-real powers and the
+// normed-series model), `polar.b4m`'s addition formulas now come FROM Euler in that file, and
+// `power` declared inside `polar.b4m` put `polar` both above and below `exp`.
+//
+// It was never a polar fact anyway — `z^n` needs only multiplication. WHAT IS HERE: the
+// operation, its two recursion axioms, and what multiplication alone proves — `1^n = 1` and
+// `|z^n| = |z|^n`, plus `re`/`im` of `ONE`, which the modulus fact routes through. DeMoivre and
+// the roots of unity read `cis` and so stay in `polar.b4m`.
+theory complex <<< "std/complex.b4m"
+theory real <<< "std/real.b4m"
+theory complex_modulus <<< "std/complex/modulus.b4m"
+theory peano <<< "std/peano.b4m"
+theory real_units <<< "std/real/units.b4m"
+
+sort Complex = complex.Complex
+const ONE = complex.ONE
+oper mul = complex.mul
+oper fromReal = complex.fromReal
+oper re = complex.re
+oper im = complex.im
+fact fromRealOne = complex.fromRealOne
+fact reOfReal = complex.reOfReal
+fact imOfReal = complex.imOfReal
+fact mulOneLeft = complex.mulOneLeft
+
+
+sort Real = real.Real
+const REAL_ZERO = real.ZERO
+const REAL_ONE = real.ONE
+oper real_add = real.add
+oper real_mul = real.mul
+oper real_neg = real.neg
+const i = complex.i
+fact reOfI = complex.reOfI
+fact imOfI = complex.imOfI
+fact reMul = complex.reMul
+fact imMul = complex.imMul
+oper abs = complex_modulus.abs
+oper real_power = real_units.power
+fact rpowZero = real_units.powerZero
+fact rpowSucc = real_units.powerSucc
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+fact induction = peano.induction
+
+// natural powers z^n on ℂ.
+oper power(z: Complex, n: Nat) => Complex
+axiom powerZero: forall z: Complex; power(z, NAT_ZERO) = ONE
+axiom powerSucc: forall z: Complex; forall n: Nat; power(z, succ(n)) = mul(power(z, n), z)
+
+// What this file proves (verified manifest):
+intheory reOfImaginaryTerm
+intheory imOfImaginaryTerm
+intheory reOfOne
+intheory imOfOne
+intheory powerOfOne
+intheory theModulusOfAPowerIsThePowerOfTheModulus
+intheory reOfImaginaryTerm
+
+// the parts of 1.
+theorem reOfOne: re(ONE) = REAL_ONE
+proof
+  @one-embedded |
+    fromReal(REAL_ONE) = ONE
+    [by cite fromRealOne]
+  @re-of-embedded |
+    re(fromReal(REAL_ONE)) = REAL_ONE
+    [using specialize reOfReal(REAL_ONE)]
+  @conclusion |
+    re(ONE) = REAL_ONE
+    [by rewrite one-embedded re-of-embedded]
+qed
+
+theorem imOfOne: im(ONE) = REAL_ZERO
+proof
+  @one-embedded |
+    fromReal(REAL_ONE) = ONE
+    [by cite fromRealOne]
+  @im-of-embedded |
+    im(fromReal(REAL_ONE)) = REAL_ZERO
+    [using specialize imOfReal(REAL_ONE)]
+  @conclusion |
+    im(ONE) = REAL_ZERO
+    [by rewrite one-embedded im-of-embedded]
+qed
+
+
+// 1^k = 1.
+theorem powerOfOne: forall k: Nat; power(ONE, k) = ONE
+proof
+  @base-case |
+    power(ONE, NAT_ZERO) = ONE
+    [using specialize powerZero(ONE)]
+  @induction-step |
+    fix m: Nat {
+      @given-inductive-hypothesis |
+        assume power(ONE, m) = ONE {
+          @inductive-hypothesis |
+            power(ONE, m) = ONE
+            [by hypothesis given-inductive-hypothesis]
+          @next-power |
+            power(ONE, succ(m)) = mul(power(ONE, m), ONE)
+            [using specialize powerSucc(ONE, m)]
+          @next-power-with-hypothesis |
+            power(ONE, succ(m)) = mul(ONE, ONE)
+            [by rewrite inductive-hypothesis next-power]
+          @one-times-one |
+            mul(ONE, ONE) = ONE
+            [using specialize mulOneLeft(ONE)]
+          @conclusion-step |
+            power(ONE, succ(m)) = ONE
+            [using chain next-power-with-hypothesis one-times-one]
+        }
+      @induction-step-at-m |
+        power(ONE, m) = ONE -> power(ONE, succ(m)) = ONE
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-m |
+    forall m: Nat; power(ONE, m) = ONE -> power(ONE, succ(m)) = ONE
+    [by generalize induction-step]
+  @conclusion |
+    forall k: Nat; power(ONE, k) = ONE
+    [using instantiation induction((fun m: Nat => power(ONE, m) = ONE)) base-case induction-step-for-all-m]
+qed
+
+// THE MODULUS OF A POWER IS THE POWER OF THE MODULUS: `|z^n| = |z|^n`.
+//
+// Induction on `n` over `absMul`. The base is `|1| = 1 = |z|^0`, and each step splits one
+// factor off both sides.
+//
+// WHAT IT IS FOR: a Dirichlet character`s values are roots of unity, so `|chi(u)|^|G| = 1`,
+// and `aPositiveRootOfUnityIsOne` then gives `|chi(u)| = 1`. That is the bound an L-series
+// term needs against a p-series term.
+theorem theModulusOfAPowerIsThePowerOfTheModulus: forall z: Complex; forall n: Nat;
+  abs(power(z, n)) = real_power(abs(z), n)
+proof
+  @abs-of-a-product |
+    forall u, v: Complex; abs(mul(u, v)) = real.mul(abs(u), abs(v))
+    [using import(complex_modulus) absMul]
+  // |1| = 1, by routing ONE through `fromReal(1)`: their components agree, so
+  // `complexEq` identifies them and the embedded-modulus fact applies.
+  @the-embedded-modulus |
+    forall r: real.Real;
+      real.less_or_equal(real.ZERO, r) -> abs(fromReal(r)) = r
+    [using import(complex_modulus) theModulusOfANonnegativeRealIsItself]
+  @complex-eq-mp |
+    forall a, b: Complex; re(a) = re(b) -> im(a) = im(b) -> a = b
+    [using import(complex) complexEq]
+  @re-of-one-mp |
+    re(ONE) = real.ONE
+    [by cite reOfOne]
+  @im-of-one-mp |
+    im(ONE) = real.ZERO
+    [by cite imOfOne]
+  @re-of-an-embedding-mp |
+    forall r: real.Real; re(fromReal(r)) = r
+    [using import(complex) reOfReal]
+  @im-of-an-embedding-mp |
+    forall r: real.Real; im(fromReal(r)) = real.ZERO
+    [using import(complex) imOfReal]
+  @re-of-embedded-one |
+    re(fromReal(real.ONE)) = real.ONE
+    [using specialize re-of-an-embedding-mp(real.ONE)]
+  @im-of-embedded-one |
+    im(fromReal(real.ONE)) = real.ZERO
+    [using specialize im-of-an-embedding-mp(real.ONE)]
+  @re-of-embedded-one-flipped |
+    real.ONE = re(fromReal(real.ONE))
+    [by symmetry re-of-embedded-one]
+  @im-of-embedded-one-flipped |
+    real.ZERO = im(fromReal(real.ONE))
+    [by symmetry im-of-embedded-one]
+  @the-real-parts-agree |
+    re(ONE) = re(fromReal(real.ONE))
+    [using chain re-of-one-mp re-of-embedded-one-flipped]
+  @the-imaginary-parts-agree |
+    im(ONE) = im(fromReal(real.ONE))
+    [using chain im-of-one-mp im-of-embedded-one-flipped]
+  @one-is-the-embedded-one |
+    ONE = fromReal(real.ONE)
+    [using specialize complex-eq-mp(ONE, fromReal(real.ONE)) the-real-parts-agree the-imaginary-parts-agree]
+  @one-is-nonnegative-mp |
+    real.less_or_equal(real.ZERO, real.ONE)
+    [using import(real) zeroLessOrEqualOne]
+  @the-embedded-modulus-at-one |
+    abs(fromReal(real.ONE)) = real.ONE
+    [using specialize the-embedded-modulus(real.ONE) one-is-nonnegative-mp]
+  @the-modulus-of-one |
+    abs(ONE) = real.ONE
+    [by rewrite one-is-the-embedded-one the-embedded-modulus-at-one]
+  @real-power-zero |
+    forall x: real.Real; real_power(x, NAT_ZERO) = real.ONE
+    [using import(real_units) powerZero]
+  @real-power-succ |
+    forall x: real.Real; forall k: Nat;
+      real_power(x, succ(k)) = real.mul(real_power(x, k), x)
+    [using import(real_units) powerSucc]
+  @complex-power-zero |
+    forall u: Complex; power(u, NAT_ZERO) = ONE
+    [by cite powerZero]
+  @complex-power-succ |
+    forall u: Complex; forall k: Nat; power(u, succ(k)) = mul(power(u, k), u)
+    [by cite powerSucc]
+  @generalize-value-mp |
+    fix z: Complex {
+      @the-complex-power-at-zero |
+        power(z, NAT_ZERO) = ONE
+        [using specialize complex-power-zero(z)]
+      @the-real-power-at-zero |
+        real_power(abs(z), NAT_ZERO) = real.ONE
+        [using specialize real-power-zero(abs(z))]
+      @the-modulus-at-zero |
+        abs(power(z, NAT_ZERO)) = real.ONE
+        [by rewrite the-complex-power-at-zero the-modulus-of-one]
+      @the-real-power-at-zero-flipped |
+        real.ONE = real_power(abs(z), NAT_ZERO)
+        [by symmetry the-real-power-at-zero]
+      @base-case-mp |
+        abs(power(z, NAT_ZERO)) = real_power(abs(z), NAT_ZERO)
+        [using chain the-modulus-at-zero the-real-power-at-zero-flipped]
+      @generalize-exponent-mp |
+        fix n: Nat {
+          @given-inductive-hypothesis-mp |
+            assume abs(power(z, n)) = real_power(abs(z), n) {
+              @inductive-hypothesis-mp |
+                abs(power(z, n)) = real_power(abs(z), n)
+                [by hypothesis given-inductive-hypothesis-mp]
+              // |z^(n+1)| = |z^n * z| = |z^n| * |z| = |z|^n * |z| = |z|^(n+1)
+              @the-complex-power-steps |
+                power(z, succ(n)) = mul(power(z, n), z)
+                [using specialize complex-power-succ(z, n)]
+              @the-modulus-of-the-step |
+                abs(mul(power(z, n), z)) = real.mul(abs(power(z, n)), abs(z))
+                [using specialize abs-of-a-product(power(z, n), z)]
+              @the-modulus-at-the-next |
+                abs(power(z, succ(n))) = real.mul(abs(power(z, n)), abs(z))
+                [by rewrite the-complex-power-steps the-modulus-of-the-step]
+              @the-modulus-with-the-hypothesis |
+                abs(power(z, succ(n))) = real.mul(real_power(abs(z), n), abs(z))
+                [by rewrite inductive-hypothesis-mp the-modulus-at-the-next]
+              @the-real-power-steps |
+                real_power(abs(z), succ(n)) = real.mul(real_power(abs(z), n), abs(z))
+                [using specialize real-power-succ(abs(z), n)]
+              @the-real-power-steps-flipped |
+                real.mul(real_power(abs(z), n), abs(z)) = real_power(abs(z), succ(n))
+                [by symmetry the-real-power-steps]
+              @conclusion-step-mp |
+                abs(power(z, succ(n))) = real_power(abs(z), succ(n))
+                [using chain the-modulus-with-the-hypothesis the-real-power-steps-flipped]
+            }
+          @conclusion-at-n-mp |
+            abs(power(z, n)) = real_power(abs(z), n) ->
+              abs(power(z, succ(n))) = real_power(abs(z), succ(n))
+            [by discharge given-inductive-hypothesis-mp]
+        }
+      @induction-step-mp |
+        forall n: Nat;
+          abs(power(z, n)) = real_power(abs(z), n) ->
+          abs(power(z, succ(n))) = real_power(abs(z), succ(n))
+        [by generalize generalize-exponent-mp]
+      @discharge-value-mp |
+        forall n: Nat; abs(power(z, n)) = real_power(abs(z), n)
+        [using instantiation peano.induction((fun n: Nat => abs(power(z, n)) = real_power(abs(z), n))) base-case-mp induction-step-mp]
+    }
+  @conclusion |
+    forall z: Complex; forall n: Nat; abs(power(z, n)) = real_power(abs(z), n)
+    [by generalize generalize-value-mp]
+qed
+
+// -- the parts of cis ------------------------------------------------------------------------
+
+// re(x·i) = 0 and im(x·i) = x for a real x.
+theorem reOfImaginaryTerm: forall x: Real; re(mul(fromReal(x), i)) = REAL_ZERO
+proof
+  @generalize-x |
+    fix x: Real {
+      @product-parts |
+        re(mul(fromReal(x), i)) = real_add(real_mul(re(fromReal(x)), re(i)), real_neg(real_mul(im(fromReal(x)), im(i))))
+        [using specialize reMul(fromReal(x), i)]
+      @re-of-x |
+        re(fromReal(x)) = x
+        [using specialize reOfReal(x)]
+      @im-of-x |
+        im(fromReal(x)) = REAL_ZERO
+        [using specialize imOfReal(x)]
+      @re-of-i |
+        re(i) = REAL_ZERO
+        [by cite reOfI]
+      @im-of-i |
+        im(i) = REAL_ONE
+        [by cite imOfI]
+      @with-re-x |
+        re(mul(fromReal(x), i)) = real_add(real_mul(x, re(i)), real_neg(real_mul(im(fromReal(x)), im(i))))
+        [by rewrite re-of-x product-parts]
+      @with-im-x |
+        re(mul(fromReal(x), i)) = real_add(real_mul(x, re(i)), real_neg(real_mul(REAL_ZERO, im(i))))
+        [by rewrite im-of-x with-re-x]
+      @with-re-i |
+        re(mul(fromReal(x), i)) = real_add(real_mul(x, REAL_ZERO), real_neg(real_mul(REAL_ZERO, im(i))))
+        [by rewrite re-of-i with-im-x]
+      @with-parts |
+        re(mul(fromReal(x), i)) = real_add(real_mul(x, REAL_ZERO), real_neg(real_mul(REAL_ZERO, REAL_ONE)))
+        [by rewrite im-of-i with-re-i]
+      @arithmetic |
+        real_add(real_mul(x, REAL_ZERO), real_neg(real_mul(REAL_ZERO, REAL_ONE))) = REAL_ZERO
+        [using polynomial(real)]
+      @conclusion-re |
+        re(mul(fromReal(x), i)) = REAL_ZERO
+        [using chain with-parts arithmetic]
+    }
+  @conclusion |
+    forall x: Real; re(mul(fromReal(x), i)) = REAL_ZERO
+    [by generalize generalize-x]
+qed
+
+theorem imOfImaginaryTerm: forall x: Real; im(mul(fromReal(x), i)) = x
+proof
+  @generalize-x |
+    fix x: Real {
+      @product-parts |
+        im(mul(fromReal(x), i)) = real_add(real_mul(re(fromReal(x)), im(i)), real_mul(im(fromReal(x)), re(i)))
+        [using specialize imMul(fromReal(x), i)]
+      @re-of-x |
+        re(fromReal(x)) = x
+        [using specialize reOfReal(x)]
+      @im-of-x |
+        im(fromReal(x)) = REAL_ZERO
+        [using specialize imOfReal(x)]
+      @re-of-i |
+        re(i) = REAL_ZERO
+        [by cite reOfI]
+      @im-of-i |
+        im(i) = REAL_ONE
+        [by cite imOfI]
+      @with-re-x |
+        im(mul(fromReal(x), i)) = real_add(real_mul(x, im(i)), real_mul(im(fromReal(x)), re(i)))
+        [by rewrite re-of-x product-parts]
+      @with-im-x |
+        im(mul(fromReal(x), i)) = real_add(real_mul(x, im(i)), real_mul(REAL_ZERO, re(i)))
+        [by rewrite im-of-x with-re-x]
+      @with-re-i |
+        im(mul(fromReal(x), i)) = real_add(real_mul(x, im(i)), real_mul(REAL_ZERO, REAL_ZERO))
+        [by rewrite re-of-i with-im-x]
+      @with-parts |
+        im(mul(fromReal(x), i)) = real_add(real_mul(x, REAL_ONE), real_mul(REAL_ZERO, REAL_ZERO))
+        [by rewrite im-of-i with-re-i]
+      @arithmetic |
+        real_add(real_mul(x, REAL_ONE), real_mul(REAL_ZERO, REAL_ZERO)) = x
+        [using polynomial(real)]
+      @conclusion-im |
+        im(mul(fromReal(x), i)) = x
+        [using chain with-parts arithmetic]
+    }
+  @conclusion |
+    forall x: Real; im(mul(fromReal(x), i)) = x
+    [by generalize generalize-x]
+qed

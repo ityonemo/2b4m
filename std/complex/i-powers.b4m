@@ -1,0 +1,283 @@
+// std/complex/i-powers.b4m — the POWERS OF `i`, by index parity.
+//
+// `i² = −1`, so the powers of `i` run `1, i, −1, −i, 1, …` with period four, and a power at an
+// EVEN index is real while a power at an ODD index is `i` times a real:
+//
+//     i^(2k)   = (−1)^k            i^(2k+1) = i · (−1)^k
+//
+// WHAT THEY ARE FOR. Separating `exp(i·t)`'s series into its real and imaginary parts, term by
+// term: at an even index the term is a real multiple of `(−1)^k`, at an odd index it is `i` times
+// one. These two facts are what make that separation an algebraic step rather than an induction
+// at the point of use.
+//
+// THE INDEX IS WRITTEN AS A DOUBLING, `add(k, k)`, not as `mul(TWO, k)`: ℕ has no `TWO` constant,
+// and the successor step of each induction is an addition anyway, so the doubled form is what the
+// proofs here and the proofs that read them both want.
+theory peano <<< "std/peano.b4m"
+theory complex <<< "std/complex.b4m"
+theory complex_power <<< "std/complex/power.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper nat_add = peano.add
+fact induction = peano.induction
+fact addSuccRight = peano.addSuccRight
+fact addZeroRight = peano.addZeroRight
+
+sort Complex = complex.Complex
+const ONE = complex.ONE
+const i = complex.i
+oper mul = complex.mul
+oper neg = complex.neg
+oper power = complex.power
+fact iSquared = complex.iSquared
+fact powerZero = complex_power.powerZero
+fact powerSucc = complex_power.powerSucc
+fact mulIsAssociative = complex.mulIsAssociative
+fact mulIsCommutative = complex.mulIsCommutative
+
+// What this file proves (verified manifest):
+intheory anEvenPowerOfIIsAPowerOfMinusOne
+intheory anOddPowerOfIIsITimesAPowerOfMinusOne
+intheory aPowerOfAProductIsTheProductOfPowers
+
+// i^(2k) = (−1)^k, by induction on `k`. The step raises the index by TWO — from `k + k` to
+// `succ(k) + succ(k)` — so it unfolds `power` twice and collects the two `i` factors into
+// `i² = −1`.
+theorem anEvenPowerOfIIsAPowerOfMinusOne: forall k: Nat;
+  power(i, nat_add(k, k)) = power(neg(ONE), k)
+proof
+  @power-steps |
+    forall z: Complex; forall n: Nat; power(z, succ(n)) = mul(power(z, n), z)
+    [by cite powerSucc]
+  @power-at-zero |
+    forall z: Complex; power(z, NAT_ZERO) = ONE
+    [by cite powerZero]
+  @i-squared |
+    mul(i, i) = neg(ONE)
+    [by cite iSquared]
+  // base case: both sides are ONE at k = 0.
+  @zero-doubled |
+    nat_add(NAT_ZERO, NAT_ZERO) = NAT_ZERO
+    [using specialize addZeroRight(NAT_ZERO)]
+  @i-to-zero |
+    power(i, NAT_ZERO) = ONE
+    [using specialize power-at-zero(i)]
+  @i-to-zero-doubled |
+    power(i, nat_add(NAT_ZERO, NAT_ZERO)) = ONE
+    [by rewrite zero-doubled i-to-zero]
+  @minus-one-to-zero |
+    power(neg(ONE), NAT_ZERO) = ONE
+    [using specialize power-at-zero(neg(ONE))]
+  @minus-one-to-zero-flipped |
+    ONE = power(neg(ONE), NAT_ZERO)
+    [by symmetry minus-one-to-zero]
+  @base-case |
+    power(i, nat_add(NAT_ZERO, NAT_ZERO)) = power(neg(ONE), NAT_ZERO)
+    [using chain i-to-zero-doubled minus-one-to-zero-flipped]
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume power(i, nat_add(k, k)) = power(neg(ONE), k) {
+          @inductive-hypothesis |
+            power(i, nat_add(k, k)) = power(neg(ONE), k)
+            [by hypothesis given-inductive-hypothesis]
+          // succ(k) + succ(k) = succ(succ(k + k)), so the index advances by two
+          @index-once |
+            nat_add(succ(k), succ(k)) = succ(nat_add(succ(k), k))
+            [using specialize addSuccRight(succ(k), k)]
+          @index-twice |
+            nat_add(succ(k), k) = succ(nat_add(k, k))
+            [using specialize peano.addSuccLeft(k, k)]
+          @index-doubled |
+            nat_add(succ(k), succ(k)) = succ(succ(nat_add(k, k)))
+            [by rewrite index-twice index-once]
+          // unfold `power` twice at the doubled index
+          @one-step |
+            power(i, succ(succ(nat_add(k, k)))) = mul(power(i, succ(nat_add(k, k))), i)
+            [using specialize power-steps(i, succ(nat_add(k, k)))]
+          @two-steps |
+            power(i, succ(nat_add(k, k))) = mul(power(i, nat_add(k, k)), i)
+            [using specialize power-steps(i, nat_add(k, k))]
+          @unfolded |
+            power(i, succ(succ(nat_add(k, k)))) = mul(mul(power(i, nat_add(k, k)), i), i)
+            [by rewrite two-steps one-step]
+          // the two `i` factors become −1, and the hypothesis replaces the rest
+          @regrouped |
+            mul(mul(power(i, nat_add(k, k)), i), i)
+              = mul(power(i, nat_add(k, k)), mul(i, i))
+            [using specialize mulIsAssociative(power(i, nat_add(k, k)), i, i)]
+          @regrouped-reflexive |
+            mul(power(i, nat_add(k, k)), mul(i, i)) = mul(power(i, nat_add(k, k)), mul(i, i))
+            [by reflexivity]
+          @with-minus-one |
+            mul(power(i, nat_add(k, k)), mul(i, i)) = mul(power(i, nat_add(k, k)), neg(ONE))
+            [by rewrite i-squared regrouped-reflexive]
+          @collected |
+            power(i, succ(succ(nat_add(k, k)))) = mul(power(i, nat_add(k, k)), neg(ONE))
+            [using chain unfolded regrouped with-minus-one]
+          @with-the-hypothesis |
+            power(i, succ(succ(nat_add(k, k)))) = mul(power(neg(ONE), k), neg(ONE))
+            [by rewrite inductive-hypothesis collected]
+          // the right side IS (−1)^(k+1)
+          @minus-one-step |
+            power(neg(ONE), succ(k)) = mul(power(neg(ONE), k), neg(ONE))
+            [using specialize power-steps(neg(ONE), k)]
+          @minus-one-step-flipped |
+            mul(power(neg(ONE), k), neg(ONE)) = power(neg(ONE), succ(k))
+            [by symmetry minus-one-step]
+          @at-the-doubled-successor |
+            power(i, succ(succ(nat_add(k, k)))) = power(neg(ONE), succ(k))
+            [using chain with-the-hypothesis minus-one-step-flipped]
+          @conclusion-at-successor |
+            power(i, nat_add(succ(k), succ(k))) = power(neg(ONE), succ(k))
+            [by rewrite index-doubled at-the-doubled-successor]
+        }
+      @conclusion-at-k |
+        (power(i, nat_add(k, k)) = power(neg(ONE), k)) ->
+          (power(i, nat_add(succ(k), succ(k))) = power(neg(ONE), succ(k)))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (power(i, nat_add(k, k)) = power(neg(ONE), k)) ->
+      (power(i, nat_add(succ(k), succ(k))) = power(neg(ONE), succ(k)))
+    [by generalize induction-step]
+  @conclusion |
+    forall k: Nat; power(i, nat_add(k, k)) = power(neg(ONE), k)
+    [using instantiation induction((fun k: Nat => power(i, nat_add(k, k)) = power(neg(ONE), k))) base-case induction-step-for-all-k]
+qed
+
+// i^(2k+1) = i · (−1)^k. One `power` step past the even case, then commute.
+theorem anOddPowerOfIIsITimesAPowerOfMinusOne: forall k: Nat;
+  power(i, succ(nat_add(k, k))) = mul(i, power(neg(ONE), k))
+proof
+  @even-case |
+    forall k2: Nat; power(i, nat_add(k2, k2)) = power(neg(ONE), k2)
+    [by cite anEvenPowerOfIIsAPowerOfMinusOne]
+  @power-steps |
+    forall z: Complex; forall n: Nat; power(z, succ(n)) = mul(power(z, n), z)
+    [by cite powerSucc]
+  @generalize-k |
+    fix k: Nat {
+      @one-step |
+        power(i, succ(nat_add(k, k))) = mul(power(i, nat_add(k, k)), i)
+        [using specialize power-steps(i, nat_add(k, k))]
+      @even-at-k |
+        power(i, nat_add(k, k)) = power(neg(ONE), k)
+        [using specialize even-case(k)]
+      @with-the-even-case |
+        power(i, succ(nat_add(k, k))) = mul(power(neg(ONE), k), i)
+        [by rewrite even-at-k one-step]
+      @commuted |
+        mul(power(neg(ONE), k), i) = mul(i, power(neg(ONE), k))
+        [using specialize mulIsCommutative(power(neg(ONE), k), i)]
+      @conclusion-at-k |
+        power(i, succ(nat_add(k, k))) = mul(i, power(neg(ONE), k))
+        [using chain with-the-even-case commuted]
+    }
+  @conclusion |
+    forall k: Nat; power(i, succ(nat_add(k, k))) = mul(i, power(neg(ONE), k))
+    [by generalize generalize-k]
+qed
+
+// A POWER OF A PRODUCT IS THE PRODUCT OF THE POWERS, on ℂ. The multiplication is commutative and
+// associative, so the induction only has to shuffle four factors at each step. What lets
+// `(t·i)^n` split into `t^n · i^n`, which is where the parity facts above enter.
+theorem aPowerOfAProductIsTheProductOfPowers: forall z, w: Complex; forall n: Nat;
+  power(mul(z, w), n) = mul(power(z, n), power(w, n))
+proof
+  @power-steps |
+    forall u: Complex; forall m: Nat; power(u, succ(m)) = mul(power(u, m), u)
+    [by cite powerSucc]
+  @power-at-zero |
+    forall u: Complex; power(u, NAT_ZERO) = ONE
+    [by cite powerZero]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          // base case: all three powers are ONE, and ONE·ONE = ONE
+          @product-at-zero |
+            power(mul(z, w), NAT_ZERO) = ONE
+            [using specialize power-at-zero(mul(z, w))]
+          @z-at-zero |
+            power(z, NAT_ZERO) = ONE
+            [using specialize power-at-zero(z)]
+          @w-at-zero |
+            power(w, NAT_ZERO) = ONE
+            [using specialize power-at-zero(w)]
+          @one-times-one |
+            mul(ONE, ONE) = ONE
+            [using polynomial(complex)]
+          @right-at-zero |
+            mul(power(z, NAT_ZERO), power(w, NAT_ZERO)) = ONE
+            [using simplify z-at-zero w-at-zero one-times-one]
+          @right-at-zero-flipped |
+            ONE = mul(power(z, NAT_ZERO), power(w, NAT_ZERO))
+            [by symmetry right-at-zero]
+          @base-case |
+            power(mul(z, w), NAT_ZERO)
+              = mul(power(z, NAT_ZERO), power(w, NAT_ZERO))
+            [using chain product-at-zero right-at-zero-flipped]
+          @induction-step |
+            fix n: Nat {
+              @given-inductive-hypothesis |
+                assume power(mul(z, w), n) = mul(power(z, n), power(w, n)) {
+                  @inductive-hypothesis |
+                    power(mul(z, w), n) = mul(power(z, n), power(w, n))
+                    [by hypothesis given-inductive-hypothesis]
+                  @the-step |
+                    power(mul(z, w), succ(n)) = mul(power(mul(z, w), n), mul(z, w))
+                    [using specialize power-steps(mul(z, w), n)]
+                  @with-the-hypothesis |
+                    power(mul(z, w), succ(n))
+                      = mul(mul(power(z, n), power(w, n)), mul(z, w))
+                    [by rewrite inductive-hypothesis the-step]
+                  // regroup the four factors as (z^n·z)·(w^n·w)
+                  @regrouped |
+                    mul(mul(power(z, n), power(w, n)), mul(z, w))
+                      = mul(mul(power(z, n), z), mul(power(w, n), w))
+                    [using polynomial(complex)]
+                  @z-step |
+                    power(z, succ(n)) = mul(power(z, n), z)
+                    [using specialize power-steps(z, n)]
+                  @w-step |
+                    power(w, succ(n)) = mul(power(w, n), w)
+                    [using specialize power-steps(w, n)]
+                  @right-is-the-next |
+                    mul(mul(power(z, n), z), mul(power(w, n), w))
+                      = mul(power(z, succ(n)), power(w, succ(n)))
+                    [using simplify z-step w-step]
+                  @conclusion-at-successor |
+                    power(mul(z, w), succ(n))
+                      = mul(power(z, succ(n)), power(w, succ(n)))
+                    [using chain with-the-hypothesis regrouped right-is-the-next]
+                }
+              @conclusion-at-n |
+                (power(mul(z, w), n) = mul(power(z, n), power(w, n))) ->
+                  (power(mul(z, w), succ(n))
+                  = mul(power(z, succ(n)), power(w, succ(n))))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-n |
+            forall n: Nat;
+              (power(mul(z, w), n) = mul(power(z, n), power(w, n))) ->
+              (power(mul(z, w), succ(n))
+              = mul(power(z, succ(n)), power(w, succ(n))))
+            [by generalize induction-step]
+          @conclusion-at-w |
+            forall n: Nat; power(mul(z, w), n) = mul(power(z, n), power(w, n))
+            [using instantiation induction((fun n: Nat => power(mul(z, w), n) = mul(power(z, n), power(w, n)))) base-case induction-step-for-all-n]
+        }
+      @discharge-w |
+        forall w: Complex; forall n: Nat;
+          power(mul(z, w), n) = mul(power(z, n), power(w, n))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex; forall n: Nat;
+      power(mul(z, w), n) = mul(power(z, n), power(w, n))
+    [by generalize generalize-z]
+qed

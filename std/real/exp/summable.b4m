@@ -1,0 +1,2051 @@
+// std/real/e// WHAT IS PROVED HERE. The series exists at every real, and the division defining its terms is
+// writable because an embedded factorial is nonzero. For `x >= 0` it is SUMMABLE by THE RATIO
+// TEST (`std/real/sequence/series/ratio.b4m`): past an index `N >= 2x` each term is at most half
+// the one before, `t(i+1) = t(i) · x/(i+1) <= t(i)/2`, which is all the test asks. From that,
+// the series is summable at EVERY real (`|xⁱ/i!| = |x|ⁱ/i!` and absolute convergence), which is
+// what ℝ's own `exp` rests on.p/summable.b4m — THE REAL EXPONENTIAL SERIES Σ xⁱ/i!, and its
+// CONVERGENCE where the base is nonnegative.
+//
+// This is the MAGNITUDE half of the exponential: the series `std/real/exp.b4m`
+// sums over its value role has, term by term, exactly this series at `|x|` as its magnitudes,
+// so convergence everywhere — for ℝ and for ℂ — comes down to convergence here at a nonnegative
+// base. Nothing in this file mentions `exp`; the sum, and every fact about it, is downstream.
+//
+// WHAT IS PROVED HERE. The series exists at every real, and the division defining its terms is
+// writable because an embedded factorial is nonzero. For `x >= 0` it is SUMMABLE, by the
+// constant-carrying ratio test: past an index `N >= 2x` the ratio of consecutive terms is at most
+// 1/2, so `t(i) <= t(N)·(1/2)^(i−N)`; the shift is absorbed as `(1/2)^(i−N) = 2^N·(1/2)^i`, and
+// the finitely many terms below `N` are covered by the same constant through the running maximum
+// (`everyEntryUpToIsAtMostTheRunningMaximum`). From that, the series is summable at EVERY real
+// (`|xⁱ/i!| = |x|ⁱ/i!` and absolute convergence), which is what ℝ's own `exp` rests on.
+//
+// Also here: the small term facts the growth bounds in `std/real/exp.b4m` read — the first
+// term and first partial sum are one, the second term is the base, the tail terms past the first
+// are under a geometric bound when `2x <= 1` — and the two ℝ-only algebraic identities the
+// shared core's binomial diagonal reads at embedded factorials.
+// statement carries no case split — the split lives inside the bound's proof.
+theory peano <<< "std/peano.b4m"
+theory peano_factorial <<< "std/peano/factorial.b4m"
+theory real <<< "std/real.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory real_power <<< "std/real/power.b4m"
+theory peano_order <<< "std/peano/order.b4m"
+theory peano_sub <<< "std/peano/subtraction.b4m"
+theory peano_binomial <<< "std/peano/binomial.b4m"
+theory ratio <<< "std/real/sequence/series/ratio.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper factorial = peano_factorial.factorial
+oper monus = peano_sub.monus
+oper choose = peano_binomial.choose
+oper abs = real_abs.abs
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
+oper div = real.div
+oper add = real.add
+oper mul = real.mul
+oper recip = real.recip
+oper power = real_units.power
+oper toReal = real_scaling.toReal
+pred less_than = real.less_than
+pred nonzero = real.nonzero
+pred less_or_equal = real.less_or_equal
+
+sort Series = series.Series
+oper term = series.term
+
+// -- THE SERIES AS AN OPERATION ---------------------------------------------------------------
+//
+// `expSeries(x)` NAMES the series whose terms are `x^i/i!`. It is an `oper` pinned by its terms
+// rather than an existential a caller unpacks, and that is sound because `seriesExtensionality`
+// makes the terms determine the series: two series with the same terms ARE the same series. So
+// this is a DESCRIPTION, not a choice — the `lim`/`sum` shape, where a guard would be needed
+// only if the thing might fail to exist, and here `theExponentialSeriesExists` proves it does.
+//
+// TOTAL, with nothing invented: the series exists at every real.
+oper expSeries(x: Real) => Series
+axiom theExponentialSeriesHasItsTerms: forall x: Real; forall i: Nat;
+  term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+
+// What this file proves (verified manifest):
+intheory anEmbeddedFactorialIsPositive
+intheory anEmbeddedFactorialIsNonzero
+intheory theExponentialSeriesExists
+intheory theNextTermScalesByTheBaseOverTheIndex
+intheory theRatioIsAtMostAHalfPastTheThreshold
+intheory theExponentialSeriesIsSummable
+intheory theExponentialSeriesIsSummableAtEveryReal
+intheory theExponentialSeriesIsAlwaysSummable
+intheory theEmbeddedFactorialFormula
+intheory theTermsAreTheirOwnMagnitudesOnTheNonnegatives
+intheory theTermIsNonnegative
+intheory theFirstPowerIsTheBase
+intheory theFactorialAtOneIsOne
+intheory theSecondTermIsTheBase
+intheory theFirstPartialSumIsOne
+intheory theMagnitudesAreTheTermsAtTheMagnitude
+intheory theTailTermsAreGeometricBelowAHalf
+intheory theTailTermsDecayGeometricallyPastAnyThreshold
+intheory onePlusAGapIsItsSuccessor
+intheory theTailTermsAreUnderTheScaledGeometric
+intheory theFirstTermIsOne
+intheory theCrossTermIsTheBinomialSummandOverTheFactorial
+intheory theNextTermIsAtMostHalfOfTheTermPastTheThreshold
+
+// THE EMBEDDED FACTORIAL IS POSITIVE, which is what makes the term's division writable:
+// `factorial(i)` is a successor, and the embedding of a successor is positive.
+theorem anEmbeddedFactorialIsPositive: forall i: Nat; less_than(ZERO, toReal(factorial(i)))
+proof
+  @generalize-i |
+    fix i: Nat {
+      @factorials-are-successors |
+        forall n: Nat; exists k: Nat; factorial(n) = succ(k)
+        [using import(peano_factorial) factorialIsPositive]
+      @factorial-is-a-successor |
+        exists k: Nat; factorial(i) = succ(k)
+        [using specialize factorials-are-successors(i)]
+      @with-predecessor-k |
+        unpack k: Nat from factorial-is-a-successor {
+          @factorial-value |
+            factorial(i) = succ(k)
+            [by hypothesis with-predecessor-k]
+          @successor-embeds-positive |
+            less_than(ZERO, toReal(succ(k)))
+            [using specialize real_scaling.toRealOfSuccIsPositive(k)]
+          @conclusion-with-k |
+            less_than(ZERO, toReal(factorial(i)))
+            [by rewrite factorial-value successor-embeds-positive]
+        }
+      @conclusion-at-i |
+        less_than(ZERO, toReal(factorial(i)))
+        [by unpacked with-predecessor-k]
+    }
+  @conclusion |
+    forall i: Nat; less_than(ZERO, toReal(factorial(i)))
+    [by generalize generalize-i]
+qed
+
+// AND THEREFORE NONZERO — the form `div`'s guard asks for.
+theorem anEmbeddedFactorialIsNonzero: forall i: Nat; nonzero(toReal(factorial(i)))
+proof
+  @generalize-i |
+    fix i: Nat {
+      @positive |
+        less_than(ZERO, toReal(factorial(i)))
+        [using specialize anEmbeddedFactorialIsPositive(i)]
+      @conclusion-at-i |
+        nonzero(toReal(factorial(i)))
+        [using specialize real.aPositiveIsNonzero(toReal(factorial(i))) positive]
+    }
+  @conclusion |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by generalize generalize-i]
+qed
+
+// THE SERIES EXISTS at every base. The spec `\i v. v = xⁱ/i!` picks exactly one value per
+// index — the division is writable because the embedded factorial is nonzero — so
+// `seriesFromSpec` realizes it.
+theorem theExponentialSeriesExists: forall x: Real;
+  exists e: Series; forall i: Nat;
+  term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @divisor-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @value-is-itself |
+            div(real_units.power(x, i), toReal(factorial(i)))
+              = div(real_units.power(x, i), toReal(factorial(i)))
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = div(real_units.power(x, i), toReal(factorial(i))) {
+                  @matched |
+                    v2 = div(real_units.power(x, i), toReal(factorial(i)))
+                    [by hypothesis given-matches]
+                  @conclusion-at-v2 |
+                    div(real_units.power(x, i), toReal(factorial(i))) = v2
+                    [by symmetry matched]
+                }
+              @conclusion-implication |
+                v2 = div(real_units.power(x, i), toReal(factorial(i))) ->
+                  div(real_units.power(x, i), toReal(factorial(i))) = v2
+                [by discharge given-matches]
+            }
+          @only-one |
+            forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) ->
+              div(real_units.power(x, i), toReal(factorial(i))) = v2
+            [by generalize generalize-v2]
+          @both |
+            div(real_units.power(x, i), toReal(factorial(i)))
+              = div(real_units.power(x, i), toReal(factorial(i)))
+              and (forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) ->
+              div(real_units.power(x, i), toReal(factorial(i))) = v2)
+            [by both value-is-itself only-one]
+          @conclusion-witness-at-i |
+            exists v: Real; v = div(real_units.power(x, i), toReal(factorial(i)))
+              and (forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) -> v = v2)
+            [by witness(div(real_units.power(x, i), toReal(factorial(i)))) both]
+        }
+      @spec-is-single-valued |
+        forall i: Nat; exists v: Real; v = div(real_units.power(x, i), toReal(factorial(i)))
+          and (forall v2: Real; v2 = div(real_units.power(x, i), toReal(factorial(i))) -> v = v2)
+        [by generalize generalize-i]
+      @conclusion-at-x |
+        exists e: Series; forall i: Nat;
+          term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+        [using instantiation series.seriesFromSpec((fun i: Nat, v: Real => v = div(real_units.power(x, i), toReal(factorial(i))))) spec-is-single-valued]
+    }
+  @conclusion |
+    forall x: Real; exists e: Series; forall i: Nat;
+      term(e, i) = div(real_units.power(x, i), toReal(factorial(i)))
+    [by generalize generalize-x]
+qed
+
+// THE TERM RECURSION. The next term is this one scaled by `x/(i+1)`:
+//
+//     x^(i+1)/(i+1)!  =  [x^i/i!] · [x/(i+1)]
+//
+// Both sides are written with `recip`, because that is the form algebra can touch:
+// `polynomial` treats `recip` as an OPAQUE FACTOR, so a product of reciprocals rearranges
+// freely — provided every `nonzero` guard is a fact in scope, since `recip` is guarded and
+// each rearrangement re-owes it. What `polynomial` cannot do is SPLIT `recip(a·b)`, which is
+// exactly what `(i+1)! = (i+1)·i!` produces; `field.recipOfAProductIsTheProductOfRecips`
+// supplies that step.
+theorem theNextTermScalesByTheBaseOverTheIndex: forall x: Real; forall i: Nat;
+  mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+  = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @this-factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @index-positive |
+            less_than(ZERO, toReal(succ(i)))
+            [using specialize real_scaling.toRealOfSuccIsPositive(i)]
+          @index-nonzero |
+            nonzero(toReal(succ(i)))
+            [using specialize real.aPositiveIsNonzero(toReal(succ(i))) index-positive]
+          // (i+1)! = (i+1) · i!, embedded into ℝ
+          @factorial-step |
+            factorial(succ(i)) = peano.mul(succ(i), factorial(i))
+            [using specialize peano_factorial.factorialSucc(i)]
+          @embedded-step |
+            toReal(peano.mul(succ(i), factorial(i))) = mul(toReal(succ(i)), toReal(factorial(i)))
+            [using specialize real_scaling.theEmbeddingIsMultiplicative(factorial(i), succ(i))]
+          @next-factorial-embedded |
+            toReal(factorial(succ(i))) = mul(toReal(succ(i)), toReal(factorial(i)))
+            [by rewrite factorial-step embedded-step]
+          // THE SPLIT `polynomial` cannot do: recip of a product
+          // the law needs all three nonzero facts as ONE conjunction
+          @product-is-the-next-factorial |
+            nonzero(toReal(factorial(succ(i))))
+            [using specialize anEmbeddedFactorialIsNonzero(succ(i))]
+          @product-nonzero |
+            nonzero(mul(toReal(succ(i)), toReal(factorial(i))))
+            [by rewrite next-factorial-embedded product-is-the-next-factorial]
+          @index-and-factorial |
+            nonzero(toReal(succ(i))) and nonzero(toReal(factorial(i)))
+            [by both index-nonzero this-factorial-nonzero]
+          @recip-guards |
+            nonzero(toReal(succ(i))) and nonzero(toReal(factorial(i)))
+              and nonzero(mul(toReal(succ(i)), toReal(factorial(i))))
+            [by both index-and-factorial product-nonzero]
+          @recip-splits |
+            recip(mul(toReal(succ(i)), toReal(factorial(i))))
+              = mul(recip(toReal(succ(i))), recip(toReal(factorial(i))))
+            [using specialize real.recipOfAProductIsTheProductOfRecips(toReal(succ(i)), toReal(factorial(i))) recip-guards]
+          @next-recip-splits |
+            recip(toReal(factorial(succ(i))))
+              = mul(recip(toReal(succ(i))), recip(toReal(factorial(i))))
+            [by rewrite next-factorial-embedded recip-splits]
+          @power-unfolds |
+            power(x, succ(i)) = mul(power(x, i), x)
+            [using specialize real_units.powerSucc(x, i)]
+          // with the split in hand and every guard in scope, the rest is algebra
+          @right-expanded |
+            mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+              = mul(mul(power(x, i), x), mul(recip(toReal(succ(i))), recip(toReal(factorial(i)))))
+            [using chain power-unfolds next-recip-splits]
+          @rearranged |
+            mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+              = mul(mul(power(x, i), x), mul(recip(toReal(succ(i))), recip(toReal(factorial(i)))))
+            [using polynomial(real)]
+          @conclusion-at-i |
+            mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+              = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+            [using chain rearranged right-expanded]
+        }
+      @discharge-i |
+        forall i: Nat;
+          mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+          = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat;
+      mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+      = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+    [by generalize generalize-x]
+qed
+
+// THE RATIO IS AT MOST A HALF PAST THE THRESHOLD. If `2x <= toReal(n)` and `n <= i+1`, then
+//
+//     x / toReal(i+1)  <=  1/2
+//
+// because `toReal(i+1) >= toReal(n) >= 2x`, so cross-multiplying by the positive `toReal(i+1)`
+// puts `x` under `(1/2)·toReal(i+1)`. The threshold `n` is produced by the Archimedean property
+// at the caller; this lemma only consumes it.
+theorem theRatioIsAtMostAHalfPastTheThreshold: forall x: Real; forall n, i: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(mul(TWO, x), toReal(n)) ->
+  peano.less_or_equal(n, succ(i)) ->
+  less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+proof
+  // TOP LEVEL, outside every block: `recip(TWO)` appears in the STATEMENT, so its guard is
+  // owed by every `generalize` restatement too, not just the innermost conclusion.
+  @two-nonzero |
+    nonzero(TWO)
+    [by cite real.twoIsNonzero]
+  @generalize-x |
+    fix x: Real {
+      @generalize-n |
+        fix n: Nat {
+          @generalize-i |
+            fix i: Nat {
+              // DERIVED OUTSIDE EVERY `assume`: the statement itself writes `div(..., toReal(succ i))`
+              // and `recip(TWO)`, so their guards are owed by the DISCHARGED conclusion, which is
+              // elaborated in the parent block. Both are unconditionally true, so the rule is to
+              // derive them inside every `fix` and outside every `assume` — that placement serves
+              // the whole nesting with no antecedent.
+              @index-positive |
+                less_than(ZERO, toReal(succ(i)))
+                [using specialize real_scaling.toRealOfSuccIsPositive(i)]
+              @index-nonzero |
+                nonzero(toReal(succ(i)))
+                [using specialize real.aPositiveIsNonzero(toReal(succ(i))) index-positive]
+              @given-x-nonneg |
+                assume less_or_equal(ZERO, x) {
+                  @given-threshold |
+                    assume less_or_equal(mul(TWO, x), toReal(n)) {
+                      @given-past |
+                        assume peano.less_or_equal(n, succ(i)) {
+                          @threshold |
+                            less_or_equal(mul(TWO, x), toReal(n))
+                            [by hypothesis given-threshold]
+                          @past |
+                            peano.less_or_equal(n, succ(i))
+                            [by hypothesis given-past]
+                          // the index's image dominates the threshold's
+                          @embedding-ordered |
+                            less_or_equal(toReal(n), toReal(succ(i)))
+                            [using specialize real_scaling.theEmbeddingPreservesOrder(n, succ(i)) past]
+                          @two-x-under-the-index |
+                            less_or_equal(mul(TWO, x), toReal(succ(i)))
+                            [using specialize real.lessOrEqualTransitive(mul(TWO, x), toReal(n), toReal(succ(i))) threshold embedding-ordered]
+                          // 2x <= I, scaled on the right by the nonnegative 1/2
+                          @two-positive |
+                            less_than(ZERO, TWO)
+                            [by cite real.twoIsPositive]
+                          @half-positive |
+                            less_than(ZERO, real.recip(TWO))
+                            [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+                          @half-nonneg |
+                            less_or_equal(ZERO, real.recip(TWO))
+                            [by either_lhs half-positive]
+                          @scaled-bound |
+                            less_or_equal(mul(mul(TWO, x), real.recip(TWO)),
+                              mul(toReal(succ(i)), real.recip(TWO)))
+                            [using specialize real.lessOrEqualMulNonnegativeRight(mul(TWO, x), toReal(succ(i)), real.recip(TWO)) two-x-under-the-index half-nonneg]
+                          // (2x)*(1/2) = x, using 2*(1/2) = 1
+                          @two-times-half |
+                            mul(TWO, real.recip(TWO)) = ONE
+                            [using specialize real.fieldInverse(TWO) two-nonzero]
+                          @regroup-the-halving |
+                            mul(mul(TWO, x), real.recip(TWO)) = mul(x, mul(TWO, real.recip(TWO)))
+                            [using polynomial(real)]
+                          @times-one |
+                            mul(x, ONE) = x
+                            [using polynomial(real)]
+                          @doubling-then-halving |
+                            mul(mul(TWO, x), real.recip(TWO)) = x
+                            [using chain regroup-the-halving two-times-half times-one]
+                          @commute-the-right |
+                            mul(toReal(succ(i)), real.recip(TWO)) = mul(real.recip(TWO), toReal(succ(i)))
+                            [using polynomial(real)]
+                          @x-under-half-the-index-flipped |
+                            less_or_equal(x, mul(toReal(succ(i)), real.recip(TWO)))
+                            [by rewrite doubling-then-halving scaled-bound]
+                          @x-under-half-the-index |
+                            less_or_equal(x, mul(real.recip(TWO), toReal(succ(i))))
+                            [by rewrite commute-the-right x-under-half-the-index-flipped]
+                          // cross-multiply back: x <= h*I with I > 0 gives x/I <= h
+                          // (the guards were derived above, outside every `assume`)
+                          @conclusion-at-i |
+                            less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                            [using specialize real.aQuotientIsUnderABoundWhenTheDividendIs(x, real.recip(TWO), toReal(succ(i))) index-nonzero index-positive x-under-half-the-index]
+                        }
+                      @conclusion-past |
+                        peano.less_or_equal(n, succ(i)) ->
+                          less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                        [by discharge given-past]
+                    }
+                  @conclusion-threshold |
+                    less_or_equal(mul(TWO, x), toReal(n)) ->
+                      peano.less_or_equal(n, succ(i)) ->
+                      less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                    [by discharge given-threshold]
+                }
+              @conclusion-x-nonneg |
+                less_or_equal(ZERO, x) ->
+                  less_or_equal(mul(TWO, x), toReal(n)) ->
+                  peano.less_or_equal(n, succ(i)) ->
+                  less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+                [by discharge given-x-nonneg]
+            }
+          @discharge-i |
+            forall i: Nat; less_or_equal(ZERO, x) ->
+              less_or_equal(mul(TWO, x), toReal(n)) ->
+              peano.less_or_equal(n, succ(i)) ->
+              less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+            [by generalize generalize-i]
+        }
+      @discharge-n |
+        forall n, i: Nat; less_or_equal(ZERO, x) ->
+          less_or_equal(mul(TWO, x), toReal(n)) ->
+          peano.less_or_equal(n, succ(i)) ->
+          less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall x: Real; forall n, i: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      peano.less_or_equal(n, succ(i)) ->
+      less_or_equal(div(x, toReal(succ(i))), real.recip(TWO))
+    [by generalize generalize-x]
+qed
+
+// -- the nonnegativity facts the decay induction needs -------------------------------------
+//
+// Each term, each scale factor and each bound is a product of nonnegatives. Stated separately
+// rather than inlined because the induction needs them at three different arguments, and
+// `nonnegativeBoundsMultiply` takes all three as explicit refs.
+
+// A TERM IS NONNEGATIVE for a nonnegative base: a power of a nonnegative over a positive
+// factorial.
+theorem theTermIsNonnegative: forall x: Real; forall i: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @given-nonneg |
+            assume less_or_equal(ZERO, x) {
+              @x-nonneg |
+                less_or_equal(ZERO, x)
+                [by hypothesis given-nonneg]
+              @power-nonneg |
+                forall k: Nat; less_or_equal(ZERO, power(x, k))
+                [using specialize real_power.thePowersOfANonnegativeAreNonnegative(x) x-nonneg]
+              @power-at-i |
+                less_or_equal(ZERO, power(x, i))
+                [using specialize power-nonneg(i)]
+              @factorial-positive |
+                less_than(ZERO, toReal(factorial(i)))
+                [using specialize anEmbeddedFactorialIsPositive(i)]
+              @reciprocal-positive |
+                less_than(ZERO, recip(toReal(factorial(i))))
+                [using specialize real.recipOfPositiveIsPositive(toReal(factorial(i))) factorial-nonzero factorial-positive]
+              @reciprocal-nonneg |
+                less_or_equal(ZERO, recip(toReal(factorial(i))))
+                [by either_lhs reciprocal-positive]
+              @conclusion-at-i |
+                less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                [using specialize real.mulNonneg(power(x, i), recip(toReal(factorial(i)))) power-at-i reciprocal-nonneg]
+            }
+          @conclusion-nonneg |
+            less_or_equal(ZERO, x) ->
+              less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+            [by discharge given-nonneg]
+        }
+      @discharge-i |
+        forall i: Nat; less_or_equal(ZERO, x) ->
+          less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat; less_or_equal(ZERO, x) ->
+      less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+    [by generalize generalize-x]
+qed
+
+
+// THE BOUND `t(n)·(1/2)^g` IS NONNEGATIVE.
+
+// -- SUMMABILITY, by the ratio test ----------------------------------------------------------
+
+// PAST THE THRESHOLD EACH TERM IS AT MOST HALF THE ONE BEFORE: the recursion scales a term by
+// `x/(i+1)`, and that scale is at most 1/2 once `n <= i` with `2x <= n`. This is the exponential's
+// whole contribution to its own summability; the rest is the ratio test.
+theorem theNextTermIsAtMostHalfOfTheTermPastTheThreshold: forall x: Real; forall e: Series; forall n: Nat;
+  (forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))) ->
+  less_or_equal(ZERO, x) ->
+  less_or_equal(mul(TWO, x), toReal(n)) ->
+  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [by cite real.twoIsNonzero]
+  @division-is-reciprocal-multiplication |
+    forall u, v: Real; div(u, v) = mul(u, recip(v))
+    [using import(real) definition(0) div]
+  @generalize-x |
+    fix x: Real {
+      @generalize-e |
+        fix e: Series {
+          @generalize-n |
+            fix n: Nat {
+              @given-terms |
+                assume forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j)))) {
+                  @given-x-nonneg |
+                    assume less_or_equal(ZERO, x) {
+                      @given-threshold |
+                        assume less_or_equal(mul(TWO, x), toReal(n)) {
+                          @terms |
+                            forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))
+                            [by hypothesis given-terms]
+                          @x-nonneg |
+                            less_or_equal(ZERO, x)
+                            [by hypothesis given-x-nonneg]
+                          @threshold |
+                            less_or_equal(mul(TWO, x), toReal(n))
+                            [by hypothesis given-threshold]
+                          @generalize-i |
+                            fix i: Nat {
+                              // the guards every spelling of the formulas owes
+                              @factorial-nonzero |
+                                nonzero(toReal(factorial(i)))
+                                [using specialize anEmbeddedFactorialIsNonzero(i)]
+                              @successor-factorial-nonzero |
+                                nonzero(toReal(factorial(succ(i))))
+                                [using specialize anEmbeddedFactorialIsNonzero(succ(i))]
+                              @index-positive |
+                                less_than(ZERO, toReal(succ(i)))
+                                [using specialize real_scaling.toRealOfSuccIsPositive(i)]
+                              @index-nonzero |
+                                nonzero(toReal(succ(i)))
+                                [using specialize real.aPositiveIsNonzero(toReal(succ(i))) index-positive]
+                              @given-past |
+                                assume peano.less_or_equal(n, i) {
+                                  @past |
+                                    peano.less_or_equal(n, i)
+                                    [by hypothesis given-past]
+                                  @below-the-successor |
+                                    peano.less_than(n, succ(i))
+                                    [using specialize peano_order.lessOrEqualToLessThanSucc(n, i) past]
+                                  @at-most-the-successor |
+                                    peano.less_or_equal(n, succ(i))
+                                    [using specialize peano_order.lessThanToLessOrEqual(n, succ(i)) below-the-successor]
+                                  // the ratio is at most a half
+                                  @ratio-bounded |
+                                    less_or_equal(div(x, toReal(succ(i))), recip(TWO))
+                                    [using specialize theRatioIsAtMostAHalfPastTheThreshold(x, n, i) x-nonneg threshold at-most-the-successor]
+                                  @ratio-is-the-scale |
+                                    div(x, toReal(succ(i))) = mul(x, recip(toReal(succ(i))))
+                                    [using specialize division-is-reciprocal-multiplication(x, toReal(succ(i)))]
+                                  @scale-bounded |
+                                    less_or_equal(mul(x, recip(toReal(succ(i)))), recip(TWO))
+                                    [by rewrite ratio-is-the-scale ratio-bounded]
+                                  // scale the nonnegative term by it
+                                  @term-formula-nonneg |
+                                    less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                                    [using specialize theTermIsNonnegative(x, i) x-nonneg]
+                                  @scaled |
+                                    less_or_equal(mul(mul(x, recip(toReal(succ(i)))), mul(power(x, i), recip(toReal(factorial(i))))),
+                                      mul(recip(TWO), mul(power(x, i), recip(toReal(factorial(i))))))
+                                    [using specialize real.lessOrEqualMulNonnegativeRight(mul(x, recip(toReal(succ(i)))), recip(TWO), mul(power(x, i), recip(toReal(factorial(i))))) scale-bounded term-formula-nonneg]
+                                  // the left side is the next term
+                                  @recursion |
+                                    mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+                                      = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+                                    [using specialize theNextTermScalesByTheBaseOverTheIndex(x, i)]
+                                  @left-commutes |
+                                    mul(mul(x, recip(toReal(succ(i)))), mul(power(x, i), recip(toReal(factorial(i)))))
+                                      = mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+                                    [using polynomial(real)]
+                                  @left-is-the-next-term |
+                                    mul(mul(x, recip(toReal(succ(i)))), mul(power(x, i), recip(toReal(factorial(i)))))
+                                      = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+                                    [using chain left-commutes recursion]
+                                  @next-formula-under-half |
+                                    less_or_equal(mul(power(x, succ(i)), recip(toReal(factorial(succ(i))))),
+                                      mul(recip(TWO), mul(power(x, i), recip(toReal(factorial(i))))))
+                                    [by rewrite left-is-the-next-term scaled]
+                                  // and the formulas are the terms
+                                  @next-term-value |
+                                    term(e, succ(i)) = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+                                    [using specialize terms(succ(i))]
+                                  @term-value |
+                                    term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                                    [using specialize terms(i)]
+                                  @next-term-under-half-formula |
+                                    less_or_equal(term(e, succ(i)), mul(recip(TWO), mul(power(x, i), recip(toReal(factorial(i))))))
+                                    [by rewrite next-term-value next-formula-under-half]
+                                  @conclusion-at-i |
+                                    less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i)))
+                                    [by rewrite term-value next-term-under-half-formula]
+                                }
+                              @conclusion-past |
+                                peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i)))
+                                [by discharge given-past]
+                            }
+                          @conclusion-threshold |
+                            forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i)))
+                            [by generalize generalize-i]
+                        }
+                      @conclusion-x-nonneg |
+                        less_or_equal(mul(TWO, x), toReal(n)) ->
+                          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+                        [by discharge given-threshold]
+                    }
+                  @conclusion-terms |
+                    less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+                      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+                    [by discharge given-x-nonneg]
+                }
+              @conclusion-at-n |
+                (forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))) ->
+                  less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+                  (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+                [by discharge given-terms]
+            }
+          @discharge-n |
+            forall n: Nat;
+              (forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))) ->
+              less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+              (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+            [by generalize generalize-n]
+        }
+      @discharge-e |
+        forall e: Series; forall n: Nat;
+          (forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))) ->
+          less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+          (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+        [by generalize generalize-e]
+    }
+  @conclusion |
+    forall x: Real; forall e: Series; forall n: Nat;
+      (forall j: Nat; term(e, j) = mul(power(x, j), recip(toReal(factorial(j))))) ->
+      less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(n)) ->
+      (forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+    [by generalize generalize-x]
+qed
+
+// THE EXPONENTIAL SERIES IS SUMMABLE at every nonnegative base: Archimedes picks a threshold `n`
+// past `2x`, every term is nonnegative, and past `n` each term is at most half the one before —
+// the ratio test with `r = 1/2`.
+theorem theExponentialSeriesIsSummable: forall x: Real; forall e: Series;
+  (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+  less_or_equal(ZERO, x) ->
+  series.summable(e)
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [by cite real.twoIsNonzero]
+  @two-positive |
+    less_than(ZERO, TWO)
+    [by cite real.twoIsPositive]
+  @half-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+  @half-below-one |
+    less_than(recip(TWO), ONE)
+    [by cite real.halfIsBelowOne]
+  @generalize-x |
+    fix x: Real {
+      @generalize-e |
+        fix e: Series {
+          @given-terms |
+            assume forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i)))) {
+              @given-x-nonneg |
+                assume less_or_equal(ZERO, x) {
+                  @terms |
+                    forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                    [by hypothesis given-terms]
+                  @x-nonneg |
+                    less_or_equal(ZERO, x)
+                    [by hypothesis given-x-nonneg]
+                  // ARCHIMEDES picks the threshold
+                  @threshold-exists |
+                    exists n: Nat; less_than(mul(TWO, x), toReal(n))
+                    [using specialize real_scaling.theRealsAreArchimedean(mul(TWO, x))]
+                  @with-threshold-n |
+                    unpack n: Nat from threshold-exists {
+                      @threshold-strict |
+                        less_than(mul(TWO, x), toReal(n))
+                        [by hypothesis with-threshold-n]
+                      @threshold |
+                        less_or_equal(mul(TWO, x), toReal(n))
+                        [by either_lhs threshold-strict]
+                      // every term is nonnegative
+                      @generalize-i-nonneg |
+                        fix i: Nat {
+                          @factorial-at-i-nonzero |
+                            nonzero(toReal(factorial(i)))
+                            [using specialize anEmbeddedFactorialIsNonzero(i)]
+                          @term-value |
+                            term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                            [using specialize terms(i)]
+                          @term-formula-nonneg |
+                            less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                            [using specialize theTermIsNonnegative(x, i) x-nonneg]
+                          @conclusion-term-nonneg |
+                            less_or_equal(ZERO, term(e, i))
+                            [by rewrite term-value term-formula-nonneg]
+                        }
+                      @terms-nonneg |
+                        forall i: Nat; less_or_equal(ZERO, term(e, i))
+                        [by generalize generalize-i-nonneg]
+                      // past the threshold the terms halve
+                      @ratio-bound |
+                        forall i: Nat; peano.less_or_equal(n, i) -> less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i)))
+                        [using specialize theNextTermIsAtMostHalfOfTheTermPastTheThreshold(x, e, n) terms x-nonneg threshold]
+                      @conclusion-with-n |
+                        series.summable(e)
+                        [using specialize ratio.theRatioTest(e, recip(TWO), n) terms-nonneg half-positive half-below-one ratio-bound]
+                    }
+                  @conclusion-x-nonneg |
+                    series.summable(e)
+                    [by unpacked with-threshold-n]
+                }
+              @conclusion-terms |
+                less_or_equal(ZERO, x) -> series.summable(e)
+                [by discharge given-x-nonneg]
+            }
+          @conclusion-at-e |
+            (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+              less_or_equal(ZERO, x) -> series.summable(e)
+            [by discharge given-terms]
+        }
+      @discharge-e |
+        forall e: Series;
+          (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+          less_or_equal(ZERO, x) -> series.summable(e)
+        [by generalize generalize-e]
+    }
+  @conclusion |
+    forall x: Real; forall e: Series;
+      (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+      less_or_equal(ZERO, x) -> series.summable(e)
+    [by generalize generalize-x]
+qed
+
+// -- SUMMABILITY AT EVERY REAL ----------------------------------------------------------------
+
+// THE MAGNITUDE OF A TERM IS THE TERM AT THE MAGNITUDE: `|x^i/i!| = |x|^i/i!`. The sign lives
+// entirely in the power; the factorial denominator is positive, so its reciprocal is its own
+// magnitude.
+lemma theMagnitudeOfATermIsTheTermAtTheMagnitude: forall x: Real; forall i: Nat;
+  real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+  = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-i |
+        fix i: Nat {
+          @factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @factorial-positive |
+            less_than(ZERO, toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsPositive(i)]
+          @reciprocal-positive |
+            less_than(ZERO, recip(toReal(factorial(i))))
+            [using specialize real.recipOfPositiveIsPositive(toReal(factorial(i))) factorial-nonzero factorial-positive]
+          @asymmetry |
+            forall a, b: Real; less_than(a, b) -> (not less_than(b, a))
+            [by cite real.lessThanAsymmetric]
+          @reciprocal-is-nonnegative |
+            not less_than(recip(toReal(factorial(i))), ZERO)
+            [using specialize asymmetry(ZERO, recip(toReal(factorial(i)))) reciprocal-positive]
+          // the magnitude splits across the product
+          @magnitude-splits |
+            real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+              = mul(real_abs.abs(power(x, i)), real_abs.abs(recip(toReal(factorial(i)))))
+            [using specialize real_abs.absOfAProduct(power(x, i), recip(toReal(factorial(i))))]
+          @magnitude-of-the-power |
+            real_abs.abs(power(x, i)) = power(real_abs.abs(x), i)
+            [using specialize real_power.theMagnitudeOfAPowerIsThePowerOfTheMagnitude(x, i)]
+          @magnitude-of-the-reciprocal |
+            real_abs.abs(recip(toReal(factorial(i)))) = recip(toReal(factorial(i)))
+            [using specialize real_abs.absOfANonnegativeIsItself(recip(toReal(factorial(i)))) reciprocal-is-nonnegative]
+          @conclusion-at-i |
+            real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+              = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+            [using chain magnitude-splits magnitude-of-the-power magnitude-of-the-reciprocal]
+        }
+      @discharge-i |
+        forall i: Nat;
+          real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+          = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+        [by generalize generalize-i]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat;
+      real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+      = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+    [by generalize generalize-x]
+qed
+
+// THE EXPONENTIAL SERIES IS SUMMABLE AT EVERY REAL, sign included. The magnitude series is the
+// exponential series at `|x|`, which is summable by the nonnegative case; absolute convergence
+// then carries the signed one.
+theorem theExponentialSeriesIsSummableAtEveryReal: forall x: Real; forall e, m: Series;
+  (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+  (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+  series.summable(e)
+proof
+  @magnitudes-are-terms-at-the-magnitude |
+    forall x2: Real; forall i: Nat;
+      real_abs.abs(mul(power(x2, i), recip(toReal(factorial(i)))))
+      = mul(power(real_abs.abs(x2), i), recip(toReal(factorial(i))))
+    [by cite theMagnitudeOfATermIsTheTermAtTheMagnitude]
+  @magnitude-is-not-negative |
+    forall a: Real; not less_than(real_abs.abs(a), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-means-at-least |
+    forall a, b: Real; (not less_than(a, b)) -> less_or_equal(b, a)
+    [by cite real.notLessThanImpliesLessOrEqual]
+  @generalize-x |
+    fix x: Real {
+      @generalize-e |
+        fix e: Series {
+          @generalize-m |
+            fix m: Series {
+              @given-terms |
+                assume forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i)))) {
+                  @given-magnitude-terms |
+                    assume forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i)))) {
+                      @terms |
+                        forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                        [by hypothesis given-terms]
+                      @magnitude-terms |
+                        forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                        [by hypothesis given-magnitude-terms]
+                      // the magnitude series IS the exponential series at |x|, so it is summable
+                      @magnitude-not-negative |
+                        not less_than(real_abs.abs(x), ZERO)
+                        [using specialize magnitude-is-not-negative(x)]
+                      @magnitude-nonneg |
+                        less_or_equal(ZERO, real_abs.abs(x))
+                        [using specialize not-below-means-at-least(real_abs.abs(x), ZERO) magnitude-not-negative]
+                      @magnitude-summable |
+                        series.summable(m)
+                        [using specialize theExponentialSeriesIsSummable(real_abs.abs(x), m) magnitude-terms magnitude-nonneg]
+                      // and m's terms really are e's magnitudes
+                      @generalize-i |
+                        fix i: Nat {
+                          @factorial-at-i-nonzero |
+                            nonzero(toReal(factorial(i)))
+                            [using specialize anEmbeddedFactorialIsNonzero(i)]
+                          @term-at-i |
+                            term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))
+                            [using specialize terms(i)]
+                          @magnitude-term-at-i |
+                            term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                            [using specialize magnitude-terms(i)]
+                          @magnitude-of-the-term |
+                            real_abs.abs(mul(power(x, i), recip(toReal(factorial(i)))))
+                              = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                            [using specialize magnitudes-are-terms-at-the-magnitude(x, i)]
+                          @magnitude-of-e-at-i |
+                            real_abs.abs(term(e, i)) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+                            [by rewrite term-at-i magnitude-of-the-term]
+                          @conclusion-at-i |
+                            term(m, i) = real_abs.abs(term(e, i))
+                            [using chain magnitude-term-at-i magnitude-of-e-at-i]
+                        }
+                      @m-is-the-magnitude-series |
+                        forall i: Nat; term(m, i) = real_abs.abs(term(e, i))
+                        [by generalize generalize-i]
+                      @conclusion-magnitude-terms |
+                        series.summable(e)
+                        [using specialize convergence.absoluteConvergenceImpliesConvergence(e, m) m-is-the-magnitude-series magnitude-summable]
+                    }
+                  @conclusion-terms |
+                    (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+                      series.summable(e)
+                    [by discharge given-magnitude-terms]
+                }
+              @conclusion-at-m |
+                (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+                  (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+                  series.summable(e)
+                [by discharge given-terms]
+            }
+          @discharge-m |
+            forall m: Series;
+              (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+              (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+              series.summable(e)
+            [by generalize generalize-m]
+        }
+      @discharge-e |
+        forall e, m: Series;
+          (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+          (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+          series.summable(e)
+        [by generalize generalize-e]
+    }
+  @conclusion |
+    forall x: Real; forall e, m: Series;
+      (forall i: Nat; term(e, i) = mul(power(x, i), recip(toReal(factorial(i))))) ->
+      (forall i: Nat; term(m, i) = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))) ->
+      series.summable(e)
+    [by generalize generalize-x]
+qed
+
+// What this buys immediately: the series is summable at every real, with no witness to thread.
+theorem theExponentialSeriesIsAlwaysSummable: forall x: Real;
+  series.summable(expSeries(x))
+proof
+  @terms-of-the-series |
+    forall x2: Real; forall i: Nat;
+      term(expSeries(x2), i) = mul(power(x2, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @summable-at-every-real |
+    forall x2: Real; forall e2, m2: Series;
+      (forall i: Nat; term(e2, i) = mul(power(x2, i), recip(toReal(factorial(i))))) ->
+      (forall i: Nat; term(m2, i) = mul(power(real_abs.abs(x2), i), recip(toReal(factorial(i))))) ->
+      series.summable(e2)
+    [by cite theExponentialSeriesIsSummableAtEveryReal]
+  @generalize-x |
+    fix x: Real {
+      @terms-at-x |
+        forall i: Nat; term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+        [using specialize terms-of-the-series(x)]
+      // the MAGNITUDE series is the series at |x| — itself an `expSeries`, so no witness needed
+      @terms-at-the-magnitude |
+        forall i: Nat;
+          term(expSeries(real_abs.abs(x)), i)
+          = mul(power(real_abs.abs(x), i), recip(toReal(factorial(i))))
+        [using specialize terms-of-the-series(real_abs.abs(x))]
+      @conclusion-at-x |
+        series.summable(expSeries(x))
+        [using specialize summable-at-every-real(x, expSeries(x), expSeries(real_abs.abs(x))) terms-at-x terms-at-the-magnitude]
+    }
+  @conclusion |
+    forall x: Real; series.summable(expSeries(x))
+    [by generalize generalize-x]
+qed
+
+// -- THE BRIDGE TO THE BINOMIAL EXPANSION -----------------------------------------------------
+//
+// THE FACTORIAL FORMULA, EMBEDDED INTO ℝ. `std/peano/binomial.b4m` proves
+// `C(n,k)·k!·(n-k)! = n!` over ℕ; this is the same identity with every factor embedded, which
+// is the form the Cauchy product's per-diagonal identity consumes — the diagonal's terms are
+// real quotients, so the coefficient has to arrive as a real.
+theorem theEmbeddedFactorialFormula: forall n, k: Nat;
+  peano_order.less_or_equal(k, n) ->
+  mul(toReal(choose(n, k)), mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+  = toReal(factorial(n))
+proof
+  @the-formula |
+    forall m, i: Nat; peano_order.less_or_equal(i, m) ->
+      peano.mul(choose(m, i), peano.mul(factorial(i), factorial(monus(m, i)))) = factorial(m)
+    [using import(peano_binomial) theFactorialFormulaForChoose]
+  @embedding-is-multiplicative |
+    forall u, v: Nat; toReal(peano.mul(v, u)) = mul(toReal(v), toReal(u))
+    [using import(real_scaling) theEmbeddingIsMultiplicative]
+  @generalize-n |
+    fix n: Nat {
+      @generalize-k |
+        fix k: Nat {
+          @given-at-most |
+            assume peano_order.less_or_equal(k, n) {
+              @at-most |
+                peano_order.less_or_equal(k, n)
+                [by hypothesis given-at-most]
+              @formula-at-n-k |
+                peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k))))
+                  = factorial(n)
+                [using specialize the-formula(n, k) at-most]
+              // embed both sides
+              @embed-the-outer |
+                toReal(peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k)))))
+                  = mul(toReal(choose(n, k)), toReal(peano.mul(factorial(k), factorial(monus(n, k)))))
+                [using specialize embedding-is-multiplicative(peano.mul(factorial(k), factorial(monus(n, k))), choose(n, k))]
+              @embed-the-inner |
+                toReal(peano.mul(factorial(k), factorial(monus(n, k))))
+                  = mul(toReal(factorial(k)), toReal(factorial(monus(n, k))))
+                [using specialize embedding-is-multiplicative(factorial(monus(n, k)), factorial(k))]
+              @embed-both |
+                toReal(peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k)))))
+                  = mul(toReal(choose(n, k)),
+                  mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+                [using chain embed-the-outer embed-the-inner]
+              @embed-the-formula |
+                toReal(peano.mul(choose(n, k), peano.mul(factorial(k), factorial(monus(n, k)))))
+                  = toReal(factorial(n))
+                [using chain formula-at-n-k]
+              @conclusion-at-most |
+                mul(toReal(choose(n, k)),
+                  mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+                  = toReal(factorial(n))
+                [using chain embed-both embed-the-formula]
+            }
+          @conclusion-at-k |
+            peano_order.less_or_equal(k, n) ->
+              mul(toReal(choose(n, k)),
+              mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+              = toReal(factorial(n))
+            [by discharge given-at-most]
+        }
+      @discharge-k |
+        forall k: Nat; peano_order.less_or_equal(k, n) ->
+          mul(toReal(choose(n, k)),
+          mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+          = toReal(factorial(n))
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall n, k: Nat; peano_order.less_or_equal(k, n) ->
+      mul(toReal(choose(n, k)), mul(toReal(factorial(k)), toReal(factorial(monus(n, k)))))
+      = toReal(factorial(n))
+    [by generalize generalize-n]
+qed
+
+// FOR A NONNEGATIVE BASE each term is its own magnitude, so the magnitude series Mertens wants
+// IS the exponential series itself — which is what lets both of its summability hypotheses be
+// discharged from one fact.
+theorem theTermsAreTheirOwnMagnitudesOnTheNonnegatives: forall x: Real;
+  less_or_equal(ZERO, x) ->
+  (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+proof
+  @terms-of-the-series |
+    forall z: Real; forall i: Nat;
+      term(expSeries(z), i) = mul(power(z, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @term-nonneg |
+    forall z: Real; forall i: Nat; less_or_equal(ZERO, z) ->
+      less_or_equal(ZERO, mul(power(z, i), recip(toReal(factorial(i)))))
+    [by cite theTermIsNonnegative]
+  @nonneg-is-its-own-magnitude |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @at-most-is-not-greater |
+    forall a, b: Real; less_or_equal(a, b) iff (not less_than(b, a))
+    [using import(real) lessOrEqualIsNotGreater]
+  @generalize-x |
+    fix x: Real {
+      @given-nonneg |
+        assume less_or_equal(ZERO, x) {
+          @x-nonneg |
+            less_or_equal(ZERO, x)
+            [by hypothesis given-nonneg]
+          @generalize-i |
+            fix i: Nat {
+              @factorials-nonzero |
+                forall j: Nat; nonzero(toReal(factorial(j)))
+                [by cite anEmbeddedFactorialIsNonzero]
+              @factorial-nonzero |
+                nonzero(toReal(factorial(i)))
+                [using specialize factorials-nonzero(i)]
+              @term-value |
+                term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+                [using specialize terms-of-the-series(x, i)]
+              @formula-nonneg |
+                less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+                [using specialize term-nonneg(x, i) x-nonneg]
+              @this-term-nonneg |
+                less_or_equal(ZERO, term(expSeries(x), i))
+                [by rewrite term-value formula-nonneg]
+              @not-greater-at-the-term |
+                less_or_equal(ZERO, term(expSeries(x), i)) iff (not less_than(term(expSeries(x), i), ZERO))
+                [using specialize at-most-is-not-greater(ZERO, term(expSeries(x), i))]
+              @not-below-zero |
+                not less_than(term(expSeries(x), i), ZERO)
+                [using tautology not-greater-at-the-term this-term-nonneg]
+              @magnitude-is-itself |
+                abs(term(expSeries(x), i)) = term(expSeries(x), i)
+                [using specialize nonneg-is-its-own-magnitude(term(expSeries(x), i)) not-below-zero]
+              @conclusion-at-i |
+                term(expSeries(x), i) = abs(term(expSeries(x), i))
+                [by symmetry magnitude-is-itself]
+            }
+          @conclusion-nonneg |
+            forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i))
+            [by generalize generalize-i]
+        }
+      @conclusion-at-x |
+        less_or_equal(ZERO, x) ->
+          (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+        [by discharge given-nonneg]
+    }
+  @conclusion |
+    forall x: Real; less_or_equal(ZERO, x) ->
+      (forall i: Nat; term(expSeries(x), i) = abs(term(expSeries(x), i)))
+    [by generalize generalize-x]
+qed
+
+theorem theFirstPowerIsTheBase: forall x: Real; power(x, succ(NAT_ZERO)) = x
+proof
+  @power-succ |
+    forall y: Real; forall n: Nat; power(y, succ(n)) = mul(power(y, n), y)
+    [using import(real_units) powerSucc]
+  @power-zero |
+    forall y: Real; power(y, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @generalize-x |
+    fix x: Real {
+      @at-succ-zero |
+        power(x, succ(NAT_ZERO)) = mul(power(x, NAT_ZERO), x)
+        [using specialize power-succ(x, NAT_ZERO)]
+      @zero-power |
+        power(x, NAT_ZERO) = ONE
+        [using specialize power-zero(x)]
+      @with-one |
+        power(x, succ(NAT_ZERO)) = mul(ONE, x)
+        [by rewrite zero-power at-succ-zero]
+      @one-times |
+        mul(ONE, x) = x
+        [using polynomial(real)]
+      @discharge-x |
+        power(x, succ(NAT_ZERO)) = x
+        [using chain with-one one-times]
+    }
+  @conclusion |
+    forall x: Real; power(x, succ(NAT_ZERO)) = x
+    [by generalize generalize-x]
+qed
+
+theorem theFactorialAtOneIsOne: factorial(succ(NAT_ZERO)) = peano.ONE
+proof
+  @fact-succ |
+    forall n: Nat; factorial(succ(n)) = peano.mul(succ(n), factorial(n))
+    [using import(peano_factorial) factorialSucc]
+  @fact-zero |
+    factorial(NAT_ZERO) = peano.ONE
+    [using import(peano_factorial) factorialZero]
+  @at-one |
+    factorial(succ(NAT_ZERO)) = peano.mul(succ(NAT_ZERO), factorial(NAT_ZERO))
+    [using specialize fact-succ(NAT_ZERO)]
+  @with-zero-factorial |
+    factorial(succ(NAT_ZERO)) = peano.mul(succ(NAT_ZERO), peano.ONE)
+    [by rewrite fact-zero at-one]
+  @mul-one-right |
+    forall n: Nat; peano.mul(n, peano.ONE) = n
+    [using import(peano) mulOneRight]
+  @times-one |
+    peano.mul(succ(NAT_ZERO), peano.ONE) = succ(NAT_ZERO)
+    [using specialize mul-one-right(succ(NAT_ZERO))]
+  @one-is-succ-zero |
+    peano.ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @succ-zero-is-one |
+    succ(NAT_ZERO) = peano.ONE
+    [by symmetry one-is-succ-zero]
+  @conclusion |
+    factorial(succ(NAT_ZERO)) = peano.ONE
+    [using chain with-zero-factorial times-one succ-zero-is-one]
+qed
+
+theorem theSecondTermIsTheBase: forall x: Real;
+  mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = x
+proof
+  @first-power |
+    forall y: Real; power(y, succ(NAT_ZERO)) = y
+    [by cite theFirstPowerIsTheBase]
+  @fact-one |
+    factorial(succ(NAT_ZERO)) = peano.ONE
+    [by cite theFactorialAtOneIsOne]
+  @one-embeds |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @one-nonzero |
+    nonzero(ONE)
+    [using import(real) oneIsNonzero]
+  @embedded-factorial-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @recip-one |
+    recip(ONE) = ONE
+    [using import(real) recipOfOneIsOne]
+  // A GUARD IS OWED PER SPELLING, and the DISCHARGED conclusion is elaborated in THIS block —
+  // so both forms the rewrite chain writes must be derived OUTSIDE the `fix`, not inside it.
+  @factorial-nonzero-here |
+    nonzero(toReal(factorial(succ(NAT_ZERO))))
+    [using specialize embedded-factorial-nonzero(succ(NAT_ZERO))]
+  @one-embeds-to-one |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @one-is-nonzero |
+    nonzero(ONE)
+    [using import(real) oneIsNonzero]
+  @one-is-the-embedding |
+    ONE = toReal(peano.ONE)
+    [by symmetry one-embeds-to-one]
+  @embedded-one-nonzero |
+    nonzero(toReal(peano.ONE))
+    [by rewrite one-is-the-embedding one-is-nonzero]
+  @generalize-x |
+    fix x: Real {
+      @power-here |
+        power(x, succ(NAT_ZERO)) = x
+        [using specialize first-power(x)]
+      @with-x |
+        mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO)))))
+          = mul(x, recip(toReal(factorial(succ(NAT_ZERO)))))
+        [by rewrite power-here]
+      @with-fact |
+        mul(x, recip(toReal(factorial(succ(NAT_ZERO))))) = mul(x, recip(toReal(peano.ONE)))
+        [by rewrite fact-one]
+      @with-embed |
+        mul(x, recip(toReal(peano.ONE))) = mul(x, recip(ONE))
+        [by rewrite one-embeds]
+      @with-recip |
+        mul(x, recip(ONE)) = mul(x, ONE)
+        [by rewrite recip-one]
+      @times-one |
+        mul(x, ONE) = x
+        [using polynomial(real)]
+      @discharge-x |
+        mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = x
+        [using chain with-x with-fact with-embed with-recip times-one]
+    }
+  @conclusion |
+    forall x: Real;
+      mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = x
+    [by generalize generalize-x]
+qed
+
+// THE FIRST TERM IS ONE — `x^0/0! = 1/1 = 1`, at every base including zero.
+//
+// Named because two consumers need the TERM rather than the first partial sum: the tail bound,
+// whose shift total is `exp(h) - term(expSeries(h), 0)`, and `theFirstPartialSumIsOne`,
+// which is this plus the empty sum.
+theorem theFirstTermIsOne: forall x: Real; term(expSeries(x), NAT_ZERO) = ONE
+proof
+  @one-nonzero |
+    nonzero(ONE)
+    [using import(real) oneIsNonzero]
+  @terms-of-the-series |
+    forall y: Real; forall i: Nat;
+      term(expSeries(y), i) = mul(power(y, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @embedded-factorial-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @zero-factorial-embeds-nonzero |
+    nonzero(toReal(factorial(NAT_ZERO)))
+    [using specialize embedded-factorial-nonzero(NAT_ZERO)]
+  @generalize-base |
+    fix x: Real {
+      @first-term-value |
+        term(expSeries(x), NAT_ZERO) = mul(power(x, NAT_ZERO), recip(toReal(factorial(NAT_ZERO))))
+        [using specialize terms-of-the-series(x, NAT_ZERO)]
+      @empty-power-is-one |
+        power(x, NAT_ZERO) = ONE
+        [using specialize real_units.powerZero(x)]
+      @zero-factorial-is-one |
+        factorial(NAT_ZERO) = peano.ONE
+        [using import(peano_factorial) factorialZero]
+      @one-embeds-to-one |
+        toReal(peano.ONE) = ONE
+        [by cite real.theEmbeddingOfOneIsOne]
+      @embedded-zero-factorial |
+        toReal(factorial(NAT_ZERO)) = ONE
+        [using chain zero-factorial-is-one one-embeds-to-one]
+      @reciprocal-of-one |
+        recip(ONE) = ONE
+        [by cite real.recipOfOneIsOne]
+      @one-times-one |
+        mul(ONE, ONE) = ONE
+        [using polynomial(real)]
+      @discharge-base |
+        term(expSeries(x), NAT_ZERO) = ONE
+        [using chain first-term-value empty-power-is-one embedded-zero-factorial reciprocal-of-one one-times-one]
+    }
+  @conclusion |
+    forall x: Real; term(expSeries(x), NAT_ZERO) = ONE
+    [by generalize generalize-base]
+qed
+
+// THE FIRST PARTIAL SUM IS ONE — the empty sum plus the term at index 0, which is `x^0/0!`.
+// Extracted as its own theorem because two bounds need it: `1 <= exp` and `1 + x <= exp`.
+theorem theFirstPartialSumIsOne: forall x: Real;
+  series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+proof
+  @terms-of-the-series |
+    forall x2: Real; forall i: Nat;
+      term(expSeries(x2), i) = mul(power(x2, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  // THE GUARDS, outside the `fix`: a discharged conclusion is elaborated in the parent block,
+  // and `recip` is owed at each spelling the rewrite chain writes.
+  @zero-factorial-nonzero |
+    nonzero(toReal(factorial(NAT_ZERO)))
+    [using specialize anEmbeddedFactorialIsNonzero(NAT_ZERO)]
+  @one-nonzero |
+    nonzero(ONE)
+    [by cite real.oneIsNonzero]
+  @generalize-x |
+    fix x: Real {
+      @first-partial-sum-appends |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO))
+          = add(series.sumUpTo(expSeries(x), NAT_ZERO), term(expSeries(x), NAT_ZERO))
+        [using specialize series.aPartialSumAppendsTheNextTerm(expSeries(x), NAT_ZERO)]
+      @empty-sum-is-zero |
+        series.sumUpTo(expSeries(x), NAT_ZERO) = ZERO
+        [using specialize series.theEmptySumIsZero(expSeries(x))]
+      @first-term-value |
+        term(expSeries(x), NAT_ZERO) = mul(power(x, NAT_ZERO), recip(toReal(factorial(NAT_ZERO))))
+        [using specialize terms-of-the-series(x, NAT_ZERO)]
+      @empty-power-is-one |
+        power(x, NAT_ZERO) = ONE
+        [using specialize real_units.powerZero(x)]
+      @zero-factorial-is-one |
+        factorial(NAT_ZERO) = peano.ONE
+        [using import(peano_factorial) factorialZero]
+      @one-embeds-to-one |
+        toReal(peano.ONE) = ONE
+        [by cite real.theEmbeddingOfOneIsOne]
+      @embedded-zero-factorial |
+        toReal(factorial(NAT_ZERO)) = ONE
+        [using chain zero-factorial-is-one one-embeds-to-one]
+      @reciprocal-of-one |
+        recip(ONE) = ONE
+        [by cite real.recipOfOneIsOne]
+      @one-times-one |
+        mul(ONE, ONE) = ONE
+        [using polynomial(real)]
+      @first-term-is-one |
+        term(expSeries(x), NAT_ZERO) = ONE
+        [using chain first-term-value empty-power-is-one embedded-zero-factorial reciprocal-of-one one-times-one]
+      @zero-plus-one |
+        add(ZERO, ONE) = ONE
+        [using polynomial(real)]
+      @with-empty |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = add(ZERO, term(expSeries(x), NAT_ZERO))
+        [by rewrite empty-sum-is-zero first-partial-sum-appends]
+      @with-term |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = add(ZERO, ONE)
+        [by rewrite first-term-is-one with-empty]
+      @discharge-x |
+        series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+        [using chain with-term zero-plus-one]
+    }
+  @conclusion |
+    forall x: Real; series.sumUpTo(expSeries(x), succ(NAT_ZERO)) = ONE
+    [by generalize generalize-x]
+qed
+
+// THE MAGNITUDE SERIES IS THE SERIES AT THE MAGNITUDE. `|xⁱ/i!| = |x|ⁱ/i!` termwise, because
+// `|xⁱ| = |x|ⁱ` and `1/i!` is already positive — so the magnitudes of `expSeries(x)` are
+// exactly the terms of `expSeries(abs x)`.
+//
+// WHAT THIS BUYS: Mertens needs the magnitude series summable, and now it is — at EVERY real,
+// since `expSeries` is summable everywhere. That is what lifts exp's multiplicativity off the
+// nonnegatives, where it was stuck because the proof passed `expSeries(x)` as its own
+// magnitude series (valid only where the terms are already their own magnitudes).
+theorem theMagnitudesAreTheTermsAtTheMagnitude: forall x: Real; forall i: Nat;
+  abs(term(expSeries(x), i)) = term(expSeries(abs(x)), i)
+proof
+  @terms-of-the-series |
+    forall x2: Real; forall i2: Nat;
+      term(expSeries(x2), i2) = mul(power(x2, i2), recip(toReal(factorial(i2))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @abs-of-a-product |
+    forall a, b: Real; abs(mul(a, b)) = mul(abs(a), abs(b))
+    [using import(real_abs) absOfAProduct]
+  @abs-of-a-power |
+    forall y: Real; forall n: Nat; abs(power(y, n)) = power(abs(y), n)
+    [using import(real_power) theMagnitudeOfAPowerIsThePowerOfTheMagnitude]
+  @abs-of-a-nonnegative |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @recip-of-positive-is-positive |
+    forall a: Real; nonzero(a) -> less_than(ZERO, a) -> less_than(ZERO, recip(a))
+    [using import(real) recipOfPositiveIsPositive]
+  @asymmetry |
+    forall a, b: Real; less_than(a, b) -> (not less_than(b, a))
+    [using import(real) lessThanAsymmetric]
+  @generalize-x |
+    fix x: Real {
+      @generalize-index |
+        fix i: Nat {
+          @factorial-positive |
+            less_than(ZERO, toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsPositive(i)]
+          @factorial-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize anEmbeddedFactorialIsNonzero(i)]
+          @recip-positive |
+            less_than(ZERO, recip(toReal(factorial(i))))
+            [using specialize recip-of-positive-is-positive(toReal(factorial(i))) factorial-nonzero factorial-positive]
+          @recip-not-negative |
+            not less_than(recip(toReal(factorial(i))), ZERO)
+            [using specialize asymmetry(ZERO, recip(toReal(factorial(i)))) recip-positive]
+          @recip-is-its-own-magnitude |
+            abs(recip(toReal(factorial(i)))) = recip(toReal(factorial(i)))
+            [using specialize abs-of-a-nonnegative(recip(toReal(factorial(i)))) recip-not-negative]
+          // the term at x, and its magnitude expanded
+          @term-at-x |
+            term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+            [using specialize terms-of-the-series(x, i)]
+          @magnitude-of-the-term |
+            abs(term(expSeries(x), i))
+              = abs(mul(power(x, i), recip(toReal(factorial(i)))))
+            [by rewrite term-at-x]
+          @magnitude-splits |
+            abs(mul(power(x, i), recip(toReal(factorial(i)))))
+              = mul(abs(power(x, i)), abs(recip(toReal(factorial(i)))))
+            [using specialize abs-of-a-product(power(x, i), recip(toReal(factorial(i))))]
+          @power-magnitude |
+            abs(power(x, i)) = power(abs(x), i)
+            [using specialize abs-of-a-power(x, i)]
+          // and the term at abs(x)
+          @term-at-abs-x |
+            term(expSeries(abs(x)), i)
+              = mul(power(abs(x), i), recip(toReal(factorial(i))))
+            [using specialize terms-of-the-series(abs(x), i)]
+          @target-flipped |
+            mul(power(abs(x), i), recip(toReal(factorial(i))))
+              = term(expSeries(abs(x)), i)
+            [by symmetry term-at-abs-x]
+          // assemble: |term| = |x^i| * |1/i!| = |x|^i * 1/i! = term at abs(x)
+          @with-power |
+            mul(abs(power(x, i)), abs(recip(toReal(factorial(i)))))
+              = mul(power(abs(x), i), abs(recip(toReal(factorial(i)))))
+            [by rewrite power-magnitude]
+          @with-recip |
+            mul(power(abs(x), i), abs(recip(toReal(factorial(i)))))
+              = mul(power(abs(x), i), recip(toReal(factorial(i))))
+            [by rewrite recip-is-its-own-magnitude]
+          @discharge-index |
+            abs(term(expSeries(x), i)) = term(expSeries(abs(x)), i)
+            [using chain magnitude-of-the-term magnitude-splits with-power with-recip target-flipped]
+        }
+      @discharge-x |
+        forall i: Nat; abs(term(expSeries(x), i)) = term(expSeries(abs(x)), i)
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat;
+      abs(term(expSeries(x), i)) = term(expSeries(abs(x)), i)
+    [by generalize generalize-x]
+qed
+
+// THE TAIL TERMS ARE GEOMETRIC BELOW A HALF. At threshold `n = 1` the decay theorem's
+// hypothesis `2h <= toReal(1)` says exactly `h <= 1/2`, so past index 1 the terms sit under
+// `h · (1/2)^g` — a geometric series with leading factor `h` and ratio a half.
+//
+// WHAT IT IS FOR: `exp(h) − 1` is that tail, so this bounds it by the geometric total `2h`,
+// which is continuity of `exp` AT ZERO. Continuity everywhere then follows from
+// `exp(x + h) = exp(x)·exp(h)` — no uniform-convergence theory needed.
+theorem theTailTermsAreGeometricBelowAHalf: forall h: Real;
+  less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+  (forall g: Nat;
+  less_or_equal(
+  mul(power(h, peano.add(succ(NAT_ZERO), g)),
+  recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+  mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+  power(recip(TWO), g))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @two-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @half-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+  @half-nonneg |
+    less_or_equal(ZERO, recip(TWO))
+    [by either_lhs half-positive]
+  // the factorial guards, OUTSIDE every block: the discharged conclusion writes both index
+  // spellings, so each is owed where the conclusion is elaborated.
+  @embedded-factorial-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @one-factorial-nonzero |
+    nonzero(toReal(factorial(succ(NAT_ZERO))))
+    [using specialize embedded-factorial-nonzero(succ(NAT_ZERO))]
+  @division-is-reciprocal-multiplication |
+    forall u, v: Real; div(u, v) = mul(u, recip(v))
+    [using import(real) definition(0) div]
+  @generalize-h |
+    fix h: Real {
+      @given-nonneg |
+        assume less_or_equal(ZERO, h) {
+          @given-small |
+            assume less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) {
+              @h-nonneg |
+                less_or_equal(ZERO, h)
+                [by hypothesis given-nonneg]
+              @h-small |
+                less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO)))
+                [by hypothesis given-small]
+              // the series with these terms, so the ratio test's decay applies to it
+              @series-exists |
+                exists e: Series; forall i: Nat; term(e, i) = div(power(h, i), toReal(factorial(i)))
+                [using specialize theExponentialSeriesExists(h)]
+              @with-the-series |
+                unpack e: Series from series-exists {
+                  @terms-as-quotients |
+                    forall i: Nat; term(e, i) = div(power(h, i), toReal(factorial(i)))
+                    [by hypothesis with-the-series]
+                  @generalize-i |
+                    fix i: Nat {
+                      @factorial-nonzero |
+                        nonzero(toReal(factorial(i)))
+                        [using specialize embedded-factorial-nonzero(i)]
+                      @term-as-quotient |
+                        term(e, i) = div(power(h, i), toReal(factorial(i)))
+                        [using specialize terms-as-quotients(i)]
+                      @quotient-as-product |
+                        div(power(h, i), toReal(factorial(i))) = mul(power(h, i), recip(toReal(factorial(i))))
+                        [using specialize division-is-reciprocal-multiplication(power(h, i), toReal(factorial(i)))]
+                      @conclusion-term-as-product |
+                        term(e, i) = mul(power(h, i), recip(toReal(factorial(i))))
+                        [using chain term-as-quotient quotient-as-product]
+                    }
+                  @terms |
+                    forall i: Nat; term(e, i) = mul(power(h, i), recip(toReal(factorial(i))))
+                    [by generalize generalize-i]
+                  @ratio-bound |
+                    forall i: Nat; peano.less_or_equal(succ(NAT_ZERO), i) ->
+                      less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i)))
+                    [using specialize theNextTermIsAtMostHalfOfTheTermPastTheThreshold(h, e, succ(NAT_ZERO)) terms h-nonneg h-small]
+                  @decay |
+                    forall g: Nat;
+                      less_or_equal(term(e, peano.add(succ(NAT_ZERO), g)), mul(term(e, succ(NAT_ZERO)), power(recip(TWO), g)))
+                    [using specialize ratio.aRatioBoundDecaysGeometrically(e, recip(TWO), succ(NAT_ZERO)) half-nonneg ratio-bound]
+                  @generalize-g |
+                    fix g: Nat {
+                      @gap-factorial-nonzero |
+                        nonzero(toReal(factorial(peano.add(succ(NAT_ZERO), g))))
+                        [using specialize embedded-factorial-nonzero(peano.add(succ(NAT_ZERO), g))]
+                      @decay-at-g |
+                        less_or_equal(term(e, peano.add(succ(NAT_ZERO), g)), mul(term(e, succ(NAT_ZERO)), power(recip(TWO), g)))
+                        [using specialize decay(g)]
+                      @gap-term |
+                        term(e, peano.add(succ(NAT_ZERO), g))
+                          = mul(power(h, peano.add(succ(NAT_ZERO), g)), recip(toReal(factorial(peano.add(succ(NAT_ZERO), g)))))
+                        [using specialize terms(peano.add(succ(NAT_ZERO), g))]
+                      @threshold-term |
+                        term(e, succ(NAT_ZERO)) = mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO)))))
+                        [using specialize terms(succ(NAT_ZERO))]
+                      @decay-with-the-gap-formula |
+                        less_or_equal(
+                          mul(power(h, peano.add(succ(NAT_ZERO), g)), recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+                          mul(term(e, succ(NAT_ZERO)), power(recip(TWO), g)))
+                        [by rewrite gap-term decay-at-g]
+                      @conclusion-at-g |
+                        less_or_equal(
+                          mul(power(h, peano.add(succ(NAT_ZERO), g)), recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+                          mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))), power(recip(TWO), g)))
+                        [by rewrite threshold-term decay-with-the-gap-formula]
+                    }
+                  @conclusion-with-the-series |
+                    forall g: Nat;
+                      less_or_equal(
+                      mul(power(h, peano.add(succ(NAT_ZERO), g)), recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+                      mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))), power(recip(TWO), g)))
+                    [by generalize generalize-g]
+                }
+              @conclusion-at-one |
+                forall g: Nat;
+                  less_or_equal(
+                  mul(power(h, peano.add(succ(NAT_ZERO), g)),
+                  recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+                  mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+                  power(recip(TWO), g)))
+                [by unpacked with-the-series]
+            }
+          @discharge-small |
+            less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+              (forall g: Nat;
+              less_or_equal(
+              mul(power(h, peano.add(succ(NAT_ZERO), g)),
+              recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+              mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+              power(recip(TWO), g))))
+            [by discharge given-small]
+        }
+      @discharge-h |
+        less_or_equal(ZERO, h) ->
+          less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+          (forall g: Nat;
+          less_or_equal(
+          mul(power(h, peano.add(succ(NAT_ZERO), g)),
+          recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+          mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+          power(recip(TWO), g))))
+        [by discharge given-nonneg]
+    }
+  @conclusion |
+    forall h: Real;
+      less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+      (forall g: Nat;
+      less_or_equal(
+      mul(power(h, peano.add(succ(NAT_ZERO), g)),
+      recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+      mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+      power(recip(TWO), g))))
+    [by generalize generalize-h]
+qed
+
+// ONE PLUS A GAP IS THE GAP`S SUCCESSOR, on ℕ. Needed because a guard is owed PER SPELLING:
+// `theTailTermsAreGeometricBelowAHalf` indexes its bound by `add(succ(ZERO), g)` and a shifted
+// series indexes its terms by `succ(g)`, so the two must be equated before either bound can be
+// applied to the other`s term.
+theorem onePlusAGapIsItsSuccessor: forall g: Nat; peano.add(succ(NAT_ZERO), g) = succ(g)
+proof
+  @add-succ-on-the-left |
+    forall a, b: Nat; peano.add(succ(a), b) = succ(peano.add(a, b))
+    [using import(peano) addSuccLeft]
+  @add-zero-on-the-left |
+    forall b: Nat; peano.add(NAT_ZERO, b) = b
+    [using import(peano) addZeroLeft]
+  @generalize-gap |
+    fix g: Nat {
+      @unfold-the-successor |
+        peano.add(succ(NAT_ZERO), g) = succ(peano.add(NAT_ZERO, g))
+        [using specialize add-succ-on-the-left(NAT_ZERO, g)]
+      @the-inner-sum-collapses |
+        peano.add(NAT_ZERO, g) = g
+        [using specialize add-zero-on-the-left(g)]
+      @discharge-gap |
+        peano.add(succ(NAT_ZERO), g) = succ(g)
+        [by rewrite the-inner-sum-collapses unfold-the-successor]
+    }
+  @conclusion |
+    forall g: Nat; peano.add(succ(NAT_ZERO), g) = succ(g)
+    [by generalize generalize-gap]
+qed
+
+// THE TAIL`S TERMS ARE UNDER A GEOMETRIC SCALED BY THE BASE. `theTailTermsAreGeometricBelowAHalf`
+// states the same bound at index `add(1, g)` with the leading factor written out; this restates
+// it at `succ(g)` — the spelling a SHIFTED series uses — and collapses the leading factor to
+// exactly `h` through `theSecondTermIsTheBase`.
+//
+// THE HYPOTHESIS `2h <= 1` IS `h <= 1/2`, written as an embedding comparison because that is the
+// form the decay bound takes.
+theorem theTailTermsAreUnderTheScaledGeometric: forall h: Real;
+  less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+  (forall g: Nat;
+  less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @embedded-factorial-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [by cite anEmbeddedFactorialIsNonzero]
+  @one-factorial-nonzero |
+    nonzero(toReal(factorial(succ(NAT_ZERO))))
+    [using specialize embedded-factorial-nonzero(succ(NAT_ZERO))]
+  @the-geometric-bound |
+    forall x: Real;
+      less_or_equal(ZERO, x) -> less_or_equal(mul(TWO, x), toReal(succ(NAT_ZERO))) ->
+      (forall g: Nat;
+      less_or_equal(
+      mul(power(x, peano.add(succ(NAT_ZERO), g)),
+      recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+      mul(mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+      power(recip(TWO), g))))
+    [by cite theTailTermsAreGeometricBelowAHalf]
+  @the-index-spelling |
+    forall g: Nat; peano.add(succ(NAT_ZERO), g) = succ(g)
+    [by cite onePlusAGapIsItsSuccessor]
+  @the-leading-factor-is-the-base |
+    forall x: Real;
+      mul(power(x, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = x
+    [by cite theSecondTermIsTheBase]
+  @the-terms |
+    forall x: Real; forall i: Nat;
+      term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @generalize-base |
+    fix h: Real {
+      @given-nonnegative |
+        assume less_or_equal(ZERO, h) {
+          @given-below-a-half |
+            assume less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) {
+              @nonnegative |
+                less_or_equal(ZERO, h)
+                [by hypothesis given-nonnegative]
+              @below-a-half |
+                less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO)))
+                [by hypothesis given-below-a-half]
+              @the-bound-at-h |
+                forall g: Nat;
+                  less_or_equal(
+                  mul(power(h, peano.add(succ(NAT_ZERO), g)),
+                  recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+                  mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+                  power(recip(TWO), g)))
+                [using specialize the-geometric-bound(h) nonnegative below-a-half]
+              @the-leading-factor-at-h |
+                mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))) = h
+                [using specialize the-leading-factor-is-the-base(h)]
+              @generalize-gap |
+                fix g: Nat {
+                  @the-shifted-index-factorial-nonzero |
+                    nonzero(toReal(factorial(peano.add(succ(NAT_ZERO), g))))
+                    [using specialize embedded-factorial-nonzero(peano.add(succ(NAT_ZERO), g))]
+                  @the-successor-index-factorial-nonzero |
+                    nonzero(toReal(factorial(succ(g))))
+                    [using specialize embedded-factorial-nonzero(succ(g))]
+                  @the-bound-at-the-gap |
+                    less_or_equal(
+                      mul(power(h, peano.add(succ(NAT_ZERO), g)),
+                      recip(toReal(factorial(peano.add(succ(NAT_ZERO), g))))),
+                      mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+                      power(recip(TWO), g)))
+                    [using specialize the-bound-at-h(g)]
+                  @the-index-at-the-gap |
+                    peano.add(succ(NAT_ZERO), g) = succ(g)
+                    [using specialize the-index-spelling(g)]
+                  @the-bound-respelled |
+                    less_or_equal(
+                      mul(power(h, succ(g)), recip(toReal(factorial(succ(g))))),
+                      mul(mul(power(h, succ(NAT_ZERO)), recip(toReal(factorial(succ(NAT_ZERO))))),
+                      power(recip(TWO), g)))
+                    [by rewrite the-index-at-the-gap the-bound-at-the-gap]
+                  @the-bound-with-the-base |
+                    less_or_equal(
+                      mul(power(h, succ(g)), recip(toReal(factorial(succ(g))))),
+                      mul(h, power(recip(TWO), g)))
+                    [by rewrite the-leading-factor-at-h the-bound-respelled]
+                  @the-term-at-the-gap |
+                    term(expSeries(h), succ(g)) =
+                      mul(power(h, succ(g)), recip(toReal(factorial(succ(g)))))
+                    [using specialize the-terms(h, succ(g))]
+                  @the-term-flipped |
+                    mul(power(h, succ(g)), recip(toReal(factorial(succ(g))))) =
+                      term(expSeries(h), succ(g))
+                    [by symmetry the-term-at-the-gap]
+                  @discharge-gap |
+                    less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g)))
+                    [by rewrite the-term-flipped the-bound-with-the-base]
+                }
+              @conclusion-below-a-half |
+                forall g: Nat;
+                  less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g)))
+                [by generalize generalize-gap]
+            }
+          @conclusion-nonnegative |
+            less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+              (forall g: Nat;
+              less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g))))
+            [by discharge given-below-a-half]
+        }
+      @discharge-base |
+        less_or_equal(ZERO, h) ->
+          less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+          (forall g: Nat;
+          less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g))))
+        [by discharge given-nonnegative]
+    }
+  @conclusion |
+    forall h: Real;
+      less_or_equal(ZERO, h) -> less_or_equal(mul(TWO, h), toReal(succ(NAT_ZERO))) ->
+      (forall g: Nat;
+      less_or_equal(term(expSeries(h), succ(g)), mul(h, power(recip(TWO), g))))
+    [by generalize generalize-base]
+qed
+
+// THE CROSS TERM IS THE BINOMIAL SUMMAND OVER n!, at PLAIN VARIABLES — the same technique the
+// factorial formula's step used, for the same reason: at plain variables `polynomial` regroups
+// freely, where over `choose`/`factorial`/`power` terms every regrouping would re-owe their
+// structure.
+//
+// Read it with  c = toReal(C(n,j)), fk = toReal(j!), fg = toReal((n-j)!), fn = toReal(n!),
+// xp = x^j, yp = y^(n-j): the hypothesis is `theEmbeddedFactorialFormula`, and the conclusion
+// says the Cauchy diagonal's cross term `(x^j/j!)·(y^(n-j)/(n-j)!)` IS the binomial summand
+// `C(n,j)·x^j·y^(n-j)` divided by `n!`.
+//
+// PROVED BY MULTIPLYING BOTH SIDES BY `fn` and cancelling, NOT by splitting `recip(fk·fg)`.
+// The reciprocal route needs `c` nonzero to write `c·recip(fn)` as a single reciprocal, and
+// `c` is a binomial coefficient that may be anything; the multiply-and-cancel route needs
+// only the three factorials nonzero, which they always are.
+theorem theCrossTermIsTheBinomialSummandOverTheFactorial:
+  forall c, fk, fg, fn, xp, yp: Real;
+  nonzero(fk) -> nonzero(fg) -> nonzero(fn) ->
+  mul(c, mul(fk, fg)) = fn ->
+  mul(mul(xp, recip(fk)), mul(yp, recip(fg)))
+  = mul(mul(c, mul(xp, yp)), recip(fn))
+proof
+  @generalize-c |
+    fix c: Real {
+      @generalize-fk |
+        fix fk: Real {
+          @generalize-fg |
+            fix fg: Real {
+              @generalize-fn |
+                fix fn: Real {
+                  @generalize-xp |
+                    fix xp: Real {
+                      @generalize-yp |
+                        fix yp: Real {
+                          @given-fk |
+                            assume nonzero(fk) {
+                              @given-fg |
+                                assume nonzero(fg) {
+                                  @given-fn |
+                                    assume nonzero(fn) {
+                                      @given-formula |
+                                        assume mul(c, mul(fk, fg)) = fn {
+                                          @fk-nonzero |
+                                            nonzero(fk)
+                                            [by hypothesis given-fk]
+                                          @fg-nonzero |
+                                            nonzero(fg)
+                                            [by hypothesis given-fg]
+                                          @fn-nonzero |
+                                            nonzero(fn)
+                                            [by hypothesis given-fn]
+                                          @formula |
+                                            mul(c, mul(fk, fg)) = fn
+                                            [by hypothesis given-formula]
+                                          // recip(fn) = recip(c·(fk·fg)) — but c may be anything, so go the other way:
+                                          // multiply the goal's right side by fn and use the formula.
+                                          // (c·(xp·yp))·recip(fn) · (fk·fg) ... cleanest: show both sides times fn agree.
+                                          @substitute-fn |
+                                            mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), fn)
+                                              = mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), mul(c, mul(fk, fg)))
+                                            [using chain formula]
+                                          @left-times-fn |
+                                            mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), mul(c, mul(fk, fg)))
+                                              = mul(mul(c, mul(xp, yp)), mul(mul(fk, recip(fk)), mul(fg, recip(fg))))
+                                            [using polynomial(real)]
+
+                                          @fk-cancels |
+                                            mul(fk, recip(fk)) = ONE
+                                            [using specialize real.fieldInverse(fk) fk-nonzero]
+                                          @fg-cancels |
+                                            mul(fg, recip(fg)) = ONE
+                                            [using specialize real.fieldInverse(fg) fg-nonzero]
+                                          @ones-collapse |
+                                            mul(mul(c, mul(xp, yp)), mul(ONE, ONE)) = mul(c, mul(xp, yp))
+                                            [using polynomial(real)]
+                                          @left-times-fn-is-the-numerator |
+                                            mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), fn) = mul(c, mul(xp, yp))
+                                            [using chain substitute-fn left-times-fn fk-cancels fg-cancels ones-collapse]
+                                          // and the right side times fn is the same numerator
+                                          @right-times-fn |
+                                            mul(mul(mul(c, mul(xp, yp)), recip(fn)), fn)
+                                              = mul(mul(c, mul(xp, yp)), mul(fn, recip(fn)))
+                                            [using polynomial(real)]
+                                          @fn-cancels |
+                                            mul(fn, recip(fn)) = ONE
+                                            [using specialize real.fieldInverse(fn) fn-nonzero]
+                                          @right-one |
+                                            mul(mul(c, mul(xp, yp)), ONE) = mul(c, mul(xp, yp))
+                                            [using polynomial(real)]
+                                          @right-times-fn-is-the-numerator |
+                                            mul(mul(mul(c, mul(xp, yp)), recip(fn)), fn) = mul(c, mul(xp, yp))
+                                            [using chain right-times-fn fn-cancels right-one]
+                                          @both-times-fn-agree |
+                                            mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), fn)
+                                              = mul(mul(mul(c, mul(xp, yp)), recip(fn)), fn)
+                                            [using chain left-times-fn-is-the-numerator right-times-fn-is-the-numerator]
+                                          // divide both (equal) products by fn; `aScaledDivisorCancels` recovers each side
+                                          @scaled-cancels |
+                                            forall m, w: Real; nonzero(w) -> real.div(mul(m, w), w) = m
+                                            [by cite real.aScaledDivisorCancels]
+                                          @left-recovered |
+                                            real.div(mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), fn), fn)
+                                              = mul(mul(xp, recip(fk)), mul(yp, recip(fg)))
+                                            [using specialize scaled-cancels(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), fn) fn-nonzero]
+                                          @right-recovered |
+                                            real.div(mul(mul(mul(c, mul(xp, yp)), recip(fn)), fn), fn)
+                                              = mul(mul(c, mul(xp, yp)), recip(fn))
+                                            [using specialize scaled-cancels(mul(mul(c, mul(xp, yp)), recip(fn)), fn) fn-nonzero]
+                                          @quotients-agree |
+                                            real.div(mul(mul(mul(xp, recip(fk)), mul(yp, recip(fg))), fn), fn)
+                                              = real.div(mul(mul(mul(c, mul(xp, yp)), recip(fn)), fn), fn)
+                                            [using chain both-times-fn-agree]
+                                          @conclusion-all |
+                                            mul(mul(xp, recip(fk)), mul(yp, recip(fg)))
+                                              = mul(mul(c, mul(xp, yp)), recip(fn))
+                                            [using chain left-recovered quotients-agree right-recovered]
+                                        }
+                                      @c4 |
+                                        mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                                        [by discharge given-formula]
+                                    }
+                                  @c3 |
+                                    nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                                    [by discharge given-fn]
+                                }
+                              @c2 |
+                                nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                                [by discharge given-fg]
+                            }
+                          @c1 |
+                            nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                            [by discharge given-fk]
+                        }
+                      @dyp |
+                        forall yp: Real; nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                        [by generalize generalize-yp]
+                    }
+                  @dxp |
+                    forall xp, yp: Real; nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                    [by generalize generalize-xp]
+                }
+              @dfn |
+                forall fn, xp, yp: Real; nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+                [by generalize generalize-fn]
+            }
+          @dfg |
+            forall fg, fn, xp, yp: Real; nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+            [by generalize generalize-fg]
+        }
+      @dfk |
+        forall fk, fg, fn, xp, yp: Real; nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn -> mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+        [by generalize generalize-fk]
+    }
+  @conclusion |
+    forall c, fk, fg, fn, xp, yp: Real;
+      nonzero(fk) -> nonzero(fg) -> nonzero(fn) -> mul(c, mul(fk, fg)) = fn ->
+      mul(mul(xp, recip(fk)), mul(yp, recip(fg))) = mul(mul(c, mul(xp, yp)), recip(fn))
+    [by generalize generalize-c]
+qed
+
+// THE TAIL TERMS DECAY GEOMETRICALLY PAST ANY THRESHOLD: for `2x <= toReal(n)`, the exponential
+// series' terms from index `n` on are at most `term(expSeries(x), n) · (1/2)^g`.
+//
+// The threshold-1 case is `theTailTermsAreGeometricBelowAHalf`, whose hypothesis `2x <= 1`
+// confines it to `|x| <= 1/2`. The two facts it leans on —
+// `theNextTermIsAtMostHalfOfTheTermPastTheThreshold` and
+// `ratio.aRatioBoundDecaysGeometrically` — are already generic in the threshold, so the only
+// thing the narrow statement was doing was fixing `n` to 1.
+//
+// WHAT THE WIDTH BUYS. A caller at `x = 2` takes `n = 8`: the hypothesis `4 <= 8` holds, where
+// `4 <= 1` does not. That is what makes a sign of `cos` reachable — the near-zero bounds are all
+// guarded by `2|x| <= 1` and say nothing at `x = 2`.
+theorem theTailTermsDecayGeometricallyPastAnyThreshold: forall x: Real; forall n: Nat;
+  less_or_equal(ZERO, x) ->
+  less_or_equal(mul(TWO, x), toReal(n)) ->
+  (forall g: Nat;
+  less_or_equal(term(expSeries(x), peano.add(n, g)),
+  mul(term(expSeries(x), n), power(recip(TWO), g))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @two-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @half-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize real.recipOfPositiveIsPositive(TWO) two-nonzero two-positive]
+  @half-nonneg |
+    less_or_equal(ZERO, recip(TWO))
+    [by either_lhs half-positive]
+  @the-terms |
+    forall y: Real; forall i: Nat;
+      term(expSeries(y), i) = mul(power(y, i), recip(toReal(factorial(i))))
+    [by cite theExponentialSeriesHasItsTerms]
+  @the-ratio-past-the-threshold |
+    forall y: Real; forall e: Series; forall m: Nat;
+      (forall j: Nat; term(e, j) = mul(power(y, j), recip(toReal(factorial(j))))) ->
+      less_or_equal(ZERO, y) ->
+      less_or_equal(mul(TWO, y), toReal(m)) ->
+      (forall i: Nat; peano.less_or_equal(m, i) ->
+      less_or_equal(term(e, succ(i)), mul(recip(TWO), term(e, i))))
+    [by cite theNextTermIsAtMostHalfOfTheTermPastTheThreshold]
+  @the-decay |
+    forall s: Series; forall r: Real; forall m: Nat;
+      less_or_equal(ZERO, r) ->
+      (forall i: Nat; peano.less_or_equal(m, i) ->
+      less_or_equal(term(s, succ(i)), mul(r, term(s, i)))) ->
+      (forall g: Nat; less_or_equal(term(s, peano.add(m, g)), mul(term(s, m), power(r, g))))
+    [using import(ratio) aRatioBoundDecaysGeometrically]
+  @generalize-x |
+    fix x: Real {
+      @generalize-threshold |
+        fix n: Nat {
+          @given-nonneg |
+            assume less_or_equal(ZERO, x) {
+              @given-past-the-threshold |
+                assume less_or_equal(mul(TWO, x), toReal(n)) {
+                  @x-nonneg |
+                    less_or_equal(ZERO, x)
+                    [by hypothesis given-nonneg]
+                  @past-the-threshold |
+                    less_or_equal(mul(TWO, x), toReal(n))
+                    [by hypothesis given-past-the-threshold]
+                  @the-terms-at-x |
+                    forall i: Nat;
+                      term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+                    [using specialize the-terms(x)]
+                  @the-ratio-bound |
+                    forall i: Nat; peano.less_or_equal(n, i) ->
+                      less_or_equal(term(expSeries(x), succ(i)),
+                      mul(recip(TWO), term(expSeries(x), i)))
+                    [using specialize the-ratio-past-the-threshold(x, expSeries(x), n) the-terms-at-x x-nonneg past-the-threshold]
+                  @conclusion-past-the-threshold |
+                    forall g: Nat;
+                      less_or_equal(term(expSeries(x), peano.add(n, g)),
+                      mul(term(expSeries(x), n), power(recip(TWO), g)))
+                    [using specialize the-decay(expSeries(x), recip(TWO), n) half-nonneg the-ratio-bound]
+                }
+              @conclusion-nonneg |
+                less_or_equal(mul(TWO, x), toReal(n)) ->
+                  (forall g: Nat;
+                  less_or_equal(term(expSeries(x), peano.add(n, g)),
+                  mul(term(expSeries(x), n), power(recip(TWO), g))))
+                [by discharge given-past-the-threshold]
+            }
+          @conclusion-at-the-threshold |
+            less_or_equal(ZERO, x) ->
+              less_or_equal(mul(TWO, x), toReal(n)) ->
+              (forall g: Nat;
+              less_or_equal(term(expSeries(x), peano.add(n, g)),
+              mul(term(expSeries(x), n), power(recip(TWO), g))))
+            [by discharge given-nonneg]
+        }
+      @discharge-threshold |
+        forall n: Nat;
+          less_or_equal(ZERO, x) ->
+          less_or_equal(mul(TWO, x), toReal(n)) ->
+          (forall g: Nat;
+          less_or_equal(term(expSeries(x), peano.add(n, g)),
+          mul(term(expSeries(x), n), power(recip(TWO), g))))
+        [by generalize generalize-threshold]
+    }
+  @conclusion |
+    forall x: Real; forall n: Nat;
+      less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      (forall g: Nat;
+      less_or_equal(term(expSeries(x), peano.add(n, g)),
+      mul(term(expSeries(x), n), power(recip(TWO), g))))
+    [by generalize generalize-x]
+qed

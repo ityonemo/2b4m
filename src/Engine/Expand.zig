@@ -217,8 +217,10 @@ const Expander = struct {
             .constant, .func, .pred => {},
             else => return .other,
         }
-        const sym = (try self.demandGlobal(env, tok)) orelse return if (self.blocker != null) .pending else .other;
-        const d = self.ctx.modelDefineTarget(self.opts.model, sym) orelse return .other;
+        // the name must resolve (demanded here) and the model is asked BY THAT NAME, in the
+        // namespace it resolves in — a sibling spelling of the same entity is a different key.
+        const g = (try self.demandGlobalNamed(env, tok)) orelse return if (self.blocker != null) .pending else .other;
+        const d = self.ctx.modelDefineTarget(self.opts.model, g.ns, tok.name) orelse return .other;
         const fid = self.ctx.fileOf(d.file) orelse return .other;
         const def_decl = self.ctx.declOf(fid, d.name) orelse return .other;
         return .{ .define = .{ .site = .{ .file = d.file, .name = d.name }, .fid = fid, .decl = def_decl, .exact = true } };
@@ -281,6 +283,15 @@ const Expander = struct {
     /// The identifier `tok` names (resolved in `env`), demanding it if unfetched. Null =
     /// pending (blocker recorded) or unresolvable here (left to the elaborator).
     fn demandGlobal(self: *Expander, env: *const Env, tok: Token) Allocator.Error!?Index {
+        const g = (try self.demandGlobalNamed(env, tok)) orelse return null;
+        return g.index;
+    }
+
+    /// A resolved global: its Index AND the namespace its name resolved in — what a stamped
+    /// symbol token carries (`symTok`), so the elaborator can interpret the NAME under a model.
+    const Global = struct { index: Index, ns: Index };
+
+    fn demandGlobalNamed(self: *Expander, env: *const Env, tok: Token) Allocator.Error!?Global {
         const target = (try self.targetOf(env, tok)) orelse return null;
         const ns = try self.ctx.interner.namespace(.universe, target.file);
         const state = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = ns, .name = tok.name }) orelse {
@@ -293,7 +304,7 @@ const Expander = struct {
             return null;
         };
         return switch (state) {
-            .done => |d| d.index,
+            .done => |d| .{ .index = d.index, .ns = ns },
             .in_flight => |owner| {
                 self.blocker = owner;
                 return null;
@@ -313,9 +324,16 @@ const Expander = struct {
         return t;
     }
 
-    fn symTok(env: *const Env, tok: Token, sym: Index) Token {
+    /// A stamped SYMBOL token (lexer.Token.Tag.symbol). EXACT env: the resolved Index itself,
+    /// qualifier `.universe` — final, no model applies. Otherwise the NAME as written with the
+    /// NAMESPACE it resolved in as the qualifier: hygiene (a define body's global resolves in
+    /// the define's own file, not the use site) without losing the spelling, which is what a
+    /// model interprets — the elaborator asks for `(ns, name)` under its model, as it would for
+    /// a name written in the proof (`Elab.resolveSymbolTok`).
+    fn symTok(env: *const Env, tok: Token, g: Global) Token {
         const loc = env.loc orelse tok.start;
-        return .{ .tag = .symbol, .start = loc, .end = loc, .name = sym, .qualifier = if (env.exact) .universe else .none };
+        if (env.exact) return .{ .tag = .symbol, .start = loc, .end = loc, .name = g.index, .qualifier = .universe };
+        return .{ .tag = .symbol, .start = loc, .end = loc, .name = tok.name, .qualifier = g.ns };
     }
 
     fn nameTok(env: *const Env, tok: Token, name: StrId) Token {
@@ -369,8 +387,8 @@ const Expander = struct {
     fn globalTok(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Token {
         if (tok.tag == .symbol) return tok;
         if (!env.symbolize) return stamp(env, tok);
-        const sym = (try self.demandGlobal(env, tok)) orelse return stamp(env, tok);
-        return symTok(env, tok, sym);
+        const g = (try self.demandGlobalNamed(env, tok)) orelse return stamp(env, tok);
+        return symTok(env, tok, g);
     }
 
     fn box(self: *Expander, e: ast.Expr) Allocator.Error!*const ast.Expr {

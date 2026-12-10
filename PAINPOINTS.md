@@ -1930,3 +1930,238 @@ message or a file comment must keep pointing at the same thing.
 Consolidated from `CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS`, all deleted in favour of this file.
 Their git history holds the per-chapter narrative if the context of a particular entry is
 wanted.
+
+## 44. A CROSS-NAMESPACE MODEL'S MISSING `<-` REPORTS AS TWO IDENTICAL FORMULAS
+
+**Live; the fix is a RENDERER change, and the workaround is `2b4m debug model`.**
+
+**THE SYMPTOM.** A model block maps a source file's alias (`src.Value: Complex`) and transfers
+a theorem whose proof cites a fact from a namespace the block never mentions — here
+`[using import(series) aPartialSumAppendsTheNextTerm]`, ℝ's series layer. The rejection is:
+
+    step claims 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
+    but the axiom derives 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
+
+Byte-for-byte the same string on both sides. The two `Series` are DIFFERENT SORTS — the
+claim's resolved through the model to `complex/sequence/series.b4m`'s, the axiom's is still
+`real/sequence/series.b4m`'s, because that namespace was never mapped and an un-overloaded
+entity maps to itself — but `InternPool.sortName` (`src/InternPool.zig:710`) prints the bare
+`name` StrId with no namespace, so the reader is shown a tautology and told it failed.
+
+**THE MECHANISM, which is correct.** A transfer re-proves the SOURCE BODY under the overlay.
+Every fact that body reaches — by `import(X)`, by a tactic's certificate (`polynomial(real)`
+cites `real.mulZeroRight`), by a nested `model(...)` step — resolves in its own namespace, and
+if the block has no `<-` for it, the cite arrives in source terms. The rule is: **a model block
+must span every namespace the re-proof reaches, not only the one the mapped alias lives in.**
+That is by design (a model is a full overlay over the universe), and it is exactly what makes
+the two-roles trick work — but nothing tells the author which namespaces those are.
+
+**THE WORKAROUND, which is good.** `2b4m debug model <file> <Model>` prints the surface per
+source namespace with `— N undischarged (<-): …` under each. In the case above it listed 45
+undischarged facts under `from real` and no `from series` block at all; adding the named
+lines was mechanical. Reach for it on the first "step claims X but the axiom derives X".
+
+**THE FIX WANTED.** When the two formulas in a claim-vs-derivation rejection render identically,
+qualify every sort and symbol whose Index differs between the two sides with its declaring
+file (`series.Series` vs `cseries.Series`), and append one sentence: "the model block does not
+map namespace `series`; see `2b4m debug model`." The information is all present at the
+failure site (`Prove.zig:1652` has both Indexes); only the rendering discards it.
+
+**WHAT IT IS NOT.** Not alias collapse, not composed-model depth (2 and 3 both verified
+working), not definition blocks in an inner layer, not ℂ being built from ℝ — each was tested
+in isolation with byte-aligned fixtures and ruled out. Three wrong diagnoses were made before
+`debug model` was consulted; consult it first.
+
+Fixture: `tests/cases/model/alias/model_alias_two_roles_series.b4m` (the passing form).
+
+## 45. `--fast` REJECTS A MODEL THAT DISCHARGES A DEFINITION BLOCK — ON ℂ, NOT ON ℝ
+
+**Live; the plain check is unaffected, so this is a `--fast`-only gap, but it blinds `2b4m edit`.**
+
+**THE SYMPTOM.** `check --fast std/complex/sequence/series.b4m` fails with
+
+    std/complex.b4m:26:6: error: 'sub' has no stated formula (an alias or a non-fact)
+
+while the plain `check` of the same file passes (`OK: 2394 declarations, 12 theorems proven`).
+Line 26 of `complex.b4m` is `oper sub(a: Complex, b: Complex) => Complex:` — a DEFINITION
+BLOCK — and the file's model `AComplexSeriesIsNormed` discharges the normed layer's `sub`
+definitionally, `normed_series.sub <- complex.sub`. ℝ's twin block in
+`std/real/sequence/series/convergence.b4m` has the identical line `normed_series.sub <- real.sub`
+against ℝ's identical definition block and passes BOTH checks.
+
+**WHAT IT COSTS.** Every `2b4m edit` operation on the ℂ file runs `check --fast` to verify
+itself and reports "kept despite the failing check" (or REVERTS, for `rename`/`prune`/`replace`
+without `--norevert`), so the tool's safety net is off for that file. Run the plain check by
+hand after each edit there.
+
+**WHAT IT IS NOT.** Not the definitional-discharge mechanism (the plain check accepts it and the
+transferred theorems rest on the right clauses), and not the ℂ file's own `sub` (it has none —
+the target is `complex.sub`, qualified). The asymmetry with ℝ is unexplained; whatever the
+`--fast` admit path looks up for a `<-` target, it finds a statement for `real.sub` and none for
+`complex.sub`. Start at the `--fast` model-admit path's handling of a definition-block target.
+
+Repro: the two carrier files at `1e91550`.
+
+## 46. A `<-` DISCHARGE OF THE WRONG SHAPE IS ACCEPTED AT THE BLOCK AND FAILS AT THE FIRST TRANSFER
+
+**By design (see [[theorem-schema-transfer]]'s note on schemas: the per-use check is the gate),
+but it bites a model author one phase late.**
+
+**THE SYMPTOM.** `normed_series.theMagnitudeIsNonnegative <- real_abs.absIsNonnegative` — the
+source axiom is `real_at_most(REAL_ZERO, abs(a))`, the target theorem is
+`not less_than(abs(a), ZERO)`. Same fact, different formula. The block checked green and the
+library gate passed. One commit later, the first theorem whose transfer CITES that discharge
+(`theMagnitudeIsNeverBelowZero`, re-proved under the ℝ model) failed with
+
+    step claims 'less_than(ZERO, abs(a)) or ZERO = abs(a)' but instantiate derives 'not less_than(abs(a), ZERO)'
+
+**THE RULE.** A `<-` target must be α-equal to the source statement after mapping, not merely
+equivalent; nothing checks that at the block. When writing a discharge, read the target's
+STATEMENT, not its name — `absIsNonnegative` sounds like `0 <= |a|` and is not. The fix here
+was `real_abs.absIsAtLeastZero`, the at-most form, added for the purpose.
+
+**THE FIX WANTED.** `2b4m debug model` could render each `<-` pair's two statements side by
+side (source remapped vs target) and flag the non-α-equal ones; the information is in
+`ModelTask`. Until then: `debug model` the block, then `check` a theorem that cites each
+discharge you are unsure of.
+
+## 47. A MODEL `:` MAPPING ONTO ANOTHER FILE'S `define` ELABORATES ONLY WHEN THAT FILE IS THE CHECK ROOT
+
+**Live; the workaround is a local macro.**
+
+**THE SYMPTOM.** `std/complex/sequence/series.b4m` mapped `normed_series.dist: limit.dist`, where
+`limit.dist` is `define dist(z, w) = abs(sub(z, w))` in `std/complex/sequence/limit.b4m`.
+`check std/complex/sequence/series.b4m` passed, and so did `check std --library`. But
+`check std/theories/dirichlet/lseries.b4m` — which reaches the series file by import — failed on
+that line:
+
+    std/complex/sequence/series.b4m:216:23: error: 'dist' is a define — it expands where it is used and cannot be named here
+
+The same line in `std/real/sequence/series/cauchy-product.b4m` passed its own check and the
+checks of its importers, while a fresh `std/real/exp-series.b4m` with the identical mapping was
+rejected on its own check. So whether a qualified macro is accepted as a mapping target depends
+on which file the check is rooted at and on how the import is reached, not on the mapping.
+
+**THE WORKAROUND.** Spell the macro locally and map that — `define dist(z, w) = abs(sub(z, w))`
+in the model's own file, `normed_series.dist: dist` — which is what
+`std/real/sequence/series/convergence.b4m` always did. Both ℝ and ℂ blocks now do.
+
+**THE FIX WANTED.** Either accept a qualified macro as a `:` target uniformly (it is a macro
+either way; the mapping could expand it once) or reject it uniformly at the block, with the
+local-macro form named in the message. The root-dependence is the bug.
+
+## 48. A MODEL BLOCK THAT NAMES AN ALIAS BUT NOT THE ROOT FAILS AT THE CITATION, NOT AT THE BLOCK
+
+**Live; the rule is in GUIDE.md "What a mapping names", the fix is to name the root.**
+
+**THE SYMPTOM.** A block maps a theory through a re-exporting file's aliases —
+`group_power.Grp: Perm`, `group_power.op: compose`, `group_power.opAssoc <- composeAssoc` —
+and transfers fine until a transferred proof reaches `group.b4m`'s own theorems, which are
+re-proved in `group.b4m`'s spelling. Nothing there was named, so `Grp`/`op` stay, and the
+failure surfaces at the first step that meets both spellings: `expected sort 'Grp', got 'Fn'`
+at a `specialize`, or — when the block mixes spellings, naming `group.opAssoc` at the root but
+`op` through the alias — `assoc: sides differ by more than associativity` inside `group.b4m`,
+with a lemma over `compose` and a goal over `op`. Neither message names the block or the
+missing spelling.
+
+**THE MECHANISM, which is correct.** A model maps the spellings it writes; an alias follows
+the name it aliases, never the other way round. Mapping `group_power.Grp` cannot reach
+`group.Grp`, because that would also drag every OTHER alias of `group.Grp` along — the thing
+the two-roles design needs it not to do.
+
+**THE FIX.** Name the ROOT: `group.Grp: Perm`, `group.op: compose`, `group.opAssoc <- …`.
+Every alias above it then follows, so the alias-level lines become redundant and can go.
+`2b4m debug model` lists the block per namespace; a namespace whose root the proofs reach
+but which the block never names is the gap.
+
+**THE FIX WANTED.** When a transferred step fails a sort match and the mismatched sort has a
+spelling the model never named while an ALIAS of it is named, say so: "`group.Grp` is not
+mapped; the block names `group_power.Grp`, an alias of it — name the root." The information
+is at the failure site (the sort Index and the block's entries carry their rootness).
+
+**TWO RESIDUALS, by design.** A site that holds an elaborated TERM and no spelling (guard
+relativization of a binder's sort, a schema argument's sort) reads what the model does to the
+ROOT spelling — so a guarded model over a two-role source relativizes both roles alike. And a
+composed model is complete as an OUTER only: its entries keep no target spelling, so it must
+not be the inner of a further composition (`Prove` never does that; `debug accelerant`
+composes left to right for the same reason).
+
+## 49. NUMERAL ARITHMETIC IS NOT CERTIFIABLE, AND A LONG PROOF PAYS FOR IT EVERY RUN
+
+**WHAT HAPPENS.** `arithmetic` DECIDES a ground numeral identity and then cannot certify it.
+Measured, all three with `succ`-tower operands:
+
+| goal | verdict |
+|---|---|
+| `mul(2, 3) = 6` | `'arithmetic' is valid but no certifier could prove it here` |
+| `add(3, 3) = 6` | same |
+| `factorial(4) = 24` | `'factorial(succ(succ(succ(succ(ZERO)))))' is outside linear arithmetic` |
+
+`polynomial(peano)` gets one step further and stops in a different place: it expands `2·3` to
+`add(3, 3)` and then reports `sides expand differently: 'add(succ(succ(succ(ZERO))),
+succ(succ(succ(ZERO))))' vs 'succ(succ(succ(succ(succ(succ(ZERO))))))'` — it normalizes the
+product but has no rule that folds a `succ` tower.
+
+So every ground numeral fact is hand-unfolded from the recursion axioms: `factorialSucc` per
+factor, `mulOneRight`/`mulOneLeft` to close each product, `oneIsSuccZero` to reconcile
+`peano.ONE` against `succ(ZERO)` (they are DISTINCT TERMS, and a `specialize` of
+`mulOneRight` lands on `mul(n, ONE)` where a goal written with `succ(ZERO)` wants
+`mul(n, succ(ZERO))` — a mismatch the error reports as two near-identical formulae).
+`theFactorialAtOneIsOne` in `std/real/exp/summable.b4m` is 17 lines for `1! = 1`, and that is
+the cheapest case.
+
+**WHY IT IS NOT A BUG.** The certifier is declining to admit what it cannot prove, which is
+the kernel working. Widening `arithmetic` to evaluate factorials and numeral products means a
+new decision procedure inside the trusted path — the user ruled that out explicitly
+(2026-12-09): "I don't think I necessarily want to build in an arithmetic engine, because that
+exposes a potential undesirable kernel soundness boundary."
+
+**THE COST IS RE-PAID ON EVERY CHECK.** The work is not just writing it once. A locate-a-sign
+argument (`cos 2 < 0`: a partial sum through index 8, four factorials, four powers, each
+embedded into ℝ, then exact rational arithmetic through guarded reciprocals) is several
+hundred steps of pure bookkeeping with no mathematical content, and the whole of it is
+re-certified on every `check`.
+
+**THE FIX WANTED (user, 2026-12-09), and why it is NOT the ruled-out engine change.** Let a
+theorem be MARKED as dumb computation and skipped under `--fast`. That changes nothing about
+what the kernel admits: the certificate is still required by plain `check`, and the marker
+only says which obligations a developer chooses not to re-verify on every iteration. It is the
+existing `--fast` trust boundary applied per-theorem instead of per-`using`-word — declared at
+the theorem, visible in the file, and reported by `--axioms` like any other trust declaration.
+
+Open questions it needs answering first: whether the marker is a new keyword or an attribute
+on `theorem`; whether `--fast` skipping it is enough or a `check` cache keyed on the
+statement hash is the real want (the proof never changes, so re-certifying it is pure waste);
+and whether the marker should be REFUSED on a theorem whose statement is not ground, so it
+cannot creep onto real mathematics.
+
+**THE WORKAROUND, meanwhile: choose the inequality, not the value.** A sign argument rarely
+needs an exact rational. `cos 2 < 0` wants `sumUpTo(cosSeries(2), 8) + tail < 0`, and the
+partial sum `1 − 2 + 2/3 − 4/45` does not have to be evaluated: with the tail bounded by
+`4/315`, any upper bound `T_4 <= 3/4` suffices, and the negative term `T_6 <= 0` can be
+dropped entirely. That trades an exact rational for one integer comparison (`64 <= 72`).
+**Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
+gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
+
+## 50. A DEFINED CONSTANT HAS ONE SURFACE FORM, AND IT IS A NULLARY `oper` WITH PARENS
+
+A constant pinned by a description rather than adjoined — π as the least zero of `cos` in
+`[0, 2]` — needs an implicit definition block. `const` cannot carry one (`const NAME: Sort`
+is the whole of its grammar), so the only route is a nullary `oper`. And the parens are
+MANDATORY in the declaration:
+
+```
+oper halfPi => Real:        // error: cannot infer the sort of 'halfPi':
+                            //   it fills no argument of a declared symbol in this clause
+oper halfPi() => Real:      // parses
+```
+
+The diagnostic is about sort inference in the clause, which does not point at the missing
+parens. Nullary `pred` already requires its parens (`pred q()`), and the elaborated reason
+is the same — a bare name in a clause body is an unbound variable, not an application — but
+the convention is documented for `pred` and not for `oper`, where the cheat-sheet says the
+opposite ("a nullary `oper` stays bare, being `const`-shaped"). That line is right for a
+DECLARED nullary oper and wrong for a DEFINED one.
+
+`std/real/trig/pi.b4m` is the only instance in the corpus, so the reference would benefit
+from the example more than from a rule.

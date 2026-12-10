@@ -1,0 +1,3794 @@
+// std/real/trig/sign.b4m — `cos 2 < 0`, the SIGN CHANGE the intermediate value theorem needs.
+//
+// `cos 0 = 1 > 0` and `cos 2 < 0`, so `cos` has a zero in `(0, 2)` — and `pi/2` is the least
+// such. This file supplies the negative end.
+//
+// THE ARGUMENT. `cos(2)` is `sumUpTo(cosSeries(2), 8)` plus the total of the tail from index 8
+// (`series_tail.aTailSumsToTheRemainder`), and the tail is bounded in magnitude by the
+// exponential's, which decays by halves past index 8 because `2 · 2 <= toReal(8)`
+// (`exp_summable.theTailTermsDecayGeometricallyPastAnyThreshold`).
+//
+// IT IS AN INEQUALITY, NOT A COMPUTATION, and that is the whole reason it is tractable.
+// The partial sum is `1 − 2 + 2/3 − 4/45`, and evaluating that exactly would mean four
+// factorials, four powers and exact rational arithmetic through guarded reciprocals — numeral
+// work the certifier cannot discharge (PAINPOINTS 49). None of it is needed: with the tail
+// under `4/315`, it is enough that the index-4 term is at most `3/4` and the index-6 term is
+// at most zero, so
+//
+//     cos(2) <= 1 − 2 + 3/4 + 0 + 4/315 < 0.
+//
+// THE MARGIN IS NOT GENEROUS, so the bound on the index-4 term cannot be loosened to `< 1`:
+// that gives `+1/3` and the wrong sign.
+theory peano <<< "std/peano.b4m"
+
+theory peano_order <<< "std/peano/order.b4m"
+theory peano_factorial <<< "std/peano/factorial.b4m"
+theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
+theory real_units <<< "std/real/units.b4m"
+theory real_power <<< "std/real/power.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory series <<< "std/real/sequence/series.b4m"
+theory series_tail <<< "std/real/sequence/series/tail.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
+theory geometric <<< "std/real/sequence/series/geometric.b4m"
+theory ratio <<< "std/real/sequence/series/ratio.b4m"
+theory exp_summable <<< "std/real/exp/summable.b4m"
+theory real_trig <<< "std/real/trig.b4m"
+
+sort Nat = peano.Nat
+const NAT_ZERO = peano.ZERO
+oper succ = peano.succ
+oper nat_add = peano.add
+oper factorial = peano_factorial.factorial
+
+sort Real = real.Real
+const ZERO = real.ZERO
+const ONE = real.ONE
+const TWO = real.TWO
+oper add = real.add
+oper sub = real.sub
+oper mul = real.mul
+oper neg = real.neg
+oper recip = real.recip
+oper abs = real_abs.abs
+oper power = real_units.power
+oper toReal = real_scaling.toReal
+pred less_than = real.less_than
+pred less_or_equal = real.less_or_equal
+pred nonzero = real.nonzero
+
+// the index the tail starts at, so the proofs below need not spell an eight-deep tower
+define NAT_EIGHT = succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+define THE_BOUND = mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), power(recip(TWO), succ(succ(succ(NAT_ZERO)))))
+
+sort Series = series.Series
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+pred summableTo = series.summableTo
+
+oper expSeries = exp_summable.expSeries
+oper cosSeries = real_trig.cosSeries
+oper cos = real_trig.cos
+
+// What this file proves (verified manifest):
+intheory theNextExponentialTermScalesByTheBaseOverTheIndex
+intheory theExponentialTermAtTwoAndIndexTwoIsTwo
+intheory theCosineAtTwoIsNegative
+
+// `term(expSeries(2), 2) = 2`, i.e. `2²/2! = 4/2 = 2`. The one exact numeral value the
+// argument needs: `2! = 2`, so the reciprocal cancels one factor of the square.
+theorem theExponentialTermAtTwoAndIndexTwoIsTwo:
+  term(expSeries(TWO), succ(succ(NAT_ZERO))) = TWO
+proof
+  @the-terms |
+    forall x: Real; forall i: Nat;
+      term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+    [using import(exp_summable) theExponentialSeriesHasItsTerms]
+  @power-zero |
+    forall x: Real; power(x, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @factorial-zero |
+    factorial(NAT_ZERO) = peano.ONE
+    [using import(peano_factorial) factorialZero]
+  @factorial-succ |
+    forall n: Nat; factorial(succ(n)) = peano.mul(succ(n), factorial(n))
+    [using import(peano_factorial) factorialSucc]
+  @nat-one-is-succ-zero |
+    peano.ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @nat-mul-one-right |
+    forall n: Nat; peano.mul(n, peano.ONE) = n
+    [using import(peano) mulOneRight]
+  @the-embedding-of-one |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @field-inverse |
+    forall a: Real; nonzero(a) -> mul(a, recip(a)) = ONE
+    [using import(real) fieldInverse]
+  // ---- 2! = 2 in ℕ ----
+  @factorial-at-one |
+    factorial(succ(NAT_ZERO)) = peano.mul(succ(NAT_ZERO), factorial(NAT_ZERO))
+    [using specialize factorial-succ(NAT_ZERO)]
+  @factorial-at-one-with-zero |
+    factorial(succ(NAT_ZERO)) = peano.mul(succ(NAT_ZERO), peano.ONE)
+    [by rewrite factorial-zero factorial-at-one]
+  @the-product-with-one |
+    peano.mul(succ(NAT_ZERO), peano.ONE) = succ(NAT_ZERO)
+    [using specialize nat-mul-one-right(succ(NAT_ZERO))]
+  @factorial-at-one-is-one |
+    factorial(succ(NAT_ZERO)) = succ(NAT_ZERO)
+    [using chain factorial-at-one-with-zero the-product-with-one]
+  @factorial-at-two |
+    factorial(succ(succ(NAT_ZERO))) = peano.mul(succ(succ(NAT_ZERO)), factorial(succ(NAT_ZERO)))
+    [using specialize factorial-succ(succ(NAT_ZERO))]
+  @factorial-at-two-resolved |
+    factorial(succ(succ(NAT_ZERO))) = peano.mul(succ(succ(NAT_ZERO)), succ(NAT_ZERO))
+    [by rewrite factorial-at-one-is-one factorial-at-two]
+  @succ-zero-is-nat-one |
+    succ(NAT_ZERO) = peano.ONE
+    [by symmetry nat-one-is-succ-zero]
+  @factorial-at-two-with-one |
+    factorial(succ(succ(NAT_ZERO))) = peano.mul(succ(succ(NAT_ZERO)), peano.ONE)
+    [by rewrite succ-zero-is-nat-one factorial-at-two-resolved]
+  @the-doubled-product-with-one |
+    peano.mul(succ(succ(NAT_ZERO)), peano.ONE) = succ(succ(NAT_ZERO))
+    [using specialize nat-mul-one-right(succ(succ(NAT_ZERO)))]
+  @two-factorial-is-two |
+    factorial(succ(succ(NAT_ZERO))) = succ(succ(NAT_ZERO))
+    [using chain factorial-at-two-with-one the-doubled-product-with-one]
+  // ---- toReal(2!) = TWO ----
+  @the-embedding-is-additive |
+    forall n, m: Nat; toReal(peano.add(m, n)) = add(toReal(m), toReal(n))
+    [using import(real_scaling) theEmbeddingIsAdditive]
+  @nat-add-succ-right |
+    forall a, b: Nat; peano.add(a, succ(b)) = succ(peano.add(a, b))
+    [using import(peano) addSuccRight]
+  @nat-add-zero-right |
+    forall a: Nat; peano.add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-nat-sum-steps |
+    peano.add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(peano.add(succ(NAT_ZERO), NAT_ZERO))
+    [using specialize nat-add-succ-right(succ(NAT_ZERO), NAT_ZERO)]
+  @the-nat-sum-base |
+    peano.add(succ(NAT_ZERO), NAT_ZERO) = succ(NAT_ZERO)
+    [using specialize nat-add-zero-right(succ(NAT_ZERO))]
+  @nat-two-is-one-plus-one |
+    peano.add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(succ(NAT_ZERO))
+    [by rewrite the-nat-sum-base the-nat-sum-steps]
+  @the-embedded-sum |
+    toReal(peano.add(succ(NAT_ZERO), succ(NAT_ZERO)))
+      = add(toReal(succ(NAT_ZERO)), toReal(succ(NAT_ZERO)))
+    [using specialize the-embedding-is-additive(succ(NAT_ZERO), succ(NAT_ZERO))]
+  @the-embedded-nat-one |
+    toReal(succ(NAT_ZERO)) = ONE
+    [by rewrite succ-zero-is-nat-one the-embedding-of-one]
+  @the-embedded-sum-of-ones |
+    toReal(peano.add(succ(NAT_ZERO), succ(NAT_ZERO))) = add(ONE, ONE)
+    [by rewrite the-embedded-nat-one the-embedded-sum]
+  @two-is-one-plus-one |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @one-plus-one-is-two |
+    add(ONE, ONE) = TWO
+    [by symmetry two-is-one-plus-one]
+  @the-embedded-doubled-one-is-two |
+    toReal(peano.add(succ(NAT_ZERO), succ(NAT_ZERO))) = TWO
+    [using chain the-embedded-sum-of-ones one-plus-one-is-two]
+  @the-embedded-nat-two |
+    toReal(succ(succ(NAT_ZERO))) = TWO
+    [by rewrite nat-two-is-one-plus-one the-embedded-doubled-one-is-two]
+  @the-embedded-factorial-is-two |
+    toReal(factorial(succ(succ(NAT_ZERO)))) = TWO
+    [by rewrite two-factorial-is-two the-embedded-nat-two]
+  // ---- 2^2 = 2 * 2 ----
+  @the-square |
+    power(TWO, succ(succ(NAT_ZERO))) = mul(power(TWO, succ(NAT_ZERO)), TWO)
+    [using specialize power-succ(TWO, succ(NAT_ZERO))]
+  @the-first-power |
+    power(TWO, succ(NAT_ZERO)) = mul(power(TWO, NAT_ZERO), TWO)
+    [using specialize power-succ(TWO, NAT_ZERO)]
+  @the-zeroth-power |
+    power(TWO, NAT_ZERO) = ONE
+    [using specialize power-zero(TWO)]
+  @the-first-power-with-one |
+    power(TWO, succ(NAT_ZERO)) = mul(ONE, TWO)
+    [by rewrite the-zeroth-power the-first-power]
+  @one-times-two |
+    mul(ONE, TWO) = TWO
+    [using polynomial(real)]
+  @the-first-power-is-two |
+    power(TWO, succ(NAT_ZERO)) = TWO
+    [using chain the-first-power-with-one one-times-two]
+  @the-square-resolved |
+    power(TWO, succ(succ(NAT_ZERO))) = mul(TWO, TWO)
+    [by rewrite the-first-power-is-two the-square]
+  // ---- the term: (2*2) * recip(2) = 2 ----
+  @the-factorial-embeds-nonzero |
+    forall i: Nat; nonzero(toReal(factorial(i)))
+    [using import(exp_summable) anEmbeddedFactorialIsNonzero]
+  @the-two-factorial-is-nonzero |
+    nonzero(toReal(factorial(succ(succ(NAT_ZERO)))))
+    [using specialize the-factorial-embeds-nonzero(succ(succ(NAT_ZERO)))]
+  @the-term-at-two |
+    term(expSeries(TWO), succ(succ(NAT_ZERO)))
+      = mul(power(TWO, succ(succ(NAT_ZERO))), recip(toReal(factorial(succ(succ(NAT_ZERO))))))
+    [using specialize the-terms(TWO, succ(succ(NAT_ZERO)))]
+  @the-term-with-the-square |
+    term(expSeries(TWO), succ(succ(NAT_ZERO)))
+      = mul(mul(TWO, TWO), recip(toReal(factorial(succ(succ(NAT_ZERO))))))
+    [by rewrite the-square-resolved the-term-at-two]
+  @the-term-with-both |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = mul(mul(TWO, TWO), recip(TWO))
+    [by rewrite the-embedded-factorial-is-two the-term-with-the-square]
+  @the-square-regroups |
+    mul(mul(TWO, TWO), recip(TWO)) = mul(TWO, mul(TWO, recip(TWO)))
+    [using polynomial(real)]
+  @the-inverse-cancels |
+    mul(TWO, recip(TWO)) = ONE
+    [using specialize field-inverse(TWO) two-nonzero]
+  @the-regrouped-term |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = mul(TWO, mul(TWO, recip(TWO)))
+    [using chain the-term-with-both the-square-regroups]
+  @the-term-with-the-inverse |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = mul(TWO, ONE)
+    [by rewrite the-inverse-cancels the-regrouped-term]
+  @two-times-one |
+    mul(TWO, ONE) = TWO
+    [using polynomial(real)]
+  @conclusion |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = TWO
+    [using chain the-term-with-the-inverse two-times-one]
+qed
+
+// THE TERM RECURSION, on `term` rather than on the formula: `T_{i+1} = T_i · x/(i+1)`.
+// `exp_summable.theNextTermScalesByTheBaseOverTheIndex` states this over the explicit
+// `power/factorial` quotient; folding both sides back through
+// `theExponentialSeriesHasItsTerms` puts it on the terms, which is the form a walk up the
+// indices uses.
+//
+// WHY THIS AND NOT THE FACTORIALS. Evaluating `T_8` directly needs `8!` — eight `factorialSucc`
+// unfolds and a numeral product no tactic certifies (PAINPOINTS 49). Walking up from the proved
+// `T_2 = 2` needs only the embedded SMALL naturals `3, 4, 5, …` one at a time, and never a
+// factorial at all.
+theorem theNextExponentialTermScalesByTheBaseOverTheIndex: forall x: Real; forall i: Nat;
+  term(expSeries(x), succ(i))
+  = mul(term(expSeries(x), i), mul(x, recip(toReal(succ(i)))))
+proof
+  @the-terms |
+    forall y: Real; forall j: Nat;
+      term(expSeries(y), j) = mul(power(y, j), recip(toReal(factorial(j))))
+    [using import(exp_summable) theExponentialSeriesHasItsTerms]
+  @the-formula-recursion |
+    forall y: Real; forall j: Nat;
+      mul(mul(power(y, j), recip(toReal(factorial(j)))), mul(y, recip(toReal(succ(j)))))
+      = mul(power(y, succ(j)), recip(toReal(factorial(succ(j)))))
+    [using import(exp_summable) theNextTermScalesByTheBaseOverTheIndex]
+  @the-factorial-embeds-nonzero |
+    forall j: Nat; nonzero(toReal(factorial(j)))
+    [using import(exp_summable) anEmbeddedFactorialIsNonzero]
+  @an-embedded-successor-is-positive |
+    forall j: Nat; less_than(ZERO, toReal(succ(j)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall a: Real; less_than(ZERO, a) -> nonzero(a)
+    [using import(real) aPositiveIsNonzero]
+  @generalize-x |
+    fix x: Real {
+      @generalize-index |
+        fix i: Nat {
+          @this-factorial-is-nonzero |
+            nonzero(toReal(factorial(i)))
+            [using specialize the-factorial-embeds-nonzero(i)]
+          @the-next-factorial-is-nonzero |
+            nonzero(toReal(factorial(succ(i))))
+            [using specialize the-factorial-embeds-nonzero(succ(i))]
+          @the-index-embeds-positive |
+            less_than(ZERO, toReal(succ(i)))
+            [using specialize an-embedded-successor-is-positive(i)]
+          @the-index-embeds-nonzero |
+            nonzero(toReal(succ(i)))
+            [using specialize a-positive-is-nonzero(toReal(succ(i))) the-index-embeds-positive]
+          @the-term-at-i |
+            term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+            [using specialize the-terms(x, i)]
+          @the-term-at-the-successor |
+            term(expSeries(x), succ(i)) = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+            [using specialize the-terms(x, succ(i))]
+          @the-recursion-at-i |
+            mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+              = mul(power(x, succ(i)), recip(toReal(factorial(succ(i)))))
+            [using specialize the-formula-recursion(x, i)]
+          @the-formula-at-the-successor-flipped |
+            mul(power(x, succ(i)), recip(toReal(factorial(succ(i))))) = term(expSeries(x), succ(i))
+            [by symmetry the-term-at-the-successor]
+          @the-recursion-on-the-successor-term |
+            mul(mul(power(x, i), recip(toReal(factorial(i)))), mul(x, recip(toReal(succ(i)))))
+              = term(expSeries(x), succ(i))
+            [using chain the-recursion-at-i the-formula-at-the-successor-flipped]
+          @the-formula-at-i-flipped |
+            mul(power(x, i), recip(toReal(factorial(i)))) = term(expSeries(x), i)
+            [by symmetry the-term-at-i]
+          @the-recursion-on-both-terms |
+            mul(term(expSeries(x), i), mul(x, recip(toReal(succ(i)))))
+              = term(expSeries(x), succ(i))
+            [by rewrite the-formula-at-i-flipped the-recursion-on-the-successor-term]
+          @conclusion-at-the-index |
+            term(expSeries(x), succ(i))
+              = mul(term(expSeries(x), i), mul(x, recip(toReal(succ(i)))))
+            [by symmetry the-recursion-on-both-terms]
+        }
+      @discharge-index |
+        forall i: Nat;
+          term(expSeries(x), succ(i))
+          = mul(term(expSeries(x), i), mul(x, recip(toReal(succ(i)))))
+        [by generalize generalize-index]
+    }
+  @conclusion |
+    forall x: Real; forall i: Nat;
+      term(expSeries(x), succ(i))
+      = mul(term(expSeries(x), i), mul(x, recip(toReal(succ(i)))))
+    [by generalize generalize-x]
+qed
+
+// CROSS-MULTIPLICATION FOR A RECIPROCAL BOUND: for positive `d` and `e`,
+// `a · recip(d) <= b · recip(e)` follows from `a · e <= b · d`.
+//
+// The corpus has no reciprocal-order fact at all (`std/real.b4m` carries only
+// `recipOfPositiveIsPositive`, `recipOfOneIsOne` and the product rule), so every comparison
+// between two quotients needs this. Scaling both sides by the positive `d · e` clears both
+// reciprocals, and `fieldInverse` collapses each pair.
+//
+// WHY IT IS WORTH STATING. It turns a question about rationals — which the certifier cannot
+// decide (PAINPOINTS 49) — into one about PRODUCTS OF EMBEDDED NATURALS, which reduces further
+// to an order fact on ℕ that `theEmbeddingPreservesOrder` carries across.
+lemma aReciprocalBoundFollowsFromCrossMultiplication: forall a, b, d, e: Real;
+  nonzero(d) -> nonzero(e) ->
+  less_than(ZERO, d) -> less_than(ZERO, e) ->
+  less_or_equal(mul(a, e), mul(b, d)) ->
+  less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+proof
+  @field-inverse-here |
+    forall y: Real; nonzero(y) -> mul(y, recip(y)) = ONE
+    [using import(real) fieldInverse]
+  @positive-product |
+    forall y, z: Real; less_than(ZERO, y) -> less_than(ZERO, z) -> less_than(ZERO, mul(y, z))
+    [using import(real) positiveProduct]
+  @recip-of-positive-is-positive |
+    forall y: Real; nonzero(y) -> less_than(ZERO, y) -> less_than(ZERO, recip(y))
+    [using import(real) recipOfPositiveIsPositive]
+  @scale-both-sides |
+    forall x, y, c: Real;
+      less_or_equal(x, y) -> less_or_equal(ZERO, c) -> less_or_equal(mul(x, c), mul(y, c))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-divisor |
+            fix d: Real {
+              @generalize-other-divisor |
+                fix e: Real {
+                  @given-d-nonzero |
+                    assume nonzero(d) {
+                      @given-e-nonzero |
+                        assume nonzero(e) {
+                          @d-nonzero |
+                            nonzero(d)
+                            [by hypothesis given-d-nonzero]
+                          @e-nonzero |
+                            nonzero(e)
+                            [by hypothesis given-e-nonzero]
+                          @the-inverse-of-d |
+                            mul(d, recip(d)) = ONE
+                            [using specialize field-inverse-here(d) d-nonzero]
+                          @the-inverse-of-e |
+                            mul(e, recip(e)) = ONE
+                            [using specialize field-inverse-here(e) e-nonzero]
+                          @given-d-positive |
+                            assume less_than(ZERO, d) {
+                              @given-e-positive |
+                                assume less_than(ZERO, e) {
+                                  @d-positive |
+                                    less_than(ZERO, d)
+                                    [by hypothesis given-d-positive]
+                                  @e-positive |
+                                    less_than(ZERO, e)
+                                    [by hypothesis given-e-positive]
+                                  // the scaling factor recip(d)·recip(e) is positive
+                                  @the-reciprocal-of-d-is-positive |
+                                    less_than(ZERO, recip(d))
+                                    [using specialize recip-of-positive-is-positive(d) d-nonzero d-positive]
+                                  @the-reciprocal-of-e-is-positive |
+                                    less_than(ZERO, recip(e))
+                                    [using specialize recip-of-positive-is-positive(e) e-nonzero e-positive]
+                                  @the-scaling-factor-is-positive |
+                                    less_than(ZERO, mul(recip(d), recip(e)))
+                                    [using specialize positive-product(recip(d), recip(e)) the-reciprocal-of-d-is-positive the-reciprocal-of-e-is-positive]
+                                  @the-scaling-factor-is-nonnegative |
+                                    less_or_equal(ZERO, mul(recip(d), recip(e)))
+                                    [using specialize below-gives-at-most(ZERO, mul(recip(d), recip(e))) the-scaling-factor-is-positive]
+                                  @given-cross |
+                                    assume less_or_equal(mul(a, e), mul(b, d)) {
+                                      @cross |
+                                        less_or_equal(mul(a, e), mul(b, d))
+                                        [by hypothesis given-cross]
+                                      @the-scaled-cross |
+                                        less_or_equal(mul(mul(a, e), mul(recip(d), recip(e))),
+                                          mul(mul(b, d), mul(recip(d), recip(e))))
+                                        [using specialize scale-both-sides(mul(a, e), mul(b, d), mul(recip(d), recip(e))) cross the-scaling-factor-is-nonnegative]
+                                      // each side collapses: a·e·recip(d)·recip(e) = a·recip(d)·(e·recip(e))
+                                      @the-left-regroups |
+                                        mul(mul(a, e), mul(recip(d), recip(e)))
+                                          = mul(mul(a, recip(d)), mul(e, recip(e)))
+                                        [using polynomial(real)]
+                                      @the-left-with-the-inverse |
+                                        mul(mul(a, e), mul(recip(d), recip(e)))
+                                          = mul(mul(a, recip(d)), ONE)
+                                        [by rewrite the-inverse-of-e the-left-regroups]
+                                      @the-trailing-one-on-the-left |
+                                        mul(mul(a, recip(d)), ONE) = mul(a, recip(d))
+                                        [using polynomial(real)]
+                                      @the-left-side |
+                                        mul(mul(a, e), mul(recip(d), recip(e))) = mul(a, recip(d))
+                                        [using chain the-left-with-the-inverse the-trailing-one-on-the-left]
+                                      @the-right-regroups |
+                                        mul(mul(b, d), mul(recip(d), recip(e)))
+                                          = mul(mul(b, recip(e)), mul(d, recip(d)))
+                                        [using polynomial(real)]
+                                      @the-right-with-the-inverse |
+                                        mul(mul(b, d), mul(recip(d), recip(e)))
+                                          = mul(mul(b, recip(e)), ONE)
+                                        [by rewrite the-inverse-of-d the-right-regroups]
+                                      @the-trailing-one-on-the-right |
+                                        mul(mul(b, recip(e)), ONE) = mul(b, recip(e))
+                                        [using polynomial(real)]
+                                      @the-right-side |
+                                        mul(mul(b, d), mul(recip(d), recip(e))) = mul(b, recip(e))
+                                        [using chain the-right-with-the-inverse the-trailing-one-on-the-right]
+                                      @the-bound-on-the-left |
+                                        less_or_equal(mul(a, recip(d)), mul(mul(b, d), mul(recip(d), recip(e))))
+                                        [by rewrite the-left-side the-scaled-cross]
+                                      @conclusion-with-the-cross |
+                                        less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                                        [by rewrite the-right-side the-bound-on-the-left]
+                                    }
+                                  @conclusion-e-positive |
+                                    less_or_equal(mul(a, e), mul(b, d)) ->
+                                      less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                                    [by discharge given-cross]
+                                }
+                              @conclusion-d-positive |
+                                less_than(ZERO, e) ->
+                                  less_or_equal(mul(a, e), mul(b, d)) ->
+                                  less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                                [by discharge given-e-positive]
+                            }
+                          @conclusion-e-nonzero |
+                            less_than(ZERO, d) -> less_than(ZERO, e) ->
+                              less_or_equal(mul(a, e), mul(b, d)) ->
+                              less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                            [by discharge given-d-positive]
+                        }
+                      @conclusion-d-nonzero |
+                        nonzero(e) ->
+                          less_than(ZERO, d) -> less_than(ZERO, e) ->
+                          less_or_equal(mul(a, e), mul(b, d)) ->
+                          less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                        [by discharge given-e-nonzero]
+                    }
+                  @conclusion-at-e |
+                    nonzero(d) -> nonzero(e) ->
+                      less_than(ZERO, d) -> less_than(ZERO, e) ->
+                      less_or_equal(mul(a, e), mul(b, d)) ->
+                      less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                    [by discharge given-d-nonzero]
+                }
+              @discharge-other-divisor |
+                forall e: Real;
+                  nonzero(d) -> nonzero(e) ->
+                  less_than(ZERO, d) -> less_than(ZERO, e) ->
+                  less_or_equal(mul(a, e), mul(b, d)) ->
+                  less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+                [by generalize generalize-other-divisor]
+            }
+          @discharge-divisor |
+            forall d, e: Real;
+              nonzero(d) -> nonzero(e) ->
+              less_than(ZERO, d) -> less_than(ZERO, e) ->
+              less_or_equal(mul(a, e), mul(b, d)) ->
+              less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+            [by generalize generalize-divisor]
+        }
+      @discharge-b |
+        forall b, d, e: Real;
+          nonzero(d) -> nonzero(e) ->
+          less_than(ZERO, d) -> less_than(ZERO, e) ->
+          less_or_equal(mul(a, e), mul(b, d)) ->
+          less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, d, e: Real;
+      nonzero(d) -> nonzero(e) ->
+      less_than(ZERO, d) -> less_than(ZERO, e) ->
+      less_or_equal(mul(a, e), mul(b, d)) ->
+      less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+    [by generalize generalize-a]
+qed
+
+// A VALUE IS AT MOST ITSELF PLUS A NONNEGATIVE — the bridge from an exact difference to an
+// order fact, which is how every numeral comparison in this file is proved.
+//
+// THE TECHNIQUE, since no tactic decides numeral order (PAINPOINTS 49): write both numerals as
+// sums of `ONE`, let `polynomial(real)` verify the exact DIFFERENCE (`3·3 = 2·4 + 1` is an
+// equation, which `polynomial` does decide), then apply this to turn that equation into the
+// inequality. `polynomial` refuses an inequality goal outright — "goal is not an equation" —
+// so the split is forced, not a stylistic choice.
+lemma aValueIsAtMostItselfPlusANonnegative: forall x, y: Real;
+  less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+proof
+  @at-most-on-the-right |
+    forall a, b, c: Real; less_or_equal(a, b) -> less_or_equal(add(a, c), add(b, c))
+    [using import(real) lessOrEqualAddRight]
+  @add-zero-on-the-left |
+    forall z: Real; add(ZERO, z) = z
+    [using import(real) addZeroLeft]
+  @the-summands-commute |
+    forall u, v: Real; add(u, v) = add(v, u)
+    [using import(real) addIsCommutative]
+  @generalize-value |
+    fix x: Real {
+      @generalize-increment |
+        fix y: Real {
+          @given-nonnegative |
+            assume less_or_equal(ZERO, y) {
+              @nonnegative |
+                less_or_equal(ZERO, y)
+                [by hypothesis given-nonnegative]
+              @the-shifted-bound |
+                less_or_equal(add(ZERO, x), add(y, x))
+                [using specialize at-most-on-the-right(ZERO, y, x) nonnegative]
+              @the-leading-zero-drops |
+                add(ZERO, x) = x
+                [using specialize add-zero-on-the-left(x)]
+              @the-bound-on-x |
+                less_or_equal(x, add(y, x))
+                [by rewrite the-leading-zero-drops the-shifted-bound]
+              @the-increment-commutes |
+                add(y, x) = add(x, y)
+                [using specialize the-summands-commute(y, x)]
+              @conclusion-at-the-increment |
+                less_or_equal(x, add(x, y))
+                [by rewrite the-increment-commutes the-bound-on-x]
+            }
+          @conclusion-nonnegative |
+            less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+            [by discharge given-nonnegative]
+        }
+      @discharge-increment |
+        forall y: Real; less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+        [by generalize generalize-increment]
+    }
+  @conclusion |
+    forall x, y: Real; less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+    [by generalize generalize-value]
+qed
+
+// -- embedded numerals ---------------------------------------------------------------------------
+
+// THE EMBEDDING STEPS BY ONE: `toReal(succ(n)) = toReal(n) + 1`. Stated once so a walk up the
+// small numerals is one citation per step instead of an additive-embedding argument each time.
+lemma theEmbeddingOfASuccessorAddsOne: forall n: Nat;
+  toReal(succ(n)) = add(toReal(n), ONE)
+proof
+  @the-embedding-is-additive |
+    forall m, k: Nat; toReal(nat_add(k, m)) = add(toReal(k), toReal(m))
+    [using import(real_scaling) theEmbeddingIsAdditive]
+  @the-embedding-of-one |
+    toReal(peano.ONE) = ONE
+    [using import(real) theEmbeddingOfOneIsOne]
+  @nat-one-is-succ-zero |
+    peano.ONE = succ(NAT_ZERO)
+    [using import(peano) oneIsSuccZero]
+  @nat-add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @nat-add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @generalize-n |
+    fix n: Nat {
+      // n + 1 = succ(n), with 1 spelled succ(ZERO)
+      @the-sum-steps |
+        nat_add(n, succ(NAT_ZERO)) = succ(nat_add(n, NAT_ZERO))
+        [using specialize nat-add-succ-right(n, NAT_ZERO)]
+      @the-sum-base |
+        nat_add(n, NAT_ZERO) = n
+        [using specialize nat-add-zero-right(n)]
+      @the-sum-is-the-successor |
+        nat_add(n, succ(NAT_ZERO)) = succ(n)
+        [by rewrite the-sum-base the-sum-steps]
+      // embed it
+      @the-embedded-sum |
+        toReal(nat_add(n, succ(NAT_ZERO))) = add(toReal(n), toReal(succ(NAT_ZERO)))
+        [using specialize the-embedding-is-additive(succ(NAT_ZERO), n)]
+      @succ-zero-is-nat-one |
+        succ(NAT_ZERO) = peano.ONE
+        [by symmetry nat-one-is-succ-zero]
+      @the-embedded-nat-one |
+        toReal(succ(NAT_ZERO)) = ONE
+        [by rewrite succ-zero-is-nat-one the-embedding-of-one]
+      @the-embedded-sum-with-one |
+        toReal(nat_add(n, succ(NAT_ZERO))) = add(toReal(n), ONE)
+        [by rewrite the-embedded-nat-one the-embedded-sum]
+      @conclusion-at-n |
+        toReal(succ(n)) = add(toReal(n), ONE)
+        [by rewrite the-sum-is-the-successor the-embedded-sum-with-one]
+    }
+  @conclusion |
+    forall n: Nat; toReal(succ(n)) = add(toReal(n), ONE)
+    [by generalize generalize-n]
+qed
+
+// `toReal(0) = 0`, the base of every such walk.
+lemma theEmbeddedZeroIsZero: toReal(NAT_ZERO) = ZERO
+proof
+  @conclusion |
+    toReal(NAT_ZERO) = ZERO
+    [using import(real_scaling) toRealZero]
+qed
+
+// THE EMBEDDED SMALL NUMERALS, each as a sum of `ONE` so `polynomial(real)` can fold them. The
+// walk is `toReal(0) = 0` then one `theEmbeddingOfASuccessorAddsOne` per step.
+lemma theEmbeddedOneIsOne: toReal(succ(NAT_ZERO)) = ONE
+proof
+  @the-step |
+    forall n: Nat; toReal(succ(n)) = add(toReal(n), ONE)
+    [by cite theEmbeddingOfASuccessorAddsOne]
+  @the-base |
+    toReal(NAT_ZERO) = ZERO
+    [by cite theEmbeddedZeroIsZero]
+  @the-step-at-zero |
+    toReal(succ(NAT_ZERO)) = add(toReal(NAT_ZERO), ONE)
+    [using specialize the-step(NAT_ZERO)]
+  @the-step-with-the-base |
+    toReal(succ(NAT_ZERO)) = add(ZERO, ONE)
+    [by rewrite the-base the-step-at-zero]
+  @the-leading-zero-drops |
+    add(ZERO, ONE) = ONE
+    [using polynomial(real)]
+  @conclusion |
+    toReal(succ(NAT_ZERO)) = ONE
+    [using chain the-step-with-the-base the-leading-zero-drops]
+qed
+
+lemma theEmbeddedTwoIsTwoOnes: toReal(succ(succ(NAT_ZERO))) = add(ONE, ONE)
+proof
+  @the-step |
+    forall n: Nat; toReal(succ(n)) = add(toReal(n), ONE)
+    [by cite theEmbeddingOfASuccessorAddsOne]
+  @the-previous |
+    toReal(succ(NAT_ZERO)) = ONE
+    [by cite theEmbeddedOneIsOne]
+  @the-step-at-one |
+    toReal(succ(succ(NAT_ZERO))) = add(toReal(succ(NAT_ZERO)), ONE)
+    [using specialize the-step(succ(NAT_ZERO))]
+  @conclusion |
+    toReal(succ(succ(NAT_ZERO))) = add(ONE, ONE)
+    [by rewrite the-previous the-step-at-one]
+qed
+
+lemma theEmbeddedThreeIsThreeOnes:
+  toReal(succ(succ(succ(NAT_ZERO)))) = add(add(ONE, ONE), ONE)
+proof
+  @the-step |
+    forall n: Nat; toReal(succ(n)) = add(toReal(n), ONE)
+    [by cite theEmbeddingOfASuccessorAddsOne]
+  @the-previous |
+    toReal(succ(succ(NAT_ZERO))) = add(ONE, ONE)
+    [by cite theEmbeddedTwoIsTwoOnes]
+  @the-step-at-two |
+    toReal(succ(succ(succ(NAT_ZERO)))) = add(toReal(succ(succ(NAT_ZERO))), ONE)
+    [using specialize the-step(succ(succ(NAT_ZERO)))]
+  @conclusion |
+    toReal(succ(succ(succ(NAT_ZERO)))) = add(add(ONE, ONE), ONE)
+    [by rewrite the-previous the-step-at-two]
+qed
+
+lemma theEmbeddedFourIsFourOnes:
+  toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+proof
+  @the-step |
+    forall n: Nat; toReal(succ(n)) = add(toReal(n), ONE)
+    [by cite theEmbeddingOfASuccessorAddsOne]
+  @the-previous |
+    toReal(succ(succ(succ(NAT_ZERO)))) = add(add(ONE, ONE), ONE)
+    [by cite theEmbeddedThreeIsThreeOnes]
+  @the-step-at-three |
+    toReal(succ(succ(succ(succ(NAT_ZERO)))))
+      = add(toReal(succ(succ(succ(NAT_ZERO)))), ONE)
+    [using specialize the-step(succ(succ(succ(NAT_ZERO))))]
+  @conclusion |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by rewrite the-previous the-step-at-three]
+qed
+
+// -- the two ratio bounds ------------------------------------------------------------------------
+
+// `2/4 = 1/2` — an EQUATION, because `4 = 2·2`: the reciprocal of the product splits, and one
+// factor of 2 cancels against the numerator.
+//
+// Stated as an equality rather than a bound on purpose. The ratio from index 3 to index 4 is
+// EXACTLY a halving, and carrying it as `<=` would make every step downstream pay transitivity
+// and product-monotonicity where a `rewrite` suffices.
+lemma twoQuartersIsAHalf:
+  mul(add(ONE, ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+  = recip(toReal(succ(succ(NAT_ZERO))))
+proof
+  @the-reciprocal-of-a-product |
+    forall a, b: Real;
+      (nonzero(a) and nonzero(b) and nonzero(mul(a, b))) ->
+      recip(mul(a, b)) = mul(recip(a), recip(b))
+    [using import(real) recipOfAProductIsTheProductOfRecips]
+  @field-inverse |
+    forall y: Real; nonzero(y) -> mul(y, recip(y)) = ONE
+    [using import(real) fieldInverse]
+  @two-embeds |
+    toReal(succ(succ(NAT_ZERO))) = add(ONE, ONE)
+    [by cite theEmbeddedTwoIsTwoOnes]
+  @four-embeds |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by cite theEmbeddedFourIsFourOnes]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  // both embedded numerals are nonzero
+  @two-is-positive |
+    less_than(ZERO, toReal(succ(succ(NAT_ZERO))))
+    [using specialize an-embedded-successor-is-positive(succ(NAT_ZERO))]
+  @two-is-nonzero |
+    nonzero(toReal(succ(succ(NAT_ZERO))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(NAT_ZERO)))) two-is-positive]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  // 4 = 2 · 2, in the embedded spellings
+  @four-is-two-squared-in-ones |
+    add(add(add(ONE, ONE), ONE), ONE) = mul(add(ONE, ONE), add(ONE, ONE))
+    [using polynomial(real)]
+  @four-is-two-squared |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = mul(add(ONE, ONE), add(ONE, ONE))
+    [using chain four-embeds four-is-two-squared-in-ones]
+  @two-embeds-flipped |
+    add(ONE, ONE) = toReal(succ(succ(NAT_ZERO)))
+    [by symmetry two-embeds]
+  @four-is-the-embedded-square |
+    toReal(succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(toReal(succ(succ(NAT_ZERO))), toReal(succ(succ(NAT_ZERO))))
+    [by rewrite two-embeds-flipped four-is-two-squared]
+  // so recip(4) = recip(2)·recip(2)
+  @the-square-is-nonzero |
+    nonzero(mul(toReal(succ(succ(NAT_ZERO))), toReal(succ(succ(NAT_ZERO)))))
+    [by rewrite four-is-the-embedded-square four-is-nonzero]
+  @the-first-two |
+    nonzero(toReal(succ(succ(NAT_ZERO)))) and nonzero(toReal(succ(succ(NAT_ZERO))))
+    [by both two-is-nonzero two-is-nonzero]
+  @the-three-nonzeros |
+    nonzero(toReal(succ(succ(NAT_ZERO)))) and nonzero(toReal(succ(succ(NAT_ZERO))))
+      and nonzero(mul(toReal(succ(succ(NAT_ZERO))), toReal(succ(succ(NAT_ZERO)))))
+    [by both the-first-two the-square-is-nonzero]
+  @the-reciprocal-splits |
+    recip(mul(toReal(succ(succ(NAT_ZERO))), toReal(succ(succ(NAT_ZERO)))))
+      = mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO)))))
+    [using specialize the-reciprocal-of-a-product(toReal(succ(succ(NAT_ZERO))), toReal(succ(succ(NAT_ZERO)))) the-three-nonzeros]
+  @the-reciprocal-of-four |
+    recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+      = mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO)))))
+    [by rewrite four-is-the-embedded-square the-reciprocal-splits]
+  // 2 · recip(2) · recip(2) = recip(2), by one cancellation
+  @the-numerator-is-the-embedded-two |
+    add(ONE, ONE) = toReal(succ(succ(NAT_ZERO)))
+    [by symmetry two-embeds]
+  @the-product-with-the-split |
+    mul(add(ONE, ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(add(ONE, ONE),
+      mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO))))))
+    [by rewrite the-reciprocal-of-four]
+  @the-product-with-the-embedded-numerator |
+    mul(add(ONE, ONE),
+      mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO))))))
+      = mul(toReal(succ(succ(NAT_ZERO))),
+      mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO))))))
+    [by rewrite the-numerator-is-the-embedded-two]
+  @the-cancellation-regroups |
+    mul(toReal(succ(succ(NAT_ZERO))),
+      mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO))))))
+      = mul(mul(toReal(succ(succ(NAT_ZERO))), recip(toReal(succ(succ(NAT_ZERO))))),
+      recip(toReal(succ(succ(NAT_ZERO)))))
+    [using polynomial(real)]
+  @the-inverse-of-two |
+    mul(toReal(succ(succ(NAT_ZERO))), recip(toReal(succ(succ(NAT_ZERO))))) = ONE
+    [using specialize field-inverse(toReal(succ(succ(NAT_ZERO)))) two-is-nonzero]
+  @the-cancellation-with-one |
+    mul(toReal(succ(succ(NAT_ZERO))),
+      mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO))))))
+      = mul(ONE, recip(toReal(succ(succ(NAT_ZERO)))))
+    [by rewrite the-inverse-of-two the-cancellation-regroups]
+  @the-leading-one-drops |
+    mul(ONE, recip(toReal(succ(succ(NAT_ZERO))))) = recip(toReal(succ(succ(NAT_ZERO))))
+    [using polynomial(real)]
+  @the-cancellation |
+    mul(toReal(succ(succ(NAT_ZERO))),
+      mul(recip(toReal(succ(succ(NAT_ZERO)))), recip(toReal(succ(succ(NAT_ZERO))))))
+      = recip(toReal(succ(succ(NAT_ZERO))))
+    [using chain the-cancellation-with-one the-leading-one-drops]
+  @conclusion |
+    mul(add(ONE, ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = recip(toReal(succ(succ(NAT_ZERO))))
+    [using chain the-product-with-the-split the-product-with-the-embedded-numerator the-cancellation]
+qed
+
+// -- the index-4 term, exactly -------------------------------------------------------------------
+
+// `term(expSeries(2), 4) = 2/3`, an EQUATION. Two ratio steps from the proved `T_2 = 2`:
+//
+//     T_3 = T_2 · (2/3) = 2 · (2/3)
+//     T_4 = T_3 · (2/4) = T_3 · (1/2)        [twoQuartersIsAHalf]
+//         = 2 · (2/3) · (1/2) = (2 · 1/2) · (2/3) = 2/3
+//
+// The `2 · recip(2)` cancels by `fieldInverse`, so nothing here is estimated — the halving at
+// index 4 being exact is what makes the whole chain an equation rather than a bound.
+lemma theExponentialTermAtTwoAndIndexFourIsTwoThirds:
+  term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+  = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+proof
+  @the-ratio-step |
+    forall x: Real; forall i: Nat;
+      term(expSeries(x), succ(i))
+      = mul(term(expSeries(x), i), mul(x, recip(toReal(succ(i)))))
+    [by cite theNextExponentialTermScalesByTheBaseOverTheIndex]
+  @the-term-at-two |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = TWO
+    [by cite theExponentialTermAtTwoAndIndexTwoIsTwo]
+  @an-embedded-successor-is-positive-early |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero-early |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @two-is-positive-early |
+    less_than(ZERO, toReal(succ(succ(NAT_ZERO))))
+    [using specialize an-embedded-successor-is-positive-early(succ(NAT_ZERO))]
+  @two-is-nonzero-early |
+    nonzero(toReal(succ(succ(NAT_ZERO))))
+    [using specialize a-positive-is-nonzero-early(toReal(succ(succ(NAT_ZERO)))) two-is-positive-early]
+  @four-is-positive-early |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive-early(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero-early |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero-early(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive-early]
+  @the-halving |
+    mul(add(ONE, ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = recip(toReal(succ(succ(NAT_ZERO))))
+    [by cite twoQuartersIsAHalf]
+  @two-embeds |
+    toReal(succ(succ(NAT_ZERO))) = add(ONE, ONE)
+    [by cite theEmbeddedTwoIsTwoOnes]
+  @two-is-two-ones |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @field-inverse |
+    forall y: Real; nonzero(y) -> mul(y, recip(y)) = ONE
+    [using import(real) fieldInverse]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @two-is-positive |
+    less_than(ZERO, toReal(succ(succ(NAT_ZERO))))
+    [using specialize an-embedded-successor-is-positive(succ(NAT_ZERO))]
+  @two-is-nonzero |
+    nonzero(toReal(succ(succ(NAT_ZERO))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(NAT_ZERO)))) two-is-positive]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  // ---- T_3 = 2 · (2/3) ----
+  @the-third-term |
+    term(expSeries(TWO), succ(succ(succ(NAT_ZERO))))
+      = mul(term(expSeries(TWO), succ(succ(NAT_ZERO))),
+      mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize the-ratio-step(TWO, succ(succ(NAT_ZERO)))]
+  @the-third-term-with-the-value |
+    term(expSeries(TWO), succ(succ(succ(NAT_ZERO))))
+      = mul(TWO, mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-term-at-two the-third-term]
+  // ---- T_4 = T_3 · (2/4) = T_3 · recip(2) ----
+  @the-fourth-term |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(term(expSeries(TWO), succ(succ(succ(NAT_ZERO)))),
+      mul(TWO, recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize the-ratio-step(TWO, succ(succ(succ(NAT_ZERO))))]
+  @the-ratio-in-ones |
+    mul(TWO, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite two-is-two-ones]
+  @the-ratio-is-the-halving |
+    mul(TWO, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = recip(toReal(succ(succ(NAT_ZERO))))
+    [using chain the-ratio-in-ones the-halving]
+  @the-fourth-term-halved |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(term(expSeries(TWO), succ(succ(succ(NAT_ZERO)))),
+      recip(toReal(succ(succ(NAT_ZERO)))))
+    [by rewrite the-ratio-is-the-halving the-fourth-term]
+  @the-fourth-term-expanded |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(mul(TWO, mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(NAT_ZERO)))))
+    [by rewrite the-third-term-with-the-value the-fourth-term-halved]
+  // ---- the 2 · recip(2) cancels ----
+  @the-numerator-is-the-embedded-two |
+    TWO = toReal(succ(succ(NAT_ZERO)))
+    [using chain two-is-two-ones the-embedded-two-flipped]
+  @the-embedded-two-flipped |
+    add(ONE, ONE) = toReal(succ(succ(NAT_ZERO)))
+    [by symmetry two-embeds]
+  @the-cancellation-regroups |
+    mul(mul(TWO, mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(NAT_ZERO)))))
+      = mul(mul(TWO, recip(toReal(succ(succ(NAT_ZERO))))),
+      mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using polynomial(real)]
+  @the-cancelling-pair |
+    mul(TWO, recip(toReal(succ(succ(NAT_ZERO)))))
+      = mul(toReal(succ(succ(NAT_ZERO))), recip(toReal(succ(succ(NAT_ZERO)))))
+    [by rewrite the-numerator-is-the-embedded-two]
+  @the-inverse-of-two |
+    mul(toReal(succ(succ(NAT_ZERO))), recip(toReal(succ(succ(NAT_ZERO))))) = ONE
+    [using specialize field-inverse(toReal(succ(succ(NAT_ZERO)))) two-is-nonzero]
+  @the-pair-is-one |
+    mul(TWO, recip(toReal(succ(succ(NAT_ZERO))))) = ONE
+    [using chain the-cancelling-pair the-inverse-of-two]
+  @the-regrouped-term |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(mul(TWO, recip(toReal(succ(succ(NAT_ZERO))))),
+      mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using chain the-fourth-term-expanded the-cancellation-regroups]
+  @the-term-with-the-pair-collapsed |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(ONE, mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-pair-is-one the-regrouped-term]
+  @the-leading-one-drops |
+    mul(ONE, mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+      = mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [using polynomial(real)]
+  @the-term-is-two-thirds-with-TWO |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(TWO, recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [using chain the-term-with-the-pair-collapsed the-leading-one-drops]
+  @conclusion |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite two-is-two-ones the-term-is-two-thirds-with-TWO]
+qed
+
+// -- the doubled indices --------------------------------------------------------------------------
+
+// `k + k` as a succ-tower, for the four values the partial sum through index 8 reads. The parity
+// axioms in `std/real/trig.b4m` are stated at `nat_add(k, k)` and `succ(nat_add(k, k))`, so each
+// concrete index has to be matched to that spelling before a term value can be read off.
+lemma zeroDoubledIsZero: nat_add(NAT_ZERO, NAT_ZERO) = NAT_ZERO
+proof
+  @add-zero-left |
+    forall b: Nat; nat_add(NAT_ZERO, b) = b
+    [using import(peano) addZeroLeft]
+  @conclusion |
+    nat_add(NAT_ZERO, NAT_ZERO) = NAT_ZERO
+    [using specialize add-zero-left(NAT_ZERO)]
+qed
+
+lemma oneDoubledIsTwo:
+  nat_add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(succ(NAT_ZERO))
+proof
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-step |
+    nat_add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(nat_add(succ(NAT_ZERO), NAT_ZERO))
+    [using specialize add-succ-right(succ(NAT_ZERO), NAT_ZERO)]
+  @the-base |
+    nat_add(succ(NAT_ZERO), NAT_ZERO) = succ(NAT_ZERO)
+    [using specialize add-zero-right(succ(NAT_ZERO))]
+  @conclusion |
+    nat_add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(succ(NAT_ZERO))
+    [by rewrite the-base the-step]
+qed
+
+lemma twoDoubledIsFour:
+  nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO)))
+  = succ(succ(succ(succ(NAT_ZERO))))
+proof
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-outer-step |
+    nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO)))
+      = succ(nat_add(succ(succ(NAT_ZERO)), succ(NAT_ZERO)))
+    [using specialize add-succ-right(succ(succ(NAT_ZERO)), succ(NAT_ZERO))]
+  @the-inner-step |
+    nat_add(succ(succ(NAT_ZERO)), succ(NAT_ZERO))
+      = succ(nat_add(succ(succ(NAT_ZERO)), NAT_ZERO))
+    [using specialize add-succ-right(succ(succ(NAT_ZERO)), NAT_ZERO)]
+  @the-base |
+    nat_add(succ(succ(NAT_ZERO)), NAT_ZERO) = succ(succ(NAT_ZERO))
+    [using specialize add-zero-right(succ(succ(NAT_ZERO)))]
+  @the-inner-resolved |
+    nat_add(succ(succ(NAT_ZERO)), succ(NAT_ZERO)) = succ(succ(succ(NAT_ZERO)))
+    [by rewrite the-base the-inner-step]
+  @conclusion |
+    nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO)))
+      = succ(succ(succ(succ(NAT_ZERO))))
+    [by rewrite the-inner-resolved the-outer-step]
+qed
+
+lemma threeDoubledIsSix:
+  nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO))))
+  = succ(succ(succ(succ(succ(succ(NAT_ZERO))))))
+proof
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-outer-step |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO))))
+      = succ(nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(NAT_ZERO))))
+    [using specialize add-succ-right(succ(succ(succ(NAT_ZERO))), succ(succ(NAT_ZERO)))]
+  @the-middle-step |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(NAT_ZERO)))
+      = succ(nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO)))
+    [using specialize add-succ-right(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO))]
+  @the-inner-step |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO))
+      = succ(nat_add(succ(succ(succ(NAT_ZERO))), NAT_ZERO))
+    [using specialize add-succ-right(succ(succ(succ(NAT_ZERO))), NAT_ZERO)]
+  @the-base |
+    nat_add(succ(succ(succ(NAT_ZERO))), NAT_ZERO) = succ(succ(succ(NAT_ZERO)))
+    [using specialize add-zero-right(succ(succ(succ(NAT_ZERO))))]
+  @the-inner-resolved |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO))
+      = succ(succ(succ(succ(NAT_ZERO))))
+    [by rewrite the-base the-inner-step]
+  @the-middle-resolved |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(NAT_ZERO)))
+      = succ(succ(succ(succ(succ(NAT_ZERO)))))
+    [by rewrite the-inner-resolved the-middle-step]
+  @conclusion |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO))))
+      = succ(succ(succ(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite the-middle-resolved the-outer-step]
+qed
+
+// -- the cosine terms through index 7 ------------------------------------------------------------
+
+// The four odd indices below 8 vanish. One citation of the parity axiom per index, with the
+// doubled-index fact matching `succ(nat_add(k, k))` to the concrete spelling.
+lemma theCosineTermsVanishAtTheOddIndicesBelowEight:
+  term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+  and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+  and term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+  and term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))) = ZERO
+proof
+  @the-odd-axiom |
+    forall t: Real; forall k: Nat; term(cosSeries(t), succ(nat_add(k, k))) = ZERO
+    [using import(real_trig) theCosineSeriesVanishesAtAnOddIndex]
+  @zero-doubled |
+    nat_add(NAT_ZERO, NAT_ZERO) = NAT_ZERO
+    [by cite zeroDoubledIsZero]
+  @one-doubled |
+    nat_add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(succ(NAT_ZERO))
+    [by cite oneDoubledIsTwo]
+  @two-doubled |
+    nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO))) = succ(succ(succ(succ(NAT_ZERO))))
+    [by cite twoDoubledIsFour]
+  @three-doubled |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO))))
+      = succ(succ(succ(succ(succ(succ(NAT_ZERO))))))
+    [by cite threeDoubledIsSix]
+  @the-first-odd-at-the-sum |
+    term(cosSeries(TWO), succ(nat_add(NAT_ZERO, NAT_ZERO))) = ZERO
+    [using specialize the-odd-axiom(TWO, NAT_ZERO)]
+  @the-first-odd |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+    [by rewrite zero-doubled the-first-odd-at-the-sum]
+  @the-second-odd-at-the-sum |
+    term(cosSeries(TWO), succ(nat_add(succ(NAT_ZERO), succ(NAT_ZERO)))) = ZERO
+    [using specialize the-odd-axiom(TWO, succ(NAT_ZERO))]
+  @the-second-odd |
+    term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+    [by rewrite one-doubled the-second-odd-at-the-sum]
+  @the-third-odd-at-the-sum |
+    term(cosSeries(TWO), succ(nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO))))) = ZERO
+    [using specialize the-odd-axiom(TWO, succ(succ(NAT_ZERO)))]
+  @the-third-odd |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+    [by rewrite two-doubled the-third-odd-at-the-sum]
+  @the-fourth-odd-at-the-sum |
+    term(cosSeries(TWO),
+      succ(nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO)))))) = ZERO
+    [using specialize the-odd-axiom(TWO, succ(succ(succ(NAT_ZERO))))]
+  @the-fourth-odd |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))) = ZERO
+    [by rewrite three-doubled the-fourth-odd-at-the-sum]
+  @the-first-two |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+    [by both the-first-odd the-second-odd]
+  @the-first-three |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+    [by both the-first-two the-third-odd]
+  @conclusion |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))) = ZERO
+    [by both the-first-three the-fourth-odd]
+qed
+
+// The even indices below 8 carry `(−1)^k` times the exponential's term. `(−1)^0 = 1` and
+// `(−1)^2 = 1`; `(−1)^1 = −1` and `(−1)^3 = −1`.
+lemma theAlternatingSignAtZeroIsOne: power(neg(ONE), NAT_ZERO) = ONE
+proof
+  @power-zero |
+    forall x: Real; power(x, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @conclusion |
+    power(neg(ONE), NAT_ZERO) = ONE
+    [using specialize power-zero(neg(ONE))]
+qed
+
+lemma theAlternatingSignAtOneIsMinusOne: power(neg(ONE), succ(NAT_ZERO)) = neg(ONE)
+proof
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @the-zeroth |
+    power(neg(ONE), NAT_ZERO) = ONE
+    [by cite theAlternatingSignAtZeroIsOne]
+  @the-step |
+    power(neg(ONE), succ(NAT_ZERO)) = mul(power(neg(ONE), NAT_ZERO), neg(ONE))
+    [using specialize power-succ(neg(ONE), NAT_ZERO)]
+  @the-step-with-the-base |
+    power(neg(ONE), succ(NAT_ZERO)) = mul(ONE, neg(ONE))
+    [by rewrite the-zeroth the-step]
+  @the-leading-one-drops |
+    mul(ONE, neg(ONE)) = neg(ONE)
+    [using polynomial(real)]
+  @conclusion |
+    power(neg(ONE), succ(NAT_ZERO)) = neg(ONE)
+    [using chain the-step-with-the-base the-leading-one-drops]
+qed
+
+lemma theAlternatingSignAtTwoIsOne:
+  power(neg(ONE), succ(succ(NAT_ZERO))) = ONE
+proof
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @the-previous |
+    power(neg(ONE), succ(NAT_ZERO)) = neg(ONE)
+    [by cite theAlternatingSignAtOneIsMinusOne]
+  @the-step |
+    power(neg(ONE), succ(succ(NAT_ZERO))) = mul(power(neg(ONE), succ(NAT_ZERO)), neg(ONE))
+    [using specialize power-succ(neg(ONE), succ(NAT_ZERO))]
+  @the-step-with-the-previous |
+    power(neg(ONE), succ(succ(NAT_ZERO))) = mul(neg(ONE), neg(ONE))
+    [by rewrite the-previous the-step]
+  @the-signs-cancel |
+    mul(neg(ONE), neg(ONE)) = ONE
+    [using polynomial(real)]
+  @conclusion |
+    power(neg(ONE), succ(succ(NAT_ZERO))) = ONE
+    [using chain the-step-with-the-previous the-signs-cancel]
+qed
+
+lemma theAlternatingSignAtThreeIsMinusOne:
+  power(neg(ONE), succ(succ(succ(NAT_ZERO)))) = neg(ONE)
+proof
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @the-previous |
+    power(neg(ONE), succ(succ(NAT_ZERO))) = ONE
+    [by cite theAlternatingSignAtTwoIsOne]
+  @the-step |
+    power(neg(ONE), succ(succ(succ(NAT_ZERO))))
+      = mul(power(neg(ONE), succ(succ(NAT_ZERO))), neg(ONE))
+    [using specialize power-succ(neg(ONE), succ(succ(NAT_ZERO)))]
+  @the-step-with-the-previous |
+    power(neg(ONE), succ(succ(succ(NAT_ZERO)))) = mul(ONE, neg(ONE))
+    [by rewrite the-previous the-step]
+  @the-leading-one-drops |
+    mul(ONE, neg(ONE)) = neg(ONE)
+    [using polynomial(real)]
+  @conclusion |
+    power(neg(ONE), succ(succ(succ(NAT_ZERO)))) = neg(ONE)
+    [using chain the-step-with-the-previous the-leading-one-drops]
+qed
+
+// The three even cosine terms the partial sum needs exactly: index 0 is `+1`, index 2 is `−2`,
+// index 4 is `+2/3`. Index 6 is `−T_6` and only its SIGN is needed, which the next lemma gives.
+lemma theCosineTermAtZeroIsOne: term(cosSeries(TWO), NAT_ZERO) = ONE
+proof
+  @the-even-axiom |
+    forall t: Real; forall k: Nat;
+      term(cosSeries(t), nat_add(k, k))
+      = mul(power(neg(ONE), k), term(expSeries(t), nat_add(k, k)))
+    [using import(real_trig) theCosineSeriesAtAnEvenIndex]
+  @zero-doubled |
+    nat_add(NAT_ZERO, NAT_ZERO) = NAT_ZERO
+    [by cite zeroDoubledIsZero]
+  @the-sign-at-zero |
+    power(neg(ONE), NAT_ZERO) = ONE
+    [by cite theAlternatingSignAtZeroIsOne]
+  @the-exponential-first-term |
+    forall x: Real; term(expSeries(x), NAT_ZERO) = ONE
+    [using import(exp_summable) theFirstTermIsOne]
+  @the-term-at-the-doubled-zero |
+    term(cosSeries(TWO), nat_add(NAT_ZERO, NAT_ZERO))
+      = mul(power(neg(ONE), NAT_ZERO), term(expSeries(TWO), nat_add(NAT_ZERO, NAT_ZERO)))
+    [using specialize the-even-axiom(TWO, NAT_ZERO)]
+  @the-term-at-zero |
+    term(cosSeries(TWO), NAT_ZERO)
+      = mul(power(neg(ONE), NAT_ZERO), term(expSeries(TWO), NAT_ZERO))
+    [by rewrite zero-doubled the-term-at-the-doubled-zero]
+  @the-term-with-the-sign |
+    term(cosSeries(TWO), NAT_ZERO) = mul(ONE, term(expSeries(TWO), NAT_ZERO))
+    [by rewrite the-sign-at-zero the-term-at-zero]
+  @the-exponential-term-is-one |
+    term(expSeries(TWO), NAT_ZERO) = ONE
+    [using specialize the-exponential-first-term(TWO)]
+  @the-term-with-both |
+    term(cosSeries(TWO), NAT_ZERO) = mul(ONE, ONE)
+    [by rewrite the-exponential-term-is-one the-term-with-the-sign]
+  @one-times-one |
+    mul(ONE, ONE) = ONE
+    [using polynomial(real)]
+  @conclusion |
+    term(cosSeries(TWO), NAT_ZERO) = ONE
+    [using chain the-term-with-both one-times-one]
+qed
+
+lemma theCosineTermAtTwoIsMinusTwo:
+  term(cosSeries(TWO), succ(succ(NAT_ZERO))) = neg(TWO)
+proof
+  @the-even-axiom |
+    forall t: Real; forall k: Nat;
+      term(cosSeries(t), nat_add(k, k))
+      = mul(power(neg(ONE), k), term(expSeries(t), nat_add(k, k)))
+    [using import(real_trig) theCosineSeriesAtAnEvenIndex]
+  @one-doubled |
+    nat_add(succ(NAT_ZERO), succ(NAT_ZERO)) = succ(succ(NAT_ZERO))
+    [by cite oneDoubledIsTwo]
+  @the-sign-at-one |
+    power(neg(ONE), succ(NAT_ZERO)) = neg(ONE)
+    [by cite theAlternatingSignAtOneIsMinusOne]
+  @the-exponential-term-at-two |
+    term(expSeries(TWO), succ(succ(NAT_ZERO))) = TWO
+    [by cite theExponentialTermAtTwoAndIndexTwoIsTwo]
+  @the-term-at-the-doubled-one |
+    term(cosSeries(TWO), nat_add(succ(NAT_ZERO), succ(NAT_ZERO)))
+      = mul(power(neg(ONE), succ(NAT_ZERO)),
+      term(expSeries(TWO), nat_add(succ(NAT_ZERO), succ(NAT_ZERO))))
+    [using specialize the-even-axiom(TWO, succ(NAT_ZERO))]
+  @the-term-at-two |
+    term(cosSeries(TWO), succ(succ(NAT_ZERO)))
+      = mul(power(neg(ONE), succ(NAT_ZERO)), term(expSeries(TWO), succ(succ(NAT_ZERO))))
+    [by rewrite one-doubled the-term-at-the-doubled-one]
+  @the-term-with-the-sign |
+    term(cosSeries(TWO), succ(succ(NAT_ZERO)))
+      = mul(neg(ONE), term(expSeries(TWO), succ(succ(NAT_ZERO))))
+    [by rewrite the-sign-at-one the-term-at-two]
+  @the-term-with-both |
+    term(cosSeries(TWO), succ(succ(NAT_ZERO))) = mul(neg(ONE), TWO)
+    [by rewrite the-exponential-term-at-two the-term-with-the-sign]
+  @the-sign-comes-out |
+    mul(neg(ONE), TWO) = neg(TWO)
+    [using polynomial(real)]
+  @conclusion |
+    term(cosSeries(TWO), succ(succ(NAT_ZERO))) = neg(TWO)
+    [using chain the-term-with-both the-sign-comes-out]
+qed
+
+lemma theCosineTermAtFourIsTwoThirds:
+  term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+  = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+proof
+  @the-even-axiom |
+    forall t: Real; forall k: Nat;
+      term(cosSeries(t), nat_add(k, k))
+      = mul(power(neg(ONE), k), term(expSeries(t), nat_add(k, k)))
+    [using import(real_trig) theCosineSeriesAtAnEvenIndex]
+  @two-doubled |
+    nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO))) = succ(succ(succ(succ(NAT_ZERO))))
+    [by cite twoDoubledIsFour]
+  @the-sign-at-two |
+    power(neg(ONE), succ(succ(NAT_ZERO))) = ONE
+    [by cite theAlternatingSignAtTwoIsOne]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @the-exponential-term-at-four |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [by cite theExponentialTermAtTwoAndIndexFourIsTwoThirds]
+  @the-term-at-the-doubled-two |
+    term(cosSeries(TWO), nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO))))
+      = mul(power(neg(ONE), succ(succ(NAT_ZERO))),
+      term(expSeries(TWO), nat_add(succ(succ(NAT_ZERO)), succ(succ(NAT_ZERO)))))
+    [using specialize the-even-axiom(TWO, succ(succ(NAT_ZERO)))]
+  @the-term-at-four |
+    term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(power(neg(ONE), succ(succ(NAT_ZERO))),
+      term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite two-doubled the-term-at-the-doubled-two]
+  @the-term-with-the-sign |
+    term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(ONE, term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite the-sign-at-two the-term-at-four]
+  @the-term-with-both |
+    term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(ONE, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-exponential-term-at-four the-term-with-the-sign]
+  @the-leading-one-drops |
+    mul(ONE, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [using polynomial(real)]
+  @conclusion |
+    term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [using chain the-term-with-both the-leading-one-drops]
+qed
+
+// The index-6 cosine term is NONPOSITIVE. Only its sign is needed: `(−1)^3 = −1` and the
+// exponential's term is nonnegative at a nonnegative base, so the product is at most zero.
+// Not evaluating it is the whole reason the final bound stays cheap.
+lemma theCosineTermAtSixIsNonpositive:
+  less_or_equal(term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), ZERO)
+proof
+  @the-even-axiom |
+    forall t: Real; forall k: Nat;
+      term(cosSeries(t), nat_add(k, k))
+      = mul(power(neg(ONE), k), term(expSeries(t), nat_add(k, k)))
+    [using import(real_trig) theCosineSeriesAtAnEvenIndex]
+  @three-doubled |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO))))
+      = succ(succ(succ(succ(succ(succ(NAT_ZERO))))))
+    [by cite threeDoubledIsSix]
+  @the-sign-at-three |
+    power(neg(ONE), succ(succ(succ(NAT_ZERO)))) = neg(ONE)
+    [by cite theAlternatingSignAtThreeIsMinusOne]
+  @the-quotient-is-nonnegative |
+    forall x: Real; forall i: Nat;
+      less_or_equal(ZERO, x) ->
+      less_or_equal(ZERO, mul(power(x, i), recip(toReal(factorial(i)))))
+    [using import(exp_summable) theTermIsNonnegative]
+  @the-terms |
+    forall x: Real; forall i: Nat;
+      term(expSeries(x), i) = mul(power(x, i), recip(toReal(factorial(i))))
+    [using import(exp_summable) theExponentialSeriesHasItsTerms]
+  @the-factorial-embeds-nonzero |
+    forall j: Nat; nonzero(toReal(factorial(j)))
+    [using import(exp_summable) anEmbeddedFactorialIsNonzero]
+  @the-sixth-factorial-is-nonzero |
+    nonzero(toReal(factorial(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))
+    [using specialize the-factorial-embeds-nonzero(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @negation-flips |
+    forall x, y: Real; less_or_equal(x, y) -> less_or_equal(neg(y), neg(x))
+    [using import(real) negationFlipsLessOrEqual]
+  @neg-zero-is-zero |
+    neg(ZERO) = ZERO
+    [using import(real) negZero]
+  // the term at index 6, with its sign pulled out
+  @the-term-at-the-doubled-three |
+    term(cosSeries(TWO), nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO)))))
+      = mul(power(neg(ONE), succ(succ(succ(NAT_ZERO)))),
+      term(expSeries(TWO), nat_add(succ(succ(succ(NAT_ZERO))), succ(succ(succ(NAT_ZERO))))))
+    [using specialize the-even-axiom(TWO, succ(succ(succ(NAT_ZERO))))]
+  @the-term-at-six |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(power(neg(ONE), succ(succ(succ(NAT_ZERO)))),
+      term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite three-doubled the-term-at-the-doubled-three]
+  @the-term-with-the-sign |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(neg(ONE), term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-sign-at-three the-term-at-six]
+  @the-sign-is-a-negation |
+    mul(neg(ONE), term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+      = neg(term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using polynomial(real)]
+  @the-term-is-a-negation |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = neg(term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using chain the-term-with-the-sign the-sign-is-a-negation]
+  // and the exponential's term is nonnegative, so its negation is nonpositive
+  @two-is-nonnegative |
+    less_or_equal(ZERO, TWO)
+    [using specialize below-gives-at-most(ZERO, TWO) two-is-positive]
+  @the-quotient-at-six-is-nonnegative |
+    less_or_equal(ZERO, mul(power(TWO, succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), recip(toReal(factorial(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))))
+    [using specialize the-quotient-is-nonnegative(TWO, succ(succ(succ(succ(succ(succ(NAT_ZERO))))))) two-is-nonnegative]
+  @the-term-at-six-is-the-quotient |
+    term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(power(TWO, succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), recip(toReal(factorial(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))))
+    [using specialize the-terms(TWO, succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))]
+  @the-quotient-is-the-term |
+    mul(power(TWO, succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), recip(toReal(factorial(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))))
+      = term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by symmetry the-term-at-six-is-the-quotient]
+  @the-exponential-term-is-nonnegative |
+    less_or_equal(ZERO, term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-quotient-is-the-term the-quotient-at-six-is-nonnegative]
+  @the-negation-is-under-negated-zero |
+    less_or_equal(neg(term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))), neg(ZERO))
+    [using specialize negation-flips(ZERO, term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))) the-exponential-term-is-nonnegative]
+  @the-negation-is-nonpositive |
+    less_or_equal(neg(term(expSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))), ZERO)
+    [by rewrite neg-zero-is-zero the-negation-is-under-negated-zero]
+  @conclusion |
+    less_or_equal(term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), ZERO)
+    [by rewrite the-term-is-a-negation the-negation-is-nonpositive]
+qed
+
+// `1 − 2 = −1`, with `TWO` expanded so `polynomial(real)` can fold it. The atom `TWO` is opaque
+// to `polynomial`, so the expansion is what makes this go through at all.
+lemma oneMinusTwoIsMinusOne: add(ONE, neg(TWO)) = neg(ONE)
+proof
+  @two-is-two-ones |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @the-sum-in-ones |
+    add(ONE, neg(add(ONE, ONE))) = neg(ONE)
+    [using polynomial(real)]
+  @conclusion |
+    add(ONE, neg(TWO)) = neg(ONE)
+    [by rewrite two-is-two-ones the-sum-in-ones]
+qed
+
+// -- the partial sum through index 8 -------------------------------------------------------------
+
+// `sumUpTo(cosSeries(2), 8) <= −1 + 2/3`. Eight unfolds of the partial-sum recursion; the four
+// odd terms contribute nothing, indices 0, 2 and 4 contribute `1 − 2 + 2/3`, and index 6 is
+// DROPPED rather than evaluated, being nonpositive.
+lemma theCosinePartialSumThroughEightIsUnderMinusOnePlusTwoThirds:
+  less_or_equal(
+  sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
+  add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+proof
+  @the-recursion |
+    forall s: Series; forall k: Nat;
+      sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @the-empty-sum |
+    forall s: Series; sumUpTo(s, NAT_ZERO) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @the-odd-terms-vanish |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))) = ZERO
+    [by cite theCosineTermsVanishAtTheOddIndicesBelowEight]
+  @the-term-at-zero |
+    term(cosSeries(TWO), NAT_ZERO) = ONE
+    [by cite theCosineTermAtZeroIsOne]
+  @the-term-at-two |
+    term(cosSeries(TWO), succ(succ(NAT_ZERO))) = neg(TWO)
+    [by cite theCosineTermAtTwoIsMinusTwo]
+  @an-embedded-successor-is-positive-early |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero-early |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive-early |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive-early(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero-early |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero-early(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive-early]
+  @the-term-at-four |
+    term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [by cite theCosineTermAtFourIsTwoThirds]
+  @the-term-at-six-is-nonpositive |
+    less_or_equal(term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), ZERO)
+    [by cite theCosineTermAtSixIsNonpositive]
+  @at-most-on-the-right |
+    forall a, b, c: Real; less_or_equal(a, b) -> less_or_equal(add(a, c), add(b, c))
+    [using import(real) lessOrEqualAddRight]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  // ---- unfold the eight steps ----
+  @the-sum-at-one |
+    sumUpTo(cosSeries(TWO), succ(NAT_ZERO))
+      = add(sumUpTo(cosSeries(TWO), NAT_ZERO), term(cosSeries(TWO), NAT_ZERO))
+    [using specialize the-recursion(cosSeries(TWO), NAT_ZERO)]
+  @the-sum-at-zero |
+    sumUpTo(cosSeries(TWO), NAT_ZERO) = ZERO
+    [using specialize the-empty-sum(cosSeries(TWO))]
+  @the-sum-at-one-with-the-base |
+    sumUpTo(cosSeries(TWO), succ(NAT_ZERO)) = add(ZERO, term(cosSeries(TWO), NAT_ZERO))
+    [by rewrite the-sum-at-zero the-sum-at-one]
+  @the-sum-at-one-with-the-term |
+    sumUpTo(cosSeries(TWO), succ(NAT_ZERO)) = add(ZERO, ONE)
+    [by rewrite the-term-at-zero the-sum-at-one-with-the-base]
+  @the-leading-zero-drops |
+    add(ZERO, ONE) = ONE
+    [using polynomial(real)]
+  @the-sum-at-one-is-one |
+    sumUpTo(cosSeries(TWO), succ(NAT_ZERO)) = ONE
+    [using chain the-sum-at-one-with-the-term the-leading-zero-drops]
+  @the-first-odd |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+    [by and_lhs the-first-two-odds]
+  @the-first-three-odds |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+    [by and_lhs the-odd-terms-vanish]
+  @the-first-two-odds |
+    term(cosSeries(TWO), succ(NAT_ZERO)) = ZERO
+      and term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+    [by and_lhs the-first-three-odds]
+  @the-second-odd |
+    term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = ZERO
+    [by and_rhs the-first-two-odds]
+  @the-third-odd |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))) = ZERO
+    [by and_rhs the-first-three-odds]
+  @the-fourth-odd |
+    term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))) = ZERO
+    [by and_rhs the-odd-terms-vanish]
+  @the-sum-at-two |
+    sumUpTo(cosSeries(TWO), succ(succ(NAT_ZERO)))
+      = add(sumUpTo(cosSeries(TWO), succ(NAT_ZERO)), term(cosSeries(TWO), succ(NAT_ZERO)))
+    [using specialize the-recursion(cosSeries(TWO), succ(NAT_ZERO))]
+  @the-sum-at-two-with-the-previous |
+    sumUpTo(cosSeries(TWO), succ(succ(NAT_ZERO)))
+      = add(ONE, term(cosSeries(TWO), succ(NAT_ZERO)))
+    [by rewrite the-sum-at-one-is-one the-sum-at-two]
+  @the-sum-at-two-with-the-term |
+    sumUpTo(cosSeries(TWO), succ(succ(NAT_ZERO))) = add(ONE, ZERO)
+    [by rewrite the-first-odd the-sum-at-two-with-the-previous]
+  @the-trailing-zero-drops-at-one |
+    add(ONE, ZERO) = ONE
+    [using polynomial(real)]
+  @the-sum-at-two-is-one |
+    sumUpTo(cosSeries(TWO), succ(succ(NAT_ZERO))) = ONE
+    [using chain the-sum-at-two-with-the-term the-trailing-zero-drops-at-one]
+  @the-sum-at-three |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(NAT_ZERO))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(NAT_ZERO))),
+      term(cosSeries(TWO), succ(succ(NAT_ZERO))))
+    [using specialize the-recursion(cosSeries(TWO), succ(succ(NAT_ZERO)))]
+  @the-sum-at-three-with-the-previous |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(NAT_ZERO))))
+      = add(ONE, term(cosSeries(TWO), succ(succ(NAT_ZERO))))
+    [by rewrite the-sum-at-two-is-one the-sum-at-three]
+  @the-sum-at-three-with-the-term |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = add(ONE, neg(TWO))
+    [by rewrite the-term-at-two the-sum-at-three-with-the-previous]
+  @one-minus-two-is-minus-one |
+    add(ONE, neg(TWO)) = neg(ONE)
+    [by cite oneMinusTwoIsMinusOne]
+  @the-sum-at-three-is-minus-one |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))) = neg(ONE)
+    [using chain the-sum-at-three-with-the-term one-minus-two-is-minus-one]
+  @the-sum-at-four |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))),
+      term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))))
+    [using specialize the-recursion(cosSeries(TWO), succ(succ(succ(NAT_ZERO))))]
+  @the-sum-at-four-with-the-previous |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = add(neg(ONE), term(cosSeries(TWO), succ(succ(succ(NAT_ZERO)))))
+    [by rewrite the-sum-at-three-is-minus-one the-sum-at-four]
+  @the-sum-at-four-with-the-term |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))) = add(neg(ONE), ZERO)
+    [by rewrite the-second-odd the-sum-at-four-with-the-previous]
+  @the-trailing-zero-drops-at-minus-one |
+    add(neg(ONE), ZERO) = neg(ONE)
+    [using polynomial(real)]
+  @the-sum-at-four-is-minus-one |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))) = neg(ONE)
+    [using chain the-sum-at-four-with-the-term the-trailing-zero-drops-at-minus-one]
+  @the-sum-at-five |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO))))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize the-recursion(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))]
+  @the-sum-at-five-with-the-previous |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO))))))
+      = add(neg(ONE), term(cosSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite the-sum-at-four-is-minus-one the-sum-at-five]
+  @the-sum-at-five-is-the-target |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO))))))
+      = add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-term-at-four the-sum-at-five-with-the-previous]
+  @the-sum-at-six |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize the-recursion(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO))))))]
+  @the-sum-at-six-with-the-previous |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-sum-at-five-is-the-target the-sum-at-six]
+  @the-sum-at-six-with-the-term |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))), ZERO)
+    [by rewrite the-third-odd the-sum-at-six-with-the-previous]
+  @add-zero-on-the-right |
+    forall z: Real; add(z, ZERO) = z
+    [using import(real) addZeroRight]
+  @the-trailing-zero-drops-at-the-target |
+    add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))), ZERO)
+      = add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize add-zero-on-the-right(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))]
+  @the-sum-at-six-is-the-target |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+      = add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using chain the-sum-at-six-with-the-term the-trailing-zero-drops-at-the-target]
+  // ---- index 6's term is dropped, so the sum at 7 is AT MOST the target ----
+  @the-sum-at-seven |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize the-recursion(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))]
+  @the-sum-at-seven-with-the-previous |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+      = add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-sum-at-six-is-the-target the-sum-at-seven]
+  @the-dropped-term-bounds-the-sum |
+    less_or_equal(
+      add(term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))),
+      add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))),
+      add(ZERO, add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))))
+    [using specialize at-most-on-the-right(term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))), ZERO, add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))) the-term-at-six-is-nonpositive]
+  @the-summands-commute |
+    add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+      = add(term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO))))))),
+      add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+    [using polynomial(real)]
+  @the-right-side-collapses |
+    add(ZERO, add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+      = add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using polynomial(real)]
+  @the-commuted-bound |
+    less_or_equal(
+      add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))),
+      add(ZERO, add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))))
+    [by rewrite the-summands-commute the-dropped-term-bounds-the-sum]
+  @the-bound-at-seven |
+    less_or_equal(
+      add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))),
+      add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-right-side-collapses the-commuted-bound]
+  @the-sum-at-seven-is-bounded |
+    less_or_equal(
+      sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))),
+      add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-sum-at-seven-with-the-previous the-bound-at-seven]
+  // ---- index 7 vanishes, so the sum at 8 carries the same bound ----
+  @the-sum-at-eight |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))),
+      term(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))
+    [using specialize the-recursion(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))]
+  @the-sum-at-eight-with-the-term |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))
+      = add(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))), ZERO)
+    [by rewrite the-fourth-odd the-sum-at-eight]
+  @the-trailing-zero-drops-at-eight |
+    add(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))), ZERO)
+      = sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize add-zero-on-the-right(sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))]
+  @the-sum-at-eight-is-the-sum-at-seven |
+    sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))
+      = sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using chain the-sum-at-eight-with-the-term the-trailing-zero-drops-at-eight]
+  @conclusion |
+    less_or_equal(
+      sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
+      add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-sum-at-eight-is-the-sum-at-seven the-sum-at-seven-is-bounded]
+qed
+
+// -- a magnitude-dominated total is bounded ------------------------------------------------------
+
+// IF A SERIES' TERMS ARE DOMINATED IN MAGNITUDE, SO IS ITS TOTAL: `|term(a, i)| <= term(b, i)`
+// at every index, both summable, gives `|total(a)| <= total(b)`.
+//
+// Both directions are needed because `a` may ALTERNATE — which `cosSeries` does, so the
+// one-sided `convergence.aDominatedSeriesHasTheSmallerTotal` cannot be used alone. The negation
+// of `a` is dominated by the same `b` (a magnitude bound is symmetric), so applying the
+// one-sided theorem twice and assembling with `twoSidedBoundsGiveAMagnitudeBound` closes it.
+//
+// `std/real/trig/bound.b4m`'s `aDominatedSeriesIsNearItsFirstTerm` does this at a FIXED
+// threshold of 1; this is the same move with the dominating series left free, which is what a
+// bound at `x = 2` needs.
+lemma aMagnitudeDominatedTotalIsBounded: forall a, b: Series; forall ta, tb: Real;
+  (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+  summableTo(a, ta) -> summableTo(b, tb) ->
+  less_or_equal(abs(ta), tb)
+proof
+  @a-dominated-total-is-smaller |
+    forall x, y: Series; forall tx, ty: Real;
+      (forall i: Nat; less_or_equal(term(x, i), term(y, i))) ->
+      (forall i: Nat; less_or_equal(ZERO, term(y, i))) ->
+      summableTo(x, tx) -> summableTo(y, ty) ->
+      less_or_equal(tx, ty)
+    [using import(convergence) aDominatedSeriesHasTheSmallerTotal]
+  @a-negation-exists |
+    forall x: Series; exists z: Series; forall i: Nat; term(z, i) = neg(term(x, i))
+    [using import(series) pointwiseNegationOfSeriesExists]
+  @a-negation-sums-to-the-negation |
+    forall x, z: Series; forall tx: Real;
+      (forall i: Nat; term(z, i) = neg(term(x, i))) ->
+      summableTo(x, tx) -> summableTo(z, neg(tx))
+    [using import(convergence) aPointwiseNegationOfASummableSeriesSumsToTheNegation]
+  @two-sided-bounds-give-a-magnitude-bound |
+    forall x, c: Real;
+      less_or_equal(neg(c), x) -> less_or_equal(x, c) -> less_or_equal(abs(x), c)
+    [using import(real_abs) twoSidedBoundsGiveAMagnitudeBound]
+  @a-value-is-at-most-its-magnitude |
+    forall x: Real; less_or_equal(x, abs(x))
+    [using import(real_abs) aValueIsAtMostItsAbsoluteValue]
+  @the-negated-magnitude-is-a-lower-bound |
+    forall x: Real; less_or_equal(neg(abs(x)), x)
+    [using import(real_abs) theNegatedMagnitudeIsALowerBound]
+  @negation-flips |
+    forall x, y: Real; less_or_equal(x, y) -> less_or_equal(neg(y), neg(x))
+    [using import(real) negationFlipsLessOrEqual]
+  @at-most-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @magnitudes-are-never-negative |
+    forall x: Real; not less_than(abs(x), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-gives-at-least |
+    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @double-negation |
+    forall x: Real; neg(neg(x)) = x
+    [using import(real) negNeg]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-ta |
+            fix ta: Real {
+              @generalize-tb |
+                fix tb: Real {
+                  @given-dominated |
+                    assume forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i)) {
+                      @given-a-sums |
+                        assume summableTo(a, ta) {
+                          @given-b-sums |
+                            assume summableTo(b, tb) {
+                              @dominated |
+                                forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))
+                                [by hypothesis given-dominated]
+                              @a-sums |
+                                summableTo(a, ta)
+                                [by hypothesis given-a-sums]
+                              @b-sums |
+                                summableTo(b, tb)
+                                [by hypothesis given-b-sums]
+                              // `b`'s terms are nonnegative, dominating a magnitude
+                              @generalize-nonneg-index |
+                                fix i: Nat {
+                                  @the-magnitude-is-not-negative |
+                                    not less_than(abs(term(a, i)), ZERO)
+                                    [using specialize magnitudes-are-never-negative(term(a, i))]
+                                  @the-magnitude-is-nonnegative |
+                                    less_or_equal(ZERO, abs(term(a, i)))
+                                    [using specialize not-below-gives-at-least(abs(term(a, i)), ZERO) the-magnitude-is-not-negative]
+                                  @the-domination-at-i |
+                                    less_or_equal(abs(term(a, i)), term(b, i))
+                                    [using specialize dominated(i)]
+                                  @discharge-nonneg-index |
+                                    less_or_equal(ZERO, term(b, i))
+                                    [using specialize at-most-transitive(ZERO, abs(term(a, i)), term(b, i)) the-magnitude-is-nonnegative the-domination-at-i]
+                                }
+                              @the-dominator-is-nonnegative |
+                                forall i: Nat; less_or_equal(ZERO, term(b, i))
+                                [by generalize generalize-nonneg-index]
+                              // UPPER: a's terms are under their magnitudes, so under b's
+                              @generalize-upper-index |
+                                fix i: Nat {
+                                  @the-value-under-its-magnitude |
+                                    less_or_equal(term(a, i), abs(term(a, i)))
+                                    [using specialize a-value-is-at-most-its-magnitude(term(a, i))]
+                                  @the-domination-here |
+                                    less_or_equal(abs(term(a, i)), term(b, i))
+                                    [using specialize dominated(i)]
+                                  @discharge-upper-index |
+                                    less_or_equal(term(a, i), term(b, i))
+                                    [using specialize at-most-transitive(term(a, i), abs(term(a, i)), term(b, i)) the-value-under-its-magnitude the-domination-here]
+                                }
+                              @a-is-dominated |
+                                forall i: Nat; less_or_equal(term(a, i), term(b, i))
+                                [by generalize generalize-upper-index]
+                              @the-total-is-under |
+                                less_or_equal(ta, tb)
+                                [using specialize a-dominated-total-is-smaller(a, b, ta, tb) a-is-dominated the-dominator-is-nonnegative a-sums b-sums]
+                              // LOWER: the negation of a is dominated by the same b
+                              @the-negation-exists |
+                                exists z: Series; forall i: Nat; term(z, i) = neg(term(a, i))
+                                [using specialize a-negation-exists(a)]
+                              @with-the-negation |
+                                unpack z: Series from the-negation-exists {
+                                  @the-negated-terms |
+                                    forall i: Nat; term(z, i) = neg(term(a, i))
+                                    [by hypothesis with-the-negation]
+                                  @the-negation-sums |
+                                    summableTo(z, neg(ta))
+                                    [using specialize a-negation-sums-to-the-negation(a, z, ta) the-negated-terms a-sums]
+                                  @generalize-lower-index |
+                                    fix i: Nat {
+                                      @the-negated-term-at-i |
+                                        term(z, i) = neg(term(a, i))
+                                        [using specialize the-negated-terms(i)]
+                                      @the-lower-bound-on-the-value |
+                                        less_or_equal(neg(abs(term(a, i))), term(a, i))
+                                        [using specialize the-negated-magnitude-is-a-lower-bound(term(a, i))]
+                                      @the-negated-value-is-under-the-magnitude |
+                                        less_or_equal(neg(term(a, i)), neg(neg(abs(term(a, i)))))
+                                        [using specialize negation-flips(neg(abs(term(a, i))), term(a, i)) the-lower-bound-on-the-value]
+                                      @the-doubled-negation |
+                                        neg(neg(abs(term(a, i)))) = abs(term(a, i))
+                                        [using specialize double-negation(abs(term(a, i)))]
+                                      @the-negated-value-under-its-magnitude |
+                                        less_or_equal(neg(term(a, i)), abs(term(a, i)))
+                                        [by rewrite the-doubled-negation the-negated-value-is-under-the-magnitude]
+                                      @the-domination-at-the-index |
+                                        less_or_equal(abs(term(a, i)), term(b, i))
+                                        [using specialize dominated(i)]
+                                      @the-negated-value-is-dominated |
+                                        less_or_equal(neg(term(a, i)), term(b, i))
+                                        [using specialize at-most-transitive(neg(term(a, i)), abs(term(a, i)), term(b, i)) the-negated-value-under-its-magnitude the-domination-at-the-index]
+                                      @discharge-lower-index |
+                                        less_or_equal(term(z, i), term(b, i))
+                                        [by rewrite the-negated-term-at-i the-negated-value-is-dominated]
+                                    }
+                                  @the-negation-is-dominated |
+                                    forall i: Nat; less_or_equal(term(z, i), term(b, i))
+                                    [by generalize generalize-lower-index]
+                                  @the-negated-total-is-under |
+                                    less_or_equal(neg(ta), tb)
+                                    [using specialize a-dominated-total-is-smaller(z, b, neg(ta), tb) the-negation-is-dominated the-dominator-is-nonnegative the-negation-sums b-sums]
+                                  @the-lower-bound-doubly-negated |
+                                    less_or_equal(neg(tb), neg(neg(ta)))
+                                    [using specialize negation-flips(neg(ta), tb) the-negated-total-is-under]
+                                  @the-doubled-total |
+                                    neg(neg(ta)) = ta
+                                    [using specialize double-negation(ta)]
+                                  @the-lower-bound |
+                                    less_or_equal(neg(tb), ta)
+                                    [by rewrite the-doubled-total the-lower-bound-doubly-negated]
+                                  @conclusion-inner |
+                                    less_or_equal(abs(ta), tb)
+                                    [using specialize two-sided-bounds-give-a-magnitude-bound(ta, tb) the-lower-bound the-total-is-under]
+                                }
+                              @conclusion-after-the-negation |
+                                less_or_equal(abs(ta), tb)
+                                [by unpacked with-the-negation]
+                            }
+                          @conclusion-b-sums |
+                            summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                            [by discharge given-b-sums]
+                        }
+                      @conclusion-a-sums |
+                        summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                        [by discharge given-a-sums]
+                    }
+                  @conclusion-at-tb |
+                    (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+                      summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                    [by discharge given-dominated]
+                }
+              @discharge-tb |
+                forall tb: Real;
+                  (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+                  summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                [by generalize generalize-tb]
+            }
+          @discharge-ta |
+            forall ta, tb: Real;
+              (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+              summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+            [by generalize generalize-ta]
+        }
+      @discharge-b |
+        forall b: Series; forall ta, tb: Real;
+          (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+          summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall ta, tb: Real;
+      (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+      summableTo(a, ta) -> summableTo(b, tb) ->
+      less_or_equal(abs(ta), tb)
+    [by generalize generalize-a]
+qed
+
+// -- the threshold at index 8 --------------------------------------------------------------------
+
+// `4 + 4 = 8` in ℕ, and hence `2 · 2 <= toReal(8)` — the hypothesis the geometric tail bound
+// takes at `x = 2`. Four is at most four plus four, so the comparison never leaves ℕ.
+lemma fourDoubledIsEight:
+  nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))
+  = succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+proof
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-fourth-step |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))
+      = succ(nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(NAT_ZERO)))))
+    [using specialize add-succ-right(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(NAT_ZERO))))]
+  @the-third-step |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(NAT_ZERO))))
+      = succ(nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(NAT_ZERO))))
+    [using specialize add-succ-right(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(NAT_ZERO)))]
+  @the-second-step |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(NAT_ZERO)))
+      = succ(nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(NAT_ZERO)))
+    [using specialize add-succ-right(succ(succ(succ(succ(NAT_ZERO)))), succ(NAT_ZERO))]
+  @the-first-step |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(NAT_ZERO))
+      = succ(nat_add(succ(succ(succ(succ(NAT_ZERO)))), NAT_ZERO))
+    [using specialize add-succ-right(succ(succ(succ(succ(NAT_ZERO)))), NAT_ZERO)]
+  @the-base |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), NAT_ZERO) = succ(succ(succ(succ(NAT_ZERO))))
+    [using specialize add-zero-right(succ(succ(succ(succ(NAT_ZERO)))))]
+  @the-first-resolved |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(NAT_ZERO))
+      = succ(succ(succ(succ(succ(NAT_ZERO)))))
+    [by rewrite the-base the-first-step]
+  @the-second-resolved |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(NAT_ZERO)))
+      = succ(succ(succ(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite the-first-resolved the-second-step]
+  @the-third-resolved |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(NAT_ZERO))))
+      = succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-second-resolved the-third-step]
+  @conclusion |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))
+      = succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by rewrite the-third-resolved the-fourth-step]
+qed
+
+// `2 · 2 <= toReal(8)`: four is at most eight in ℕ, and the embedding preserves order.
+lemma twiceTwoIsAtMostTheEmbeddedEight:
+  less_or_equal(mul(TWO, TWO),
+  toReal(succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))))
+proof
+  @the-left-summand-is-at-most-the-sum |
+    forall n, a: Nat; peano_order.less_or_equal(n, nat_add(n, a))
+    [using import(peano_order) theLeftSummandIsAtMostTheSum]
+  @four-doubled |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))
+      = succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by cite fourDoubledIsEight]
+  @the-embedding-preserves-order |
+    forall m, n: Nat;
+      peano_order.less_or_equal(m, n) -> less_or_equal(toReal(m), toReal(n))
+    [using import(real_scaling) theEmbeddingPreservesOrder]
+  @four-embeds |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by cite theEmbeddedFourIsFourOnes]
+  @two-is-two-ones |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  // 4 <= 8 in ℕ
+  @four-is-at-most-the-doubled-four |
+    peano_order.less_or_equal(succ(succ(succ(succ(NAT_ZERO)))),
+      nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize the-left-summand-is-at-most-the-sum(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))]
+  @four-is-at-most-eight |
+    peano_order.less_or_equal(succ(succ(succ(succ(NAT_ZERO)))),
+      succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO)))))))))
+    [by rewrite four-doubled four-is-at-most-the-doubled-four]
+  // carry it across the embedding
+  @the-embedded-four-is-at-most-the-embedded-eight |
+    less_or_equal(toReal(succ(succ(succ(succ(NAT_ZERO))))),
+      toReal(succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))))
+    [using specialize the-embedding-preserves-order(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))) four-is-at-most-eight]
+  // and 2 · 2 IS the embedded four
+  @twice-two-in-ones |
+    mul(TWO, TWO) = mul(add(ONE, ONE), add(ONE, ONE))
+    [by rewrite two-is-two-ones]
+  @the-product-is-four-ones |
+    mul(add(ONE, ONE), add(ONE, ONE)) = add(add(add(ONE, ONE), ONE), ONE)
+    [using polynomial(real)]
+  @twice-two-is-four-ones |
+    mul(TWO, TWO) = add(add(add(ONE, ONE), ONE), ONE)
+    [using chain twice-two-in-ones the-product-is-four-ones]
+  @four-ones-are-the-embedded-four |
+    add(add(add(ONE, ONE), ONE), ONE) = toReal(succ(succ(succ(succ(NAT_ZERO)))))
+    [by symmetry four-embeds]
+  @twice-two-is-the-embedded-four |
+    mul(TWO, TWO) = toReal(succ(succ(succ(succ(NAT_ZERO)))))
+    [using chain twice-two-is-four-ones four-ones-are-the-embedded-four]
+  @conclusion |
+    less_or_equal(mul(TWO, TWO),
+      toReal(succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))))
+    [by rewrite twice-two-is-the-embedded-four the-embedded-four-is-at-most-the-embedded-eight]
+qed
+
+// -- four small facts the index-8 bound needs ----------------------------------------------------
+
+// `2 · 2 <= toReal(4)` — the threshold at index 4, where the comparison is an equality so
+// reflexivity serves.
+lemma twiceTwoIsAtMostTheEmbeddedFour:
+  less_or_equal(mul(TWO, TWO), toReal(succ(succ(succ(succ(NAT_ZERO))))))
+proof
+  @four-embeds |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by cite theEmbeddedFourIsFourOnes]
+  @two-is-two-ones |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @at-most-is-reflexive |
+    forall y: Real; less_or_equal(y, y)
+    [using import(real) lessOrEqualRefl]
+  @twice-two-in-ones |
+    mul(TWO, TWO) = mul(add(ONE, ONE), add(ONE, ONE))
+    [by rewrite two-is-two-ones]
+  @the-product-is-four-ones |
+    mul(add(ONE, ONE), add(ONE, ONE)) = add(add(add(ONE, ONE), ONE), ONE)
+    [using polynomial(real)]
+  @twice-two-is-four-ones |
+    mul(TWO, TWO) = add(add(add(ONE, ONE), ONE), ONE)
+    [using chain twice-two-in-ones the-product-is-four-ones]
+  @four-ones-are-the-embedded-four |
+    add(add(add(ONE, ONE), ONE), ONE) = toReal(succ(succ(succ(succ(NAT_ZERO)))))
+    [by symmetry four-embeds]
+  @twice-two-is-the-embedded-four |
+    mul(TWO, TWO) = toReal(succ(succ(succ(succ(NAT_ZERO)))))
+    [using chain twice-two-is-four-ones four-ones-are-the-embedded-four]
+  @the-reflexive-bound |
+    less_or_equal(mul(TWO, TWO), mul(TWO, TWO))
+    [using specialize at-most-is-reflexive(mul(TWO, TWO))]
+  @conclusion |
+    less_or_equal(mul(TWO, TWO), toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite twice-two-is-the-embedded-four the-reflexive-bound]
+qed
+
+// `0 <= 1/2` and `1/2 <= 1`, the sub-unit conditions the antitone-powers fact takes.
+lemma theHalfIsNonnegative: less_or_equal(ZERO, recip(TWO))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @recip-of-positive-is-positive |
+    forall y: Real; nonzero(y) -> less_than(ZERO, y) -> less_than(ZERO, recip(y))
+    [using import(real) recipOfPositiveIsPositive]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @the-half-is-positive |
+    less_than(ZERO, recip(TWO))
+    [using specialize recip-of-positive-is-positive(TWO) two-nonzero two-is-positive]
+  @conclusion |
+    less_or_equal(ZERO, recip(TWO))
+    [using specialize below-gives-at-most(ZERO, recip(TWO)) the-half-is-positive]
+qed
+
+lemma theHalfIsAtMostOne: less_or_equal(recip(TWO), ONE)
+proof
+  @cross-multiplication |
+    forall a, b, d, e: Real;
+      nonzero(d) -> nonzero(e) ->
+      less_than(ZERO, d) -> less_than(ZERO, e) ->
+      less_or_equal(mul(a, e), mul(b, d)) ->
+      less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+    [by cite aReciprocalBoundFollowsFromCrossMultiplication]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @one-nonzero |
+    nonzero(ONE)
+    [using import(real) oneIsNonzero]
+  @two-is-two-ones |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  // the cross inequality: 1 · 1 <= 1 · 2, i.e. 1 <= 2
+  @the-cross-in-ones |
+    less_or_equal(mul(ONE, ONE), mul(ONE, add(ONE, ONE)))
+    [by cite oneTimesOneIsAtMostOneTimesTwo]
+  @the-cross |
+    less_or_equal(mul(ONE, ONE), mul(ONE, TWO))
+    [by rewrite two-is-two-ones the-cross-in-ones]
+  @the-reciprocal-bound |
+    less_or_equal(mul(ONE, recip(TWO)), mul(ONE, recip(ONE)))
+    [using specialize cross-multiplication(ONE, ONE, TWO, ONE) two-nonzero one-nonzero two-is-positive one-is-positive the-cross]
+  @the-reciprocal-of-one |
+    recip(ONE) = ONE
+    [using import(real) recipOfOneIsOne]
+  @the-bound-with-the-reciprocal-of-one |
+    less_or_equal(mul(ONE, recip(TWO)), mul(ONE, ONE))
+    [by rewrite the-reciprocal-of-one the-reciprocal-bound]
+  @the-left-collapses |
+    mul(ONE, recip(TWO)) = recip(TWO)
+    [using polynomial(real)]
+  @the-right-collapses |
+    mul(ONE, ONE) = ONE
+    [using polynomial(real)]
+  @the-bound-on-the-half |
+    less_or_equal(recip(TWO), mul(ONE, ONE))
+    [by rewrite the-left-collapses the-bound-with-the-reciprocal-of-one]
+  @conclusion |
+    less_or_equal(recip(TWO), ONE)
+    [by rewrite the-right-collapses the-bound-on-the-half]
+qed
+
+// `1 · 1 <= 1 · 2`, in ONE-sums so the difference is exact.
+lemma oneTimesOneIsAtMostOneTimesTwo:
+  less_or_equal(mul(ONE, ONE), mul(ONE, add(ONE, ONE)))
+proof
+  @the-order-bridge |
+    forall x, y: Real; less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+    [by cite aValueIsAtMostItselfPlusANonnegative]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @one-is-nonnegative |
+    less_or_equal(ZERO, ONE)
+    [using specialize below-gives-at-most(ZERO, ONE) one-is-positive]
+  @the-difference-is-one |
+    mul(ONE, add(ONE, ONE)) = add(mul(ONE, ONE), ONE)
+    [using polynomial(real)]
+  @the-shifted-bound |
+    less_or_equal(mul(ONE, ONE), add(mul(ONE, ONE), ONE))
+    [using specialize the-order-bridge(mul(ONE, ONE), ONE) one-is-nonnegative]
+  @the-difference-flipped |
+    add(mul(ONE, ONE), ONE) = mul(ONE, add(ONE, ONE))
+    [by symmetry the-difference-is-one]
+  @conclusion |
+    less_or_equal(mul(ONE, ONE), mul(ONE, add(ONE, ONE)))
+    [by rewrite the-difference-flipped the-shifted-bound]
+qed
+
+// `2/3` is nonnegative — a positive numerator over a positive divisor.
+lemma theTermAtFourIsNonnegative:
+  less_or_equal(ZERO, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+proof
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @recip-of-positive-is-positive |
+    forall y: Real; nonzero(y) -> less_than(ZERO, y) -> less_than(ZERO, recip(y))
+    [using import(real) recipOfPositiveIsPositive]
+  @positive-product |
+    forall y, z: Real; less_than(ZERO, y) -> less_than(ZERO, z) -> less_than(ZERO, mul(y, z))
+    [using import(real) positiveProduct]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @add-on-the-left |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(c, a), add(c, b))
+    [using import(real) lessThanAddLeft]
+  @add-zero-on-the-right |
+    forall z: Real; add(z, ZERO) = z
+    [using import(real) addZeroRight]
+  @below-transitive |
+    forall x, y, z: Real; less_than(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(real) lessThanTransitive]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @the-shifted-one |
+    less_than(add(ONE, ZERO), add(ONE, ONE))
+    [using specialize add-on-the-left(ZERO, ONE, ONE) one-is-positive]
+  @the-trailing-zero-drops |
+    add(ONE, ZERO) = ONE
+    [using specialize add-zero-on-the-right(ONE)]
+  @one-is-below-two-ones |
+    less_than(ONE, add(ONE, ONE))
+    [by rewrite the-trailing-zero-drops the-shifted-one]
+  @two-ones-are-positive |
+    less_than(ZERO, add(ONE, ONE))
+    [using specialize below-transitive(ZERO, ONE, add(ONE, ONE)) one-is-positive one-is-below-two-ones]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @the-reciprocal-is-positive |
+    less_than(ZERO, recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [using specialize recip-of-positive-is-positive(toReal(succ(succ(succ(NAT_ZERO))))) three-is-nonzero three-is-positive]
+  @the-product-is-positive |
+    less_than(ZERO, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize positive-product(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))) two-ones-are-positive the-reciprocal-is-positive]
+  @conclusion |
+    less_or_equal(ZERO, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize below-gives-at-most(ZERO, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))) the-product-is-positive]
+qed
+
+// Product monotonicity in the LEFT factor — `std/real.b4m` carries only the right-factor form.
+lemma aProductIsMonotoneInTheLeftFactor: forall a, b, c: Real;
+  less_or_equal(a, b) -> less_or_equal(ZERO, c) -> less_or_equal(mul(c, a), mul(c, b))
+proof
+  @scale-on-the-right |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(ZERO, z) -> less_or_equal(mul(x, z), mul(y, z))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @the-factors-commute |
+    forall u, v: Real; mul(u, v) = mul(v, u)
+    [using import(real) mulIsCommutative]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-scale |
+            fix c: Real {
+              @given-at-most |
+                assume less_or_equal(a, b) {
+                  @given-nonnegative |
+                    assume less_or_equal(ZERO, c) {
+                      @at-most |
+                        less_or_equal(a, b)
+                        [by hypothesis given-at-most]
+                      @nonnegative |
+                        less_or_equal(ZERO, c)
+                        [by hypothesis given-nonnegative]
+                      @the-right-scaled |
+                        less_or_equal(mul(a, c), mul(b, c))
+                        [using specialize scale-on-the-right(a, b, c) at-most nonnegative]
+                      @the-left-commutes |
+                        mul(a, c) = mul(c, a)
+                        [using specialize the-factors-commute(a, c)]
+                      @the-right-commutes |
+                        mul(b, c) = mul(c, b)
+                        [using specialize the-factors-commute(b, c)]
+                      @the-left-side-commuted |
+                        less_or_equal(mul(c, a), mul(b, c))
+                        [by rewrite the-left-commutes the-right-scaled]
+                      @conclusion-with-both |
+                        less_or_equal(mul(c, a), mul(c, b))
+                        [by rewrite the-right-commutes the-left-side-commuted]
+                    }
+                  @conclusion-nonnegative |
+                    less_or_equal(ZERO, c) -> less_or_equal(mul(c, a), mul(c, b))
+                    [by discharge given-nonnegative]
+                }
+              @conclusion-at-most |
+                less_or_equal(a, b) -> less_or_equal(ZERO, c) ->
+                  less_or_equal(mul(c, a), mul(c, b))
+                [by discharge given-at-most]
+            }
+          @discharge-scale |
+            forall c: Real;
+              less_or_equal(a, b) -> less_or_equal(ZERO, c) ->
+              less_or_equal(mul(c, a), mul(c, b))
+            [by generalize generalize-scale]
+        }
+      @discharge-b |
+        forall b, c: Real;
+          less_or_equal(a, b) -> less_or_equal(ZERO, c) ->
+          less_or_equal(mul(c, a), mul(c, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Real;
+      less_or_equal(a, b) -> less_or_equal(ZERO, c) ->
+      less_or_equal(mul(c, a), mul(c, b))
+    [by generalize generalize-a]
+qed
+
+// -- the index-8 term, bounded -------------------------------------------------------------------
+
+// `term(expSeries(2), 8) <= (2/3) · (1/2)²`. The geometric decay at threshold 4 gives
+// `T_{4+g} <= T_4 · (1/2)^g`, and at `g = 4` the halving factor is bounded by `(1/2)²` because
+// powers of a sub-unit are antitone and `4 = 2 + 2`.
+//
+// NOT EVALUATED to `1/24`: the final inequality only needs the tail under `1/3`, and
+// `(2/3) · (1/4) · 2 = 1/3` is the margin — so the factor is carried symbolically and the
+// arithmetic is done once, at the end.
+lemma theExponentialTermAtTwoAndIndexEightIsSmall:
+  less_or_equal(
+  term(expSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
+  mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+  power(recip(TWO), succ(succ(succ(NAT_ZERO))))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @an-embedded-successor-is-positive-early |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero-early |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive-early |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive-early(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero-early |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero-early(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive-early]
+  @the-decay |
+    forall x: Real; forall n: Nat;
+      less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      (forall g: Nat;
+      less_or_equal(term(expSeries(x), nat_add(n, g)),
+      mul(term(expSeries(x), n), power(recip(TWO), g))))
+    [using import(exp_summable) theTailTermsDecayGeometricallyPastAnyThreshold]
+  @the-term-at-four |
+    term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO)))))
+      = mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))
+    [by cite theExponentialTermAtTwoAndIndexFourIsTwoThirds]
+  @four-doubled |
+    nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))
+      = succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by cite fourDoubledIsEight]
+  @three-plus-one |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO)) = succ(succ(succ(succ(NAT_ZERO))))
+    [by cite threePlusOneIsFour]
+  @the-powers-are-antitone |
+    forall r: Real;
+      less_or_equal(ZERO, r) -> less_or_equal(r, ONE) ->
+      (forall a, g: Nat; less_or_equal(power(r, nat_add(a, g)), power(r, a)))
+    [using import(real_power) thePowersOfASubUnitAreAntitone]
+  @the-threshold-at-four |
+    less_or_equal(mul(TWO, TWO), toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [by cite twiceTwoIsAtMostTheEmbeddedFour]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @two-is-nonnegative |
+    less_or_equal(ZERO, TWO)
+    [using specialize below-gives-at-most(ZERO, TWO) two-is-positive]
+  @the-half-is-nonnegative |
+    less_or_equal(ZERO, recip(TWO))
+    [by cite theHalfIsNonnegative]
+  @the-half-is-at-most-one |
+    less_or_equal(recip(TWO), ONE)
+    [by cite theHalfIsAtMostOne]
+  @scale-on-the-left |
+    forall a, b, c: Real;
+      less_or_equal(a, b) -> less_or_equal(ZERO, c) -> less_or_equal(mul(c, a), mul(c, b))
+    [by cite aProductIsMonotoneInTheLeftFactor]
+  @at-most-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @the-term-at-four-is-nonnegative |
+    less_or_equal(ZERO, mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))))
+    [by cite theTermAtFourIsNonnegative]
+  // ---- the decay at threshold 4, read at g = 4 ----
+  @the-decay-at-two |
+    forall g: Nat;
+      less_or_equal(term(expSeries(TWO), nat_add(succ(succ(succ(succ(NAT_ZERO)))), g)),
+      mul(term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))), power(recip(TWO), g)))
+    [using specialize the-decay(TWO, succ(succ(succ(succ(NAT_ZERO))))) two-is-nonnegative the-threshold-at-four]
+  @the-decay-at-the-gap-four |
+    less_or_equal(
+      term(expSeries(TWO),
+      nat_add(succ(succ(succ(succ(NAT_ZERO)))), succ(succ(succ(succ(NAT_ZERO)))))),
+      mul(term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))),
+      power(recip(TWO), succ(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize the-decay-at-two(succ(succ(succ(succ(NAT_ZERO)))))]
+  @the-decay-at-eight |
+    less_or_equal(
+      term(expSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
+      mul(term(expSeries(TWO), succ(succ(succ(succ(NAT_ZERO))))),
+      power(recip(TWO), succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite four-doubled the-decay-at-the-gap-four]
+  @the-decay-with-the-value |
+    less_or_equal(
+      term(expSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
+      mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      power(recip(TWO), succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-term-at-four the-decay-at-eight]
+  // ---- the halving factor at 4 is under the one at 2 ----
+  @the-antitone-at-the-half |
+    forall a, g: Nat;
+      less_or_equal(power(recip(TWO), nat_add(a, g)), power(recip(TWO), a))
+    [using specialize the-powers-are-antitone(recip(TWO)) the-half-is-nonnegative the-half-is-at-most-one]
+  @the-fourth-power-is-under-the-second |
+    less_or_equal(power(recip(TWO), nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO))),
+      power(recip(TWO), succ(succ(succ(NAT_ZERO)))))
+    [using specialize the-antitone-at-the-half(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO))]
+  @the-fourth-power-at-four |
+    less_or_equal(power(recip(TWO), succ(succ(succ(succ(NAT_ZERO))))),
+      power(recip(TWO), succ(succ(succ(NAT_ZERO)))))
+    [by rewrite three-plus-one the-fourth-power-is-under-the-second]
+  // ---- so the whole product is bounded ----
+  @the-scaled-bound |
+    less_or_equal(
+      mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      power(recip(TWO), succ(succ(succ(succ(NAT_ZERO)))))),
+      mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      power(recip(TWO), succ(succ(succ(NAT_ZERO))))))
+    [using specialize scale-on-the-left(power(recip(TWO), succ(succ(succ(succ(NAT_ZERO))))), power(recip(TWO), succ(succ(succ(NAT_ZERO)))), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))) the-fourth-power-at-four the-term-at-four-is-nonnegative]
+  @conclusion |
+    less_or_equal(
+      term(expSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
+      mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      power(recip(TWO), succ(succ(succ(NAT_ZERO))))))
+    [using specialize at-most-transitive(term(expSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))), mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), power(recip(TWO), succ(succ(succ(succ(NAT_ZERO)))))), mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), power(recip(TWO), succ(succ(succ(NAT_ZERO)))))) the-decay-with-the-value the-scaled-bound]
+qed
+
+// `3 + 1 = 4` in ℕ — the split the halving-factor bound reads, so `(1/2)⁴ <= (1/2)³`.
+lemma threePlusOneIsFour:
+  nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO)) = succ(succ(succ(succ(NAT_ZERO))))
+proof
+  @add-succ-right |
+    forall a, b: Nat; nat_add(a, succ(b)) = succ(nat_add(a, b))
+    [using import(peano) addSuccRight]
+  @add-zero-right |
+    forall a: Nat; nat_add(a, NAT_ZERO) = a
+    [using import(peano) addZeroRight]
+  @the-step |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO))
+      = succ(nat_add(succ(succ(succ(NAT_ZERO))), NAT_ZERO))
+    [using specialize add-succ-right(succ(succ(succ(NAT_ZERO))), NAT_ZERO)]
+  @the-base |
+    nat_add(succ(succ(succ(NAT_ZERO))), NAT_ZERO) = succ(succ(succ(NAT_ZERO)))
+    [using specialize add-zero-right(succ(succ(succ(NAT_ZERO))))]
+  @conclusion |
+    nat_add(succ(succ(succ(NAT_ZERO))), succ(NAT_ZERO)) = succ(succ(succ(succ(NAT_ZERO))))
+    [by rewrite the-base the-step]
+qed
+
+// -- the magnitude of two ------------------------------------------------------------------------
+
+// `|2| = 2`. The magnitude-domination fact is stated at `expSeries(abs(t))`, so reading it at
+// `t = 2` needs the magnitude collapsed before the two sides match.
+lemma theMagnitudeOfTwoIsTwo: abs(TWO) = TWO
+proof
+  @abs-of-a-nonnegative |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @asymmetric |
+    forall a, b: Real; less_than(a, b) -> (not less_than(b, a))
+    [using import(real) lessThanAsymmetric]
+  @two-is-not-negative |
+    not less_than(TWO, ZERO)
+    [using specialize asymmetric(ZERO, TWO) two-is-positive]
+  @conclusion |
+    abs(TWO) = TWO
+    [using specialize abs-of-a-nonnegative(TWO) two-is-not-negative]
+qed
+
+// -- two nonnegativity facts the tail bound needs ------------------------------------------------
+
+// Every power of `1/2` is nonnegative.
+lemma theHalfPowersAreNonnegative: forall i: Nat; less_or_equal(ZERO, power(recip(TWO), i))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @powers-of-a-nonnegative |
+    forall r: Real; less_or_equal(ZERO, r) -> (forall k: Nat; less_or_equal(ZERO, power(r, k)))
+    [using import(geometric) thePowersOfANonnegativeAreNonnegative]
+  @the-half-is-nonnegative |
+    less_or_equal(ZERO, recip(TWO))
+    [by cite theHalfIsNonnegative]
+  @conclusion |
+    forall i: Nat; less_or_equal(ZERO, power(recip(TWO), i))
+    [using specialize powers-of-a-nonnegative(recip(TWO)) the-half-is-nonnegative]
+qed
+
+// -- the tail at depth 8, bounded ----------------------------------------------------------------
+
+// The tail of `cosSeries(2)` from index 8 has total at most `THE_BOUND · 2` in magnitude.
+//
+// Each tail term is `term(cosSeries(2), 8+i)`, whose magnitude is at most
+// `term(expSeries(2), 8+i)` and hence at most `T_8 · (1/2)^i` by the geometric decay at
+// threshold 8 — so the dominating series is `THE_BOUND` times the halving geometric, which
+// sums to `2·THE_BOUND`, and `aMagnitudeDominatedTotalIsBounded` carries it to the totals.
+lemma theCosineTailFromEightIsSmall: forall d: Series; forall tail: Real;
+  (forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))) ->
+  summableTo(d, tail) ->
+  less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @the-dominated-total |
+    forall a, b: Series; forall ta, tb: Real;
+      (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+      summableTo(a, ta) -> summableTo(b, tb) ->
+      less_or_equal(abs(ta), tb)
+    [by cite aMagnitudeDominatedTotalIsBounded]
+  @the-cosine-magnitude-is-dominated |
+    forall t: Real; forall n: Nat;
+      less_or_equal(abs(term(cosSeries(t), n)), term(expSeries(abs(t)), n))
+    [using import(real_trig) aCosineMagnitudeIsUnderTheExponentialTerm]
+  @the-magnitude-of-two |
+    abs(TWO) = TWO
+    [by cite theMagnitudeOfTwoIsTwo]
+  @the-decay |
+    forall x: Real; forall n: Nat;
+      less_or_equal(ZERO, x) ->
+      less_or_equal(mul(TWO, x), toReal(n)) ->
+      (forall g: Nat;
+      less_or_equal(term(expSeries(x), nat_add(n, g)),
+      mul(term(expSeries(x), n), power(recip(TWO), g))))
+    [using import(exp_summable) theTailTermsDecayGeometricallyPastAnyThreshold]
+  @the-threshold-at-eight |
+    less_or_equal(mul(TWO, TWO), toReal(NAT_EIGHT))
+    [by cite twiceTwoIsAtMostTheEmbeddedEight]
+  @the-term-at-eight-is-small |
+    less_or_equal(term(expSeries(TWO), NAT_EIGHT), THE_BOUND)
+    [by cite theExponentialTermAtTwoAndIndexEightIsSmall]
+  @the-geometric-exists |
+    forall r: Real; exists g: Series; forall i: Nat; term(g, i) = power(r, i)
+    [using import(ratio) theGeometricSeriesExists]
+  @a-half-geometric-sums-to-two |
+    forall g: Series; (forall i: Nat; term(g, i) = power(recip(TWO), i)) -> summableTo(g, TWO)
+    [using import(geometric) aHalfRatioGeometricSeriesSumsToTwo]
+  @a-scaled-series-exists |
+    forall s: Series; forall c: Real;
+      exists u: Series; forall i: Nat; term(u, i) = mul(c, term(s, i))
+    [using import(series) aScaledSeriesExists]
+  @a-scaled-series-sums-to-the-scaled-total |
+    forall s, u: Series; forall c, t: Real;
+      (forall i: Nat; term(u, i) = mul(c, term(s, i))) ->
+      summableTo(s, t) ->
+      summableTo(u, mul(c, t))
+    [using import(convergence) aScaledSeriesSumsToTheScaledTotal]
+  @scale-on-the-right |
+    forall a, b, c: Real;
+      less_or_equal(a, b) -> less_or_equal(ZERO, c) -> less_or_equal(mul(a, c), mul(b, c))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @at-most-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @two-is-positive |
+    less_than(ZERO, TWO)
+    [using import(real) twoIsPositive]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @two-is-nonnegative |
+    less_or_equal(ZERO, TWO)
+    [using specialize below-gives-at-most(ZERO, TWO) two-is-positive]
+  @the-half-powers-are-nonnegative |
+    forall i: Nat; less_or_equal(ZERO, power(recip(TWO), i))
+    [by cite theHalfPowersAreNonnegative]
+  @generalize-tail-series |
+    fix d: Series {
+      @generalize-total |
+        fix tail: Real {
+          @given-the-terms |
+            assume forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i)) {
+              @given-the-tail-sums |
+                assume summableTo(d, tail) {
+                  @the-terms |
+                    forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))
+                    [by hypothesis given-the-terms]
+                  @the-tail-sums |
+                    summableTo(d, tail)
+                    [by hypothesis given-the-tail-sums]
+                  @the-decay-at-eight |
+                    forall g: Nat;
+                      less_or_equal(term(expSeries(TWO), nat_add(NAT_EIGHT, g)),
+                      mul(term(expSeries(TWO), NAT_EIGHT), power(recip(TWO), g)))
+                    [using specialize the-decay(TWO, NAT_EIGHT) two-is-nonnegative the-threshold-at-eight]
+                  @the-half-geometric-exists |
+                    exists g: Series; forall i: Nat; term(g, i) = power(recip(TWO), i)
+                    [using specialize the-geometric-exists(recip(TWO))]
+                  @with-the-geometric |
+                    unpack g: Series from the-half-geometric-exists {
+                      @the-geometric-terms |
+                        forall i: Nat; term(g, i) = power(recip(TWO), i)
+                        [by hypothesis with-the-geometric]
+                      @the-geometric-sums-to-two |
+                        summableTo(g, TWO)
+                        [using specialize a-half-geometric-sums-to-two(g) the-geometric-terms]
+                      @the-scaled-exists |
+                        exists u: Series; forall i: Nat; term(u, i) = mul(THE_BOUND, term(g, i))
+                        [using specialize a-scaled-series-exists(g, THE_BOUND)]
+                      @with-the-scaled |
+                        unpack u: Series from the-scaled-exists {
+                          @the-scaled-terms |
+                            forall i: Nat; term(u, i) = mul(THE_BOUND, term(g, i))
+                            [by hypothesis with-the-scaled]
+                          @the-scaled-sums |
+                            summableTo(u, mul(THE_BOUND, TWO))
+                            [using specialize a-scaled-series-sums-to-the-scaled-total(g, u, THE_BOUND, TWO) the-scaled-terms the-geometric-sums-to-two]
+                          @generalize-index |
+                            fix i: Nat {
+                              @the-tail-term-at-i |
+                                term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))
+                                [using specialize the-terms(i)]
+                              @the-cosine-magnitude-at-the-index |
+                                less_or_equal(abs(term(cosSeries(TWO), nat_add(NAT_EIGHT, i))),
+                                  term(expSeries(abs(TWO)), nat_add(NAT_EIGHT, i)))
+                                [using specialize the-cosine-magnitude-is-dominated(TWO, nat_add(NAT_EIGHT, i))]
+                              @the-cosine-magnitude-at-two |
+                                less_or_equal(abs(term(cosSeries(TWO), nat_add(NAT_EIGHT, i))),
+                                  term(expSeries(TWO), nat_add(NAT_EIGHT, i)))
+                                [by rewrite the-magnitude-of-two the-cosine-magnitude-at-the-index]
+                              @the-decay-at-the-index |
+                                less_or_equal(term(expSeries(TWO), nat_add(NAT_EIGHT, i)),
+                                  mul(term(expSeries(TWO), NAT_EIGHT), power(recip(TWO), i)))
+                                [using specialize the-decay-at-eight(i)]
+                              @the-half-power-at-the-index |
+                                less_or_equal(ZERO, power(recip(TWO), i))
+                                [using specialize the-half-powers-are-nonnegative(i)]
+                              @the-scaled-term-bound |
+                                less_or_equal(
+                                  mul(term(expSeries(TWO), NAT_EIGHT), power(recip(TWO), i)),
+                                  mul(THE_BOUND, power(recip(TWO), i)))
+                                [using specialize scale-on-the-right(term(expSeries(TWO), NAT_EIGHT), THE_BOUND, power(recip(TWO), i)) the-term-at-eight-is-small the-half-power-at-the-index]
+                              @the-exp-term-under-the-scaled |
+                                less_or_equal(term(expSeries(TWO), nat_add(NAT_EIGHT, i)),
+                                  mul(THE_BOUND, power(recip(TWO), i)))
+                                [using specialize at-most-transitive(term(expSeries(TWO), nat_add(NAT_EIGHT, i)), mul(term(expSeries(TWO), NAT_EIGHT), power(recip(TWO), i)), mul(THE_BOUND, power(recip(TWO), i))) the-decay-at-the-index the-scaled-term-bound]
+                              @the-magnitude-under-the-scaled |
+                                less_or_equal(abs(term(cosSeries(TWO), nat_add(NAT_EIGHT, i))),
+                                  mul(THE_BOUND, power(recip(TWO), i)))
+                                [using specialize at-most-transitive(abs(term(cosSeries(TWO), nat_add(NAT_EIGHT, i))), term(expSeries(TWO), nat_add(NAT_EIGHT, i)), mul(THE_BOUND, power(recip(TWO), i))) the-cosine-magnitude-at-two the-exp-term-under-the-scaled]
+                              @the-geometric-term-at-the-index |
+                                term(g, i) = power(recip(TWO), i)
+                                [using specialize the-geometric-terms(i)]
+                              @the-geometric-term-flipped |
+                                power(recip(TWO), i) = term(g, i)
+                                [by symmetry the-geometric-term-at-the-index]
+                              @the-magnitude-in-the-geometric-spelling |
+                                less_or_equal(abs(term(cosSeries(TWO), nat_add(NAT_EIGHT, i))),
+                                  mul(THE_BOUND, term(g, i)))
+                                [by rewrite the-geometric-term-flipped the-magnitude-under-the-scaled]
+                              @the-scaled-term-at-the-index |
+                                term(u, i) = mul(THE_BOUND, term(g, i))
+                                [using specialize the-scaled-terms(i)]
+                              @the-scaled-term-flipped |
+                                mul(THE_BOUND, term(g, i)) = term(u, i)
+                                [by symmetry the-scaled-term-at-the-index]
+                              @the-magnitude-under-the-scaled-series |
+                                less_or_equal(abs(term(cosSeries(TWO), nat_add(NAT_EIGHT, i))),
+                                  term(u, i))
+                                [by rewrite the-scaled-term-flipped the-magnitude-in-the-geometric-spelling]
+                              @the-tail-term-flipped |
+                                term(cosSeries(TWO), nat_add(NAT_EIGHT, i)) = term(d, i)
+                                [by symmetry the-tail-term-at-i]
+                              @discharge-index |
+                                less_or_equal(abs(term(d, i)), term(u, i))
+                                [by rewrite the-tail-term-flipped the-magnitude-under-the-scaled-series]
+                            }
+                          @the-tail-is-dominated |
+                            forall i: Nat; less_or_equal(abs(term(d, i)), term(u, i))
+                            [by generalize generalize-index]
+                          @conclusion-inner |
+                            less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+                            [using specialize the-dominated-total(d, u, tail, mul(THE_BOUND, TWO)) the-tail-is-dominated the-tail-sums the-scaled-sums]
+                        }
+                      @conclusion-after-the-scaled |
+                        less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+                        [by unpacked with-the-scaled]
+                    }
+                  @conclusion-after-the-geometric |
+                    less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+                    [by unpacked with-the-geometric]
+                }
+              @conclusion-the-tail-sums |
+                summableTo(d, tail) -> less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+                [by discharge given-the-tail-sums]
+            }
+          @conclusion-at-the-total |
+            (forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))) ->
+              summableTo(d, tail) -> less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+            [by discharge given-the-terms]
+        }
+      @discharge-total |
+        forall tail: Real;
+          (forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))) ->
+          summableTo(d, tail) -> less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+        [by generalize generalize-total]
+    }
+  @conclusion |
+    forall d: Series; forall tail: Real;
+      (forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))) ->
+      summableTo(d, tail) -> less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+    [by generalize generalize-tail-series]
+qed
+
+// -- the square of a half ------------------------------------------------------------------------
+
+// `(1/2)² = 1/4`, an EQUATION: the power unfolds to `recip(2)·recip(2)`, which is `recip(2·2)`
+// by the reciprocal product rule, and `2·2` is the embedded four.
+//
+// A NUMERIC value is unavoidable at the closing inequality — bounding the halving factor only
+// by another power of `1/2` loses too much, and `−1 + 2/3 + 1/3` is exactly zero. This is the
+// cheapest place to spend one.
+lemma theSquareOfAHalfIsAQuarter:
+  power(recip(TWO), succ(succ(NAT_ZERO))) = recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @power-zero |
+    forall x: Real; power(x, NAT_ZERO) = ONE
+    [using import(real_units) powerZero]
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @the-reciprocal-of-a-product |
+    forall a, b: Real;
+      (nonzero(a) and nonzero(b) and nonzero(mul(a, b))) ->
+      recip(mul(a, b)) = mul(recip(a), recip(b))
+    [using import(real) recipOfAProductIsTheProductOfRecips]
+  @four-embeds |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by cite theEmbeddedFourIsFourOnes]
+  @two-is-two-ones |
+    TWO = add(ONE, ONE)
+    [using import(real) definitionOfTwo]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  // ---- the power unfolds to recip(2)·recip(2) ----
+  @the-square |
+    power(recip(TWO), succ(succ(NAT_ZERO)))
+      = mul(power(recip(TWO), succ(NAT_ZERO)), recip(TWO))
+    [using specialize power-succ(recip(TWO), succ(NAT_ZERO))]
+  @the-first-power |
+    power(recip(TWO), succ(NAT_ZERO)) = mul(power(recip(TWO), NAT_ZERO), recip(TWO))
+    [using specialize power-succ(recip(TWO), NAT_ZERO)]
+  @the-zeroth-power |
+    power(recip(TWO), NAT_ZERO) = ONE
+    [using specialize power-zero(recip(TWO))]
+  @the-first-power-with-one |
+    power(recip(TWO), succ(NAT_ZERO)) = mul(ONE, recip(TWO))
+    [by rewrite the-zeroth-power the-first-power]
+  @the-leading-one-drops |
+    mul(ONE, recip(TWO)) = recip(TWO)
+    [using polynomial(real)]
+  @the-first-power-is-the-half |
+    power(recip(TWO), succ(NAT_ZERO)) = recip(TWO)
+    [using chain the-first-power-with-one the-leading-one-drops]
+  @the-square-expanded |
+    power(recip(TWO), succ(succ(NAT_ZERO))) = mul(recip(TWO), recip(TWO))
+    [by rewrite the-first-power-is-the-half the-square]
+  // ---- and recip(2)·recip(2) = recip(4) ----
+  @four-is-two-squared-in-ones |
+    add(add(add(ONE, ONE), ONE), ONE) = mul(add(ONE, ONE), add(ONE, ONE))
+    [using polynomial(real)]
+  @four-is-two-squared |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = mul(add(ONE, ONE), add(ONE, ONE))
+    [using chain four-embeds four-is-two-squared-in-ones]
+  @the-embedded-two-flipped |
+    add(ONE, ONE) = TWO
+    [by symmetry two-is-two-ones]
+  @four-is-the-square-of-two |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = mul(TWO, TWO)
+    [by rewrite the-embedded-two-flipped four-is-two-squared]
+  @the-square-of-two-is-nonzero |
+    nonzero(mul(TWO, TWO))
+    [by rewrite four-is-the-square-of-two four-is-nonzero]
+  @the-first-two-nonzeros |
+    nonzero(TWO) and nonzero(TWO)
+    [by both two-nonzero two-nonzero]
+  @the-three-nonzeros |
+    nonzero(TWO) and nonzero(TWO) and nonzero(mul(TWO, TWO))
+    [by both the-first-two-nonzeros the-square-of-two-is-nonzero]
+  @the-reciprocal-splits |
+    recip(mul(TWO, TWO)) = mul(recip(TWO), recip(TWO))
+    [using specialize the-reciprocal-of-a-product(TWO, TWO) the-three-nonzeros]
+  @the-reciprocal-of-four |
+    recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))) = mul(recip(TWO), recip(TWO))
+    [by rewrite four-is-the-square-of-two the-reciprocal-splits]
+  @the-product-is-the-reciprocal-of-four |
+    mul(recip(TWO), recip(TWO)) = recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [by symmetry the-reciprocal-of-four]
+  @conclusion |
+    power(recip(TWO), succ(succ(NAT_ZERO))) = recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using chain the-square-expanded the-product-is-the-reciprocal-of-four]
+qed
+
+// -- the strict reciprocal bound -----------------------------------------------------------------
+
+// The STRICT cross-multiplication: `a·recip(d) < b·recip(e)` from `a·e < b·d`, for positive
+// `d` and `e`. Same scaling argument as the non-strict form, with the strict scaling law.
+//
+// STRICTNESS IS LOAD-BEARING at the closing inequality. `2/3 + 1/4 <= 3/4 + 1/4 = 1` is exactly
+// non-strict, so `cos 2 < 0` needs one genuinely strict numeral comparison, and `2/3 < 3/4`
+// is the cheapest — its cross form is `8 < 9`.
+lemma aStrictReciprocalBoundFollowsFromCrossMultiplication: forall a, b, d, e: Real;
+  nonzero(d) -> nonzero(e) ->
+  less_than(ZERO, d) -> less_than(ZERO, e) ->
+  less_than(mul(a, e), mul(b, d)) ->
+  less_than(mul(a, recip(d)), mul(b, recip(e)))
+proof
+  @field-inverse-here |
+    forall y: Real; nonzero(y) -> mul(y, recip(y)) = ONE
+    [using import(real) fieldInverse]
+  @positive-product |
+    forall y, z: Real; less_than(ZERO, y) -> less_than(ZERO, z) -> less_than(ZERO, mul(y, z))
+    [using import(real) positiveProduct]
+  @recip-of-positive-is-positive |
+    forall y: Real; nonzero(y) -> less_than(ZERO, y) -> less_than(ZERO, recip(y))
+    [using import(real) recipOfPositiveIsPositive]
+  @scale-strictly |
+    forall x, y, c: Real;
+      less_than(x, y) -> less_than(ZERO, c) -> less_than(mul(x, c), mul(y, c))
+    [using import(real) lessThanMulPositiveRight]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-divisor |
+            fix d: Real {
+              @generalize-other-divisor |
+                fix e: Real {
+                  @given-d-nonzero |
+                    assume nonzero(d) {
+                      @given-e-nonzero |
+                        assume nonzero(e) {
+                          @d-nonzero |
+                            nonzero(d)
+                            [by hypothesis given-d-nonzero]
+                          @e-nonzero |
+                            nonzero(e)
+                            [by hypothesis given-e-nonzero]
+                          @the-inverse-of-d |
+                            mul(d, recip(d)) = ONE
+                            [using specialize field-inverse-here(d) d-nonzero]
+                          @the-inverse-of-e |
+                            mul(e, recip(e)) = ONE
+                            [using specialize field-inverse-here(e) e-nonzero]
+                          @given-d-positive |
+                            assume less_than(ZERO, d) {
+                              @given-e-positive |
+                                assume less_than(ZERO, e) {
+                                  @d-positive |
+                                    less_than(ZERO, d)
+                                    [by hypothesis given-d-positive]
+                                  @e-positive |
+                                    less_than(ZERO, e)
+                                    [by hypothesis given-e-positive]
+                                  @the-reciprocal-of-d-is-positive |
+                                    less_than(ZERO, recip(d))
+                                    [using specialize recip-of-positive-is-positive(d) d-nonzero d-positive]
+                                  @the-reciprocal-of-e-is-positive |
+                                    less_than(ZERO, recip(e))
+                                    [using specialize recip-of-positive-is-positive(e) e-nonzero e-positive]
+                                  @the-scaling-factor-is-positive |
+                                    less_than(ZERO, mul(recip(d), recip(e)))
+                                    [using specialize positive-product(recip(d), recip(e)) the-reciprocal-of-d-is-positive the-reciprocal-of-e-is-positive]
+                                  @given-cross |
+                                    assume less_than(mul(a, e), mul(b, d)) {
+                                      @cross |
+                                        less_than(mul(a, e), mul(b, d))
+                                        [by hypothesis given-cross]
+                                      @the-scaled-cross |
+                                        less_than(mul(mul(a, e), mul(recip(d), recip(e))),
+                                          mul(mul(b, d), mul(recip(d), recip(e))))
+                                        [using specialize scale-strictly(mul(a, e), mul(b, d), mul(recip(d), recip(e))) cross the-scaling-factor-is-positive]
+                                      @the-left-regroups |
+                                        mul(mul(a, e), mul(recip(d), recip(e)))
+                                          = mul(mul(a, recip(d)), mul(e, recip(e)))
+                                        [using polynomial(real)]
+                                      @the-left-with-the-inverse |
+                                        mul(mul(a, e), mul(recip(d), recip(e)))
+                                          = mul(mul(a, recip(d)), ONE)
+                                        [by rewrite the-inverse-of-e the-left-regroups]
+                                      @the-trailing-one-on-the-left |
+                                        mul(mul(a, recip(d)), ONE) = mul(a, recip(d))
+                                        [using polynomial(real)]
+                                      @the-left-side |
+                                        mul(mul(a, e), mul(recip(d), recip(e))) = mul(a, recip(d))
+                                        [using chain the-left-with-the-inverse the-trailing-one-on-the-left]
+                                      @the-right-regroups |
+                                        mul(mul(b, d), mul(recip(d), recip(e)))
+                                          = mul(mul(b, recip(e)), mul(d, recip(d)))
+                                        [using polynomial(real)]
+                                      @the-right-with-the-inverse |
+                                        mul(mul(b, d), mul(recip(d), recip(e)))
+                                          = mul(mul(b, recip(e)), ONE)
+                                        [by rewrite the-inverse-of-d the-right-regroups]
+                                      @the-trailing-one-on-the-right |
+                                        mul(mul(b, recip(e)), ONE) = mul(b, recip(e))
+                                        [using polynomial(real)]
+                                      @the-right-side |
+                                        mul(mul(b, d), mul(recip(d), recip(e))) = mul(b, recip(e))
+                                        [using chain the-right-with-the-inverse the-trailing-one-on-the-right]
+                                      @the-bound-on-the-left |
+                                        less_than(mul(a, recip(d)), mul(mul(b, d), mul(recip(d), recip(e))))
+                                        [by rewrite the-left-side the-scaled-cross]
+                                      @conclusion-with-the-cross |
+                                        less_than(mul(a, recip(d)), mul(b, recip(e)))
+                                        [by rewrite the-right-side the-bound-on-the-left]
+                                    }
+                                  @conclusion-e-positive |
+                                    less_than(mul(a, e), mul(b, d)) ->
+                                      less_than(mul(a, recip(d)), mul(b, recip(e)))
+                                    [by discharge given-cross]
+                                }
+                              @conclusion-d-positive |
+                                less_than(ZERO, e) ->
+                                  less_than(mul(a, e), mul(b, d)) ->
+                                  less_than(mul(a, recip(d)), mul(b, recip(e)))
+                                [by discharge given-e-positive]
+                            }
+                          @conclusion-e-nonzero |
+                            less_than(ZERO, d) -> less_than(ZERO, e) ->
+                              less_than(mul(a, e), mul(b, d)) ->
+                              less_than(mul(a, recip(d)), mul(b, recip(e)))
+                            [by discharge given-d-positive]
+                        }
+                      @conclusion-d-nonzero |
+                        nonzero(e) ->
+                          less_than(ZERO, d) -> less_than(ZERO, e) ->
+                          less_than(mul(a, e), mul(b, d)) ->
+                          less_than(mul(a, recip(d)), mul(b, recip(e)))
+                        [by discharge given-e-nonzero]
+                    }
+                  @conclusion-at-e |
+                    nonzero(d) -> nonzero(e) ->
+                      less_than(ZERO, d) -> less_than(ZERO, e) ->
+                      less_than(mul(a, e), mul(b, d)) ->
+                      less_than(mul(a, recip(d)), mul(b, recip(e)))
+                    [by discharge given-d-nonzero]
+                }
+              @discharge-other-divisor |
+                forall e: Real;
+                  nonzero(d) -> nonzero(e) ->
+                  less_than(ZERO, d) -> less_than(ZERO, e) ->
+                  less_than(mul(a, e), mul(b, d)) ->
+                  less_than(mul(a, recip(d)), mul(b, recip(e)))
+                [by generalize generalize-other-divisor]
+            }
+          @discharge-divisor |
+            forall d, e: Real;
+              nonzero(d) -> nonzero(e) ->
+              less_than(ZERO, d) -> less_than(ZERO, e) ->
+              less_than(mul(a, e), mul(b, d)) ->
+              less_than(mul(a, recip(d)), mul(b, recip(e)))
+            [by generalize generalize-divisor]
+        }
+      @discharge-b |
+        forall b, d, e: Real;
+          nonzero(d) -> nonzero(e) ->
+          less_than(ZERO, d) -> less_than(ZERO, e) ->
+          less_than(mul(a, e), mul(b, d)) ->
+          less_than(mul(a, recip(d)), mul(b, recip(e)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, d, e: Real;
+      nonzero(d) -> nonzero(e) ->
+      less_than(ZERO, d) -> less_than(ZERO, e) ->
+      less_than(mul(a, e), mul(b, d)) ->
+      less_than(mul(a, recip(d)), mul(b, recip(e)))
+    [by generalize generalize-a]
+qed
+
+// `2/3 < 3/4` STRICTLY. The cross form is `2·4 < 3·3` — eight below nine — and the strict
+// reciprocal bound carries it. This is the one strict numeral comparison the closing
+// inequality rests on.
+lemma twoThirdsIsBelowThreeQuarters:
+  less_than(
+  mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+  mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+proof
+  @strict-cross-multiplication |
+    forall a, b, d, e: Real;
+      nonzero(d) -> nonzero(e) ->
+      less_than(ZERO, d) -> less_than(ZERO, e) ->
+      less_than(mul(a, e), mul(b, d)) ->
+      less_than(mul(a, recip(d)), mul(b, recip(e)))
+    [by cite aStrictReciprocalBoundFollowsFromCrossMultiplication]
+  @three-embeds |
+    toReal(succ(succ(succ(NAT_ZERO)))) = add(add(ONE, ONE), ONE)
+    [by cite theEmbeddedThreeIsThreeOnes]
+  @four-embeds |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by cite theEmbeddedFourIsFourOnes]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @add-on-the-left |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(c, a), add(c, b))
+    [using import(real) lessThanAddLeft]
+  @add-zero-on-the-right |
+    forall z: Real; add(z, ZERO) = z
+    [using import(real) addZeroRight]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  // the cross inequality 2·4 < 3·3, as ONE-sums: the difference is exactly ONE
+  @the-difference-is-one |
+    mul(add(add(ONE, ONE), ONE), add(add(ONE, ONE), ONE))
+      = add(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)), ONE)
+    [using polynomial(real)]
+  @the-shifted-cross |
+    less_than(add(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)), ZERO),
+      add(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)), ONE))
+    [using specialize add-on-the-left(ZERO, ONE, mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE))) one-is-positive]
+  @the-trailing-zero-drops |
+    add(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)), ZERO)
+      = mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE))
+    [using specialize add-zero-on-the-right(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)))]
+  @the-cross-below-the-shift |
+    less_than(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)),
+      add(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)), ONE))
+    [by rewrite the-trailing-zero-drops the-shifted-cross]
+  @the-difference-flipped |
+    add(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)), ONE)
+      = mul(add(add(ONE, ONE), ONE), add(add(ONE, ONE), ONE))
+    [by symmetry the-difference-is-one]
+  @the-cross-in-ones |
+    less_than(mul(add(ONE, ONE), add(add(add(ONE, ONE), ONE), ONE)),
+      mul(add(add(ONE, ONE), ONE), add(add(ONE, ONE), ONE)))
+    [by rewrite the-difference-flipped the-cross-below-the-shift]
+  // put the embeddings back
+  @four-embeds-flipped |
+    add(add(add(ONE, ONE), ONE), ONE) = toReal(succ(succ(succ(succ(NAT_ZERO)))))
+    [by symmetry four-embeds]
+  @three-embeds-flipped |
+    add(add(ONE, ONE), ONE) = toReal(succ(succ(succ(NAT_ZERO))))
+    [by symmetry three-embeds]
+  @the-cross-with-four |
+    less_than(mul(add(ONE, ONE), toReal(succ(succ(succ(succ(NAT_ZERO)))))),
+      mul(add(add(ONE, ONE), ONE), add(add(ONE, ONE), ONE)))
+    [by rewrite four-embeds-flipped the-cross-in-ones]
+  @the-cross-with-three |
+    less_than(mul(add(ONE, ONE), toReal(succ(succ(succ(succ(NAT_ZERO)))))),
+      mul(add(add(ONE, ONE), ONE), toReal(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite three-embeds-flipped the-cross-with-four]
+  @conclusion |
+    less_than(
+      mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize strict-cross-multiplication(add(ONE, ONE), add(add(ONE, ONE), ONE), toReal(succ(succ(succ(NAT_ZERO)))), toReal(succ(succ(succ(succ(NAT_ZERO)))))) three-is-nonzero four-is-nonzero three-is-positive four-is-positive the-cross-with-three]
+qed
+
+// -- the closing arithmetic ----------------------------------------------------------------------
+
+// `2·THE_BOUND = (2/3)·(1/4)`. The cube of a half is `(1/2)·(1/2)²= (1/2)·(1/4)`, so the
+// trailing `·2` cancels one half and the quarter survives.
+lemma twiceTheBoundIsTwoThirdsOfAQuarter:
+  mul(THE_BOUND, TWO)
+  = mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+  recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  @power-succ |
+    forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+    [using import(real_units) powerSucc]
+  @the-half-squared |
+    power(recip(TWO), succ(succ(NAT_ZERO))) = recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [by cite theSquareOfAHalfIsAQuarter]
+  @field-inverse |
+    forall y: Real; nonzero(y) -> mul(y, recip(y)) = ONE
+    [using import(real) fieldInverse]
+  // (1/2)^3 = (1/4)·(1/2)
+  @the-cube |
+    power(recip(TWO), succ(succ(succ(NAT_ZERO))))
+      = mul(power(recip(TWO), succ(succ(NAT_ZERO))), recip(TWO))
+    [using specialize power-succ(recip(TWO), succ(succ(NAT_ZERO)))]
+  @the-cube-with-the-quarter |
+    power(recip(TWO), succ(succ(succ(NAT_ZERO))))
+      = mul(recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))), recip(TWO))
+    [by rewrite the-half-squared the-cube]
+  // so 2·THE_BOUND regroups, the half pair cancelling
+  @the-bound-unfolds |
+    mul(THE_BOUND, TWO)
+      = mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      power(recip(TWO), succ(succ(succ(NAT_ZERO))))), TWO)
+    [by reflexivity]
+  @the-bound-with-the-cube |
+    mul(THE_BOUND, TWO)
+      = mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      mul(recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))), recip(TWO))), TWO)
+    [by rewrite the-cube-with-the-quarter the-bound-unfolds]
+  @the-regrouping |
+    mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      mul(recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))), recip(TWO))), TWO)
+      = mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))), mul(recip(TWO), TWO))
+    [using polynomial(real)]
+  @the-inverse-of-two |
+    mul(TWO, recip(TWO)) = ONE
+    [using specialize field-inverse(TWO) two-nonzero]
+  @the-halves-commute |
+    mul(recip(TWO), TWO) = mul(TWO, recip(TWO))
+    [using polynomial(real)]
+  @the-half-pair-is-one |
+    mul(recip(TWO), TWO) = ONE
+    [using chain the-halves-commute the-inverse-of-two]
+  @the-bound-regrouped |
+    mul(THE_BOUND, TWO)
+      = mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))), mul(recip(TWO), TWO))
+    [using chain the-bound-with-the-cube the-regrouping]
+  @the-bound-with-the-pair |
+    mul(THE_BOUND, TWO)
+      = mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))), ONE)
+    [by rewrite the-half-pair-is-one the-bound-regrouped]
+  @the-trailing-one-drops |
+    mul(mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))), ONE)
+      = mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [using polynomial(real)]
+  @conclusion |
+    mul(THE_BOUND, TWO)
+      = mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [using chain the-bound-with-the-pair the-trailing-one-drops]
+qed
+
+// -- four facts the closing inequality needs -----------------------------------------------------
+
+// `2/3 <= 1`: cross-multiplied, `2·1 <= 1·3`, i.e. two at most three.
+lemma twoThirdsIsAtMostOne:
+  less_or_equal(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), ONE)
+proof
+  @cross-multiplication |
+    forall a, b, d, e: Real;
+      nonzero(d) -> nonzero(e) ->
+      less_than(ZERO, d) -> less_than(ZERO, e) ->
+      less_or_equal(mul(a, e), mul(b, d)) ->
+      less_or_equal(mul(a, recip(d)), mul(b, recip(e)))
+    [by cite aReciprocalBoundFollowsFromCrossMultiplication]
+  @the-order-bridge |
+    forall x, y: Real; less_or_equal(ZERO, y) -> less_or_equal(x, add(x, y))
+    [by cite aValueIsAtMostItselfPlusANonnegative]
+  @three-embeds |
+    toReal(succ(succ(succ(NAT_ZERO)))) = add(add(ONE, ONE), ONE)
+    [by cite theEmbeddedThreeIsThreeOnes]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @one-is-positive |
+    less_than(ZERO, ONE)
+    [using import(real) zeroLessThanOne]
+  @one-nonzero |
+    nonzero(ONE)
+    [using import(real) oneIsNonzero]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @one-is-nonnegative |
+    less_or_equal(ZERO, ONE)
+    [using specialize below-gives-at-most(ZERO, ONE) one-is-positive]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  // the cross: 2·1 <= 1·3, as ONE-sums
+  @the-difference-is-one |
+    mul(ONE, add(add(ONE, ONE), ONE)) = add(mul(add(ONE, ONE), ONE), ONE)
+    [using polynomial(real)]
+  @the-shifted-cross |
+    less_or_equal(mul(add(ONE, ONE), ONE), add(mul(add(ONE, ONE), ONE), ONE))
+    [using specialize the-order-bridge(mul(add(ONE, ONE), ONE), ONE) one-is-nonnegative]
+  @the-difference-flipped |
+    add(mul(add(ONE, ONE), ONE), ONE) = mul(ONE, add(add(ONE, ONE), ONE))
+    [by symmetry the-difference-is-one]
+  @the-cross-in-ones |
+    less_or_equal(mul(add(ONE, ONE), ONE), mul(ONE, add(add(ONE, ONE), ONE)))
+    [by rewrite the-difference-flipped the-shifted-cross]
+  @three-embeds-flipped |
+    add(add(ONE, ONE), ONE) = toReal(succ(succ(succ(NAT_ZERO))))
+    [by symmetry three-embeds]
+  @the-cross |
+    less_or_equal(mul(add(ONE, ONE), ONE), mul(ONE, toReal(succ(succ(succ(NAT_ZERO))))))
+    [by rewrite three-embeds-flipped the-cross-in-ones]
+  @the-reciprocal-bound |
+    less_or_equal(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      mul(ONE, recip(ONE)))
+    [using specialize cross-multiplication(add(ONE, ONE), ONE, toReal(succ(succ(succ(NAT_ZERO)))), ONE) three-is-nonzero one-nonzero three-is-positive one-is-positive the-cross]
+  @the-reciprocal-of-one |
+    recip(ONE) = ONE
+    [using import(real) recipOfOneIsOne]
+  @the-bound-with-the-reciprocal |
+    less_or_equal(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(ONE, ONE))
+    [by rewrite the-reciprocal-of-one the-reciprocal-bound]
+  @one-times-one |
+    mul(ONE, ONE) = ONE
+    [using polynomial(real)]
+  @conclusion |
+    less_or_equal(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), ONE)
+    [by rewrite one-times-one the-bound-with-the-reciprocal]
+qed
+
+// `0 <= 1/4`.
+lemma theQuarterIsNonnegative:
+  less_or_equal(ZERO, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+proof
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @recip-of-positive-is-positive |
+    forall y: Real; nonzero(y) -> less_than(ZERO, y) -> less_than(ZERO, recip(y))
+    [using import(real) recipOfPositiveIsPositive]
+  @below-gives-at-most |
+    forall x, y: Real; less_than(x, y) -> less_or_equal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  @the-quarter-is-positive |
+    less_than(ZERO, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize recip-of-positive-is-positive(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-nonzero four-is-positive]
+  @conclusion |
+    less_or_equal(ZERO, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [using specialize below-gives-at-most(ZERO, recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) the-quarter-is-positive]
+qed
+
+// A sum is monotone in its RIGHT summand — `std/real.b4m` carries only the left-summand form.
+lemma aSumIsMonotoneInTheRightSummand: forall a, b, c: Real;
+  less_or_equal(a, b) -> less_or_equal(add(c, a), add(c, b))
+proof
+  @add-on-the-right |
+    forall x, y, z: Real; less_or_equal(x, y) -> less_or_equal(add(x, z), add(y, z))
+    [using import(real) lessOrEqualAddRight]
+  @the-summands-commute |
+    forall u, v: Real; add(u, v) = add(v, u)
+    [using import(real) addIsCommutative]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @generalize-shift |
+            fix c: Real {
+              @given-at-most |
+                assume less_or_equal(a, b) {
+                  @at-most |
+                    less_or_equal(a, b)
+                    [by hypothesis given-at-most]
+                  @the-right-added |
+                    less_or_equal(add(a, c), add(b, c))
+                    [using specialize add-on-the-right(a, b, c) at-most]
+                  @the-left-commutes |
+                    add(a, c) = add(c, a)
+                    [using specialize the-summands-commute(a, c)]
+                  @the-right-commutes |
+                    add(b, c) = add(c, b)
+                    [using specialize the-summands-commute(b, c)]
+                  @the-left-side-commuted |
+                    less_or_equal(add(c, a), add(b, c))
+                    [by rewrite the-left-commutes the-right-added]
+                  @conclusion-with-both |
+                    less_or_equal(add(c, a), add(c, b))
+                    [by rewrite the-right-commutes the-left-side-commuted]
+                }
+              @conclusion-at-most |
+                less_or_equal(a, b) -> less_or_equal(add(c, a), add(c, b))
+                [by discharge given-at-most]
+            }
+          @discharge-shift |
+            forall c: Real; less_or_equal(a, b) -> less_or_equal(add(c, a), add(c, b))
+            [by generalize generalize-shift]
+        }
+      @discharge-b |
+        forall b, c: Real; less_or_equal(a, b) -> less_or_equal(add(c, a), add(c, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Real; less_or_equal(a, b) -> less_or_equal(add(c, a), add(c, b))
+    [by generalize generalize-a]
+qed
+
+// `3/4 + 1/4 = 1`: four quarters, by the field inverse at the embedded four.
+lemma threeQuartersPlusAQuarterIsOne:
+  add(mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+  recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) = ONE
+proof
+  @four-embeds |
+    toReal(succ(succ(succ(succ(NAT_ZERO))))) = add(add(add(ONE, ONE), ONE), ONE)
+    [by cite theEmbeddedFourIsFourOnes]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @field-inverse |
+    forall y: Real; nonzero(y) -> mul(y, recip(y)) = ONE
+    [using import(real) fieldInverse]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  // 3·q + q = 4·q, with the four written as ONE-sums
+  @the-sum-collects |
+    add(mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(add(add(add(ONE, ONE), ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [using polynomial(real)]
+  @four-embeds-flipped |
+    add(add(add(ONE, ONE), ONE), ONE) = toReal(succ(succ(succ(succ(NAT_ZERO)))))
+    [by symmetry four-embeds]
+  @the-sum-is-four-quarters |
+    add(mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = mul(toReal(succ(succ(succ(succ(NAT_ZERO))))), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite four-embeds-flipped the-sum-collects]
+  @the-inverse-of-four |
+    mul(toReal(succ(succ(succ(succ(NAT_ZERO))))), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) = ONE
+    [using specialize field-inverse(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-nonzero]
+  @conclusion |
+    add(mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) = ONE
+    [using chain the-sum-is-four-quarters the-inverse-of-four]
+qed
+
+// `(−1 + 2/3) + 2·THE_BOUND < 0`.
+//
+// `2·THE_BOUND = (2/3)·(1/4) <= 1/4` because `2/3 <= 1`, and then `2/3 < 3/4` STRICTLY gives
+// `2/3 + 1/4 < 3/4 + 1/4 = 1`, so the whole sum is below `−1 + 1 = 0`. The strict step is the
+// only place strictness can enter — `2/3 + 1/4 <= 3/4 + 1/4` would land on exactly zero.
+lemma theClosingSumIsNegative:
+  less_than(add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+  mul(THE_BOUND, TWO)), ZERO)
+proof
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  @four-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(succ(NAT_ZERO))))]
+  @four-is-nonzero |
+    nonzero(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(succ(NAT_ZERO)))))) four-is-positive]
+  @the-bound-is-two-thirds-of-a-quarter |
+    mul(THE_BOUND, TWO)
+      = mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by cite twiceTheBoundIsTwoThirdsOfAQuarter]
+  @two-thirds-is-below-three-quarters |
+    less_than(
+      mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+    [by cite twoThirdsIsBelowThreeQuarters]
+  @two-thirds-is-at-most-one |
+    less_or_equal(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), ONE)
+    [by cite twoThirdsIsAtMostOne]
+  @the-quarter-is-nonnegative |
+    less_or_equal(ZERO, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by cite theQuarterIsNonnegative]
+  @scale-on-the-right |
+    forall a, b, c: Real;
+      less_or_equal(a, b) -> less_or_equal(ZERO, c) -> less_or_equal(mul(a, c), mul(b, c))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @add-strictly-on-the-right |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(a, c), add(b, c))
+    [using import(real) lessThanAddRight]
+  @at-most-then-below |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @add-at-most-on-the-left |
+    forall a, b, c: Real; less_or_equal(a, b) -> less_or_equal(add(c, a), add(c, b))
+    [by cite aSumIsMonotoneInTheRightSummand]
+  @below-preserved-by-adding-on-the-left |
+    forall a, b, c: Real; less_than(a, b) -> less_than(add(c, a), add(c, b))
+    [using import(real) lessThanAddLeft]
+  @three-quarters-plus-a-quarter-is-one |
+    add(mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) = ONE
+    [by cite threeQuartersPlusAQuarterIsOne]
+  // ---- 2·THE_BOUND <= 1/4 ----
+  @the-bound-is-under-a-quarter |
+    less_or_equal(
+      mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      mul(ONE, recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize scale-on-the-right(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), ONE, recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) two-thirds-is-at-most-one the-quarter-is-nonnegative]
+  @the-leading-one-drops |
+    mul(ONE, recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+      = recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))
+    [using polynomial(real)]
+  @the-bound-is-at-most-a-quarter |
+    less_or_equal(
+      mul(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-leading-one-drops the-bound-is-under-a-quarter]
+  @twice-the-bound-is-at-most-a-quarter |
+    less_or_equal(mul(THE_BOUND, TWO), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))))
+    [by rewrite the-bound-is-two-thirds-of-a-quarter the-bound-is-at-most-a-quarter]
+  // ---- 2/3 + 1/4 < 3/4 + 1/4 = 1 ----
+  @the-sum-is-below |
+    less_than(
+      add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      add(mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize add-strictly-on-the-right(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(add(add(ONE, ONE), ONE), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))) two-thirds-is-below-three-quarters]
+  @two-thirds-plus-a-quarter-is-below-one |
+    less_than(
+      add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))),
+      ONE)
+    [by rewrite three-quarters-plus-a-quarter-is-one the-sum-is-below]
+  // ---- so 2/3 + 2·THE_BOUND < 1 ----
+  @the-two-thirds-plus-the-bound |
+    less_or_equal(
+      add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO)),
+      add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))),
+      recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))))
+    [using specialize add-at-most-on-the-left(mul(THE_BOUND, TWO), recip(toReal(succ(succ(succ(succ(NAT_ZERO)))))), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))) twice-the-bound-is-at-most-a-quarter]
+  @the-sum-with-the-bound-is-below-one |
+    less_than(
+      add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO)),
+      ONE)
+    [using specialize at-most-then-below(add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO)), add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), recip(toReal(succ(succ(succ(succ(NAT_ZERO))))))), ONE) the-two-thirds-plus-the-bound two-thirds-plus-a-quarter-is-below-one]
+  // ---- and −1 plus something below 1 is below 0 ----
+  @the-shifted-sum-is-below |
+    less_than(
+      add(neg(ONE), add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO))),
+      add(neg(ONE), ONE))
+    [using specialize below-preserved-by-adding-on-the-left(add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO)), ONE, neg(ONE)) the-sum-with-the-bound-is-below-one]
+  @the-negation-cancels |
+    add(neg(ONE), ONE) = ZERO
+    [using polynomial(real)]
+  @the-shifted-sum-is-negative |
+    less_than(
+      add(neg(ONE), add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO))),
+      ZERO)
+    [by rewrite the-negation-cancels the-shifted-sum-is-below]
+  @the-sum-reassociates |
+    add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      mul(THE_BOUND, TWO))
+      = add(neg(ONE), add(mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO)))))), mul(THE_BOUND, TWO)))
+    [using polynomial(real)]
+  @conclusion |
+    less_than(add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      mul(THE_BOUND, TWO)), ZERO)
+    [by rewrite the-sum-reassociates the-shifted-sum-is-negative]
+qed
+
+// -- the sign change -----------------------------------------------------------------------------
+
+// `cos 2 < 0`. With `cos 0 = 1 > 0` this is the sign change the intermediate value theorem
+// needs, and `pi/2` is the least zero of `cos` in between.
+//
+// `cos(2)` is the total of its series, which splits as the partial sum through index 8 plus the
+// total of the tail from there. The partial sum is at most `−1 + 2/3`; the tail is at most
+// `2·THE_BOUND` in magnitude, hence at most that as a value; and their sum is negative.
+theorem theCosineAtTwoIsNegative: less_than(cos(TWO), ZERO)
+proof
+  @the-cosine-is-its-total |
+    forall t: Real; summableTo(cosSeries(t), cos(t))
+    [using import(real_trig) theCosineIsItsSeriesTotal]
+  @a-tail-exists |
+    forall s: Series; forall m: Nat;
+      exists d: Series; forall i: Nat; term(d, i) = term(s, nat_add(m, i))
+    [using import(series_tail) aTailAtDepthExists]
+  @a-tail-sums-to-the-remainder |
+    forall s: Series; forall total: Real;
+      summableTo(s, total) ->
+      (forall m: Nat; forall d: Series;
+      (forall i: Nat; term(d, i) = term(s, nat_add(m, i))) ->
+      summableTo(d, sub(total, sumUpTo(s, m))))
+    [using import(series_tail) aTailSumsToTheRemainder]
+  @an-embedded-successor-is-positive-early |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero-early |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @two-nonzero-early |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @three-is-positive-early |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive-early(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero-early |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero-early(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive-early]
+  @the-partial-sum-is-bounded |
+    less_or_equal(sumUpTo(cosSeries(TWO), NAT_EIGHT),
+      add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
+    [by cite theCosinePartialSumThroughEightIsUnderMinusOnePlusTwoThirds]
+  @the-tail-is-bounded |
+    forall d: Series; forall tail: Real;
+      (forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))) ->
+      summableTo(d, tail) ->
+      less_or_equal(abs(tail), mul(THE_BOUND, TWO))
+    [by cite theCosineTailFromEightIsSmall]
+  @the-closing-sum-is-negative |
+    less_than(add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+      mul(THE_BOUND, TWO)), ZERO)
+    [by cite theClosingSumIsNegative]
+  @a-value-is-at-most-its-magnitude |
+    forall x: Real; less_or_equal(x, abs(x))
+    [using import(real_abs) aValueIsAtMostItsAbsoluteValue]
+  @at-most-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @at-most-then-below |
+    forall x, y, c: Real; less_or_equal(x, y) -> less_than(y, c) -> less_than(x, c)
+    [using import(real) lessOrEqualThenLessThan]
+  @add-at-most-both |
+    forall x, y, c, d: Real;
+      less_or_equal(x, y) -> less_or_equal(c, d) -> less_or_equal(add(x, c), add(y, d))
+    [using import(real) lessOrEqualAddBoth]
+  @an-embedded-successor-is-positive |
+    forall n: Nat; less_than(ZERO, toReal(succ(n)))
+    [using import(real_scaling) toRealOfSuccIsPositive]
+  @a-positive-is-nonzero |
+    forall y: Real; less_than(ZERO, y) -> nonzero(y)
+    [using import(real) aPositiveIsNonzero]
+  @two-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @three-is-positive |
+    less_than(ZERO, toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize an-embedded-successor-is-positive(succ(succ(NAT_ZERO)))]
+  @three-is-nonzero |
+    nonzero(toReal(succ(succ(succ(NAT_ZERO)))))
+    [using specialize a-positive-is-nonzero(toReal(succ(succ(succ(NAT_ZERO))))) three-is-positive]
+  // ---- the series sums to cos(2), and the tail at depth 8 exists ----
+  @the-series-sums |
+    summableTo(cosSeries(TWO), cos(TWO))
+    [using specialize the-cosine-is-its-total(TWO)]
+  @the-tail-exists |
+    exists d: Series; forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))
+    [using specialize a-tail-exists(cosSeries(TWO), NAT_EIGHT)]
+  @with-the-tail |
+    unpack d: Series from the-tail-exists {
+      @the-tail-terms |
+        forall i: Nat; term(d, i) = term(cosSeries(TWO), nat_add(NAT_EIGHT, i))
+        [by hypothesis with-the-tail]
+      // ---- it sums to cos(2) − ps ----
+      @the-remainder-at-every-depth |
+        forall m: Nat; forall e: Series;
+          (forall i: Nat; term(e, i) = term(cosSeries(TWO), nat_add(m, i))) ->
+          summableTo(e, sub(cos(TWO), sumUpTo(cosSeries(TWO), m)))
+        [using specialize a-tail-sums-to-the-remainder(cosSeries(TWO), cos(TWO)) the-series-sums]
+      @the-tail-sums-to-the-remainder |
+        summableTo(d, sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)))
+        [using specialize the-remainder-at-every-depth(NAT_EIGHT, d) the-tail-terms]
+      // ---- so the remainder is bounded ----
+      @the-remainder-is-bounded |
+        less_or_equal(abs(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT))),
+          mul(THE_BOUND, TWO))
+        [using specialize the-tail-is-bounded(d, sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT))) the-tail-terms the-tail-sums-to-the-remainder]
+      @the-remainder-is-under-its-magnitude |
+        less_or_equal(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)),
+          abs(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT))))
+        [using specialize a-value-is-at-most-its-magnitude(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)))]
+      @the-remainder-is-under-the-bound |
+        less_or_equal(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)), mul(THE_BOUND, TWO))
+        [using specialize at-most-transitive(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)), abs(sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT))), mul(THE_BOUND, TWO)) the-remainder-is-under-its-magnitude the-remainder-is-bounded]
+      // ---- cos(2) is the partial sum plus the remainder ----
+      @the-value-splits |
+        forall x, y: Real; x = add(y, sub(x, y))
+        [by cite aValueIsAPointPlusTheGap]
+      @the-cosine-reassembles |
+        cos(TWO) = add(sumUpTo(cosSeries(TWO), NAT_EIGHT),
+          sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)))
+        [using specialize the-value-splits(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT))]
+      @the-two-parts-are-bounded |
+        less_or_equal(
+          add(sumUpTo(cosSeries(TWO), NAT_EIGHT), sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT))),
+          add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+          mul(THE_BOUND, TWO)))
+        [using specialize add-at-most-both(sumUpTo(cosSeries(TWO), NAT_EIGHT), add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))), sub(cos(TWO), sumUpTo(cosSeries(TWO), NAT_EIGHT)), mul(THE_BOUND, TWO)) the-partial-sum-is-bounded the-remainder-is-under-the-bound]
+      @the-cosine-is-bounded |
+        less_or_equal(cos(TWO),
+          add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))),
+          mul(THE_BOUND, TWO)))
+        [by rewrite the-cosine-reassembles the-two-parts-are-bounded]
+      @conclusion-inner |
+        less_than(cos(TWO), ZERO)
+        [using specialize at-most-then-below(cos(TWO), add(add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))), mul(THE_BOUND, TWO)), ZERO) the-cosine-is-bounded the-closing-sum-is-negative]
+    }
+  @conclusion |
+    less_than(cos(TWO), ZERO)
+    [by unpacked with-the-tail]
+qed
+
+// `x = y + (x − y)` — splitting a value at any point, which is how `cos 2` is read as its
+// partial sum plus the remainder.
+lemma aValueIsAPointPlusTheGap: forall x, y: Real; x = add(y, sub(x, y))
+proof
+  @generalize-value |
+    fix x: Real {
+      @generalize-point |
+        fix y: Real {
+          @conclusion-at-the-point |
+            x = add(y, sub(x, y))
+            [using polynomial(real)]
+        }
+      @discharge-point |
+        forall y: Real; x = add(y, sub(x, y))
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall x, y: Real; x = add(y, sub(x, y))
+    [by generalize generalize-value]
+qed

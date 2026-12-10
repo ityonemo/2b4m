@@ -288,11 +288,13 @@ pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) 
         .proven => |x| x,
         .in_flight => return self.fail(tok.start, "cites '{s}', whose proof has not completed (self-citation or a failed/cyclic dependency)", .{self.text(tok)}),
     };
-    // In a TRANSFER, a cited SOURCE THEOREM resolves to its TRANSFERRED version (re-proved under
-    // the model), keyed `(model, ns.file).name` — the read pass demanded it. ONLY a theorem: an
-    // AXIOM stays on the `applyModel` overlay path (mapped → local discharging fact), never a free
-    // transferred leaf (see the read-pass note).
-    if (self.model != InternPool.Index.none and self.model != .universe and
+    // In a TRANSFER, a citation the model NAMES — a `<-` written at this spelling, or at one it
+    // aliases — denotes the discharging local fact, whatever the origin's kind (`FactKV.modelImage`,
+    // by the name cited). A THEOREM the model leaves alone resolves to its TRANSFERRED version
+    // (re-proved under the model), keyed `(model, ns.file).name` — the read pass demanded it. An
+    // axiom left alone stays itself, and the claim that cites it is what fails.
+    const mapped = self.ctx.facts.modelImage(self.ctx.io, self.model, .{ .namespace = ns, .name = tokName(tok) }, src);
+    if (mapped == src and self.model != InternPool.Index.none and self.model != .universe and
         self.ctx.interner.keyOf(src) == .fact and self.ctx.interner.keyOf(src).fact.kind == .theorem)
     {
         const nsfile = self.ctx.interner.keyOf(ns).namespace.file;
@@ -315,12 +317,7 @@ pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) 
             self.traceFact(tok, src, "TRANSFER redirect FELL THROUGH: no transferred copy was ever demanded for this citation — using the untransferred source copy");
         }
     }
-    const ix = switch (state) {
-        // in a model transfer, a source-axiom citation remaps (via the overlay) to its
-        // discharging LOCAL fact — an obligation. `.universe` = identity (ordinary proof).
-        .proven => |x| self.ctx.interner.applyModel(self.model, x),
-        .in_flight => unreachable, // handled above
-    };
+    const ix = mapped;
     // a SCHEMA lives in the fact table too (a fact-with-params), but it is NOT a citable ground
     // fact — it has no closed formula. It must be MONOMORPHIZED via `[using instantiation …]`.
     // Reject here so every fact-formula reader below can assume a real `.fact` Index.
