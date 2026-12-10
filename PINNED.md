@@ -250,29 +250,25 @@ indexed version first would mean writing the bisection twice.
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
 
-## 8. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
+## 8. The DERIVATIVE product rule, now that the limit product exists
 
-**Status: NOT STARTED. Blocks `d/dx xⁿ`, hence `differentiable/polynomial.b4m`.**
+**Status: UNBLOCKED, not started.** The prerequisite that stood here — the product of two
+limits — is built (`std/real/continuity/arithmetic.b4m`:
+`theProductTendsToTheProduct`, `theProductIsContinuousWhereBothAre`,
+`aFunctionWithALimitIsBoundedNearThePoint`).
 
-`std/real/continuity/arithmetic.b4m` has the sum, scaling and shift limit transfers. The
-PRODUCT is absent, and it is the one that needs a case split, by either decomposition:
+`std/real/differentiable/arithmetic.b4m` has only `aConstantHasAVanishingDerivative` and
+`theIdentityHasDerivativeOne`. The product rule is the next piece, then `d/dx xⁿ` by induction,
+then `revalUpTo`, i.e. all of polynomial differentiation.
 
-```
-f·h − L·M = (f−L)·h + L·(h−M)        needs h BOUNDED near a
-          = (f−L)(h−M) + L(h−M) + M(f−L)   needs ε/(3|L|) and ε/(3|M|)
-```
+**What the limit work settled, and worth not re-deriving:** the decomposition
+`f·h − L·M = h·(f−L) + L·(h−M)` needs NO case split, because `h` is bounded near the point
+(it has a limit) and the second divisor `|L| + 1` is positive unconditionally. The textbook
+three-term split divides by `|L|` and `|M|` and so splits on whether either vanishes. Expect
+the derivative version to want the same shape.
 
-The first wants "a function with a limit is bounded near the point", which the corpus does not
-have for functions (only `aConvergentSequenceIsBounded` for sequences). The second divides by
-`|L|` and `|M|`, so it splits on whether either limit vanishes.
-
-`aBoundedFactorScalesTheError` (`std/real/abs.b4m`) is already the right shape for each
-estimate once the split is made — it takes the bound and the ε/bound hypothesis and returns the
-strict product bound.
-
-**What it unlocks:** the derivative product rule, then `d/dx xⁿ = n·xⁿ⁻¹` by induction, then
-`revalUpTo` by induction, i.e. all of polynomial differentiation. Also the product half of
-polynomial CONTINUITY, which has the same prerequisite.
+Polynomial CONTINUITY is also unblocked by the same work — `revalUpTo` recurses as
+`sum + coeff·power` and both transfers now exist.
 
 ## 9. The CHAIN RULE wants a decision: classical, or Carathéodory?
 
