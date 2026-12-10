@@ -12,7 +12,7 @@ proved once.
 
 | | |
 |---|---|
-| `std/real/normed-integral.b4m` | Riemann–Darboux, partitions + mesh, `Value`-valued over a real parameter |
+| `std/real/vector.b4m` | Riemann–Darboux, partitions + mesh, `Value`-valued over a real parameter |
 | `std/complex/integral.b4m` | that theory at `Value = Complex` |
 | a measure integral | wanted; σ-algebra, countable additivity, no partition sequence |
 | Riemann–Stieltjes `∫f dg` | wanted if the explicit formula goes via partial summation |
@@ -20,7 +20,7 @@ proved once.
 
 ## THE THEORY IS AXIOMATIC, NOT CONSTRUCTIVE — and that is the whole design
 
-The shared facts are *derived* in each construction: `normed-integral.b4m`'s
+The shared facts are *derived* in each construction: `vector.b4m`'s
 `aPointwiseSumIntegratesToTheSum` unfolds `integratesTo` into the ε–mesh condition over
 partitions and proves linearity there. A measure integral would derive the same fact from
 simple functions. There is no construction both share.
@@ -37,7 +37,7 @@ integral as a linear, additive, monotone functional.
 
 ## What transfers, measured against the one integral that exists
 
-`std/real/normed-integral.b4m`'s eight theorems split:
+`std/real/vector.b4m`'s eight theorems split:
 
 **Construction-independent (5)** — would move to the abstract theory:
 `theIntegralIsUnique`, `theIntegralIsTheValueIntegratedTo`, `aFunctionWithAnIntegralIsIntegrable`
@@ -58,7 +58,7 @@ carrier.
 ## Why LAST, not now
 
 **With one integral the layer costs more than it returns.** It would add its axioms plus the
-model wiring and hand back facts `normed-integral.b4m` already has. The second integral is what
+model wiring and hand back facts `vector.b4m` already has. The second integral is what
 makes it pay, and is also what reveals which axioms are genuinely shared rather than guessed
 from a single instance.
 
@@ -73,7 +73,7 @@ convergence is pure series machinery. So nothing on the current critical path is
 Further along:
 
 * **The explicit formula** via a contour/Mellin integral `∫ f(σ+it) dt` is "ℂ-valued integrand,
-  real parameter" — which `normed-integral.b4m` already is.
+  real parameter" — which `vector.b4m` already is.
 * **Partial summation / Abel summation** is Riemann–Stieltjes against a step function, so that
   route wants `∫f dg`.
 * **The Lean reference** (`examples/grh-lean`) rests on `MeasureTheory` throughout — `lintegral`,
@@ -94,7 +94,7 @@ Riemann is **characterised** measure-theoretically and **subsumed** by Lebesgue,
 * The Riemann–Darboux integral itself remains partition-defined. Its weakness relative to
   Lebesgue comes from the partition structure, not from a measure.
 
-So a measure theory does not displace `normed-integral.b4m`; the connections are theorems
+So a measure theory does not displace `vector.b4m`; the connections are theorems
 between them, and the files coexist. This is the reason `std/real/integral.b4m` and a bare
 `integral.b4m` stay unclaimed — see memory `normed-belongs-under-real`.
 

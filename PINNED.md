@@ -158,7 +158,7 @@ every approximation respects is respected by the thing approximated. The separat
 the mechanism, with a HALVING, because the integral's approximations give a weak bound
 (`|int| - |sum| <= eps`) and the separation reads a strict one.
 
-`std/real/normed-integral.b4m` gained the norm laws proper — `theZeroHasNoSize`,
+`std/real/vector.b4m` gained the norm laws proper — `theZeroHasNoSize`,
 `theNormOfASumIsAtMostTheSumOfNorms`, `aNonnegativeScalingMultipliesTheNorm`, and
 `theNormIsTheDistanceFromZero`, which ties the size family to the difference family the epsilon
 machinery reads. Then the Riemann-sum bound by induction, the reverse triangle inequality, and
@@ -176,14 +176,14 @@ function's integral over a closed contour vanishes, forcing the whole to be zero
 are absent:
 
   - the integral of an AFFINE function over a closed contour is zero (needs integral linearity,
-    which `std/real/normed-integral.b4m` does not yet have — sums and scalings of integrands)
+    which `std/real/vector.b4m` does not yet have — sums and scalings of integrands)
   - NESTED INTERVALS / shrinking sets converge to a point (nothing in std does this)
   - the triangle SUBDIVISION geometry itself, and the 4-way split of the boundary integral
 
 Integral linearity is the one to build next: Goursat needs it, and so does every other
 integration argument.
 
-STEP 1 IS DONE: `std/real/normed-integral.b4m`, 8 theorems, 11 axioms all exercised, no holes.
+STEP 1 IS DONE: `std/real/vector.b4m`, 8 theorems, 11 axioms all exercised, no holes.
 
 The parameter is REAL and the integrand is NOT, which is the shape of the whole file:
 partitions, widths and the mesh are real; summands and the integral are `Value`s. The carrier
@@ -220,12 +220,14 @@ one. GENERAL LESSON: before concluding that recursion blocks a construction, che
 iterate operator — a closed form through `iterate` satisfies a spec-based builder.
 
 The normed layer is `std/real/normed-series.b4m` (absolute convergence) and
-`std/real/normed-integral.b4m` (the Riemann integral of a `Value`-valued function). It sits
-under `std/real/` because `abs` and `dist` map into `Real` — a theory ABOUT ℝ parameterized
-over a carrier, the same reason `std/real/metric.b4m` sits where it does. The `normed-` prefix
-rather than a `sequence/series/` or bare `integral` path: these are the abstractions ℝ and ℂ
-both MODEL, not members of either carrier's own development, and `std/real/integral.b4m` stays
-free for the ℝ instance (which needs the order on values the abstract theory lacks).
+`std/real/vector.b4m` (an abstract normed real vector space, plus the Riemann integral of a
+`Value`-valued function over it — RENAMED from `normed-integral.b4m` 2026-12-10, since the
+carrier is the part other files will want; see item 13). It sits under `std/real/` because `abs`
+and `dist` map into `Real` — a theory ABOUT ℝ parameterized over a carrier, the same reason
+`std/real/metric.b4m` sits where it does. The `normed-` prefix on the series file rather than a
+`sequence/series/` path: these are the abstractions ℝ and ℂ both MODEL, not members of either
+carrier's own development, and `std/real/integral.b4m` stays free for the ℝ instance (which
+needs the order on values the abstract theory lacks).
 
 ## 7. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
 
@@ -464,15 +466,51 @@ which is the expensive part.
    layer. The corpus has already abstracted limits once, along the axis where the ε–δ proofs
    actually live; linearity is a different axis.
 
-There is no `vector`, `linear` or `module` theory in `std/` — so this would be greenfield under
-that name. But note **`std/real/normed-integral.b4m`** (item 6, step 1) already axiomatizes a
-normed real vector space at its `Value` carrier, and VERIFIED 2026-12-10 it is the real thing,
-not just the vocabulary: `ZERO`, `add`, `scale(Real, Value)`, `sub`, `abs` with
-`addingIsAssociative`, `addingIsCommutative`, `addingZeroChangesNothing`,
-`aScalingDistributesOverASum`, plus the norm axioms — discharged by ℝ with `mul` and by ℂ with
-`mul(fromReal(r), z)`. That is the nearest thing to a vector layer in the tree and the natural
-seed for one; check it before starting fresh. What it does NOT have is a `scale`-by-`Real`
-unit/compatibility law, nor `Fn` as a carrier — the latter is exactly what this item needs.
+There is no `linear` or `module` theory in `std/`, and no abstraction over FUNCTION carriers —
+so an `Fn`-based linearity layer is still greenfield. But the ℝ-vector-space seed EXISTS and is
+now named for it. **`std/real/vector.b4m`** (renamed from
+`normed-integral.b4m` 2026-12-10) axiomatizes an abstract normed real vector space at its
+`Value` carrier, and VERIFIED by reading the file it is the real thing rather than suggestive
+vocabulary: `ZERO`, `add`, `scale(Real, Value)`, `sub`, `abs`, with `addingIsAssociative`,
+`addingIsCommutative`, `addingZeroChangesNothing`, `aScalingDistributesOverASum` and the norm
+laws — discharged TWICE already, by ℝ with `mul` and by ℂ with `mul(fromReal(r), z)`. So the
+abstract-ℝ-vector-space shape is proven to work; "greenfield" was too strong.
+
+**THE VECTOR SPACE IS PARTIAL, and these are the exact gaps.** It states only what a Riemann
+argument reads (each axiom's comment names its consumer). Missing:
+
+| absent law | why it matters |
+|---|---|
+| additive inverses | `sub` is a primitive `oper`, NOT `add(a, neg(b))` — there is no `neg` and no `add(a, neg(a)) = ZERO` |
+| `scale(ONE, v) = v` | any "the derivative of `1·f` is `f'`" step |
+| `scale(r, scale(s, v)) = scale(mul(r, s), v)` | composing two scalings |
+| distribution over a SCALAR sum | `scale(add(r, s), v) = add(scale(r, v), scale(s, v))` |
+| ungated norm-scaling | `aNonnegativeScalingMultipliesTheNorm` is guarded `0 <= r`, because subinterval widths are nonnegative; a scaling rule with a NEGATIVE constant needs `abs(scale(r, v)) = mul(abs(r), abs(v))` |
+
+Those are what a derivative-linearity consumer needs, and they are recorded in `vector.b4m`'s
+header too. They are absent ON PURPOSE: an axiom no theorem reads trips the unused-axiom gate,
+so each arrives with its first consumer rather than up front.
+
+**ℝⁿ GOES AT `std/real/vector/r_n.b4m`** (user's naming, 2026-12-10) — the CONCRETE instance
+beside the ABSTRACT one, which is why `vector.b4m` is the parent of a `vector/` directory in the
+usual corpus shape (`real/trig.b4m` + `real/trig/`). NOT STARTED, and nothing depends on it yet.
+When it is built it should MODEL `vector.b4m`'s carrier rather than restate the laws, the way
+ℂ's integral already does; expect the partial-axiom gaps above to be the first thing it wants,
+since an ℝⁿ consumer has no reason to stay inside the nonnegative-scaling guard.
+
+**What `vector.b4m` does NOT have, and this item needs, is `Fn` as a carrier.** `Fn` is a bare
+sort whose pointwise sum/scaling exist only as builder theorems (see obstacle 1 above), so
+modelling the vector space onto it means giving `Fn` genuine additive structure first. That is
+the real cost, and it is why the gate is vectors rather than a quick abstraction here.
+
+**ONE SPLIT DEFERRED.** `vector.b4m` is 2632 lines, of which only the first ~45 are the vector
+space; the rest is partitions, Riemann sums, the ML bound and integral linearity. Considered
+extracting the carrier into its own file so `r_n.b4m` could import the axioms without 2600 lines
+of integration, and DEFERRED (user's call 2026-12-10, rename only). Worth revisiting when
+`r_n.b4m` is actually built — the open risk is that `std/complex/integral.b4m`'s model block
+would then have to map across two source namespaces instead of one. Memory
+`model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
+but it is UNMEASURED.
 
 **THE ACTUAL GAP, and the trigger to revisit.** `differentiable/arithmetic.b4m` has the
 constant, identity, product and power rules but **no sum rule and no scaling rule**. Those are
