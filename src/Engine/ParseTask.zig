@@ -370,9 +370,16 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
                 // always runs). A schema need not be a true universal — a narrow one is bad form,
                 // not wrong, and a bad instantiation fails at its use site (#93). An alias theorem
                 // proves nothing new.
+                //
+                // A `lemma` (a local theorem that is NOT exported) is DEMAND-DRIVEN: it is not
+                // racked here, so it is proved only where a cited proof pulls on it. The
+                // never-demanded case is reported at the END of the run by the uncited sweep,
+                // which is what makes that check a demand-graph query rather than a text scan.
+                // Naming a lemma explicitly still proves it — the entry point racks a ProveTask
+                // for a named root directly (`Context.rackRoots`), independent of this seeding.
                 .theorem => |t| switch (t) {
                     .local => |l| {
-                        if (l.fact.params == null) {
+                        if (l.fact.params == null and l.fact.exported) {
                             try h.rack(try Engine.ProveTask.new(self.arena, .{ .file = file_index, .name = l.fact.name.name }));
                         }
                     },
