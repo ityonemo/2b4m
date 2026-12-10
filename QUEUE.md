@@ -14,43 +14,69 @@ reader actually needs.
 
 ---
 
-## 1. Unify the polynomial `power` structure
+## 1. Move the evaluation theory to the RING layer, then flip `power` once
 
-**Blocked by: nothing. Next up.**
+**Blocked by: nothing. In progress.**
 
-Four polynomial files declare their own `power`, all oriented `mul(a, power(a, prev n))` — the
-opposite of every carrier-level power in the corpus. `d/dx xⁿ` therefore cannot be cited against
-`revalUpTo`, which blocks entry 2.
+**THE USER'S DECISION (2026-12-10): prove everything at the RING layer, then model it into
+field, ℚ, ℝ, ℂ.** Supersedes the narrower "flip the four `power` declarations" framing — the
+orientation defect is real but it is a symptom; the cause is that the whole evaluation theory
+sits one layer too high.
 
-| file | symbol | role |
+**MEASURED, and this is what makes the move safe:** `power` and `evalUpTo` are declared in
+`std/field/polynomial.b4m` but use only `mulF`, `addF`, `oneF`, `zeroF` — **no division, no
+inverses**. Across all fourteen facts about them, including the termination machinery and the
+root-finding lemma `aLinearFactorMultipliesTheEvaluation`, the count of `divF`/`recipF`/`invF`
+occurrences is **ZERO**, and the only field axiom cited anywhere is `field.addZeroRight`, which
+is a RING theorem (`std/ring.b4m:97`). `std/ring/polynomial.b4m` already has `oneR`, `mulR`,
+`addR`, `coeff` — and currently has NO `power` and NO `evalUpTo` at all, which is exactly the
+asymmetry.
+
+**Order of work — move first, flip once** (user's call), so the four concrete files are touched
+once rather than twice and the relocated definition lands already-correct:
+
+1. **Move `power` + `evalUpTo` + their ~14 facts** from `field/polynomial.b4m` into
+   `ring/polynomial.b4m`, flipping the orientation to `mul(power(a, prev n), a)` in the new home.
+   ~510 mentions of `power`/`evalUpTo` in the field file to re-point.
+2. **Field models or aliases them** from the ring layer.
+3. **Re-point the three concrete discharges** — `fieldpoly.power <- power` /`<- cpower` /
+   `<- qpower` in `real`, `complex`, `rational` polynomial files.
+
+| file | symbol | role today |
 |---|---|---|
-| `std/field/polynomial.b4m:2738` | `power` | the model SOURCE |
+| `std/ring/polynomial.b4m` | — | **has neither; the destination** |
+| `std/field/polynomial.b4m:2738` | `power`, `evalUpTo` | the model SOURCE today |
 | `std/real/polynomial.b4m:95` | `power` | discharges `fieldpoly.power <- power` |
 | `std/complex/polynomial.b4m:103` | `cpower` | discharges `fieldpoly.power <- cpower` |
 | `std/rational/polynomial.b4m:738` | `qpower` | discharges `fieldpoly.power <- qpower` |
 
-**This is NOT duplication to delete, and that matters for how it is done.** The three concrete
-files must each supply a definition block to discharge `fieldpoly.power` arm-for-arm
-(memory `definitional-discharge-in-models`), so **all four change together or the model stops
-discharging.** Not stageable.
+**Constraints that survive the reframing:**
 
-Two measured constraints:
+- **The concrete definition blocks must stay definition blocks.** A definitional axiom is
+  overloadable only by a definition, so a concrete `power` cannot become a plain alias of its
+  carrier's primitive — probed, error is explicit: *"'power' discharges the definition
+  'fieldpoly.power', so it must itself be a definition block"*. So the ~106-line termination
+  proof per concrete file STAYS. The win is correct orientation, citability against `d/dx xⁿ`,
+  and one proof of the evaluation theory instead of a field-layer one.
+- **All the discharges move together** or the models stop discharging
+  (memory `definitional-discharge-in-models`).
+- `revalUpTo`'s own termination machinery is INDEPENDENT of `power`'s — `power(a, prev k)` is a
+  value in its payload, not a recursive call. This change does not disturb it.
 
-- **The ~106-line termination proof in each file STAYS.** A definitional axiom is overloadable
-  only by a definition, so `power` cannot become an alias of the carrier's primitive — probed,
-  and the error is explicit: *"'power' discharges the definition 'fieldpoly.power', so it must
-  itself be a definition block"*. The win is correct orientation and citability, NOT line count.
-- `revalUpTo`'s own termination machinery is INDEPENDENT of `power`'s — `power(a, prev k)`
-  appears only as a value in its payload, not as a recursive call. So this change does not
-  disturb it.
+**Why memory `polynomial-layering-stops-at-ring` does NOT block this.** That ruling forbids
+INVENTING an abstract D[x]/UFD[x]. This is the opposite direction: pushing existing theory DOWN
+to the ring layer where its operations already live, not adding a layer.
 
-ℕ's `powerSucc` was the same defect one layer down and is already fixed (`2e73809f`); that flip
-is the worked precedent, including the lesson that `aata/` needs grepping too — three
-occurrences in `2.3-primes-exercises.md` and two integration tests asserted on the old output.
+**`field/units.power` is NOT the duplicate it looks like.** `field/units.b4m` has
+`sort F = field_order.OrderedField`; `field/polynomial.b4m` has `sort F = field.Field`.
+Polynomials need no order, so the polynomial layer cannot reuse the units power — it is declared
+on a strictly narrower sort. (No cycle would have blocked the import either; the sort mismatch
+is the whole reason.)
 
-**Open sub-question, decide before editing:** whether `field/polynomial.b4m` should declare a
-`power` at all, given it duplicates `field/units.power`. Adjacent to memory
-`polynomial-layering-stops-at-ring` (user ruling: no abstract D[x]/UFD[x]).
+**ℕ's `powerSucc` was the same orientation defect one layer down and is already fixed**
+(`2e73809f`) — that flip is the worked precedent, including the lesson that `aata/` needs
+grepping too: three occurrences in `2.3-primes-exercises.md` and two integration tests asserting
+on the old output.
 
 ## 2. Finish the polynomial work
 
