@@ -250,39 +250,28 @@ indexed version first would mean writing the bisection twice.
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
 
-## 8. The DERIVATIVE product rule, now that the limit product exists
+## 8. `d/dx xⁿ`, then `revalUpTo` — polynomial differentiation
 
-**Status: UNBLOCKED, not started.** The prerequisite that stood here — the product of two
-limits — is built (`std/real/continuity/arithmetic.b4m`:
-`theProductTendsToTheProduct`, `theProductIsContinuousWhereBothAre`,
-`aFunctionWithALimitIsBoundedNearThePoint`).
+**Status: UNBLOCKED, not started.** The product rule is proved
+(`std/real/differentiable/arithmetic.theProductsDerivativeIsTheProductRule`), together with the
+two facts it needed: `aDifferentiableFunctionIsContinuousThere` and, in
+`continuity/arithmetic.b4m`, `functionsAgreeingAwayFromAPointShareTheLimit`.
 
-`std/real/differentiable/arithmetic.b4m` has only `aConstantHasAVanishingDerivative` and
-`theIdentityHasDerivativeOne`. The product rule is the next piece, then `d/dx xⁿ` by induction,
-then `revalUpTo`, i.e. all of polynomial differentiation.
+What remains is `d/dx xⁿ = n·xⁿ⁻¹` by induction on `n` from the product rule and
+`theIdentityHasDerivativeOne`, then `revalUpTo` by induction, which is all of polynomial
+differentiation. Polynomial CONTINUITY is unblocked by the same work.
 
-**THE ONE MISSING FACT IS "DIFFERENTIABLE IMPLIES CONTINUOUS"**, which the corpus does not have
-in any form — the product rule wants it for `h(z) -> h(a)`. Its route is scoped and every step
-maps to an existing fact:
+**Two things worth not re-deriving.**
 
-1. the identity is continuous, so `z - a` tends to `0` (`theShiftTendsToTheShiftedLimit`);
-2. `theProductTendsToTheProduct` sends `q(z)*(z - a)` to `d*0`, which `polynomial(real)` makes `0`;
-3. that product AGREES WITH `f(z) - f(a)` only off `a` — which is what
-   `functionsAgreeingAwayFromAPointShareTheLimit` exists for, so the limit transfers;
-4. the sum transfer against the constant `f(a)` lifts `f(z) - f(a) -> 0` back to `f(z) -> f(a)`,
-   through the bridge a second time.
+A difference quotient is pinned only where `z != a`, while every limit transfer takes an
+UNCONDITIONAL pointwise spec. `functionsAgreeingAwayFromAPointShareTheLimit` is the bridge:
+`tendsTo`'s condition is `0 < dist(z, a)`, so a limit never reads the value AT the point, and a
+spec holding off `a` is as good as one holding everywhere. Expect to need it once per guarded
+equation — "differentiable implies continuous" uses it TWICE.
 
-The builders are all present (`std/real/function.b4m`): `aPointwiseShiftExists`,
-`aPointwiseProductExists`, `theIdentityFunctionExists`, `aConstantFunctionExists`.
-
-**What the limit work settled, and worth not re-deriving:** the decomposition
-`f·h − L·M = h·(f−L) + L·(h−M)` needs NO case split, because `h` is bounded near the point
-(it has a limit) and the second divisor `|L| + 1` is positive unconditionally. The textbook
-three-term split divides by `|L|` and `|M|` and so splits on whether either vanishes. Expect
-the derivative version to want the same shape.
-
-Polynomial CONTINUITY is also unblocked by the same work — `revalUpTo` recurses as
-`sum + coeff·power` and both transfers now exist.
+There is no quotient-of-a-sum fact in the corpus, and none is needed: identify a derived quotient
+by MULTIPLYING THROUGH by `(z − a)`, let `polynomial(real)` collapse it, then come back with
+`aFactorIsTheQuotientOfTheProduct`.
 
 ## 9. The CHAIN RULE wants a decision: classical, or Carathéodory?
 
