@@ -18,6 +18,12 @@ stable identifiers for the ledger, and nothing outside this file should cite the
 first place"). Two `std/` comments that did cite them were rewritten to describe the thing
 instead.
 
+**A RENUMBERING PASS IS PENDING** (user, 2026-12-10), to be done as part of the naming/docs
+audit rather than piecemeal. Until then the sequence has gaps where addressed entries were
+deleted — a gap is a RESOLVED entry, not an oversight. Entry 51 (the missing merge gate) is the
+most recent: `.git/hooks/pre-merge-commit` is now installed and verified in both directions, so
+the entry was deleted per the standing rule above.
+
 ---
 
 # PART 1 — STRUCTURAL GAPS
@@ -2165,54 +2171,6 @@ DECLARED nullary oper and wrong for a DEFINED one.
 
 `std/real/trig/pi.b4m` is the only instance in the corpus, so the reference would benefit
 from the example more than from a rule.
-
-## 51. THE MERGE GATE DOES NOT EXIST — `pre-commit` IS NOT RUN FOR A MERGE COMMIT
-
-`.git/hooks/pre-commit` skips the strict sweeps on any branch other than `main`, and states
-its safety argument in its own header:
-
-> merges to main in this repo are real merge COMMITS, not fast-forwards, so this same hook
-> fires on the merge and sweeps everything the branch brought with it. Nothing reaches main
-> unverified; the gate just moves from "every branch commit" to "the merge".
-
-**That is false.** `git merge` runs the `pre-merge-commit` hook, NOT `pre-commit`. From
-`man githooks`:
-
-> pre-merge-commit … is invoked by git-merge(1) … The default pre-merge-commit hook, when
-> enabled, runs the pre-commit hook, if the latter is enabled.
-
-The "default" is `.git/hooks/pre-merge-commit.sample`, which is not installed here —
-`pre-commit` is the only hook in the directory. So no merge has ever been strict-swept.
-Seventeen merges have landed on `main`.
-
-**Three paths, and only one is currently gated:**
-
-| path | hook that runs | state |
-|---|---|---|
-| ordinary commit on `main` | `pre-commit` | gated |
-| clean merge commit | `pre-merge-commit` | **NOTHING INSTALLED** |
-| conflicted merge | `pre-commit`, on the separate resolve commit | gated (by git's design) |
-| fast-forward | none — no commit is created | ungateable; use `--no-ff` |
-
-The fast-forward row is the one the header's wording hides: `main` not having moved makes a
-plain `git merge` a fast-forward, which creates no commit and so fires no hook at all. The
-`--no-ff` convention is load-bearing, not cosmetic.
-
-**The fix is one line**, a `pre-merge-commit` hook that delegates:
-
-```sh
-#!/bin/sh
-exec "$(dirname "$0")/pre-commit" "$@"
-```
-
-`pre-commit`'s `git diff --cached` compares the index against the FIRST parent during a
-merge, so it sees everything the branch brought and the existing `std/`-touched logic needs
-no change. NOT INSTALLED — a hook runs on every future merge, so it is the user's call.
-
-**Measured, both directions**, in a throwaway repo with a `std/` path and a `--no-ff` merge:
-a `pre-merge-commit` that prints `git diff --cached --name-only` lists exactly the file the
-branch brought (`std/b.b4m`); and with ONLY `pre-commit` installed, an ordinary commit prints
-its marker while the merge prints nothing at all.
 
 ## 52. `--fast` REJECTED TWO THINGS STRICT ACCEPTS, AND NOTHING WAS CHECKING THAT DIRECTION
 

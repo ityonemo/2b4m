@@ -351,5 +351,6 @@ unions as ordinary work rather than a blocker.
 
 ### Other, unordered
 
-- **`.git/hooks/pre-merge-commit`** is still not installed, so no merge has ever been
-  strict-swept (`PAINPOINTS.md` 51). Left for the user deliberately — it is their tooling.
+- **A PAINPOINTS renumbering pass**, to run with the docs audit in entry 3 rather than
+  piecemeal. Addressed entries are deleted and not renumbered, so the sequence has gaps; the
+  numbers are stable ledger identifiers and nothing outside that file should cite them.
