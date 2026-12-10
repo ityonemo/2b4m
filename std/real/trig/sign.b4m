@@ -28,6 +28,7 @@ theory real_units <<< "std/real/units.b4m"
 theory real_scaling <<< "std/real/scaling.b4m"
 theory series <<< "std/real/sequence/series.b4m"
 theory series_tail <<< "std/real/sequence/series/tail.b4m"
+theory convergence <<< "std/real/sequence/series/convergence.b4m"
 theory exp_summable <<< "std/real/exp/summable.b4m"
 theory real_trig <<< "std/real/trig.b4m"
 
@@ -1863,4 +1864,225 @@ proof
       sumUpTo(cosSeries(TWO), succ(succ(succ(succ(succ(succ(succ(succ(NAT_ZERO))))))))),
       add(neg(ONE), mul(add(ONE, ONE), recip(toReal(succ(succ(succ(NAT_ZERO))))))))
     [by rewrite the-sum-at-eight-is-the-sum-at-seven the-sum-at-seven-is-bounded]
+qed
+
+// -- a magnitude-dominated total is bounded ------------------------------------------------------
+
+// IF A SERIES' TERMS ARE DOMINATED IN MAGNITUDE, SO IS ITS TOTAL: `|term(a, i)| <= term(b, i)`
+// at every index, both summable, gives `|total(a)| <= total(b)`.
+//
+// Both directions are needed because `a` may ALTERNATE — which `cosSeries` does, so the
+// one-sided `convergence.aDominatedSeriesHasTheSmallerTotal` cannot be used alone. The negation
+// of `a` is dominated by the same `b` (a magnitude bound is symmetric), so applying the
+// one-sided theorem twice and assembling with `twoSidedBoundsGiveAMagnitudeBound` closes it.
+//
+// `std/real/trig/bound.b4m`'s `aDominatedSeriesIsNearItsFirstTerm` does this at a FIXED
+// threshold of 1; this is the same move with the dominating series left free, which is what a
+// bound at `x = 2` needs.
+lemma aMagnitudeDominatedTotalIsBounded: forall a, b: Series; forall ta, tb: Real;
+  (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+  summableTo(a, ta) -> summableTo(b, tb) ->
+  less_or_equal(abs(ta), tb)
+proof
+  @a-dominated-total-is-smaller |
+    forall x, y: Series; forall tx, ty: Real;
+      (forall i: Nat; less_or_equal(term(x, i), term(y, i))) ->
+      (forall i: Nat; less_or_equal(ZERO, term(y, i))) ->
+      summableTo(x, tx) -> summableTo(y, ty) ->
+      less_or_equal(tx, ty)
+    [using import(convergence) aDominatedSeriesHasTheSmallerTotal]
+  @a-negation-exists |
+    forall x: Series; exists z: Series; forall i: Nat; term(z, i) = neg(term(x, i))
+    [using import(series) pointwiseNegationOfSeriesExists]
+  @a-negation-sums-to-the-negation |
+    forall x, z: Series; forall tx: Real;
+      (forall i: Nat; term(z, i) = neg(term(x, i))) ->
+      summableTo(x, tx) -> summableTo(z, neg(tx))
+    [using import(convergence) aPointwiseNegationOfASummableSeriesSumsToTheNegation]
+  @two-sided-bounds-give-a-magnitude-bound |
+    forall x, c: Real;
+      less_or_equal(neg(c), x) -> less_or_equal(x, c) -> less_or_equal(abs(x), c)
+    [using import(real_abs) twoSidedBoundsGiveAMagnitudeBound]
+  @a-value-is-at-most-its-magnitude |
+    forall x: Real; less_or_equal(x, abs(x))
+    [using import(real_abs) aValueIsAtMostItsAbsoluteValue]
+  @the-negated-magnitude-is-a-lower-bound |
+    forall x: Real; less_or_equal(neg(abs(x)), x)
+    [using import(real_abs) theNegatedMagnitudeIsALowerBound]
+  @negation-flips |
+    forall x, y: Real; less_or_equal(x, y) -> less_or_equal(neg(y), neg(x))
+    [using import(real) negationFlipsLessOrEqual]
+  @at-most-transitive |
+    forall x, y, z: Real;
+      less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @magnitudes-are-never-negative |
+    forall x: Real; not less_than(abs(x), ZERO)
+    [using import(real_abs) absIsNonnegative]
+  @not-below-gives-at-least |
+    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(real) notLessThanImpliesLessOrEqual]
+  @double-negation |
+    forall x: Real; neg(neg(x)) = x
+    [using import(real) negNeg]
+  @generalize-a |
+    fix a: Series {
+      @generalize-b |
+        fix b: Series {
+          @generalize-ta |
+            fix ta: Real {
+              @generalize-tb |
+                fix tb: Real {
+                  @given-dominated |
+                    assume forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i)) {
+                      @given-a-sums |
+                        assume summableTo(a, ta) {
+                          @given-b-sums |
+                            assume summableTo(b, tb) {
+                              @dominated |
+                                forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))
+                                [by hypothesis given-dominated]
+                              @a-sums |
+                                summableTo(a, ta)
+                                [by hypothesis given-a-sums]
+                              @b-sums |
+                                summableTo(b, tb)
+                                [by hypothesis given-b-sums]
+                              // `b`'s terms are nonnegative, dominating a magnitude
+                              @generalize-nonneg-index |
+                                fix i: Nat {
+                                  @the-magnitude-is-not-negative |
+                                    not less_than(abs(term(a, i)), ZERO)
+                                    [using specialize magnitudes-are-never-negative(term(a, i))]
+                                  @the-magnitude-is-nonnegative |
+                                    less_or_equal(ZERO, abs(term(a, i)))
+                                    [using specialize not-below-gives-at-least(abs(term(a, i)), ZERO) the-magnitude-is-not-negative]
+                                  @the-domination-at-i |
+                                    less_or_equal(abs(term(a, i)), term(b, i))
+                                    [using specialize dominated(i)]
+                                  @discharge-nonneg-index |
+                                    less_or_equal(ZERO, term(b, i))
+                                    [using specialize at-most-transitive(ZERO, abs(term(a, i)), term(b, i)) the-magnitude-is-nonnegative the-domination-at-i]
+                                }
+                              @the-dominator-is-nonnegative |
+                                forall i: Nat; less_or_equal(ZERO, term(b, i))
+                                [by generalize generalize-nonneg-index]
+                              // UPPER: a's terms are under their magnitudes, so under b's
+                              @generalize-upper-index |
+                                fix i: Nat {
+                                  @the-value-under-its-magnitude |
+                                    less_or_equal(term(a, i), abs(term(a, i)))
+                                    [using specialize a-value-is-at-most-its-magnitude(term(a, i))]
+                                  @the-domination-here |
+                                    less_or_equal(abs(term(a, i)), term(b, i))
+                                    [using specialize dominated(i)]
+                                  @discharge-upper-index |
+                                    less_or_equal(term(a, i), term(b, i))
+                                    [using specialize at-most-transitive(term(a, i), abs(term(a, i)), term(b, i)) the-value-under-its-magnitude the-domination-here]
+                                }
+                              @a-is-dominated |
+                                forall i: Nat; less_or_equal(term(a, i), term(b, i))
+                                [by generalize generalize-upper-index]
+                              @the-total-is-under |
+                                less_or_equal(ta, tb)
+                                [using specialize a-dominated-total-is-smaller(a, b, ta, tb) a-is-dominated the-dominator-is-nonnegative a-sums b-sums]
+                              // LOWER: the negation of a is dominated by the same b
+                              @the-negation-exists |
+                                exists z: Series; forall i: Nat; term(z, i) = neg(term(a, i))
+                                [using specialize a-negation-exists(a)]
+                              @with-the-negation |
+                                unpack z: Series from the-negation-exists {
+                                  @the-negated-terms |
+                                    forall i: Nat; term(z, i) = neg(term(a, i))
+                                    [by hypothesis with-the-negation]
+                                  @the-negation-sums |
+                                    summableTo(z, neg(ta))
+                                    [using specialize a-negation-sums-to-the-negation(a, z, ta) the-negated-terms a-sums]
+                                  @generalize-lower-index |
+                                    fix i: Nat {
+                                      @the-negated-term-at-i |
+                                        term(z, i) = neg(term(a, i))
+                                        [using specialize the-negated-terms(i)]
+                                      @the-lower-bound-on-the-value |
+                                        less_or_equal(neg(abs(term(a, i))), term(a, i))
+                                        [using specialize the-negated-magnitude-is-a-lower-bound(term(a, i))]
+                                      @the-negated-value-is-under-the-magnitude |
+                                        less_or_equal(neg(term(a, i)), neg(neg(abs(term(a, i)))))
+                                        [using specialize negation-flips(neg(abs(term(a, i))), term(a, i)) the-lower-bound-on-the-value]
+                                      @the-doubled-negation |
+                                        neg(neg(abs(term(a, i)))) = abs(term(a, i))
+                                        [using specialize double-negation(abs(term(a, i)))]
+                                      @the-negated-value-under-its-magnitude |
+                                        less_or_equal(neg(term(a, i)), abs(term(a, i)))
+                                        [by rewrite the-doubled-negation the-negated-value-is-under-the-magnitude]
+                                      @the-domination-at-the-index |
+                                        less_or_equal(abs(term(a, i)), term(b, i))
+                                        [using specialize dominated(i)]
+                                      @the-negated-value-is-dominated |
+                                        less_or_equal(neg(term(a, i)), term(b, i))
+                                        [using specialize at-most-transitive(neg(term(a, i)), abs(term(a, i)), term(b, i)) the-negated-value-under-its-magnitude the-domination-at-the-index]
+                                      @discharge-lower-index |
+                                        less_or_equal(term(z, i), term(b, i))
+                                        [by rewrite the-negated-term-at-i the-negated-value-is-dominated]
+                                    }
+                                  @the-negation-is-dominated |
+                                    forall i: Nat; less_or_equal(term(z, i), term(b, i))
+                                    [by generalize generalize-lower-index]
+                                  @the-negated-total-is-under |
+                                    less_or_equal(neg(ta), tb)
+                                    [using specialize a-dominated-total-is-smaller(z, b, neg(ta), tb) the-negation-is-dominated the-dominator-is-nonnegative the-negation-sums b-sums]
+                                  @the-lower-bound-doubly-negated |
+                                    less_or_equal(neg(tb), neg(neg(ta)))
+                                    [using specialize negation-flips(neg(ta), tb) the-negated-total-is-under]
+                                  @the-doubled-total |
+                                    neg(neg(ta)) = ta
+                                    [using specialize double-negation(ta)]
+                                  @the-lower-bound |
+                                    less_or_equal(neg(tb), ta)
+                                    [by rewrite the-doubled-total the-lower-bound-doubly-negated]
+                                  @conclusion-inner |
+                                    less_or_equal(abs(ta), tb)
+                                    [using specialize two-sided-bounds-give-a-magnitude-bound(ta, tb) the-lower-bound the-total-is-under]
+                                }
+                              @conclusion-after-the-negation |
+                                less_or_equal(abs(ta), tb)
+                                [by unpacked with-the-negation]
+                            }
+                          @conclusion-b-sums |
+                            summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                            [by discharge given-b-sums]
+                        }
+                      @conclusion-a-sums |
+                        summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                        [by discharge given-a-sums]
+                    }
+                  @conclusion-at-tb |
+                    (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+                      summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                    [by discharge given-dominated]
+                }
+              @discharge-tb |
+                forall tb: Real;
+                  (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+                  summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+                [by generalize generalize-tb]
+            }
+          @discharge-ta |
+            forall ta, tb: Real;
+              (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+              summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+            [by generalize generalize-ta]
+        }
+      @discharge-b |
+        forall b: Series; forall ta, tb: Real;
+          (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+          summableTo(a, ta) -> summableTo(b, tb) -> less_or_equal(abs(ta), tb)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Series; forall ta, tb: Real;
+      (forall i: Nat; less_or_equal(abs(term(a, i)), term(b, i))) ->
+      summableTo(a, ta) -> summableTo(b, tb) ->
+      less_or_equal(abs(ta), tb)
+    [by generalize generalize-a]
 qed
