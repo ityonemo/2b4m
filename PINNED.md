@@ -158,7 +158,7 @@ every approximation respects is respected by the thing approximated. The separat
 the mechanism, with a HALVING, because the integral's approximations give a weak bound
 (`|int| - |sum| <= eps`) and the separation reads a strict one.
 
-`std/normed/integral.b4m` gained the norm laws proper — `theZeroHasNoSize`,
+`std/real/normed-integral.b4m` gained the norm laws proper — `theZeroHasNoSize`,
 `theNormOfASumIsAtMostTheSumOfNorms`, `aNonnegativeScalingMultipliesTheNorm`, and
 `theNormIsTheDistanceFromZero`, which ties the size family to the difference family the epsilon
 machinery reads. Then the Riemann-sum bound by induction, the reverse triangle inequality, and
@@ -176,14 +176,14 @@ function's integral over a closed contour vanishes, forcing the whole to be zero
 are absent:
 
   - the integral of an AFFINE function over a closed contour is zero (needs integral linearity,
-    which `std/normed/integral.b4m` does not yet have — sums and scalings of integrands)
+    which `std/real/normed-integral.b4m` does not yet have — sums and scalings of integrands)
   - NESTED INTERVALS / shrinking sets converge to a point (nothing in std does this)
   - the triangle SUBDIVISION geometry itself, and the 4-way split of the boundary integral
 
 Integral linearity is the one to build next: Goursat needs it, and so does every other
 integration argument.
 
-STEP 1 IS DONE: `std/normed/integral.b4m`, 8 theorems, 11 axioms all exercised, no holes.
+STEP 1 IS DONE: `std/real/normed-integral.b4m`, 8 theorems, 11 axioms all exercised, no holes.
 
 The parameter is REAL and the integrand is NOT, which is the shape of the whole file:
 partitions, widths and the mesh are real; summands and the integral are `Value`s. The carrier
@@ -423,10 +423,13 @@ Three claims in this area that were wrong and are now measured:
 
 ## 13. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
 
-**Status: USER QUESTION 2026-12-10, measured and deliberately deferred.** The observation that
-raised it is correct: `tendsTo`, `continuousAt` and `isDerivativeAt` are all linear, so they
-share arithmetic parameters and their sum/scaling theorems have a common shape. The question is
-whether to abstract that shape. **Not yet — and the measurement says why.**
+**Status: USER QUESTION 2026-12-10, measured and deliberately deferred. WAIT UNTIL WE HAVE
+VECTORS before revisiting** (user's call, 2026-12-10) — linearity is a vector-space notion, and
+abstracting it off a bare `Fn` would mean inventing the structure ad hoc here and then
+reconciling it with the real thing later. The observation that raised the question is correct:
+`tendsTo`, `continuousAt` and `isDerivativeAt` are all linear, so they share arithmetic
+parameters and their sum/scaling theorems have a common shape. The question is whether to
+abstract that shape. **Not yet — and the measurement says why.**
 
 **The duplication is shallower than the statements suggest.** In
 `std/real/continuity/arithmetic.b4m`:
@@ -461,7 +464,15 @@ which is the expensive part.
    layer. The corpus has already abstracted limits once, along the axis where the ε–δ proofs
    actually live; linearity is a different axis.
 
-There is no `vector`, `linear` or `module` theory in `std/` — this would be greenfield.
+There is no `vector`, `linear` or `module` theory in `std/` — so this would be greenfield under
+that name. But note **`std/real/normed-integral.b4m`** (item 6, step 1) already axiomatizes a
+normed real vector space at its `Value` carrier, and VERIFIED 2026-12-10 it is the real thing,
+not just the vocabulary: `ZERO`, `add`, `scale(Real, Value)`, `sub`, `abs` with
+`addingIsAssociative`, `addingIsCommutative`, `addingZeroChangesNothing`,
+`aScalingDistributesOverASum`, plus the norm axioms — discharged by ℝ with `mul` and by ℂ with
+`mul(fromReal(r), z)`. That is the nearest thing to a vector layer in the tree and the natural
+seed for one; check it before starting fresh. What it does NOT have is a `scale`-by-`Real`
+unit/compatibility law, nor `Fn` as a carrier — the latter is exactly what this item needs.
 
 **THE ACTUAL GAP, and the trigger to revisit.** `differentiable/arithmetic.b4m` has the
 constant, identity, product and power rules but **no sum rule and no scaling rule**. Those are
@@ -469,9 +480,11 @@ missing, not abstracted. Build them as ordinary theorems citing `theSumTendsToTh
 `theScalingTendsToTheScaling` — the same cheap corollary route the `continuousAt` pair already
 uses. That makes the sum/scale pattern exist in TRIPLICATE (limits, continuity, derivatives;
 series has its own in `pointwiseSumOfSeriesExists` / `aScaledSeriesExists`), which is where
-abstraction normally starts to earn its cost. **Revisit then, not before** — abstracting from
-two instances when one pair is already a thin corollary means paying for `Fn`'s restructuring
-and getting back mostly statement-shuffling.
+abstraction normally starts to earn its cost. But that is the EARLIEST sensible moment, not the
+trigger on its own: **the gate is vectors** (above). Abstracting from two instances when one
+pair is already a thin corollary means paying for `Fn`'s restructuring and getting back mostly
+statement-shuffling — and paying for it twice if a vector/module layer later wants `Fn` shaped
+its own way.
 
 **Related.** Item 1 asks the same "can we abstract the algebra?" question for ℂ convergence and
 reaches a compatible answer: a ring alone is not enough, it needs a norm, and the one unknown is
