@@ -335,29 +335,33 @@ whether `polynomial_quantified` canonicalizes over an abstract sort. If a normed
 lands, check whether it subsumes this item before building anything separate. Item 9 (the chain
 rule) is the work that would naturally bring the derivative sum/scale rules in.
 
-## 10. NAMING UNIFORMITY: a sub-topic file must not RENAME the sort it inherits
+## 10. A SYSTEMATIC NAMING AUDIT — settle the conventions, then sweep
 
-**Status: USER RULING 2026-12-10, measured, NOT started.** The rule: **do not change `Ring` to
-`R`, or `Field` to `F`, in ANY sub-topic `.b4m` file.** A sub-topic inherits its parent
-theory's sort and should spell it the parent's way. This is general — not specific to the
-polynomial tower where it was noticed.
+**Status: USER DIRECTION 2026-12-10, measured, NOT started.** Two related questions surfaced
+together, and they must be SETTLED AS ONE before any editing, because the answer to the second
+decides whether the first is even a violation. **The deliverable is a written convention in
+`.claude/rules/std-guide.md` plus a sweep that makes the corpus match it** — not a sweep first.
 
-**Why it matters, beyond consistency.** A renamed sort reads as a DIFFERENT sort to someone
-scanning the file, and that mis-read has already cost real time: `ring_poly.R` looked like an
-abstract parameter distinct from `ring.Ring`, which is why the "true lift" of the evaluation
-theory was attempted at all. (It then failed for the genuine reason — `Real` is not
-`ring.Ring`, since a concrete carrier MODELS the ring rather than instantiating it, so
-`ring_poly.power` cannot be applied to a `Real` at all: `expected sort 'Ring', got 'Real'`.)
-Verified while measuring: `sort R = ring.Ring` is a TRUE alias — a fact stated over
-`ring_poly.R` discharges a goal written `ring.Ring` — so the rename buys nothing semantically.
-It is pure spelling.
+### Question A — may a sub-topic file RENAME the sort it inherits?
 
-**MEASURED — 24 single-letter sort aliases under `std/`, of which FIVE are genuine renames.**
-The other 19 faithfully propagate an already-renamed sort downstream (or are `sort Q =
-rational.Q`, where `Q` is the origin's own name and so is correct). So there are five root
-causes, each spawning a chain:
+**User ruling: no.** Do not change `Ring` to `R`, or `Field` to `F`, in any sub-topic `.b4m`
+file; a sub-topic should spell its parent theory's sort the parent's way.
 
-| file | today | should be |
+**Why it matters beyond tidiness.** A renamed sort reads as a DIFFERENT sort, and that mis-read
+cost real time: `ring_poly.R` looked like an abstract parameter distinct from `ring.Ring`,
+which is why a "true lift" of the evaluation theory was attempted at all. Verified while
+measuring that `sort R = ring.Ring` is a TRUE alias — a fact stated over `ring_poly.R`
+discharges a goal written `ring.Ring` — so the rename buys nothing semantically. It is pure
+spelling. (The lift then failed for an unrelated and genuine reason: a concrete carrier MODELS
+the ring rather than instantiating it, so `ring_poly.power` cannot be applied to a `Real` at
+all — `expected sort 'Ring', got 'Real'`.)
+
+**MEASURED: 24 single-letter sort aliases under `std/`, of which FIVE are genuine renames.**
+The other 19 faithfully propagate an already-renamed sort downstream, or are
+`sort Q = rational.Q` where `Q` is the origin's own name. Five root causes, each spawning a
+chain:
+
+| file | today | parent's spelling |
 |---|---|---|
 | `std/ring/polynomial.b4m:39` | `sort R = ring.Ring` | `Ring` |
 | `std/ring/factor.b4m:26` | `sort R = ring.Ring` | `Ring` |
@@ -365,23 +369,55 @@ causes, each spawning a chain:
 | `std/field/units.b4m:19` | `sort F = field_order.OrderedField` | `OrderedField` |
 | `std/subgroup/product.b4m:26` | `sort G = subgroup.Grp` | `Grp` |
 
-Downstream propagators to follow: `field/poly-units.b4m`, `field/zero-count.b4m`,
-`ring/factor-examples.b4m`, `ring/first-isomorphism.b4m`, `ring/polynomial/monomial.b4m`,
-`group/{correspondence,first-isomorphism,third-isomorphism}.b4m` (all `= group_factor.G`), and
-the ten `rational/*` files (already correct — leave them).
+Downstream propagators to follow once the roots change: `field/poly-units.b4m`,
+`field/zero-count.b4m`, `ring/factor-examples.b4m`, `ring/first-isomorphism.b4m`,
+`ring/polynomial/monomial.b4m`, `group/{correspondence,first-isomorphism,third-isomorphism}.b4m`
+(all `= group_factor.G`). The ten `rational/*` files are already correct — leave them.
 
-**THE RULE TEXT NEEDS THE SORT CASE ADDED — checked, and there is no contradiction to undo.**
-`.claude/rules/std-guide.md:163` ("A POLYNOMIAL file is a root concept parameterized over its
-coefficients … the bare names go to the degree/index arithmetic") is about CONST and OPERATOR
-prefixing — its examples are `IZEROP` and `INT_ZERO` — and says nothing about sort names.
-Likewise `agents/style-guide.md`'s single-letter table reserves `a, b, c` for BINDERS over an
-abstract structure, which is a different question: `forall a: Ring` keeps its conventional
-one-letter binder under this rule. So the sweep needs a NEW line in the std-guide's naming
-section stating the sort rule, not a rewrite of an opposing one.
+### Question B — should `Q`, `R`, `C` be ANOINTED, retiring `Real`/`Complex`/`Rational`?
 
-**Mechanics, from the ℕ-power flip (`2e73809f`) and the ring-evaluation branch:** use
-`2b4m edit rename`, which refuses a taken name and leaves QUALIFIED names alone (a qualified
-name belongs to its source theory). Expect theorem counts to stay IDENTICAL across the sweep —
-that is the signal it carried no mathematics. And grep `aata/` as well as `std/`: the ℕ flip
-missed three occurrences in `aata/2.3-primes-exercises.md` plus two integration tests that
-assert on their output.
+**User's proposal, and it points the opposite way from A's letter-avoidance:** ℚ, ℝ, ℂ are
+universally-read mathematical NAMES rather than abbreviations, so they may deserve to be the
+canonical spellings — never `Real`, `Complex`, `Rational`.
+
+**THE CORPUS IS ALREADY INCONSISTENT AT THE ORIGIN, which is the strongest argument that this
+is drift rather than convention:** `std/rational.b4m:44` declares `sort Q`, while
+`std/real.b4m:28` declares `sort Real` and `std/complex.b4m:17` declares `sort Complex`. ℚ is
+already anointed; the other two are not.
+
+Scale, measured: `Real` ~9599 occurrences, `Q` ~2414, `Complex` ~1144 across `std/` and
+`aata/`.
+
+**THE BLOCKER, and it is why A and B must be settled together: `R` and `C` are ALREADY TAKEN
+for abstract structures.** `std/ring/isomorphism.b4m:129` declares `sort C` ("the third ring,
+for transitivity"), and four files use `R` for an abstract ring. So anointing `R` = ℝ and
+`C` = ℂ collides head-on with the very single-letter aliases Question A wants to remove —
+which is tidy if A is done FIRST (it vacates `R` and `C`), and a hard conflict if B is done
+first. **Order: settle both rules, apply A, then B.** Note `std/ring/isomorphism.b4m`'s `C` is
+a BARE declaration, not an alias, so A as stated does not reach it; the audit must decide its
+new name separately (`RingC`? `Third`?).
+
+### What else the audit should cover, since it is opening the question anyway
+
+- **The BINDER rule is a DIFFERENT question and should be stated as such.** `agents/style-guide.md`'s
+  single-letter table reserves `a, b, c` for binders over an abstract structure and `x, y` for
+  reals; `forall a: Ring` keeps its conventional one-letter binder under any answer above. The
+  audit should say explicitly that the SORT rule and the BINDER rule are independent, because
+  today a reader can mistake one for licence for the other.
+- **No contradiction to undo in the existing rule text — checked.**
+  `.claude/rules/std-guide.md:163` ("A POLYNOMIAL file is a root concept parameterized over its
+  coefficients … the bare names go to the degree/index arithmetic") is about CONST and OPERATOR
+  prefixing; its examples are `IZEROP` and `INT_ZERO`. It says nothing about sort names. So the
+  sweep needs a NEW line stating the sort rule, not a rewrite of an opposing one.
+- **The visitor-prefix rule is already written and already swept once** (`nat_`/`INT_`/`real_`,
+  ~4770 uses cleared over eight commits ending `1009499`, plus ~1300 more in a second pass).
+  Worth re-measuring for fresh drift while the audit is open rather than assuming it held.
+
+### Mechanics, from the ℕ-power flip (`2e73809f`) and the ring-evaluation branch
+
+Use `2b4m edit rename`: it refuses a taken name and leaves QUALIFIED names alone, since a
+qualified name belongs to its source theory and is never the local file's to respell. Expect
+theorem counts to stay IDENTICAL across the sweep — that is the signal it carried no
+mathematics. Vacate outgoing bare names BEFORE the incoming ones arrive, or they collide
+mid-rename. And grep `aata/` as well as `std/`: the ℕ flip missed three occurrences in
+`aata/2.3-primes-exercises.md` plus two integration tests asserting on their output.
