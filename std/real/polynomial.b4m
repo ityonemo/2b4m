@@ -17,6 +17,7 @@ theory fieldpoly <<< "std/field/polynomial.b4m"
 theory ring <<< "std/ring.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory peano <<< "std/peano.b4m"
+theory real_units <<< "std/real/units.b4m"
 
 sort Real = real.Real
 sort Nat = peano.Nat
@@ -94,7 +95,7 @@ axiom rDegreeBoundsTheCoefficients: forall p: RPoly;
 // guarded (`requires n != ZERO`), and the arm's own condition discharges it.
 oper power(a: Real, n: Nat) => Real:
   power(a, NAT_ZERO) = real.ONE;
-  power(a, n) = real.mul(a, power(a, peano.prev(n))) when n != NAT_ZERO.
+  power(a, n) = real.mul(power(a, peano.prev(n)), a) when n != NAT_ZERO.
   termination(peano): _, {powerIsGrounded, powerGrounded}
 
 // Horner-free evaluation: the first `k` terms, each `rcoeff(p, i) * a^i`. The recursion
@@ -281,6 +282,7 @@ intheory theRealSumIsDeterminedByItsCoefficients
 intheory theRealNegationIsDeterminedByItsCoefficients
 intheory theRealProductIsDeterminedByItsCoefficients
 intheory theRealMonomialIsDeterminedByItsCoefficients
+intheory theTwoPowersAgree
 
 // ℝ[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
@@ -671,11 +673,11 @@ qed
 // than the clause, so the clause's guard never reaches them.
 theorem rPowerSucc:
   forall a: Real; forall n: Nat;
-  power(a, peano.succ(n)) = real.mul(a, power(a, n))
+  power(a, peano.succ(n)) = real.mul(power(a, n), a)
 proof
   @the-recursive-clause |
     forall a2: Real; forall n2: Nat;
-      n2 != NAT_ZERO -> power(a2, n2) = real.mul(a2, power(a2, peano.prev(n2)))
+      n2 != NAT_ZERO -> power(a2, n2) = real.mul(power(a2, peano.prev(n2)), a2)
     [by definition(1) power]
   @prev-undoes-succ |
     forall n: Nat; peano.prev(peano.succ(n)) = n
@@ -691,22 +693,22 @@ proof
             peano.succ(n) != NAT_ZERO
             [using specialize a-successor-is-never-zero(n)]
           @clause-at-the-successor |
-            power(a, peano.succ(n)) = real.mul(a, power(a, peano.prev(peano.succ(n))))
+            power(a, peano.succ(n)) = real.mul(power(a, peano.prev(peano.succ(n))), a)
             [using specialize the-recursive-clause(a, peano.succ(n)) succ-n-is-nonzero]
           @prev-of-succ-n |
             peano.prev(peano.succ(n)) = n
             [using specialize prev-undoes-succ(n)]
           @conclusion-step-at-a-n |
-            power(a, peano.succ(n)) = real.mul(a, power(a, n))
+            power(a, peano.succ(n)) = real.mul(power(a, n), a)
             [by rewrite prev-of-succ-n clause-at-the-successor]
         }
       @discharge-n |
-        forall n: Nat; power(a, peano.succ(n)) = real.mul(a, power(a, n))
+        forall n: Nat; power(a, peano.succ(n)) = real.mul(power(a, n), a)
         [by generalize generalize-n]
     }
   @conclusion |
     forall a: Real; forall n: Nat;
-      power(a, peano.succ(n)) = real.mul(a, power(a, n))
+      power(a, peano.succ(n)) = real.mul(power(a, n), a)
     [by generalize generalize-a]
 qed
 
@@ -3967,5 +3969,83 @@ proof
       rcoeff(v, k) = a and ((not (i = k)) -> rcoeff(v, i) = ZERO)) ->
       (forall i: Nat;
       rcoeff(w, k) = a and ((not (i = k)) -> rcoeff(w, i) = ZERO)) -> v = w
+    [by generalize generalize-a]
+qed
+
+// THIS FILE'S `power` AND ℝ'S OWN `power` ARE THE SAME FUNCTION. The polynomial layer needs a
+// CONSTRUCTED power (a definition block, to discharge `ring_poly.power` arm-for-arm through the
+// model), while `real/units.b4m` declares ℝ's as a primitive with two axioms. Both recurse the
+// same way — `power(a, 0) = 1` and `power(a, succ n) = power(a, n) · a` — so an induction on the
+// exponent identifies them, and a caller may move a fact between the two freely.
+//
+// WITHOUT THIS BRIDGE the two are unrelated symbols: `d/dx xⁿ` is stated about ℝ's `power` and
+// `revalUpTo` is built on this one, so polynomial differentiation cannot cite the power rule.
+
+
+// Both now have powerZero = ONE and powerSucc = mul(power, x). Induction should identify them.
+theorem theTwoPowersAgree: forall a: Real; forall n: Nat;
+  power(a, n) = real.power(a, n)
+proof
+  @poly-zero |
+    forall a: Real; power(a, peano.ZERO) = real.ONE
+    [by cite rPowerZero]
+  @poly-succ |
+    forall a: Real; forall n: Nat;
+      power(a, peano.succ(n)) = real.mul(power(a, n), a)
+    [by cite rPowerSucc]
+  @units-zero |
+    forall x: Real; real.power(x, peano.ZERO) = real.ONE
+    [using import(real_units) powerZero]
+  @units-succ |
+    forall x: Real; forall n: Nat;
+      real.power(x, peano.succ(n)) = real.mul(real.power(x, n), x)
+    [using import(real_units) powerSucc]
+  @generalize-a |
+    fix a: Real {
+      @poly-at-zero |
+        power(a, peano.ZERO) = real.ONE
+        [using specialize poly-zero(a)]
+      @units-at-zero |
+        real.power(a, peano.ZERO) = real.ONE
+        [using specialize units-zero(a)]
+      @base-case |
+        power(a, peano.ZERO) = real.power(a, peano.ZERO)
+        [using chain poly-at-zero units-at-zero]
+      @induction-step |
+        fix k: Nat {
+          @given-inductive-hypothesis |
+            assume power(a, k) = real.power(a, k) {
+              @inductive-hypothesis |
+                power(a, k) = real.power(a, k)
+                [by hypothesis given-inductive-hypothesis]
+              @poly-at-succ |
+                power(a, peano.succ(k)) = real.mul(power(a, k), a)
+                [using specialize poly-succ(a, k)]
+              @units-at-succ |
+                real.power(a, peano.succ(k)) = real.mul(real.power(a, k), a)
+                [using specialize units-succ(a, k)]
+              @the-products-agree |
+                real.mul(power(a, k), a) = real.mul(real.power(a, k), a)
+                [using simplify inductive-hypothesis]
+              @conclusion-at-succ |
+                power(a, peano.succ(k)) = real.power(a, peano.succ(k))
+                [using chain poly-at-succ the-products-agree units-at-succ]
+            }
+          @conclusion-at-k |
+            power(a, k) = real.power(a, k) ->
+              power(a, peano.succ(k)) = real.power(a, peano.succ(k))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-k |
+        forall k: Nat;
+          power(a, k) = real.power(a, k) ->
+          power(a, peano.succ(k)) = real.power(a, peano.succ(k))
+        [by generalize induction-step]
+      @conclusion-for-all-n |
+        forall n: Nat; power(a, n) = real.power(a, n)
+        [using instantiation peano.induction((fun m: Nat => power(a, m) = real.power(a, m))) base-case induction-step-for-all-k]
+    }
+  @conclusion |
+    forall a: Real; forall n: Nat; power(a, n) = real.power(a, n)
     [by generalize generalize-a]
 qed
