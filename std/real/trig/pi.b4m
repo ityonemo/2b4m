@@ -9,6 +9,7 @@
 // `cos` runs POSITIVE to NEGATIVE on `[0, 2]`. So it is applied to `neg(cos)`, whose continuity
 // is `continuity.aPointwiseNegationIsContinuous`.
 theory real <<< "std/real.b4m"
+theory real_abs <<< "std/real/abs.b4m"
 
 theory function <<< "std/real/function.b4m"
 theory continuity <<< "std/real/continuity.b4m"
@@ -30,8 +31,14 @@ oper apply = function.apply
 pred continuousAt = continuity.continuousAt
 pred straddles = ivt.straddles
 
+oper add = real.add
+oper sub = real.sub
+oper abs = real_abs.abs
 oper cos = real_trig.cos
 oper sin = real_trig.sin
+
+// the distance the IVT layer uses, spelled locally so the cited statements match
+define ivt_dist(x, y) = abs(sub(x, y))
 
 // -- the set whose supremum is π/2 ---------------------------------------------------------------
 //
@@ -508,4 +515,178 @@ proof
       and (forall b: Real;
       (forall x: Real; cosPositiveUpTo(x) -> less_or_equal(x, b)) -> less_or_equal(m, b))
     [using instantiation real.completeness((fun x: Real => cosPositiveUpTo(x))) the-set-is-nonempty a-bound-exists]
+qed
+
+// -- two small facts the sign branches need ------------------------------------------------------
+
+// The negation of a negative is positive.
+lemma theNegationOfANegativeIsPositive: forall y: Real;
+  less_than(y, ZERO) -> less_than(ZERO, neg(y))
+proof
+  @negation-flips-both-ways |
+    forall x, y: Real; less_than(x, y) iff less_than(neg(y), neg(x))
+    [using import(real) negationFlipsLessThan]
+  @neg-zero-is-zero |
+    neg(ZERO) = ZERO
+    [using import(real) negZero]
+  @generalize-value |
+    fix y: Real {
+      @given-negative |
+        assume less_than(y, ZERO) {
+          @the-value-is-negative |
+            less_than(y, ZERO)
+            [by hypothesis given-negative]
+          @the-flip-at-the-value |
+            less_than(y, ZERO) iff less_than(neg(ZERO), neg(y))
+            [using specialize negation-flips-both-ways(y, ZERO)]
+          @the-flipped-bound |
+            less_than(neg(ZERO), neg(y))
+            [using tautology the-flip-at-the-value the-value-is-negative]
+          @conclusion-positive |
+            less_than(ZERO, neg(y))
+            [by rewrite neg-zero-is-zero the-flipped-bound]
+        }
+      @conclusion-at-the-value |
+        less_than(y, ZERO) -> less_than(ZERO, neg(y))
+        [by discharge given-negative]
+    }
+  @conclusion |
+    forall y: Real; less_than(y, ZERO) -> less_than(ZERO, neg(y))
+    [by generalize generalize-value]
+qed
+
+// A POINT JUST BELOW IS WITHIN THE GAP: if `c − d < x <= c` then `|x − c| < d`. The magnitude is
+// symmetric, `c − x` is nonnegative so is its own magnitude, and the left bound puts it under
+// `d`.
+lemma aPointJustBelowIsWithinTheGap: forall x, c, d: Real;
+  less_than(sub(c, d), x) -> less_or_equal(x, c) -> less_than(ZERO, d) ->
+  less_than(ivt_dist(x, c), d)
+proof
+  @the-magnitude-is-symmetric |
+    forall a, b: Real; abs(sub(a, b)) = abs(sub(b, a))
+    [using import(real_abs) absOfADifferenceIsSymmetric]
+  @the-magnitude-of-a-nonnegative |
+    forall a: Real; (not less_than(a, ZERO)) -> abs(a) = a
+    [using import(real_abs) absOfANonnegativeIsItself]
+  @a-nonpositive-difference-means-at-most |
+    forall a, b: Real; less_or_equal(sub(a, b), ZERO) iff less_or_equal(a, b)
+    [using import(real) aNonpositiveDifferenceMeansAtMost]
+  @negation-flips |
+    forall a, b: Real; less_or_equal(a, b) -> less_or_equal(neg(b), neg(a))
+    [using import(real) negationFlipsLessOrEqual]
+  @at-most-is-not-above-both-ways |
+    forall a, b: Real; less_or_equal(a, b) iff (not less_than(b, a))
+    [using import(real) lessOrEqualIsNotGreater]
+  @neg-zero-is-zero |
+    neg(ZERO) = ZERO
+    [using import(real) negZero]
+  @the-reversed-difference |
+    forall a, b: Real; neg(sub(a, b)) = sub(b, a)
+    [using polynomial_quantified(real)]
+  @add-strictly-on-the-right |
+    forall a, b, c2: Real; less_than(a, b) -> less_than(add(a, c2), add(b, c2))
+    [using import(real) lessThanAddRight]
+  @generalize-point |
+    fix x: Real {
+      @generalize-centre |
+        fix c: Real {
+          @generalize-gap |
+            fix d: Real {
+              @given-above-the-gap |
+                assume less_than(sub(c, d), x) {
+                  @given-under-the-centre |
+                    assume less_or_equal(x, c) {
+                      @given-the-gap-positive |
+                        assume less_than(ZERO, d) {
+                          @above-the-gap |
+                            less_than(sub(c, d), x)
+                            [by hypothesis given-above-the-gap]
+                          @under-the-centre |
+                            less_or_equal(x, c)
+                            [by hypothesis given-under-the-centre]
+                          // c − x is nonnegative, so |c − x| = c − x
+                          @the-difference-is-nonpositive |
+                            less_or_equal(sub(x, c), ZERO) iff less_or_equal(x, c)
+                            [using specialize a-nonpositive-difference-means-at-most(x, c)]
+                          @the-forward-difference-is-nonpositive |
+                            less_or_equal(sub(x, c), ZERO)
+                            [using tautology the-difference-is-nonpositive under-the-centre]
+                          @the-negated-difference-is-nonnegative |
+                            less_or_equal(neg(ZERO), neg(sub(x, c)))
+                            [using specialize negation-flips(sub(x, c), ZERO) the-forward-difference-is-nonpositive]
+                          @the-reverse-is-nonnegative-at-the-negation |
+                            less_or_equal(ZERO, neg(sub(x, c)))
+                            [by rewrite neg-zero-is-zero the-negated-difference-is-nonnegative]
+                          @the-negation-is-the-reverse |
+                            neg(sub(x, c)) = sub(c, x)
+                            [using specialize the-reversed-difference(x, c)]
+                          @the-reverse-is-nonnegative |
+                            less_or_equal(ZERO, sub(c, x))
+                            [by rewrite the-negation-is-the-reverse the-reverse-is-nonnegative-at-the-negation]
+                          @the-reverse-not-above-iff |
+                            less_or_equal(ZERO, sub(c, x)) iff (not less_than(sub(c, x), ZERO))
+                            [using specialize at-most-is-not-above-both-ways(ZERO, sub(c, x))]
+                          @the-reverse-is-not-negative |
+                            not less_than(sub(c, x), ZERO)
+                            [using tautology the-reverse-not-above-iff the-reverse-is-nonnegative]
+                          @the-magnitude-of-the-reverse |
+                            abs(sub(c, x)) = sub(c, x)
+                            [using specialize the-magnitude-of-a-nonnegative(sub(c, x)) the-reverse-is-not-negative]
+                          @the-distance-is-the-flipped-magnitude |
+                            ivt_dist(x, c) = abs(sub(c, x))
+                            [using specialize the-magnitude-is-symmetric(x, c)]
+                          @the-distance-is-the-reverse |
+                            ivt_dist(x, c) = sub(c, x)
+                            [using chain the-distance-is-the-flipped-magnitude the-magnitude-of-the-reverse]
+                          // c − d < x gives c − x < d, by adding d − x to both sides
+                          @the-shifted-bound |
+                            less_than(add(sub(c, d), sub(d, x)), add(x, sub(d, x)))
+                            [using specialize add-strictly-on-the-right(sub(c, d), x, sub(d, x)) above-the-gap]
+                          @the-left-collects |
+                            add(sub(c, d), sub(d, x)) = sub(c, x)
+                            [using polynomial(real)]
+                          @the-right-collects |
+                            add(x, sub(d, x)) = d
+                            [using polynomial(real)]
+                          @the-reverse-is-under-the-gap-shifted |
+                            less_than(sub(c, x), add(x, sub(d, x)))
+                            [by rewrite the-left-collects the-shifted-bound]
+                          @the-reverse-is-under-the-gap |
+                            less_than(sub(c, x), d)
+                            [by rewrite the-right-collects the-reverse-is-under-the-gap-shifted]
+                          @conclusion-within |
+                            less_than(ivt_dist(x, c), d)
+                            [by rewrite the-distance-is-the-reverse the-reverse-is-under-the-gap]
+                        }
+                      @conclusion-the-gap |
+                        less_than(ZERO, d) -> less_than(ivt_dist(x, c), d)
+                        [by discharge given-the-gap-positive]
+                    }
+                  @conclusion-under |
+                    less_or_equal(x, c) -> less_than(ZERO, d) ->
+                      less_than(ivt_dist(x, c), d)
+                    [by discharge given-under-the-centre]
+                }
+              @conclusion-at-the-gap |
+                less_than(sub(c, d), x) -> less_or_equal(x, c) -> less_than(ZERO, d) ->
+                  less_than(ivt_dist(x, c), d)
+                [by discharge given-above-the-gap]
+            }
+          @discharge-gap |
+            forall d: Real;
+              less_than(sub(c, d), x) -> less_or_equal(x, c) -> less_than(ZERO, d) ->
+              less_than(ivt_dist(x, c), d)
+            [by generalize generalize-gap]
+        }
+      @discharge-centre |
+        forall c, d: Real;
+          less_than(sub(c, d), x) -> less_or_equal(x, c) -> less_than(ZERO, d) ->
+          less_than(ivt_dist(x, c), d)
+        [by generalize generalize-centre]
+    }
+  @conclusion |
+    forall x, c, d: Real;
+      less_than(sub(c, d), x) -> less_or_equal(x, c) -> less_than(ZERO, d) ->
+      less_than(ivt_dist(x, c), d)
+    [by generalize generalize-point]
 qed
