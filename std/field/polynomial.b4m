@@ -222,6 +222,7 @@ intheory theFieldSumIsDeterminedByItsCoefficients
 intheory theFieldNegationIsDeterminedByItsCoefficients
 intheory theFieldProductIsDeterminedByItsCoefficients
 intheory theFieldMonomialIsDeterminedByItsCoefficients
+intheory powerIsGrounded
 
 // F[x] IS AN ACCESSED CARRIER: determined by its coefficients. Carries std/accessed.b4m's uniqueness argument.
 
@@ -1203,6 +1204,8 @@ model FieldPolyModelsRingPoly {
   ring_poly.negP <- negP
   ring_poly.mulP <- mulP
   ring_poly.convolution <- convolution
+  ring_poly.power <- power
+  ring_poly.evalUpTo <- evalUpTo
   ring_poly.tailConvolution <- tailConvolution
   ring_poly.segment <- segment
   ring_poly.monus <- monus
@@ -2737,7 +2740,7 @@ qed
 // (`requires n != ZERO`), and the arm's own condition discharges it.
 oper power(a: F, n: Nat) => F:
   power(a, ZERO) = oneF;
-  power(a, n) = mulF(a, power(a, prev(n))) when n != ZERO.
+  power(a, n) = mulF(power(a, prev(n)), a) when n != ZERO.
   termination(peano): _, {powerIsGrounded, powerGrounded}
 
 // Horner-free evaluation: the first `k` terms, each `coeff(p, i) * a^i`. The recursion
@@ -2808,6 +2811,291 @@ proof
     [by generalize generalize-p]
 qed
 
+// THE TERMINATION OBLIGATIONS for the two definition blocks above. The `*Grounded`
+// predicates are GENERATED PER DEFINITION BLOCK, so these cannot transfer from the ring
+// layer even though the recursion is identical — `ring_poly.evalUpToGrounded` and this
+// file's `evalUpToGrounded` are distinct symbols, and a model maps spellings, not
+// generated predicates. MEASURED: the transfer fails with claim and transfer printing
+// IDENTICALLY, which is the tell. So each layer owes its own grounding argument.
+lemma powerReachesABaseFromAPredecessor: forall k: Nat;
+  (forall a2: F; k != ZERO -> powerGrounded(k))
+  -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
+proof
+  @the-generated-clause |
+    forall n3: Nat; powerGrounded(n3) iff (powerGrounded(prev(n3)) or prev(n3) = ZERO)
+    [by definition powerGrounded]
+  @prev-undoes-succ |
+    forall n: Nat; prev(succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall a: Nat; succ(a) != ZERO
+    [using import(peano) succNotZero]
+  @generalize-k |
+    fix k: Nat {
+      @given-the-inductive-hypothesis |
+        assume forall a2: F; k != ZERO -> powerGrounded(k) {
+          @inductive-hypothesis |
+            forall a2: F; k != ZERO -> powerGrounded(k)
+            [by hypothesis given-the-inductive-hypothesis]
+          // `prev` is guarded, so this must precede every term that writes `prev(succ(k))`.
+          @succ-k-is-nonzero |
+            succ(k) != ZERO
+            [using specialize a-successor-is-never-zero(k)]
+          @prev-of-succ-k-is-k |
+            prev(succ(k)) = k
+            [using specialize prev-undoes-succ(k)]
+          @generalize-a |
+            fix a: F {
+              @given-succ-k-nonzero |
+                assume succ(k) != ZERO {
+                  @clause-at-a-and-succ-k |
+                    powerGrounded(succ(k)) iff
+                      (powerGrounded(prev(succ(k))) or prev(succ(k)) = ZERO)
+                    [using specialize the-generated-clause(succ(k))]
+                  @clause-with-the-predecessor-collapsed |
+                    powerGrounded(succ(k)) iff (powerGrounded(k) or k = ZERO)
+                    [by rewrite prev-of-succ-k-is-k clause-at-a-and-succ-k]
+                  @the-inductive-hypothesis-at-a |
+                    k != ZERO -> powerGrounded(k)
+                    [using specialize inductive-hypothesis(a)]
+                  @conclusion-grounded-at-succ-k |
+                    powerGrounded(succ(k))
+                    [using tautology clause-with-the-predecessor-collapsed
+                      the-inductive-hypothesis-at-a]
+                }
+              @nonzero-implies-grounded-at-succ-k |
+                succ(k) != ZERO -> powerGrounded(succ(k))
+                [by discharge given-succ-k-nonzero]
+            }
+          @conclusion-for-all-a |
+            forall a: F; succ(k) != ZERO -> powerGrounded(succ(k))
+            [by generalize generalize-a]
+        }
+      @the-hypothesis-implies-the-step |
+        (forall a2: F; k != ZERO -> powerGrounded(k))
+          -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
+        [by discharge given-the-inductive-hypothesis]
+    }
+  @conclusion |
+    forall k: Nat;
+      (forall a2: F; k != ZERO -> powerGrounded(k))
+      -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
+    [by generalize generalize-k]
+qed
+
+theorem powerIsGrounded: forall a: F; forall n: Nat;
+  n != ZERO -> powerGrounded(n)
+proof
+  @zero-is-itself |
+    ZERO = ZERO
+    [by reflexivity]
+  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
+  // vacuous antecedent can be refuted inside it.
+  @base-case-proof |
+    fix a: F {
+      @conclusion-vacuously-grounded-at-zero |
+        ZERO != ZERO -> powerGrounded(ZERO)
+        [using tautology zero-is-itself]
+    }
+  @base-case |
+    forall a: F; ZERO != ZERO -> powerGrounded(ZERO)
+    [by generalize base-case-proof]
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall a2: F; k != ZERO -> powerGrounded(k))
+      -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
+    [by cite powerReachesABaseFromAPredecessor]
+  @grounded-for-every-exponent |
+    forall n: Nat; forall a: F; n != ZERO -> powerGrounded(n)
+    [using instantiation peano.induction((fun n: Nat => (forall a: F; n != ZERO -> powerGrounded(n)))) base-case induction-step-for-all-k]
+  @generalize-a |
+    fix a: F {
+      @generalize-n |
+        fix n: Nat {
+          @grounded-at-n-and-a |
+            n != ZERO -> powerGrounded(n)
+            [using specialize grounded-for-every-exponent(n, a)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO -> powerGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: F; forall n: Nat; n != ZERO -> powerGrounded(n)
+    [by generalize generalize-a]
+qed
+
+lemma evalUpToReachesABaseFromAPredecessor: forall k: Nat;
+  (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
+  -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
+proof
+  @the-generated-clause |
+    forall k3: Nat; evalUpToGrounded(k3) iff
+      (evalUpToGrounded(prev(k3)) or prev(k3) = ZERO)
+    [by definition evalUpToGrounded]
+  @prev-undoes-succ |
+    forall n: Nat; prev(succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall a: Nat; succ(a) != ZERO
+    [using import(peano) succNotZero]
+  @generalize-k |
+    fix k: Nat {
+      @given-the-inductive-hypothesis |
+        assume forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k) {
+          @inductive-hypothesis |
+            forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k)
+            [by hypothesis given-the-inductive-hypothesis]
+          // `prev` is guarded, so this must precede every term that writes `prev(succ(k))`.
+          @succ-k-is-nonzero |
+            succ(k) != ZERO
+            [using specialize a-successor-is-never-zero(k)]
+          @prev-of-succ-k-is-k |
+            prev(succ(k)) = k
+            [using specialize prev-undoes-succ(k)]
+          @generalize-p |
+            fix p: Poly {
+              @generalize-a |
+                fix a: F {
+                  @given-succ-k-nonzero |
+                    assume succ(k) != ZERO {
+                      @clause-at-p-a-and-succ-k |
+                        evalUpToGrounded(succ(k)) iff
+                          (evalUpToGrounded(prev(succ(k))) or prev(succ(k)) = ZERO)
+                        [using specialize the-generated-clause(succ(k))]
+                      @clause-with-the-predecessor-collapsed |
+                        evalUpToGrounded(succ(k)) iff
+                          (evalUpToGrounded(k) or k = ZERO)
+                        [by rewrite prev-of-succ-k-is-k clause-at-p-a-and-succ-k]
+                      @the-inductive-hypothesis-at-p-and-a |
+                        k != ZERO -> evalUpToGrounded(k)
+                        [using specialize inductive-hypothesis(p, a)]
+                      @conclusion-grounded-at-succ-k |
+                        evalUpToGrounded(succ(k))
+                        [using tautology clause-with-the-predecessor-collapsed
+                          the-inductive-hypothesis-at-p-and-a]
+                    }
+                  @nonzero-implies-grounded-at-succ-k |
+                    succ(k) != ZERO -> evalUpToGrounded(succ(k))
+                    [by discharge given-succ-k-nonzero]
+                }
+              @discharge-a |
+                forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k))
+                [by generalize generalize-a]
+            }
+          @conclusion-for-all-p-and-a |
+            forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k))
+            [by generalize generalize-p]
+        }
+      @the-hypothesis-implies-the-step |
+        (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
+          -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
+        [by discharge given-the-inductive-hypothesis]
+    }
+  @conclusion |
+    forall k: Nat;
+      (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
+      -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
+    [by generalize generalize-k]
+qed
+
+theorem evalUpToIsGrounded: forall p: Poly; forall a: F; forall k: Nat;
+  k != ZERO -> evalUpToGrounded(k)
+proof
+  @zero-is-itself |
+    ZERO = ZERO
+    [by reflexivity]
+  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
+  // vacuous antecedent can be refuted inside them.
+  @base-case-proof |
+    fix p: Poly {
+      @generalize-a-at-zero |
+        fix a: F {
+          @conclusion-vacuously-grounded-at-zero |
+            ZERO != ZERO -> evalUpToGrounded(ZERO)
+            [using tautology zero-is-itself]
+        }
+      @discharge-a-at-zero |
+        forall a: F; ZERO != ZERO -> evalUpToGrounded(ZERO)
+        [by generalize generalize-a-at-zero]
+    }
+  @base-case |
+    forall p: Poly; forall a: F; ZERO != ZERO -> evalUpToGrounded(ZERO)
+    [by generalize base-case-proof]
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
+      -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
+    [by cite evalUpToReachesABaseFromAPredecessor]
+  @grounded-for-every-term-count |
+    forall k: Nat; forall p: Poly; forall a: F; k != ZERO -> evalUpToGrounded(k)
+    [using instantiation peano.induction((fun k: Nat => (forall p: Poly; forall a: F; k != ZERO -> evalUpToGrounded(k)))) base-case induction-step-for-all-k]
+  @generalize-p |
+    fix p: Poly {
+      @generalize-a |
+        fix a: F {
+          @generalize-k |
+            fix k: Nat {
+              @grounded-at-p-a-and-k |
+                k != ZERO -> evalUpToGrounded(k)
+                [using specialize grounded-for-every-term-count(k, p, a)]
+            }
+          @discharge-k |
+            forall k: Nat; k != ZERO -> evalUpToGrounded(k)
+            [by generalize generalize-k]
+        }
+      @discharge-a |
+        forall a: F; forall k: Nat; k != ZERO -> evalUpToGrounded(k)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall p: Poly; forall a: F; forall k: Nat; k != ZERO -> evalUpToGrounded(k)
+    [by generalize generalize-p]
+qed
+
+// The four recursion facts for `power` and `evalUpTo`, TRANSFERRED from the ring layer rather
+// than re-proved. The evaluation theory is ring theory (it reads only `mulF`/`addF`/`oneF`/
+// `zeroF`), so `std/ring/polynomial.b4m` owns it and `FieldPolyModelsRingPoly` carries it here
+// — the two definition blocks above discharge `ring_poly.power` and `ring_poly.evalUpTo`
+// arm-for-arm, which is what licenses the transfer.
+//
+// NOTE THE FACTOR ORDER: `power(a, succ n) = power(a, n) * a`, the new factor on the RIGHT.
+// This matches every carrier-level power in the corpus; the polynomial layer carried the
+// opposite order until 2026-12-10.
+lemma powerZero:
+  forall a: F; power(a, ZERO) = oneF
+proof
+  @conclusion |
+    forall a: F; power(a, ZERO) = oneF
+    [using model(FieldPolyModelsRingPoly) ring_poly.powerZero]
+qed
+
+lemma powerSucc:
+  forall a: F; forall n: Nat; power(a, succ(n)) = mulF(power(a, n), a)
+proof
+  @conclusion |
+    forall a: F; forall n: Nat; power(a, succ(n)) = mulF(power(a, n), a)
+    [using model(FieldPolyModelsRingPoly) ring_poly.powerSucc]
+qed
+
+lemma evalZero:
+  forall p: Poly; forall a: F; evalUpTo(p, a, ZERO) = zeroF
+proof
+  @conclusion |
+    forall p: Poly; forall a: F; evalUpTo(p, a, ZERO) = zeroF
+    [using model(FieldPolyModelsRingPoly) ring_poly.evalZero]
+qed
+
+lemma evalSucc:
+  forall p: Poly; forall a: F; forall k: Nat;
+  evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
+proof
+  @conclusion |
+    forall p: Poly; forall a: F; forall k: Nat;
+      evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
+    [using model(FieldPolyModelsRingPoly) ring_poly.evalSucc]
+qed
+
 // The successor power law in use: `a^(n+1) = a · a^n`, exercised by a simple consequence —
 // `a^1 = a`.
 lemma theFirstPowerIsTheBase: forall a: F; power(a, succ(ZERO)) = a
@@ -2815,20 +3103,20 @@ proof
   @generalize-a |
     fix a: F {
       @the-successor-power |
-        power(a, succ(ZERO)) = mulF(a, power(a, ZERO))
+        power(a, succ(ZERO)) = mulF(power(a, ZERO), a)
         [using specialize powerSucc(a, ZERO)]
       @the-zeroth-power |
         power(a, ZERO) = oneF
         [using specialize powerZero(a)]
-      @the-power-is-a-times-one |
-        power(a, succ(ZERO)) = mulF(a, oneF)
+      @the-power-is-one-times-a |
+        power(a, succ(ZERO)) = mulF(oneF, a)
         [using simplify the-successor-power the-zeroth-power]
       @times-one |
-        mulF(a, oneF) = a
-        [using specialize field.mulOneRight(a)]
+        mulF(oneF, a) = a
+        [using specialize mulOneLeftF(a)]
       @conclusion-the-first-power |
         power(a, succ(ZERO)) = a
-        [using chain the-power-is-a-times-one times-one]
+        [using chain the-power-is-one-times-a times-one]
     }
   @conclusion |
     forall a: F; power(a, succ(ZERO)) = a
@@ -3711,9 +3999,17 @@ proof
                     mulF(mulF(negF(al), coeff(q, succ(m))), power(al, succ(m))) =
                       negF(mulF(mulF(al, coeff(q, succ(m))), power(al, succ(m))))
                     [using polynomial(field)]
+                  @the-power-step-right |
+                    power(al, succ(succ(m))) = mulF(power(al, succ(m)), al)
+                    [using specialize powerSucc(al, succ(m))]
+                  // `powerSucc` puts the new factor on the RIGHT; the regroup below wants it
+                  // on the left, so commute once here.
+                  @the-power-factors-commute |
+                    mulF(power(al, succ(m)), al) = mulF(al, power(al, succ(m)))
+                    [using specialize mulIsCommutativeF(power(al, succ(m)), al)]
                   @the-power-step |
                     power(al, succ(succ(m))) = mulF(al, power(al, succ(m)))
-                    [using specialize powerSucc(al, succ(m))]
+                    [using chain the-power-step-right the-power-factors-commute]
                   // regroup to put the two power factors adjacent, THEN fold them
                   @the-factors-regroup |
                     mulF(mulF(al, coeff(q, succ(m))), power(al, succ(m))) =
@@ -6072,8 +6368,15 @@ proof
                         [using specialize theProductCoefficientAtSucc(q, al, k)]
                       // and the next power of b
                       @the-next-power |
-                        power(b, succ(succ(k))) = mulF(b, power(b, succ(k)))
+                        power(b, succ(succ(k))) = mulF(power(b, succ(k)), b)
                         [using specialize powerSucc(b, succ(k))]
+                      // the identity above was generated at `b * b^(k+1)`; commute to match
+                      @the-factors-commute |
+                        mulF(power(b, succ(k)), b) = mulF(b, power(b, succ(k)))
+                        [using specialize mulIsCommutativeF(power(b, succ(k)), b)]
+                      @the-next-power-commuted |
+                        power(b, succ(succ(k))) = mulF(b, power(b, succ(k)))
+                        [using chain the-next-power the-factors-commute]
                       // the ring identity at these seven elements
                       @the-ring-identity |
                         evalUpTo(mulP(linear(al), q), b, succ(k)) =
@@ -6101,7 +6404,7 @@ proof
                         evalUpTo(mulP(linear(al), q), b, succ(succ(k))) =
                           addF(mulF(addF(b, negF(al)), evalUpTo(q, b, succ(succ(k)))),
                           negF(mulF(power(b, succ(succ(k))), coeff(q, succ(k)))))
-                        [using simplify the-product-sum-grows the-product-coefficient the-identity-applies the-cofactor-sum-grows the-next-power]
+                        [using simplify the-product-sum-grows the-product-coefficient the-identity-applies the-cofactor-sum-grows the-next-power-commuted]
                     }
                   @the-hypothesis-implies |
                     (evalUpTo(mulP(linear(al), q), b, succ(k)) =
@@ -7357,55 +7660,10 @@ proof
     [by definition(1) monomial]
 qed
 
-lemma powerZero:
-  forall a: F; power(a, ZERO) = oneF
-proof
-  @conclusion |
-    forall a: F; power(a, ZERO) = oneF
-    [by definition(0) power]
-qed
 
 // The successor step, DERIVED rather than a clause: the definition descends by `prev`,
 // so this restates it at a successor, where `prevOfSucc` collapses the `prev`. Every call
 // site cites this theorem rather than the clause, so the clause's guard never reaches them.
-lemma powerSucc:
-  forall a: F; forall n: Nat; power(a, succ(n)) = mulF(a, power(a, n))
-proof
-  @the-recursive-clause |
-    forall a2: F; forall n2: Nat;
-      n2 != ZERO -> power(a2, n2) = mulF(a2, power(a2, prev(n2)))
-    [by definition(1) power]
-  @prev-undoes-succ |
-    forall n: Nat; prev(succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall a: Nat; succ(a) != ZERO
-    [using import(peano) succNotZero]
-  @generalize-a |
-    fix a: F {
-      @generalize-n |
-        fix n: Nat {
-          @succ-n-is-nonzero |
-            succ(n) != ZERO
-            [using specialize a-successor-is-never-zero(n)]
-          @clause-at-the-successor |
-            power(a, succ(n)) = mulF(a, power(a, prev(succ(n))))
-            [using specialize the-recursive-clause(a, succ(n)) succ-n-is-nonzero]
-          @prev-of-succ-n |
-            prev(succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @conclusion-step-at-a-n |
-            power(a, succ(n)) = mulF(a, power(a, n))
-            [by rewrite prev-of-succ-n clause-at-the-successor]
-        }
-      @discharge-n |
-        forall n: Nat; power(a, succ(n)) = mulF(a, power(a, n))
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall a: F; forall n: Nat; power(a, succ(n)) = mulF(a, power(a, n))
-    [by generalize generalize-a]
-qed
 
 // -- the TERMINATION obligation for `tripleRow` -------------------------------------------
 //
@@ -7627,180 +7885,15 @@ qed
 // Strategy: the step of an induction on the exponent. At `succ(k)` the predecessor is `k`, so
 // either `k = ZERO` and the base disjunct fires outright, or the inductive hypothesis applies
 // at `k`. `tautology` picks whichever holds.
-lemma powerReachesABaseFromAPredecessor: forall k: Nat;
-  (forall a2: F; k != ZERO -> powerGrounded(k))
-  -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
-proof
-  @the-generated-clause |
-    forall n3: Nat; powerGrounded(n3) iff (powerGrounded(prev(n3)) or prev(n3) = ZERO)
-    [by definition powerGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; prev(succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall a: Nat; succ(a) != ZERO
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall a2: F; k != ZERO -> powerGrounded(k) {
-          @inductive-hypothesis |
-            forall a2: F; k != ZERO -> powerGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so this must precede every term that writes `prev(succ(k))`.
-          @succ-k-is-nonzero |
-            succ(k) != ZERO
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            prev(succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-a |
-            fix a: F {
-              @given-succ-k-nonzero |
-                assume succ(k) != ZERO {
-                  @clause-at-a-and-succ-k |
-                    powerGrounded(succ(k)) iff
-                      (powerGrounded(prev(succ(k))) or prev(succ(k)) = ZERO)
-                    [using specialize the-generated-clause(succ(k))]
-                  @clause-with-the-predecessor-collapsed |
-                    powerGrounded(succ(k)) iff (powerGrounded(k) or k = ZERO)
-                    [by rewrite prev-of-succ-k-is-k clause-at-a-and-succ-k]
-                  @the-inductive-hypothesis-at-a |
-                    k != ZERO -> powerGrounded(k)
-                    [using specialize inductive-hypothesis(a)]
-                  @conclusion-grounded-at-succ-k |
-                    powerGrounded(succ(k))
-                    [using tautology clause-with-the-predecessor-collapsed
-                      the-inductive-hypothesis-at-a]
-                }
-              @nonzero-implies-grounded-at-succ-k |
-                succ(k) != ZERO -> powerGrounded(succ(k))
-                [by discharge given-succ-k-nonzero]
-            }
-          @conclusion-for-all-a |
-            forall a: F; succ(k) != ZERO -> powerGrounded(succ(k))
-            [by generalize generalize-a]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall a2: F; k != ZERO -> powerGrounded(k))
-          -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: Nat;
-      (forall a2: F; k != ZERO -> powerGrounded(k))
-      -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
-    [by generalize generalize-k]
-qed
 
 // Strategy: `peano.induction` on the exponent. The base is VACUOUS — at n = ZERO the
 // antecedent demands `ZERO != ZERO` — so every bit of content is in the step above.
-theorem powerIsGrounded: forall a: F; forall n: Nat;
-  n != ZERO -> powerGrounded(n)
-proof
-  @zero-is-itself |
-    ZERO = ZERO
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
-  // vacuous antecedent can be refuted inside it.
-  @base-case-proof |
-    fix a: F {
-      @conclusion-vacuously-grounded-at-zero |
-        ZERO != ZERO -> powerGrounded(ZERO)
-        [using tautology zero-is-itself]
-    }
-  @base-case |
-    forall a: F; ZERO != ZERO -> powerGrounded(ZERO)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall a2: F; k != ZERO -> powerGrounded(k))
-      -> (forall a: F; succ(k) != ZERO -> powerGrounded(succ(k)))
-    [by cite powerReachesABaseFromAPredecessor]
-  @grounded-for-every-exponent |
-    forall n: Nat; forall a: F; n != ZERO -> powerGrounded(n)
-    [using instantiation peano.induction((fun n: Nat => (forall a: F; n != ZERO -> powerGrounded(n)))) base-case induction-step-for-all-k]
-  @generalize-a |
-    fix a: F {
-      @generalize-n |
-        fix n: Nat {
-          @grounded-at-n-and-a |
-            n != ZERO -> powerGrounded(n)
-            [using specialize grounded-for-every-exponent(n, a)]
-        }
-      @discharge-n |
-        forall n: Nat; n != ZERO -> powerGrounded(n)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall a: F; forall n: Nat; n != ZERO -> powerGrounded(n)
-    [by generalize generalize-a]
-qed
 
-lemma evalZero:
-  forall p: Poly; forall a: F; evalUpTo(p, a, ZERO) = zeroF
-proof
-  @conclusion |
-    forall p: Poly; forall a: F; evalUpTo(p, a, ZERO) = zeroF
-    [by definition(0) evalUpTo]
-qed
 
 // The successor step, DERIVED rather than a clause: the definition descends by `prev`,
 // so this restates it at a successor, where `prevOfSucc` collapses all three `prev`s at once —
 // one rewrite, since they are the same term. Every call site cites this theorem rather than
 // the clause, so the clause's `k != ZERO` guard never reaches them.
-lemma evalSucc:
-  forall p: Poly; forall a: F; forall k: Nat;
-  evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
-proof
-  @the-recursive-clause |
-    forall p2: Poly; forall a2: F; forall k2: Nat;
-      k2 != ZERO ->
-      evalUpTo(p2, a2, k2) =
-      addF(evalUpTo(p2, a2, prev(k2)), mulF(coeff(p2, prev(k2)), power(a2, prev(k2))))
-    [by definition(1) evalUpTo]
-  @prev-undoes-succ |
-    forall n: Nat; prev(succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall a: Nat; succ(a) != ZERO
-    [using import(peano) succNotZero]
-  @generalize-p |
-    fix p: Poly {
-      @generalize-a |
-        fix a: F {
-          @generalize-k |
-            fix k: Nat {
-              @succ-k-is-nonzero |
-                succ(k) != ZERO
-                [using specialize a-successor-is-never-zero(k)]
-              @clause-at-the-successor |
-                evalUpTo(p, a, succ(k)) =
-                  addF(evalUpTo(p, a, prev(succ(k))),
-                  mulF(coeff(p, prev(succ(k))), power(a, prev(succ(k)))))
-                [using specialize the-recursive-clause(p, a, succ(k)) succ-k-is-nonzero]
-              @prev-of-succ-k |
-                prev(succ(k)) = k
-                [using specialize prev-undoes-succ(k)]
-              @conclusion-step-at-p-a-k |
-                evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
-                [by rewrite prev-of-succ-k clause-at-the-successor]
-            }
-          @discharge-k |
-            forall k: Nat;
-              evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
-            [by generalize generalize-k]
-        }
-      @discharge-a |
-        forall a: F; forall k: Nat;
-          evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
-        [by generalize generalize-a]
-    }
-  @conclusion |
-    forall p: Poly; forall a: F; forall k: Nat;
-      evalUpTo(p, a, succ(k)) = addF(evalUpTo(p, a, k), mulF(coeff(p, k), power(a, k)))
-    [by generalize generalize-p]
-qed
 
 // -- the TERMINATION obligation for `evalUpTo` --------------------------------------------
 //
@@ -7820,135 +7913,9 @@ qed
 // Strategy: the step of an induction on the term count. At `succ(k)` the predecessor is `k`, so
 // either `k = ZERO` and the base disjunct fires outright, or the inductive hypothesis applies
 // at `k`. `tautology` picks whichever holds.
-lemma evalUpToReachesABaseFromAPredecessor: forall k: Nat;
-  (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
-  -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
-proof
-  @the-generated-clause |
-    forall k3: Nat; evalUpToGrounded(k3) iff
-      (evalUpToGrounded(prev(k3)) or prev(k3) = ZERO)
-    [by definition evalUpToGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; prev(succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall a: Nat; succ(a) != ZERO
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k) {
-          @inductive-hypothesis |
-            forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so this must precede every term that writes `prev(succ(k))`.
-          @succ-k-is-nonzero |
-            succ(k) != ZERO
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            prev(succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-p |
-            fix p: Poly {
-              @generalize-a |
-                fix a: F {
-                  @given-succ-k-nonzero |
-                    assume succ(k) != ZERO {
-                      @clause-at-p-a-and-succ-k |
-                        evalUpToGrounded(succ(k)) iff
-                          (evalUpToGrounded(prev(succ(k))) or prev(succ(k)) = ZERO)
-                        [using specialize the-generated-clause(succ(k))]
-                      @clause-with-the-predecessor-collapsed |
-                        evalUpToGrounded(succ(k)) iff
-                          (evalUpToGrounded(k) or k = ZERO)
-                        [by rewrite prev-of-succ-k-is-k clause-at-p-a-and-succ-k]
-                      @the-inductive-hypothesis-at-p-and-a |
-                        k != ZERO -> evalUpToGrounded(k)
-                        [using specialize inductive-hypothesis(p, a)]
-                      @conclusion-grounded-at-succ-k |
-                        evalUpToGrounded(succ(k))
-                        [using tautology clause-with-the-predecessor-collapsed
-                          the-inductive-hypothesis-at-p-and-a]
-                    }
-                  @nonzero-implies-grounded-at-succ-k |
-                    succ(k) != ZERO -> evalUpToGrounded(succ(k))
-                    [by discharge given-succ-k-nonzero]
-                }
-              @discharge-a |
-                forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k))
-                [by generalize generalize-a]
-            }
-          @conclusion-for-all-p-and-a |
-            forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
-          -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: Nat;
-      (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
-      -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
-    [by generalize generalize-k]
-qed
 
 // Strategy: `peano.induction` on the term count. The base is VACUOUS — at k = ZERO the
 // antecedent demands `ZERO != ZERO` — so every bit of content is in the step above.
-theorem evalUpToIsGrounded: forall p: Poly; forall a: F; forall k: Nat;
-  k != ZERO -> evalUpToGrounded(k)
-proof
-  @zero-is-itself |
-    ZERO = ZERO
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: Poly {
-      @generalize-a-at-zero |
-        fix a: F {
-          @conclusion-vacuously-grounded-at-zero |
-            ZERO != ZERO -> evalUpToGrounded(ZERO)
-            [using tautology zero-is-itself]
-        }
-      @discharge-a-at-zero |
-        forall a: F; ZERO != ZERO -> evalUpToGrounded(ZERO)
-        [by generalize generalize-a-at-zero]
-    }
-  @base-case |
-    forall p: Poly; forall a: F; ZERO != ZERO -> evalUpToGrounded(ZERO)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall p2: Poly; forall a2: F; k != ZERO -> evalUpToGrounded(k))
-      -> (forall p: Poly; forall a: F; succ(k) != ZERO -> evalUpToGrounded(succ(k)))
-    [by cite evalUpToReachesABaseFromAPredecessor]
-  @grounded-for-every-term-count |
-    forall k: Nat; forall p: Poly; forall a: F; k != ZERO -> evalUpToGrounded(k)
-    [using instantiation peano.induction((fun k: Nat => (forall p: Poly; forall a: F; k != ZERO -> evalUpToGrounded(k)))) base-case induction-step-for-all-k]
-  @generalize-p |
-    fix p: Poly {
-      @generalize-a |
-        fix a: F {
-          @generalize-k |
-            fix k: Nat {
-              @grounded-at-p-a-and-k |
-                k != ZERO -> evalUpToGrounded(k)
-                [using specialize grounded-for-every-term-count(k, p, a)]
-            }
-          @discharge-k |
-            forall k: Nat; k != ZERO -> evalUpToGrounded(k)
-            [by generalize generalize-k]
-        }
-      @discharge-a |
-        forall a: F; forall k: Nat; k != ZERO -> evalUpToGrounded(k)
-        [by generalize generalize-a]
-    }
-  @conclusion |
-    forall p: Poly; forall a: F; forall k: Nat; k != ZERO -> evalUpToGrounded(k)
-    [by generalize generalize-p]
-qed
 
 // -- the TERMINATION obligation for `monus` ------------------------------------------------
 //
