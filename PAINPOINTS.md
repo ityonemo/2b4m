@@ -1489,6 +1489,23 @@ the FULL corpus (not just the declaring file) for both a prose cross-reference a
 `using import(...)`/`using model(...)` citation. Then run the real checker on the file
 immediately — never batch several files' deletions before checking any of them.
 
+**TWO OF THE THREE FAILURE MODES NOW HAVE TOOLS, and the third has a keyword — but the corpus
+has not been swept, so this entry stands.**
+
+- **Mode 3 (a hidden cross-file citer) IS SOLVED.** `2b4m query cites <file|dir>` reports every
+  citer of an export AT ITS STEP, across the whole corpus in under a second, and sees the
+  `using import(...)` and `model` `<-` routes a per-file grep cannot. The fourth procedural
+  lesson — that `grep -c` on a name is unreliable — is answered by the same command.
+- **Mode 2 (the axiom-exerciser) HAS A REMEDY, UNAPPLIED.** `exercise` is a declaration that a
+  file check runs but nothing may cite, so an exerciser declared that way is no longer
+  indistinguishable from dead code. This entry's own example is still unconverted: `query cites
+  std/group.b4m std` reports `theIdentityIsNotNonzero: (uncited)`, exactly as before. The sweep
+  is QUEUE 1(b).
+- **Mode 1 (headline framing) IS STILL A JUDGEMENT.** No tool can tell "the point of this file"
+  from "nothing needed it yet". The resolution is the same keyword applied the other way: cite
+  the headline in the theory's `examples.b4m` so it HAS a citer, which is what makes a remaining
+  `(uncited)` a real signal.
+
 **Two shape facts.** An accelerant instance is named `specialize{A}{B}` — TWO brace groups,
 because the synthetic schema is itself `specialize{A}` and `instanceHash` wraps that; the LAST
 group is the instance hash. And which instances exist depends on what the run demanded, so a

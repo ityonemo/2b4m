@@ -836,6 +836,19 @@ fn collectCited(
 /// happened.
 fn reportUncitedLemmas(self: *Context) !void {
     if (self.verify.draft) return;
+    // NOT UNDER `--fast`. A trusted `using` word is ADMITTED from its cited statement instead
+    // of racking a ProveTask, so the citation never flips its target `pending` -> `in_flight`
+    // and a lemma reached only that way reads as never-demanded. This check is a query over the
+    // demand graph, and `--fast` is the mode that does not build one — so it has nothing valid
+    // to read, rather than a weaker thing to read.
+    if (!self.verify.trusted.eql(Verify.Word.Set.initEmpty())) return;
+    // NOT UNDER `--fast`. A trusted `using` word is ADMITTED from its statement instead of
+    // racking a ProveTask, so the citation never flips its target `pending` -> `in_flight` and
+    // every lemma reached only that way would report as uncited. Measured: 763 false reports
+    // across `std/` against zero in strict mode — a straight violation of the invariant that
+    // the two modes agree BOTH ways (PAINPOINTS 52). The check is author hygiene over the
+    // demand graph, and `--fast` is precisely the mode that does not build one.
+    if (!self.verify.trusted.eql(Verify.Word.Set.initEmpty())) return;
     const pending = try self.facts.stillPending(self.io, self.arena);
     // SUBTRACT WHAT A LAZY CONSTRUCT WOULD HAVE DEMANDED. Two declarations are deliberately
     // not elaborated unless used — a theorem-SCHEMA (instantiated on demand, #93) and a

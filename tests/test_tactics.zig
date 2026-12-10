@@ -939,6 +939,13 @@ pub fn addTests(
     // once the engine goes quiescent was never demanded — and `--draft` relaxes it.
     ctx.fail(&.{ "check", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "tests/cases/lemma/lemma_uncited_bad.b4m:13:7: error: lemma 'nobodyCitesThis' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/lemma/lemma_uncited_bad.b4m" });
+    // AND NOT UNDER `--fast`: a trusted word is admitted from its cited statement rather than
+    // racking a ProveTask, so the citation never flips its target off the pending list and
+    // every lemma reached that way would read as uncited. The check is a demand-graph query and
+    // --fast builds no demand graph, so it reports nothing — which is what keeps the two modes
+    // agreeing BOTH ways (PAINPOINTS 52). Measured when this was wrong: 763 false reports
+    // across std/ against zero in strict.
+    ctx.ok(&.{ "check", "--fast", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "OK: 7 declarations, 1 theorems proven\n  \xe2\x80\x94 NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): specialize\n");
     // TWO LAZY CONSTRUCTS ARE SUBTRACTED FROM THAT REPORT, because neither is elaborated unless
     // used, so a lemma reachable only through one is never demanded while still being reachable
     // by a future caller. A theorem-SCHEMA's body (instantiated on demand)…

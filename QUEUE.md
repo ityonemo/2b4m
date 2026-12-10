@@ -69,7 +69,7 @@ change with its own blast radius, so they stay pinned rather than being swept in
 
 ### 1(a). The `exercise` keyword — check-triggered, uncitable
 
-**Status: NOT BUILT. Engine work, and it BLOCKS (b).**
+**Status: DONE** (`deccf45a`, docs `cbc44021`). Kept here only until (b) converts the pilot to use it.
 
 **WHAT IT IS.** A top-level declaration with a proof, like `theorem` and `lemma`, with two
 properties neither of those has together:
@@ -149,7 +149,13 @@ a `Verify` flag, not new machinery.
 
 ### 1(b). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 
-**Blocked by (a)** — `exercise` is what an examples file should use; the pilot (`c7b13c28`) stands in with `theorem` + `intheory` and should convert once the keyword exists.
+**Blocked by: nothing — (a) is done.** The pilot (`c7b13c28`) still stands in with
+`theorem` + `intheory` and should convert to `exercise` as the sweep's first step.
+
+**THE TOOL FOR THIS IS BUILT:** `2b4m query cites` (`40354a05`) reports, per export, every
+citer at its step — so headline-vs-scaffolding is a read rather than a grep. `query cites
+<file> std` is the per-file working view; a name whose citers are all its own file is
+over-exported.
 
 **THE USER'S RESOLUTION for the headline tension:** a theory's top result is exported because it
 IS the point of the theory, not because a downstream file needs it — so cite it in the theory's
@@ -157,17 +163,30 @@ examples file, the same job `<namespace>/examples.b4m` already does for AXIOMS u
 `--library`. Once headlines are cited, a genuinely-uncited export becomes a real signal instead
 of noise.
 
-**MEASURED: of 2655 `intheory` entries under `std/`, 700 are never named outside their own
-file.** That breaks into four very different things, and only the last is the work:
+**MEASURED with `2b4m query cites std` (0.77s over the whole library) — supersedes an earlier
+grep estimate of ~700, which undercounted because a substring match cannot see `model`
+discharges or distinguish a step-level citation.** Of **2659** exports:
 
-| category | count | status |
+| category | count | what it means |
 |---|---|---|
-| already inside a `*examples.b4m` | 63 | by design — nothing imports an examples file, ever |
-| model-discharge targets (`<- name` in their own file) | 34 | used, just not by name from elsewhere |
-| inside a file NOTHING imports | ~180 | a bigger question than the export (below) |
-| live orphans | ~420 | the sweep |
+| **uncited** | **1014** | nothing cites them at all — the sweep's raw surface |
+| **own-file-only citers** | **448** | OVER-EXPORTED: cited, but only from inside their own file, so `lemma` is the right keyword |
+| cross-file citers | 1197 | genuinely exported and genuinely used — leave alone |
 
-Roughly **12 theories need their examples file extended, ~20 need one created**.
+**1014 uncited across 191 files**, of which 87 already sit in a `*examples.b4m` (by design —
+nothing imports one, ever). Concentration is in the polynomial tower and permutation
+identities:
+
+```
+50  std/complex/polynomial.b4m      34  std/field/polynomial.b4m
+46  std/real/polynomial.b4m         28  std/ring/polynomial.b4m
+39  std/permutation/alternating-identities.b4m
+36  std/rational/polynomial.b4m
+```
+
+**RE-RUN THE QUERY RATHER THAN TRUSTING THESE NUMBERS** — they move with every commit, and
+`query cites <file> std` gives the per-file answer with each citer's step, which is what a
+headline-vs-scaffolding judgement actually needs.
 
 **THE SWEEP IS TWO-SIDED AND CANNOT BE MECHANICAL.** The pilot proved this on
 `real/differentiable/mean-value.b4m`: `theMeanValueTheorem` and `rollesTheorem` are genuine
