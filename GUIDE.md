@@ -32,6 +32,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `KEYWORD: axiom` | assert a formula without proof |
 | `KEYWORD: theorem` | assert a formula with a checked `proof … qed` |
 | `KEYWORD: lemma` | the same, for a result the file does NOT export |
+| `KEYWORD: exercise` | the same, for a result NOTHING may cite — a file demonstrating its theory |
 | `KEYWORD: fact` | localize a named fact (axiom, theorem, hole) from an imported namespace |
 | `KEYWORD: hole` | aspirational placeholder (the "sorry"); `--draft` |
 | `KEYWORD: intheory` | forward-declare a theorem — REQUIRED (verified TOC) |
@@ -752,10 +753,15 @@ its `intheory` entry.
 Note that a lemma needs no `intheory` entry of its own, which is the other half of
 the same idea: the manifest lists what a file EXPORTS, and a lemma is not that.
 
+For a result nothing should cite *at all* — a file demonstrating its theory rather
+than contributing to it — see `### KEYWORD: exercise`, which is a root of demand like
+a theorem but citable by nobody.
+
 **A lemma nothing cites is an error.** Nothing outside the file can reach it, so an
 uncited one is reachable by nobody — the proof carries no load and without the check
 nothing would say so. Wire it up, promote it to a `theorem` (adding its manifest
-entry), or delete it. `--draft` relaxes this.
+entry), make it an `exercise` if its job is to demonstrate rather than to be used, or
+delete it. `--draft` relaxes this.
 
 The check is a **demand-graph query**, not a scan of the source text: a lemma is
 registered as *pending* and a citation is what moves it off that list, so what is
@@ -771,6 +777,52 @@ worth knowing:
   reachable by a caller who instantiates the schema or cites the model. Reporting those
   would force a `theorem` promotion that pads the manifest, which is the thing `lemma`
   exists to avoid.
+
+### KEYWORD: exercise
+
+The third proof-carrying declaration, with the same syntax as `theorem` and `lemma`
+and the same kernel treatment (all three intern as fact kind `theorem`). What it
+changes is who may cite the name:
+
+```2b4m
+exercise theProductRuleHolds: forall f, h, g: Fn; forall a, df, dh: Real;
+  ((forall z: Real; apply(g, z) = mul(apply(f, z), apply(h, z)))
+  and isDerivativeAt(f, a, df)
+  and isDerivativeAt(h, a, dh)) ->
+  isDerivativeAt(g, a, add(mul(apply(h, a), df), mul(apply(f, a), dh)))
+proof
+  @conclusion |
+    …
+    [using import(differentiable) theProductsDerivativeIsTheProductRule]
+qed
+```
+
+Two properties, and no other keyword has them together:
+
+- **A ROOT OF DEMAND**, like a `theorem`: proved for being declared, so an ordinary
+  file or directory `check` runs it. It does not wait for a citation, which it could
+  never receive.
+- **CITABLE BY NOTHING** — not from another file, and not from its own. This is the
+  one place `exercise` is stricter than `lemma`, which its own file cites freely.
+
+**It owes no `intheory` entry.** The manifest is a table of contents for what a file
+EXPORTS; an exercise exports nothing.
+
+**WHAT IT IS FOR.** A `<namespace>/examples.b4m` whose job is to EXERCISE what its
+theory publishes rather than to publish anything itself. `--library` already requires
+that every axiom a library declares is rested on by some theorem there, which is why
+those files exist; the same argument reaches a theory's HEADLINE results, which are
+exported because they are the point of the theory rather than because a later file
+happens to need them. Citing them in an exercise makes a genuinely-uncited export a
+real signal instead of noise.
+
+Neither alternative works. Built from `theorem`s, an examples file pads the export
+manifest with things that are not exports. Built from `lemma`s it cannot exist at
+all: a lemma is demand-driven, so each would need a citation — the opposite of the
+point, since nothing should depend on a demonstration.
+
+**The refusal reaches every route a name travels**: a bare in-file citation, a
+qualified `[by cite I.name]`, an `[using import(I) name]`, and a `fact` re-export.
 
 ### KEYWORD: fact
 
@@ -2389,7 +2441,7 @@ Nothing technical forces the split — a balanced block splices fine through
 `insert-step`. The reason is that writing one there means hand-writing the closing
 brace and the discharge step, which is exactly the bookkeeping `insert-block`
 exists to supply, at the depth where it is easiest to get wrong.
-| `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
+| `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `exercise`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
 | `2b4m edit delete-step <file> <theorem> <label>` | remove a step, REFUSING when any later step or the conclusion cites the label (and naming the citers). Mechanizes the engine's own `unused fact: step 'X' is never used`. The step's extent is COMPUTED, not assumed: a step is usually three lines but may be one (inline) or several (a wrapped formula). A block step is refused by the same citation check, since the step discharging a block always cites it. |
 | `2b4m edit export <file> <name>` | make a fact a `theorem` and ensure its `intheory` entry. IDEMPOTENT — a `lemma` gets both changes, a `theorem` missing its entry gets the entry, one that has both is a reported no-op. Its ONLY failure is a name that is not declared. Runs no check. |
 | `2b4m edit local <file> <name>` | the reverse: make a fact a `lemma` and drop its `intheory` entry. Same single failure mode, same no-op behaviour, also runs no check. |
