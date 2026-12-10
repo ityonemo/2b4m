@@ -28,25 +28,18 @@ and ℂ (~400 lines duplicated, which is the status quo).
 `std/complex/sequence.b4m`'s derived builders (pointwise sum/product/negation, constant) are
 already in place waiting for this.
 
-## 2. The Dirichlet L-series — the original goal
+**The duplication it predicted has now HAPPENED, which raises the value of answering the
+question rather than settling it.** ℂ's `aPointwiseSumOfSummableSeriesSumsToTheSum`
+(`std/complex/sequence/series.b4m`) is a LOCAL proof with an ℝ twin — Euler's formula needed it
+at ℂ, because the series it recombines are complex. So the ~400 lines are no longer a
+hypothetical cost. The open question is unchanged: whether `polynomial_quantified` can
+canonicalize over an abstract normed-ring sort.
 
-**Status: BLOCKED on nothing structural; it is now ordinary work.** GRH gap #6.
-
-Everything it needs exists: the coprimality bridge (`std/integer/mod-n-units.b4m`) decides
-unit-hood from an integer, `n^s` exists (`std/real/exp.b4m` + `std/complex/exp.b4m`), ℂ has
-convergence (`std/complex/sequence/limit.b4m`), and the character is built
-(`std/theories/dirichlet/character.b4m`).
-
-Remaining: χ extended by ZERO off the units (a different symbol from `chi`, resting on the
-coprimality bridge), then the series `sum over n of chi(n)/n^s` as a complex series — which
-needs a complex SERIES layer that does not exist yet (ℝ's is
-`std/real/sequence/series.b4m`, 581 lines plus 1710 of convergence tests).
-
-## 3. Earlier parked item: the sort-shape discipline investigation
+## 2. Earlier parked item: the sort-shape discipline investigation
 
 `SORT-MODEL-SUBSORT-DISCIPLINE.md`, parked by the user 2026-11-30. Unchanged.
 
-## 4. `ring.negAdd` is oriented against the corpus (and against `polynomial`)
+## 3. `ring.negAdd` is oriented against the corpus (and against `polynomial`)
 
 **Found 2026-12-01 while adding `sub` to `ring`.** `std/ring.b4m:342` states
 
@@ -67,7 +60,7 @@ Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold
 `definitionOfSubtraction`, then `polynomial` on the `add`/`neg` form) rather than letting
 `polynomial` see the `sub`.
 
-## 5. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
+## 4. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
 
 **Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
@@ -94,7 +87,15 @@ Gotcha for any token-based approach: the plain-`definition` rule reads its arm f
 SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
 path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
 
-## 6. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
+Second gotcha, and it bites any NEW reader of a clause: the name is MANGLED
+(`definition{sub}{0}`), and every path that resolves one has to re-derive it — the bare symbol
+names the `oper`, whose decl states no formula. There are now four such re-derivations
+(`RefScan`'s `.definition` and `.import` arms, `Prove.resolveFactIn`'s import path, and the two
+admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 2026-12-10 and
+made `[using import(I) definition(N) f]` pass strict while failing `--fast`; see PAINPOINTS 52b.
+A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
+
+## 5. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
 
 The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
@@ -115,7 +116,7 @@ breaks four proofs, each wanting an explicit unfold —
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
 
-## 7. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
+## 6. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
 
 GOAL: `holomorphic => analytic`, which is what the IDENTITY THEOREM needs and therefore what
 GRH gap #7 (analytic continuation) needs. The identity theorem's "zero set of f-g is open" half
@@ -226,7 +227,7 @@ rather than a `sequence/series/` or bare `integral` path: these are the abstract
 both MODEL, not members of either carrier's own development, and `std/real/integral.b4m` stays
 free for the ℝ instance (which needs the order on values the abstract theory lacks).
 
-## 8. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
+## 7. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
 
 `std/real/heine-borel.b4m` carries the cover vocabulary and two monotonicity facts; the theorem
 is not proved and should NOT be proved in its current form.
@@ -249,7 +250,7 @@ indexed version first would mean writing the bisection twice.
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
 
-## 9. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
+## 8. The PRODUCT of two limits — the one transfer `differentiable/arithmetic.b4m` lacks
 
 **Status: NOT STARTED. Blocks `d/dx xⁿ`, hence `differentiable/polynomial.b4m`.**
 
@@ -273,7 +274,7 @@ strict product bound.
 `revalUpTo` by induction, i.e. all of polynomial differentiation. Also the product half of
 polynomial CONTINUITY, which has the same prerequisite.
 
-## 10. The CHAIN RULE wants a decision: classical, or Carathéodory?
+## 9. The CHAIN RULE wants a decision: classical, or Carathéodory?
 
 **Status: BLOCKED ON A DESIGN CHOICE, not on effort.**
 
@@ -293,7 +294,7 @@ derivative theorem then has two front doors.
 builders (negation, sum, product, scaling, shift, tilt, identity, constant); composition is the
 missing ninth, and it is the same `functionFromSpec` template as the rest.
 
-## 11. ℂ has no `functionFromSpec`, so it can build no derived function at all
+## 10. ℂ has no `functionFromSpec`, so it can build no derived function at all
 
 **Status: NOT STARTED. A capability gap, not a soundness one.**
 
@@ -318,7 +319,7 @@ extensionality axiom retires), then whichever builders ℂ's consumers want.
 
 **Why it will matter:** the GRH path's contour integrals are over CONSTRUCTED ℂ functions.
 
-## 12. Model overload with DIFFERENT arm structures — what actually happens
+## 11. Model overload with DIFFERENT arm structures — what actually happens
 
 **Status: NOT INVESTIGATED.** A known issue, recorded so it is not rediscovered.
 
@@ -347,7 +348,7 @@ Related: the `model` mechanism's other two guarded gaps are in memory
 (`guarded-model-overload-requirement`, `required-on-model-primitive`); this is distinct from
 both — it is about CLAUSE pairing, not about guards.
 
-## 13. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
+## 12. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
 
 **THE GOAL: lift as much of ℝ into ℂ as possible.** The wall today is SORT CONFLATION, not
 aliasing — in `std/real/sequence/limit.b4m` the one sort `Real` plays TWO roles, the sequence's
