@@ -69,8 +69,10 @@ change with its own blast radius, so they stay pinned rather than being swept in
 
 ### 1(a). `lemma` becomes DEMAND-DRIVEN, and a new `exercise` keyword
 
-**Status: USER DESIGN 2026-12-10, measured, NOT started. Engine work.** FIRST of the three —
-it blocks (b).
+**Status: HALF DONE.** The `lemma` half LANDED (`983f55f0`, `9a4475bb`): a lemma is
+demand-driven, and the uncited check is now an end-of-run demand-graph query with the
+schema/model subtraction. **`exercise` is NOT built** — that is what remains, and it is what
+(b) needs.
 
 ### What is wrong today
 
@@ -127,6 +129,38 @@ honest.
   gets over-used where `lemma` belongs. `exercise` removes the last legitimate reason to reach
   for `intheory` on a non-export, so that memory should be updated when this lands.
 - Expect fixtures under `tests/cases/` asserting the current uncited-lemma message.
+
+### 1(a-ii). `check --list-proved[=PATH]` — a diffable list of what got proved
+
+**Status: DESIGNED with the user 2026-12-10, NOT built.** Small, and it makes 1(b) measurable.
+
+`--list-proved[=PATH]` emits one line per proved fact, **`file:line:kind:name`** —
+e.g. `std/real/units.b4m:63:axiom:powerSucc`. Bare form writes to stdout (for a quick
+`| wc -l`), a path for the real use. **Sorted and deterministic**, since an unsorted list from
+a multithreaded run would diff as pure noise; that is a guarantee, not an accident of
+scheduling.
+
+**WHY A FILE AND NOT STDOUT.** `--list-proved=before.txt`, then `=after.txt`, then `diff` is
+the whole workflow. Writing to a path keeps the list out of the verdict line and any
+diagnostics, and a file written only on completion is honest about a failed run where stdout
+would silently truncate. It is also a few thousand lines — awkward in a terminal, and worse in
+an agent's context.
+
+**WHY `line` EARNS ITS PLACE:** it is clickable, matches how every diagnostic in the corpus
+reads, and disambiguates the mangled definition clauses where several facts share a stem
+(`definition{sub}{0}`). Putting `kind` before `name` groups by declaration type within a file,
+which is what you want when scanning for "which LEMMAS got proved".
+
+**THE QUESTION IT ANSWERS:** "did my engine change alter what gets proved?" That recurs
+whenever anyone touches racking or demand — and it was NOT answerable during the lemma work
+above. `--trace-facts` dumps ~200k lines of task-level scheduling whose task IDs differ
+between runs, so two traces are not diffable; the 3775 -> 3773 theorem drop could be bounded
+but never attributed to specific facts without rebuilding the old binary.
+
+**WHERE IT HOOKS:** `countRoot` (`src/root.zig:116`) already walks every root declaration and
+asks the fact store whether it is `.proven`. It has the file, the name token (hence the line
+via `lineCol`, `src/debug/taint.zig:182`) and the decl kind — so this is a few lines there plus
+a `Verify` flag, not new machinery.
 
 ### 1(b). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 

@@ -725,10 +725,16 @@ qed
 
 ### KEYWORD: lemma
 
-The same declaration as `theorem` — identical syntax, identical proof obligation,
-identical kernel treatment (a lemma's fact kind IS `theorem`) — declaring a result
-**this file does not export**. It says "a step on the way to something here", so a
-reader need not weigh it as part of the file's interface.
+The same declaration as `theorem` — identical syntax, identical kernel treatment (a
+lemma's fact kind IS `theorem`) — declaring a result **this file does not export**. It
+says "a step on the way to something here", so a reader need not weigh it as part of
+the file's interface.
+
+Its proof obligation is **demand-driven**, which is the one way it differs from a
+`theorem`: a theorem is a root of demand and proved for being declared, while a lemma
+is proved where a citation pulls on it. A broken lemma nothing cites therefore reports
+only that nothing cites it; the proof error appears as soon as something does. Naming
+the lemma yourself (`2b4m check <file> <lemma>`) is itself a demand, so that proves it.
 
 ```2b4m
 lemma addZeroOnTheLeft: forall b: Nat; add(ZERO, b) = b
@@ -749,8 +755,22 @@ the same idea: the manifest lists what a file EXPORTS, and a lemma is not that.
 **A lemma nothing cites is an error.** Nothing outside the file can reach it, so an
 uncited one is reachable by nobody — the proof carries no load and without the check
 nothing would say so. Wire it up, promote it to a `theorem` (adding its manifest
-entry), or delete it. Use is syntactic, like the unused-theory and unused-alias
-checks: some step of some proof in the file must name it. `--draft` relaxes this.
+entry), or delete it. `--draft` relaxes this.
+
+The check is a **demand-graph query**, not a scan of the source text: a lemma is
+registered as *pending* and a citation is what moves it off that list, so what is
+still pending once the engine goes quiescent was never demanded. Two consequences
+worth knowing:
+
+- **A single-theorem check reports nothing here.** Only the named root was ever a
+  demand source, so a narrow check has no basis for a file-wide hygiene claim. The
+  whole-file and directory runs are where the report belongs.
+- **Two lazy constructs are subtracted before reporting.** Neither a theorem-SCHEMA's
+  body (instantiated on demand) nor a `model` (validated only when cited) is elaborated
+  unless used, so a lemma reachable only through one is never demanded — yet remains
+  reachable by a caller who instantiates the schema or cites the model. Reporting those
+  would force a `theorem` promotion that pads the manifest, which is the thing `lemma`
+  exists to avoid.
 
 ### KEYWORD: fact
 
