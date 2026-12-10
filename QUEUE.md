@@ -20,7 +20,7 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**THREE MECHANISM PARTS FIRST — (a) and (b) below — then the three audit surfaces.** The
+**TWO MECHANISM PARTS FIRST — (a) and (b) below — then the three audit surfaces.** The
 user's framing: the lemma/exercise work and the export sweep are implicitly part of this
 cleanup, not separate queue entries.
 
