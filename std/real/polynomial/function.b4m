@@ -36,6 +36,7 @@ oper toReal = real.toReal
 sort Fn = function.Fn
 oper apply = function.apply
 pred isDerivativeAt = continuity.isDerivativeAt
+pred continuousAt = continuity.continuousAt
 
 sort Nat = peano.Nat
 sort RPoly = rpoly.RPoly
@@ -44,6 +45,8 @@ oper rcoeff = rpoly.rcoeff
 
 intheory aPolynomialPartialEvaluationFunctionExists
 intheory aPolynomialPartialSumIsDifferentiable
+intheory aPolynomialPartialSumIsContinuous
+intheory aPolynomialPartialSumHasTheShiftedPartialSumAsDerivative
 
 
 // THE BUILDER, on the same `functionFromSpec` template as `real/function.b4m`'s nine: the spec
@@ -669,5 +672,856 @@ proof
     forall p: RPoly; forall k: Nat; forall g: Fn; forall a: Real;
       (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) ->
       exists d: Real; isDerivativeAt(g, a, d)
+    [by generalize generalize-p]
+qed
+
+// A POLYNOMIAL PARTIAL SUM IS CONTINUOUS EVERYWHERE — a COROLLARY of differentiability, not a
+// second induction. `aDifferentiableFunctionIsContinuousThere` turns the derivative that
+// `aPolynomialPartialSumIsDifferentiable` produces into continuity at the same point, so the
+// ε–δ work is done once for the derivative and never repeated here.
+theorem aPolynomialPartialSumIsContinuous: forall p: RPoly; forall k: Nat;
+  forall g: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) -> continuousAt(g, a)
+proof
+  @the-partial-sum-is-differentiable |
+    forall p2: RPoly; forall k2: Nat; forall u: Fn; forall a2: Real;
+      (forall z: Real; apply(u, z) = revalUpTo(p2, z, k2)) ->
+      exists d: Real; isDerivativeAt(u, a2, d)
+    [by cite aPolynomialPartialSumIsDifferentiable]
+  @differentiable-is-continuous |
+    forall u: Fn; forall a2, d: Real; isDerivativeAt(u, a2, d) -> continuousAt(u, a2)
+    [using import(differentiable) aDifferentiableFunctionIsContinuousThere]
+  @generalize-p |
+    fix p: RPoly {
+      @generalize-k |
+        fix k: Nat {
+          @generalize-g |
+            fix g: Fn {
+              @generalize-a |
+                fix a: Real {
+                  @given-spec |
+                    assume (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) {
+                      @the-spec |
+                        forall z: Real; apply(g, z) = revalUpTo(p, z, k)
+                        [by hypothesis given-spec]
+                      @a-derivative-exists |
+                        exists d: Real; isDerivativeAt(g, a, d)
+                        [using specialize the-partial-sum-is-differentiable(p, k, g, a) the-spec]
+                      @with-the-derivative |
+                        unpack d: Real from a-derivative-exists {
+                          @the-derivative |
+                            isDerivativeAt(g, a, d)
+                            [by hypothesis with-the-derivative]
+                          @the-continuity |
+                            continuousAt(g, a)
+                            [using specialize differentiable-is-continuous(g, a, d) the-derivative]
+                        }
+                      @conclusion-under-the-derivative |
+                        continuousAt(g, a)
+                        [by unpacked with-the-derivative]
+                    }
+                  @conclusion-for-the-spec |
+                    (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) -> continuousAt(g, a)
+                    [by discharge given-spec]
+                }
+              @conclusion-for-all-a |
+                forall a: Real;
+                  (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) -> continuousAt(g, a)
+                [by generalize generalize-a]
+            }
+          @conclusion-for-all-g |
+            forall g: Fn; forall a: Real;
+              (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) -> continuousAt(g, a)
+            [by generalize generalize-g]
+        }
+      @conclusion-for-all-k |
+        forall k: Nat; forall g: Fn; forall a: Real;
+          (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) -> continuousAt(g, a)
+        [by generalize generalize-k]
+    }
+  @conclusion |
+    forall p: RPoly; forall k: Nat; forall g: Fn; forall a: Real;
+      (forall z: Real; apply(g, z) = revalUpTo(p, z, k)) -> continuousAt(g, a)
+    [by generalize generalize-p]
+qed
+
+// THE MONOMIAL'S DERIVATIVE, with its VALUE named: `d/dz (c · z^(succ j)) = (j+1)·c·z^j`.
+//
+// Stated over `succ j` because that is where the power rule applies; the `j = 0` constant case
+// is not a monomial with a derivative to name, it is handled by the caller's base case.
+lemma aMonomialTermHasThePowerRuleDerivative: forall c: Real; forall j: Nat;
+  forall g: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+  isDerivativeAt(g, a, mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+proof
+  @the-scaling-rule |
+    forall f, u: Fn; forall a2, df, m: Real;
+      ((forall z: Real; apply(u, z) = mul(m, apply(f, z)))
+      and isDerivativeAt(f, a2, df)) ->
+      isDerivativeAt(u, a2, mul(m, df))
+    [using import(differentiable) theScalingsDerivativeIsTheScaledDerivative]
+  @the-power-rule |
+    forall n: Nat; forall u: Fn; forall a2: Real;
+      (forall z: Real; apply(u, z) = power(z, peano.succ(n))) ->
+      isDerivativeAt(u, a2, mul(toReal(peano.succ(n)), power(a2, n)))
+    [using import(differentiable) aPowerHasThePowerRuleDerivative]
+  @a-power-function-exists |
+    forall n: Nat; exists u: Fn; forall z: Real; apply(u, z) = power(z, n)
+    [using import(function) aPowerFunctionExists]
+  @the-two-powers-agree |
+    forall x: Real; forall n: Nat; rpoly.power(x, n) = power(x, n)
+    [using import(rpoly) theTwoPowersAgree]
+  @generalize-c |
+    fix c: Real {
+      @generalize-j |
+        fix j: Nat {
+          @generalize-g |
+            fix g: Fn {
+              @generalize-a |
+                fix a: Real {
+                  @given-spec |
+                    assume (forall z: Real;
+                      apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) {
+                      @the-spec |
+                        forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))
+                        [by hypothesis given-spec]
+                      @the-power-exists |
+                        exists u: Fn; forall z: Real; apply(u, z) = power(z, peano.succ(j))
+                        [using specialize a-power-function-exists(peano.succ(j))]
+                      @with-the-power |
+                        unpack mono: Fn from the-power-exists {
+                          @the-power-spec |
+                            forall z: Real; apply(mono, z) = power(z, peano.succ(j))
+                            [by hypothesis with-the-power]
+                          @the-power-derivative |
+                            isDerivativeAt(mono, a, mul(toReal(peano.succ(j)), power(a, j)))
+                            [using specialize the-power-rule(j, mono, a) the-power-spec]
+                          // `g` is `c` times that power function
+                          @the-scaled-values |
+                            fix w: Real {
+                              @g-at-w |
+                                apply(g, w) = mul(c, rpoly.power(w, peano.succ(j)))
+                                [using specialize the-spec(w)]
+                              @the-powers-agree-at-w |
+                                rpoly.power(w, peano.succ(j)) = power(w, peano.succ(j))
+                                [using specialize the-two-powers-agree(w, peano.succ(j))]
+                              @g-through-reals-power |
+                                apply(g, w) = mul(c, power(w, peano.succ(j)))
+                                [by rewrite the-powers-agree-at-w g-at-w]
+                              @the-power-at-w |
+                                apply(mono, w) = power(w, peano.succ(j))
+                                [using specialize the-power-spec(w)]
+                              @the-scaled-at-w |
+                                apply(g, w) = mul(c, apply(mono, w))
+                                [by rewrite the-power-at-w g-through-reals-power]
+                            }
+                          @the-scaled-spec |
+                            forall z: Real; apply(g, z) = mul(c, apply(mono, z))
+                            [by generalize the-scaled-values]
+                          @the-scaling-hypotheses |
+                            (forall z: Real; apply(g, z) = mul(c, apply(mono, z)))
+                              and isDerivativeAt(mono, a, mul(toReal(peano.succ(j)), power(a, j)))
+                            [by both the-scaled-spec the-power-derivative]
+                          @the-scaled-derivative |
+                            isDerivativeAt(g, a,
+                              mul(c, mul(toReal(peano.succ(j)), power(a, j))))
+                            [using specialize the-scaling-rule(mono, g, a,
+                              mul(toReal(peano.succ(j)), power(a, j)), c) the-scaling-hypotheses]
+                          // restate the value through the POLYNOMIAL power, which the caller uses
+                          @the-powers-agree-at-a |
+                            rpoly.power(a, j) = power(a, j)
+                            [using specialize the-two-powers-agree(a, j)]
+                          @the-derivative-in-the-polynomial-power |
+                            isDerivativeAt(g, a,
+                              mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+                            [by rewrite the-powers-agree-at-a the-scaled-derivative]
+                        }
+                      @conclusion-under-the-power |
+                        isDerivativeAt(g, a,
+                          mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+                        [by unpacked with-the-power]
+                    }
+                  @conclusion-for-the-spec |
+                    (forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+                      isDerivativeAt(g, a,
+                      mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+                    [by discharge given-spec]
+                }
+              @conclusion-for-all-a |
+                forall a: Real;
+                  (forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+                  isDerivativeAt(g, a,
+                  mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+                [by generalize generalize-a]
+            }
+          @conclusion-for-all-g |
+            forall g: Fn; forall a: Real;
+              (forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+              isDerivativeAt(g, a,
+              mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+            [by generalize generalize-g]
+        }
+      @conclusion-for-all-j |
+        forall j: Nat; forall g: Fn; forall a: Real;
+          (forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+          isDerivativeAt(g, a,
+          mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall c: Real; forall j: Nat; forall g: Fn; forall a: Real;
+      (forall z: Real; apply(g, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+      isDerivativeAt(g, a, mul(c, mul(toReal(peano.succ(j)), rpoly.power(a, j))))
+    [by generalize generalize-c]
+qed
+
+// THE BASE OF THE CLOSED FORM: at bound `1` the sum is the constant `c_0`, so its derivative
+// vanishes — and the shifted sum at bound `0` is `ZERO` too, so the two agree.
+lemma theConstantTermHasAVanishingDerivative: forall p, pd: RPoly;
+  forall g, gd: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+  isDerivativeAt(g, a, apply(gd, a))
+proof
+  @the-constant-rule |
+    forall f: Fn; forall a2, c: Real;
+      (forall z: Real; apply(f, z) = c) -> isDerivativeAt(f, a2, ZERO)
+    [using import(differentiable) aConstantHasAVanishingDerivative]
+  @the-eval-at-succ |
+    forall p2: RPoly; forall a2: Real; forall k2: Nat;
+      revalUpTo(p2, a2, peano.succ(k2)) =
+      add(revalUpTo(p2, a2, k2), mul(rcoeff(p2, k2), rpoly.power(a2, k2)))
+    [using import(rpoly) rEvalSucc]
+  @the-eval-at-zero |
+    forall p2: RPoly; forall a2: Real; revalUpTo(p2, a2, peano.ZERO) = ZERO
+    [using import(rpoly) rEvalZero]
+  @the-power-at-zero |
+    forall x: Real; rpoly.power(x, peano.ZERO) = real.ONE
+    [using import(rpoly) rPowerZero]
+  @generalize-p |
+    fix p: RPoly {
+      @generalize-pd |
+        fix pd: RPoly {
+          @generalize-g |
+            fix g: Fn {
+              @generalize-gd |
+                fix gd: Fn {
+                  @generalize-a |
+                    fix a: Real {
+                      @given-g-spec |
+                        assume (forall z: Real;
+                          apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) {
+                          @the-g-spec |
+                            forall z: Real;
+                              apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))
+                            [by hypothesis given-g-spec]
+                          @given-gd-spec |
+                            assume (forall z: Real;
+                              apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) {
+                              @the-gd-spec |
+                                forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)
+                                [by hypothesis given-gd-spec]
+                              // `gd(a)` is ZERO
+                              @gd-at-a |
+                                apply(gd, a) = revalUpTo(pd, a, peano.ZERO)
+                                [using specialize the-gd-spec(a)]
+                              @the-shifted-at-zero |
+                                revalUpTo(pd, a, peano.ZERO) = ZERO
+                                [using specialize the-eval-at-zero(pd, a)]
+                              @gd-at-a-is-zero |
+                                apply(gd, a) = ZERO
+                                [using chain gd-at-a the-shifted-at-zero]
+                              // `g` is the constant `c_0`
+                              @the-constant-values |
+                                fix w: Real {
+                                  @g-at-w |
+                                    apply(g, w) = revalUpTo(p, w, peano.succ(peano.ZERO))
+                                    [using specialize the-g-spec(w)]
+                                  @the-sum-splits |
+                                    revalUpTo(p, w, peano.succ(peano.ZERO)) =
+                                      add(revalUpTo(p, w, peano.ZERO),
+                                      mul(rcoeff(p, peano.ZERO), rpoly.power(w, peano.ZERO)))
+                                    [using specialize the-eval-at-succ(p, w, peano.ZERO)]
+                                  @the-empty-sum |
+                                    revalUpTo(p, w, peano.ZERO) = ZERO
+                                    [using specialize the-eval-at-zero(p, w)]
+                                  @the-empty-power |
+                                    rpoly.power(w, peano.ZERO) = real.ONE
+                                    [using specialize the-power-at-zero(w)]
+                                  @the-split-simplified |
+                                    revalUpTo(p, w, peano.succ(peano.ZERO)) =
+                                      add(ZERO, mul(rcoeff(p, peano.ZERO), real.ONE))
+                                    [using simplify the-sum-splits the-empty-sum the-empty-power]
+                                  @the-split-collapses |
+                                    add(ZERO, mul(rcoeff(p, peano.ZERO), real.ONE))
+                                      = rcoeff(p, peano.ZERO)
+                                    [using polynomial(real)]
+                                  @g-at-w-is-the-coefficient |
+                                    apply(g, w) = rcoeff(p, peano.ZERO)
+                                    [using chain g-at-w the-split-simplified the-split-collapses]
+                                }
+                              @the-constant-spec |
+                                forall z: Real; apply(g, z) = rcoeff(p, peano.ZERO)
+                                [by generalize the-constant-values]
+                              @the-derivative-is-zero |
+                                isDerivativeAt(g, a, ZERO)
+                                [using specialize the-constant-rule(g, a, rcoeff(p, peano.ZERO))
+                                  the-constant-spec]
+                              @the-derivative-at-gd |
+                                isDerivativeAt(g, a, apply(gd, a))
+                                [by rewrite gd-at-a-is-zero the-derivative-is-zero]
+                            }
+                          @conclusion-for-the-gd-spec |
+                            (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+                              isDerivativeAt(g, a, apply(gd, a))
+                            [by discharge given-gd-spec]
+                        }
+                      @conclusion-for-the-g-spec |
+                        (forall z: Real;
+                          apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+                          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+                          isDerivativeAt(g, a, apply(gd, a))
+                        [by discharge given-g-spec]
+                    }
+                  @conclusion-for-all-a |
+                    forall a: Real;
+                      (forall z: Real;
+                      apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+                      isDerivativeAt(g, a, apply(gd, a))
+                    [by generalize generalize-a]
+                }
+              @conclusion-for-all-gd |
+                forall gd: Fn; forall a: Real;
+                  (forall z: Real;
+                  apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+                  isDerivativeAt(g, a, apply(gd, a))
+                [by generalize generalize-gd]
+            }
+          @conclusion-for-all-g |
+            forall g, gd: Fn; forall a: Real;
+              (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+              (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+              isDerivativeAt(g, a, apply(gd, a))
+            [by generalize generalize-g]
+        }
+      @conclusion-for-all-pd |
+        forall pd: RPoly; forall g, gd: Fn; forall a: Real;
+          (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+          isDerivativeAt(g, a, apply(gd, a))
+        [by generalize generalize-pd]
+    }
+  @conclusion |
+    forall p, pd: RPoly; forall g, gd: Fn; forall a: Real;
+      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+      isDerivativeAt(g, a, apply(gd, a))
+    [by generalize generalize-p]
+qed
+
+// THE STEP OF THE CLOSED FORM. Going from bound `succ k` to `succ(succ k)` adds
+// `c_(k+1) z^(k+1)` to the sum and `(k+2)c_(k+2) z^(k+1)`... no: it adds the term at index
+// `succ k`, whose derivative is `(k+1)·c_(k+1)·z^k` — and THAT is exactly the term the shifted
+// sum gains at index `k`, since `d_k = (k+1)·c_(k+1)`. So the sum rule joins the inductive
+// hypothesis to the monomial lemma, and the two sides match termwise.
+lemma theShiftedStepCarriesTheDerivative: forall p, pd: RPoly; forall k: Nat;
+  (forall i: Nat; rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+  (forall g, gd: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+  isDerivativeAt(g, a, apply(gd, a))) ->
+  (forall g, gd: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+  isDerivativeAt(g, a, apply(gd, a)))
+proof
+  @the-sum-rule |
+    forall f, h, u: Fn; forall a2, df, dh: Real;
+      ((forall z: Real; apply(u, z) = add(apply(f, z), apply(h, z)))
+      and isDerivativeAt(f, a2, df)
+      and isDerivativeAt(h, a2, dh)) ->
+      isDerivativeAt(u, a2, add(df, dh))
+    [using import(differentiable) theSumsDerivativeIsTheSumOfTheDerivatives]
+  @the-monomial-rule |
+    forall c: Real; forall j: Nat; forall u: Fn; forall a2: Real;
+      (forall z: Real; apply(u, z) = mul(c, rpoly.power(z, peano.succ(j)))) ->
+      isDerivativeAt(u, a2, mul(c, mul(toReal(peano.succ(j)), rpoly.power(a2, j))))
+    [by cite aMonomialTermHasThePowerRuleDerivative]
+  @a-partial-evaluation-exists |
+    forall p2: RPoly; forall k2: Nat;
+      exists u: Fn; forall z: Real; apply(u, z) = revalUpTo(p2, z, k2)
+    [by cite aPolynomialPartialEvaluationFunctionExists]
+  @a-monomial-function-exists |
+    forall m: Real; forall k2: Nat;
+      exists u: Fn; forall z: Real; apply(u, z) = mul(m, rpoly.power(z, k2))
+    [by cite aMonomialFunctionExists]
+  @the-eval-at-succ |
+    forall p2: RPoly; forall a2: Real; forall k2: Nat;
+      revalUpTo(p2, a2, peano.succ(k2)) =
+      add(revalUpTo(p2, a2, k2), mul(rcoeff(p2, k2), rpoly.power(a2, k2)))
+    [using import(rpoly) rEvalSucc]
+  @generalize-p |
+    fix p: RPoly {
+      @generalize-pd |
+        fix pd: RPoly {
+          @generalize-k |
+            fix k: Nat {
+              @given-the-shift |
+                assume (forall i: Nat;
+                  rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) {
+                  @the-shift |
+                    forall i: Nat;
+                      rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))
+                    [by hypothesis given-the-shift]
+                  @given-inductive-hypothesis |
+                    assume (forall g, gd: Fn; forall a: Real;
+                      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                      isDerivativeAt(g, a, apply(gd, a))) {
+                      @inductive-hypothesis |
+                        forall g, gd: Fn; forall a: Real;
+                          (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                          isDerivativeAt(g, a, apply(gd, a))
+                        [by hypothesis given-inductive-hypothesis]
+                      @generalize-g |
+                        fix g: Fn {
+                          @generalize-gd |
+                            fix gd: Fn {
+                              @generalize-a |
+                                fix a: Real {
+                                  @given-g-spec |
+                                    assume (forall z: Real;
+                                      apply(g, z) =
+                                      revalUpTo(p, z, peano.succ(peano.succ(k)))) {
+                                      @the-g-spec |
+                                        forall z: Real;
+                                          apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))
+                                        [by hypothesis given-g-spec]
+                                      @given-gd-spec |
+                                        assume (forall z: Real;
+                                          apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) {
+                                          @the-gd-spec |
+                                            forall z: Real;
+                                              apply(gd, z) = revalUpTo(pd, z, peano.succ(k))
+                                            [by hypothesis given-gd-spec]
+                                          // the running total and ITS derivative, by the hypothesis
+                                          @the-total-exists |
+                                            exists u: Fn; forall z: Real;
+                                              apply(u, z) = revalUpTo(p, z, peano.succ(k))
+                                            [using specialize
+                                              a-partial-evaluation-exists(p, peano.succ(k))]
+                                          @with-the-total |
+                                            unpack total: Fn from the-total-exists {
+                                              @the-total-spec |
+                                                forall z: Real;
+                                                  apply(total, z) = revalUpTo(p, z, peano.succ(k))
+                                                [by hypothesis with-the-total]
+                                              @the-shifted-total-exists |
+                                                exists u: Fn; forall z: Real;
+                                                  apply(u, z) = revalUpTo(pd, z, k)
+                                                [using specialize a-partial-evaluation-exists(pd, k)]
+                                              @with-the-shifted-total |
+                                                unpack dtotal: Fn from the-shifted-total-exists {
+                                                  @the-shifted-total-spec |
+                                                    forall z: Real;
+                                                      apply(dtotal, z) = revalUpTo(pd, z, k)
+                                                    [by hypothesis with-the-shifted-total]
+                                                  @the-total-derivative |
+                                                    isDerivativeAt(total, a, apply(dtotal, a))
+                                                    [using specialize
+                                                      inductive-hypothesis(total, dtotal, a)
+                                                      the-total-spec the-shifted-total-spec]
+                                                  // the new monomial term at index `succ k`
+                                                  @the-monomial-exists |
+                                                    exists u: Fn; forall z: Real;
+                                                      apply(u, z) = mul(rcoeff(p, peano.succ(k)),
+                                                      rpoly.power(z, peano.succ(k)))
+                                                    [using specialize a-monomial-function-exists(
+                                                      rcoeff(p, peano.succ(k)), peano.succ(k))]
+                                                  @with-the-monomial |
+                                                    unpack term: Fn from the-monomial-exists {
+                                                      @the-monomial-spec |
+                                                        forall z: Real;
+                                                          apply(term, z) = mul(rcoeff(p, peano.succ(k)),
+                                                          rpoly.power(z, peano.succ(k)))
+                                                        [by hypothesis with-the-monomial]
+                                                      @the-monomial-derivative |
+                                                        isDerivativeAt(term, a,
+                                                          mul(rcoeff(p, peano.succ(k)),
+                                                          mul(toReal(peano.succ(k)),
+                                                          rpoly.power(a, k))))
+                                                        [using specialize the-monomial-rule(
+                                                          rcoeff(p, peano.succ(k)), k, term, a)
+                                                          the-monomial-spec]
+                                                      // `g` IS total + term
+                                                      @the-sum-values |
+                                                        fix w: Real {
+                                                          @g-at-w |
+                                                            apply(g, w) =
+                                                              revalUpTo(p, w, peano.succ(peano.succ(k)))
+                                                            [using specialize the-g-spec(w)]
+                                                          @the-sum-splits |
+                                                            revalUpTo(p, w, peano.succ(peano.succ(k))) =
+                                                              add(revalUpTo(p, w, peano.succ(k)),
+                                                              mul(rcoeff(p, peano.succ(k)),
+                                                              rpoly.power(w, peano.succ(k))))
+                                                            [using specialize
+                                                              the-eval-at-succ(p, w, peano.succ(k))]
+                                                          @the-total-at-w |
+                                                            apply(total, w) = revalUpTo(p, w, peano.succ(k))
+                                                            [using specialize the-total-spec(w)]
+                                                          @the-monomial-at-w |
+                                                            apply(term, w) = mul(rcoeff(p, peano.succ(k)),
+                                                              rpoly.power(w, peano.succ(k)))
+                                                            [using specialize the-monomial-spec(w)]
+                                                          @the-pieces-sum-at-w |
+                                                            add(revalUpTo(p, w, peano.succ(k)),
+                                                              mul(rcoeff(p, peano.succ(k)),
+                                                              rpoly.power(w, peano.succ(k)))) =
+                                                              add(apply(total, w), apply(term, w))
+                                                            [using simplify the-total-at-w
+                                                              the-monomial-at-w]
+                                                          @the-sum-at-w |
+                                                            apply(g, w) =
+                                                              add(apply(total, w), apply(term, w))
+                                                            [using chain g-at-w the-sum-splits
+                                                              the-pieces-sum-at-w]
+                                                        }
+                                                      @the-sum-spec |
+                                                        forall z: Real;
+                                                          apply(g, z) =
+                                                          add(apply(total, z), apply(term, z))
+                                                        [by generalize the-sum-values]
+                                                      @the-spec-and-the-first |
+                                                        (forall z: Real;
+                                                          apply(g, z) =
+                                                          add(apply(total, z), apply(term, z)))
+                                                          and isDerivativeAt(total, a, apply(dtotal, a))
+                                                        [by both the-sum-spec the-total-derivative]
+                                                      @the-sum-hypotheses |
+                                                        (forall z: Real;
+                                                          apply(g, z) =
+                                                          add(apply(total, z), apply(term, z)))
+                                                          and isDerivativeAt(total, a, apply(dtotal, a))
+                                                          and isDerivativeAt(term, a,
+                                                          mul(rcoeff(p, peano.succ(k)),
+                                                          mul(toReal(peano.succ(k)), rpoly.power(a, k))))
+                                                        [by both the-spec-and-the-first
+                                                          the-monomial-derivative]
+                                                      @the-sum-derivative |
+                                                        isDerivativeAt(g, a,
+                                                          add(apply(dtotal, a),
+                                                          mul(rcoeff(p, peano.succ(k)),
+                                                          mul(toReal(peano.succ(k)),
+                                                          rpoly.power(a, k)))))
+                                                        [using specialize the-sum-rule(total, term, g, a,
+                                                          apply(dtotal, a),
+                                                          mul(rcoeff(p, peano.succ(k)),
+                                                          mul(toReal(peano.succ(k)),
+                                                          rpoly.power(a, k)))) the-sum-hypotheses]
+                                                      // and that value IS `gd(a)`: the shifted sum gains
+                                                      // `d_k z^k` with `d_k = (k+1)c_(k+1)`
+                                                      @gd-at-a |
+                                                        apply(gd, a) = revalUpTo(pd, a, peano.succ(k))
+                                                        [using specialize the-gd-spec(a)]
+                                                      @the-shifted-splits |
+                                                        revalUpTo(pd, a, peano.succ(k)) =
+                                                          add(revalUpTo(pd, a, k),
+                                                          mul(rcoeff(pd, k), rpoly.power(a, k)))
+                                                        [using specialize the-eval-at-succ(pd, a, k)]
+                                                      @the-shifted-coefficient |
+                                                        rcoeff(pd, k) =
+                                                          mul(toReal(peano.succ(k)),
+                                                          rcoeff(p, peano.succ(k)))
+                                                        [using specialize the-shift(k)]
+                                                      @the-shifted-total-at-a |
+                                                        apply(dtotal, a) = revalUpTo(pd, a, k)
+                                                        [using specialize the-shifted-total-spec(a)]
+                                                      @the-shifted-in-the-pieces |
+                                                        revalUpTo(pd, a, peano.succ(k)) =
+                                                          add(apply(dtotal, a),
+                                                          mul(mul(toReal(peano.succ(k)),
+                                                          rcoeff(p, peano.succ(k))),
+                                                          rpoly.power(a, k)))
+                                                        [using simplify the-shifted-splits
+                                                          the-shifted-coefficient
+                                                          the-shifted-total-at-a]
+                                                      @the-two-values-agree |
+                                                        add(apply(dtotal, a),
+                                                          mul(mul(toReal(peano.succ(k)),
+                                                          rcoeff(p, peano.succ(k))),
+                                                          rpoly.power(a, k))) =
+                                                          add(apply(dtotal, a),
+                                                          mul(rcoeff(p, peano.succ(k)),
+                                                          mul(toReal(peano.succ(k)),
+                                                          rpoly.power(a, k))))
+                                                        [using polynomial(real)]
+                                                      @gd-at-a-is-the-derivative-value |
+                                                        apply(gd, a) =
+                                                          add(apply(dtotal, a),
+                                                          mul(rcoeff(p, peano.succ(k)),
+                                                          mul(toReal(peano.succ(k)),
+                                                          rpoly.power(a, k))))
+                                                        [using chain gd-at-a the-shifted-in-the-pieces
+                                                          the-two-values-agree]
+                                                      @the-conclusion |
+                                                        isDerivativeAt(g, a, apply(gd, a))
+                                                        [by rewrite gd-at-a-is-the-derivative-value
+                                                          the-sum-derivative]
+                                                    }
+                                                  @conclusion-under-the-monomial |
+                                                    isDerivativeAt(g, a, apply(gd, a))
+                                                    [by unpacked with-the-monomial]
+                                                }
+                                              @conclusion-under-the-shifted-total |
+                                                isDerivativeAt(g, a, apply(gd, a))
+                                                [by unpacked with-the-shifted-total]
+                                            }
+                                          @conclusion-under-the-total |
+                                            isDerivativeAt(g, a, apply(gd, a))
+                                            [by unpacked with-the-total]
+                                        }
+                                      @conclusion-for-the-gd-spec |
+                                        (forall z: Real;
+                                          apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                                          isDerivativeAt(g, a, apply(gd, a))
+                                        [by discharge given-gd-spec]
+                                    }
+                                  @conclusion-for-the-g-spec |
+                                    (forall z: Real;
+                                      apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                                      (forall z: Real;
+                                      apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                                      isDerivativeAt(g, a, apply(gd, a))
+                                    [by discharge given-g-spec]
+                                }
+                              @conclusion-for-all-a |
+                                forall a: Real;
+                                  (forall z: Real;
+                                  apply(g, z) =
+                                  revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                                  (forall z: Real;
+                                  apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                                  isDerivativeAt(g, a, apply(gd, a))
+                                [by generalize generalize-a]
+                            }
+                          @conclusion-for-all-gd |
+                            forall gd: Fn; forall a: Real;
+                              (forall z: Real;
+                              apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                              (forall z: Real;
+                              apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                              isDerivativeAt(g, a, apply(gd, a))
+                            [by generalize generalize-gd]
+                        }
+                      @conclusion-for-all-g |
+                        forall g, gd: Fn; forall a: Real;
+                          (forall z: Real;
+                          apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                          isDerivativeAt(g, a, apply(gd, a))
+                        [by generalize generalize-g]
+                    }
+                  @conclusion-for-the-hypothesis |
+                    (forall g, gd: Fn; forall a: Real;
+                      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                      isDerivativeAt(g, a, apply(gd, a))) ->
+                      (forall g, gd: Fn; forall a: Real;
+                      (forall z: Real;
+                      apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                      isDerivativeAt(g, a, apply(gd, a)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @conclusion-for-the-shift |
+                (forall i: Nat;
+                  rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+                  (forall g, gd: Fn; forall a: Real;
+                  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                  isDerivativeAt(g, a, apply(gd, a))) ->
+                  (forall g, gd: Fn; forall a: Real;
+                  (forall z: Real;
+                  apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                  isDerivativeAt(g, a, apply(gd, a)))
+                [by discharge given-the-shift]
+            }
+          @conclusion-for-all-k |
+            forall k: Nat;
+              (forall i: Nat;
+              rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+              (forall g, gd: Fn; forall a: Real;
+              (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+              (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+              isDerivativeAt(g, a, apply(gd, a))) ->
+              (forall g, gd: Fn; forall a: Real;
+              (forall z: Real;
+              apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+              (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+              isDerivativeAt(g, a, apply(gd, a)))
+            [by generalize generalize-k]
+        }
+      @conclusion-for-all-pd |
+        forall pd: RPoly; forall k: Nat;
+          (forall i: Nat;
+          rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+          (forall g, gd: Fn; forall a: Real;
+          (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+          isDerivativeAt(g, a, apply(gd, a))) ->
+          (forall g, gd: Fn; forall a: Real;
+          (forall z: Real;
+          apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+          isDerivativeAt(g, a, apply(gd, a)))
+        [by generalize generalize-pd]
+    }
+  @conclusion |
+    forall p, pd: RPoly; forall k: Nat;
+      (forall i: Nat;
+      rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+      (forall g, gd: Fn; forall a: Real;
+      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+      isDerivativeAt(g, a, apply(gd, a))) ->
+      (forall g, gd: Fn; forall a: Real;
+      (forall z: Real;
+      apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+      isDerivativeAt(g, a, apply(gd, a)))
+    [by generalize generalize-p]
+qed
+
+// THE CLOSED FORM: the derivative of `revalUpTo(p, ·, succ k)` IS `revalUpTo(pd, ·, k)`, where
+// `pd` carries the shifted coefficients `d_i = (i+1)·c_(i+1)`.
+//
+// STATED RELATIONALLY, and that is a deliberate choice over constructing `pd`. Every `RPoly`
+// constructor rests on its own `existence:` axiom and the tower has no general
+// coefficient-spec comprehension, so BUILDING the derivative polynomial would mean adding an
+// axiom. Taking `pd` as a hypothesis costs the caller one `exists` to supply and adds nothing
+// to the axiom set — the move `integer/family-gcd.isFamilyGcd` makes for the same reason.
+//
+// THE BOUND DROPS BY ONE, which is why the statement is over `succ k`:
+// `sum_{i<succ k} c_i z^i` differentiates to `sum_{i<k} (i+1)c_(i+1) z^i`.
+//
+// THE INDUCTION IS ON `k` WITH BOTH FUNCTIONS QUANTIFIED INSIDE, since each `k` has its own
+// pair `(g, gd)`. The step adds `c_(k+1) z^(k+1)` to the left and `(k+1)c_(k+1) z^k` to the
+// right, which is exactly the sum rule over the monomial lemma.
+theorem aPolynomialPartialSumHasTheShiftedPartialSumAsDerivative:
+  forall p, pd: RPoly;
+  (forall i: Nat; rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+  (forall k: Nat; forall g, gd: Fn; forall a: Real;
+  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+  isDerivativeAt(g, a, apply(gd, a)))
+proof
+  @generalize-p |
+    fix p: RPoly {
+      @generalize-pd |
+        fix pd: RPoly {
+          @given-the-shift |
+            assume (forall i: Nat;
+              rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) {
+              @the-shift |
+                forall i: Nat;
+                  rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))
+                [by hypothesis given-the-shift]
+              // BASE: `revalUpTo(p, ·, 1)` is the constant `c_0`, derivative `ZERO`; and
+              // `revalUpTo(pd, ·, 0)` is `ZERO` too, so the two agree.
+              @base-case |
+                forall g, gd: Fn; forall a: Real;
+                  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(peano.ZERO))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.ZERO)) ->
+                  isDerivativeAt(g, a, apply(gd, a))
+                [using specialize theConstantTermHasAVanishingDerivative(p, pd)]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (forall g, gd: Fn; forall a: Real;
+                      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                      isDerivativeAt(g, a, apply(gd, a))) {
+                      @inductive-hypothesis |
+                        forall g, gd: Fn; forall a: Real;
+                          (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                          isDerivativeAt(g, a, apply(gd, a))
+                        [by hypothesis given-inductive-hypothesis]
+                      @the-step |
+                        forall g, gd: Fn; forall a: Real;
+                          (forall z: Real;
+                          apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                          isDerivativeAt(g, a, apply(gd, a))
+                        [using specialize theShiftedStepCarriesTheDerivative(p, pd, k)
+                          the-shift inductive-hypothesis]
+                    }
+                  @conclusion-at-k |
+                    (forall g, gd: Fn; forall a: Real;
+                      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                      isDerivativeAt(g, a, apply(gd, a)))
+                      -> (forall g, gd: Fn; forall a: Real;
+                      (forall z: Real;
+                      apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                      isDerivativeAt(g, a, apply(gd, a)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  (forall g, gd: Fn; forall a: Real;
+                  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                  isDerivativeAt(g, a, apply(gd, a)))
+                  -> (forall g, gd: Fn; forall a: Real;
+                  (forall z: Real;
+                  apply(g, z) = revalUpTo(p, z, peano.succ(peano.succ(k)))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, peano.succ(k))) ->
+                  isDerivativeAt(g, a, apply(gd, a)))
+                [by generalize induction-step]
+              @the-induction |
+                forall k: Nat; forall g, gd: Fn; forall a: Real;
+                  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+                  isDerivativeAt(g, a, apply(gd, a))
+                [using instantiation peano.induction((fun m: Nat =>
+                  forall g, gd: Fn; forall a: Real;
+                  (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(m))) ->
+                  (forall z: Real; apply(gd, z) = revalUpTo(pd, z, m)) ->
+                  isDerivativeAt(g, a, apply(gd, a))))
+                  base-case induction-step-for-all-k]
+            }
+          @conclusion-for-the-shift |
+            (forall i: Nat;
+              rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+              (forall k: Nat; forall g, gd: Fn; forall a: Real;
+              (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+              (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+              isDerivativeAt(g, a, apply(gd, a)))
+            [by discharge given-the-shift]
+        }
+      @conclusion-for-all-pd |
+        forall pd: RPoly;
+          (forall i: Nat;
+          rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+          (forall k: Nat; forall g, gd: Fn; forall a: Real;
+          (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+          (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+          isDerivativeAt(g, a, apply(gd, a)))
+        [by generalize generalize-pd]
+    }
+  @conclusion |
+    forall p, pd: RPoly;
+      (forall i: Nat; rcoeff(pd, i) = mul(toReal(peano.succ(i)), rcoeff(p, peano.succ(i)))) ->
+      (forall k: Nat; forall g, gd: Fn; forall a: Real;
+      (forall z: Real; apply(g, z) = revalUpTo(p, z, peano.succ(k))) ->
+      (forall z: Real; apply(gd, z) = revalUpTo(pd, z, k)) ->
+      isDerivativeAt(g, a, apply(gd, a)))
     [by generalize generalize-p]
 qed
