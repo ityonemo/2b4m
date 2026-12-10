@@ -334,3 +334,54 @@ reaches a compatible answer: a ring alone is not enough, it needs a norm, and th
 whether `polynomial_quantified` canonicalizes over an abstract sort. If a normed-ring layer ever
 lands, check whether it subsumes this item before building anything separate. Item 9 (the chain
 rule) is the work that would naturally bring the derivative sum/scale rules in.
+
+## 10. NAMING UNIFORMITY: a sub-topic file must not RENAME the sort it inherits
+
+**Status: USER RULING 2026-12-10, measured, NOT started.** The rule: **do not change `Ring` to
+`R`, or `Field` to `F`, in ANY sub-topic `.b4m` file.** A sub-topic inherits its parent
+theory's sort and should spell it the parent's way. This is general — not specific to the
+polynomial tower where it was noticed.
+
+**Why it matters, beyond consistency.** A renamed sort reads as a DIFFERENT sort to someone
+scanning the file, and that mis-read has already cost real time: `ring_poly.R` looked like an
+abstract parameter distinct from `ring.Ring`, which is why the "true lift" of the evaluation
+theory was attempted at all. (It then failed for the genuine reason — `Real` is not
+`ring.Ring`, since a concrete carrier MODELS the ring rather than instantiating it, so
+`ring_poly.power` cannot be applied to a `Real` at all: `expected sort 'Ring', got 'Real'`.)
+Verified while measuring: `sort R = ring.Ring` is a TRUE alias — a fact stated over
+`ring_poly.R` discharges a goal written `ring.Ring` — so the rename buys nothing semantically.
+It is pure spelling.
+
+**MEASURED — 24 single-letter sort aliases under `std/`, of which FIVE are genuine renames.**
+The other 19 faithfully propagate an already-renamed sort downstream (or are `sort Q =
+rational.Q`, where `Q` is the origin's own name and so is correct). So there are five root
+causes, each spawning a chain:
+
+| file | today | should be |
+|---|---|---|
+| `std/ring/polynomial.b4m:39` | `sort R = ring.Ring` | `Ring` |
+| `std/ring/factor.b4m:26` | `sort R = ring.Ring` | `Ring` |
+| `std/field/polynomial.b4m:30` | `sort F = field.Field` | `Field` |
+| `std/field/units.b4m:19` | `sort F = field_order.OrderedField` | `OrderedField` |
+| `std/subgroup/product.b4m:26` | `sort G = subgroup.Grp` | `Grp` |
+
+Downstream propagators to follow: `field/poly-units.b4m`, `field/zero-count.b4m`,
+`ring/factor-examples.b4m`, `ring/first-isomorphism.b4m`, `ring/polynomial/monomial.b4m`,
+`group/{correspondence,first-isomorphism,third-isomorphism}.b4m` (all `= group_factor.G`), and
+the ten `rational/*` files (already correct — leave them).
+
+**THE RULE TEXT NEEDS THE SORT CASE ADDED — checked, and there is no contradiction to undo.**
+`.claude/rules/std-guide.md:163` ("A POLYNOMIAL file is a root concept parameterized over its
+coefficients … the bare names go to the degree/index arithmetic") is about CONST and OPERATOR
+prefixing — its examples are `IZEROP` and `INT_ZERO` — and says nothing about sort names.
+Likewise `agents/style-guide.md`'s single-letter table reserves `a, b, c` for BINDERS over an
+abstract structure, which is a different question: `forall a: Ring` keeps its conventional
+one-letter binder under this rule. So the sweep needs a NEW line in the std-guide's naming
+section stating the sort rule, not a rewrite of an opposing one.
+
+**Mechanics, from the ℕ-power flip (`2e73809f`) and the ring-evaluation branch:** use
+`2b4m edit rename`, which refuses a taken name and leaves QUALIFIED names alone (a qualified
+name belongs to its source theory). Expect theorem counts to stay IDENTICAL across the sweep —
+that is the signal it carried no mathematics. And grep `aata/` as well as `std/`: the ℕ flip
+missed three occurrences in `aata/2.3-primes-exercises.md` plus two integration tests that
+assert on their output.
