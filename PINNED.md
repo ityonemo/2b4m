@@ -120,206 +120,7 @@ breaks four proofs, each wanting an explicit unfold —
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
 
-## 6. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
-
-GOAL: `holomorphic => analytic`, which is what the IDENTITY THEOREM needs and therefore what
-GRH gap #7 (analytic continuation) needs. The identity theorem's "zero set of f-g is open" half
-is FALSE from differentiability alone — real counterexamples exist — and holds for holomorphic
-functions precisely because they are locally power series. So that half IS this theorem.
-
-THE CHAIN:
-
-  1. Riemann integral of a `Value`-valued function over a real interval   DONE
-  2. C instance (model it)                                                DONE
-  2b. the ML BOUND, |int| <= M(b-a)                                       DONE
-  3. paths [0,1] -> C and their derivatives                               DONE
-  4. the contour integral, int f(gamma(t)) gamma'(t) dt                   DONE
-  5. GOURSAT: int over a triangle boundary = 0                            not started
-  6. Cauchy integral theorem, then the formula                            not started
-  7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
-
-R's integral instance is still unbuilt — only C was needed, and building R's would be an
-unexercised instance.
-
-STEPS 3-4 ARE DONE: `std/complex/contour.b4m`, 5 theorems, 3 axioms. A CONTOUR CARRIES ITS
-VELOCITY — `position(c, t)` is gamma(t), `velocity(c, t)` is gamma'(t), given together rather
-than the second derived from the first. A path is `Real -> Complex`, so its derivative divides a
-complex difference by a REAL step: a third notion, distinct from both the self-map derivative
-and the complex one. "A smooth path" is a hypothesis in every contour argument, and carrying the
-velocity is what that amounts to.
-
-The parameter runs 0 to 1, which fixes the endpoints and supplies the nondegeneracy `0 < 1` that
-integral uniqueness asks for, once.
-
-`aTracedIntegrandExists` is what makes the contour integral FORMABLE: the velocity is an
-integrand by `integrandFromSpec`, and its pointwise product with `f` is one by
-`aPointwiseProductIntegrandExists`.
-
-STEP 2b IS DONE: the ML bound, in three layers.
-
-`std/real/approximation.b4m` (NEW) proves the principle every epsilon argument ends on: a bound
-every approximation respects is respected by the thing approximated. The separating epsilon is
-the mechanism, with a HALVING, because the integral's approximations give a weak bound
-(`|int| - |sum| <= eps`) and the separation reads a strict one.
-
-`std/real/vector.b4m` gained the norm laws proper — `theZeroHasNoSize`,
-`theNormOfASumIsAtMostTheSumOfNorms`, `aNonnegativeScalingMultipliesTheNorm`, and
-`theNormIsTheDistanceFromZero`, which ties the size family to the difference family the epsilon
-machinery reads. Then the Riemann-sum bound by induction, the reverse triangle inequality, and
-`theIntegralIsBoundedByTheBoundTimesTheWidth`.
-
-THE INDUCTION CARRIES A `k <= n` GUARD. `isPartitionOf` orders the ticks only BELOW n; past the
-count the sequence is unconstrained, so an unguarded induction would claim what the partition
-does not give. That turned a plain induction into a bounded one and wanted
-`std/peano/order.b4m`'s new `aSuccessorBoundIsAStrictBound` (`succ(a) <= b` is `a < b`).
-
-WHAT STEP 5 STILL NEEDS, measured rather than guessed. Goursat subdivides a triangle into 4,
-keeps the one whose boundary integral is at least a quarter of the whole, and iterates; the
-nested triangles shrink to a point where differentiability makes `f` affine, and an affine
-function's integral over a closed contour vanishes, forcing the whole to be zero. Three pieces
-are absent:
-
-  - the integral of an AFFINE function over a closed contour is zero (needs integral linearity,
-    which `std/real/vector.b4m` does not yet have — sums and scalings of integrands)
-  - NESTED INTERVALS / shrinking sets converge to a point (nothing in std does this)
-  - the triangle SUBDIVISION geometry itself, and the 4-way split of the boundary integral
-
-Integral linearity is the one to build next: Goursat needs it, and so does every other
-integration argument.
-
-STEP 1 IS DONE: `std/real/vector.b4m`, 8 theorems, 11 axioms all exercised, no holes.
-
-The parameter is REAL and the integrand is NOT, which is the shape of the whole file:
-partitions, widths and the mesh are real; summands and the integral are `Value`s. The carrier
-supplies a normed real vector space — `ZERO`, `add`, `scale(Real, Value)`, `abs` — which R
-discharges with `mul` and C with `mul(fromReal(r), z)`.
-
-`thePartitionsAtAnyMeshExist` is the key obligation, and not derivable: the interval must be
-subdividable as finely as wanted. Without it `integratesTo` is VACUOUS — no partition meets the
-mesh, so every value is an integral — the same vacuity `noPointIsIsolated` guards for limits.
-`theIntegralIsUnique` needs `a < b` for exactly that reason.
-
-Four carrier axioms were written and REMOVED because nothing rested on them: a plain triangle
-inequality (superseded by the midpoint form over differences), `scalingByZero`, a
-vanishing-difference law, and the norm of a nonnegative scaling. The last will likely return
-when a sum BOUND is proved; `--library` is right to refuse it until then.
-
-STEP 5'S RECURSION IS NOT A BLOCKER — FIRETESTED 2026-12-02, and I had called it the expected
-trouble spot twice without checking.
-
-`std/function/iterate.b4m` ALREADY EXISTS: `iterate(f, n, x)` with `iterateZero` and
-`iterateSucc`. That turns primitive recursion into a CLOSED FORM, which is exactly what
-`sequenceFromSpec` accepts. Measured on a toy system with `Triangle` opaque and `pick` an
-arbitrary choice map (`/tmp` scratch, both theorems green):
-
-  theBisectionSequenceExists           at(s, i) = iterate(pick, i, t0), via sequenceFromSpec
-  theBisectionSequenceObeysTheRecursion  at(s, 0) = t0 and at(s, n+1) = pick(at(s, n))
-
-The second is the one that matters — the recursion LAW, which is what a bisection argument
-consumes — and it falls straight out of `iterateZero`/`iterateSucc` read through the sequence.
-
-So NO recursive-construction schema is needed. The same route would have shortened the
-Bolzano-Weierstrass approach to Cauchy-completeness, had `completeness` not offered a better
-one. GENERAL LESSON: before concluding that recursion blocks a construction, check for an
-iterate operator — a closed form through `iterate` satisfies a spec-based builder.
-
-The normed layer is `std/real/normed-series.b4m` (absolute convergence) and
-`std/real/vector.b4m` (an abstract normed real vector space, plus the Riemann integral of a
-`Value`-valued function over it — RENAMED from `normed-integral.b4m` 2026-12-10, since the
-carrier is the part other files will want; see item 13). It sits under `std/real/` because `abs`
-and `dist` map into `Real` — a theory ABOUT ℝ parameterized over a carrier, the same reason
-`std/real/metric.b4m` sits where it does. The `normed-` prefix on the series file rather than a
-`sequence/series/` path: these are the abstractions ℝ and ℂ both MODEL, not members of either
-carrier's own development, and `std/real/integral.b4m` stays free for the ℝ instance (which
-needs the order on values the abstract theory lacks).
-
-## 7. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
-
-`std/real/heine-borel.b4m` carries the cover vocabulary and two monotonicity facts; the theorem
-is not proved and should NOT be proved in its current form.
-
-THE PROOF IS UNBLOCKED, and each part was checked rather than assumed: the midpoint ordering is
-ℝ arithmetic; the recursive interval choice is two mutually recursive `oper`s (firetested — the
-state is a PAIR of reals, so Bolzano-Weierstrass's single-`Nat`-state `chain` does not transfer);
-the widths vanish by `aLimitFixedByAFactorIsZero`, since halving fixes the limit by a factor; the
-contradiction at the shared point reads `isOpen` once, for a ball, which
-`std/real/metric/open.b4m` has.
-
-THE STATEMENT IS THE BLOCKER. A cover is a SET of open sets. `std/set.b4m` carries only BINARY
-union — no union over a family — and there is no sort of sets of sets, so "every open cover" is
-unwritable. The file's `Family` + `inMember` encoding (an ℕ-indexed family given by its
-membership relation) is a workaround that does not recover the uncountable case.
-
-ORDER OF WORK: family unions in `std/set.b4m`, then the theorem stated generally. Proving the
-indexed version first would mean writing the bisection twice.
-
-WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
-from Bolzano-Weierstrass with no cover machinery at all.
-
-## 8. `d/dx xⁿ`, then `revalUpTo` — polynomial differentiation
-
-**Status: UNBLOCKED, not started.** The product rule is proved
-(`std/real/differentiable/arithmetic.theProductsDerivativeIsTheProductRule`), together with the
-two facts it needed: `aDifferentiableFunctionIsContinuousThere` and, in
-`continuity/arithmetic.b4m`, `functionsAgreeingAwayFromAPointShareTheLimit`.
-
-What remains is `d/dx xⁿ` by induction on `n` from the product rule and
-`theIdentityHasDerivativeOne`, then `revalUpTo` by induction, which is all of polynomial
-differentiation. Polynomial CONTINUITY is unblocked by the same work.
-
-**THE INDUCTION IS SCOPED AND ITS THREE INGREDIENTS ARE EACH PROBED GREEN** — do not re-derive
-them. State it over `succ n`, so the coefficient never needs `n − 1`:
-
-> `prop(n) := forall g: Fn; forall a: Real; (forall z; apply(g, z) = power(z, succ n)) ->`
-> `isDerivativeAt(g, a, mul(toReal(succ n), power(a, n)))`
-
-1. **A `forall`-headed induction predicate WORKS.** `peano.induction` at
-   `(fun k: Nat => forall g: Fn; …)` instantiates without complaint — probed, because each `n`
-   has its OWN function and the predicate cannot avoid quantifying over it. (A `tautology` on
-   such a goal still fails: a `forall` is one opaque atom to it.)
-2. **Base case** (`n = 0`): `power(a, succ ZERO) = a` and
-   `mul(toReal(succ ZERO), power(a, ZERO)) = ONE`, so it reduces to
-   `theIdentityHasDerivativeOne`. Needs `powerZero`, `powerSucc`, `toRealSucc`, `toRealZero`.
-3. **Step algebra**: `add(mul(a, mul(toReal(succ n), power(a, n))), mul(power(a, succ n), ONE))`
-   `= mul(toReal(succ(succ n)), power(a, succ n))`. `polynomial(real)` CANNOT do this alone —
-   it treats `toReal(succ n)` and `power(a, succ n)` as opaque atoms, so supply `powerSucc` and
-   `toRealSucc` as rewrites FIRST and let it close the residue.
-
-The builder is in place: `function.aPowerFunctionExists` (the ninth pointwise builder).
-
-**Two things worth not re-deriving.**
-
-A difference quotient is pinned only where `z != a`, while every limit transfer takes an
-UNCONDITIONAL pointwise spec. `functionsAgreeingAwayFromAPointShareTheLimit` is the bridge:
-`tendsTo`'s condition is `0 < dist(z, a)`, so a limit never reads the value AT the point, and a
-spec holding off `a` is as good as one holding everywhere. Expect to need it once per guarded
-equation — "differentiable implies continuous" uses it TWICE.
-
-There is no quotient-of-a-sum fact in the corpus, and none is needed: identify a derived quotient
-by MULTIPLYING THROUGH by `(z − a)`, let `polynomial(real)` collapse it, then come back with
-`aFactorIsTheQuotientOfTheProduct`.
-
-## 9. The CHAIN RULE wants a decision: classical, or Carathéodory?
-
-**Status: BLOCKED ON A DESIGN CHOICE, not on effort.**
-
-`(f∘g)'(a) = f'(g(a))·g'(a)`. Two routes, and the choice is about how differentiability is
-CHARACTERIZED rather than about proof length:
-
-| route | what it needs | cost |
-|---|---|---|
-| CLASSICAL | the quotient-of-quotients argument, case-split where `g(z) = g(a)` near `a` | the split is genuinely fiddly in a formal setting; the standard textbook proof is subtly wrong without it |
-| CARATHÉODORY | differentiability as "there is a CONTINUOUS `φ` with `f(z) − f(a) = φ(z)·(z − a)`" | adds a second characterization (and the theorem that the two agree), after which the chain rule is `φ_f(g(z))·φ_g(z)` — no split anywhere |
-
-Carathéodory is dramatically cleaner formally and is why some developments adopt it as THE
-definition. The cost is a second notion plus an equivalence theorem, and every existing
-derivative theorem then has two front doors.
-
-**Also needed either way:** a pointwise COMPOSITION builder. `std/real/function.b4m` has eight
-builders (negation, sum, product, scaling, shift, tilt, identity, constant); composition is the
-missing ninth, and it is the same `functionFromSpec` template as the rest.
-
-## 10. ℂ has no `functionFromSpec`, so it can build no derived function at all
+## 6. ℂ has no `functionFromSpec`, so it can build no derived function at all
 
 **Status: NOT STARTED. A capability gap, not a soundness one.**
 
@@ -344,7 +145,7 @@ extensionality axiom retires), then whichever builders ℂ's consumers want.
 
 **Why it will matter:** the GRH path's contour integrals are over CONSTRUCTED ℂ functions.
 
-## 11. Model overload with DIFFERENT arm structures — what actually happens
+## 7. Model overload with DIFFERENT arm structures — what actually happens
 
 **Status: NOT INVESTIGATED.** A known issue, recorded so it is not rediscovered.
 
@@ -373,7 +174,7 @@ Related: the `model` mechanism's other two guarded gaps are in memory
 (`guarded-model-overload-requirement`, `required-on-model-primitive`); this is distinct from
 both — it is about CLAUSE pairing, not about guards.
 
-## 12. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
+## 8. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
 
 **THE GOAL: lift as much of ℝ into ℂ as possible.** The wall today is SORT CONFLATION, not
 aliasing — in `std/real/sequence/limit.b4m` the one sort `Real` plays TWO roles, the sequence's
@@ -427,7 +228,7 @@ Three claims in this area that were wrong and are now measured:
   impossibility plus "the nested-composition limit", and wants narrowing to the actual sort
   clash; its DECISION (prove on ℚ's own induction) stands either way.
 
-## 13. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
+## 9. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
 
 **Status: USER QUESTION 2026-12-10, measured and deliberately deferred. WAIT UNTIL WE HAVE
 VECTORS before revisiting** (user's call, 2026-12-10) — linearity is a vector-space notion, and
