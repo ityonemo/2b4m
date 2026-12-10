@@ -115,6 +115,18 @@ pub fn addTests(
     // countermodel. This is `swap`'s two trivial pairs.
     ctx.okSilent(&.{ "check", "tests/cases/definition/consistency_complementary.b4m" });
 
+    // THE `--fast` HALF, which strict-only assertions cannot see. `design/acceleration.md`
+    // lists `definition_consistency` as trustable, and argues the word buys only the emission
+    // because its certificate — a kernel `instantiation` of the sort's vacuity schema — is
+    // always producible. So `--fast` must ACCEPT every fixture above that strict accepts;
+    // `--fast` and strict are required to agree in both directions.
+    //
+    // The schema route goes through `instantiation`, which is never `--fast`-trustable and so
+    // is checked either way; the `_` and tactic routes are the ones the trust set covers.
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/consistency_schema.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/consistency_tactic.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/consistency_complementary.b4m" });
+
     // `consistency(<theory>):` on the DECLARATION. The theory a `_` entry's staged proof
     // cites was previously SNIFFED from whether a clause token happened to carry a qualifier
     // (`constructorTheory`), so the SAME definition written through local aliases found no
@@ -136,6 +148,21 @@ pub fn addTests(
     // message naming the form that works.
     ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_base.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/clause_cite_import_ok.b4m" });
+
+    // THE SAME-FILE FORM UNDER `--fast`. `--fast` and strict are required to agree in both
+    // directions, so every form strict accepts must be accepted here too.
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/clause_cite_base.b4m" });
+
+    // THE CROSS-FILE FORM UNDER `--fast` IS A KNOWN DIVERGENCE (PAINPOINTS 52), asserted as the
+    // failure it currently is rather than omitted, so the suite names it. `import` is a trusted
+    // word, and its fast path reads the cited statement WITHOUT the clause-name mangling the
+    // strict path applies (`Prove.zig` re-derives `definition{sub}{0}`), so the demand arrives
+    // as the bare `sub` — an `oper`, which has clauses and no single stated formula. Flip this
+    // to `okSilent` when the mangling is applied on that path.
+    ctx.fail(
+        &.{ "check", "--fast", "tests/cases/definition/clause_cite_import_ok.b4m" },
+        "tests/cases/definition/clause_cite_base.b4m:7:6: error: 'sub' has no stated formula (an alias or a non-fact)\n",
+    );
     // (the follow-on lines are the qualified citation then failing to resolve: `sub` IS aliased
     // here, so the local clause now exists, and what is missing is the spelling `base.sub`.)
     ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");

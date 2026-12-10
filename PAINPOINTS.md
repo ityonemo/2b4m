@@ -2213,3 +2213,52 @@ no change. NOT INSTALLED — a hook runs on every future merge, so it is the use
 a `pre-merge-commit` that prints `git diff --cached --name-only` lists exactly the file the
 branch brought (`std/b.b4m`); and with ONLY `pre-commit` installed, an ordinary commit prints
 its marker while the merge prints nothing at all.
+
+## 52. `--fast` REJECTED TWO THINGS STRICT ACCEPTS, AND NOTHING WAS CHECKING THAT DIRECTION
+
+The invariant is that `--fast` and strict agree BOTH ways. Two definition-block forms broke it,
+and `check --fast std --library` reported ten errors while plain `check std --library` was green.
+
+Neither was visible from the test suite, for one reason worth naming: **every definition fixture
+was asserted strict-only.** The shapes were all gated — `consistency_tactic`,
+`consistency_complementary`, `clause_cite_import_ok` — just never under `--fast`. Adding the
+flag to fixtures that already existed surfaced both bugs; no new fixture was needed.
+
+### (a) `definition_consistency` had no `--fast` acceptance — FIXED
+
+`design/acceleration.md` lists the word as trustable and argues it buys only the emission,
+"because the certificate is a kernel `instantiation` of the sort's shared vacuity schema and is
+always producible." The implementation disagreed: every site reported `'X' cannot admit this step
+under --fast (no fast acceptance)`.
+
+Cause: an accelerant opts into admission by setting `site.admit_ok = true` at its decision point
+(`common.decideFused` documents it — "a producer that reaches its decision accepts; one that
+returns without deciding is not admit-aware, which is a reject"). `DefinitionConsistency.zig`
+never set it. One guard after `peel` fixes it, since `peel` succeeding IS the decision.
+
+In `std/` the diagnostic named the SYMBOL (`'abs'`, `'sub'`) rather than the word, because a
+declaration's `consistency: _` entry stages its proof from the declaration — so the error reads
+as being about the operator, which is what made it look like a definition-block problem.
+
+Minimal repro, 17 lines: a two-arm `oper` with `consistency: _`. Removing just the `consistency`
+line makes both modes agree — that one-line delta is what isolates it.
+
+### (b) `[using import(I) definition(N) f]` fails under `--fast` — OPEN
+
+Citing a definition clause ACROSS a file boundary passes strict and fails `--fast` with
+`'f' has no stated formula (an alias or a non-fact)`, pointing at the SOURCE file's `oper`.
+
+A clause is reached by a mangled name (`definitionClauseName(sym, arm)` → `definition{sub}{0}`),
+which the strict path re-derives at `Prove.zig:2435` for exactly this citation. The `import`
+fast path does not, so the demand arrives as the bare symbol; `Demand.zig` finds the `oper`,
+calls `ast.factOf`, gets null, and reports the message correctly for the name it was given.
+`--trace-facts` shows it: `'sub': a local func in file#1`. No accelerant mentions
+`definition_arm` at all.
+
+**Same-file `[by definition(N) f]` is fine in both modes** — the divergence is the cross-file
+form only, which is why it survives per-file checking and appears only in the `--library` sweep.
+Seven `std/` sites, all single-clause `sub`/`div`/`nonzero`.
+
+Gated as a `ctx.fail` characterization test in `tests/test_tactics.zig` — asserted as the
+failure it is, so the suite names the defect and breaks when it is fixed. Flip it to `okSilent`
+then.

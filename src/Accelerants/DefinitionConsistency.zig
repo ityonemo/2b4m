@@ -97,6 +97,15 @@ pub fn produce(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.
 
     const p = try peel(site, goal, c);
 
+    // ADMIT: `peel` succeeding IS the decision — it recognized the obligation's shape and
+    // settled the route, and both routes' certificates are always producible from there (a
+    // kernel `instantiation` of the sort's vacuity schema, or a propositional `ex_falso`). So
+    // only the emission is pruned, and `--fast` must accept what strict accepts.
+    if (site.admit_mode) {
+        site.admit_ok = true;
+        return null;
+    }
+
     var b: Accelerants.Builder = .{ .arena = site.ctx.arena, .interner = site.ctx.interner, .pool = site.pool, .loc = c.rule.start };
 
     if (p.route == .complementary) return produceComplementary(site, &b, p, goal, c);
