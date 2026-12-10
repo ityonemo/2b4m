@@ -668,7 +668,14 @@ fn namesAFact(self: *Prove, name: StrId) bool {
 fn trustedCiteName(self: *Prove, c: ast.Step.Claim) ?StrId {
     const word = self.trustWord(c) orelse return null;
     return switch (word) {
-        .model, .import => if (c.refs.len == 1) tokName(c.refs[0]) else null,
+        .model, .import => blk: {
+            if (c.refs.len != 1) break :blk null;
+            // `definition(N)` cites a definition CLAUSE, published under the mangled name
+            // `definition{f}{N}` — the bare symbol names a pred/func, whose decl states no
+            // formula. Mangled here AND in `admitImport`, matching the strict path.
+            const arm = c.definition_arm orelse break :blk tokName(c.refs[0]);
+            break :blk self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(tokName(c.refs[0])), arm) catch null;
+        },
         else => null,
     };
 }
@@ -3113,7 +3120,15 @@ fn admitImport(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     if (c.refs.len != 1) return self.fail(c.rule.start, "`[using import(I) …]` cites exactly one imported theorem", .{});
     const rtok = c.refs[0];
     const ifile = (try self.importFile(itok)) orelse return self.fail(itok.start, "unknown import '{s}'", .{self.text(itok)});
-    switch (try Demand.elaborateFactStatement(self.ctx, self.h, ifile, tokName(rtok), .universe, self.pool)) {
+    // `definition(N)` cites a definition CLAUSE across the import, published under the mangled
+    // name `definition{f}{N}` — so re-mangle, exactly as the strict path does. The bare symbol
+    // names a pred/func, whose decl states no formula, so without this an admitted clause
+    // citation failed with "'f' has no stated formula" while strict passed.
+    const fname = if (c.definition_arm) |arm|
+        self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory
+    else
+        tokName(rtok);
+    switch (try Demand.elaborateFactStatement(self.ctx, self.h, ifile, fname, .universe, self.pool)) {
         .ready => |stmt| if (!self.pool.alphaEq(stmt, goal))
             return self.fail(c.rule.start, "the claim does not match imported '{s}.{s}':\n  claim:    {s}\n  imported: {s}", .{ self.text(itok), self.text(rtok), try self.renderTerm(goal), try self.renderTerm(stmt) }),
         .suspended => return self.fail(c.rule.start, "internal: import admission not resolved before process (read-pass bug)", .{}),

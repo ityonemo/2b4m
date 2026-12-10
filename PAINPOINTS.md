@@ -2243,7 +2243,7 @@ as being about the operator, which is what made it look like a definition-block 
 Minimal repro, 17 lines: a two-arm `oper` with `consistency: _`. Removing just the `consistency`
 line makes both modes agree — that one-line delta is what isolates it.
 
-### (b) `[using import(I) definition(N) f]` fails under `--fast` — OPEN
+### (b) `[using import(I) definition(N) f]` failed under `--fast` — FIXED
 
 Citing a definition clause ACROSS a file boundary passes strict and fails `--fast` with
 `'f' has no stated formula (an alias or a non-fact)`, pointing at the SOURCE file's `oper`.
@@ -2255,10 +2255,18 @@ calls `ast.factOf`, gets null, and reports the message correctly for the name it
 `--trace-facts` shows it: `'sub': a local func in file#1`. No accelerant mentions
 `definition_arm` at all.
 
-**Same-file `[by definition(N) f]` is fine in both modes** — the divergence is the cross-file
-form only, which is why it survives per-file checking and appears only in the `--library` sweep.
+**Same-file `[by definition(N) f]` was fine in both modes** — the divergence was the cross-file
+form only, which is why it survived per-file checking and appeared only in the `--library` sweep.
 Seven `std/` sites, all single-clause `sub`/`div`/`nonzero`.
 
-Gated as a `ctx.fail` characterization test in `tests/test_tactics.zig` — asserted as the
-failure it is, so the suite names the defect and breaks when it is fixed. Flip it to `okSilent`
-then.
+**TWO admit-path readers needed it, and fixing one was not enough.** `import` is trusted, so its
+admission reads the statement instead of racking a ProveTask — and that happens TWICE: once in
+the read pass (`trustedCiteName`, which drives the whole admission early so suspending is still
+legal) and once at process (`admitImport`). Both passed `tokName(refs[0])`. Patching only
+`admitImport` left the fixture red, because the read pass had already failed the demand.
+
+The locating move was comparing `--trace-facts` between modes: strict showed
+`[prove] task#21 = definition{sub}{0} in ns#48` while `--fast` never formed that name at all.
+That is what distinguished "wrong namespace" from "wrong name", after two wrong guesses (a local
+alias of the symbol, then the `.definition` vs `.import` dispatch in `RefScan` — both of which
+turned out to mangle correctly).

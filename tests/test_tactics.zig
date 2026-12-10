@@ -153,16 +153,12 @@ pub fn addTests(
     // directions, so every form strict accepts must be accepted here too.
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/clause_cite_base.b4m" });
 
-    // THE CROSS-FILE FORM UNDER `--fast` IS A KNOWN DIVERGENCE (PAINPOINTS 52), asserted as the
-    // failure it currently is rather than omitted, so the suite names it. `import` is a trusted
-    // word, and its fast path reads the cited statement WITHOUT the clause-name mangling the
-    // strict path applies (`Prove.zig` re-derives `definition{sub}{0}`), so the demand arrives
-    // as the bare `sub` — an `oper`, which has clauses and no single stated formula. Flip this
-    // to `okSilent` when the mangling is applied on that path.
-    ctx.fail(
-        &.{ "check", "--fast", "tests/cases/definition/clause_cite_import_ok.b4m" },
-        "tests/cases/definition/clause_cite_base.b4m:7:6: error: 'sub' has no stated formula (an alias or a non-fact)\n",
-    );
+    // THE CROSS-FILE FORM UNDER `--fast`. `import` is a trusted word, so its admission reads the
+    // cited STATEMENT instead of racking a ProveTask — and a clause is published under the
+    // mangled name `definition{sub}{0}`, where the bare symbol names an `oper` that states no
+    // formula of its own. Both admit-path readers (`trustedCiteName` in the read pass and
+    // `admitImport` at process) re-mangle, matching what the strict path already did.
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/clause_cite_import_ok.b4m" });
     // (the follow-on lines are the qualified citation then failing to resolve: `sub` IS aliased
     // here, so the local clause now exists, and what is missing is the spelling `base.sub`.)
     ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
