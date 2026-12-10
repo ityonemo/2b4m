@@ -14,10 +14,63 @@ reader actually needs.
 
 ---
 
-## 1. `lemma` becomes DEMAND-DRIVEN, and a new `exercise` keyword
+## 1. Cleanup
 
-**Status: USER DESIGN 2026-12-10, measured, NOT started. Engine work.** This BLOCKS the
-examples sweep in entry 2, so it goes first.
+**Blocked by: nothing. In progress.** The user's "refactor" in this queue means CLEANUP — recorded because
+the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
+different, much larger effort that is NOT this entry.
+
+**THREE MECHANISM PARTS FIRST — (a) and (b) below — then the three audit surfaces.** The
+user's framing: the lemma/exercise work and the export sweep are implicitly part of this
+cleanup, not separate queue entries.
+
+The audit surfaces:
+
+**(c) Audit the top-level docs.** Nine files at root, and the plan docs are the suspect ones —
+a delivered plan is worse than no plan, because it reads as outstanding work.
+
+| file | size | status to establish |
+|---|---|---|
+| `GUIDE.md` | 138K | the language reference; audit for drift, not deletion |
+| `PAINPOINTS.md` | 138K | append-only log; check nothing live is buried |
+| `README.md` | 20K | |
+| `QUEUE.md` / `PINNED.md` | 18K / 21K | keep in sync, one home per item |
+| `EXP-SERIES-SHARED-PLAN.md` | 43K | **DELIVERED** — verified: all 7 trig axioms retired, `cexp` survives only as a deliberate alias. Delete it. |
+| `ABSTRACT-INTEGRAL-PLAN.md` | 6K | re-probe; step 1 is done, later steps are entry A |
+| `LOCAL-KEYWORD-PLAN.md` | 4K | memory `keyword-renames` says `local` is NOT started |
+| `SORT-MODEL-SUBSORT-DISCIPLINE.md` | 6K | parked by the user 2026-11-30, still open |
+
+**(d) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
+fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheatsheet.md`,
+`style-guide.md`, `debug-guide.md`, `no-python-edits.sh`), and `.claude/rules/` +
+`.claude/hooks/` SYMLINK into it, plus three rules of their own (`aata-guide.md`,
+`editing-proofs.md`, `std-guide.md`). That arrangement is deliberate and consistent — verified,
+not duplication. `AGENTS.md` should be the entry point that points AT these, not a copy of them.
+
+**(e) Delete stale memories.** 154 files in
+`~/.claude/projects/-home-ityonemo-code-2b4m/memory/`. Known rot: items recorded as pending that
+have since landed, and anything naming a file or flag that no longer exists — memory is explicit
+that a recalled fact reflects what was true when written. `MEMORY.md` is the loaded index, so
+every deletion needs its pointer line removed too.
+
+Known content debt to fold in, each verified today:
+
+- **The duplicate `intheory aPointwiseSumOfSummableSeriesSumsToTheSum`** in
+  `std/complex/sequence/series.b4m` — confirmed, 2 entries. The manifest accepts a repeated
+  entry without complaint, which is itself worth a PAINPOINTS note.
+- **The `cexp` spelling collapse** — confirmed, 59 sites, purely cosmetic.
+- **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
+  axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
+  from an ordinary axiom. Leave the definitions alone, add the marker.
+
+**NOT in scope unless chosen deliberately:** `PINNED.md` items 3 and 4 (`ring.negAdd`'s
+orientation, removing `definitionOfSubtraction`) are real cleanups but each is a multi-file
+change with its own blast radius, so they stay pinned rather than being swept in.
+
+### 1(a). `lemma` becomes DEMAND-DRIVEN, and a new `exercise` keyword
+
+**Status: USER DESIGN 2026-12-10, measured, NOT started. Engine work.** FIRST of the three —
+it blocks (b).
 
 ### What is wrong today
 
@@ -75,10 +128,9 @@ honest.
   for `intheory` on a non-export, so that memory should be updated when this lands.
 - Expect fixtures under `tests/cases/` asserting the current uncited-lemma message.
 
-## 2. The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
+### 1(b). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 
-**Blocked by: entry 1** (`exercise` is what an examples file should use). Pilot landed
-`c7b13c28`.
+**Blocked by (a)** — `exercise` is what an examples file should use. Pilot landed `c7b13c28`.
 
 **THE USER'S RESOLUTION for the headline tension:** a theory's top result is exported because it
 IS the point of the theory, not because a downstream file needs it — so cite it in the theory's
@@ -134,58 +186,9 @@ this file exist" question and needs a decision before anyone touches its exports
 - `aata/` and `examples/` were counted as consumers, so "uncited" means uncited by anything,
   not merely by `std/`.
 
-## 3. Cleanup
+## 2. Carathéodory / the chain rule
 
-**Blocked by: entry 2.** The user's "refactor" in this queue means CLEANUP — recorded because
-the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
-different, much larger effort that is NOT this entry.
-
-Three things:
-
-**(a) Audit the top-level docs.** Nine files at root, and the plan docs are the suspect ones —
-a delivered plan is worse than no plan, because it reads as outstanding work.
-
-| file | size | status to establish |
-|---|---|---|
-| `GUIDE.md` | 138K | the language reference; audit for drift, not deletion |
-| `PAINPOINTS.md` | 138K | append-only log; check nothing live is buried |
-| `README.md` | 20K | |
-| `QUEUE.md` / `PINNED.md` | 18K / 21K | keep in sync, one home per item |
-| `EXP-SERIES-SHARED-PLAN.md` | 43K | **DELIVERED** — verified: all 7 trig axioms retired, `cexp` survives only as a deliberate alias. Delete it. |
-| `ABSTRACT-INTEGRAL-PLAN.md` | 6K | re-probe; step 1 is done, later steps are entry A |
-| `LOCAL-KEYWORD-PLAN.md` | 4K | memory `keyword-renames` says `local` is NOT started |
-| `SORT-MODEL-SUBSORT-DISCIPLINE.md` | 6K | parked by the user 2026-11-30, still open |
-
-**(b) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
-fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheatsheet.md`,
-`style-guide.md`, `debug-guide.md`, `no-python-edits.sh`), and `.claude/rules/` +
-`.claude/hooks/` SYMLINK into it, plus three rules of their own (`aata-guide.md`,
-`editing-proofs.md`, `std-guide.md`). That arrangement is deliberate and consistent — verified,
-not duplication. `AGENTS.md` should be the entry point that points AT these, not a copy of them.
-
-**(c) Delete stale memories.** 154 files in
-`~/.claude/projects/-home-ityonemo-code-2b4m/memory/`. Known rot: items recorded as pending that
-have since landed, and anything naming a file or flag that no longer exists — memory is explicit
-that a recalled fact reflects what was true when written. `MEMORY.md` is the loaded index, so
-every deletion needs its pointer line removed too.
-
-Known content debt to fold in, each verified today:
-
-- **The duplicate `intheory aPointwiseSumOfSummableSeriesSumsToTheSum`** in
-  `std/complex/sequence/series.b4m` — confirmed, 2 entries. The manifest accepts a repeated
-  entry without complaint, which is itself worth a PAINPOINTS note.
-- **The `cexp` spelling collapse** — confirmed, 59 sites, purely cosmetic.
-- **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
-  axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
-  from an ordinary axiom. Leave the definitions alone, add the marker.
-
-**NOT in scope unless chosen deliberately:** `PINNED.md` items 3 and 4 (`ring.negAdd`'s
-orientation, removing `definitionOfSubtraction`) are real cleanups but each is a multi-file
-change with its own blast radius, so they stay pinned rather than being swept in.
-
-## 4. Carathéodory / the chain rule
-
-**Blocked by: entry 3.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
+**Blocked by: entry 1.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
 
 **THE ROUTE IS DECIDED: Carathéodory** (user, 2026-12-10 — "caratheodory, please"). The
 alternative was the classical quotient-of-quotients argument, which needs a case split where
