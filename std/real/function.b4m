@@ -6,10 +6,15 @@
 // metric or a neighbourhood — they are function theory, and everything here is provable
 // without any notion of nearness. A continuity layer IMPORTS this file; it does not own it.
 //
-// WHAT A CALLER GETS. Seven pointwise builders — the negation, sum, product, scaling, shift,
-// tilt, and the identity. Each is `functionFromSpec` at a spec `\z v. v = <expr>`, which picks
-// exactly one value per argument because the expression IS that value. A construction that
-// arrives as a builder rather than a hypothesis costs its callers nothing.
+// WHAT A CALLER GETS. Nine pointwise builders — the negation, sum, product, scaling, shift,
+// tilt, the identity, the constant, and the POWER at each exponent. Each is `functionFromSpec`
+// at a spec `\z v. v = <expr>`, which picks exactly one value per argument because the
+// expression IS that value. A construction that arrives as a builder rather than a hypothesis
+// costs its callers nothing.
+//
+// THE POWER BUILDER is the one that reaches past pure function theory, to `real/units.b4m` for
+// `power`. It is here rather than beside its consumer because `functionFromSpec` is declared in
+// THIS file (the Real-specialized schema) and a schema cannot be reached by alias.
 //
 // WHY THE BUILDERS MATTER. Without them a derived function can only reach a theorem as an
 // extra hypothesis, pushing the construction onto every caller — and a theorem that must
@@ -19,8 +24,11 @@
 // version, and `RealFunctionsAreFunctions` maps it onto this one at `Left = Right = Real`.
 theory real <<< "std/real.b4m"
 theory abstract_function <<< "std/function.b4m"
+theory peano <<< "std/peano.b4m"
+theory units <<< "std/real/units.b4m"
 
 sort Real = real.Real
+sort Nat = peano.Nat
 oper add = real.add
 oper sub = real.sub
 oper mul = real.mul
@@ -34,6 +42,7 @@ intheory aPointwiseShiftExists
 intheory aPointwiseTiltExists
 intheory theIdentityFunctionExists
 intheory aConstantFunctionExists
+intheory aPowerFunctionExists
 
 // -- the function sort -------------------------------------------------------------------
 //
@@ -62,7 +71,6 @@ axiom functionFromSpec(spec(Real, Real)):
   spec(a, b) and (forall b2: Real; spec(a, b2) -> b = b2))
   -> (exists f: Fn; forall a: Real; spec(a, apply(f, a)))
 
-
 model RealFunctionsAreFunctions {
   abstract_function.Left: Real
   abstract_function.Right: Real
@@ -71,8 +79,6 @@ model RealFunctionsAreFunctions {
   abstract_function.functionExtensionality <- functionExtensionality
   abstract_function.functionFromSpec <- functionFromSpec
 }
-
-
 
 // THE POINTWISE NEGATION EXISTS. Derived, not assumed: the spec `\z v. v = −f(z)` picks exactly
 // one value per argument, so `functionFromSpec` realizes it. This is the function Rolle's
@@ -574,4 +580,62 @@ proof
     forall c: Real;
       exists g: Fn; forall z: Real; apply(g, z) = c
     [by generalize generalize-c]
+qed
+
+// THE POWER FUNCTION AT EACH EXPONENT. `z ↦ zⁿ`, one function per `n` — which is what an
+// induction on the exponent needs, since `d\/dx xⁿ` is a statement about a FAMILY.
+theorem aPowerFunctionExists: forall n: Nat;
+  exists g: Fn; forall z: Real; apply(g, z) = units.power(z, n)
+proof
+  @generalize-count |
+    fix n: Nat {
+      @generalize-z |
+        fix z: Real {
+          @value-is-itself |
+            units.power(z, n) = units.power(z, n)
+            [by reflexivity]
+          @generalize-v2 |
+            fix v2: Real {
+              @given-matches |
+                assume v2 = units.power(z, n) {
+                  @matches |
+                    v2 = units.power(z, n)
+                    [by hypothesis given-matches]
+                  @conclusion-same |
+                    units.power(z, n) = v2
+                    [by symmetry matches]
+                }
+              @conclusion-at-v2 |
+                v2 = units.power(z, n) -> units.power(z, n) = v2
+                [by discharge given-matches]
+            }
+          @only-one |
+            forall v2: Real;
+              v2 = units.power(z, n) -> units.power(z, n) = v2
+            [by generalize generalize-v2]
+          @both |
+            units.power(z, n) = units.power(z, n)
+              and (forall v2: Real;
+              v2 = units.power(z, n) -> units.power(z, n) = v2)
+            [by both value-is-itself only-one]
+          @conclusion-witness-at-z |
+            exists v: Real; v = units.power(z, n)
+              and (forall v2: Real;
+              v2 = units.power(z, n) -> v = v2)
+            [by witness(units.power(z, n)) both]
+        }
+      @spec-is-single-valued |
+        forall z: Real;
+          exists v: Real; v = units.power(z, n)
+          and (forall v2: Real; v2 = units.power(z, n) -> v = v2)
+        [by generalize generalize-z]
+      @conclusion-at-the-count |
+        exists g: Fn; forall z: Real;
+          apply(g, z) = units.power(z, n)
+        [using instantiation functionFromSpec((fun z: Real, v: Real => v = units.power(z, n))) spec-is-single-valued]
+    }
+  @conclusion |
+    forall n: Nat;
+      exists g: Fn; forall z: Real; apply(g, z) = units.power(z, n)
+    [by generalize generalize-count]
 qed
