@@ -27,10 +27,22 @@ pub const Key = struct { namespace: InternPool.Index, name: InternPool.StrId };
 
 /// The state of a `(namespace, name)` in the demand graph — the entry's stored value.
 /// PROVEN: an interned fact token (durable, done). IN-FLIGHT: the `TaskIndex` currently
-/// proving it (transient; others block on it). "Absent" is the map having no entry.
+/// proving it (transient; others block on it). PENDING: declared and demandable but nothing
+/// has demanded it yet. "Absent" is the map having no entry.
+///
+/// PENDING EXISTS TO MAKE "NEVER DEMANDED" OBSERVABLE, and is only ever stored for a LEMMA.
+/// A lemma is not racked as a root (its proof waits for a citation), so without this state a
+/// never-cited lemma is indistinguishable from a name this file never declared — both are
+/// simply absent. Registering it as `pending` splits the two, which is what lets the
+/// uncited-lemma check be an end-of-run sweep over the demand table rather than a
+/// parse-time scan of the source text.
+///
+/// At the CLAIM SITE pending behaves exactly like absent: a citation overwrites it with
+/// `in_flight` and the citer proves it. The distinction is visible only to the sweep.
 pub const State = union(enum) {
     proven: InternPool.Index,
     in_flight: Engine.TaskIndex,
+    pending,
 };
 
 /// What `claimOrLookup` tells a prover to do (the entry protocol's 3 branches):
@@ -75,7 +87,7 @@ pub fn claimOf(self: *FactKV, io: std.Io, task: Engine.TaskIndex) ?Key {
     var it = self.map.iterator();
     while (it.next()) |entry| switch (entry.value_ptr.*) {
         .in_flight => |t| if (t == task) return entry.key_ptr.*,
-        .proven => {},
+        .proven, .pending => {},
     };
     return null;
 }
@@ -92,12 +104,38 @@ pub fn claimOf(self: *FactKV, io: std.Io, task: Engine.TaskIndex) ?Key {
 pub fn claimOrLookup(self: *FactKV, io: std.Io, key: Key, self_task: Engine.TaskIndex) std.mem.Allocator.Error!Outcome {
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
-    if (self.map.get(key)) |state| return switch (state) {
-        .proven => |index| .{ .proven = index },
-        .in_flight => |task| .{ .in_flight = task },
+    if (self.map.get(key)) |state| switch (state) {
+        .proven => |index| return .{ .proven = index },
+        .in_flight => |task| return .{ .in_flight = task },
+        // PENDING -> fall through to the claim below: a citation has arrived for a lemma
+        // nothing had demanded, so the citer claims and proves it exactly as in the absent
+        // case. Overwriting the entry is what takes it out of the sweep's report.
+        .pending => {},
     };
     try self.map.put(self.pool.arena, key, .{ .in_flight = self_task });
     return .claimed;
+}
+
+/// Register `key` as PENDING — declared and demandable, but nothing has demanded it yet.
+/// Used by root seeding for a LEMMA, which is not racked as a root: its proof waits for a
+/// citation. A no-op if the key already has any state (a re-seed must not clobber a proof,
+/// and `pending` is the weakest state so there is never a reason to overwrite forward).
+pub fn markPending(self: *FactKV, io: std.Io, key: Key) std.mem.Allocator.Error!void {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    if (self.map.contains(key)) return;
+    try self.map.put(self.pool.arena, key, .pending);
+}
+
+/// Every `(namespace, name)` still PENDING — declared but never demanded. The uncited-lemma
+/// check is exactly this list, read after the engine goes quiescent. Caller owns the slice.
+pub fn stillPending(self: *FactKV, io: std.Io, arena: std.mem.Allocator) std.mem.Allocator.Error![]Key {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    var out: std.ArrayList(Key) = .empty;
+    var it = self.map.iterator();
+    while (it.next()) |entry| if (entry.value_ptr.* == .pending) try out.append(arena, entry.key_ptr.*);
+    return out.items;
 }
 
 /// SUCCESS transition: the claiming task proved `key`, so mint its fact token (carrying

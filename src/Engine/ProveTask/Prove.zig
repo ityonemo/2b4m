@@ -1575,7 +1575,9 @@ fn resolveSchemaRef(self: *Prove, tok: lexer.Token) Error!ResolvedSchema {
         return self.fail(tok.start, "unknown schema '{s}'", .{self.text(tok)});
     const ix = switch (st) {
         .proven => |x| x,
-        .in_flight => return self.fail(tok.start, "unknown schema '{s}'", .{self.text(tok)}),
+        // neither is a usable schema: `pending` is an undemanded LEMMA, and a lemma can
+        // never be a schema (a schema carries params and is cited by name across files).
+        .in_flight, .pending => return self.fail(tok.start, "unknown schema '{s}'", .{self.text(tok)}),
     };
     return self.schemaAt(ix, tok);
 }
@@ -1873,6 +1875,10 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
             }
             return .{ .blocked = owner };
         },
+        // `pending` is an undemanded LEMMA; a lemma is never a schema, a model
+        // target, or an alias origin, so this is unreachable in practice —
+        // treated as not-yet-available rather than asserted away.
+        .pending => {},
     };
     // ABSENT: reify the args (and their source twins) durably + rack the instance ProveTask.
     const durable = try self.reifyArgs(pnames, args);
@@ -2125,7 +2131,8 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
                 const uns = self.ctx.interner.namespace(.universe, src_file) catch return error.OutOfMemory;
                 const universe_ix = if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = uns, .name = base })) |ust| switch (ust) {
                     .proven => |u| u,
-                    .in_flight => ix,
+                    // neither yields a universe copy; fall back to the transfer-namespace one.
+                    .in_flight, .pending => ix,
                 } else ix;
                 const mapped = self.ctx.facts.modelImage(self.ctx.io, effective_model, .{ .namespace = uns, .name = base }, universe_ix);
                 if (mapped == universe_ix) {
@@ -2156,6 +2163,10 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
             }
             return .{ .blocked = owner };
         },
+        // `pending` is an undemanded LEMMA; a lemma is never a schema, a model
+        // target, or an alias origin, so this is unreachable in practice —
+        // treated as not-yet-available rather than asserted away.
+        .pending => {},
     };
     const blocker = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{
         .file = src_file,
@@ -2378,6 +2389,10 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
             }
             return .{ .blocked = owner };
         },
+        // `pending` is an undemanded LEMMA; a lemma is never a schema, a model
+        // target, or an alias origin, so this is unreachable in practice —
+        // treated as not-yet-available rather than asserted away.
+        .pending => {},
     };
     const durable = try self.reifyArgs(pnames, args);
     const durable_source = if (args_source == args) durable else try self.reifyArgs(pnames, args_source);

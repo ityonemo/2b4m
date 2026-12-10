@@ -1,0 +1,55 @@
+// EXPECTED TO PASS: a lemma cited ONLY from a theorem-SCHEMA's body is not reported uncited,
+// even though nothing ever instantiates the schema.
+//
+// WHY IT NEEDS SAYING. The uncited-lemma check is a demand-graph query — whatever is still
+// `pending` when the engine goes quiescent was never demanded. A schema is NOT elaborated at
+// its declaration (it is instantiated on demand, and soundness comes from the per-instance
+// proof), so a lemma its body cites is never demanded in a run where nothing instantiates it.
+// It is still legitimately reachable: an external caller instantiating the schema pulls on it.
+// So the report subtracts what a schema body would have demanded.
+//
+// Without that subtraction this file would fail, and the only repairs would be promoting the
+// helper to `theorem` — padding the export manifest, which is what `lemma` exists to avoid.
+sort Nat
+const ZERO: Nat
+oper succ(n: Nat) => Nat
+axiom succNotZero: forall n: Nat; succ(n) != ZERO
+
+intheory theSchema
+
+lemma onlyTheSchemaCitesThis: forall n: Nat; succ(n) != ZERO
+proof
+  @conclusion |
+    forall n: Nat; succ(n) != ZERO
+    [by cite succNotZero]
+qed
+
+// A schema, never instantiated anywhere. Its body is the lemma's only citer.
+theorem theSchema(prop(Nat)): forall n: Nat;
+  (succ(n) = ZERO -> prop(n))
+proof
+  @the-helper |
+    forall m: Nat; succ(m) != ZERO
+    [by cite onlyTheSchemaCitesThis]
+  @generalize-n |
+    fix n: Nat {
+      @given-impossible |
+        assume succ(n) = ZERO {
+          @it-is-zero |
+            succ(n) = ZERO
+            [by hypothesis given-impossible]
+          @it-is-not-zero |
+            succ(n) != ZERO
+            [using specialize the-helper(n)]
+          @anything |
+            prop(n)
+            [by ex_falso it-is-zero it-is-not-zero]
+        }
+      @conclusion-at-n |
+        succ(n) = ZERO -> prop(n)
+        [by discharge given-impossible]
+    }
+  @conclusion |
+    forall n: Nat; (succ(n) = ZERO -> prop(n))
+    [by generalize generalize-n]
+qed

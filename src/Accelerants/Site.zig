@@ -286,7 +286,7 @@ pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) 
     };
     const src = switch (state) {
         .proven => |x| x,
-        .in_flight => return self.fail(tok.start, "cites '{s}', whose proof has not completed (self-citation or a failed/cyclic dependency)", .{self.text(tok)}),
+        .in_flight, .pending => return self.fail(tok.start, "cites '{s}', whose proof has not completed (self-citation or a failed/cyclic dependency)", .{self.text(tok)}),
     };
     // In a TRANSFER, a citation the model NAMES — a `<-` written at this spelling, or at one it
     // aliases — denotes the discharging local fact, whatever the origin's kind (`FactKV.modelImage`,
@@ -313,6 +313,9 @@ pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) 
                 "TRANSFER redirect FELL THROUGH: the transferred copy is in_flight owned by THIS task (self-cycle) — using the untransferred source copy"
             else
                 "TRANSFER redirect FELL THROUGH: the transferred copy is in_flight owned by ANOTHER task — using the untransferred source copy"),
+            // `pending` is an undemanded LEMMA, which is never a model-transfer target (a
+            // lemma is not exported, so no model block can name it). Fall through as above.
+            .pending => self.traceFact(tok, src, "TRANSFER redirect FELL THROUGH: the transferred copy is pending (declared, never demanded) — using the untransferred source copy"),
         } else {
             self.traceFact(tok, src, "TRANSFER redirect FELL THROUGH: no transferred copy was ever demanded for this citation — using the untransferred source copy");
         }

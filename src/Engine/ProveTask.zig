@@ -591,6 +591,8 @@ fn bindAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
         const tkey = FactKV.Key{ .namespace = tns, .name = target.name };
         if (self.facts.lookup(self.io, tkey)) |state| switch (state) {
             .proven => |ix| origin = ix,
+            // `pending` has no prover to wait on — fall through to the rack below.
+            .pending => {},
             .in_flight => |owner| {
                 if (owner != h.self_index) h.suspendOn(owner);
                 return .handled;
@@ -660,6 +662,8 @@ fn demandFactTarget(self: *Context, task: *ProveTask, h: *Engine.Handle, tok: le
     const origin_key = FactKV.Key{ .namespace = target_ns, .name = tok.name };
     if (self.facts.lookup(self.io, origin_key)) |state| switch (state) {
         .proven => |ix| return .{ .index = ix, .file = target_file, .name = tok.name },
+        // `pending` means nothing is proving it yet — take the same path as absent.
+        .pending => {},
         .in_flight => |owner| {
             h.suspendOn(owner); // the origin's own prover is running — wait for it
             return null;

@@ -1880,7 +1880,8 @@ fn resolveArithSchema(site: *Site, name: StrId) ?InternPool.Index {
     const state = site.ctx.facts.lookup(site.ctx.io, .{ .namespace = site.ns, .name = name }) orelse return null;
     const ix = switch (state) {
         .proven => |x| x,
-        .in_flight => return null,
+        // not available: `in_flight` is mid-proof, `pending` is an undemanded lemma.
+        .in_flight, .pending => return null,
     };
     return if (site.ctx.interner.keyOf(ix) == .schema) ix else null;
 }

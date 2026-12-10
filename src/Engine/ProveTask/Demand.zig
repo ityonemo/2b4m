@@ -106,10 +106,16 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
             // ProveTask publishes a `.schema` locator instead of a ground fact); the
             // instantiate handler then demands the monomorphized instance FACT separately.
             .fact, .schema => {
-                const state = ctx.facts.lookup(ctx.io, .{ .namespace = target_ns, .name = r.name }) orelse {
+                // ABSENT or PENDING both mean "no proof is running for this fact", and both
+                // want the same thing: rack its ProveTask and block on it. `pending` is a
+                // declared-but-undemanded LEMMA, and THIS is the demand — racking here is what
+                // flips it to `in_flight`, so every downstream site that already handles
+                // `in_flight` needs no change.
+                const found = ctx.facts.lookup(ctx.io, .{ .namespace = target_ns, .name = r.name });
+                const state = if (found == null or found.? == .pending) {
                     blocker = try h.rackIndexed(try ProveTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = file, .parent = parent }));
                     continue;
-                };
+                } else found.?;
                 switch (state) {
                     .in_flight => |owner| {
                         if (owner != h.self_index) blocker = owner;
@@ -132,6 +138,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
                                 const what: []const u8 = if (tstate == null) "ABSENT -> racking its ProveTask (blocks)" else switch (tstate.?) {
                                     .proven => "proven",
                                     .in_flight => |o| if (o == h.self_index) "in_flight owned by SELF" else "in_flight owned by ANOTHER task — read pass sets NO blocker",
+                                    .pending => "pending (declared, never demanded)",
                                 };
                                 const line = std.fmt.allocPrint(ctx.arena, "[read pass] transferred copy of {s} under model#{d}: {s}\n", .{ ctx.interner.stringBytes(r.name), @intFromEnum(model), what }) catch "";
                                 ctx.traceLine(line);
@@ -151,6 +158,10 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
                             }
                         }
                     },
+                    // `pending` is an undemanded LEMMA; a lemma is never a schema, a model
+                    // target, or an alias origin, so this is unreachable in practice —
+                    // treated as not-yet-available rather than asserted away.
+                    .pending => {},
                 }
             },
         }

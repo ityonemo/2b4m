@@ -401,7 +401,9 @@ const ByName = struct {
         };
         if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = e.tgt_ns, .name = e.tgt_name })) |st| switch (st) {
             .proven => |x| return self.ctx.facts.modelImage(self.ctx.io, outer, .{ .namespace = e.tgt_ns, .name = e.tgt_name }, x),
-            .in_flight => {},
+            // neither yields an image yet; `pending` is an undemanded lemma, which a model
+            // never maps (a lemma is not exported, so no model block can name it).
+            .in_flight, .pending => {},
         };
         return self.ctx.interner.applyModel(outer, e.tgt);
     }
@@ -649,7 +651,9 @@ pub fn proofChain(self: *const Context, arena: std.mem.Allocator, fact: InternPo
         const state = @constCast(&self.facts).lookup(self.io, key) orelse break;
         const parent_fact = switch (state) {
             .proven => |ix| ix,
-            .in_flight => break, // still being proved: the chain ends here
+            // not proved, so there is no parent link to follow: `in_flight` is still being
+            // proved, `pending` is an undemanded lemma. The chain ends here either way.
+            .in_flight, .pending => break,
         };
         cur = self.proof_parent.get(parent_fact) orelse null;
     }
@@ -772,6 +776,13 @@ pub fn loadRoots(self: *Context, roots: []const Root) !FileId {
     self.root_file = self.root_files.items[0];
     try eng.runWorkers(self.verify.effectiveWorkers());
     try self.reportWedge(&eng);
+    // AFTER quiescence: whatever is still `pending` was declared and never demanded. Suppressed
+    // under a SINGLE-THEOREM check, where only the named root was ever a demand source — a
+    // narrow check must not report file-wide hygiene it had no chance to exercise.
+    const single = for (roots) |r| {
+        if (r.theorem != null) break true;
+    } else false;
+    if (!single) try self.reportUncitedLemmas();
     return self.root_file;
 }
 
@@ -786,6 +797,78 @@ pub fn loadRoots(self: *Context, roots: []const Root) !FileId {
 /// Why this must exist: without it a citation cycle is SILENT — the theorems are simply never
 /// proved, the run looks quiescent, and `2b4m check` prints `OK: 0 theorems proven` and exits
 /// 0. Silence must never imply verification.
+/// Collect every name a step tree CITES, for the uncited-lemma filter. Syntactic and coarse
+/// on purpose: it answers "would this have been demanded had the schema been instantiated",
+/// so over-collecting is safe (it only ever excuses a lemma from the hygiene report) while
+/// missing one would produce a false complaint.
+fn collectCited(
+    arena: std.mem.Allocator,
+    out: *std.AutoHashMapUnmanaged(InternPool.StrId, void),
+    steps: []const ast.Step,
+) std.mem.Allocator.Error!void {
+    for (steps) |step| switch (step.body) {
+        .claim => |c| {
+            for (c.refs) |r| try out.put(arena, r.name, {});
+            if (c.schema) |sc| try out.put(arena, sc.name, {});
+            if (c.fallback) |fb| try out.put(arena, fb.name, {});
+        },
+        .assume => |b| try collectCited(arena, out, b.steps),
+        .fix => |b| try collectCited(arena, out, b.steps),
+        .unpack => |b| {
+            try out.put(arena, b.from.name, {});
+            try collectCited(arena, out, b.steps);
+        },
+        .case => |b| {
+            try out.put(arena, b.disj.name, {});
+            for (b.arms) |arm| try collectCited(arena, out, arm.steps);
+        },
+    };
+}
+
+/// THE UNCITED-LEMMA CHECK, as a demand-graph query: every lemma still `pending` after the
+/// engine goes quiescent was never cited, because a citation is exactly what flips it to
+/// `in_flight`. Author hygiene, so `--draft` relaxes it — the same gate the `intheory` rule and
+/// `Expand.lintAliasShaped` use.
+///
+/// WHY NOT A SOURCE SCAN. The predecessor walked the AST asking "does some step name this
+/// token?", which is satisfied by a citation from a theorem that FAILED or was never proved —
+/// a false pass. Reading the demand table instead means the report follows what actually
+/// happened.
+fn reportUncitedLemmas(self: *Context) !void {
+    if (self.verify.draft) return;
+    const pending = try self.facts.stillPending(self.io, self.arena);
+    // SUBTRACT WHAT A LAZY CONSTRUCT WOULD HAVE DEMANDED. Two declarations are deliberately
+    // not elaborated unless used — a theorem-SCHEMA (instantiated on demand, #93) and a
+    // `model` (validated only when cited) — so a lemma reachable only through one of them is
+    // never demanded, yet is legitimately reachable by a future caller. Reporting it would
+    // force a `theorem` promotion that pads the export manifest, which is the thing the
+    // lemma keyword exists to avoid.
+    //
+    // This runs HERE, after `runWorkers` has gone quiescent over EVERY root, so a directory
+    // check subtracts across all its files rather than per file.
+    var excused: std.AutoHashMapUnmanaged(InternPool.StrId, void) = .empty;
+    for (self.root_files.items) |rf| {
+        for (self.parsed.get(@intFromEnum(rf)).decls) |decl| switch (decl) {
+            // a schema's body: the names its steps cite
+            .theorem => |t| switch (t) {
+                .local => |l| if (l.fact.params != null) try collectCited(self.arena, &excused, l.steps),
+                .alias => {},
+            },
+            // a model's `<-` discharges: the LOCAL fact on the right of each arrow
+            .model => |m| for (m.obligations) |o| try excused.put(self.arena, o.target.name, {}),
+            else => {},
+        };
+    }
+    for (pending) |key| {
+        if (excused.contains(key.name)) continue;
+        const home = self.interner.keyOf(key.namespace).namespace.file;
+        const fid = self.fileOf(home) orelse continue;
+        const decl = self.declOf(fid, key.name) orelse continue;
+        const nt = ast.declName(decl);
+        try self.sink.add(@intFromEnum(fid), nt.start, "lemma '{s}' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)", .{self.interner.stringBytes(key.name)});
+    }
+}
+
 fn reportWedge(self: *Context, eng: *Engine) !void {
     const stuck = try eng.wedged(self.arena);
     if (stuck.len == 0) return;

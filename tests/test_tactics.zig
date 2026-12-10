@@ -935,10 +935,16 @@ pub fn addTests(
     // reads such an alias is local, so only the alias itself crosses the boundary).
     ctx.fail(&.{ "check", "tests/cases/lemma/lemma_cross_file_bad.b4m" }, "tests/cases/lemma/lemma_cross_file_bad.b4m:13:29: error: 'helper' is a `lemma`: it is not exported, so another file cannot cite it. Make it a `theorem` where it is declared (and add its `intheory` entry), or prove what you need locally.\n");
     // AND A LEMMA NOTHING CITES IS DEAD WEIGHT: it cannot be reached from another file, so an
-    // uncited one is reachable by nobody. Syntactic, like the unused-theory/alias checks, and
-    // `--draft` relaxes it.
+    // uncited one is reachable by nobody. A DEMAND-GRAPH query — whatever is still `pending`
+    // once the engine goes quiescent was never demanded — and `--draft` relaxes it.
     ctx.fail(&.{ "check", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "tests/cases/lemma/lemma_uncited_bad.b4m:13:7: error: lemma 'nobodyCitesThis' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/lemma/lemma_uncited_bad.b4m" });
+    // TWO LAZY CONSTRUCTS ARE SUBTRACTED FROM THAT REPORT, because neither is elaborated unless
+    // used, so a lemma reachable only through one is never demanded while still being reachable
+    // by a future caller. A theorem-SCHEMA's body (instantiated on demand)…
+    ctx.okSilent(&.{ "check", "tests/cases/lemma/lemma_cited_from_schema_ok.b4m" });
+    // …and a `model`'s `<-` dischargers (a model is validated only when cited).
+    ctx.okSilent(&.{ "check", "tests/cases/lemma/lemma_discharges_model_ok.b4m" });
     ctx.fail(&.{ "check", "tests/cases/lemma/lemma_realias_bad.b4m" }, "tests/cases/lemma/lemma_realias_bad.b4m:6:17: error: 'helper' is a `lemma`: it is not exported, so another file cannot re-export it either. Make it a `theorem` where it is declared (and add its `intheory` entry).\n");
 
     // SOUNDNESS negative: an iff must not license an unrelated conclusion —

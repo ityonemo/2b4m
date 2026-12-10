@@ -529,6 +529,9 @@ fn resolveEntity(self: *Context, h: *Engine.Handle, file: InternPool.Index, sour
                     if (owner != h.self_index) blocker.* = owner;
                     break :blk null;
                 },
+                // `pending` is an undemanded LEMMA, never a model-transfer target (a lemma
+                // is not exported, so no model block can name it) — no image, like absent.
+                .pending => null,
             };
         },
     }
@@ -585,6 +588,9 @@ fn resolveProjection(self: *Context, h: *Engine.Handle, file: InternPool.Index, 
             if (owner != h.self_index) blocker.* = owner;
             return null;
         },
+        // `pending` has NO owner to block on — nothing is proving it — so suspending here
+        // would wedge. Fall through to the demand below, which claims it.
+        .pending => {},
     };
     blocker.* = try h.rackIndexed(try ProveTask.new(self.arena, .{ .file = proj_file, .name = proj.name, .loc = proj.start, .loc_file = file, .model = model_ix }));
     return null;
