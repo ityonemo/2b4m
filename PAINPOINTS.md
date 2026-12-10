@@ -2142,3 +2142,26 @@ partial sum `1 − 2 + 2/3 − 4/45` does not have to be evaluated: with the tai
 dropped entirely. That trades an exact rational for one integer comparison (`64 <= 72`).
 **Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
 gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
+
+## 50. A DEFINED CONSTANT HAS ONE SURFACE FORM, AND IT IS A NULLARY `oper` WITH PARENS
+
+A constant pinned by a description rather than adjoined — π as the least zero of `cos` in
+`[0, 2]` — needs an implicit definition block. `const` cannot carry one (`const NAME: Sort`
+is the whole of its grammar), so the only route is a nullary `oper`. And the parens are
+MANDATORY in the declaration:
+
+```
+oper halfPi => Real:        // error: cannot infer the sort of 'halfPi':
+                            //   it fills no argument of a declared symbol in this clause
+oper halfPi() => Real:      // parses
+```
+
+The diagnostic is about sort inference in the clause, which does not point at the missing
+parens. Nullary `pred` already requires its parens (`pred q()`), and the elaborated reason
+is the same — a bare name in a clause body is an unbound variable, not an application — but
+the convention is documented for `pred` and not for `oper`, where the cheat-sheet says the
+opposite ("a nullary `oper` stays bare, being `const`-shaped"). That line is right for a
+DECLARED nullary oper and wrong for a DEFINED one.
+
+`std/real/trig/pi.b4m` is the only instance in the corpus, so the reference would benefit
+from the example more than from a rule.
