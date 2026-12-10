@@ -64,42 +64,7 @@ Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold
 `definitionOfSubtraction`, then `polynomial` on the `add`/`neg` form) rather than letting
 `polynomial` see the `sub`.
 
-## 4. Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
-
-**Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
-
-The goal: delete the five `definitionOfSubtraction` theorems so `sub`'s definition block is the
-only source of truth.
-
-Pointing `polycanon.zig` at the published clause name `definition{sub}{0}` through
-`RuleCite.global` makes a shim-free fixture certify — measured. It fails on files that reach
-`sub` by ALIAS (33 of them), because the plain `definition` rule resolves in LOCAL scope, and
-`polycanon` passes either no qualifier (bare `polynomial`) or the selector's.
-
-I first concluded the clause was "reachable only in its declaring theory". That was WRONG:
-`[using import(I) definition(N) sym]` resolves it cross-file and always did. The qualified form
-`[by definition(N) ns.f]` is now REJECTED on purpose (user's call — one way to do it), with a
-diagnostic naming the import form; see `tests/cases/definition/clause_cite_*`.
-
-So what remains is: have the generated certificate cite the clause the way the import path
-does, i.e. resolve it in the DECLARING theory's namespace. `polycanon` holds `ops.sub`'s
-InternPool index, so the declaring file should be recoverable from it; the question is whether
-`RuleCite.global`'s token can carry that namespace, or whether a new `RuleCite` variant is
-wanted that emits the `import(I) definition(N)` shape.
-
-Gotcha for any token-based approach: the plain-`definition` rule reads its arm from the token's
-SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
-path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
-
-Second gotcha, and it bites any NEW reader of a clause: the name is MANGLED
-(`definition{sub}{0}`), and every path that resolves one has to re-derive it — the bare symbol
-names the `oper`, whose decl states no formula. There are now four such re-derivations
-(`RefScan`'s `.definition` and `.import` arms, `Prove.resolveFactIn`'s import path, and the two
-admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 2026-12-10 and
-made `[using import(I) definition(N) f]` pass strict while failing `--fast`; see PAINPOINTS 52b.
-A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
-
-## 5. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
+## 4. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
 
 The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
@@ -120,7 +85,7 @@ breaks four proofs, each wanting an explicit unfold —
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
 
-## 6. ℂ has no `functionFromSpec`, so it can build no derived function at all
+## 5. ℂ has no `functionFromSpec`, so it can build no derived function at all
 
 **Status: NOT STARTED. A capability gap, not a soundness one.**
 
@@ -145,7 +110,7 @@ extensionality axiom retires), then whichever builders ℂ's consumers want.
 
 **Why it will matter:** the GRH path's contour integrals are over CONSTRUCTED ℂ functions.
 
-## 7. Model overload with DIFFERENT arm structures — what actually happens
+## 6. Model overload with DIFFERENT arm structures — what actually happens
 
 **Status: NOT INVESTIGATED.** A known issue, recorded so it is not rediscovered.
 
@@ -174,7 +139,7 @@ Related: the `model` mechanism's other two guarded gaps are in memory
 (`guarded-model-overload-requirement`, `required-on-model-primitive`); this is distinct from
 both — it is about CLAUSE pairing, not about guards.
 
-## 8. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
+## 7. `sort X = Y` should be a LINKAGE, so ε-like roles can be separated and ℝ lifted into ℂ
 
 **THE GOAL: lift as much of ℝ into ℂ as possible.** The wall today is SORT CONFLATION, not
 aliasing — in `std/real/sequence/limit.b4m` the one sort `Real` plays TWO roles, the sequence's
@@ -228,7 +193,7 @@ Three claims in this area that were wrong and are now measured:
   impossibility plus "the nested-composition limit", and wants narrowing to the actual sort
   clash; its DECISION (prove on ℚ's own induction) stands either way.
 
-## 9. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
+## 8. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
 
 **Status: USER QUESTION 2026-12-10, measured and deliberately deferred. WAIT UNTIL WE HAVE
 VECTORS before revisiting** (user's call, 2026-12-10) — linearity is a vector-space notion, and
@@ -335,7 +300,7 @@ whether `polynomial_quantified` canonicalizes over an abstract sort. If a normed
 lands, check whether it subsumes this item before building anything separate. Item 9 (the chain
 rule) is the work that would naturally bring the derivative sum/scale rules in.
 
-## 10. A SYSTEMATIC NAMING AUDIT — settle the conventions, then sweep
+## 9. A SYSTEMATIC NAMING AUDIT — settle the conventions, then sweep
 
 **Status: USER DIRECTION 2026-12-10, measured, NOT started.** Two related questions surfaced
 together, and they must be SETTLED AS ONE before any editing, because the answer to the second

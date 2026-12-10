@@ -20,13 +20,13 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**MECHANISM PARTS FIRST — (a), (a-ii) and (b) below — then the three audit surfaces.** The
+**MECHANISM PARTS FIRST — (a) through (d) below — then the three audit surfaces, (e)-(g).** The
 user's framing: the lemma/exercise work and the export sweep are implicitly part of this
 cleanup, not separate queue entries.
 
 The audit surfaces:
 
-**(c) Audit the top-level docs.** Nine files at root, and the plan docs are the suspect ones —
+**(e) Audit the top-level docs.** Nine files at root, and the plan docs are the suspect ones —
 a delivered plan is worse than no plan, because it reads as outstanding work.
 
 | file | size | status to establish |
@@ -40,14 +40,14 @@ a delivered plan is worse than no plan, because it reads as outstanding work.
 | `LOCAL-KEYWORD-PLAN.md` | 4K | memory `keyword-renames` says `local` is NOT started |
 | `SORT-MODEL-SUBSORT-DISCIPLINE.md` | 6K | parked by the user 2026-11-30, still open |
 
-**(d) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
+**(f) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
 fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheatsheet.md`,
 `style-guide.md`, `debug-guide.md`, `no-python-edits.sh`), and `.claude/rules/` +
 `.claude/hooks/` SYMLINK into it, plus three rules of their own (`aata-guide.md`,
 `editing-proofs.md`, `std-guide.md`). That arrangement is deliberate and consistent — verified,
 not duplication. `AGENTS.md` should be the entry point that points AT these, not a copy of them.
 
-**(e) Delete stale memories.** 154 files in
+**(g) Delete stale memories.** 154 files in
 `~/.claude/projects/-home-ityonemo-code-2b4m/memory/`. Known rot: items recorded as pending that
 have since landed, and anything naming a file or flag that no longer exists — memory is explicit
 that a recalled fact reflects what was true when written. `MEMORY.md` is the loaded index, so
@@ -63,9 +63,10 @@ Known content debt to fold in, each verified today:
   axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
   from an ordinary axiom. Leave the definitions alone, add the marker.
 
-**NOT in scope unless chosen deliberately:** `PINNED.md` items 3 and 4 (`ring.negAdd`'s
-orientation, removing `definitionOfSubtraction`) are real cleanups but each is a multi-file
-change with its own blast radius, so they stay pinned rather than being swept in.
+**NOT in scope unless chosen deliberately:** `PINNED.md` item 3 (`ring.negAdd` is oriented
+against the corpus) is a real cleanup but a multi-file change with its own blast radius, so it
+stays pinned rather than being swept in. Removing `definitionOfSubtraction` WAS in that
+category and is now (d) below, scheduled last of the mechanism parts.
 
 ### 1(a). The `exercise` keyword — check-triggered, uncitable
 
@@ -115,9 +116,9 @@ like a theorem and refuses resolution like nothing else does.
 - **Update when it lands**: GUIDE (a `### KEYWORD: exercise` section), the cheat-sheet's
   declaration-keywords line, and memory `intheory-overused-vs-lemma`.
 
-### 1(a-ii). `check --list-proved[=PATH]` — a diffable list of what got proved
+### 1(b). `check --list-proved[=PATH]` — a diffable list of what got proved
 
-**Status: DESIGNED with the user 2026-12-10, NOT built.** Small, and it makes 1(b) measurable.
+**Status: DESIGNED with the user 2026-12-10, NOT built.** Small, and it makes 1(c) measurable.
 
 `--list-proved[=PATH]` emits one line per proved fact, **`file:line:kind:name`** —
 e.g. `std/real/units.b4m:63:axiom:powerSucc`. Bare form writes to stdout (for a quick
@@ -147,7 +148,7 @@ asks the fact store whether it is `.proven`. It has the file, the name token (he
 via `lineCol`, `src/debug/taint.zig:182`) and the decl kind — so this is a few lines there plus
 a `Verify` flag, not new machinery.
 
-### 1(b). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
+### 1(c). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 
 **Blocked by: nothing — (a) is done.** The pilot (`c7b13c28`) still stands in with
 `theorem` + `intheory` and should convert to `exercise` as the sweep's first step.
@@ -223,6 +224,41 @@ this file exist" question and needs a decision before anyone touches its exports
   are only those discharged in their own file.
 - `aata/` and `examples/` were counted as consumers, so "uncited" means uncited by anything,
   not merely by `std/`.
+
+### 1(d). Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
+
+**Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
+
+The goal: delete the five `definitionOfSubtraction` theorems so `sub`'s definition block is the
+only source of truth.
+
+Pointing `polycanon.zig` at the published clause name `definition{sub}{0}` through
+`RuleCite.global` makes a shim-free fixture certify — measured. It fails on files that reach
+`sub` by ALIAS (33 of them), because the plain `definition` rule resolves in LOCAL scope, and
+`polycanon` passes either no qualifier (bare `polynomial`) or the selector's.
+
+I first concluded the clause was "reachable only in its declaring theory". That was WRONG:
+`[using import(I) definition(N) sym]` resolves it cross-file and always did. The qualified form
+`[by definition(N) ns.f]` is now REJECTED on purpose (user's call — one way to do it), with a
+diagnostic naming the import form; see `tests/cases/definition/clause_cite_*`.
+
+So what remains is: have the generated certificate cite the clause the way the import path
+does, i.e. resolve it in the DECLARING theory's namespace. `polycanon` holds `ops.sub`'s
+InternPool index, so the declaring file should be recoverable from it; the question is whether
+`RuleCite.global`'s token can carry that namespace, or whether a new `RuleCite` variant is
+wanted that emits the `import(I) definition(N)` shape.
+
+Gotcha for any token-based approach: the plain-`definition` rule reads its arm from the token's
+SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
+path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
+
+Second gotcha, and it bites any NEW reader of a clause: the name is MANGLED
+(`definition{sub}{0}`), and every path that resolves one has to re-derive it — the bare symbol
+names the `oper`, whose decl states no formula. There are now four such re-derivations
+(`RefScan`'s `.definition` and `.import` arms, `Prove.resolveFactIn`'s import path, and the two
+admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 2026-12-10 and
+made `[using import(I) definition(N) f]` pass strict while failing `--fast`; see PAINPOINTS 52b.
+A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
 
 ## 2. Carathéodory / the chain rule
 
@@ -393,6 +429,20 @@ from Bolzano-Weierstrass with no cover machinery at all.
 unions as ordinary work rather than a blocker.
 
 ### Other, unordered
+
+- **IMPORT HYGIENE: confirm the transitive-namespace leak is gone, then retire the memory.**
+  Memory `import-no-transitive-namespace` records a DEFERRED want: importing `X` should expose
+  `X.*` only, never `X`'s own imports as bare namespaces, with transitive access spelled
+  `X.import.*`. **PROBED 2026-12-10 and it appears ALREADY CLOSED** — a file importing only
+  `std/subgroup.b4m` and writing `group.Grp` or `group.E` fails with
+  `reference not found: 'group'`, for both a sort and a const. The memory's premise ("today
+  imports ARE transitively visible as bare namespaces") is therefore stale, presumably fixed by
+  the namespace refactor.
+
+  What remains is narrow: probe the other reachable kinds (`oper`, `pred`, a `fact` citation, a
+  `model` source name) to be sure none leaks, then either retire the memory or record the one
+  surface that still does. Cheap, and it removes a deferred item that is no longer real. Do NOT
+  "implement" the change before checking — the probe says there may be nothing to implement.
 
 - **A PAINPOINTS renumbering pass**, to run with the docs audit in entry 3 rather than
   piecemeal. Addressed entries are deleted and not renumbered, so the sequence has gaps; the
