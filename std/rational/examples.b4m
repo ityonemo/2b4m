@@ -20,6 +20,10 @@ oper succ = rational.succ
 oper prev = rational.prev
 oper sub = rational.sub
 oper recip = rational.recip
+oper max = rational.max
+oper min = rational.min
+pred less_than = rational.less_than
+define less_or_equal(a, b) = less_than(a, b) or a = b
 pred nonzero = rational.nonzero
 pred isInteger = rational.isInteger
 pred isNatural = rational.isNatural
@@ -239,4 +243,809 @@ proof
   @conclusion |
     mul(ONE, recip(ONE)) = ONE
     [using specialize fieldInverse(ONE) one-is-nonzero]
+qed
+
+// ===========================================================================
+// rational: max and min as a lattice
+// ===========================================================================
+
+// Reassociating a three-way max and swapping the inner pair. Neither law alone says this:
+// associativity moves the bracket, commutativity swaps the arms, and the rewrite is what
+// connects the two spellings of the same greatest-of-three.
+exercise theMaxOfThreeIgnoresGroupingAndOrder: forall a, b, c: Q;
+  max(max(a, b), c) = max(a, max(c, b))
+proof
+  @regroup |
+    forall x, y, z: Q; max(max(x, y), z) = max(x, max(y, z))
+    [using import(rational) maxIsAssociative]
+  @swap |
+    forall x, y: Q; max(x, y) = max(y, x)
+    [using import(rational) maxIsCommutative]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-c |
+            fix c: Q {
+              @regrouped |
+                max(max(a, b), c) = max(a, max(b, c))
+                [using specialize regroup(a, b, c)]
+              @inner-swapped |
+                max(b, c) = max(c, b)
+                [using specialize swap(b, c)]
+              @conclusion-at-abc |
+                max(max(a, b), c) = max(a, max(c, b))
+                [by rewrite inner-swapped regrouped]
+            }
+          @discharge-c |
+            forall c: Q; max(max(a, b), c) = max(a, max(c, b))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Q; max(max(a, b), c) = max(a, max(c, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Q; max(max(a, b), c) = max(a, max(c, b))
+    [by generalize generalize-a]
+qed
+
+// The max of a value with itself is that value, and it is simultaneously an upper bound for
+// both (identical) arms. Idempotence plus the two bound laws, which is the smallest statement
+// that needs all three at once.
+exercise aSelfMaxIsBothTheValueAndItsOwnBound: forall a: Q;
+  max(a, a) = a and (less_or_equal(a, max(a, a)) and less_or_equal(a, max(a, a)))
+proof
+  @idempotent |
+    forall x: Q; max(x, x) = x
+    [using import(rational) maxIsIdempotent]
+  @at-least-left |
+    forall x, y: Q; less_or_equal(x, max(x, y))
+    [using import(rational) maxIsAtLeastTheLeft]
+  @at-least-right |
+    forall x, y: Q; less_or_equal(y, max(x, y))
+    [using import(rational) maxIsAtLeastTheRight]
+  @generalize-a |
+    fix a: Q {
+      @self-max |
+        max(a, a) = a
+        [using specialize idempotent(a)]
+      @bounded-left |
+        less_or_equal(a, max(a, a))
+        [using specialize at-least-left(a, a)]
+      @bounded-right |
+        less_or_equal(a, max(a, a))
+        [using specialize at-least-right(a, a)]
+      @conclusion-at-a |
+        max(a, a) = a and (less_or_equal(a, max(a, a)) and less_or_equal(a, max(a, a)))
+        [using tautology self-max bounded-left bounded-right]
+    }
+  @conclusion |
+    forall a: Q;
+      max(a, a) = a and (less_or_equal(a, max(a, a)) and less_or_equal(a, max(a, a)))
+    [by generalize generalize-a]
+qed
+
+// A bound above the max is a bound above each arm. Together with the converse this says the
+// max IS the least upper bound, which is the content that makes it a lattice join rather than
+// merely some upper bound that happens to work.
+exercise boundingTheMaxIsBoundingBothArms: forall a, b, c: Q;
+  less_or_equal(max(a, b), c) -> (less_or_equal(a, c) and less_or_equal(b, c))
+proof
+  @past-left |
+    forall x, y, z: Q; less_or_equal(max(x, y), z) -> less_or_equal(x, z)
+    [using import(rational) pastTheMaxIsPastTheLeft]
+  @past-right |
+    forall x, y, z: Q; less_or_equal(max(x, y), z) -> less_or_equal(y, z)
+    [using import(rational) pastTheMaxIsPastTheRight]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-c |
+            fix c: Q {
+              @given-the-max-is-bounded |
+                assume less_or_equal(max(a, b), c) {
+                  @the-max-is-bounded |
+                    less_or_equal(max(a, b), c)
+                    [by hypothesis given-the-max-is-bounded]
+                  @left-bounded |
+                    less_or_equal(a, c)
+                    [using specialize past-left(a, b, c) the-max-is-bounded]
+                  @right-bounded |
+                    less_or_equal(b, c)
+                    [using specialize past-right(a, b, c) the-max-is-bounded]
+                  @both |
+                    less_or_equal(a, c) and less_or_equal(b, c)
+                    [using tautology left-bounded right-bounded]
+                }
+              @conclusion-at-abc |
+                less_or_equal(max(a, b), c) -> (less_or_equal(a, c) and less_or_equal(b, c))
+                [by discharge given-the-max-is-bounded]
+            }
+          @discharge-c |
+            forall c: Q;
+              less_or_equal(max(a, b), c) -> (less_or_equal(a, c) and less_or_equal(b, c))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Q;
+          less_or_equal(max(a, b), c) -> (less_or_equal(a, c) and less_or_equal(b, c))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Q;
+      less_or_equal(max(a, b), c) -> (less_or_equal(a, c) and less_or_equal(b, c))
+    [by generalize generalize-a]
+qed
+
+// Comparable arms collapse both lattices at once: whichever dominates is the max, the other is
+// the min, and each is one of the two arms. A comparable pair has nothing left to choose, and
+// seeing that from both sides needs the max law, the min law and the dichotomy together.
+exercise comparableArmsCollapseBothLattices: forall a, b: Q;
+  less_or_equal(a, b) ->
+  (max(a, b) = b and (min(a, b) = a and (max(a, b) = a or max(a, b) = b)))
+proof
+  @max-is-right |
+    forall x, y: Q; less_or_equal(x, y) -> max(x, y) = y
+    [using import(rational) maxIsTheRightWhenItDominates]
+  @min-is-left |
+    forall x, y: Q; less_or_equal(x, y) -> min(x, y) = x
+    [using import(rational) minIsTheLeftWhenItIsDominated]
+  @max-is-an-arm |
+    forall x, y: Q; max(x, y) = x or max(x, y) = y
+    [using import(rational) maxIsOneOfItsArguments]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @given-a-below-b |
+            assume less_or_equal(a, b) {
+              @a-below-b |
+                less_or_equal(a, b)
+                [by hypothesis given-a-below-b]
+              @the-max |
+                max(a, b) = b
+                [using specialize max-is-right(a, b) a-below-b]
+              @the-min |
+                min(a, b) = a
+                [using specialize min-is-left(a, b) a-below-b]
+              @the-dichotomy |
+                max(a, b) = a or max(a, b) = b
+                [using specialize max-is-an-arm(a, b)]
+              @all-three |
+                max(a, b) = b and (min(a, b) = a and (max(a, b) = a or max(a, b) = b))
+                [using tautology the-max the-min the-dichotomy]
+            }
+          @conclusion-at-ab |
+            less_or_equal(a, b) ->
+              (max(a, b) = b and (min(a, b) = a and (max(a, b) = a or max(a, b) = b)))
+            [by discharge given-a-below-b]
+        }
+      @discharge-b |
+        forall b: Q;
+          less_or_equal(a, b) ->
+          (max(a, b) = b and (min(a, b) = a and (max(a, b) = a or max(a, b) = b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Q;
+      less_or_equal(a, b) ->
+      (max(a, b) = b and (min(a, b) = a and (max(a, b) = a or max(a, b) = b)))
+    [by generalize generalize-a]
+qed
+
+// min is the dual of max, law for law: commutative, associative, idempotent, and bracketed by
+// its arms from below where max is from above. Dualising the family in one statement is the
+// honest way to consume it — each conjunct is a separately transferred theorem.
+exercise theMinLatticeMirrorsTheMax: forall a, b, c: Q;
+  min(min(a, b), c) = min(a, min(c, b)) and
+  (min(a, a) = a and (less_or_equal(min(a, b), a) and less_or_equal(min(a, b), b)))
+proof
+  @regroup |
+    forall x, y, z: Q; min(min(x, y), z) = min(x, min(y, z))
+    [using import(rational) minIsAssociative]
+  @swap |
+    forall x, y: Q; min(x, y) = min(y, x)
+    [using import(rational) minIsCommutative]
+  @idempotent |
+    forall x: Q; min(x, x) = x
+    [using import(rational) minIsIdempotent]
+  @at-most-left |
+    forall x, y: Q; less_or_equal(min(x, y), x)
+    [using import(rational) minIsAtMostTheLeft]
+  @at-most-right |
+    forall x, y: Q; less_or_equal(min(x, y), y)
+    [using import(rational) minIsAtMostTheRight]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-c |
+            fix c: Q {
+              @regrouped |
+                min(min(a, b), c) = min(a, min(b, c))
+                [using specialize regroup(a, b, c)]
+              @inner-swapped |
+                min(b, c) = min(c, b)
+                [using specialize swap(b, c)]
+              @reassociated |
+                min(min(a, b), c) = min(a, min(c, b))
+                [by rewrite inner-swapped regrouped]
+              @self-min |
+                min(a, a) = a
+                [using specialize idempotent(a)]
+              @bounded-left |
+                less_or_equal(min(a, b), a)
+                [using specialize at-most-left(a, b)]
+              @bounded-right |
+                less_or_equal(min(a, b), b)
+                [using specialize at-most-right(a, b)]
+              @conclusion-at-abc |
+                min(min(a, b), c) = min(a, min(c, b)) and
+                  (min(a, a) = a and
+                  (less_or_equal(min(a, b), a) and less_or_equal(min(a, b), b)))
+                [using tautology reassociated self-min bounded-left bounded-right]
+            }
+          @discharge-c |
+            forall c: Q;
+              min(min(a, b), c) = min(a, min(c, b)) and
+              (min(a, a) = a and
+              (less_or_equal(min(a, b), a) and less_or_equal(min(a, b), b)))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Q;
+          min(min(a, b), c) = min(a, min(c, b)) and
+          (min(a, a) = a and
+          (less_or_equal(min(a, b), a) and less_or_equal(min(a, b), b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Q;
+      min(min(a, b), c) = min(a, min(c, b)) and
+      (min(a, a) = a and (less_or_equal(min(a, b), a) and less_or_equal(min(a, b), b)))
+    [by generalize generalize-a]
+qed
+
+// ===========================================================================
+// rational: the order relation, strict and non-strict
+// ===========================================================================
+
+// ≤ is a partial order: reflexive, transitive, antisymmetric. Three transferred laws, and the
+// statement that uses all three is the one that pins down equality — two values each at most
+// the other are the same value, which is what antisymmetry contributes beyond a preorder.
+exercise theNonStrictOrderIsAPartialOrder: forall a, b: Q;
+  less_or_equal(a, a) and
+  (less_or_equal(a, b) -> less_or_equal(b, a) -> a = b)
+proof
+  @reflexive |
+    forall x: Q; less_or_equal(x, x)
+    [using import(rational) lessOrEqualRefl]
+  @antisymmetric |
+    forall x, y: Q; less_or_equal(x, y) -> less_or_equal(y, x) -> x = y
+    [using import(rational) lessOrEqualAntisymmetric]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @a-at-most-a |
+            less_or_equal(a, a)
+            [using specialize reflexive(a)]
+          @antisymmetry-at-ab |
+            less_or_equal(a, b) -> less_or_equal(b, a) -> a = b
+            [using specialize antisymmetric(a, b)]
+          @conclusion-at-ab |
+            less_or_equal(a, a) and
+              (less_or_equal(a, b) -> less_or_equal(b, a) -> a = b)
+            [using tautology a-at-most-a antisymmetry-at-ab]
+        }
+      @discharge-b |
+        forall b: Q;
+          less_or_equal(a, a) and
+          (less_or_equal(a, b) -> less_or_equal(b, a) -> a = b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Q;
+      less_or_equal(a, a) and
+      (less_or_equal(a, b) -> less_or_equal(b, a) -> a = b)
+    [by generalize generalize-a]
+qed
+
+// Chaining ≤ through ≤, and the two mixed chains. Transitivity on its own only composes like
+// with like; the mixed laws are what let a strict step anywhere in a chain make the whole
+// chain strict, which is the property every bound argument actually uses.
+exercise mixedChainsStayStrict: forall a, b, c: Q;
+  (less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)) and
+  ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+  (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)))
+proof
+  @transitive |
+    forall x, y, z: Q; less_or_equal(x, y) -> less_or_equal(y, z) -> less_or_equal(x, z)
+    [using import(rational) lessOrEqualTransitive]
+  @weak-then-strict |
+    forall x, y, z: Q; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(rational) lessOrEqualThenLessThan]
+  @strict-then-weak |
+    forall x, y, z: Q; less_than(x, y) -> less_or_equal(y, z) -> less_than(x, z)
+    [using import(rational) lessThanThenLessOrEqual]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-c |
+            fix c: Q {
+              @weak-chain |
+                less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)
+                [using specialize transitive(a, b, c)]
+              @mixed-left |
+                less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)
+                [using specialize weak-then-strict(a, b, c)]
+              @mixed-right |
+                less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+                [using specialize strict-then-weak(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)) and
+                  ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+                  (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)))
+                [using tautology weak-chain mixed-left mixed-right]
+            }
+          @discharge-c |
+            forall c: Q;
+              (less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)) and
+              ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+              (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Q;
+          (less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)) and
+          ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+          (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Q;
+      (less_or_equal(a, b) -> less_or_equal(b, c) -> less_or_equal(a, c)) and
+      ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+      (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)))
+    [by generalize generalize-a]
+qed
+
+// ≤ and < are each other's negations across the swap, and an unequal pair is comparable. Put
+// together these are trichotomy in working form: given two values, either one is strictly below
+// the other, or they are equal, and no two of those hold at once.
+exercise theOrderIsTrichotomousInWorkingForm: forall a, b: Q;
+  (less_or_equal(a, b) iff (not less_than(b, a))) and
+  ((a != b -> (less_than(a, b) or less_than(b, a))) and
+  (less_than(a, b) -> (not less_than(b, a))))
+proof
+  @weak-is-not-greater |
+    forall x, y: Q; less_or_equal(x, y) iff (not less_than(y, x))
+    [using import(rational) lessOrEqualIsNotGreater]
+  @unequal-comparable |
+    forall x, y: Q; x != y -> (less_than(x, y) or less_than(y, x))
+    [using import(rational) unequalAreComparable]
+  @asymmetric |
+    forall x, y: Q; less_than(x, y) -> (not less_than(y, x))
+    [using import(rational) lessThanAsymmetric]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @not-greater |
+            less_or_equal(a, b) iff (not less_than(b, a))
+            [using specialize weak-is-not-greater(a, b)]
+          @comparable |
+            a != b -> (less_than(a, b) or less_than(b, a))
+            [using specialize unequal-comparable(a, b)]
+          @no-both |
+            less_than(a, b) -> (not less_than(b, a))
+            [using specialize asymmetric(a, b)]
+          @conclusion-at-ab |
+            (less_or_equal(a, b) iff (not less_than(b, a))) and
+              ((a != b -> (less_than(a, b) or less_than(b, a))) and
+              (less_than(a, b) -> (not less_than(b, a))))
+            [using tautology not-greater comparable no-both]
+        }
+      @discharge-b |
+        forall b: Q;
+          (less_or_equal(a, b) iff (not less_than(b, a))) and
+          ((a != b -> (less_than(a, b) or less_than(b, a))) and
+          (less_than(a, b) -> (not less_than(b, a))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Q;
+      (less_or_equal(a, b) iff (not less_than(b, a))) and
+      ((a != b -> (less_than(a, b) or less_than(b, a))) and
+      (less_than(a, b) -> (not less_than(b, a))))
+    [by generalize generalize-a]
+qed
+
+// Converting between the two relations in both directions: a strict fact weakens, a weak fact
+// splits into strict-or-equal, a weak-and-unequal pair is strict, and a failed comparison in
+// either relation flips to the other. The four conversions are what make the two spellings
+// interchangeable in practice.
+exercise theTwoRelationsConvertBothWays: forall a, b: Q;
+  (less_than(a, b) -> less_or_equal(a, b)) and
+  ((less_or_equal(a, b) -> (less_than(a, b) or a = b)) and
+  ((less_or_equal(a, b) -> a != b -> less_than(a, b)) and
+  ((not less_than(a, b)) -> less_or_equal(b, a))))
+proof
+  @weakens |
+    forall x, y: Q; less_than(x, y) -> less_or_equal(x, y)
+    [using import(rational) lessThanToLessOrEqual]
+  @splits |
+    forall x, y: Q; less_or_equal(x, y) -> (less_than(x, y) or x = y)
+    [using import(rational) lessOrEqualSplit]
+  @weak-unequal-is-strict |
+    forall x, y: Q; less_or_equal(x, y) -> x != y -> less_than(x, y)
+    [using import(rational) lessOrEqualAndUnequalIsLessThan]
+  @not-strict-flips |
+    forall x, y: Q; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(rational) notLessThanImpliesLessOrEqual]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @one |
+            less_than(a, b) -> less_or_equal(a, b)
+            [using specialize weakens(a, b)]
+          @two |
+            less_or_equal(a, b) -> (less_than(a, b) or a = b)
+            [using specialize splits(a, b)]
+          @three |
+            less_or_equal(a, b) -> a != b -> less_than(a, b)
+            [using specialize weak-unequal-is-strict(a, b)]
+          @four |
+            (not less_than(a, b)) -> less_or_equal(b, a)
+            [using specialize not-strict-flips(a, b)]
+          @conclusion-at-ab |
+            (less_than(a, b) -> less_or_equal(a, b)) and
+              ((less_or_equal(a, b) -> (less_than(a, b) or a = b)) and
+              ((less_or_equal(a, b) -> a != b -> less_than(a, b)) and
+              ((not less_than(a, b)) -> less_or_equal(b, a))))
+            [using tautology one two three four]
+        }
+      @discharge-b |
+        forall b: Q;
+          (less_than(a, b) -> less_or_equal(a, b)) and
+          ((less_or_equal(a, b) -> (less_than(a, b) or a = b)) and
+          ((less_or_equal(a, b) -> a != b -> less_than(a, b)) and
+          ((not less_than(a, b)) -> less_or_equal(b, a))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Q;
+      (less_than(a, b) -> less_or_equal(a, b)) and
+      ((less_or_equal(a, b) -> (less_than(a, b) or a = b)) and
+      ((less_or_equal(a, b) -> a != b -> less_than(a, b)) and
+      ((not less_than(a, b)) -> less_or_equal(b, a))))
+    [by generalize generalize-a]
+qed
+
+// ===========================================================================
+// rational: the order against the arithmetic
+// ===========================================================================
+
+// Negation reverses sign in both directions, and the order is exactly the sign of the
+// difference. The last is the bridge that turns every order question into a positivity
+// question, which is how an ordered field reduces comparison to arithmetic.
+exercise negationFlipsSignAndOrderIsADifference: forall a, b, x: Q;
+  (less_than(x, ZERO) -> less_than(ZERO, neg(x))) and
+  ((less_than(ZERO, x) -> less_than(neg(x), ZERO)) and
+  (less_than(a, b) iff less_than(ZERO, add(b, neg(a)))))
+proof
+  @negative-negates-positive |
+    forall y: Q; less_than(y, ZERO) -> less_than(ZERO, neg(y))
+    [using import(rational) negOfNegativeIsPositive]
+  @positive-negates-negative |
+    forall y: Q; less_than(ZERO, y) -> less_than(neg(y), ZERO)
+    [using import(rational) negOfPositiveIsNegative]
+  @order-is-a-sign |
+    forall y, z: Q; less_than(y, z) iff less_than(ZERO, add(z, neg(y)))
+    [using import(rational) orderIsTheSignOfTheDifference]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-x |
+            fix x: Q {
+              @flip-up |
+                less_than(x, ZERO) -> less_than(ZERO, neg(x))
+                [using specialize negative-negates-positive(x)]
+              @flip-down |
+                less_than(ZERO, x) -> less_than(neg(x), ZERO)
+                [using specialize positive-negates-negative(x)]
+              @as-a-difference |
+                less_than(a, b) iff less_than(ZERO, add(b, neg(a)))
+                [using specialize order-is-a-sign(a, b)]
+              @conclusion-at-abx |
+                (less_than(x, ZERO) -> less_than(ZERO, neg(x))) and
+                  ((less_than(ZERO, x) -> less_than(neg(x), ZERO)) and
+                  (less_than(a, b) iff less_than(ZERO, add(b, neg(a)))))
+                [using tautology flip-up flip-down as-a-difference]
+            }
+          @discharge-x |
+            forall x: Q;
+              (less_than(x, ZERO) -> less_than(ZERO, neg(x))) and
+              ((less_than(ZERO, x) -> less_than(neg(x), ZERO)) and
+              (less_than(a, b) iff less_than(ZERO, add(b, neg(a)))))
+            [by generalize generalize-x]
+        }
+      @discharge-b |
+        forall b, x: Q;
+          (less_than(x, ZERO) -> less_than(ZERO, neg(x))) and
+          ((less_than(ZERO, x) -> less_than(neg(x), ZERO)) and
+          (less_than(a, b) iff less_than(ZERO, add(b, neg(a)))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, x: Q;
+      (less_than(x, ZERO) -> less_than(ZERO, neg(x))) and
+      ((less_than(ZERO, x) -> less_than(neg(x), ZERO)) and
+      (less_than(a, b) iff less_than(ZERO, add(b, neg(a)))))
+    [by generalize generalize-a]
+qed
+
+// Translation is an order isomorphism and scaling by a positive preserves order. The pair of
+// translation laws is the useful shape — adding c is reversible on the order, so an inequality
+// may be shifted freely — and the multiplication law is what the positivity cone needs.
+exercise translationIsReversibleAndPositiveScalingPreserves: forall a, b, c: Q;
+  (less_than(a, b) -> less_than(add(c, a), add(c, b))) and
+  ((less_than(add(c, a), add(c, b)) -> less_than(a, b)) and
+  (less_than(a, b) -> less_than(ZERO, c) -> less_than(mul(a, c), mul(b, c))))
+proof
+  @shift-up |
+    forall x, y, z: Q; less_than(x, y) -> less_than(add(z, x), add(z, y))
+    [using import(rational) lessThanAddLeft]
+  @shift-back |
+    forall z, x, y: Q; less_than(add(z, x), add(z, y)) -> less_than(x, y)
+    [using import(rational) lessThanAddCancelLeft]
+  @scale |
+    forall x, y, z: Q; less_than(x, y) -> less_than(ZERO, z) -> less_than(mul(x, z), mul(y, z))
+    [using import(rational) lessThanMulPositiveRight]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-c |
+            fix c: Q {
+              @forwards |
+                less_than(a, b) -> less_than(add(c, a), add(c, b))
+                [using specialize shift-up(a, b, c)]
+              @backwards |
+                less_than(add(c, a), add(c, b)) -> less_than(a, b)
+                [using specialize shift-back(c, a, b)]
+              @scaled |
+                less_than(a, b) -> less_than(ZERO, c) -> less_than(mul(a, c), mul(b, c))
+                [using specialize scale(a, b, c)]
+              @conclusion-at-abc |
+                (less_than(a, b) -> less_than(add(c, a), add(c, b))) and
+                  ((less_than(add(c, a), add(c, b)) -> less_than(a, b)) and
+                  (less_than(a, b) -> less_than(ZERO, c) ->
+                  less_than(mul(a, c), mul(b, c))))
+                [using tautology forwards backwards scaled]
+            }
+          @discharge-c |
+            forall c: Q;
+              (less_than(a, b) -> less_than(add(c, a), add(c, b))) and
+              ((less_than(add(c, a), add(c, b)) -> less_than(a, b)) and
+              (less_than(a, b) -> less_than(ZERO, c) ->
+              less_than(mul(a, c), mul(b, c))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Q;
+          (less_than(a, b) -> less_than(add(c, a), add(c, b))) and
+          ((less_than(add(c, a), add(c, b)) -> less_than(a, b)) and
+          (less_than(a, b) -> less_than(ZERO, c) -> less_than(mul(a, c), mul(b, c))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Q;
+      (less_than(a, b) -> less_than(add(c, a), add(c, b))) and
+      ((less_than(add(c, a), add(c, b)) -> less_than(a, b)) and
+      (less_than(a, b) -> less_than(ZERO, c) -> less_than(mul(a, c), mul(b, c))))
+    [by generalize generalize-a]
+qed
+
+// ===========================================================================
+// rational: the ring algebra, transferred
+// ===========================================================================
+
+// Moving a summand across a nested sum, distributing a negation over one, and pulling a
+// negation out of a product from either side. Four separately transferred ring laws, combined
+// into the normalisation every hand computation in ℚ performs without comment.
+exercise theSignAndSwapLawsNormaliseASum: forall a, b, r: Q;
+  add(a, add(b, r)) = add(b, add(a, r)) and
+  (neg(add(a, b)) = add(neg(a), neg(b)) and
+  (mul(neg(a), b) = neg(mul(a, b)) and mul(a, neg(b)) = neg(mul(a, b))))
+proof
+  @swap |
+    forall x, y, z: Q; add(x, add(y, z)) = add(y, add(x, z))
+    [using import(rational) addLeftSwap]
+  @negate-a-sum |
+    forall x, y: Q; neg(add(x, y)) = add(neg(x), neg(y))
+    [using import(rational) negAdd]
+  @negate-left-factor |
+    forall x, y: Q; mul(neg(x), y) = neg(mul(x, y))
+    [using import(rational) mulNegLeft]
+  @negate-right-factor |
+    forall x, y: Q; mul(x, neg(y)) = neg(mul(x, y))
+    [using import(rational) mulNegRight]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-r |
+            fix r: Q {
+              @swapped |
+                add(a, add(b, r)) = add(b, add(a, r))
+                [using specialize swap(a, b, r)]
+              @sum-negated |
+                neg(add(a, b)) = add(neg(a), neg(b))
+                [using specialize negate-a-sum(a, b)]
+              @left-negated |
+                mul(neg(a), b) = neg(mul(a, b))
+                [using specialize negate-left-factor(a, b)]
+              @right-negated |
+                mul(a, neg(b)) = neg(mul(a, b))
+                [using specialize negate-right-factor(a, b)]
+              @conclusion-at-abr |
+                add(a, add(b, r)) = add(b, add(a, r)) and
+                  (neg(add(a, b)) = add(neg(a), neg(b)) and
+                  (mul(neg(a), b) = neg(mul(a, b)) and
+                  mul(a, neg(b)) = neg(mul(a, b))))
+                [using tautology swapped sum-negated left-negated right-negated]
+            }
+          @discharge-r |
+            forall r: Q;
+              add(a, add(b, r)) = add(b, add(a, r)) and
+              (neg(add(a, b)) = add(neg(a), neg(b)) and
+              (mul(neg(a), b) = neg(mul(a, b)) and
+              mul(a, neg(b)) = neg(mul(a, b))))
+            [by generalize generalize-r]
+        }
+      @discharge-b |
+        forall b, r: Q;
+          add(a, add(b, r)) = add(b, add(a, r)) and
+          (neg(add(a, b)) = add(neg(a), neg(b)) and
+          (mul(neg(a), b) = neg(mul(a, b)) and mul(a, neg(b)) = neg(mul(a, b))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, r: Q;
+      add(a, add(b, r)) = add(b, add(a, r)) and
+      (neg(add(a, b)) = add(neg(a), neg(b)) and
+      (mul(neg(a), b) = neg(mul(a, b)) and mul(a, neg(b)) = neg(mul(a, b))))
+    [by generalize generalize-a]
+qed
+
+// The remaining lattice laws, from the side the earlier exercises did not take: max as a least
+// upper bound and min as a greatest lower bound (the universal properties), the two "dominated"
+// collapses not yet used, min's dichotomy, and the ≤-failure conversion.
+exercise theLatticeUniversalProperties: forall a, b, c: Q;
+  (less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)) and
+  (less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b)))
+proof
+  @max-is-least-upper |
+    forall x, y, z: Q;
+      less_or_equal(x, z) -> less_or_equal(y, z) -> less_or_equal(max(x, y), z)
+    [using import(rational) maxIsTheLeastUpperBound]
+  @min-is-greatest-lower |
+    forall x, y, z: Q;
+      less_or_equal(z, x) -> less_or_equal(z, y) -> less_or_equal(z, min(x, y))
+    [using import(rational) minIsTheGreatestLowerBound]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @generalize-c |
+            fix c: Q {
+              @join |
+                less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)
+                [using specialize max-is-least-upper(a, b, c)]
+              @meet |
+                less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b))
+                [using specialize min-is-greatest-lower(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(a, c) -> less_or_equal(b, c) ->
+                  less_or_equal(max(a, b), c)) and
+                  (less_or_equal(c, a) -> less_or_equal(c, b) ->
+                  less_or_equal(c, min(a, b)))
+                [using tautology join meet]
+            }
+          @discharge-c |
+            forall c: Q;
+              (less_or_equal(a, c) -> less_or_equal(b, c) ->
+              less_or_equal(max(a, b), c)) and
+              (less_or_equal(c, a) -> less_or_equal(c, b) ->
+              less_or_equal(c, min(a, b)))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Q;
+          (less_or_equal(a, c) -> less_or_equal(b, c) ->
+          less_or_equal(max(a, b), c)) and
+          (less_or_equal(c, a) -> less_or_equal(c, b) ->
+          less_or_equal(c, min(a, b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Q;
+      (less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)) and
+      (less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b)))
+    [by generalize generalize-a]
+qed
+
+// The collapse laws from the other side, min's dichotomy, and the ≤-failure conversion. The
+// earlier collapse exercise took `a ≤ b`; this takes `b ≤ a`, which is a genuinely different
+// instance — the lattice is symmetric but the two laws are separate transferred theorems.
+exercise theDominatedCollapseFromTheOtherSide: forall a, b: Q;
+  (less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+  ((min(a, b) = a or min(a, b) = b) and
+  ((not less_or_equal(a, b)) -> less_than(b, a)))
+proof
+  @max-is-left |
+    forall x, y: Q; less_or_equal(y, x) -> max(x, y) = x
+    [using import(rational) maxIsTheLeftWhenItDominates]
+  @min-is-right |
+    forall x, y: Q; less_or_equal(y, x) -> min(x, y) = y
+    [using import(rational) minIsTheRightWhenItIsDominated]
+  @min-is-an-arm |
+    forall x, y: Q; min(x, y) = x or min(x, y) = y
+    [using import(rational) minIsOneOfItsArguments]
+  @not-weak-flips |
+    forall x, y: Q; (not less_or_equal(x, y)) -> less_than(y, x)
+    [using import(rational) notLessOrEqualImpliesLessThan]
+  @generalize-a |
+    fix a: Q {
+      @generalize-b |
+        fix b: Q {
+          @given-b-below-a |
+            assume less_or_equal(b, a) {
+              @b-below-a |
+                less_or_equal(b, a)
+                [by hypothesis given-b-below-a]
+              @the-max |
+                max(a, b) = a
+                [using specialize max-is-left(a, b) b-below-a]
+              @the-min |
+                min(a, b) = b
+                [using specialize min-is-right(a, b) b-below-a]
+              @collapsed |
+                max(a, b) = a and min(a, b) = b
+                [using tautology the-max the-min]
+            }
+          @dominated-collapse |
+            less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)
+            [by discharge given-b-below-a]
+          @dichotomy |
+            min(a, b) = a or min(a, b) = b
+            [using specialize min-is-an-arm(a, b)]
+          @flip |
+            (not less_or_equal(a, b)) -> less_than(b, a)
+            [using specialize not-weak-flips(a, b)]
+          @conclusion-at-ab |
+            (less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+              ((min(a, b) = a or min(a, b) = b) and
+              ((not less_or_equal(a, b)) -> less_than(b, a)))
+            [using tautology dominated-collapse dichotomy flip]
+        }
+      @discharge-b |
+        forall b: Q;
+          (less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+          ((min(a, b) = a or min(a, b) = b) and
+          ((not less_or_equal(a, b)) -> less_than(b, a)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Q;
+      (less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+      ((min(a, b) = a or min(a, b) = b) and
+      ((not less_or_equal(a, b)) -> less_than(b, a)))
+    [by generalize generalize-a]
 qed
