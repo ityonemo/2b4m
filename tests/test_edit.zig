@@ -42,6 +42,10 @@ const promised = "tests/cases/edit/promised.b4m";
 /// case that separates an AST walk from a token scan), a cited lemma deletion must refuse,
 /// and a theorem it must refuse outright. Deliberately red in exactly one way: the dead lemma.
 const deletable = "tests/cases/edit/deletable-lemma.b4m";
+/// `delete-lemma` where the lemma's only justification is `[using model(M) src.thm]`. `model` is
+/// both a declaration keyword and a justification word, so a span that breaks on the keyword
+/// ANYWHERE ends before the `qed` and leaves it stranded. Deliberately red in exactly one way.
+const deletable_lift = "tests/cases/edit/deletable-model-lift.b4m";
 
 pub fn addTests(
     b: *std.Build,
@@ -458,6 +462,17 @@ pub fn addTests(
     ctx.failContains(
         &.{ "edit", "delete-lemma", deletable, "noSuchThing" },
         "not declared in this file",
+    );
+    // THE SPAN MUST REACH THE `qed`. A `model` keyword inside a justification is not the next
+    // declaration; counting it as one removed five of six lines and left a stray `qed`.
+    ctx.okContains(
+        &.{ "edit", "delete-lemma", deletable_lift, "theDeadModelLift", "--dry-run" },
+        "6 line(s)",
+    );
+    // and the result CHECKS — the stray `qed` would have failed to parse
+    ctx.okContains(
+        &.{ "edit", "delete-lemma", deletable_lift, "theDeadModelLift", "--into", "zig-out/edit-model-lift-deleted.b4m" },
+        "check",
     );
 
     // -- delete-step ------------------------------------------------------------

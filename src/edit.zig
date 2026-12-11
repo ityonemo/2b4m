@@ -127,6 +127,17 @@ const Decl = struct {
     end: u32,
 };
 
+/// Is `offset` the first non-blank thing on its line? A top-level declaration keyword
+/// always is; the same word inside a justification never is.
+fn atLineStart(source: []const u8, offset: u32) bool {
+    var k = offset;
+    while (k > 0 and source[k - 1] != '\n') {
+        k -= 1;
+        if (source[k] != ' ' and source[k] != '\t' and source[k] != '\r') return false;
+    }
+    return true;
+}
+
 /// Scan top-level declarations. Deliberately shallow — it tracks brace depth and
 /// proof bodies so a `fix`/`assume` inside a proof is never mistaken for a
 /// declaration, but it does not build an AST: every operation here is
@@ -181,7 +192,14 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
                     break;
                 },
                 .keyword_theorem, .keyword_lemma, .keyword_exercise, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward, .keyword_model => {
-                    if (depth == 0 and j > i + 1) break;
+                    // ONLY AT THE START OF A LINE. These words also occur INSIDE a proof —
+                    // `[using model(M) src.thm]` carries `model`, `[by definition f]` carries
+                    // `define`'s kin — and treating one as the next declaration ends the span
+                    // early, before the `qed`. Measured: deleting a lemma whose only
+                    // justification was `[using model(…)]` removed five of its six lines and
+                    // left a stray `qed`, which the next parse reports as
+                    // `expected a declaration, got 'qed'`.
+                    if (depth == 0 and j > i + 1 and atLineStart(source, toks[j].start)) break;
                 },
                 else => {},
             }
