@@ -352,7 +352,21 @@ fn note(
     label: []const u8,
     ref: lexer.Token,
 ) Allocator.Error!void {
-    const entry = by_name.getPtr(tokText(f.source, ref)) orelse return;
+    const spelling = tokText(f.source, ref);
+    // A QUALIFIED REF IS ONE TOKEN. `[using model(M) bisection.theEndpoints…]` and
+    // `[by cite peano.addZeroLeft]` lex the whole dotted name as a single token, so matching on
+    // the raw spelling never finds a target stored under its BARE name. Fall back to the
+    // segment after the last dot: a cross-file citation is the main way a std export is
+    // reached, and missing it reported 72 model-transferred facts as uncited.
+    //
+    // The namespace half is deliberately not checked. This query is spelling-level by design
+    // (see the module header), and a target set is already restricted by file and directory,
+    // so the residual risk is two theories sharing a name — which the header documents as the
+    // known limit rather than something a non-elaborating walk can resolve.
+    const entry = by_name.getPtr(spelling) orelse blk: {
+        const dot = std.mem.lastIndexOfScalar(u8, spelling, '.') orelse return;
+        break :blk by_name.getPtr(spelling[dot + 1 ..]) orelse return;
+    };
     try entry.append(arena, .{
         .path = f.path,
         .line = lineOf(f.source, ref.start),

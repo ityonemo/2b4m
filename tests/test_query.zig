@@ -544,4 +544,16 @@ pub fn addTests(
         \\  tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:14 theorem stillEven:@conclusion
         \\
     );
+
+    // A QUALIFIED CITATION COUNTS. `[by cite base.zeroIsEven]` lexes the dotted name as ONE
+    // token, so matching a ref's raw spelling against a target held under its bare name found
+    // nothing — and that is how most cross-file citation reads (`by cite ns.thm`,
+    // `using model(M) ns.thm`), so the miss hid the majority of real citers: std reported 731
+    // uncited exports where the true figure is 466.
+    ctx.ok(
+        &.{ "query", "cites", "tests/cases/cli/qualified-cite/base.b4m", "tests/cases/cli/qualified-cite" },
+        \\zeroIsEven:
+        \\  tests/cases/cli/qualified-cite/sub/qualified_cite.b4m:19 theorem evenByQualifiedCite:@conclusion
+        \\
+    );
 }
