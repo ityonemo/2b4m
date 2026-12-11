@@ -134,7 +134,10 @@ pub fn cites(
     /// null = every fact of `target_file`
     target_theorem: ?[]const u8,
     /// for the directory form, the directory whose files are the targets — independent of the
-    /// citer scope, so `cites std .` asks about std's facts while reading citers everywhere
+    /// citer scope. It DEFAULTS to the target's own directory, which is the export-hygiene
+    /// question — `cites std` counts only std's own citations of std's facts. A wider scope is
+    /// deliberate: `cites std .` also credits `tests/` fixtures, `scratch-*/`, a stale
+    /// `zig-out/` copy and GUIDE's worked examples (126 spurious edges, measured).
     target_dir: ?[]const u8,
     /// where a `std/…` import path resolves, as the engine resolves it
     std_root: []const u8,

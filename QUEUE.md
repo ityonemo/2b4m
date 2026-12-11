@@ -72,13 +72,18 @@ category and is now (d) below, scheduled last of the mechanism parts.
 
 ### 1(a). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 
-**Blocked by: nothing.** The pilot (`c7b13c28`) still stands in with
-`theorem` + `intheory` and should convert to `exercise` as the sweep's first step.
+**Blocked by: nothing.** The examples files are converted to `exercise` (`d2c2d56b`), so they
+no longer appear in the report at all — an exercise is not an askable node.
 
-**THE TOOL FOR THIS IS BUILT:** `2b4m query cites` (`40354a05`) reports, per export, every
-citer at its step — so headline-vs-scaffolding is a read rather than a grep. `query cites
-<file> std` is the per-file working view; a name whose citers are all its own file is
-over-exported.
+**THE TOOL FOR THIS IS BUILT:** `2b4m query cites` (rebuilt `10093843` on a parse-once citation
+index) reports, per fact, every citer at its step — so headline-vs-scaffolding is a read rather
+than a grep. `query cites <file>` is the per-file working view; a name whose citers are all its
+own file is over-exported.
+
+**PASS NO SCOPE ARGUMENT.** The citer scope defaults to the target's directory, which is the
+hygiene question. `query cites std .` widens it to the whole repo and counts `tests/` fixtures,
+`scratch-*/`, a stale `zig-out/` copy and GUIDE's worked examples as citers of std — 126
+spurious edges, measured.
 
 **THE USER'S RESOLUTION for the headline tension:** a theory's top result is exported because it
 IS the point of the theory, not because a downstream file needs it — so cite it in the theory's
@@ -86,30 +91,48 @@ examples file, the same job `<namespace>/examples.b4m` already does for AXIOMS u
 `--library`. Once headlines are cited, a genuinely-uncited export becomes a real signal instead
 of noise.
 
-**MEASURED with `2b4m query cites std` (0.77s over the whole library) — supersedes an earlier
-grep estimate of ~700, which undercounted because a substring match cannot see `model`
-discharges or distinguish a step-level citation.** Of **2659** exports:
+**MEASURED with `2b4m query cites std` (1.4s over the whole library). Supersedes every earlier
+figure in this entry** — a grep estimate of ~700, then 1014/448/1197 from the spelling-matching
+first version of the tool, which could not resolve a qualified name to the file it actually
+names and so mis-attributed anything declared in two files at once (259 of std's names are).
+
+**A NODE IS NOT AN EXPORT.** The report asks about every citable fact — `theorem`, `axiom`,
+`hole` and `fact` alias — so its denominator is larger than the old "exports" count and the two
+are not comparable. Aliases are split out below because an alias cited only in its own file is
+what an alias is FOR, not over-export.
+
+**5387 nodes, 16682 citation edges.** Of the 3508 `theorem`/`axiom`/`hole` nodes:
 
 | category | count | what it means |
 |---|---|---|
-| **uncited** | **1014** | nothing cites them at all — the sweep's raw surface |
-| **own-file-only citers** | **448** | OVER-EXPORTED: cited, but only from inside their own file, so `lemma` is the right keyword |
-| cross-file citers | 1197 | genuinely exported and genuinely used — leave alone |
+| **uncited** | **713** | nothing cites them at all — the sweep's judgement surface |
+| **own-file-only citers** | **928** | OVER-EXPORTED: cited, but only from inside their own file, so `lemma` is the right keyword |
+| cross-file citers | 1867 | genuinely exported and genuinely used — leave alone |
 
-**1014 uncited across 191 files**, of which 87 already sit in a `*examples.b4m` (by design —
-nothing imports one, ever). Concentration is in the polynomial tower and permutation
-identities:
+Of the 1879 `fact` aliases: **349 uncited** (a dead re-export — `2b4m edit prune <file>` removes
+these mechanically, which is the cheapest part of the sweep) and 1530 cited.
+
+ZERO uncited nodes sit in an examples file, because those are now `exercise` and an exercise is
+not an askable node. Concentration is in the number tower, where each carrier re-proves an
+order/arithmetic fact under its own name and only some copies have a consumer:
 
 ```
-50  std/complex/polynomial.b4m      34  std/field/polynomial.b4m
-46  std/real/polynomial.b4m         28  std/ring/polynomial.b4m
-39  std/permutation/alternating-identities.b4m
-36  std/rational/polynomial.b4m
+45  std/rational.b4m                 33  std/real.b4m
+41  std/permutation/alternating-identities.b4m
+38  std/peano.b4m                    33  std/complex/polynomial.b4m
+38  std/integer.b4m                  31  std/integer/order.b4m
+34  std/group.b4m                    29  std/real/polynomial.b4m
 ```
 
 **RE-RUN THE QUERY RATHER THAN TRUSTING THESE NUMBERS** — they move with every commit, and
-`query cites <file> std` gives the per-file answer with each citer's step, which is what a
+`query cites <file>` gives the per-file answer with each citer's step, which is what a
 headline-vs-scaffolding judgement actually needs.
+
+**THE FAMILY PATTERN IS NOT DEAD CODE.** A per-sort family (`notLessOrEqualImpliesLessThan`
+exists six times — real, rational, peano, integer, ring, abstract order) and a model shim
+(`aSequenceWithALimitConverges`, three times) exist so each carrier has the fact under its own
+name and so bare-name accelerants resolve. "Uncited" there means "no consumer yet", not
+"delete". Decide a family as a CLASS, not name by name.
 
 **THE SWEEP IS TWO-SIDED AND CANNOT BE MECHANICAL.** The pilot proved this on
 `real/differentiable/mean-value.b4m`: `theMeanValueTheorem` and `rollesTheorem` are genuine
@@ -121,31 +144,50 @@ scaffolding → demote. Memory `intheory-overused-vs-lemma` is the same observat
 other direction.
 
 **THE PILOT'S SHAPE, to copy:** `std/real/differentiable/examples.b4m` restates each headline
-verbatim and closes it with one `[using import(...) <name>]`. Reachability is the point; a
-contrived instance would prove less and rot faster. Once `exercise` exists these become
-`exercise` rather than `theorem` + `intheory`.
+verbatim and closes it with one `[using import(...) <name>]`, as an `exercise`. Reachability is
+the point; a contrived instance would prove less and rot faster.
 
-### The separate finding: 30 `std/` files are imported by NOTHING
+### The separate finding: `std/` files no `std/` file imports
 
-14 are `*examples.b4m` (by design). Of the other 12, several are expected in-progress leaves —
-`real/heine-borel.b4m` is entry B, `real/metric/holomorphic.b4m` and `complex/contour.b4m` are
-entry A's machinery.
+**66 of them; 24 are `*examples.b4m`, which is by design** — nothing ever imports an examples
+file. Of the other 42, twenty are reached from `aata/` or `examples/` and so are leaves of the
+library rather than dead (`field/gcd`, `field/ideal`, `group/isomorphism`, `permutation/listing`,
+`set/subsets`, `integer/polynomial`, …). That leaves **22 reached by nothing in the repo at all**:
 
-**But `std/complex/polynomial.b4m` has 51 exports, zero importers and zero consumers** — an
-entire parallel ℂ polynomial tower nothing uses. That is not export hygiene, it is a "why does
-this file exist" question and needs a decision before anyone touches its exports. The full list:
-`real/heine-borel`, `rational/abs`, `permutation/group`, `primes/divisibility-parity`,
-`real/continuity/boundedness`, `real/differentiable/mean-value`, `real/metric/holomorphic`,
-`complex/contour`, `complex/continuity`, `complex/polynomial`, `group/counted-listings`,
-`subgroup/products`.
+```
+complex/continuity          group/sized-group        real/continuity/boundedness
+complex/contour             group/third-isomorphism  real/heine-borel
+complex/polynomial          integer/family-gcd       real/metric/holomorphic
+cyclic                      permutation/group        real/polynomial/function
+group/counted-listings      permutation/symmetric    ring/first-isomorphism
+primes/classes              primes/divisibility-parity  ring/isomorphism
+rational/abs                set/counted-sets         subgroup/products
+theories/dirichlet/lseries
+```
 
-### Caveats on the measurement, so it is not over-trusted
+Several are expected in-progress leaves — `real/heine-borel.b4m` is entry B;
+`real/metric/holomorphic.b4m` and `complex/contour.b4m` are entry A's machinery;
+`real/polynomial/function.b4m` and `theories/dirichlet/lseries.b4m` are recent work whose
+consumers are not written yet.
 
-- Matching was by NAME SUBSTRING across files, so a theorem reached only through a `model(...)`
-  transfer of an ABSTRACT source counts as uncited though it is reachable. The 34 caught above
-  are only those discharged in their own file.
-- `aata/` and `examples/` were counted as consumers, so "uncited" means uncited by anything,
-  not merely by `std/`.
+**But `std/complex/polynomial.b4m` has 51 exports and no reader anywhere** — an entire parallel
+ℂ polynomial tower nothing uses. That is not export hygiene; it is a "why does this file exist"
+question, and it needs a decision before anyone touches its exports.
+
+(The earlier "30 files / 12 non-examples" figure here was repo-wide, counting an `aata/` import
+as enough. Under the std-only scoping these numbers replace it.)
+
+### What the measurement does and does not see
+
+- **"Uncited" means uncited BY `std/`** — the user's scoping ruling. `aata/` and `examples/`
+  citations do not count, so a std headline only a transliteration reaches reads as uncited, and
+  that is deliberate: std should stand on its own.
+- **A `model(M) src.thm` transfer IS counted**, resolved through the citing file's own import of
+  the source — the substring matcher this entry used to describe could not do that.
+- **The one thing the walk cannot see** is a fact reached through a model's SOURCE namespace
+  without importing the source directly. `check --trace-facts` is the authority there; compared
+  against its 5858 resolved citations, the tool differs on three, all aliases the engine folds
+  into their origin where the report keeps the alias a node of its own.
 
 ### 1(b). CATALOG AND SETTLE THE NAMING CONVENTIONS, then sweep
 
