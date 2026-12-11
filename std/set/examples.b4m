@@ -21,6 +21,11 @@ theory peano <<< "std/peano.b4m"
 sort Element = set.Element
 sort Set = set.Set
 pred member = set.member
+const emptyset = set.emptyset
+oper union = set.union
+oper intersection = set.intersection
+oper difference = set.difference
+oper complement = set.complement
 sort Fn = function.Fn
 sort Nat = peano.Nat
 define hasSize(a, n) = set_finite.hasSize(a, n)
@@ -220,4 +225,273 @@ proof
       exists w: set_subsets.SetSeq;
       set_subsets.listsTheSubsets(w, n, set_subsets.power(set_subsets.TWO, n))
     [by generalize generalize-n]
+qed
+
+// ===========================================================================
+// set: the lattice identities
+// ===========================================================================
+
+// UNION AND INTERSECTION FORM A LATTICE, and each distributes over the other. The mutual
+// distributivity is what makes it a DISTRIBUTIVE lattice rather than merely a lattice — most
+// lattices satisfy neither direction, and a lattice satisfying one satisfies both, so stating
+// the pair is stating the property. Idempotence and associativity are the lattice axioms
+// themselves.
+exercise unionAndIntersectionDistributeOverEachOther: forall a, b, c: Set;
+  (union(a, a) = a and intersection(a, a) = a) and
+  (intersection(a, intersection(b, c)) = intersection(intersection(a, b), c) and
+  (union(a, intersection(b, c)) = intersection(union(a, b), union(a, c)) and
+  intersection(a, union(b, c)) = union(intersection(a, b), intersection(a, c))))
+proof
+  @union-is-idempotent |
+    forall x: Set; union(x, x) = x
+    [using import(set) unionIdempotent]
+  @intersection-is-idempotent |
+    forall x: Set; intersection(x, x) = x
+    [using import(set) intersectionIdempotent]
+  @intersection-is-associative |
+    forall x, y, z: Set;
+      intersection(x, intersection(y, z)) = intersection(intersection(x, y), z)
+    [using import(set) intersectionAssociative]
+  @union-distributes |
+    forall x, y, z: Set;
+      union(x, intersection(y, z)) = intersection(union(x, y), union(x, z))
+    [using import(set) unionDistributesOverIntersection]
+  @intersection-distributes |
+    forall x, y, z: Set;
+      intersection(x, union(y, z)) = union(intersection(x, y), intersection(x, z))
+    [using import(set) intersectionDistributesOverUnion]
+  @generalize-a |
+    fix a: Set {
+      @union-self |
+        union(a, a) = a
+        [using specialize union-is-idempotent(a)]
+      @intersection-self |
+        intersection(a, a) = a
+        [using specialize intersection-is-idempotent(a)]
+      @generalize-b |
+        fix b: Set {
+          @generalize-c |
+            fix c: Set {
+              @associated |
+                intersection(a, intersection(b, c)) =
+                  intersection(intersection(a, b), c)
+                [using specialize intersection-is-associative(a, b, c)]
+              @union-over-intersection |
+                union(a, intersection(b, c)) = intersection(union(a, b), union(a, c))
+                [using specialize union-distributes(a, b, c)]
+              @intersection-over-union |
+                intersection(a, union(b, c)) =
+                  union(intersection(a, b), intersection(a, c))
+                [using specialize intersection-distributes(a, b, c)]
+              @conclusion-at-abc |
+                (union(a, a) = a and intersection(a, a) = a) and
+                  (intersection(a, intersection(b, c)) =
+                  intersection(intersection(a, b), c) and
+                  (union(a, intersection(b, c)) =
+                  intersection(union(a, b), union(a, c)) and
+                  intersection(a, union(b, c)) =
+                  union(intersection(a, b), intersection(a, c))))
+                [using tautology union-self intersection-self associated
+                  union-over-intersection intersection-over-union]
+            }
+          @discharge-c |
+            forall c: Set;
+              (union(a, a) = a and intersection(a, a) = a) and
+              (intersection(a, intersection(b, c)) =
+              intersection(intersection(a, b), c) and
+              (union(a, intersection(b, c)) =
+              intersection(union(a, b), union(a, c)) and
+              intersection(a, union(b, c)) =
+              union(intersection(a, b), intersection(a, c))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Set;
+          (union(a, a) = a and intersection(a, a) = a) and
+          (intersection(a, intersection(b, c)) =
+          intersection(intersection(a, b), c) and
+          (union(a, intersection(b, c)) =
+          intersection(union(a, b), union(a, c)) and
+          intersection(a, union(b, c)) =
+          union(intersection(a, b), intersection(a, c))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Set;
+      (union(a, a) = a and intersection(a, a) = a) and
+      (intersection(a, intersection(b, c)) = intersection(intersection(a, b), c) and
+      (union(a, intersection(b, c)) = intersection(union(a, b), union(a, c)) and
+      intersection(a, union(b, c)) = union(intersection(a, b), intersection(a, c))))
+    [by generalize generalize-a]
+qed
+
+// THE DIFFERENCE LAWS, as a decomposition. A union splits into three disjoint pieces — the
+// overlap and the two private parts — and the two private parts are themselves disjoint, which
+// together say the three really do partition it. The symmetric difference is the union of the
+// private parts, equivalently the union minus the overlap; having both spellings is what makes
+// it computable from either side.
+exercise aUnionDecomposesIntoThreeDisjointPieces: forall a, b: Set;
+  (difference(a, a) = emptyset and
+  intersection(difference(a, b), difference(b, a)) = emptyset) and
+  (union(a, b) =
+  union(union(intersection(a, b), difference(a, b)), difference(b, a)) and
+  (union(difference(a, b), difference(b, a)) =
+  difference(union(a, b), intersection(a, b)) and
+  difference(union(a, b), b) = difference(a, b)))
+proof
+  @a-self-difference-is-empty |
+    forall x: Set; difference(x, x) = emptyset
+    [using import(set) differenceSelf]
+  @the-private-parts-are-disjoint |
+    forall x, y: Set;
+      intersection(difference(x, y), difference(y, x)) = emptyset
+    [using import(set) disjointDifferences]
+  @a-union-is-three-pieces |
+    forall x, y: Set;
+      union(x, y) =
+      union(union(intersection(x, y), difference(x, y)), difference(y, x))
+    [using import(set) unionAsThreePieces]
+  @the-symmetric-difference |
+    forall x, y: Set;
+      union(difference(x, y), difference(y, x)) =
+      difference(union(x, y), intersection(x, y))
+    [using import(set) symmetricDifference]
+  @a-union-minus-its-right |
+    forall x, y: Set; difference(union(x, y), y) = difference(x, y)
+    [using import(set) unionMinusRight]
+  @generalize-a |
+    fix a: Set {
+      @self-difference |
+        difference(a, a) = emptyset
+        [using specialize a-self-difference-is-empty(a)]
+      @generalize-b |
+        fix b: Set {
+          @disjoint |
+            intersection(difference(a, b), difference(b, a)) = emptyset
+            [using specialize the-private-parts-are-disjoint(a, b)]
+          @three-pieces |
+            union(a, b) =
+              union(union(intersection(a, b), difference(a, b)), difference(b, a))
+            [using specialize a-union-is-three-pieces(a, b)]
+          @symmetric |
+            union(difference(a, b), difference(b, a)) =
+              difference(union(a, b), intersection(a, b))
+            [using specialize the-symmetric-difference(a, b)]
+          @minus-right |
+            difference(union(a, b), b) = difference(a, b)
+            [using specialize a-union-minus-its-right(a, b)]
+          @conclusion-at-ab |
+            (difference(a, a) = emptyset and
+              intersection(difference(a, b), difference(b, a)) = emptyset) and
+              (union(a, b) =
+              union(union(intersection(a, b), difference(a, b)),
+              difference(b, a)) and
+              (union(difference(a, b), difference(b, a)) =
+              difference(union(a, b), intersection(a, b)) and
+              difference(union(a, b), b) = difference(a, b)))
+            [using tautology self-difference disjoint three-pieces symmetric
+              minus-right]
+        }
+      @discharge-b |
+        forall b: Set;
+          (difference(a, a) = emptyset and
+          intersection(difference(a, b), difference(b, a)) = emptyset) and
+          (union(a, b) =
+          union(union(intersection(a, b), difference(a, b)),
+          difference(b, a)) and
+          (union(difference(a, b), difference(b, a)) =
+          difference(union(a, b), intersection(a, b)) and
+          difference(union(a, b), b) = difference(a, b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Set;
+      (difference(a, a) = emptyset and
+      intersection(difference(a, b), difference(b, a)) = emptyset) and
+      (union(a, b) =
+      union(union(intersection(a, b), difference(a, b)), difference(b, a)) and
+      (union(difference(a, b), difference(b, a)) =
+      difference(union(a, b), intersection(a, b)) and
+      difference(union(a, b), b) = difference(a, b)))
+    [by generalize generalize-a]
+qed
+
+// DE MORGAN, and difference distributing both ways. The three are one idea seen from three
+// angles: complement turns intersection into union, and `difference(a, ·)` is a relative
+// complement that does the same thing — so subtracting a union intersects the subtractions,
+// while intersecting with a difference differences the intersections. Stating them together is
+// what shows the relative and absolute complements obey the same law.
+exercise complementAndDifferenceObeyDeMorgan: forall a, b, c: Set;
+  complement(intersection(a, b)) = union(complement(a), complement(b)) and
+  (difference(a, union(b, c)) =
+  intersection(difference(a, b), difference(a, c)) and
+  intersection(a, difference(b, c)) =
+  difference(intersection(a, b), intersection(a, c)))
+proof
+  @de-morgan |
+    forall x, y: Set;
+      complement(intersection(x, y)) = union(complement(x), complement(y))
+    [using import(set) deMorganIntersection]
+  @difference-over-a-union |
+    forall x, y, z: Set;
+      difference(x, union(y, z)) = intersection(difference(x, y), difference(x, z))
+    [using import(set) differenceOverUnion]
+  @intersection-over-a-difference |
+    forall x, y, z: Set;
+      intersection(x, difference(y, z)) =
+      difference(intersection(x, y), intersection(x, z))
+    [using import(set) intersectionOverDifference]
+  @generalize-a |
+    fix a: Set {
+      @generalize-b |
+        fix b: Set {
+          @the-absolute-law |
+            complement(intersection(a, b)) = union(complement(a), complement(b))
+            [using specialize de-morgan(a, b)]
+          @generalize-c |
+            fix c: Set {
+              @the-relative-law |
+                difference(a, union(b, c)) =
+                  intersection(difference(a, b), difference(a, c))
+                [using specialize difference-over-a-union(a, b, c)]
+              @the-other-way |
+                intersection(a, difference(b, c)) =
+                  difference(intersection(a, b), intersection(a, c))
+                [using specialize intersection-over-a-difference(a, b, c)]
+              @conclusion-at-abc |
+                complement(intersection(a, b)) =
+                  union(complement(a), complement(b)) and
+                  (difference(a, union(b, c)) =
+                  intersection(difference(a, b), difference(a, c)) and
+                  intersection(a, difference(b, c)) =
+                  difference(intersection(a, b), intersection(a, c)))
+                [using tautology the-absolute-law the-relative-law the-other-way]
+            }
+          @discharge-c |
+            forall c: Set;
+              complement(intersection(a, b)) =
+              union(complement(a), complement(b)) and
+              (difference(a, union(b, c)) =
+              intersection(difference(a, b), difference(a, c)) and
+              intersection(a, difference(b, c)) =
+              difference(intersection(a, b), intersection(a, c)))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Set;
+          complement(intersection(a, b)) = union(complement(a), complement(b)) and
+          (difference(a, union(b, c)) =
+          intersection(difference(a, b), difference(a, c)) and
+          intersection(a, difference(b, c)) =
+          difference(intersection(a, b), intersection(a, c)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Set;
+      complement(intersection(a, b)) = union(complement(a), complement(b)) and
+      (difference(a, union(b, c)) =
+      intersection(difference(a, b), difference(a, c)) and
+      intersection(a, difference(b, c)) =
+      difference(intersection(a, b), intersection(a, c)))
+    [by generalize generalize-a]
 qed
