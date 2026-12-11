@@ -2346,3 +2346,19 @@ Both near-misses in this class passed one gate and failed the other.
 **Consequence for the planned no-uncited-theorems commit flag:** it must not trip on this
 category, which means the flag cannot be a pure citation query. The honest discriminator is
 "would deleting this orphan a `--library` declaration?", which is only answerable by trying it.
+
+## 56. `check std --library` can be OOM-killed at default parallelism
+
+`check std --library` was killed with exit 137 on a 30 GB machine with 24 GB free, at default
+`-j`. The same sweep passes at `-j2`, and every individual file passes alone, so it is peak
+memory across concurrent workers rather than any one proof.
+
+Not diagnosed. Two things worth knowing before chasing it:
+
+- the kill came immediately after a run where theorem count had just grown (3831 -> 3841), so
+  whatever the peak scales with, it tracks total work rather than a single file
+- `-j2` is a reliable workaround and costs little on this sweep, so this is not blocking
+
+Suspicion, untested: per-worker arenas that are never released until quiescence, so peak is
+`workers × largest-file-footprint` rather than bounded. If so the fix is arena reuse between
+files, not a smaller default.

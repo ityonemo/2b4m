@@ -21,6 +21,10 @@ const ORDERED_ZERO = field_order.ZERO
 const ORDERED_ONE = field_order.ONE
 oper ordered_mul = field_order.mul
 pred less_than = field_order.less_than
+define less_or_equal(a, b) = less_than(a, b) or a = b
+oper max = field_order.max
+oper min = field_order.min
+oper ordered_neg = field_order.neg
 // `recip`'s guard
 pred nonzero = field.nonzero
 
@@ -198,5 +202,476 @@ proof
       (ordered_mul(a, b) = ORDERED_ZERO ->
       (a = ORDERED_ZERO or b = ORDERED_ZERO)) and
       less_than(ORDERED_ZERO, ORDERED_ONE)
+    [by generalize generalize-a]
+qed
+
+// ===========================================================================
+// field-order: the ring laws and the lattice, over the ORDERED field
+// ===========================================================================
+
+// The additive ring laws restated over the ORDERED field — a separate sort from `Field`, so
+// these are separate theorems rather than reachable from the unordered ones. ZERO is a
+// two-sided unit, negation fixes it and distributes over a sum, a sign comes out of a product,
+// and a summand moves across a nested sum: the normalisation every order argument performs
+// before comparing two expressions.
+exercise theOrderedFieldAdditiveLaws: forall a, b, r: OrderedField;
+  (add(a, ORDERED_ZERO) = a and ordered_neg(ORDERED_ZERO) = ORDERED_ZERO) and
+  ((ordered_neg(add(a, b)) = add(ordered_neg(a), ordered_neg(b)) and
+  ordered_mul(a, ordered_neg(b)) = ordered_neg(ordered_mul(a, b))) and
+  add(a, add(b, r)) = add(b, add(a, r)))
+proof
+  @zero-on-the-right |
+    forall x: OrderedField; add(x, ORDERED_ZERO) = x
+    [using import(field_order) addZeroRight]
+  @negation-fixes-zero |
+    ordered_neg(ORDERED_ZERO) = ORDERED_ZERO
+    [using import(field_order) negZero]
+  @negation-over-a-sum |
+    forall x, y: OrderedField;
+      ordered_neg(add(x, y)) = add(ordered_neg(x), ordered_neg(y))
+    [using import(field_order) negAdd]
+  @sign-out-of-a-product |
+    forall x, y: OrderedField;
+      ordered_mul(x, ordered_neg(y)) = ordered_neg(ordered_mul(x, y))
+    [using import(field_order) mulNegRight]
+  @a-summand-moves |
+    forall x, y, z: OrderedField; add(x, add(y, z)) = add(y, add(x, z))
+    [using import(field_order) addLeftSwap]
+  @generalize-a |
+    fix a: OrderedField {
+      @unit-here |
+        add(a, ORDERED_ZERO) = a
+        [using specialize zero-on-the-right(a)]
+      @generalize-b |
+        fix b: OrderedField {
+          @sum-negated |
+            ordered_neg(add(a, b)) = add(ordered_neg(a), ordered_neg(b))
+            [using specialize negation-over-a-sum(a, b)]
+          @product-signed |
+            ordered_mul(a, ordered_neg(b)) = ordered_neg(ordered_mul(a, b))
+            [using specialize sign-out-of-a-product(a, b)]
+          @generalize-r |
+            fix r: OrderedField {
+              @swapped |
+                add(a, add(b, r)) = add(b, add(a, r))
+                [using specialize a-summand-moves(a, b, r)]
+              @conclusion-at-abr |
+                (add(a, ORDERED_ZERO) = a and
+                  ordered_neg(ORDERED_ZERO) = ORDERED_ZERO) and
+                  ((ordered_neg(add(a, b)) =
+                  add(ordered_neg(a), ordered_neg(b)) and
+                  ordered_mul(a, ordered_neg(b)) =
+                  ordered_neg(ordered_mul(a, b))) and
+                  add(a, add(b, r)) = add(b, add(a, r)))
+                [using tautology unit-here negation-fixes-zero sum-negated
+                  product-signed swapped]
+            }
+          @discharge-r |
+            forall r: OrderedField;
+              (add(a, ORDERED_ZERO) = a and
+              ordered_neg(ORDERED_ZERO) = ORDERED_ZERO) and
+              ((ordered_neg(add(a, b)) = add(ordered_neg(a), ordered_neg(b)) and
+              ordered_mul(a, ordered_neg(b)) =
+              ordered_neg(ordered_mul(a, b))) and
+              add(a, add(b, r)) = add(b, add(a, r)))
+            [by generalize generalize-r]
+        }
+      @discharge-b |
+        forall b, r: OrderedField;
+          (add(a, ORDERED_ZERO) = a and
+          ordered_neg(ORDERED_ZERO) = ORDERED_ZERO) and
+          ((ordered_neg(add(a, b)) = add(ordered_neg(a), ordered_neg(b)) and
+          ordered_mul(a, ordered_neg(b)) = ordered_neg(ordered_mul(a, b))) and
+          add(a, add(b, r)) = add(b, add(a, r)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, r: OrderedField;
+      (add(a, ORDERED_ZERO) = a and ordered_neg(ORDERED_ZERO) = ORDERED_ZERO) and
+      ((ordered_neg(add(a, b)) = add(ordered_neg(a), ordered_neg(b)) and
+      ordered_mul(a, ordered_neg(b)) = ordered_neg(ordered_mul(a, b))) and
+      add(a, add(b, r)) = add(b, add(a, r)))
+    [by generalize generalize-a]
+qed
+
+// max and min are commutative, associative and idempotent, and each is bracketed by its
+// arguments — max above, min below. Those are the lattice axioms plus the bounds that orient
+// them, and the reassociation is what shows a three-way max does not depend on grouping.
+exercise theOrderedFieldLatticeLaws: forall a, b, c: OrderedField;
+  (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+  ((max(a, a) = a and min(a, a) = a) and
+  (max(max(a, b), c) = max(a, max(b, c)) and
+  (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+proof
+  @max-commutes |
+    forall x, y: OrderedField; max(x, y) = max(y, x)
+    [using import(field_order) maxIsCommutative]
+  @min-commutes |
+    forall x, y: OrderedField; min(x, y) = min(y, x)
+    [using import(field_order) minIsCommutative]
+  @max-is-idempotent |
+    forall x: OrderedField; max(x, x) = x
+    [using import(field_order) maxIsIdempotent]
+  @min-is-idempotent |
+    forall x: OrderedField; min(x, x) = x
+    [using import(field_order) minIsIdempotent]
+  @max-associates |
+    forall x, y, z: OrderedField; max(max(x, y), z) = max(x, max(y, z))
+    [using import(field_order) maxIsAssociative]
+  @max-is-above-the-left |
+    forall x, y: OrderedField; less_or_equal(x, max(x, y))
+    [using import(field_order) maxIsAtLeastTheLeft]
+  @min-is-below-the-left |
+    forall x, y: OrderedField; less_or_equal(min(x, y), x)
+    [using import(field_order) minIsAtMostTheLeft]
+  @generalize-a |
+    fix a: OrderedField {
+      @max-self |
+        max(a, a) = a
+        [using specialize max-is-idempotent(a)]
+      @min-self |
+        min(a, a) = a
+        [using specialize min-is-idempotent(a)]
+      @generalize-b |
+        fix b: OrderedField {
+          @max-swapped |
+            max(a, b) = max(b, a)
+            [using specialize max-commutes(a, b)]
+          @min-swapped |
+            min(a, b) = min(b, a)
+            [using specialize min-commutes(a, b)]
+          @above |
+            less_or_equal(a, max(a, b))
+            [using specialize max-is-above-the-left(a, b)]
+          @below |
+            less_or_equal(min(a, b), a)
+            [using specialize min-is-below-the-left(a, b)]
+          @generalize-c |
+            fix c: OrderedField {
+              @regrouped |
+                max(max(a, b), c) = max(a, max(b, c))
+                [using specialize max-associates(a, b, c)]
+              @conclusion-at-abc |
+                (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+                  ((max(a, a) = a and min(a, a) = a) and
+                  (max(max(a, b), c) = max(a, max(b, c)) and
+                  (less_or_equal(a, max(a, b)) and
+                  less_or_equal(min(a, b), a))))
+                [using tautology max-swapped min-swapped max-self min-self regrouped
+                  above below]
+            }
+          @discharge-c |
+            forall c: OrderedField;
+              (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+              ((max(a, a) = a and min(a, a) = a) and
+              (max(max(a, b), c) = max(a, max(b, c)) and
+              (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: OrderedField;
+          (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+          ((max(a, a) = a and min(a, a) = a) and
+          (max(max(a, b), c) = max(a, max(b, c)) and
+          (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: OrderedField;
+      (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+      ((max(a, a) = a and min(a, a) = a) and
+      (max(max(a, b), c) = max(a, max(b, c)) and
+      (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+    [by generalize generalize-a]
+qed
+
+// THE UNIVERSAL PROPERTIES, with the collapse laws they generalize. max is the LEAST upper
+// bound and min the GREATEST lower bound — not merely bounds — and each is always one of its
+// own arguments, which is what makes them computable rather than merely characterized. The
+// "when it dominates" laws are the universal property read at a comparable pair.
+exercise theOrderedFieldLatticeUniversalProperties: forall a, b, c: OrderedField;
+  (less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)) and
+  ((less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b))) and
+  ((max(a, b) = a or max(a, b) = b) and (min(a, b) = a or min(a, b) = b)))
+proof
+  @max-is-least-upper |
+    forall x, y, z: OrderedField;
+      less_or_equal(x, z) -> less_or_equal(y, z) -> less_or_equal(max(x, y), z)
+    [using import(field_order) maxIsTheLeastUpperBound]
+  @min-is-greatest-lower |
+    forall x, y, z: OrderedField;
+      less_or_equal(z, x) -> less_or_equal(z, y) -> less_or_equal(z, min(x, y))
+    [using import(field_order) minIsTheGreatestLowerBound]
+  @max-is-an-arm |
+    forall x, y: OrderedField; max(x, y) = x or max(x, y) = y
+    [using import(field_order) maxIsOneOfItsArguments]
+  @min-is-an-arm |
+    forall x, y: OrderedField; min(x, y) = x or min(x, y) = y
+    [using import(field_order) minIsOneOfItsArguments]
+  @generalize-a |
+    fix a: OrderedField {
+      @generalize-b |
+        fix b: OrderedField {
+          @max-dichotomy |
+            max(a, b) = a or max(a, b) = b
+            [using specialize max-is-an-arm(a, b)]
+          @min-dichotomy |
+            min(a, b) = a or min(a, b) = b
+            [using specialize min-is-an-arm(a, b)]
+          @generalize-c |
+            fix c: OrderedField {
+              @join |
+                less_or_equal(a, c) -> less_or_equal(b, c) ->
+                  less_or_equal(max(a, b), c)
+                [using specialize max-is-least-upper(a, b, c)]
+              @meet |
+                less_or_equal(c, a) -> less_or_equal(c, b) ->
+                  less_or_equal(c, min(a, b))
+                [using specialize min-is-greatest-lower(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(a, c) -> less_or_equal(b, c) ->
+                  less_or_equal(max(a, b), c)) and
+                  ((less_or_equal(c, a) -> less_or_equal(c, b) ->
+                  less_or_equal(c, min(a, b))) and
+                  ((max(a, b) = a or max(a, b) = b) and
+                  (min(a, b) = a or min(a, b) = b)))
+                [using tautology join meet max-dichotomy min-dichotomy]
+            }
+          @discharge-c |
+            forall c: OrderedField;
+              (less_or_equal(a, c) -> less_or_equal(b, c) ->
+              less_or_equal(max(a, b), c)) and
+              ((less_or_equal(c, a) -> less_or_equal(c, b) ->
+              less_or_equal(c, min(a, b))) and
+              ((max(a, b) = a or max(a, b) = b) and
+              (min(a, b) = a or min(a, b) = b)))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: OrderedField;
+          (less_or_equal(a, c) -> less_or_equal(b, c) ->
+          less_or_equal(max(a, b), c)) and
+          ((less_or_equal(c, a) -> less_or_equal(c, b) ->
+          less_or_equal(c, min(a, b))) and
+          ((max(a, b) = a or max(a, b) = b) and
+          (min(a, b) = a or min(a, b) = b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: OrderedField;
+      (less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)) and
+      ((less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b))) and
+      ((max(a, b) = a or max(a, b) = b) and (min(a, b) = a or min(a, b) = b)))
+    [by generalize generalize-a]
+qed
+
+// THE RIGHT-HAND HALVES, the mixed chains, and the collapses. Every law above has a mirror
+// that is a separately transferred theorem rather than a corollary — the right arm's bound,
+// min's associativity, the collapse read from each side — and the mixed chain laws are what let
+// a strict step anywhere in a chain make the whole chain strict. The failure conversions close
+// the loop: a failed comparison in either relation flips to the other.
+exercise theOrderedFieldOrderMirrorLaws: forall a, b, c: OrderedField;
+  (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+  ((min(min(a, b), c) = min(a, min(b, c)) and
+  (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+  (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+  (((not less_or_equal(a, b)) -> less_than(b, a)) and
+  ((not less_than(a, b)) -> less_or_equal(b, a))))
+proof
+  @max-is-above-the-right |
+    forall x, y: OrderedField; less_or_equal(y, max(x, y))
+    [using import(field_order) maxIsAtLeastTheRight]
+  @min-is-below-the-right |
+    forall x, y: OrderedField; less_or_equal(min(x, y), y)
+    [using import(field_order) minIsAtMostTheRight]
+  @min-associates |
+    forall x, y, z: OrderedField; min(min(x, y), z) = min(x, min(y, z))
+    [using import(field_order) minIsAssociative]
+  @past-the-max-left |
+    forall x, y, z: OrderedField; less_or_equal(max(x, y), z) -> less_or_equal(x, z)
+    [using import(field_order) pastTheMaxIsPastTheLeft]
+  @past-the-max-right |
+    forall x, y, z: OrderedField; less_or_equal(max(x, y), z) -> less_or_equal(y, z)
+    [using import(field_order) pastTheMaxIsPastTheRight]
+  @not-weak-flips |
+    forall x, y: OrderedField; (not less_or_equal(x, y)) -> less_than(y, x)
+    [using import(field_order) notLessOrEqualImpliesLessThan]
+  @not-strict-flips |
+    forall x, y: OrderedField; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(field_order) notLessThanImpliesLessOrEqual]
+  @generalize-a |
+    fix a: OrderedField {
+      @generalize-b |
+        fix b: OrderedField {
+          @above-right |
+            less_or_equal(b, max(a, b))
+            [using specialize max-is-above-the-right(a, b)]
+          @below-right |
+            less_or_equal(min(a, b), b)
+            [using specialize min-is-below-the-right(a, b)]
+          @flip-weak |
+            (not less_or_equal(a, b)) -> less_than(b, a)
+            [using specialize not-weak-flips(a, b)]
+          @flip-strict |
+            (not less_than(a, b)) -> less_or_equal(b, a)
+            [using specialize not-strict-flips(a, b)]
+          @generalize-c |
+            fix c: OrderedField {
+              @min-regrouped |
+                min(min(a, b), c) = min(a, min(b, c))
+                [using specialize min-associates(a, b, c)]
+              @transfers-left |
+                less_or_equal(max(a, b), c) -> less_or_equal(a, c)
+                [using specialize past-the-max-left(a, b, c)]
+              @transfers-right |
+                less_or_equal(max(a, b), c) -> less_or_equal(b, c)
+                [using specialize past-the-max-right(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+                  ((min(min(a, b), c) = min(a, min(b, c)) and
+                  (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+                  (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+                  (((not less_or_equal(a, b)) -> less_than(b, a)) and
+                  ((not less_than(a, b)) -> less_or_equal(b, a))))
+                [using tautology above-right below-right min-regrouped transfers-left
+                  transfers-right flip-weak flip-strict]
+            }
+          @discharge-c |
+            forall c: OrderedField;
+              (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+              ((min(min(a, b), c) = min(a, min(b, c)) and
+              (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+              (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+              (((not less_or_equal(a, b)) -> less_than(b, a)) and
+              ((not less_than(a, b)) -> less_or_equal(b, a))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: OrderedField;
+          (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+          ((min(min(a, b), c) = min(a, min(b, c)) and
+          (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+          (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+          (((not less_or_equal(a, b)) -> less_than(b, a)) and
+          ((not less_than(a, b)) -> less_or_equal(b, a))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: OrderedField;
+      (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+      ((min(min(a, b), c) = min(a, min(b, c)) and
+      (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+      (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+      (((not less_or_equal(a, b)) -> less_than(b, a)) and
+      ((not less_than(a, b)) -> less_or_equal(b, a))))
+    [by generalize generalize-a]
+qed
+
+// A COMPARABLE PAIR COLLAPSES BOTH LATTICES, from either side, and the mixed chains stay
+// strict. Once the arms are ordered there is nothing left to choose: max is the dominant one
+// and min the dominated one, and all four laws are needed to read that from both directions.
+// The two mixed chains are what every bound argument actually consumes — a strict step
+// anywhere makes the whole chain strict.
+exercise comparableOrderedFieldElementsCollapse: forall a, b, c: OrderedField;
+  (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+  ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+  ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+  (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+proof
+  @max-is-the-right |
+    forall x, y: OrderedField; less_or_equal(x, y) -> max(x, y) = y
+    [using import(field_order) maxIsTheRightWhenItDominates]
+  @min-is-the-left |
+    forall x, y: OrderedField; less_or_equal(x, y) -> min(x, y) = x
+    [using import(field_order) minIsTheLeftWhenItIsDominated]
+  @max-is-the-left |
+    forall x, y: OrderedField; less_or_equal(y, x) -> max(x, y) = x
+    [using import(field_order) maxIsTheLeftWhenItDominates]
+  @min-is-the-right |
+    forall x, y: OrderedField; less_or_equal(y, x) -> min(x, y) = y
+    [using import(field_order) minIsTheRightWhenItIsDominated]
+  @weak-then-strict |
+    forall x, y, z: OrderedField; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(field_order) lessOrEqualThenLessThan]
+  @strict-then-weak |
+    forall x, y, z: OrderedField; less_than(x, y) -> less_or_equal(y, z) -> less_than(x, z)
+    [using import(field_order) lessThanThenLessOrEqual]
+  @generalize-a |
+    fix a: OrderedField {
+      @generalize-b |
+        fix b: OrderedField {
+          @given-a-below-b |
+            assume less_or_equal(a, b) {
+              @a-below-b |
+                less_or_equal(a, b)
+                [by hypothesis given-a-below-b]
+              @up-max |
+                max(a, b) = b
+                [using specialize max-is-the-right(a, b) a-below-b]
+              @up-min |
+                min(a, b) = a
+                [using specialize min-is-the-left(a, b) a-below-b]
+              @collapsed-up |
+                max(a, b) = b and min(a, b) = a
+                [using tautology up-max up-min]
+            }
+          @upward |
+            less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)
+            [by discharge given-a-below-b]
+          @given-b-below-a |
+            assume less_or_equal(b, a) {
+              @b-below-a |
+                less_or_equal(b, a)
+                [by hypothesis given-b-below-a]
+              @down-max |
+                max(a, b) = a
+                [using specialize max-is-the-left(a, b) b-below-a]
+              @down-min |
+                min(a, b) = b
+                [using specialize min-is-the-right(a, b) b-below-a]
+              @collapsed-down |
+                max(a, b) = a and min(a, b) = b
+                [using tautology down-max down-min]
+            }
+          @downward |
+            less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)
+            [by discharge given-b-below-a]
+          @generalize-c |
+            fix c: OrderedField {
+              @mixed-left |
+                less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)
+                [using specialize weak-then-strict(a, b, c)]
+              @mixed-right |
+                less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+                [using specialize strict-then-weak(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+                  ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+                  ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+                  (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+                [using tautology upward downward mixed-left mixed-right]
+            }
+          @discharge-c |
+            forall c: OrderedField;
+              (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+              ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+              ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+              (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: OrderedField;
+          (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+          ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+          ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+          (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: OrderedField;
+      (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+      ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+      ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+      (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
     [by generalize generalize-a]
 qed
