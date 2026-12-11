@@ -40,6 +40,9 @@ oper at = sequence.at
 oper productUpTo = sequence.productUpTo
 pred is_nonneg = order.nonneg
 pred less_than = order.less_than
+define less_or_equal(a, b) = less_than(a, b) or a = b
+oper max = order.max
+oper min = order.min
 pred isUnit = mod_n.isUnit
 oper gcd = int_divides.gcd
 oper neg = integer.neg
@@ -863,5 +866,476 @@ proof
       divides(a, m) -> divides(b, m) ->
       (forall n: Int; divides(a, n) -> divides(b, n) -> divides(m, n)) ->
       divides(m, lcm(a, b))
+    [by generalize generalize-a]
+qed
+
+// ===========================================================================
+// integer: max and min as a lattice
+// ===========================================================================
+
+// max and min are commutative, associative and idempotent, and each is bracketed by its
+// arguments — max above, min below. Those are the lattice axioms plus the bounds that orient
+// them, and the reassociation is what shows a three-way max does not depend on grouping.
+exercise theIntegerLatticeLaws: forall a, b, c: Int;
+  (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+  ((max(a, a) = a and min(a, a) = a) and
+  (max(max(a, b), c) = max(a, max(b, c)) and
+  (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+proof
+  @max-commutes |
+    forall x, y: Int; max(x, y) = max(y, x)
+    [using import(order) maxIsCommutative]
+  @min-commutes |
+    forall x, y: Int; min(x, y) = min(y, x)
+    [using import(order) minIsCommutative]
+  @max-is-idempotent |
+    forall x: Int; max(x, x) = x
+    [using import(order) maxIsIdempotent]
+  @min-is-idempotent |
+    forall x: Int; min(x, x) = x
+    [using import(order) minIsIdempotent]
+  @max-associates |
+    forall x, y, z: Int; max(max(x, y), z) = max(x, max(y, z))
+    [using import(order) maxIsAssociative]
+  @max-is-above-the-left |
+    forall x, y: Int; less_or_equal(x, max(x, y))
+    [using import(order) maxIsAtLeastTheLeft]
+  @min-is-below-the-left |
+    forall x, y: Int; less_or_equal(min(x, y), x)
+    [using import(order) minIsAtMostTheLeft]
+  @generalize-a |
+    fix a: Int {
+      @max-self |
+        max(a, a) = a
+        [using specialize max-is-idempotent(a)]
+      @min-self |
+        min(a, a) = a
+        [using specialize min-is-idempotent(a)]
+      @generalize-b |
+        fix b: Int {
+          @max-swapped |
+            max(a, b) = max(b, a)
+            [using specialize max-commutes(a, b)]
+          @min-swapped |
+            min(a, b) = min(b, a)
+            [using specialize min-commutes(a, b)]
+          @above |
+            less_or_equal(a, max(a, b))
+            [using specialize max-is-above-the-left(a, b)]
+          @below |
+            less_or_equal(min(a, b), a)
+            [using specialize min-is-below-the-left(a, b)]
+          @generalize-c |
+            fix c: Int {
+              @regrouped |
+                max(max(a, b), c) = max(a, max(b, c))
+                [using specialize max-associates(a, b, c)]
+              @conclusion-at-abc |
+                (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+                  ((max(a, a) = a and min(a, a) = a) and
+                  (max(max(a, b), c) = max(a, max(b, c)) and
+                  (less_or_equal(a, max(a, b)) and
+                  less_or_equal(min(a, b), a))))
+                [using tautology max-swapped min-swapped max-self min-self regrouped
+                  above below]
+            }
+          @discharge-c |
+            forall c: Int;
+              (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+              ((max(a, a) = a and min(a, a) = a) and
+              (max(max(a, b), c) = max(a, max(b, c)) and
+              (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Int;
+          (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+          ((max(a, a) = a and min(a, a) = a) and
+          (max(max(a, b), c) = max(a, max(b, c)) and
+          (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Int;
+      (max(a, b) = max(b, a) and min(a, b) = min(b, a)) and
+      ((max(a, a) = a and min(a, a) = a) and
+      (max(max(a, b), c) = max(a, max(b, c)) and
+      (less_or_equal(a, max(a, b)) and less_or_equal(min(a, b), a))))
+    [by generalize generalize-a]
+qed
+
+// THE UNIVERSAL PROPERTIES, with the collapse laws they generalize. max is the LEAST upper
+// bound and min the GREATEST lower bound — not merely bounds — and each is always one of its
+// own arguments, which is what makes them computable rather than merely characterized. The
+// "when it dominates" laws are the universal property read at a comparable pair.
+exercise theIntegerLatticeUniversalProperties: forall a, b, c: Int;
+  (less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)) and
+  ((less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b))) and
+  ((max(a, b) = a or max(a, b) = b) and (min(a, b) = a or min(a, b) = b)))
+proof
+  @max-is-least-upper |
+    forall x, y, z: Int;
+      less_or_equal(x, z) -> less_or_equal(y, z) -> less_or_equal(max(x, y), z)
+    [using import(order) maxIsTheLeastUpperBound]
+  @min-is-greatest-lower |
+    forall x, y, z: Int;
+      less_or_equal(z, x) -> less_or_equal(z, y) -> less_or_equal(z, min(x, y))
+    [using import(order) minIsTheGreatestLowerBound]
+  @max-is-an-arm |
+    forall x, y: Int; max(x, y) = x or max(x, y) = y
+    [using import(order) maxIsOneOfItsArguments]
+  @min-is-an-arm |
+    forall x, y: Int; min(x, y) = x or min(x, y) = y
+    [using import(order) minIsOneOfItsArguments]
+  @generalize-a |
+    fix a: Int {
+      @generalize-b |
+        fix b: Int {
+          @max-dichotomy |
+            max(a, b) = a or max(a, b) = b
+            [using specialize max-is-an-arm(a, b)]
+          @min-dichotomy |
+            min(a, b) = a or min(a, b) = b
+            [using specialize min-is-an-arm(a, b)]
+          @generalize-c |
+            fix c: Int {
+              @join |
+                less_or_equal(a, c) -> less_or_equal(b, c) ->
+                  less_or_equal(max(a, b), c)
+                [using specialize max-is-least-upper(a, b, c)]
+              @meet |
+                less_or_equal(c, a) -> less_or_equal(c, b) ->
+                  less_or_equal(c, min(a, b))
+                [using specialize min-is-greatest-lower(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(a, c) -> less_or_equal(b, c) ->
+                  less_or_equal(max(a, b), c)) and
+                  ((less_or_equal(c, a) -> less_or_equal(c, b) ->
+                  less_or_equal(c, min(a, b))) and
+                  ((max(a, b) = a or max(a, b) = b) and
+                  (min(a, b) = a or min(a, b) = b)))
+                [using tautology join meet max-dichotomy min-dichotomy]
+            }
+          @discharge-c |
+            forall c: Int;
+              (less_or_equal(a, c) -> less_or_equal(b, c) ->
+              less_or_equal(max(a, b), c)) and
+              ((less_or_equal(c, a) -> less_or_equal(c, b) ->
+              less_or_equal(c, min(a, b))) and
+              ((max(a, b) = a or max(a, b) = b) and
+              (min(a, b) = a or min(a, b) = b)))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Int;
+          (less_or_equal(a, c) -> less_or_equal(b, c) ->
+          less_or_equal(max(a, b), c)) and
+          ((less_or_equal(c, a) -> less_or_equal(c, b) ->
+          less_or_equal(c, min(a, b))) and
+          ((max(a, b) = a or max(a, b) = b) and
+          (min(a, b) = a or min(a, b) = b)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Int;
+      (less_or_equal(a, c) -> less_or_equal(b, c) -> less_or_equal(max(a, b), c)) and
+      ((less_or_equal(c, a) -> less_or_equal(c, b) -> less_or_equal(c, min(a, b))) and
+      ((max(a, b) = a or max(a, b) = b) and (min(a, b) = a or min(a, b) = b)))
+    [by generalize generalize-a]
+qed
+
+// THE ORDER CONVERSIONS, and subtraction as addition of a negation. ≤ and < are each other's
+// negation across a swap, an unequal pair is comparable, a weak-and-unequal pair is strict, and
+// a chain mixing the two stays strict. Together these are trichotomy in the form a proof
+// actually consumes it. `definitionOfSubtraction` rides along because every order argument on
+// a difference needs it to get from `sub` to `add`.
+exercise theIntegerOrderConversions: forall a, b, c: Int;
+  (sub(a, b) = add(a, neg(b))) and
+  ((less_or_equal(a, b) iff (not less_than(b, a))) and
+  ((a != b -> (less_than(a, b) or less_than(b, a))) and
+  ((less_than(a, b) -> (not less_than(b, a))) and
+  (less_or_equal(a, b) -> a != b -> less_than(a, b)))))
+proof
+  @subtraction-unfolds |
+    forall x, y: Int; sub(x, y) = add(x, neg(y))
+    [using import(order) definitionOfSubtraction]
+  @weak-is-not-greater |
+    forall x, y: Int; less_or_equal(x, y) iff (not less_than(y, x))
+    [using import(order) lessOrEqualIsNotGreater]
+  @unequal-are-comparable |
+    forall x, y: Int; x != y -> (less_than(x, y) or less_than(y, x))
+    [using import(order) unequalAreComparable]
+  @strict-is-asymmetric |
+    forall x, y: Int; less_than(x, y) -> (not less_than(y, x))
+    [using import(order) lessThanAsymmetric]
+  @weak-and-unequal-is-strict |
+    forall x, y: Int; less_or_equal(x, y) -> x != y -> less_than(x, y)
+    [using import(order) lessOrEqualAndUnequalIsLessThan]
+  @generalize-a |
+    fix a: Int {
+      @generalize-b |
+        fix b: Int {
+          @the-difference |
+            sub(a, b) = add(a, neg(b))
+            [using specialize subtraction-unfolds(a, b)]
+          @not-greater |
+            less_or_equal(a, b) iff (not less_than(b, a))
+            [using specialize weak-is-not-greater(a, b)]
+          @comparable |
+            a != b -> (less_than(a, b) or less_than(b, a))
+            [using specialize unequal-are-comparable(a, b)]
+          @asymmetric |
+            less_than(a, b) -> (not less_than(b, a))
+            [using specialize strict-is-asymmetric(a, b)]
+          @strictened |
+            less_or_equal(a, b) -> a != b -> less_than(a, b)
+            [using specialize weak-and-unequal-is-strict(a, b)]
+          @generalize-c |
+            fix c: Int {
+              @conclusion-at-abc |
+                (sub(a, b) = add(a, neg(b))) and
+                  ((less_or_equal(a, b) iff (not less_than(b, a))) and
+                  ((a != b -> (less_than(a, b) or less_than(b, a))) and
+                  ((less_than(a, b) -> (not less_than(b, a))) and
+                  (less_or_equal(a, b) -> a != b -> less_than(a, b)))))
+                [using tautology the-difference not-greater comparable asymmetric
+                  strictened]
+            }
+          @discharge-c |
+            forall c: Int;
+              (sub(a, b) = add(a, neg(b))) and
+              ((less_or_equal(a, b) iff (not less_than(b, a))) and
+              ((a != b -> (less_than(a, b) or less_than(b, a))) and
+              ((less_than(a, b) -> (not less_than(b, a))) and
+              (less_or_equal(a, b) -> a != b -> less_than(a, b)))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Int;
+          (sub(a, b) = add(a, neg(b))) and
+          ((less_or_equal(a, b) iff (not less_than(b, a))) and
+          ((a != b -> (less_than(a, b) or less_than(b, a))) and
+          ((less_than(a, b) -> (not less_than(b, a))) and
+          (less_or_equal(a, b) -> a != b -> less_than(a, b)))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Int;
+      (sub(a, b) = add(a, neg(b))) and
+      ((less_or_equal(a, b) iff (not less_than(b, a))) and
+      ((a != b -> (less_than(a, b) or less_than(b, a))) and
+      ((less_than(a, b) -> (not less_than(b, a))) and
+      (less_or_equal(a, b) -> a != b -> less_than(a, b)))))
+    [by generalize generalize-a]
+qed
+
+// THE RIGHT-HAND HALVES, the mixed chains, and the collapses. Every law above has a mirror
+// that is a separately transferred theorem rather than a corollary — the right arm's bound,
+// min's associativity, the collapse read from each side — and the mixed chain laws are what let
+// a strict step anywhere in a chain make the whole chain strict. The failure conversions close
+// the loop: a failed comparison in either relation flips to the other.
+exercise theIntegerOrderMirrorLaws: forall a, b, c: Int;
+  (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+  ((min(min(a, b), c) = min(a, min(b, c)) and
+  (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+  (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+  (((not less_or_equal(a, b)) -> less_than(b, a)) and
+  ((not less_than(a, b)) -> less_or_equal(b, a))))
+proof
+  @max-is-above-the-right |
+    forall x, y: Int; less_or_equal(y, max(x, y))
+    [using import(order) maxIsAtLeastTheRight]
+  @min-is-below-the-right |
+    forall x, y: Int; less_or_equal(min(x, y), y)
+    [using import(order) minIsAtMostTheRight]
+  @min-associates |
+    forall x, y, z: Int; min(min(x, y), z) = min(x, min(y, z))
+    [using import(order) minIsAssociative]
+  @past-the-max-left |
+    forall x, y, z: Int; less_or_equal(max(x, y), z) -> less_or_equal(x, z)
+    [using import(order) pastTheMaxIsPastTheLeft]
+  @past-the-max-right |
+    forall x, y, z: Int; less_or_equal(max(x, y), z) -> less_or_equal(y, z)
+    [using import(order) pastTheMaxIsPastTheRight]
+  @not-weak-flips |
+    forall x, y: Int; (not less_or_equal(x, y)) -> less_than(y, x)
+    [using import(order) notLessOrEqualImpliesLessThan]
+  @not-strict-flips |
+    forall x, y: Int; (not less_than(x, y)) -> less_or_equal(y, x)
+    [using import(order) notLessThanImpliesLessOrEqual]
+  @generalize-a |
+    fix a: Int {
+      @generalize-b |
+        fix b: Int {
+          @above-right |
+            less_or_equal(b, max(a, b))
+            [using specialize max-is-above-the-right(a, b)]
+          @below-right |
+            less_or_equal(min(a, b), b)
+            [using specialize min-is-below-the-right(a, b)]
+          @flip-weak |
+            (not less_or_equal(a, b)) -> less_than(b, a)
+            [using specialize not-weak-flips(a, b)]
+          @flip-strict |
+            (not less_than(a, b)) -> less_or_equal(b, a)
+            [using specialize not-strict-flips(a, b)]
+          @generalize-c |
+            fix c: Int {
+              @min-regrouped |
+                min(min(a, b), c) = min(a, min(b, c))
+                [using specialize min-associates(a, b, c)]
+              @transfers-left |
+                less_or_equal(max(a, b), c) -> less_or_equal(a, c)
+                [using specialize past-the-max-left(a, b, c)]
+              @transfers-right |
+                less_or_equal(max(a, b), c) -> less_or_equal(b, c)
+                [using specialize past-the-max-right(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+                  ((min(min(a, b), c) = min(a, min(b, c)) and
+                  (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+                  (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+                  (((not less_or_equal(a, b)) -> less_than(b, a)) and
+                  ((not less_than(a, b)) -> less_or_equal(b, a))))
+                [using tautology above-right below-right min-regrouped transfers-left
+                  transfers-right flip-weak flip-strict]
+            }
+          @discharge-c |
+            forall c: Int;
+              (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+              ((min(min(a, b), c) = min(a, min(b, c)) and
+              (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+              (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+              (((not less_or_equal(a, b)) -> less_than(b, a)) and
+              ((not less_than(a, b)) -> less_or_equal(b, a))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Int;
+          (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+          ((min(min(a, b), c) = min(a, min(b, c)) and
+          (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+          (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+          (((not less_or_equal(a, b)) -> less_than(b, a)) and
+          ((not less_than(a, b)) -> less_or_equal(b, a))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Int;
+      (less_or_equal(b, max(a, b)) and less_or_equal(min(a, b), b)) and
+      ((min(min(a, b), c) = min(a, min(b, c)) and
+      (less_or_equal(max(a, b), c) -> less_or_equal(a, c)) and
+      (less_or_equal(max(a, b), c) -> less_or_equal(b, c))) and
+      (((not less_or_equal(a, b)) -> less_than(b, a)) and
+      ((not less_than(a, b)) -> less_or_equal(b, a))))
+    [by generalize generalize-a]
+qed
+
+// A COMPARABLE PAIR COLLAPSES BOTH LATTICES, from either side, and the mixed chains stay
+// strict. Once the arms are ordered there is nothing left to choose: max is the dominant one
+// and min the dominated one, and all four laws are needed to read that from both directions.
+// The two mixed chains are what every bound argument actually consumes — a strict step
+// anywhere makes the whole chain strict.
+exercise comparableIntegersCollapseAndChainsStayStrict: forall a, b, c: Int;
+  (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+  ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+  ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+  (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+proof
+  @max-is-the-right |
+    forall x, y: Int; less_or_equal(x, y) -> max(x, y) = y
+    [using import(order) maxIsTheRightWhenItDominates]
+  @min-is-the-left |
+    forall x, y: Int; less_or_equal(x, y) -> min(x, y) = x
+    [using import(order) minIsTheLeftWhenItIsDominated]
+  @max-is-the-left |
+    forall x, y: Int; less_or_equal(y, x) -> max(x, y) = x
+    [using import(order) maxIsTheLeftWhenItDominates]
+  @min-is-the-right |
+    forall x, y: Int; less_or_equal(y, x) -> min(x, y) = y
+    [using import(order) minIsTheRightWhenItIsDominated]
+  @weak-then-strict |
+    forall x, y, z: Int; less_or_equal(x, y) -> less_than(y, z) -> less_than(x, z)
+    [using import(order) lessOrEqualThenLessThan]
+  @strict-then-weak |
+    forall x, y, z: Int; less_than(x, y) -> less_or_equal(y, z) -> less_than(x, z)
+    [using import(order) lessThanThenLessOrEqual]
+  @generalize-a |
+    fix a: Int {
+      @generalize-b |
+        fix b: Int {
+          @given-a-below-b |
+            assume less_or_equal(a, b) {
+              @a-below-b |
+                less_or_equal(a, b)
+                [by hypothesis given-a-below-b]
+              @up-max |
+                max(a, b) = b
+                [using specialize max-is-the-right(a, b) a-below-b]
+              @up-min |
+                min(a, b) = a
+                [using specialize min-is-the-left(a, b) a-below-b]
+              @collapsed-up |
+                max(a, b) = b and min(a, b) = a
+                [using tautology up-max up-min]
+            }
+          @upward |
+            less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)
+            [by discharge given-a-below-b]
+          @given-b-below-a |
+            assume less_or_equal(b, a) {
+              @b-below-a |
+                less_or_equal(b, a)
+                [by hypothesis given-b-below-a]
+              @down-max |
+                max(a, b) = a
+                [using specialize max-is-the-left(a, b) b-below-a]
+              @down-min |
+                min(a, b) = b
+                [using specialize min-is-the-right(a, b) b-below-a]
+              @collapsed-down |
+                max(a, b) = a and min(a, b) = b
+                [using tautology down-max down-min]
+            }
+          @downward |
+            less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)
+            [by discharge given-b-below-a]
+          @generalize-c |
+            fix c: Int {
+              @mixed-left |
+                less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)
+                [using specialize weak-then-strict(a, b, c)]
+              @mixed-right |
+                less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c)
+                [using specialize strict-then-weak(a, b, c)]
+              @conclusion-at-abc |
+                (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+                  ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+                  ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+                  (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+                [using tautology upward downward mixed-left mixed-right]
+            }
+          @discharge-c |
+            forall c: Int;
+              (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+              ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+              ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+              (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Int;
+          (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+          ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+          ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+          (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c: Int;
+      (less_or_equal(a, b) -> (max(a, b) = b and min(a, b) = a)) and
+      ((less_or_equal(b, a) -> (max(a, b) = a and min(a, b) = b)) and
+      ((less_or_equal(a, b) -> less_than(b, c) -> less_than(a, c)) and
+      (less_than(a, b) -> less_or_equal(b, c) -> less_than(a, c))))
     [by generalize generalize-a]
 qed
