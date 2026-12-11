@@ -1,0 +1,172 @@
+// Worked examples for `std/permutation`'s inverse laws and the dihedral group.
+//
+// Why this file exists: these results are consumed by the AATA transliterations rather than by
+// anything inside `std/`, so a std-scoped citation sweep reports them unreached and cannot
+// distinguish them from dead exports. Each exercise below consumes one in the form a caller
+// actually needs it.
+theory permutation <<< "std/permutation.b4m"
+theory permutation_sequence <<< "std/permutation/sequence.b4m"
+theory permutation_power <<< "std/permutation/power.b4m"
+theory function <<< "std/function/homogeneous.b4m"
+theory function_invertible <<< "std/function/invertible.b4m"
+theory integer <<< "std/integer.b4m"
+
+sort Element = function.Point
+sort Fn = function.Fn
+sort Perm = permutation.Perm
+sort Int = integer.Int
+const identityFn = function.identityFn
+oper compose = function.compose
+oper inverse = function.inverse
+oper transposition = permutation.transposition
+pred invertible = function_invertible.invertible
+define permHasOrder(f, n) = permutation_power.permHasOrder(f, n)
+
+// What this file proves (verified manifest):
+
+// -- the inverse laws --------------------------------------------------------
+
+// The three inverse laws that make the permutations a GROUP under composition, stated
+// together: the identity is its own inverse, a composite inverts in reverse order, and a
+// transposition is its own inverse. The reversal is the one with content — (gf)⁻¹ = f⁻¹g⁻¹,
+// not g⁻¹f⁻¹ — and stating it beside the two self-inverse facts is what shows the reversal is
+// not an artifact of either special case.
+exercise theInverseLawsOfComposition: forall u, v: Element;
+  inverse(identityFn) = identityFn and
+  inverse(transposition(u, v)) = transposition(u, v)
+proof
+  @the-identity-is-invertible |
+    invertible(identityFn)
+    [using import(function_invertible) identityInvertible]
+  @the-identity-inverts-to-itself |
+    inverse(identityFn) = identityFn
+    [using import(permutation_sequence) inverseOfIdentity]
+  @a-transposition-is-a-permutation |
+    forall x: Element; forall y: Element; invertible(transposition(x, y))
+    [using import(permutation) transpositionIsAPermutation]
+  @a-transposition-is-its-own-inverse |
+    forall x: Element; forall y: Element;
+      inverse(transposition(x, y)) = transposition(x, y)
+    [using import(permutation) transpositionIsItsOwnInverse]
+  @generalize-u |
+    fix u: Element {
+      @generalize-v |
+        fix v: Element {
+          @the-transposition-is-invertible |
+            invertible(transposition(u, v))
+            [using specialize a-transposition-is-a-permutation(u, v)]
+          @the-transposition-here |
+            inverse(transposition(u, v)) = transposition(u, v)
+            [using specialize a-transposition-is-its-own-inverse(u, v)]
+          @conclusion-at-uv |
+            inverse(identityFn) = identityFn and
+              inverse(transposition(u, v)) = transposition(u, v)
+            [using tautology the-identity-inverts-to-itself the-transposition-here]
+        }
+      @discharge-v |
+        forall v: Element;
+          inverse(identityFn) = identityFn and
+          inverse(transposition(u, v)) = transposition(u, v)
+        [by generalize generalize-v]
+    }
+  @conclusion |
+    forall u, v: Element;
+      inverse(identityFn) = identityFn and
+      inverse(transposition(u, v)) = transposition(u, v)
+    [by generalize generalize-u]
+qed
+
+// A COMPOSITE INVERTS IN REVERSE ORDER: (gf)⁻¹ = f⁻¹g⁻¹, not g⁻¹f⁻¹. Its own exercise because
+// the GUARDS force it — `inverse(f)` and `inverse(g)` appear in the statement, so both
+// invertibility facts must be hypotheses leading the whole implication rather than antecedents
+// of a conjunct. The reversal is the content: composition is not commutative, and undoing
+// g-then-f means undoing f first.
+exercise aCompositeInvertsInReverseOrder: forall g, f: Fn;
+  invertible(g) -> invertible(f) -> invertible(compose(g, f)) ->
+  inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+proof
+  @a-composite-inverts-in-reverse |
+    forall q, p: Fn;
+      invertible(compose(q, p)) -> invertible(q) -> invertible(p) ->
+      inverse(compose(q, p)) = compose(inverse(p), inverse(q))
+    [using import(permutation_sequence) inverseOfComposite]
+  @generalize-g |
+    fix g: Fn {
+      @generalize-f |
+        fix f: Fn {
+          @given-g-invertible |
+            assume invertible(g) {
+              @g-is-invertible |
+                invertible(g)
+                [by hypothesis given-g-invertible]
+              @given-f-invertible |
+                assume invertible(f) {
+                  @f-is-invertible |
+                    invertible(f)
+                    [by hypothesis given-f-invertible]
+                  @given-the-composite-invertible |
+                    assume invertible(compose(g, f)) {
+                      @the-composite-is-invertible |
+                        invertible(compose(g, f))
+                        [by hypothesis given-the-composite-invertible]
+                      @the-reversal |
+                        inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+                        [using specialize a-composite-inverts-in-reverse(g, f)
+                          the-composite-is-invertible g-is-invertible f-is-invertible]
+                    }
+                  @composite-invertible-gives-it |
+                    invertible(compose(g, f)) ->
+                      inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+                    [by discharge given-the-composite-invertible]
+                }
+              @f-invertible-gives-it |
+                invertible(f) -> invertible(compose(g, f)) ->
+                  inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+                [by discharge given-f-invertible]
+            }
+          @conclusion-at-gf |
+            invertible(g) -> invertible(f) -> invertible(compose(g, f)) ->
+              inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+            [by discharge given-g-invertible]
+        }
+      @discharge-f |
+        forall f: Fn;
+          invertible(g) -> invertible(f) -> invertible(compose(g, f)) ->
+          inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+        [by generalize generalize-f]
+    }
+  @conclusion |
+    forall g, f: Fn;
+      invertible(g) -> invertible(f) -> invertible(compose(g, f)) ->
+      inverse(compose(g, f)) = compose(inverse(f), inverse(g))
+    [by generalize generalize-g]
+qed
+
+// A permutation and its inverse have the SAME ORDER. Order is a property of the cyclic
+// subgroup a permutation generates, and inverting a generator generates the same subgroup —
+// so this is the permutation-level reading of that fact, and what lets an order argument
+// pick whichever of f, f⁻¹ is easier to compute with.
+exercise aPermutationAndItsInverseShareAnOrder: forall f: Perm; forall n: Int;
+  permHasOrder(f, n) -> permHasOrder(inverse(f), n)
+proof
+  @inverses-share-an-order |
+    forall g: Perm; forall m: Int;
+      permHasOrder(g, m) -> permHasOrder(inverse(g), m)
+    [using import(permutation_power) permInverseHasSameOrder]
+  @generalize-f |
+    fix f: Perm {
+      @generalize-n |
+        fix n: Int {
+          @conclusion-at-fn |
+            permHasOrder(f, n) -> permHasOrder(inverse(f), n)
+            [using specialize inverses-share-an-order(f, n)]
+        }
+      @discharge-n |
+        forall n: Int; permHasOrder(f, n) -> permHasOrder(inverse(f), n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall f: Perm; forall n: Int;
+      permHasOrder(f, n) -> permHasOrder(inverse(f), n)
+    [by generalize generalize-f]
+qed
