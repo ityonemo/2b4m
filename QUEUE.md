@@ -164,16 +164,33 @@ A file named as a canonicalizer's THEORY has its well-known fact names cited by 
 proof that runs the tactic against it — cross-file, with no source token spelling them. The
 theories in use, and the file each resolves to:
 
-| theory | file | call sites |
-|---|---|---|
-| `real` | `std/real.b4m` | 364 + 18 quantified |
-| `integer` | `std/integer.b4m` | 64 |
-| `rational` | `std/rational.b4m` | 58 |
-| `complex` | `std/complex.b4m` | 31 + 7 quantified |
-| `ring_commutative` | `std/ring/commutative.b4m` | 16 |
-| `absolute` | `std/real/sequence/series/absolute.b4m` | 11 |
-| `peano` | `std/peano.b4m` | 17 arithmetic + 9 polynomial |
-| `field` | `std/field.b4m` | 8 |
+| theory | file |
+|---|---|
+| `real` | `std/real.b4m` |
+| `integer` | `std/integer.b4m` |
+| `rational` | `std/rational.b4m` |
+| `complex` | `std/complex.b4m` |
+| `ring_commutative` | `std/ring/commutative.b4m` |
+| `absolute` | `std/real/sequence/series/absolute.b4m` |
+| `peano` | `std/peano.b4m` |
+| `field` | `std/field.b4m` |
+| `ordering` | `std/peano/order.b4m` |
+| `parity` | `std/peano/parity.b4m` |
+| `int_divides` | `std/integer/divides.b4m` |
+
+**DERIVE THIS LIST FROM THE WHOLE REPO, NOT FROM `std/`.** The last three are protected only by
+citers under `tests/`, which no std-scoped query can see — batch 1 deleted
+`std/peano/order.b4m`'s `addIsCommutative` on a green library sweep and broke
+`tests/cases/tactics/farkas/farkas_sum.b4m`, whose `[using arithmetic(ordering)]` needs it. The
+command that produces the list:
+
+```
+grep -rhoE "using (polynomial|polynomial_quantified|arithmetic|definition_consistency)\([a-z_]+\)" \
+  --include=*.b4m --include=*.md std/ aata/ examples/ tests/ | sed -E 's/.*\(//; s/\)//' | sort -u
+```
+
+**So the batch gate is `check std --library` AND `zig build test`.** The library sweep alone is
+not enough.
 
 **Do not demote or delete a ring/order axiom name in one of these.** Batch 1 tried it on 28 such
 theorems (`negAdd`, `negNeg`, `mulZeroLeft`, `addZeroRight`, … in `ring/commutative.b4m`,
@@ -202,7 +219,8 @@ Work the list in batches. For each name in a batch:
 
 **TWO CORRECTIONS TO THE METHOD, both from batch 1:**
 
-- **A per-file `check` is NOT sufficient; the batch gate must be `check std --library`.**
+- **A per-file `check` is NOT sufficient; the batch gate is `check std --library` AND
+  `zig build test`.**
   `std/integer/sum.b4m` passed its own check with an alias removed and failed the library sweep,
   because the generated proof that needed it only materializes in a whole-library run.
 - **A canonicalizer resolves its well-known names in the THEORY's scope, not the citing file's.**
