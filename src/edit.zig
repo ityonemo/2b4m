@@ -46,6 +46,9 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const lexer = @import("lexer.zig");
+const ast = @import("ast.zig");
+const parser = @import("parser.zig");
+const diagnostics = @import("diagnostics.zig");
 const Token = lexer.Token;
 const fmt_mod = @import("fmt.zig");
 
@@ -1234,6 +1237,185 @@ pub fn deleteStep(
             arena,
             "deleted step `{s}` from '{s}' ({d} line(s)); nothing cited it\n",
             .{ label, theorem, std.mem.count(u8, source[span.start..span.end], "\n") },
+        ),
+        .ok = true,
+    };
+}
+
+// -- delete-lemma -------------------------------------------------------------
+
+/// Collect every CITATION-SLOT token in a step tree. The slots are exactly the
+/// places a fact name may legally appear as a reference: `refs` (what the rule
+/// consumes), the `rule` token itself (`[by cite X]` puts the name there for
+/// some spellings), `schema` (an `instantiation`'s target), and `fallback`
+/// (`arithmetic`'s manual certificate).
+///
+/// WHY THE AST AND NOT A TOKEN SCAN. A bare-token search cannot tell a citation
+/// from a same-spelled STEP LABEL, `fix` BINDER, or symbol inside a formula —
+/// and all three occur. Measured on a fixture: a decoy proof with a step
+/// `@targetLemma` beside a real `[by cite targetLemma]` makes a token scan
+/// report two citers where there is one, which would refuse a safe deletion.
+/// The AST separates `Step.label` and `FixBlock.name` from `Claim.refs` by
+/// construction, so the search is positional rather than textual.
+fn collectRefs(arena: Allocator, steps: []const ast.Step, out: *std.ArrayList(lexer.Token)) Allocator.Error!void {
+    for (steps) |step| switch (step.body) {
+        .claim => |c| {
+            try out.append(arena, c.rule);
+            for (c.refs) |r| try out.append(arena, r);
+            if (c.schema) |sc| try out.append(arena, sc);
+            if (c.fallback) |fb| try out.append(arena, fb);
+        },
+        .assume => |b| try collectRefs(arena, b.steps, out),
+        .fix => |b| try collectRefs(arena, b.steps, out),
+        .unpack => |b| {
+            // `unpack x: S from <step>` — the `from` IS a reference
+            try out.append(arena, b.from);
+            try collectRefs(arena, b.steps, out);
+        },
+        .case => |b| {
+            // `case <disj> { arms }` — the eliminated disjunction IS a reference
+            try out.append(arena, b.disj);
+            for (b.arms) |arm| try collectRefs(arena, arm.steps, out);
+        },
+    };
+}
+
+/// Every top-level declaration whose body CITES `name`, found through the AST.
+///
+/// Also covers the non-proof routes a lemma could in principle be named by: a
+/// `model` block's obligation discharges (`src <- localThm`) and a `fact`
+/// alias's target. Both are REJECTED by the engine for a lemma, so finding one
+/// means the file is already broken — but reporting it is better than deleting
+/// out from under it.
+fn lemmaCiters(
+    arena: Allocator,
+    source: []const u8,
+    decls: []const ast.Decl,
+    name: []const u8,
+) Allocator.Error![][]const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    for (decls) |decl| {
+        var hits: std.ArrayList(lexer.Token) = .empty;
+        const owner: []const u8 = switch (decl) {
+            .theorem => |t| switch (t) {
+                .local => |l| blk: {
+                    try collectRefs(arena, l.steps, &hits);
+                    break :blk tokenText(source, l.fact.name);
+                },
+                .alias => |a| blk: {
+                    try hits.append(arena, a.target);
+                    break :blk tokenText(source, a.name);
+                },
+            },
+            .fact => |a| blk: {
+                try hits.append(arena, a.target);
+                break :blk tokenText(source, a.name);
+            },
+            .model => |m| blk: {
+                for (m.obligations) |o| try hits.append(arena, o.target);
+                break :blk tokenText(source, m.name);
+            },
+            else => continue,
+        };
+        // never count the declaration against itself
+        if (std.mem.eql(u8, owner, name)) continue;
+        for (hits.items) |tok| {
+            if (!spelledToken(source, tok, name)) continue;
+            var already = false;
+            for (list.items) |seen| if (std.mem.eql(u8, seen, owner)) {
+                already = true;
+            };
+            if (!already) try list.append(arena, owner);
+            break;
+        }
+    }
+    return list.toOwnedSlice(arena);
+}
+
+/// A token's source text, quotes and all.
+fn tokenText(source: []const u8, tok: lexer.Token) []const u8 {
+    return source[tok.start..tok.end];
+}
+
+/// Does `tok` name `want`? Matches the WHOLE spelling, so a qualified
+/// `ns.want` (one token) is not a match — correct here, since a qualified name
+/// can never reach a lemma.
+fn spelledToken(source: []const u8, tok: lexer.Token, want: []const u8) bool {
+    return std.mem.eql(u8, tokenText(source, tok), want);
+}
+
+/// `2b4m edit delete-lemma <file> <name>` — remove a `lemma` nothing cites.
+///
+/// Mechanizes the engine's own `lemma 'X' is never cited in this file`, which
+/// names deletion as one of its three repairs. REFUSES when some declaration
+/// cites it, naming them.
+///
+/// LEMMAS ONLY, and that restriction is what makes the operation SOUND rather
+/// than merely cautious. A `lemma` is file-local by language rule — enforced at
+/// four independent sites: a cross-file cite is rejected, a `fact` re-export of
+/// one is rejected, a `model` cannot map it, and the uncited check above reads
+/// the same scope — so "nothing in this file cites it" IS "nothing cites it",
+/// and a single-file scan is a COMPLETE citation search.
+///
+/// No such scan exists for a `theorem`. A theorem is reachable by qualified
+/// name, through `using import`, through a `fact` re-export, through a model's
+/// `<-`, and by WELL-KNOWN NAME from an accelerant's generated proof — that last
+/// one spelled by no source token anywhere, so even a whole-corpus grep cannot
+/// see it. Deleting a theorem on the strength of a local scan would be a
+/// soundness claim the search cannot support, so this refuses one and says to
+/// demote it first with `edit local`, where the uncited check then reports
+/// honestly whether anything was reaching it.
+///
+/// Default `--norevert`, for `delete-step`'s reason: you delete EXPECTING
+/// breakage, and what the check then reports — which lemmas only this one kept
+/// alive — is the answer you were after.
+pub fn deleteLemma(arena: Allocator, source: []const u8, name: []const u8) Allocator.Error!Result {
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const fact = findProofFact(decls, name) orelse
+        return err(arena, "'{s}' is not declared in this file as a theorem or lemma\n", .{name});
+
+    if (fact.kind != .lemma) {
+        return err(
+            arena,
+            "'{s}' is a `{s}`, not a `lemma`, so a single-file scan cannot prove nothing cites it:\n" ++
+                "  a theorem is reachable by qualified name, `using import`, a `fact` re-export, a\n" ++
+                "  model's `<-`, and by well-known name from an accelerant's generated proof — which\n" ++
+                "  no source token spells.\n" ++
+                "  demote it first (`2b4m edit local <file> {s}`); the uncited-lemma check then reports\n" ++
+                "  whether anything was reaching it.\n",
+            .{ name, fact.kind.spelling(), name },
+        );
+    }
+
+    // THE SEARCH IS AST-BASED, the splice offset-based. Parsing here is what
+    // makes "nothing cites it" a positional claim about citation slots rather
+    // than a textual one about spellings.
+    const sink = try arena.create(diagnostics.Sink);
+    sink.* = .init(arena);
+    var p: parser.Parser = .init(arena, source, sink);
+    const parsed = p.parseFile() catch
+        return err(arena, "'{s}' does not parse, so its citations cannot be read; fix the file first\n", .{name});
+
+    const citers = try lemmaCiters(arena, source, parsed.decls, name);
+    if (citers.len > 0) {
+        var report: std.Io.Writer.Allocating = .init(arena);
+        report.writer.print("error: lemma '{s}' is cited by {d} declaration(s), so deleting it would break them:\n", .{ name, citers.len }) catch return error.OutOfMemory;
+        for (citers) |c| report.writer.print("  {s}\n", .{c}) catch return error.OutOfMemory;
+        report.writer.writeAll("  (delete those first, or rewrite them not to cite it)\n") catch return error.OutOfMemory;
+        return .{ .source = null, .text = try report.toOwnedSlice(), .ok = false };
+    }
+
+    const span = lineSpan(source, fact.start, fact.end);
+    var out: std.Io.Writer.Allocating = .init(arena);
+    out.writer.writeAll(source[0..span.start]) catch return error.OutOfMemory;
+    out.writer.writeAll(source[span.end..]) catch return error.OutOfMemory;
+    return .{
+        .source = try out.toOwnedSlice(),
+        .text = try std.fmt.allocPrint(
+            arena,
+            "deleted lemma `{s}` ({d} line(s), its comment included); nothing cited it\n",
+            .{ name, std.mem.count(u8, source[span.start..span.end], "\n") },
         ),
         .ok = true,
     };

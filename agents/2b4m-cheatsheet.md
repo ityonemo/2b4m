@@ -116,6 +116,7 @@ request and then CHECKS the result, which is the property a script does not have
 | add a nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |
 | add a theorem/lemma/exercise/axiom/hole/model | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
 | remove a dead step | `2b4m edit delete-step <file> <theorem> <label>` |
+| remove a dead lemma | `2b4m edit delete-lemma <file> <name>` |
 | lemma → theorem + `intheory` | `2b4m edit export <file> <name>` |
 | theorem → lemma, drop `intheory` | `2b4m edit local <file> <name>` |
 | relocate a proof between files | `2b4m edit move <from> <name> <to>` |
@@ -173,12 +174,18 @@ class a structural edit does. Plain `2b4m check` is still the finish line.
 
 **THREE check policies, sorted by "do you expect this to check?"** `rename`/`prune`/`replace`
 REVERT on failure (a broken transformation is never wanted).
-`delete-step`/`insert-step`/`insert-block`/`new-fact` KEEP it — you expect it may not check,
+`delete-step`/`delete-lemma`/`insert-step`/`insert-block`/`new-fact` KEEP it — you expect it may not check,
 and what depended on the thing you changed IS the answer, so reverting discards it.
 `export`/`local` run NO CHECK: `export` only widens visibility so nothing can break, and
 `local` can only break a LIBRARY (an orphaned axiom), which a per-file `--fast` run would
 paper over with a green line. Both say "no check run" so silence isn't read as a pass.
 
+- **`delete-lemma` is LEMMAS ONLY, and that is a soundness property.** A lemma is file-local by
+  language rule, so a single-file search is COMPLETE; a `theorem` is reachable by qualified name,
+  `using import`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's
+  generated proof (spelled by no source token), so one is refused outright with `edit local` named
+  as the first step. The search reads the AST's CITATION SLOTS, so a step label or `fix` binder
+  spelled like the lemma is not a citer.
 - **`delete-step` refuses a step anything cites**, naming the citers — the value over
   `sed -i '/@label/,+2d'`. It mechanizes the engine's own `unused fact: step 'X' is never
   used`, so the input is a diagnostic you already have. Block steps are refused by the same

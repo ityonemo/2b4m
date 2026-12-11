@@ -42,6 +42,7 @@ transformation that broke the file.
 | appending a theorem + its `intheory`, or an axiom/hole/model into the header | `… \| 2b4m edit new-fact <file> [before-name] [--after <ident>]` |
 | deleting an orphaned alias by hand | `2b4m edit prune <file>` |
 | deleting a dead step by line number | `2b4m edit delete-step <file> <theorem> <label>` |
+| deleting a dead lemma and its comment | `2b4m edit delete-lemma <file> <name>` (lemmas only) |
 | flipping `lemma`/`theorem` and its `intheory` line | `2b4m edit export` / `2b4m edit local <file> <name>` |
 | extracting a proof from a probe file and splicing it into `std/` | `2b4m edit move <from> <name> <to>` |
 
@@ -82,7 +83,7 @@ the correct shape of the work, not a failure to optimize.**
 
 **IF `2b4m edit` CANNOT EXPRESS THE EDIT, STOP AND SAY SO IN ONE SENTENCE.** Do not look for
 another way through. A stall is the correct outcome, and the gap is worth a minute of the
-user's time — `delete-step`, `export`, `local`, `new-fact` and `move` were all found exactly
+user's time — `delete-step`, `delete-lemma`, `export`, `local`, `new-fact` and `move` were all found exactly
 that way, each after a scripted edit that should have been a report instead.
 
 **THE DISCIPLINE APPLIES TO AUTHORING, NOT JUST REPAIR.** The measured relapse was not

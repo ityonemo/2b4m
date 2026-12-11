@@ -115,6 +115,7 @@ const edit_usage =
     "       2b4m edit insert-block <file> <theorem> <before-label> [--closer <label>]\n" ++
     "       2b4m edit new-fact <file> [before-name] [--after <ident>]  # theorem/lemma/axiom/hole/model on stdin\n" ++
     "       2b4m edit delete-step <file> <theorem> <label>       # refuses a step anything cites\n" ++
+    "       2b4m edit delete-lemma <file> <name>                 # lemmas only; refuses if cited\n" ++
     "       2b4m edit export <file> <name>                       # -> theorem + intheory (no check)\n" ++
     "       2b4m edit local <file> <name>                        # -> lemma, drop intheory (no check)\n" ++
     "       2b4m edit exercise <file> <name>                     # -> exercise, drop intheory (no check)\n" ++
@@ -134,7 +135,7 @@ const edit_usage =
 fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
     if (rest.len == 0) return fail("{s}", .{edit_usage});
 
-    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"export", local, exercise, move };
+    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"delete-lemma", @"export", local, exercise, move };
     const op = std.meta.stringToEnum(Op, rest[0]) orelse
         return fail("error: unknown edit operation '{s}'\n{s}", .{ rest[0], edit_usage });
 
@@ -151,7 +152,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     // `export`/`local` run NO CHECK at all (see `checks_result` below).
     var revert = switch (op) {
         .rename, .prune, .replace => true,
-        .@"insert-step", .@"insert-block", .@"new-fact", .@"delete-step" => false,
+        .@"insert-step", .@"insert-block", .@"new-fact", .@"delete-step", .@"delete-lemma" => false,
         .@"export", .local, .exercise => false,
         // `move` runs its own two-file path below and reverts BOTH on failure
         .move => true,
@@ -199,7 +200,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .prune, .replace => 1,
         .@"insert-step", .@"insert-block", .@"delete-step" => 3,
         .@"new-fact" => 1,
-        .@"export", .local, .exercise => 2,
+        .@"export", .local, .exercise, .@"delete-lemma" => 2,
         .move => 3,
     };
     const max: usize = if (op == .@"new-fact") 2 else want;
@@ -284,6 +285,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         .@"insert-block" => try b4m.edit.insertBlock(arena, source, positional.items[1], positional.items[2], stdin, closer),
         .@"new-fact" => try b4m.edit.newFact(arena, source, stdin, if (positional.items.len == 2) positional.items[1] else null, after),
         .@"delete-step" => try b4m.edit.deleteStep(arena, source, positional.items[1], positional.items[2]),
+        .@"delete-lemma" => try b4m.edit.deleteLemma(arena, source, positional.items[1]),
         .@"export" => try b4m.edit.exportFact(arena, source, positional.items[1]),
         .local => try b4m.edit.localizeFact(arena, source, positional.items[1]),
         .exercise => try b4m.edit.exerciseFact(arena, source, positional.items[1]),

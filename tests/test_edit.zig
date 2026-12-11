@@ -38,6 +38,10 @@ const moved_to = "tests/cases/edit/moved-to.b4m";
 /// declaring what it will prove and proving it. Deliberately red in exactly one way
 /// (`forwarded theorem … is never defined`), so `new-fact` fulfilling the promise is testable.
 const promised = "tests/cases/edit/promised.b4m";
+/// the DELETE-LEMMA fixture: a dead lemma whose name is also a step label's spelling (the
+/// case that separates an AST walk from a token scan), a cited lemma deletion must refuse,
+/// and a theorem it must refuse outright. Deliberately red in exactly one way: the dead lemma.
+const deletable = "tests/cases/edit/deletable-lemma.b4m";
 
 pub fn addTests(
     b: *std.Build,
@@ -416,6 +420,45 @@ pub fn addTests(
         "at most one",
     );
 
+
+    // -- delete-lemma -----------------------------------------------------------
+    // LEMMAS ONLY, and the restriction is the soundness argument: a lemma is
+    // file-local by language rule, so a single-file search is COMPLETE. The
+    // fixture's dead lemma shares its spelling with a step label, which a token
+    // scan would miscount as a citer and refuse.
+    ctx.okContains(
+        &.{ "edit", "delete-lemma", deletable, "theDeadLemma", "--dry-run" },
+        "deleted lemma `theDeadLemma`",
+    );
+    // the comment goes with it
+    ctx.okContains(
+        &.{ "edit", "delete-lemma", deletable, "theDeadLemma", "--dry-run" },
+        "its comment included",
+    );
+    // deleting the dead lemma makes the file CHECK — the repair really is a repair
+    ctx.okContains(
+        &.{ "edit", "delete-lemma", deletable, "theDeadLemma", "--into", "zig-out/edit-lemma-deleted.b4m" },
+        "check",
+    );
+    // a CITED lemma is refused, named
+    ctx.failContains(
+        &.{ "edit", "delete-lemma", deletable, "theCitedLemma" },
+        "theExportedLaw",
+    );
+    // a THEOREM is refused outright: no local search can prove one unreached
+    ctx.failContains(
+        &.{ "edit", "delete-lemma", deletable, "theExportedLaw" },
+        "not a `lemma`",
+    );
+    // and it names the repair
+    ctx.failContains(
+        &.{ "edit", "delete-lemma", deletable, "theExportedLaw" },
+        "edit local",
+    );
+    ctx.failContains(
+        &.{ "edit", "delete-lemma", deletable, "noSuchThing" },
+        "not declared in this file",
+    );
 
     // -- delete-step ------------------------------------------------------------
     // Mechanizes the engine's own `unused fact: step 'X' is never used`. The
