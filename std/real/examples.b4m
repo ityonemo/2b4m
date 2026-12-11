@@ -21,6 +21,10 @@ oper prev = real.prev
 oper sub = real.sub
 oper max = real.max
 oper min = real.min
+oper recip = real.recip
+oper div = real.div
+const TWO = real.TWO
+pred nonzero = real.nonzero
 pred less_than = real.less_than
 pred isRational = real.isRational
 pred isInteger = real.isInteger
@@ -38,6 +42,7 @@ fact isIntegerOne = real.isIntegerOne
 fact isIntegerAdd = real.isIntegerAdd
 fact isIntegerMul = real.isIntegerMul
 fact isIntegerNeg = real.isIntegerNeg
+fact integerInduction = real.integerInduction
 fact isIntegerSucc = real.isIntegerSucc
 fact isIntegerPrev = real.isIntegerPrev
 fact isNaturalZero = real.isNaturalZero
@@ -711,4 +716,243 @@ proof
       (less_than(ZERO, x) -> less_than(neg(x), ZERO)) and
       (less_than(a, b) iff less_than(ZERO, add(b, neg(a))))
     [by generalize generalize-a]
+qed
+
+// ===========================================================================
+// real: induction in both directions over the integer cut
+// ===========================================================================
+
+// `integerInduction` instantiated at a CONJUNCTION, so each step must re-establish both
+// halves. Where `naturalInduction` climbs only upward, this schema takes a predecessor step
+// too, and one instantiation then reaches the negative integers — the reason ℤ needs its own
+// principle rather than reusing ℕ's. Carrying the conjunction through is what makes the
+// induction do the work rather than decorate a closure argument.
+exercise integersAreClosedInBothDirectionsByInduction: forall n: Real;
+  isInteger(n) -> (isInteger(succ(n)) and isInteger(prev(n)))
+proof
+  @base-case |
+    isInteger(succ(ZERO)) and isInteger(prev(ZERO))
+    [using tautology zero-up zero-down]
+  @zero-is-integer |
+    isInteger(ZERO)
+    [by cite isIntegerZero]
+  @zero-up |
+    isInteger(succ(ZERO))
+    [using specialize isIntegerSucc(ZERO) zero-is-integer]
+  @zero-down |
+    isInteger(prev(ZERO))
+    [using specialize isIntegerPrev(ZERO) zero-is-integer]
+  @successor-step |
+    fix k: Real {
+      @given-k-integer |
+        assume isInteger(k) {
+          @given-hypothesis-up |
+            assume isInteger(succ(k)) and isInteger(prev(k)) {
+              @k-is-integer |
+                isInteger(k)
+                [by hypothesis given-k-integer]
+              @k-up |
+                isInteger(succ(k))
+                [using specialize isIntegerSucc(k) k-is-integer]
+              @k-up-twice |
+                isInteger(succ(succ(k)))
+                [using specialize isIntegerSucc(succ(k)) k-up]
+              @k-up-then-down |
+                isInteger(prev(succ(k)))
+                [using specialize isIntegerPrev(succ(k)) k-up]
+              @both-at-successor |
+                isInteger(succ(succ(k))) and isInteger(prev(succ(k)))
+                [using tautology k-up-twice k-up-then-down]
+            }
+          @step-up-at-k |
+            (isInteger(succ(k)) and isInteger(prev(k))) ->
+              (isInteger(succ(succ(k))) and isInteger(prev(succ(k))))
+            [by discharge given-hypothesis-up]
+        }
+      @guarded-step-up |
+        isInteger(k) ->
+          (isInteger(succ(k)) and isInteger(prev(k))) ->
+          (isInteger(succ(succ(k))) and isInteger(prev(succ(k))))
+        [by discharge given-k-integer]
+    }
+  @successor-step-for-all-k |
+    forall k: Real;
+      isInteger(k) ->
+      (isInteger(succ(k)) and isInteger(prev(k))) ->
+      (isInteger(succ(succ(k))) and isInteger(prev(succ(k))))
+    [by generalize successor-step]
+  @predecessor-step |
+    fix k: Real {
+      @given-k-integer-down |
+        assume isInteger(k) {
+          @given-hypothesis-down |
+            assume isInteger(succ(k)) and isInteger(prev(k)) {
+              @k-is-integer-down |
+                isInteger(k)
+                [by hypothesis given-k-integer-down]
+              @k-down |
+                isInteger(prev(k))
+                [using specialize isIntegerPrev(k) k-is-integer-down]
+              @k-down-then-up |
+                isInteger(succ(prev(k)))
+                [using specialize isIntegerSucc(prev(k)) k-down]
+              @k-down-twice |
+                isInteger(prev(prev(k)))
+                [using specialize isIntegerPrev(prev(k)) k-down]
+              @both-at-predecessor |
+                isInteger(succ(prev(k))) and isInteger(prev(prev(k)))
+                [using tautology k-down-then-up k-down-twice]
+            }
+          @step-down-at-k |
+            (isInteger(succ(k)) and isInteger(prev(k))) ->
+              (isInteger(succ(prev(k))) and isInteger(prev(prev(k))))
+            [by discharge given-hypothesis-down]
+        }
+      @guarded-step-down |
+        isInteger(k) ->
+          (isInteger(succ(k)) and isInteger(prev(k))) ->
+          (isInteger(succ(prev(k))) and isInteger(prev(prev(k))))
+        [by discharge given-k-integer-down]
+    }
+  @predecessor-step-for-all-k |
+    forall k: Real;
+      isInteger(k) ->
+      (isInteger(succ(k)) and isInteger(prev(k))) ->
+      (isInteger(succ(prev(k))) and isInteger(prev(prev(k))))
+    [by generalize predecessor-step]
+  @conclusion |
+    forall n: Real; isInteger(n) -> (isInteger(succ(n)) and isInteger(prev(n)))
+    [using instantiation
+      integerInduction(fun q: Real => isInteger(succ(q)) and isInteger(prev(q)))
+      base-case successor-step-for-all-k predecessor-step-for-all-k]
+qed
+
+// ===========================================================================
+// real: nonzero differences, reciprocals, and the sign of a quotient
+// ===========================================================================
+
+// A nonzero difference means the values differ, and the rationals are closed under reciprocals
+// away from zero. Both are GUARD facts as much as order facts: `recip` cannot be written at
+// all without the nonzero witness, so closure and the guard arrive together.
+exercise aNonzeroDifferenceSeparatesAndReciprocalsStayRational: forall a, b: Real;
+  (nonzero(sub(a, b)) -> a != b) and
+  (isRational(a) -> nonzero(a) -> isRational(recip(a)))
+proof
+  @difference-separates |
+    forall x, y: Real; nonzero(sub(x, y)) -> x != y
+    [using import(real) aNonzeroDifferenceMeansUnequal]
+  @reciprocal-stays-rational |
+    forall x: Real; isRational(x) -> nonzero(x) -> isRational(recip(x))
+    [using import(real) isRationalRecipNonzero]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @separated |
+            nonzero(sub(a, b)) -> a != b
+            [using specialize difference-separates(a, b)]
+          @still-rational |
+            isRational(a) -> nonzero(a) -> isRational(recip(a))
+            [using specialize reciprocal-stays-rational(a)]
+          @conclusion-at-ab |
+            (nonzero(sub(a, b)) -> a != b) and
+              (isRational(a) -> nonzero(a) -> isRational(recip(a)))
+            [using tautology separated still-rational]
+        }
+      @discharge-b |
+        forall b: Real;
+          (nonzero(sub(a, b)) -> a != b) and
+          (isRational(a) -> nonzero(a) -> isRational(recip(a)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real;
+      (nonzero(sub(a, b)) -> a != b) and
+      (isRational(a) -> nonzero(a) -> isRational(recip(a)))
+    [by generalize generalize-a]
+qed
+
+// A quotient of a nonnegative takes the SIGN OF ITS DIVISOR: nonnegative over a positive stays
+// nonnegative, nonnegative over a negative turns nonpositive. Stating the pair is the point —
+// the sign rule is a single fact about division, and half of it is the half everyone forgets.
+// A half is also at most one, the smallest concrete instance of the positive case.
+exercise aQuotientTakesTheSignOfItsDivisor: forall x, d: Real;
+  nonzero(d) ->
+  ((less_than(ZERO, d) -> less_or_equal(ZERO, x) ->
+  less_or_equal(ZERO, div(x, d))) and
+  (less_than(d, ZERO) -> less_or_equal(ZERO, x) ->
+  less_or_equal(div(x, d), ZERO)))
+proof
+  @positive-divisor |
+    forall u, v: Real;
+      nonzero(v) -> less_than(ZERO, v) -> less_or_equal(ZERO, u) ->
+      less_or_equal(ZERO, div(u, v))
+    [using import(real) aQuotientOfANonnegativeByAPositiveIsNonnegative]
+  @negative-divisor |
+    forall u, v: Real;
+      nonzero(v) -> less_than(v, ZERO) -> less_or_equal(ZERO, u) ->
+      less_or_equal(div(u, v), ZERO)
+    [using import(real) aQuotientOfANonnegativeByANegativeIsNonpositive]
+  @generalize-x |
+    fix x: Real {
+      @generalize-d |
+        fix d: Real {
+          @given-d-nonzero |
+            assume nonzero(d) {
+              @d-is-nonzero |
+                nonzero(d)
+                [by hypothesis given-d-nonzero]
+              @stays-nonnegative |
+                less_than(ZERO, d) -> less_or_equal(ZERO, x) ->
+                  less_or_equal(ZERO, div(x, d))
+                [using specialize positive-divisor(x, d) d-is-nonzero]
+              @turns-nonpositive |
+                less_than(d, ZERO) -> less_or_equal(ZERO, x) ->
+                  less_or_equal(div(x, d), ZERO)
+                [using specialize negative-divisor(x, d) d-is-nonzero]
+              @both-signs |
+                (less_than(ZERO, d) -> less_or_equal(ZERO, x) ->
+                  less_or_equal(ZERO, div(x, d))) and
+                  (less_than(d, ZERO) -> less_or_equal(ZERO, x) ->
+                  less_or_equal(div(x, d), ZERO))
+                [using tautology stays-nonnegative turns-nonpositive]
+            }
+          @conclusion-at-xd |
+            nonzero(d) ->
+              ((less_than(ZERO, d) -> less_or_equal(ZERO, x) ->
+              less_or_equal(ZERO, div(x, d))) and
+              (less_than(d, ZERO) -> less_or_equal(ZERO, x) ->
+              less_or_equal(div(x, d), ZERO)))
+            [by discharge given-d-nonzero]
+        }
+      @discharge-d |
+        forall d: Real;
+          nonzero(d) ->
+          ((less_than(ZERO, d) -> less_or_equal(ZERO, x) ->
+          less_or_equal(ZERO, div(x, d))) and
+          (less_than(d, ZERO) -> less_or_equal(ZERO, x) ->
+          less_or_equal(div(x, d), ZERO)))
+        [by generalize generalize-d]
+    }
+  @conclusion |
+    forall x, d: Real;
+      nonzero(d) ->
+      ((less_than(ZERO, d) -> less_or_equal(ZERO, x) ->
+      less_or_equal(ZERO, div(x, d))) and
+      (less_than(d, ZERO) -> less_or_equal(ZERO, x) ->
+      less_or_equal(div(x, d), ZERO)))
+    [by generalize generalize-x]
+qed
+
+// A half is at most one — the smallest concrete instance of the positive-divisor sign rule,
+// and a guard exercise in its own right: `recip(TWO)` cannot be written without `twoIsNonzero`
+// in hand, so the bridge from the axiom to the predicate is part of the statement's cost.
+exercise aHalfIsAtMostOne: less_or_equal(recip(TWO), ONE)
+proof
+  @two-is-nonzero |
+    nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @conclusion |
+    less_or_equal(recip(TWO), ONE)
+    [using import(real) halfIsAtMostOne]
 qed
