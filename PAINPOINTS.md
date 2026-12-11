@@ -2313,3 +2313,36 @@ does a failed dummy run pollute the demand graph it is being read from).
 `[using polynomial(T)]`/`[using arithmetic(T)]`, reporting a lemma as uncited that a reader can
 see cited. `check --trace-facts` is the authority — it reports what each citation actually
 resolved to.
+
+## 55. The AXIOM/DEFINITION EXERCISER: unreached by design, and no citation query can see it
+
+A theorem whose role is to make a DECLARED axiom or DEFINITION CLAUSE legitimate under
+`check <dir> --library`. Nothing cites it — that is the point, not a defect — so every citation
+query reports it unreached and an export-hygiene sweep that trusts the query deletes it.
+
+**The tell, and it is predictive:** a per-carrier INTERFACE file, whose declarations are
+prefixed for the carrier (`c*` for ℂ, `r*` for ℝ, `*InA`/`*InB`/`*InC` for abstract rings) and
+whose theorems restate a generic theory's laws at that carrier. Those theorems are the only
+consumers of the carrier's own `oper`/`define`/`axiom` declarations.
+
+**Four measured instances:**
+
+| file | theorems | orphans if deleted |
+|---|---|---|
+| `std/complex/polynomial.b4m` | 33 | 36 — definition clauses AND axioms, ℂ's whole polynomial vocabulary |
+| `std/real/polynomial.b4m` | 29 | same shape, not re-measured |
+| `std/ring/isomorphism.b4m` | 6 | 21 ring axioms across sorts A, B, C |
+| `std/group/isomorphism.b4m` | 1 (`compositePreservesIdentity`) | `opKIdentityLeft`, `opKInverseLeft` |
+
+**THE GATE SEQUENCE FOR ANY DELETION IS BOTH, and neither substitutes:**
+
+- `check std --library` catches an orphaned axiom or definition clause
+- `zig build test` catches a broken citer that no std-scoped query sees — `tests/` is outside
+  every `query cites std` scope, and `std/subgroup.b4m`'s `opAssoc`/`opIdentityLeft`/
+  `opInverseLeft` are reached ONLY from `tests/cases/model/model_subgroup_transfer.b4m`
+
+Both near-misses in this class passed one gate and failed the other.
+
+**Consequence for the planned no-uncited-theorems commit flag:** it must not trip on this
+category, which means the flag cannot be a pure citation query. The honest discriminator is
+"would deleting this orphan a `--library` declaration?", which is only answerable by trying it.
