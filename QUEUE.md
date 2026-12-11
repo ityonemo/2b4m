@@ -109,8 +109,19 @@ what an alias is FOR, not over-export.
 | **own-file-only citers** | **928** | OVER-EXPORTED: cited, but only from inside their own file, so `lemma` is the right keyword |
 | cross-file citers | 1867 | genuinely exported and genuinely used — leave alone |
 
-Of the 1879 `fact` aliases: **349 uncited** (a dead re-export — `2b4m edit prune <file>` removes
-these mechanically, which is the cheapest part of the sweep) and 1530 cited.
+Of the 1879 `fact` aliases: **349 uncited**, 1530 cited.
+
+**AN UNCITED ALIAS IS STILL A JUDGEMENT, NOT A PRUNE.** Three reasons, and each bites:
+
+- **`2b4m edit prune` does not implement this list.** It drops an alias no other token in THAT
+  FILE spells; the report's "uncited" means no citer anywhere in `std/`. An alias can be
+  spelled in its own file and still be uncited by std, and vice versa.
+- **The alias may be the convenience surface a caller is meant to use.** `std/complex.b4m`
+  re-exports a block of `std/complex/modulus.b4m` facts that nothing in std takes, because
+  `aata/` imports `complex_modulus` directly. Deleting them decides whether `complex.b4m`
+  presents modulus facts at all — a design question about the file's interface.
+- **An accelerant's generated proof cites by WELL-KNOWN NAME**, so a load-bearing alias can
+  read as uncited. See the blind-spot note below; strict `check <file>` is what settles one.
 
 ZERO uncited nodes sit in an examples file, because those are now `exercise` and an exercise is
 not an askable node. Concentration is in the number tower, where each carrier re-proves an
@@ -146,6 +157,22 @@ other direction.
 **THE PILOT'S SHAPE, to copy:** `std/real/differentiable/examples.b4m` restates each headline
 verbatim and closes it with one `[using import(...) <name>]`, as an `exercise`. Reachability is
 the point; a contrived instance would prove less and rot faster.
+
+### THE METHOD, per batch (user's, 2026-12-11)
+
+Work the list in batches. For each name in a batch:
+
+0. **If it is obviously a headliner, build its `examples.b4m` entry** and stop — the name stays
+   a `theorem`, now reached.
+1. **Confirm nothing outside std wants it.** `2b4m query cites <file>:<name> aata` and
+   `2b4m query cites <file>:<name> examples` must both report `(uncited)`. A hit means it is a
+   genuine export of the library and the question is closed.
+2. **Delete it.** Then, *if any name in the batch could be reached by a well-known-name citation*
+   — the file runs `[using polynomial(T)]` / `[using arithmetic(T)]`, or the name is one of the
+   ring-axiom spellings in `src/Accelerants/` — run `2b4m check std` (STRICT, not `--fast`: the
+   generated cite only has to resolve when the certificate is built).
+3. **If that check fails, restore and build an example instead.** The failure is the proof it
+   was load-bearing, and the only way the blind spot below surfaces.
 
 ### The separate finding: `std/` files no `std/` file imports
 
@@ -184,10 +211,17 @@ as enough. Under the std-only scoping these numbers replace it.)
   that is deliberate: std should stand on its own.
 - **A `model(M) src.thm` transfer IS counted**, resolved through the citing file's own import of
   the source — the substring matcher this entry used to describe could not do that.
-- **The one thing the walk cannot see** is a fact reached through a model's SOURCE namespace
-  without importing the source directly. `check --trace-facts` is the authority there; compared
-  against its 5858 resolved citations, the tool differs on three, all aliases the engine folds
-  into their origin where the report keeps the alias a node of its own.
+- **BLIND SPOT 1, the one that matters for this sweep: an accelerant's GENERATED PROOF cites by
+  WELL-KNOWN NAME.** `polynomial`, `arithmetic` and the assoc family reach for
+  `addIsCommutative`, `mulLeftSwap`, `negNeg`, `induction` and some forty more by name in the
+  citing file's scope. No source token spells them, so a fact whose only consumer is a generated
+  certificate reads as `(uncited)`. Forty-one of the uncited names below are exactly these
+  spellings. The tell is a file that runs `[using polynomial(T)]` / `[using arithmetic(T)]` and
+  carries a block of ring-axiom aliases; STRICT `check` is what settles one, which is why step 2
+  of the method exists.
+- **BLIND SPOT 2:** a fact reached through a model's SOURCE namespace without importing the
+  source directly. `check --trace-facts` is the authority for both — it reports what each
+  citation resolved to after elaboration.
 
 ### 1(b). CATALOG AND SETTLE THE NAMING CONVENTIONS, then sweep
 

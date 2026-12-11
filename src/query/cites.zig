@@ -12,8 +12,10 @@
 //!        - its FACT LIST: one entry per `theorem`, `axiom`, `hole` and `fact` alias;
 //!        - its CITATION INDEX: every position of the grammar where a fact name can stand, read
 //!          off the AST and RESOLVED through this file's own import table to a `(file, name)`
-//!          pair — never by spelling alone, since 259 of std's export names are declared in
-//!          more than one file.
+//!          pair. Never by spelling alone: a name is declared in several files at once all over
+//!          the corpus — a per-sort family gives every carrier the fact under one name, and a
+//!          model shim re-proves it again — so a name-keyed match credits each copy with all
+//!          the others' citers.
 //!   2. For each file F asked about, the files that can cite its facts are F itself and every
 //!      file whose import table names F. Their citation indices are scanned for entries that
 //!      resolve into F's fact list. No AST is touched twice.
@@ -54,8 +56,22 @@
 //! fact), `hole X cites "…"` (a string), a model's `:` symbol sides, every binder, formula
 //! name, step label and theory selector, and anything inside a comment.
 //!
-//! Pure over the AST: never elaborates, never checks. `check --trace-facts` is the authority
-//! for "what did this step actually resolve to".
+//! TWO BLIND SPOTS. This reads SOURCE TOKENS and never elaborates, so a citation no token
+//! spells is invisible:
+//!
+//!   1. AN ACCELERANT'S GENERATED PROOF CITES BY WELL-KNOWN NAME. `polynomial`, `arithmetic`
+//!      and the assoc family reach for `addIsCommutative`, `mulLeftSwap`, `negNeg`,
+//!      `induction` and some forty more by NAME in the citing file's scope (the literals in
+//!      `src/Accelerants/`). Nothing in the source spells them, so an alias or theorem whose
+//!      only consumer is a generated certificate reads as `(uncited)`. The tell is a file that
+//!      runs `[using polynomial(T)]` or `[using arithmetic(T)]` and carries a block of
+//!      ring-axiom aliases. STRICT `check <file>` is what settles one — the generated cite must
+//!      resolve for the certificate to build, where `--fast` admits the verdict without it.
+//!   2. A fact reached through a model's SOURCE namespace without importing the source
+//!      directly.
+//!
+//! `check --trace-facts` is the authority for both: it reports what each citation resolved to,
+//! after elaboration.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -135,9 +151,9 @@ pub fn cites(
     target_theorem: ?[]const u8,
     /// for the directory form, the directory whose files are the targets — independent of the
     /// citer scope. It DEFAULTS to the target's own directory, which is the export-hygiene
-    /// question — `cites std` counts only std's own citations of std's facts. A wider scope is
-    /// deliberate: `cites std .` also credits `tests/` fixtures, `scratch-*/`, a stale
-    /// `zig-out/` copy and GUIDE's worked examples (126 spurious edges, measured).
+    /// question — `cites std` counts only std's own citations of std's facts. NEVER pass `.`:
+    /// it credits `tests/` fixtures, scratch directories, a stale `zig-out/` copy and GUIDE's
+    /// worked examples. Name the directory meant — `aata`, `examples`.
     target_dir: ?[]const u8,
     /// where a `std/…` import path resolves, as the engine resolves it
     std_root: []const u8,
@@ -147,8 +163,15 @@ pub fn cites(
     // PHASE 1: parse everything once; build each file's import table, fact list and citation
     // index, and the reverse map of who imports whom.
     var parsed: std.ArrayList(Parsed) = .empty;
+    // ONE ENTRY PER FILE, KEYED ON THE NORMALIZED PATH. A caller may hand the same file twice
+    // under two spellings — the scope walk finds `./std/x.b4m` while the target was named
+    // `std/x.b4m`, and the CLI re-adds the target to guarantee it is in the set. Parsing it
+    // twice renders its facts twice and doubles every citation they carry.
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
     for (files) |f| {
         const p = try parseOne(arena, f, std_root) orelse continue;
+        const gop = try seen.getOrPut(arena, p.key);
+        if (gop.found_existing) continue;
         try parsed.append(arena, p);
     }
     var importers: std.StringHashMapUnmanaged(std.ArrayList(usize)) = .empty;
@@ -686,6 +709,21 @@ test "the citation index: a qualified ref resolves through the import table, a l
     try testing.expectEqualStrings("dir/consumer.b4m", resolveRef(&c, bare, null, null).?.file);
     try testing.expectEqualStrings("dir/provider.b4m", resolveRef(&c, bare, "prov", null).?.file);
     try testing.expect(resolveRef(&c, bare, "nope", null).?.file.ptr == c.key.ptr);
+}
+
+test "cites: a file handed in twice under two spellings is parsed once" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // what the CLI produces when the scope walk spells the target `./dir/x.b4m` and the caller
+    // named it `dir/x.b4m`: the same file, twice. Each fact must still report once.
+    const files = [_]File{
+        .{ .path = "dir/provider.b4m", .source = provider_src },
+        .{ .path = "./dir/provider.b4m", .source = provider_src },
+    };
+    const r = try cites(arena, &files, null, "never", null, "std");
+    try testing.expect(r.ok);
+    try testing.expectEqualStrings("dir/provider.b4m:never: (uncited)\n", r.text);
 }
 
 test "cites: the alias is a citation of its target and a target of its own; the chase stops at it" {
