@@ -7,6 +7,10 @@
 // Each theorem below is the smallest fact that genuinely needs the axiom it names.
 theory complex <<< "std/complex.b4m"
 theory real <<< "std/real.b4m"
+theory peano <<< "std/peano.b4m"
+theory trig_pi <<< "std/real/trig/pi.b4m"
+theory real_scaling <<< "std/real/scaling.b4m"
+theory real_units <<< "std/real/units.b4m"
 
 sort Complex = complex.Complex
 sort Real = real.Real
@@ -18,7 +22,25 @@ oper mul = complex.mul
 oper neg = complex.neg
 oper fromReal = complex.fromReal
 oper div = complex.div
+oper recip = complex.recip
+oper power = complex.power
+define cis(t) = complex.cis(t)
+define onCircle(z) = complex.onCircle(z)
+sort Nat = peano.Nat
+oper succ_nat = peano.succ
+const REAL_ONE = real.ONE
+define twoPi = trig_pi.twoPi
+oper scale = real_scaling.scale
+oper real_power = real_units.power
 oper conj = complex.conj
+oper abs = complex.abs
+const REAL_ZERO = real.ZERO
+oper real_add = real.add
+oper real_mul = real.mul
+oper real_neg = real.neg
+pred real_less_than = real.less_than
+define real_less_or_equal(a, b) = real_less_than(a, b) or a = b
+define normSq(z) = complex.normSq(z)
 pred nonzero = complex.nonzero
 
 fact iSquared = complex.iSquared
@@ -189,4 +211,397 @@ proof
     forall z, w: Complex;
       mul(neg(z), neg(w)) = mul(z, w) and neg(ZERO) = ZERO
     [by generalize generalize-z]
+qed
+
+// -- the modulus (reached through this file's own re-exports) -----------------
+
+// |z| is a norm: nonnegative, multiplicative, blind to conjugation, and subadditive. Cited
+// through `complex` rather than `complex/modulus.b4m` directly — the carrier re-exports the
+// modulus results precisely so a consumer need not know which sub-theory proved them, and
+// that route is what this exercises.
+exercise theModulusIsAMultiplicativeNorm: forall z, w: Complex;
+  real_less_or_equal(REAL_ZERO, normSq(z)) and
+  (abs(conj(z)) = abs(z) and
+  (abs(mul(z, w)) = real_mul(abs(z), abs(w)) and
+  real_less_or_equal(abs(add(z, w)), real_add(abs(z), abs(w)))))
+proof
+  @norm-square-nonnegative |
+    forall u: Complex; real_less_or_equal(REAL_ZERO, normSq(u))
+    [using import(complex) normSqNonneg]
+  @blind-to-conjugation |
+    forall u: Complex; abs(conj(u)) = abs(u)
+    [using import(complex) absConj]
+  @multiplicative |
+    forall u, v: Complex; abs(mul(u, v)) = real_mul(abs(u), abs(v))
+    [using import(complex) absMul]
+  @subadditive |
+    forall u, v: Complex;
+      real_less_or_equal(abs(add(u, v)), real_add(abs(u), abs(v)))
+    [using import(complex) triangleInequality]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @nonnegative-here |
+            real_less_or_equal(REAL_ZERO, normSq(z))
+            [using specialize norm-square-nonnegative(z)]
+          @conjugate-here |
+            abs(conj(z)) = abs(z)
+            [using specialize blind-to-conjugation(z)]
+          @product-here |
+            abs(mul(z, w)) = real_mul(abs(z), abs(w))
+            [using specialize multiplicative(z, w)]
+          @sum-here |
+            real_less_or_equal(abs(add(z, w)), real_add(abs(z), abs(w)))
+            [using specialize subadditive(z, w)]
+          @conclusion-at-zw |
+            real_less_or_equal(REAL_ZERO, normSq(z)) and
+              (abs(conj(z)) = abs(z) and
+              (abs(mul(z, w)) = real_mul(abs(z), abs(w)) and
+              real_less_or_equal(abs(add(z, w)), real_add(abs(z), abs(w)))))
+            [using tautology nonnegative-here conjugate-here product-here sum-here]
+        }
+      @discharge-w |
+        forall w: Complex;
+          real_less_or_equal(REAL_ZERO, normSq(z)) and
+          (abs(conj(z)) = abs(z) and
+          (abs(mul(z, w)) = real_mul(abs(z), abs(w)) and
+          real_less_or_equal(abs(add(z, w)), real_add(abs(z), abs(w)))))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex;
+      real_less_or_equal(REAL_ZERO, normSq(z)) and
+      (abs(conj(z)) = abs(z) and
+      (abs(mul(z, w)) = real_mul(abs(z), abs(w)) and
+      real_less_or_equal(abs(add(z, w)), real_add(abs(z), abs(w)))))
+    [by generalize generalize-z]
+qed
+
+// z·z̄ = |z|², a vanishing norm-square forces zero, the reciprocal is the conjugate over the
+// norm-square, and the triangle inequality reversed bounds a difference from below. Together
+// these are what make the modulus COMPUTE: the first turns a modulus into an algebraic
+// identity, the third inverts through it, and the fourth is the lower bound every convergence
+// argument on ℂ needs.
+exercise theModulusComputesThroughTheConjugate: forall z, w: Complex;
+  mul(z, conj(z)) = fromReal(normSq(z)) and
+  ((normSq(z) = REAL_ZERO -> z = ZERO) and
+  real_less_or_equal(real_add(abs(z), real_neg(abs(w))), abs(add(z, neg(w)))))
+proof
+  @product-with-conjugate |
+    forall u: Complex; mul(u, conj(u)) = fromReal(normSq(u))
+    [using import(complex) zTimesConjIsNormSq]
+  @vanishing-norm-forces-zero |
+    forall u: Complex; normSq(u) = REAL_ZERO -> u = ZERO
+    [using import(complex) normSqZeroGivesZero]
+  @reversed-triangle |
+    forall u, v: Complex;
+      real_less_or_equal(real_add(abs(u), real_neg(abs(v))), abs(add(u, neg(v)))) and
+      real_less_or_equal(real_add(abs(v), real_neg(abs(u))), abs(add(u, neg(v))))
+    [using import(complex) reverseTriangleInequality]
+  @generalize-z |
+    fix z: Complex {
+      @generalize-w |
+        fix w: Complex {
+          @conjugate-product-here |
+            mul(z, conj(z)) = fromReal(normSq(z))
+            [using specialize product-with-conjugate(z)]
+          @vanishing-here |
+            normSq(z) = REAL_ZERO -> z = ZERO
+            [using specialize vanishing-norm-forces-zero(z)]
+          @both-reversed-bounds |
+            real_less_or_equal(real_add(abs(z), real_neg(abs(w))), abs(add(z, neg(w)))) and
+              real_less_or_equal(real_add(abs(w), real_neg(abs(z))), abs(add(z, neg(w))))
+            [using specialize reversed-triangle(z, w)]
+          @the-lower-bound |
+            real_less_or_equal(real_add(abs(z), real_neg(abs(w))), abs(add(z, neg(w))))
+            [by and_lhs both-reversed-bounds]
+          @conclusion-at-zw |
+            mul(z, conj(z)) = fromReal(normSq(z)) and
+              ((normSq(z) = REAL_ZERO -> z = ZERO) and
+              real_less_or_equal(real_add(abs(z), real_neg(abs(w))),
+              abs(add(z, neg(w)))))
+            [using tautology conjugate-product-here vanishing-here the-lower-bound]
+        }
+      @discharge-w |
+        forall w: Complex;
+          mul(z, conj(z)) = fromReal(normSq(z)) and
+          ((normSq(z) = REAL_ZERO -> z = ZERO) and
+          real_less_or_equal(real_add(abs(z), real_neg(abs(w))),
+          abs(add(z, neg(w)))))
+        [by generalize generalize-w]
+    }
+  @conclusion |
+    forall z, w: Complex;
+      mul(z, conj(z)) = fromReal(normSq(z)) and
+      ((normSq(z) = REAL_ZERO -> z = ZERO) and
+      real_less_or_equal(real_add(abs(z), real_neg(abs(w))), abs(add(z, neg(w)))))
+    [by generalize generalize-z]
+qed
+
+// The reciprocal as the conjugate over the norm-square. Its own exercise because the GUARD
+// forces it: `recip(fromReal(normSq(z)))` appears in the statement, so the nonzeroness of the
+// embedded norm-square is owed before any antecedent is available — it has to lead.
+exercise theReciprocalIsTheConjugateOverTheNormSquare: forall z: Complex;
+  nonzero(fromReal(normSq(z))) ->
+  (nonzero(z) -> recip(z) = mul(conj(z), recip(fromReal(normSq(z)))))
+proof
+  @reciprocal-through-the-conjugate |
+    forall u: Complex;
+      nonzero(u) -> nonzero(fromReal(normSq(u))) ->
+      recip(u) = mul(conj(u), recip(fromReal(normSq(u))))
+    [using import(complex) recipIsConjOverNormSq]
+  @generalize-z |
+    fix z: Complex {
+      @given-the-embedded-norm-is-nonzero |
+        assume nonzero(fromReal(normSq(z))) {
+          @the-embedded-norm-is-nonzero |
+            nonzero(fromReal(normSq(z)))
+            [by hypothesis given-the-embedded-norm-is-nonzero]
+          @at-z |
+            nonzero(z) -> nonzero(fromReal(normSq(z))) ->
+              recip(z) = mul(conj(z), recip(fromReal(normSq(z))))
+            [using specialize reciprocal-through-the-conjugate(z)]
+          @with-the-guard-met |
+            nonzero(z) -> recip(z) = mul(conj(z), recip(fromReal(normSq(z))))
+            [using tautology at-z the-embedded-norm-is-nonzero]
+        }
+      @conclusion-at-z |
+        nonzero(fromReal(normSq(z))) ->
+          (nonzero(z) -> recip(z) = mul(conj(z), recip(fromReal(normSq(z)))))
+        [by discharge given-the-embedded-norm-is-nonzero]
+    }
+  @conclusion |
+    forall z: Complex;
+      nonzero(fromReal(normSq(z))) ->
+      (nonzero(z) -> recip(z) = mul(conj(z), recip(fromReal(normSq(z)))))
+    [by generalize generalize-z]
+qed
+
+// -- the polar form (reached through this file's own re-exports) --------------
+
+// cis is a homomorphism from the additive reals onto the unit circle: it carries sums to
+// products, lands on modulus one, and the circle is closed under product and inverse with ONE
+// on it. Cited through `complex`, which re-exports the polar results so a consumer need not
+// know `complex/polar.b4m` exists.
+exercise theCircleIsAGroupUnderTheCisHomomorphism: forall a, b: Real;
+  mul(cis(a), cis(b)) = cis(real_add(a, b)) and
+  (abs(cis(a)) = REAL_ONE and
+  (onCircle(ONE) and
+  (onCircle(cis(a)) -> onCircle(cis(b)) -> onCircle(mul(cis(a), cis(b))))))
+proof
+  @carries-sums-to-products |
+    forall s, t: Real; mul(cis(s), cis(t)) = cis(real_add(s, t))
+    [using import(complex) cisAdd]
+  @lands-on-the-circle |
+    forall t: Real; abs(cis(t)) = REAL_ONE
+    [using import(complex) absOfCis]
+  @one-is-on-the-circle |
+    onCircle(ONE)
+    [using import(complex) circleHasOne]
+  @closed-under-product |
+    forall u, v: Complex; onCircle(u) -> onCircle(v) -> onCircle(mul(u, v))
+    [using import(complex) circleClosedUnderProduct]
+  @generalize-a |
+    fix a: Real {
+      @generalize-b |
+        fix b: Real {
+          @the-homomorphism |
+            mul(cis(a), cis(b)) = cis(real_add(a, b))
+            [using specialize carries-sums-to-products(a, b)]
+          @unit-modulus |
+            abs(cis(a)) = REAL_ONE
+            [using specialize lands-on-the-circle(a)]
+          @product-stays |
+            onCircle(cis(a)) -> onCircle(cis(b)) -> onCircle(mul(cis(a), cis(b)))
+            [using specialize closed-under-product(cis(a), cis(b))]
+          @conclusion-at-ab |
+            mul(cis(a), cis(b)) = cis(real_add(a, b)) and
+              (abs(cis(a)) = REAL_ONE and
+              (onCircle(ONE) and
+              (onCircle(cis(a)) -> onCircle(cis(b)) ->
+              onCircle(mul(cis(a), cis(b))))))
+            [using tautology the-homomorphism unit-modulus one-is-on-the-circle
+              product-stays]
+        }
+      @discharge-b |
+        forall b: Real;
+          mul(cis(a), cis(b)) = cis(real_add(a, b)) and
+          (abs(cis(a)) = REAL_ONE and
+          (onCircle(ONE) and
+          (onCircle(cis(a)) -> onCircle(cis(b)) ->
+          onCircle(mul(cis(a), cis(b))))))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Real;
+      mul(cis(a), cis(b)) = cis(real_add(a, b)) and
+      (abs(cis(a)) = REAL_ONE and
+      (onCircle(ONE) and
+      (onCircle(cis(a)) -> onCircle(cis(b)) -> onCircle(mul(cis(a), cis(b))))))
+    [by generalize generalize-a]
+qed
+
+// DeMoivre in both forms, the polar product, and the roots of unity. A natural power of cis
+// multiplies the angle; the general polar form does that to the angle and powers the radius;
+// and an angle dividing 2π gives an nth root of unity. The existence of such an angle for
+// every n is what makes the family nonempty, so it belongs with them.
+exercise deMoivreAndTheRootsOfUnity: forall r, s, t: Real; forall n: Nat;
+  power(cis(t), n) = cis(scale(n, t)) and
+  (power(mul(fromReal(r), cis(t)), n) =
+  mul(fromReal(real_power(r, n)), cis(scale(n, t))) and
+  mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+  mul(fromReal(real_mul(r, s)), cis(real_add(t, t))))
+proof
+  @angle-multiplies |
+    forall u: Real; forall k: Nat; power(cis(u), k) = cis(scale(k, u))
+    [using import(complex) deMoivre]
+  @polar-power |
+    forall u, v: Real; forall k: Nat;
+      power(mul(fromReal(u), cis(v)), k) =
+      mul(fromReal(real_power(u, k)), cis(scale(k, v)))
+    [using import(complex) deMoivrePolar]
+  @polar-multiplication |
+    forall u, v, p, q: Real;
+      mul(mul(fromReal(u), cis(p)), mul(fromReal(v), cis(q))) =
+      mul(fromReal(real_mul(u, v)), cis(real_add(p, q)))
+    [using import(complex) polarProduct]
+  @generalize-r |
+    fix r: Real {
+      @generalize-s |
+        fix s: Real {
+          @generalize-t |
+            fix t: Real {
+              @generalize-n |
+                fix n: Nat {
+                  @the-cis-power |
+                    power(cis(t), n) = cis(scale(n, t))
+                    [using specialize angle-multiplies(t, n)]
+                  @the-polar-power |
+                    power(mul(fromReal(r), cis(t)), n) =
+                      mul(fromReal(real_power(r, n)), cis(scale(n, t)))
+                    [using specialize polar-power(r, t, n)]
+                  @the-polar-product |
+                    mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+                      mul(fromReal(real_mul(r, s)), cis(real_add(t, t)))
+                    [using specialize polar-multiplication(r, s, t, t)]
+                  @conclusion-at-rstn |
+                    power(cis(t), n) = cis(scale(n, t)) and
+                      (power(mul(fromReal(r), cis(t)), n) =
+                      mul(fromReal(real_power(r, n)), cis(scale(n, t))) and
+                      mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+                      mul(fromReal(real_mul(r, s)), cis(real_add(t, t))))
+                    [using tautology the-cis-power the-polar-power the-polar-product]
+                }
+              @discharge-n |
+                forall n: Nat;
+                  power(cis(t), n) = cis(scale(n, t)) and
+                  (power(mul(fromReal(r), cis(t)), n) =
+                  mul(fromReal(real_power(r, n)), cis(scale(n, t))) and
+                  mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+                  mul(fromReal(real_mul(r, s)), cis(real_add(t, t))))
+                [by generalize generalize-n]
+            }
+          @discharge-t |
+            forall t: Real; forall n: Nat;
+              power(cis(t), n) = cis(scale(n, t)) and
+              (power(mul(fromReal(r), cis(t)), n) =
+              mul(fromReal(real_power(r, n)), cis(scale(n, t))) and
+              mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+              mul(fromReal(real_mul(r, s)), cis(real_add(t, t))))
+            [by generalize generalize-t]
+        }
+      @discharge-s |
+        forall s, t: Real; forall n: Nat;
+          power(cis(t), n) = cis(scale(n, t)) and
+          (power(mul(fromReal(r), cis(t)), n) =
+          mul(fromReal(real_power(r, n)), cis(scale(n, t))) and
+          mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+          mul(fromReal(real_mul(r, s)), cis(real_add(t, t))))
+        [by generalize generalize-s]
+    }
+  @conclusion |
+    forall r, s, t: Real; forall n: Nat;
+      power(cis(t), n) = cis(scale(n, t)) and
+      (power(mul(fromReal(r), cis(t)), n) =
+      mul(fromReal(real_power(r, n)), cis(scale(n, t))) and
+      mul(mul(fromReal(r), cis(t)), mul(fromReal(s), cis(t))) =
+      mul(fromReal(real_mul(r, s)), cis(real_add(t, t))))
+    [by generalize generalize-r]
+qed
+
+// An angle dividing 2π generates nth roots of unity, such an angle exists for every n, and
+// the circle is closed under inverse. The existence claim is what makes the roots-of-unity
+// family nonempty — without it the first fact is vacuous — and closure under inverse is the
+// last group axiom the circle owes.
+exercise theRootsOfUnityExistAndTheCircleInverts: forall m: Nat;
+  (exists theta: Real; scale(succ_nat(m), theta) = twoPi) and
+  (forall z: Complex; nonzero(z) -> onCircle(z) -> onCircle(recip(z)))
+proof
+  @an-angle-exists |
+    forall k: Nat; exists theta: Real; scale(succ_nat(k), theta) = twoPi
+    [using import(complex) rootAngleExists]
+  @inverts |
+    forall u: Complex; nonzero(u) -> onCircle(u) -> onCircle(recip(u))
+    [using import(complex) circleClosedUnderInverse]
+  @generalize-m |
+    fix m: Nat {
+      @the-angle-at-m |
+        exists theta: Real; scale(succ_nat(m), theta) = twoPi
+        [using specialize an-angle-exists(m)]
+      @conclusion-at-m |
+        (exists theta: Real; scale(succ_nat(m), theta) = twoPi) and
+          (forall z: Complex; nonzero(z) -> onCircle(z) -> onCircle(recip(z)))
+        [using tautology the-angle-at-m inverts]
+    }
+  @conclusion |
+    forall m: Nat;
+      (exists theta: Real; scale(succ_nat(m), theta) = twoPi) and
+      (forall z: Complex; nonzero(z) -> onCircle(z) -> onCircle(recip(z)))
+    [by generalize generalize-m]
+qed
+
+// Chaining the two: the existence of an angle dividing 2π, unpacked, FEEDS the roots-of-unity
+// law, which then says every multiple of that angle is an nth root of unity. Neither half says
+// this — one asserts an angle exists, the other what follows GIVEN one — and the unpack is the
+// join. For every n there is a cis whose nth power is ONE, so the roots are inhabited.
+exercise everyOrderHasAnInhabitedRootFamily: forall m: Nat;
+  exists theta: Real;
+  forall k: Nat; power(cis(scale(k, theta)), succ_nat(m)) = ONE
+proof
+  @an-angle-exists |
+    forall j: Nat; exists theta: Real; scale(succ_nat(j), theta) = twoPi
+    [using import(complex) rootAngleExists]
+  @the-roots-law |
+    forall n: Nat; forall t: Real;
+      scale(n, t) = twoPi -> forall k: Nat; power(cis(scale(k, t)), n) = ONE
+    [using import(complex) rootsOfUnity]
+  @generalize-m |
+    fix m: Nat {
+      @the-angle-at-m |
+        exists theta: Real; scale(succ_nat(m), theta) = twoPi
+        [using specialize an-angle-exists(m)]
+      @with-angle-theta |
+        unpack theta: Real from the-angle-at-m {
+          @theta-divides-two-pi |
+            scale(succ_nat(m), theta) = twoPi
+            [by hypothesis with-angle-theta]
+          @the-roots-at-theta |
+            forall k: Nat; power(cis(scale(k, theta)), succ_nat(m)) = ONE
+            [using specialize the-roots-law(succ_nat(m), theta) theta-divides-two-pi]
+          @an-inhabited-family |
+            exists theta2: Real;
+              forall k: Nat; power(cis(scale(k, theta2)), succ_nat(m)) = ONE
+            [by witness(theta) the-roots-at-theta]
+        }
+      @conclusion-at-m |
+        exists theta: Real;
+          forall k: Nat; power(cis(scale(k, theta)), succ_nat(m)) = ONE
+        [by unpacked with-angle-theta]
+    }
+  @conclusion |
+    forall m: Nat;
+      exists theta: Real;
+      forall k: Nat; power(cis(scale(k, theta)), succ_nat(m)) = ONE
+    [by generalize generalize-m]
 qed
