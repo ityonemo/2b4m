@@ -2283,3 +2283,33 @@ blocking on anything is blocking on work nobody has asked for.
 **NOT the same as entry 38** (intermittent `'dist' is a define`), though they smell alike —
 both are model-target resolution reaching a not-yet-ready entry. If 38 ever gets a reproducer,
 check whether this is it.
+
+## 54. The uncited-lemma excusal may need DUMMY SCHEMATIC EXECUTIONS, not just a source closure
+
+`reportUncitedLemmas` subtracts what a LAZY construct would have demanded — a theorem-SCHEMA is
+instantiated on demand and a `model` is validated only when cited, so a lemma reachable only
+through one is never demanded yet is legitimately reachable by a future caller.
+
+That subtraction is now a TRANSITIVE CLOSURE over what the excused lemmas' own sources cite,
+which fixed a measured false-positive class: on `std/permutation/alternating-identities.b4m`,
+a one-level subtraction reported 52 live lemmas as uncited. Every one was a second- or
+third-level cite under the schema `aTwistOfAFamilyMemberIsInTheSubgroup`; the chain runs
+schema -> `aThreeCycleIsTheSquareOfItsTwist` -> `theSquareAgreesEverywhere` and only the middle
+link was excused.
+
+**THE CLOSURE IS NOT KNOWN TO BE SUFFICIENT.** It closes over citations a lemma's SOURCE names,
+which is what the AST can see. It does not cover a name an ACCELERANT'S GENERATED PROOF reaches
+for: `polynomial`/`arithmetic`/`assoc` resolve well-known names in the citing file's scope, and
+no source token spells them. So a lemma whose only consumer is a generated certificate reached
+through a lazy construct can still report falsely.
+
+**What closing it properly may take:** instantiate each schema at PLACEHOLDER ARGUMENTS purely
+to observe what its proof demands — a dummy schematic execution — and subtract that. Deliberately
+not attempted; the source closure is what the observed reports needed, and a dummy execution
+raises its own questions (what is a valid placeholder for an arbitrary predicate parameter, and
+does a failed dummy run pollute the demand graph it is being read from).
+
+**The tell that this is biting:** a file that runs a theorem-schema or a `model` AND uses
+`[using polynomial(T)]`/`[using arithmetic(T)]`, reporting a lemma as uncited that a reader can
+see cited. `check --trace-facts` is the authority — it reports what each citation actually
+resolved to.

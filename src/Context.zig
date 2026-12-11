@@ -857,9 +857,29 @@ fn reportUncitedLemmas(self: *Context) !void {
     // force a `theorem` promotion that pads the export manifest, which is the thing the
     // lemma keyword exists to avoid.
     //
+    // THE SUBTRACTION IS TRANSITIVE, and has to be. A schema's own steps are only the FIRST
+    // level: a lemma the schema cites may itself cite another, and that one is just as
+    // undemanded and just as legitimately reachable. Measured on
+    // `std/permutation/alternating-identities.b4m`: a one-level subtraction reported 52 live
+    // lemmas as uncited, every one of them a second- or third-level cite under the schema
+    // `aTwistOfAFamilyMemberIsInTheSubgroup` — the chain is schema ->
+    // `aThreeCycleIsTheSquareOfItsTwist` -> `theSquareAgreesEverywhere`, and only the middle
+    // link was excused.
+    //
+    // NOT KNOWN TO BE SUFFICIENT. This closes over the citations a lemma's SOURCE names, which
+    // is what the AST can see. It does not cover a name an accelerant's GENERATED proof reaches
+    // for — `polynomial`/`arithmetic`/`assoc` resolve well-known names in the citing file's
+    // scope, spelled by no source token — so a lemma whose only consumer is a generated
+    // certificate under a lazy construct may still report. Closing that properly may need
+    // DUMMY SCHEMATIC EXECUTIONS: instantiate each schema at placeholder arguments purely to
+    // see what its proof demands. Left undone deliberately; the source closure is what is
+    // measured to fix the observed false reports.
+    //
     // This runs HERE, after `runWorkers` has gone quiescent over EVERY root, so a directory
     // check subtracts across all its files rather than per file.
     var excused: std.AutoHashMapUnmanaged(InternPool.StrId, void) = .empty;
+    // the frontier: names newly excused this round, whose own bodies still need walking
+    var frontier: std.ArrayList(InternPool.StrId) = .empty;
     for (self.root_files.items) |rf| {
         for (self.parsed.get(@intFromEnum(rf)).decls) |decl| switch (decl) {
             // a schema's body: the names its steps cite
@@ -871,6 +891,31 @@ fn reportUncitedLemmas(self: *Context) !void {
             .model => |m| for (m.obligations) |o| try excused.put(self.arena, o.target.name, {}),
             else => {},
         };
+    }
+    // seed the frontier with everything the first level found, then close over it
+    {
+        var it = excused.keyIterator();
+        while (it.next()) |k| try frontier.append(self.arena, k.*);
+    }
+    while (frontier.pop()) |name| {
+        for (self.root_files.items) |rf| {
+            const decl = self.declOf(rf, name) orelse continue;
+            switch (decl.*) {
+                .theorem => |t| switch (t) {
+                    .local => |l| {
+                        var found: std.AutoHashMapUnmanaged(InternPool.StrId, void) = .empty;
+                        try collectCited(self.arena, &found, l.steps);
+                        var it = found.keyIterator();
+                        while (it.next()) |k| {
+                            const gop = try excused.getOrPut(self.arena, k.*);
+                            if (!gop.found_existing) try frontier.append(self.arena, k.*);
+                        }
+                    },
+                    .alias => {},
+                },
+                else => {},
+            }
+        }
     }
     for (pending) |key| {
         if (excused.contains(key.name)) continue;
