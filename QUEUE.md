@@ -158,6 +158,32 @@ other direction.
 verbatim and closes it with one `[using import(...) <name>]`, as an `exercise`. Reachability is
 the point; a contrived instance would prove less and rot faster.
 
+### BATCH 1 RESULT: the eight PROTECTED files, and why their ring axioms are not deletable
+
+A file named as a canonicalizer's THEORY has its well-known fact names cited by every generated
+proof that runs the tactic against it — cross-file, with no source token spelling them. The
+theories in use, and the file each resolves to:
+
+| theory | file | call sites |
+|---|---|---|
+| `real` | `std/real.b4m` | 364 + 18 quantified |
+| `integer` | `std/integer.b4m` | 64 |
+| `rational` | `std/rational.b4m` | 58 |
+| `complex` | `std/complex.b4m` | 31 + 7 quantified |
+| `ring_commutative` | `std/ring/commutative.b4m` | 16 |
+| `absolute` | `std/real/sequence/series/absolute.b4m` | 11 |
+| `peano` | `std/peano.b4m` | 17 arithmetic + 9 polynomial |
+| `field` | `std/field.b4m` | 8 |
+
+**Do not demote or delete a ring/order axiom name in one of these.** Batch 1 tried it on 28 such
+theorems (`negAdd`, `negNeg`, `mulZeroLeft`, `addZeroRight`, … in `ring/commutative.b4m`,
+`domain.b4m`, `field/order.b4m`, `rational.b4m`, `peano.b4m`) and strict `check std` failed in
+`std/ring/binomial.b4m`, whose `[using polynomial(ring_commutative)]` step cites
+`addZeroRight` through its generated proof. The diagnostic cannot even name the fact — it prints
+`'' is a `lemma`` — because no token in the source spells it. Restored; the gate is green.
+
+The `(uncited)` reading for these is an artifact of the blind spot, not a finding.
+
 ### THE METHOD, per batch (user's, 2026-12-11)
 
 Work the list in batches. For each name in a batch:
@@ -173,6 +199,22 @@ Work the list in batches. For each name in a batch:
    generated cite only has to resolve when the certificate is built).
 3. **If that check fails, restore and build an example instead.** The failure is the proof it
    was load-bearing, and the only way the blind spot below surfaces.
+
+**TWO CORRECTIONS TO THE METHOD, both from batch 1:**
+
+- **A per-file `check` is NOT sufficient; the batch gate must be `check std --library`.**
+  `std/integer/sum.b4m` passed its own check with an alias removed and failed the library sweep,
+  because the generated proof that needed it only materializes in a whole-library run.
+- **A canonicalizer resolves its well-known names in the THEORY's scope, not the citing file's.**
+  Deleting `mulNegLeft` from `std/integer.b4m` broke `std/integer/sum.b4m`, which has its own
+  `fact mulNegLeft` — intact and irrelevant, because `[using polynomial(integer)]` looks in
+  `integer`. So a name in one of the eight protected files is load-bearing even where every
+  citing file aliases it independently.
+
+**Bisect per FILE, not per batch.** Deleting all of a batch at once produced 95 errors across 26
+files, including files never touched — the demand engine propagates a failure, so the output does
+not say which deletion caused it. Delete one file's worth, check, revert, move on; then apply the
+clean set together and run the library gate once.
 
 ### The separate finding: `std/` files no `std/` file imports
 
