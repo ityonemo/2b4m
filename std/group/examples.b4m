@@ -5,12 +5,22 @@
 // and the exponent-two abelian theorem. Each is a genuine headline rather than a step on the
 // way to one, so an examples file is where they earn their keep.
 theory group <<< "std/group.b4m"
+theory integer <<< "std/integer.b4m"
 
 sort Grp = group.Grp
 const E = group.E
 oper op = group.op
 oper inverse = group.inverse
 pred nonzero = group.nonzero
+oper power = group.power
+define hasOrder(g, n) = group.hasOrder(g, n)
+define hasFiniteOrder(g) = group.hasFiniteOrder(g)
+sort Int = integer.Int
+const INT_ZERO = integer.ZERO
+oper int_succ = integer.succ
+oper int_add = integer.add
+oper int_mul = integer.mul
+oper int_neg = integer.neg
 
 // What this file proves (verified manifest):
 
@@ -154,4 +164,379 @@ proof
     forall x, y: Grp;
       (forall a: Grp; op(a, a) = E) -> op(op(x, y), E) = op(op(y, x), E)
     [by generalize generalize-x]
+qed
+
+// ===========================================================================
+// group: integer powers (through group.b4m's own re-exports)
+// ===========================================================================
+
+// gⁿ is a homomorphism from ℤ into the group: exponents add under the product, compose under
+// iteration, and g¹ is g. That is the content of "integer power" — not three separate
+// identities but one statement that the map n ↦ gⁿ respects ℤ's arithmetic. Cited through
+// `group`, which re-exports the power results so a consumer need not know
+// `std/group/power.b4m` exists.
+exercise theIntegerPowerMapRespectsTheArithmetic: forall g: Grp; forall m, n: Int;
+  op(power(g, m), power(g, n)) = power(g, int_add(m, n)) and
+  (power(power(g, m), n) = power(g, int_mul(m, n)) and
+  power(g, int_succ(INT_ZERO)) = g)
+proof
+  @exponents-add |
+    forall x: Grp; forall j, k: Int;
+      op(power(x, j), power(x, k)) = power(x, int_add(j, k))
+    [using import(group) powerAdd]
+  @exponents-compose |
+    forall x: Grp; forall j, k: Int;
+      power(power(x, j), k) = power(x, int_mul(j, k))
+    [using import(group) powerMul]
+  @the-first-power |
+    forall x: Grp; power(x, int_succ(INT_ZERO)) = x
+    [using import(group) powerOne]
+  @generalize-g |
+    fix g: Grp {
+      @first-power-here |
+        power(g, int_succ(INT_ZERO)) = g
+        [using specialize the-first-power(g)]
+      @generalize-m |
+        fix m: Int {
+          @generalize-n |
+            fix n: Int {
+              @the-sum |
+                op(power(g, m), power(g, n)) = power(g, int_add(m, n))
+                [using specialize exponents-add(g, m, n)]
+              @the-composite |
+                power(power(g, m), n) = power(g, int_mul(m, n))
+                [using specialize exponents-compose(g, m, n)]
+              @conclusion-at-gmn |
+                op(power(g, m), power(g, n)) = power(g, int_add(m, n)) and
+                  (power(power(g, m), n) = power(g, int_mul(m, n)) and
+                  power(g, int_succ(INT_ZERO)) = g)
+                [using tautology the-sum the-composite first-power-here]
+            }
+          @discharge-n |
+            forall n: Int;
+              op(power(g, m), power(g, n)) = power(g, int_add(m, n)) and
+              (power(power(g, m), n) = power(g, int_mul(m, n)) and
+              power(g, int_succ(INT_ZERO)) = g)
+            [by generalize generalize-n]
+        }
+      @discharge-m |
+        forall m, n: Int;
+          op(power(g, m), power(g, n)) = power(g, int_add(m, n)) and
+          (power(power(g, m), n) = power(g, int_mul(m, n)) and
+          power(g, int_succ(INT_ZERO)) = g)
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall g: Grp; forall m, n: Int;
+      op(power(g, m), power(g, n)) = power(g, int_add(m, n)) and
+      (power(power(g, m), n) = power(g, int_mul(m, n)) and
+      power(g, int_succ(INT_ZERO)) = g)
+    [by generalize generalize-g]
+qed
+
+// The inverse interacts with the power three ways that must agree: a negative exponent, an
+// inverted base, and the identity's powers. g^(−n) = (gⁿ)⁻¹ and (g⁻¹)ⁿ = (gⁿ)⁻¹ say negating
+// the exponent and inverting the base do the SAME thing, which is the compatibility that makes
+// ℤ-indexing coherent rather than two unrelated conventions; E's powers collapsing is the
+// degenerate case that pins the base point.
+exercise negatingTheExponentAndInvertingTheBaseAgree: forall g: Grp; forall n: Int;
+  power(g, int_neg(n)) = inverse(power(g, n)) and
+  (power(inverse(g), n) = inverse(power(g, n)) and
+  (power(E, n) = E and inverse(E) = E))
+proof
+  @negative-exponent |
+    forall x: Grp; forall k: Int; power(x, int_neg(k)) = inverse(power(x, k))
+    [using import(group) powerNegInverse]
+  @inverted-base |
+    forall x: Grp; forall k: Int; power(inverse(x), k) = inverse(power(x, k))
+    [using import(group) powerInverseBase]
+  @identity-powers |
+    forall k: Int; power(E, k) = E
+    [using import(group) powerOfIdentity]
+  @the-identity-inverts-to-itself |
+    inverse(E) = E
+    [using import(group) inverseOfIdentity]
+  @generalize-g |
+    fix g: Grp {
+      @generalize-n |
+        fix n: Int {
+          @by-negating |
+            power(g, int_neg(n)) = inverse(power(g, n))
+            [using specialize negative-exponent(g, n)]
+          @by-inverting |
+            power(inverse(g), n) = inverse(power(g, n))
+            [using specialize inverted-base(g, n)]
+          @identity-stays |
+            power(E, n) = E
+            [using specialize identity-powers(n)]
+          @conclusion-at-gn |
+            power(g, int_neg(n)) = inverse(power(g, n)) and
+              (power(inverse(g), n) = inverse(power(g, n)) and
+              (power(E, n) = E and inverse(E) = E))
+            [using tautology by-negating by-inverting identity-stays
+              the-identity-inverts-to-itself]
+        }
+      @discharge-n |
+        forall n: Int;
+          power(g, int_neg(n)) = inverse(power(g, n)) and
+          (power(inverse(g), n) = inverse(power(g, n)) and
+          (power(E, n) = E and inverse(E) = E))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall g: Grp; forall n: Int;
+      power(g, int_neg(n)) = inverse(power(g, n)) and
+      (power(inverse(g), n) = inverse(power(g, n)) and
+      (power(E, n) = E and inverse(E) = E))
+    [by generalize generalize-g]
+qed
+
+// A power of a product, two ways. The reversal law holds in ANY group: (gh)ⁿ equals
+// (h⁻¹g⁻¹)^(−n), the shape forced by (gh)⁻¹ = h⁻¹g⁻¹. The factor-wise law is
+// abelian-restricted — not by a hypothesis in its statement, but by what its PROOF cites.
+// `opCommutative` is opt-in per proof in this theory, so a theorem is abelian-only exactly
+// when it reaches for that axiom, and `--axioms` is where the distinction shows up. Stating
+// both together is how a reader sees that only one of them is free.
+exercise aPowerOfAProductReversesUnlessTheGroupIsAbelian: forall g, h: Grp;
+  forall n: Int;
+  power(op(g, h), n) =
+  power(op(inverse(h), inverse(g)), int_neg(n)) and
+  power(op(g, h), n) = op(power(g, n), power(h, n))
+proof
+  @reverses-in-general |
+    forall x, y: Grp; forall k: Int;
+      power(op(x, y), k) = power(op(inverse(y), inverse(x)), int_neg(k))
+    [using import(group) powerOfProduct]
+  @distributes-when-abelian |
+    forall x, y: Grp; forall k: Int;
+      power(op(x, y), k) = op(power(x, k), power(y, k))
+    [using import(group) powerProductAbelian]
+  @generalize-g |
+    fix g: Grp {
+      @generalize-h |
+        fix h: Grp {
+          @generalize-n |
+            fix n: Int {
+              @the-reversal |
+                power(op(g, h), n) =
+                  power(op(inverse(h), inverse(g)), int_neg(n))
+                [using specialize reverses-in-general(g, h, n)]
+              @the-distribution |
+                power(op(g, h), n) = op(power(g, n), power(h, n))
+                [using specialize distributes-when-abelian(g, h, n)]
+              @conclusion-at-ghn |
+                power(op(g, h), n) =
+                  power(op(inverse(h), inverse(g)), int_neg(n)) and
+                  power(op(g, h), n) = op(power(g, n), power(h, n))
+                [using tautology the-reversal the-distribution]
+            }
+          @discharge-n |
+            forall n: Int;
+              power(op(g, h), n) =
+              power(op(inverse(h), inverse(g)), int_neg(n)) and
+              power(op(g, h), n) = op(power(g, n), power(h, n))
+            [by generalize generalize-n]
+        }
+      @discharge-h |
+        forall h: Grp; forall n: Int;
+          power(op(g, h), n) =
+          power(op(inverse(h), inverse(g)), int_neg(n)) and
+          power(op(g, h), n) = op(power(g, n), power(h, n))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Grp; forall n: Int;
+      power(op(g, h), n) =
+      power(op(inverse(h), inverse(g)), int_neg(n)) and
+      power(op(g, h), n) = op(power(g, n), power(h, n))
+    [by generalize generalize-g]
+qed
+
+// ===========================================================================
+// group: the order of an element (through group.b4m's own re-exports)
+// ===========================================================================
+
+// Order is a conjugacy invariant: an element, its inverse, its conjugates, and the two
+// orderings of a product all have the same order. That is what makes "the order of an element"
+// well defined on a conjugacy class rather than on an element — the fact every counting
+// argument over a group silently uses. Cited through `group`, which re-exports the order
+// results so a consumer need not know `std/group/order.b4m` exists.
+exercise orderIsAConjugacyInvariant: forall g, a, b: Grp; forall n: Int;
+  (hasOrder(a, n) -> hasOrder(inverse(a), n)) and
+  ((hasOrder(a, n) -> hasOrder(op(op(inverse(g), a), g), n)) and
+  (hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)))
+proof
+  @inverses-agree |
+    forall x: Grp; forall k: Int; hasOrder(x, k) -> hasOrder(inverse(x), k)
+    [using import(group) inverseHasSameOrder]
+  @conjugates-agree |
+    forall x, y: Grp; forall k: Int;
+      hasOrder(y, k) -> hasOrder(op(op(inverse(x), y), x), k)
+    [using import(group) conjugateHasSameOrder]
+  @the-two-orderings-agree |
+    forall x, y: Grp; forall k: Int;
+      hasOrder(op(x, y), k) -> hasOrder(op(y, x), k)
+    [using import(group) productsHaveSameOrder]
+  @generalize-g |
+    fix g: Grp {
+      @generalize-a |
+        fix a: Grp {
+          @generalize-b |
+            fix b: Grp {
+              @generalize-n |
+                fix n: Int {
+                  @for-the-inverse |
+                    hasOrder(a, n) -> hasOrder(inverse(a), n)
+                    [using specialize inverses-agree(a, n)]
+                  @for-a-conjugate |
+                    hasOrder(a, n) -> hasOrder(op(op(inverse(g), a), g), n)
+                    [using specialize conjugates-agree(g, a, n)]
+                  @for-the-swap |
+                    hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)
+                    [using specialize the-two-orderings-agree(a, b, n)]
+                  @conclusion-at-gabn |
+                    (hasOrder(a, n) -> hasOrder(inverse(a), n)) and
+                      ((hasOrder(a, n) ->
+                      hasOrder(op(op(inverse(g), a), g), n)) and
+                      (hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)))
+                    [using tautology for-the-inverse for-a-conjugate for-the-swap]
+                }
+              @discharge-n |
+                forall n: Int;
+                  (hasOrder(a, n) -> hasOrder(inverse(a), n)) and
+                  ((hasOrder(a, n) -> hasOrder(op(op(inverse(g), a), g), n)) and
+                  (hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)))
+                [by generalize generalize-n]
+            }
+          @discharge-b |
+            forall b: Grp; forall n: Int;
+              (hasOrder(a, n) -> hasOrder(inverse(a), n)) and
+              ((hasOrder(a, n) -> hasOrder(op(op(inverse(g), a), g), n)) and
+              (hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)))
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Grp; forall n: Int;
+          (hasOrder(a, n) -> hasOrder(inverse(a), n)) and
+          ((hasOrder(a, n) -> hasOrder(op(op(inverse(g), a), g), n)) and
+          (hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall g, a, b: Grp; forall n: Int;
+      (hasOrder(a, n) -> hasOrder(inverse(a), n)) and
+      ((hasOrder(a, n) -> hasOrder(op(op(inverse(g), a), g), n)) and
+      (hasOrder(op(a, b), n) -> hasOrder(op(b, a), n)))
+    [by generalize generalize-g]
+qed
+
+// The elements of finite order form a subgroup when the group is abelian: E qualifies,
+// inverses stay, and products stay. The product arm is the abelian-restricted one — again by
+// what its proof CITES rather than by a hypothesis — and it is what makes the torsion elements
+// a subgroup rather than merely a set. Alongside, `killedIffOrderDivides` is the bridge from
+// order to divisibility: gᵏ = E exactly when the order divides k.
+exercise theTorsionElementsFormASubgroupWhenAbelian: forall g, h: Grp; forall n, k: Int;
+  hasFiniteOrder(E) and
+  ((hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))) and
+  ((hasFiniteOrder(g) -> hasFiniteOrder(h) -> hasFiniteOrder(op(g, h))) and
+  (hasOrder(g, n) ->
+  (power(g, k) = E iff (exists j: Int; k = int_mul(n, j))))))
+proof
+  @the-identity-qualifies |
+    hasFiniteOrder(E)
+    [using import(group) identityHasFiniteOrder]
+  @inverses-stay |
+    forall x: Grp; hasFiniteOrder(x) -> hasFiniteOrder(inverse(x))
+    [using import(group) inverseHasFiniteOrder]
+  @products-stay |
+    forall x, y: Grp;
+      hasFiniteOrder(x) -> hasFiniteOrder(y) -> hasFiniteOrder(op(x, y))
+    [using import(group) productHasFiniteOrderAbelian]
+  @killed-exactly-when-divided |
+    forall x: Grp; forall m: Int;
+      hasOrder(x, m) ->
+      forall j: Int; (power(x, j) = E iff (exists q: Int; j = int_mul(m, q)))
+    [using import(group) killedIffOrderDivides]
+  @generalize-g |
+    fix g: Grp {
+      @generalize-h |
+        fix h: Grp {
+          @generalize-n |
+            fix n: Int {
+              @generalize-k |
+                fix k: Int {
+                  @inverse-here |
+                    hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))
+                    [using specialize inverses-stay(g)]
+                  @product-here |
+                    hasFiniteOrder(g) -> hasFiniteOrder(h) ->
+                      hasFiniteOrder(op(g, h))
+                    [using specialize products-stay(g, h)]
+                  @given-g-has-order-n |
+                    assume hasOrder(g, n) {
+                      @g-has-order-n |
+                        hasOrder(g, n)
+                        [by hypothesis given-g-has-order-n]
+                      @the-divisibility-criterion |
+                        forall j: Int;
+                          (power(g, j) = E iff (exists q: Int; j = int_mul(n, q)))
+                        [using specialize killed-exactly-when-divided(g, n)
+                          g-has-order-n]
+                      @at-the-exponent-k |
+                        power(g, k) = E iff (exists q: Int; k = int_mul(n, q))
+                        [using specialize the-divisibility-criterion(k)]
+                    }
+                  @divides-when-order-known |
+                    hasOrder(g, n) ->
+                      (power(g, k) = E iff (exists j: Int; k = int_mul(n, j)))
+                    [by discharge given-g-has-order-n]
+                  @conclusion-at-ghnk |
+                    hasFiniteOrder(E) and
+                      ((hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))) and
+                      ((hasFiniteOrder(g) -> hasFiniteOrder(h) ->
+                      hasFiniteOrder(op(g, h))) and
+                      (hasOrder(g, n) ->
+                      (power(g, k) = E iff
+                      (exists j: Int; k = int_mul(n, j))))))
+                    [using tautology the-identity-qualifies inverse-here product-here
+                      divides-when-order-known]
+                }
+              @discharge-k |
+                forall k: Int;
+                  hasFiniteOrder(E) and
+                  ((hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))) and
+                  ((hasFiniteOrder(g) -> hasFiniteOrder(h) ->
+                  hasFiniteOrder(op(g, h))) and
+                  (hasOrder(g, n) ->
+                  (power(g, k) = E iff (exists j: Int; k = int_mul(n, j))))))
+                [by generalize generalize-k]
+            }
+          @discharge-n |
+            forall n, k: Int;
+              hasFiniteOrder(E) and
+              ((hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))) and
+              ((hasFiniteOrder(g) -> hasFiniteOrder(h) ->
+              hasFiniteOrder(op(g, h))) and
+              (hasOrder(g, n) ->
+              (power(g, k) = E iff (exists j: Int; k = int_mul(n, j))))))
+            [by generalize generalize-n]
+        }
+      @discharge-h |
+        forall h: Grp; forall n, k: Int;
+          hasFiniteOrder(E) and
+          ((hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))) and
+          ((hasFiniteOrder(g) -> hasFiniteOrder(h) ->
+          hasFiniteOrder(op(g, h))) and
+          (hasOrder(g, n) ->
+          (power(g, k) = E iff (exists j: Int; k = int_mul(n, j))))))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Grp; forall n, k: Int;
+      hasFiniteOrder(E) and
+      ((hasFiniteOrder(g) -> hasFiniteOrder(inverse(g))) and
+      ((hasFiniteOrder(g) -> hasFiniteOrder(h) -> hasFiniteOrder(op(g, h))) and
+      (hasOrder(g, n) ->
+      (power(g, k) = E iff (exists j: Int; k = int_mul(n, j))))))
+    [by generalize generalize-g]
 qed
