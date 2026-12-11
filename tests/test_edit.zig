@@ -499,11 +499,24 @@ pub fn addTests(
     // a lemma is already local: reported no-op
     ctx.okContains(
         &.{ "edit", "local", exportable, "theDoubledNeutralLaw", "--dry-run" },
-        "already local",
+        "already a `lemma` with no manifest entry",
     );
     ctx.failContains(
         &.{ "edit", "local", exportable, "noSuchFact" },
         "not declared",
+    );
+
+    // `edit exercise` — the OTHER way out of the manifest. `local` says "this file still
+    // works with it"; `exercise` says "nothing should, including this file", which is what an
+    // `examples.b4m` means by its own declarations. Shares `local`'s body, so it shares the
+    // offset bookkeeping that emits the keyword rewrite and the dropped entry in source order.
+    ctx.okContains(
+        &.{ "edit", "exercise", exportable, "theTripledNeutralLaw", "--dry-run" },
+        "is now `exercise theTripledNeutralLaw`",
+    );
+    ctx.okContains(
+        &.{ "edit", "exercise", exportable, "theTripledNeutralLaw", "--dry-run" },
+        "dropped `intheory theTripledNeutralLaw`",
     );
     // NO POST-CHECK, and for a sharper reason than `export`'s: `local` CAN break a
     // library, by orphaning an axiom nothing reaches any more — but only

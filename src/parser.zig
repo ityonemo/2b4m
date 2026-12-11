@@ -1767,10 +1767,10 @@ pub const Parser = struct {
     /// proof.
     ///
     /// The header admits `theory`, `intheory`, `axiom`, `hole`, `sort`, `oper`, `const`,
-    /// `pred`, `define` and `fact`. The first `theorem`, `lemma` or `model` ends it; after
-    /// that, `intheory`, `axiom` and `hole` are errors. Vocabulary — sorts, opers, consts,
-    /// preds, defines, `fact` aliases, further `theory` declarations — stays legal anywhere,
-    /// since none of it adds an assumption or a promise.
+    /// `pred`, `define` and `fact`. The first `theorem`, `lemma`, `exercise` or `model` ends
+    /// it; after that, `intheory`, `axiom` and `hole` are errors. Vocabulary — sorts, opers,
+    /// consts, preds, defines, `fact` aliases, further `theory` declarations — stays legal
+    /// anywhere, since none of it adds an assumption or a promise.
     ///
     /// `fact` is header vocabulary rather than a trigger: an alias is "a local name for the
     /// same thing, not a copy", so it is the same kind of declaration as the `sort`/`oper`
@@ -1790,8 +1790,12 @@ pub const Parser = struct {
             .hole => "hole",
             else => return, // vocabulary: legal anywhere
         };
+        // The three PROOF-CARRYING declarations end the header, plus `model` (which discharges
+        // obligations). An `exercise` belongs here with `theorem` and `lemma` for the same
+        // reason they do: it carries a proof, so it is part of the body a reader reaches AFTER
+        // the interface, and it adds neither an assumption nor a promise to that interface.
         if (std.mem.eql(u8, kind, "theorem") or std.mem.eql(u8, kind, "lemma") or
-            std.mem.eql(u8, kind, "model"))
+            std.mem.eql(u8, kind, "exercise") or std.mem.eql(u8, kind, "model"))
         {
             self.past_header = true;
             return;

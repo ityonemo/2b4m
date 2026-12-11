@@ -1255,7 +1255,7 @@ fn manifestEntry(source: []const u8, decls: []const Decl, name: []const u8) ?Dec
 fn findProofFact(decls: []const Decl, name: []const u8) ?Decl {
     for (decls) |d| {
         switch (d.kind) {
-            .theorem, .lemma => {},
+            .theorem, .lemma, .exercise => {},
             else => continue,
         }
         if (std.mem.eql(u8, d.name, name)) return d;
@@ -1359,16 +1359,49 @@ pub fn exportFact(arena: Allocator, source: []const u8, name: []const u8) Alloca
 /// `check --fast` would PASS and falsely reassure, which is worse than no check at
 /// all. So this reports what it did and leaves the verdict to the user's gate.
 pub fn localizeFact(arena: Allocator, source: []const u8, name: []const u8) Allocator.Error!Result {
+    return unexportFact(arena, source, name, .lemma);
+}
+
+/// `2b4m edit exercise <file> <name>` — make a fact an `exercise`, dropping its `intheory`
+/// entry.
+///
+/// The other direction out of the manifest. `local` says "this file still works with it";
+/// `exercise` says "nothing should, including this file" — it is the keyword for a declaration
+/// that DEMONSTRATES what another fact provides, so depending on one means depending on the
+/// demonstration rather than the thing.
+///
+/// THE EXPORT-HYGIENE USE. An `examples.b4m` exists to reach its theory's headline results so
+/// that an uncited export elsewhere is a real signal. Its own declarations are therefore
+/// uncited BY CONSTRUCTION, which `theorem` + `intheory` cannot express and `exercise` states
+/// exactly.
+///
+/// RUNS NO CHECK, for `local`'s sharper reason: this NARROWS visibility further than `local`
+/// does, and only `check --library` sees what that orphans.
+pub fn exerciseFact(arena: Allocator, source: []const u8, name: []const u8) Allocator.Error!Result {
+    return unexportFact(arena, source, name, .exercise);
+}
+
+/// The shared body of `local` and `exercise`: rewrite the declaration keyword and drop the
+/// `intheory` line. They differ only in the target keyword and what the report says, so the
+/// offset bookkeeping — which must emit in source order, since the manifest entry may sit
+/// either side of the declaration — lives in one place.
+fn unexportFact(
+    arena: Allocator,
+    source: []const u8,
+    name: []const u8,
+    target: DeclKind,
+) Allocator.Error!Result {
+    const target_word = target.spelling();
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
     const fact = findProofFact(decls, name) orelse
-        return err(arena, "'{s}' is not declared in this file as a theorem or lemma\n", .{name});
+        return err(arena, "'{s}' is not declared in this file as a theorem, lemma or exercise\n", .{name});
     const entry = manifestEntry(source, decls, name);
 
-    if (fact.kind == .lemma and entry == null) {
+    if (fact.kind == target and entry == null) {
         return .{
             .source = null,
-            .text = try std.fmt.allocPrint(arena, "'{s}' is already local: a lemma with no manifest entry\n", .{name}),
+            .text = try std.fmt.allocPrint(arena, "'{s}' is already {s} `{s}` with no manifest entry\n", .{ name, if (target == .exercise) "an" else "a", target_word }),
             .ok = true,
         };
     }
@@ -1391,10 +1424,10 @@ pub fn localizeFact(arena: Allocator, source: []const u8, name: []const u8) Allo
             cursor = es.end;
         }
     }
-    if (fact.kind == .theorem) {
+    if (fact.kind != target) {
         w.writeAll(source[cursor..fact.start]) catch return error.OutOfMemory;
-        w.writeAll("lemma") catch return error.OutOfMemory;
-        cursor = fact.start + @as(u32, "theorem".len);
+        w.writeAll(target_word) catch return error.OutOfMemory;
+        cursor = fact.start + @as(u32, @intCast(fact.kind.spelling().len));
     }
     if (entry_span) |es| {
         if (es.start > fact.start) {
@@ -1405,17 +1438,17 @@ pub fn localizeFact(arena: Allocator, source: []const u8, name: []const u8) Allo
     w.writeAll(source[cursor..]) catch return error.OutOfMemory;
 
     var report: std.Io.Writer.Allocating = .init(arena);
-    if (fact.kind == .theorem) {
-        report.writer.print("localized '{s}': now `lemma {s}`", .{ name, name }) catch return error.OutOfMemory;
+    if (fact.kind != target) {
+        report.writer.print("'{s}' is now `{s} {s}`", .{ name, target_word, name }) catch return error.OutOfMemory;
     } else {
-        report.writer.print("'{s}' was already a lemma", .{name}) catch return error.OutOfMemory;
+        report.writer.print("'{s}' was already {s} {s}", .{ name, if (target == .exercise) "an" else "a", target_word }) catch return error.OutOfMemory;
     }
     if (entry != null) {
         report.writer.print(", dropped `intheory {s}`\n", .{name}) catch return error.OutOfMemory;
     } else {
         report.writer.writeAll(", and had no manifest entry\n") catch return error.OutOfMemory;
     }
-    report.writer.writeAll("no check run: a per-file check cannot see what localizing breaks — `check --library` is what rejects an axiom nothing rests on any more\n") catch return error.OutOfMemory;
+    report.writer.writeAll("no check run: a per-file check cannot see what narrowing visibility breaks — `check --library` is what rejects an axiom nothing rests on any more\n") catch return error.OutOfMemory;
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
 }
 
