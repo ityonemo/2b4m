@@ -1,0 +1,263 @@
+// THE PROVIDER for the `query cites` grammar sweep: one export per citable AST position.
+//
+// Every fact here is cited from a sibling file through exactly ONE of the grammar's citation
+// positions, so a position the walk fails to read shows up as that fact reporting `(uncited)`.
+// Keeping them one-to-one is what makes the report a coverage table of the grammar.
+//
+// The positions and their consumers:
+//   consumer.b4m              every position INSIDE A PROOF (Step.Body)
+//   declaration_consumer.b4m  model and definition positions, outside any proof
+//   reexporter.b4m            the `fact` alias, which is a citation AND its own target
+//   decoy.b4m / sibling.b4m   spellings that must NOT count: a step label, a comment, a
+//                             same-named export in another file
+sort Thing
+const ZED: Thing
+const ONE: Thing
+oper combine(a: Thing, b: Thing) => Thing
+pred good(a: Thing)
+pred shiny(a: Thing)
+
+axiom combineZedLeft: forall a: Thing; combine(ZED, a) = a
+axiom combineAssoc: forall a, b, c: Thing; combine(combine(a, b), c) = combine(a, combine(b, c))
+axiom combineComm: forall a, b: Thing; combine(a, b) = combine(b, a)
+axiom combineSwap: forall a, b, c: Thing; combine(a, combine(b, c)) = combine(b, combine(a, c))
+axiom zedGood: good(ZED)
+axiom combineGood: forall a, b: Thing; (good(a) and good(b)) -> good(combine(a, b))
+
+// What this file proves (verified manifest):
+intheory viaStepRefBare
+intheory viaStepRefQualified
+intheory viaInstantiation
+intheory viaSpecializeHead
+intheory viaTacticArgAssoc
+intheory viaTacticArgCommut
+intheory viaTacticArgSwap
+
+intheory viaFactAlias
+intheory viaReexport
+intheory viaModelDischargeRight
+intheory viaModelDischargeLeft
+intheory viaModelConstGuard
+intheory viaModelClosure
+intheory viaDefinitionExistence
+intheory viaDefinitionUniqueness
+intheory viaDecoy
+intheory viaSiblingName
+
+// `Claim.refs[]`, bare, reached through the rule's `import(prov)`.
+theorem viaStepRefBare: combine(ZED, ZED) = ZED
+proof
+  @unit |
+    forall a: Thing; combine(ZED, a) = a
+    [by cite combineZedLeft]
+  @conclusion |
+    combine(ZED, ZED) = ZED
+    [by apply_at(ZED) unit]
+qed
+
+// `Claim.refs[]`, qualified as `prov.name`.
+theorem viaStepRefQualified: combine(ZED, ONE) = ONE
+proof
+  @unit |
+    forall a: Thing; combine(ZED, a) = a
+    [by cite combineZedLeft]
+  @conclusion |
+    combine(ZED, ONE) = ONE
+    [by apply_at(ONE) unit]
+qed
+
+// `Claim.schema` under `instantiation`: a proof-carrying SCHEMA cited by name. The parameter is
+// deliberately unused so the instance is the body itself.
+theorem viaInstantiation(x: Thing): forall a: Thing; combine(ZED, a) = a
+proof
+  @conclusion |
+    forall a: Thing; combine(ZED, a) = a
+    [by cite combineZedLeft]
+qed
+
+// `Claim.schema` under `specialize`: the HEAD slot holding a fact rather than a step label.
+theorem viaSpecializeHead: forall a: Thing; combine(ZED, a) = a
+proof
+  @conclusion |
+    forall a: Thing; combine(ZED, a) = a
+    [by cite combineZedLeft]
+qed
+
+// `Claim.args[]`: the three lemmas `assoc_commut_quantified(assoc, comm, swap)` names in its
+// PARENS, which parse as expressions rather than refs.
+theorem viaTacticArgAssoc: forall a, b, c: Thing;
+  combine(combine(a, b), c) = combine(a, combine(b, c))
+proof
+  @conclusion |
+    forall a, b, c: Thing; combine(combine(a, b), c) = combine(a, combine(b, c))
+    [by cite combineAssoc]
+qed
+
+theorem viaTacticArgCommut: forall a, b: Thing; combine(a, b) = combine(b, a)
+proof
+  @conclusion |
+    forall a, b: Thing; combine(a, b) = combine(b, a)
+    [by cite combineComm]
+qed
+
+theorem viaTacticArgSwap: forall a, b, c: Thing;
+  combine(a, combine(b, c)) = combine(b, combine(a, c))
+proof
+  @conclusion |
+    forall a, b, c: Thing; combine(a, combine(b, c)) = combine(b, combine(a, c))
+    [by cite combineSwap]
+qed
+
+// `Decl.fact`: re-exported by `consumer.b4m` under a local name.
+theorem viaFactAlias: forall a, b: Thing; combine(a, b) = combine(b, a)
+proof
+  @conclusion |
+    forall a, b: Thing; combine(a, b) = combine(b, a)
+    [by cite combineComm]
+qed
+
+// `Decl.fact` in `reexporter.b4m`, whose alias is in turn cited from `via_reexport.b4m`. The
+// chase STOPS at the alias: only the alias line is this fact's citer.
+theorem viaReexport: good(ZED)
+proof
+  @conclusion |
+    good(ZED)
+    [by cite zedGood]
+qed
+
+// A model `<-` discharge, this fact on the RIGHT: the local theorem discharging a source axiom.
+theorem viaModelDischargeRight: forall a: Thing; good(a) -> combine(ZED, a) = a
+proof
+  @generalize-a |
+    fix a: Thing {
+      @given-good |
+        assume good(a) {
+          @unit-at-a |
+            combine(ZED, a) = a
+            [using specialize combineZedLeft(a)]
+        }
+      @conclusion-implies |
+        good(a) -> combine(ZED, a) = a
+        [by discharge given-good]
+    }
+  @conclusion |
+    forall a: Thing; good(a) -> combine(ZED, a) = a
+    [by generalize generalize-a]
+qed
+
+// A model `<-` discharge, this fact on the RIGHT discharging a source THEOREM (the LEFT side
+// then cites `source_theory.b4m`'s export — the two-role interface).
+theorem viaModelDischargeLeft: combine(ZED, ZED) = ZED
+proof
+  @unit |
+    forall a: Thing; combine(ZED, a) = a
+    [by cite combineZedLeft]
+  @conclusion |
+    combine(ZED, ZED) = ZED
+    [by apply_at(ZED) unit]
+qed
+
+// A guarded model's const membership witness: `src.C: TGT(thisFact)`.
+theorem viaModelConstGuard: good(ZED)
+proof
+  @conclusion |
+    good(ZED)
+    [by cite zedGood]
+qed
+
+// A guarded model's operation closure fact: `src.op: F -| thisFact`.
+theorem viaModelClosure: forall a, b: Thing; (good(a) and good(b)) -> good(combine(a, b))
+proof
+  @conclusion |
+    forall a, b: Thing; (good(a) and good(b)) -> good(combine(a, b))
+    [by cite combineGood]
+qed
+
+// An implicit definition's `existence:` — `combine(ZED, chosen(a)) = a` has the witness `a`.
+theorem viaDefinitionExistence: forall a: Thing; exists b: Thing; combine(ZED, b) = a
+proof
+  @generalize-a |
+    fix a: Thing {
+      @unit-at-a |
+        combine(ZED, a) = a
+        [using specialize combineZedLeft(a)]
+      @conclusion-a-witnesses |
+        exists b: Thing; combine(ZED, b) = a
+        [by witness(a) unit-at-a]
+    }
+  @conclusion |
+    forall a: Thing; exists b: Thing; combine(ZED, b) = a
+    [by generalize generalize-a]
+qed
+
+// Its `uniqueness:` — both candidates equal `a` through the left unit.
+theorem viaDefinitionUniqueness: forall a: Thing; forall b, c: Thing;
+  combine(ZED, b) = a -> combine(ZED, c) = a -> b = c
+proof
+  @generalize-a |
+    fix a: Thing {
+      @generalize-b |
+        fix b: Thing {
+          @generalize-c |
+            fix c: Thing {
+              @given-b |
+                assume combine(ZED, b) = a {
+                  @given-c |
+                    assume combine(ZED, c) = a {
+                      @b-sum |
+                        combine(ZED, b) = a
+                        [by hypothesis given-b]
+                      @c-sum |
+                        combine(ZED, c) = a
+                        [by hypothesis given-c]
+                      @unit-at-b |
+                        combine(ZED, b) = b
+                        [using specialize combineZedLeft(b)]
+                      @unit-at-c |
+                        combine(ZED, c) = c
+                        [using specialize combineZedLeft(c)]
+                      @conclusion-equal |
+                        b = c
+                        [using chain unit-at-b b-sum c-sum unit-at-c]
+                    }
+                  @conclusion-c-implies |
+                    combine(ZED, c) = a -> b = c
+                    [by discharge given-c]
+                }
+              @conclusion-b-implies |
+                combine(ZED, b) = a -> combine(ZED, c) = a -> b = c
+                [by discharge given-b]
+            }
+          @discharge-c |
+            forall c: Thing; combine(ZED, b) = a -> combine(ZED, c) = a -> b = c
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c: Thing; combine(ZED, b) = a -> combine(ZED, c) = a -> b = c
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a: Thing; forall b, c: Thing;
+      combine(ZED, b) = a -> combine(ZED, c) = a -> b = c
+    [by generalize generalize-a]
+qed
+
+// `decoy.b4m` has a STEP LABELLED `viaDecoy` and cites that label; it must not count here.
+theorem viaDecoy: good(ZED) and good(ZED)
+proof
+  @it-is-good |
+    good(ZED)
+    [by cite zedGood]
+  @conclusion |
+    good(ZED) and good(ZED)
+    [by both it-is-good it-is-good]
+qed
+
+// `sibling.b4m` exports a fact of the SAME NAME. Each is cited by a different file; neither
+// may be credited with the other's citer.
+theorem viaSiblingName: good(ZED)
+proof
+  @conclusion |
+    good(ZED)
+    [by cite zedGood]
+qed

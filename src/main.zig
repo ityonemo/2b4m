@@ -631,7 +631,7 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
                 files = grown;
             }
         }
-        const result = try b4m.query.cites.cites(arena, files, target_file, target_theorem, target_dir);
+        const result = try b4m.query.cites.cites(arena, files, target_file, target_theorem, target_dir, std_root);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "instance")) {

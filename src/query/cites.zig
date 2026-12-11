@@ -1,37 +1,61 @@
-//! `2b4m query cites <target> [dir]` — the REVERSE citation query: who cites this?
+//! `2b4m query cites <target> [scope]` — the REVERSE citation query: who cites this fact?
 //!
 //! `query uses` answers "what does X depend on"; this answers the other direction, which
-//! `grep` botches for the same reasons — a `[by …]` justification wraps across lines, and a
-//! `fact` alias hides the real target behind a local name.
+//! `grep` botches for the same reasons — a `[by …]` justification wraps across lines, a `fact`
+//! alias hides the real target behind a local name, and two theories reuse one spelling.
 //!
-//! THREE TARGET FORMS, nesting from most to least specific:
+//! TWO PHASES, WITH AN INDEX BETWEEN THEM.
 //!
-//!   cites <file>:<theorem> [dir]   one fact: a flat list of its citers
-//!   cites <file> [dir]             every `intheory` entry of that file, grouped
-//!   cites <dir>                    every file's exports, grouped, headers qualified
+//!   1. PARSE every file in scope once. Each parse yields three things about that file:
+//!        - its IMPORT TABLE: each `theory ns <<< "path"` resolved to a file key the way the
+//!          engine resolves it (Engine/ParseTask.zig);
+//!        - its FACT LIST: one entry per `theorem`, `axiom`, `hole` and `fact` alias;
+//!        - its CITATION INDEX: every position of the grammar where a fact name can stand, read
+//!          off the AST and RESOLVED through this file's own import table to a `(file, name)`
+//!          pair — never by spelling alone, since 259 of std's export names are declared in
+//!          more than one file.
+//!   2. For each file F asked about, the files that can cite its facts are F itself and every
+//!      file whose import table names F. Their citation indices are scanned for entries that
+//!      resolve into F's fact list. No AST is touched twice.
 //!
-//! ONLY AN `intheory` ENTRY MAY BE A TARGET. A `lemma` is citable within its own file only and
-//! an `exercise` by nothing at all, so neither has a cross-file citer set worth asking about —
-//! naming one is refused with the reason. That also makes the file form's target set exactly
-//! the manifest, which is what a reader means by "this file's exports".
+//! WHAT IS ASKABLE. A `theorem`, an `axiom`, a `hole`, or a `fact` alias. A `lemma` is citable
+//! within its own file only and an `exercise` by nothing, so neither has a citer set worth
+//! asking about — naming one is refused with the reason.
 //!
-//! A CITER IS REPORTED AT ITS STEP, not merely its file: `file:line kind name:@step` says
-//! which proof and which step, so the answer is navigable rather than a file list. Two kinds of
-//! citer are not steps and report their own way:
+//! A `fact` ALIAS IS A CITATION AND A TARGET. `fact Y = A.thm` in B cites `A.thm`, and the chase
+//! STOPS there: whoever cites `Y` is a citer of `B:Y`, not of `A:thm`. Each node answers for
+//! itself, so a dangling chain peels one `(uncited)` at a time from the tip back to the root,
+//! which then reports exactly as any other fact would.
 //!
-//!   `file:line model Name overloadName`   a `model` discharging an obligation
-//!   `file:line definition f:@existence`   a definition block naming an obligation theorem
+//! WHERE A FACT NAME CAN STAND — the positions the index reads, from ast.zig and parser.zig:
 //!
-//! THE DEFINITION FORM MATTERS FOR HYGIENE. An implicit `oper`'s `existence:`/`uniqueness:`
-//! theorems — and the `consistency:`/`termination:`/`totality:` theorems of an arm-wise block —
-//! are cited by the DECLARATION, never by a proof step. Counting only steps reported 37 of
-//! std's load-bearing facts as uncited, which is precisely the demotion that then fails the
-//! `--library` gate.
+//!   inside a proof step (`Step.Claim`)
+//!     refs[]                 `[by cite X]`, every accelerant's inputs; bare or `ns.X`
+//!     schema                 `instantiation NAME` (a schema), `specialize HEAD` (fact or label)
+//!     fallback               `arithmetic … fallback(thm)`
+//!     args[] (.name nodes)   the assoc family's lemmas: `assoc(L)`, `assoc_commut(a, c, s)`,
+//!                            `assoc_commut_quantified(a, c, s)` — rule-keyed, because the
+//!                            parens of `apply_at(t)` / `witness(t)` / `HEAD(t)` hold TERMS
+//!   outside any proof
+//!     fact Y = ns.thm        the alias itself
+//!     model  src.ax <- thm   BOTH sides: the source axiom or theorem discharged (left), the
+//!                            discharging theorem (right)
+//!     model  src.C: T(f…)    a guarded const's membership witnesses
+//!     model  src.op: F -| f… a guarded operation's closure facts
+//!     definition sections    existence:, uniqueness:, a named consistency: entry,
+//!                            termination:'s theorem, totality:'s theorem
 //!
-//! Pure over the AST: never elaborates, never checks. So it sees SPELLINGS, which is the
-//! documented limit — a citation that reaches the target through an alias chain is attributed
-//! to the alias, and a name shared by two theories cannot be told apart. For "which fact did
-//! this step actually resolve to" the answer is `check --trace-facts`, which runs the prover.
+//! A bare ref under `import(I)` / `model(M)` / `arithmetic(I)` and the other theory rules
+//! resolves in the namespace the rule names; otherwise a bare ref is this file's own fact —
+//! unless it spells a STEP LABEL of the enclosing proof, in which case it is the step.
+//!
+//! NOT CITATIONS, and deliberately not read: `unpack … from X` and `case X` (step-only slots —
+//! the checker refuses a fact there), `import(I) definition(N) f` (a definition CLAUSE, not a
+//! fact), `hole X cites "…"` (a string), a model's `:` symbol sides, every binder, formula
+//! name, step label and theory selector, and anything inside a comment.
+//!
+//! Pure over the AST: never elaborates, never checks. `check --trace-facts` is the authority
+//! for "what did this step actually resolve to".
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -40,8 +64,7 @@ const lexer = @import("../lexer.zig");
 const parser = @import("../parser.zig");
 const diagnostics = @import("../diagnostics.zig");
 
-/// The same `{path, source}` pair `query search` runs over, reused rather than redeclared so
-/// `collectSearchFiles` feeds both without a conversion.
+/// The same `{path, source}` pair `query search` runs over.
 pub const File = @import("search.zig").File;
 
 pub const Result = struct {
@@ -49,15 +72,19 @@ pub const Result = struct {
     ok: bool,
 };
 
-/// One citation of the target: where it happens, and what is doing the citing.
+/// What kind of declaration a fact-list entry is.
+const Kind = enum { theorem, axiom, hole, fact };
+
+/// One citation of a fact: where it happens, and what is doing the citing.
 const Citer = struct {
     path: []const u8,
     line: usize,
-    /// "theorem" / "lemma" / "exercise" / "model"
+    /// "theorem" / "lemma" / "exercise" / "model" / "definition" / "fact"
     kind: []const u8,
     /// the citing declaration's name
     owner: []const u8,
-    /// the step label, for a proof; the mapped source name, for a model
+    /// the step label for a proof, the source spelling for a model, the section for a
+    /// definition, empty for an alias
     detail: []const u8,
 
     fn lessThan(_: void, a: Citer, b: Citer) bool {
@@ -67,93 +94,104 @@ const Citer = struct {
     }
 };
 
-/// A fact's identity for bucketing: the file that DECLARES it plus its name. Two files may
-/// export the same name (a theory and a shim that re-proves it through a model), and they are
-/// different facts with different citers.
-const FactKey = struct {
-    path: []const u8,
-    name: []const u8,
+/// A reference resolved to the fact it names: which file, which name.
+const Ref = struct { file: []const u8, name: []const u8 };
 
-    const Ctx = struct {
-        pub fn hash(_: Ctx, k: FactKey) u64 {
-            var h = std.hash.Wyhash.init(0);
-            h.update(k.path);
-            h.update(&[_]u8{0});
-            h.update(k.name);
-            return h.final();
-        }
-        pub fn eql(_: Ctx, a: FactKey, b: FactKey) bool {
-            return std.mem.eql(u8, a.path, b.path) and std.mem.eql(u8, a.name, b.name);
-        }
-    };
+/// One entry of a file's citation index: what it cites, and the citing site.
+const Citation = struct { ref: Ref, citer: Citer };
+
+/// One entry of a file's fact list, with the citers phase 2 finds for it.
+const Fact = struct {
+    name: []const u8,
+    line: usize,
+    kind: Kind,
+    citers: std.ArrayList(Citer) = .empty,
 };
 
-/// Everything a citation walk needs about the file it is reading: the source, the file's own
-/// import aliases (to resolve a qualified ref to the file it names), and the target list (to
-/// resolve a BARE ref, which must mean a target in this same file).
-const Site = struct {
+/// A file after phase 1.
+const Parsed = struct {
     file: File,
-    imports: std.StringHashMapUnmanaged([]const u8),
-    groups: []const Group,
-};
+    /// the normalized path every cross-file comparison uses; `file.path` keeps the caller's
+    /// spelling for display
+    key: []const u8,
+    decls: []const ast.Decl,
+    /// import alias → file key
+    imports: std.StringHashMapUnmanaged([]const u8) = .empty,
+    facts: std.ArrayList(Fact) = .empty,
+    citations: std.ArrayList(Citation) = .empty,
 
-/// A target export plus everything that cites it.
-const Group = struct {
-    /// owning file, for the directory form's qualified header
-    path: []const u8,
-    name: []const u8,
-    citers: []const Citer,
+    fn factIndex(self: *const Parsed, name: []const u8) ?usize {
+        for (self.facts.items, 0..) |f, i| if (std.mem.eql(u8, f.name, name)) return i;
+        return null;
+    }
 };
 
 pub fn cites(
     arena: Allocator,
     files: []const File,
-    /// null = every file's exports (the directory form)
+    /// null = every file's facts (the directory form)
     target_file: ?[]const u8,
-    /// null = every export of `target_file`
+    /// null = every fact of `target_file`
     target_theorem: ?[]const u8,
-    /// For the DIRECTORY form, the directory whose files are the targets — null means every
-    /// file in `files` is one.
-    ///
-    /// TARGETS AND CITERS ARE INDEPENDENT. "which of std's exports does nothing cite" has to
-    /// search `aata/` and `examples/` for citers while asking only about `std/`'s exports, and
-    /// without this the wider citer scope widened the TARGET set along with it — reporting
-    /// `tests/` fixtures and `drafts/` as hygiene findings.
+    /// for the directory form, the directory whose files are the targets — independent of the
+    /// citer scope, so `cites std .` asks about std's facts while reading citers everywhere
     target_dir: ?[]const u8,
+    /// where a `std/…` import path resolves, as the engine resolves it
+    std_root: []const u8,
 ) Allocator.Error!Result {
     var out: std.ArrayList(u8) = .empty;
 
-    // 1. the TARGETS: `intheory` entries, filtered by whichever form was asked for.
-    var groups: std.ArrayList(Group) = .empty;
+    // PHASE 1: parse everything once; build each file's import table, fact list and citation
+    // index, and the reverse map of who imports whom.
+    var parsed: std.ArrayList(Parsed) = .empty;
     for (files) |f| {
-        if (target_file) |tf| if (!std.mem.eql(u8, tf, f.path)) continue;
-        if (target_dir) |td| if (!underDirectory(f.path, td)) continue;
-        const decls = parseOrSkip(arena, f) orelse continue;
-        for (decls) |decl| {
-            if (decl != .forward) continue;
-            const name = tokText(f.source, decl.forward.name);
-            if (target_theorem) |tt| if (!std.mem.eql(u8, tt, name)) continue;
-            try groups.append(arena, .{ .path = f.path, .name = name, .citers = &.{} });
+        const p = try parseOne(arena, f, std_root) orelse continue;
+        try parsed.append(arena, p);
+    }
+    var importers: std.StringHashMapUnmanaged(std.ArrayList(usize)) = .empty;
+    for (parsed.items, 0..) |p, i| {
+        var it = p.imports.valueIterator();
+        while (it.next()) |imported| {
+            const gop = try importers.getOrPut(arena, imported.*);
+            if (!gop.found_existing) gop.value_ptr.* = .empty;
+            // a file importing one path under TWO aliases is one importer, not two — or its
+            // index would be scanned twice and every citation reported twice
+            if (gop.value_ptr.items.len > 0 and gop.value_ptr.items[gop.value_ptr.items.len - 1] == i) continue;
+            try gop.value_ptr.append(arena, i);
         }
     }
 
-    // A named target that is not an export: say WHY rather than reporting zero citers, since
+    // WHICH FILES ARE ASKED ABOUT, and which of their facts.
+    const want_file: ?[]const u8 = if (target_file) |tf| try normalize(arena, tf) else null;
+    const want_dir: ?[]const u8 = if (target_dir) |td| try normalize(arena, td) else null;
+    var target_ix: std.ArrayList(usize) = .empty;
+    for (parsed.items, 0..) |*p, i| {
+        if (want_file) |wf| if (!std.mem.eql(u8, wf, p.key)) continue;
+        if (want_dir) |wd| if (!underDirectory(p.key, wd)) continue;
+        if (target_theorem) |tt| {
+            var kept: std.ArrayList(Fact) = .empty;
+            for (p.facts.items) |fct| if (std.mem.eql(u8, fct.name, tt)) try kept.append(arena, fct);
+            p.facts = kept;
+        }
+        try target_ix.append(arena, i);
+    }
+
+    // A named target that is not askable: say WHY rather than reporting zero citers, since
     // "(uncited)" would read as a hygiene finding when the real answer is "not askable".
     if (target_theorem) |tt| {
-        if (groups.items.len == 0) {
-            // look in the TARGET file, not files[0] — the scope walk's order is arbitrary, and
-            // naming an unrelated file in the refusal is worse than no answer.
-            const f = for (files) |cand| {
-                if (std.mem.eql(u8, cand.path, target_file.?)) break cand;
-            } else files[0];
-            if (parseOrSkip(arena, f)) |decls| {
-                for (decls) |decl| {
+        var any = false;
+        for (target_ix.items) |i| if (parsed.items[i].facts.items.len > 0) {
+            any = true;
+        };
+        if (!any) {
+            for (target_ix.items) |i| {
+                const p = parsed.items[i];
+                for (p.decls) |decl| {
                     if (decl != .theorem or decl.theorem != .local) continue;
                     const l = decl.theorem.local;
-                    if (!std.mem.eql(u8, tokText(f.source, l.fact.name), tt)) continue;
-                    try out.print(arena, "'{s}' is {s} `{s}`, not an export: {s}\n", .{
+                    if (!std.mem.eql(u8, tokText(p.file.source, l.fact.name), tt)) continue;
+                    try out.print(arena, "'{s}' is {s} `{s}`, not askable: {s}\n", .{
                         tt,
-                        // "an exercise", "a lemma" — the report reads as prose
                         if (l.fact.visibility == .exercise) "an" else "a",
                         @tagName(l.fact.visibility),
                         whyNotAskable(l.fact.visibility),
@@ -161,260 +199,196 @@ pub fn cites(
                     return .{ .text = out.items, .ok = false };
                 }
             }
-            try out.print(arena, "no export '{s}' in {s}\n", .{ tt, f.path });
+            try out.print(arena, "no fact '{s}' in {s}\n", .{ tt, target_file orelse "the scope" });
             return .{ .text = out.items, .ok = false };
         }
     }
 
-    // 2. INVERT: walk every file's citations once, bucketing by the cited FACT.
-    //
-    // KEYED BY (owning file, name), NOT BY NAME. 259 of std's 1972 export names are declared in
-    // two or more files — a theory and the shims that re-prove it through a model, most often —
-    // so a name-keyed bucket credits every one of them with every other's citers. Keying on the
-    // pair keeps `std/real/metric.b4m`'s `aSequenceWithALimitConverges` (cited by both sequence
-    // layers) distinct from the two shims of the same name (cited by nothing).
-    var by_fact: std.HashMapUnmanaged(FactKey, std.ArrayList(Citer), FactKey.Ctx, 80) = .empty;
-    for (groups.items) |g| try by_fact.put(arena, .{ .path = g.path, .name = g.name }, .empty);
-    for (files) |f| {
-        const decls = parseOrSkip(arena, f) orelse continue;
-        // the file's own `theory alias <<< "path"` lines, so a qualified ref can be resolved to
-        // the file it actually names
-        var imports: std.StringHashMapUnmanaged([]const u8) = .empty;
-        for (decls) |decl| if (decl == .import) {
-            const raw = tokText(f.source, decl.import.path);
-            // the token includes its quotes
-            const path = if (raw.len >= 2 and raw[0] == '"') raw[1 .. raw.len - 1] else raw;
-            try imports.put(arena, tokText(f.source, decl.import.ns), path);
+    // PHASE 2: for each asked-about file, scan its own index and its importers' indices.
+    for (target_ix.items) |fi| {
+        const target = &parsed.items[fi];
+        if (target.facts.items.len == 0) continue;
+        try credit(arena, target, target);
+        if (importers.get(target.key)) |list| for (list.items) |ci| {
+            if (ci == fi) continue;
+            try credit(arena, &parsed.items[ci], target);
         };
-        const site: Site = .{ .file = f, .imports = imports, .groups = groups.items };
-        for (decls) |decl| try collectCiters(arena, &by_fact, site, decl);
     }
 
-    // 3. RENDER, in the shape the caller asked for.
+    // RENDER: files in path order, facts in declaration order, citers in (path, line) order.
+    std.mem.sort(usize, target_ix.items, parsed.items, struct {
+        fn lessThan(ps: []const Parsed, a: usize, b: usize) bool {
+            return std.mem.order(u8, ps[a].key, ps[b].key) == .lt;
+        }
+    }.lessThan);
     const qualify = target_file == null;
-    for (groups.items, 0..) |g, gi| {
-        const list = by_fact.get(.{ .path = g.path, .name = g.name }).?;
-        std.mem.sort(Citer, list.items, {}, Citer.lessThan);
-        const header = if (qualify)
-            try std.fmt.allocPrint(arena, "{s}:{s}", .{ g.path, g.name })
-        else
-            g.name;
-        if (list.items.len == 0) {
-            try out.print(arena, "{s}: (uncited)\n", .{header});
-        } else {
-            try out.print(arena, "{s}:\n", .{header});
-            for (list.items) |c| {
+    var groups: usize = 0;
+    for (target_ix.items) |fi| {
+        const p = parsed.items[fi];
+        for (p.facts.items) |fct| {
+            if (groups > 0) try out.append(arena, '\n');
+            groups += 1;
+            if (qualify) try out.print(arena, "{s}:", .{p.file.path});
+            try out.appendSlice(arena, fct.name);
+            if (fct.kind == .fact) try out.appendSlice(arena, " (fact)");
+            if (fct.citers.items.len == 0) {
+                try out.appendSlice(arena, ": (uncited)\n");
+                continue;
+            }
+            try out.appendSlice(arena, ":\n");
+            std.mem.sort(Citer, fct.citers.items, {}, Citer.lessThan);
+            for (fct.citers.items) |c| {
                 if (std.mem.eql(u8, c.kind, "model")) {
                     try out.print(arena, "  {s}:{d} model {s} {s}\n", .{ c.path, c.line, c.owner, c.detail });
+                } else if (std.mem.eql(u8, c.kind, "fact")) {
+                    try out.print(arena, "  {s}:{d} fact {s}\n", .{ c.path, c.line, c.owner });
                 } else {
                     try out.print(arena, "  {s}:{d} {s} {s}:@{s}\n", .{ c.path, c.line, c.kind, c.owner, c.detail });
                 }
             }
         }
-        // a blank line AFTER each listicle, so the groups read as blocks
-        if (gi + 1 < groups.items.len) try out.append(arena, '\n');
     }
-    if (groups.items.len == 0) try out.print(arena, "no exports found\n", .{});
+    if (groups == 0) try out.appendSlice(arena, "no facts found\n");
     return .{ .text = out.items, .ok = true };
 }
 
-/// Is `path` inside directory `dir`? Compared on the path text, since both come from the same
-/// walk and carry the same spelling — `./std/x.b4m` from a `.` walk, `std/x.b4m` from a `std`
-/// one, so a leading `./` is stripped before the prefix test.
-fn underDirectory(path: []const u8, dir: []const u8) bool {
-    const p = if (std.mem.startsWith(u8, path, "./")) path[2..] else path;
-    const d = if (std.mem.startsWith(u8, dir, "./")) dir[2..] else dir;
-    if (std.mem.eql(u8, d, ".")) return true;
-    if (!std.mem.startsWith(u8, p, d)) return false;
-    // a prefix match must land on a path SEPARATOR, or `std` would also match `standard/`
-    return p.len == d.len or p[d.len] == '/' or d[d.len - 1] == '/';
+/// Phase 2's one step: every entry of `c`'s citation index that resolves into `target`'s fact
+/// list is credited to that fact.
+fn credit(arena: Allocator, c: *const Parsed, target: *Parsed) Allocator.Error!void {
+    for (c.citations.items) |cit| {
+        if (!std.mem.eql(u8, cit.ref.file, target.key)) continue;
+        const ix = target.factIndex(cit.ref.name) orelse continue;
+        try target.facts.items[ix].citers.append(arena, cit.citer);
+    }
 }
 
 fn whyNotAskable(v: ast.Visibility) []const u8 {
     return switch (v) {
         .lemma => "a lemma is citable within its own file only, so it has no cross-file citers. `query uses` reports what it depends on.",
         .exercise => "an exercise is citable by nothing, which is the point of the keyword.",
-        .theorem => "it is missing its `intheory` manifest entry.",
+        .theorem => unreachable, // a theorem is always askable
     };
 }
 
-/// Which target fact does a reference name? THE HALF THAT MAKES THE ANSWER TRUSTWORTHY.
-///
-/// A reference is one token, in one of two spellings, and they resolve differently:
-///
-///   `ns.thm`  QUALIFIED — resolve `ns` through the citing file's own `theory ns <<< "path"`
-///             lines, and the fact is `path`'s export of that name. This is how nearly all
-///             cross-file citation reads (`by cite ns.thm`, `using model(M) ns.thm`).
-///   `thm`     BARE — a fact in the CITING FILE itself. A bare name cannot reach another
-///             file's export: `lemma` is own-file-only by rule, and an export is reached
-///             either qualified or through `import(I)`/`model(M)`, which name the file.
-///
-/// RESOLVING THE NAMESPACE IS NOT OPTIONAL. 259 of std's 1972 export names are declared in two
-/// or more files — a theory plus the shims that re-prove it through a model — so dropping the
-/// qualifier credits each of them with all the others' citers. Measured on
-/// `aSequenceWithALimitConverges`, declared in `real/metric.b4m` and re-proved in both the real
-/// and complex sequence layers: both citations say `metric.…`, so metric's copy is cited and
-/// the two shims are not, and a namespace-blind match called all three cited.
-///
-/// An unresolvable qualifier (a namespace this file never imports) yields null rather than a
-/// guess — the walk then attributes nothing, which is the honest outcome for a citation this
-/// non-elaborating query cannot place.
-fn resolveRef(site: Site, ref: lexer.Token, rule_ns: ?[]const u8) ?FactKey {
-    const spelling = tokText(site.file.source, ref);
-    // `[using import(I) thm]` / `[using model(M) thm]` name the namespace on the RULE, so the
-    // ref itself is bare. That is the corpus's main cross-file citation idiom, so the rule's
-    // namespace is consulted before the bare arm.
-    if (std.mem.lastIndexOfScalar(u8, spelling, '.')) |dot| {
-        return inNamespace(site, spelling[0..dot], spelling[dot + 1 ..]);
-    }
-    if (rule_ns) |ns| {
-        if (inNamespace(site, ns, spelling)) |k| return k;
-    }
-    // BARE: a target in this same file
-    for (site.groups) |g| {
-        if (std.mem.eql(u8, g.name, spelling) and std.mem.eql(u8, g.path, site.file.path)) {
-            return .{ .path = g.path, .name = g.name };
-        }
-    }
-    return null;
-}
+// -- phase 1: parse, then index ---------------------------------------------------------------
 
-/// The target named `name` in the file bound to import alias `ns` by the citing file.
-fn inNamespace(site: Site, ns: []const u8, name: []const u8) ?FactKey {
-    const raw = site.imports.get(ns) orelse return null;
-    for (site.groups) |g| {
-        if (!std.mem.eql(u8, g.name, name)) continue;
-        if (samePath(site.file.path, raw, g.path)) return .{ .path = g.path, .name = g.name };
-    }
-    return null;
-}
+/// Parse one file and build its three tables. Null on a parse error: this is a read-only
+/// navigation query over a whole corpus, so one unparseable file must not sink the report.
+fn parseOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!?Parsed {
+    const sink = try arena.create(diagnostics.Sink);
+    sink.* = .init(arena);
+    var p: parser.Parser = .init(arena, f.source, sink);
+    const file = p.parseFile() catch return null;
+    var out: Parsed = .{ .file = f, .key = try normalize(arena, f.path), .decls = file.decls };
 
-/// Does import path `raw`, written inside `from`, name the same file as target path `target`?
-///
-/// An import path is written either corpus-relative (`std/real/metric.b4m`, the std idiom) or
-/// RELATIVE TO THE CITING FILE (`../base.b4m`), while a target path is relative to the walk
-/// root. So the comparison resolves `raw` against `from`'s directory as well as taking it
-/// literally, and accepts either match.
-fn samePath(from: []const u8, raw: []const u8, target: []const u8) bool {
-    const t = trimDotSlash(target);
-    if (std.mem.eql(u8, trimDotSlash(raw), t)) return true;
-    // resolve `raw` against the citing file's directory, consuming `../` segments
-    const dir = std.fs.path.dirname(trimDotSlash(from)) orelse "";
-    var base = dir;
-    var rest = raw;
-    while (std.mem.startsWith(u8, rest, "../")) {
-        rest = rest[3..];
-        base = std.fs.path.dirname(base) orelse "";
-    }
-    if (std.mem.startsWith(u8, rest, "./")) rest = rest[2..];
-    if (base.len == 0) return std.mem.eql(u8, rest, t);
-    if (!std.mem.startsWith(u8, t, base)) return false;
-    return t.len > base.len and t[base.len] == '/' and std.mem.eql(u8, t[base.len + 1 ..], rest);
-}
+    // the import table first — every resolution below reads it
+    for (file.decls) |decl| if (decl == .import) {
+        const raw = tokText(f.source, decl.import.path);
+        // the token carries its quotes
+        const path = if (raw.len >= 2 and raw[0] == '"') raw[1 .. raw.len - 1] else raw;
+        try out.imports.put(arena, tokText(f.source, decl.import.ns), try resolveImport(arena, f.path, path, std_root));
+    };
 
-fn trimDotSlash(p: []const u8) []const u8 {
-    return if (std.mem.startsWith(u8, p, "./")) p[2..] else p;
-}
+    // A DEFINITION BLOCK'S CLAUSES ARRIVE AS AXIOMS. The parser desugars `oper f(…): c1; c2.`
+    // into the `func` plus one staged `axiom` per clause, and the staged axiom's name token is
+    // the SYMBOL's own token with a mangled identity — so by spelling it reads as `f`. Those are
+    // clauses, cited through `by definition(N) f`, not facts; they are recognized by the token
+    // offset they share with the symbol and left off the list.
+    var symbol_starts: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    for (file.decls) |decl| switch (decl) {
+        .func => |fu| if (fu == .local) try symbol_starts.put(arena, fu.local.name.start, {}),
+        .pred => |pr| if (pr == .local) try symbol_starts.put(arena, pr.local.name.start, {}),
+        else => {},
+    };
 
-/// A LOCAL fact name — one the citing file declares or nominates, never a qualified reference.
-/// `<-` discharges, `:` map nominations and definition obligations all name a local theorem.
-fn resolveLocal(site: Site, ref: lexer.Token) ?FactKey {
-    const name = tokText(site.file.source, ref);
-    for (site.groups) |g| {
-        if (std.mem.eql(u8, g.name, name) and std.mem.eql(u8, g.path, site.file.path)) {
-            return .{ .path = g.path, .name = g.name };
-        }
-    }
-    return null;
-}
-
-const Buckets = std.HashMapUnmanaged(FactKey, std.ArrayList(Citer), FactKey.Ctx, 80);
-
-/// Bucket every citation `decl` makes whose target we are tracking.
-fn collectCiters(
-    arena: Allocator,
-    buckets: *Buckets,
-    site: Site,
-    decl: ast.Decl,
-) Allocator.Error!void {
-    const f = site.file;
-    switch (decl) {
+    for (file.decls) |decl| switch (decl) {
         .theorem => |t| switch (t) {
-            .local => |l| try collectInSteps(arena, buckets, site, @tagName(l.fact.visibility), tokText(f.source, l.fact.name), l.steps),
+            .local => |l| {
+                // a lemma or exercise is not askable, so it is not listed — but it CITES
+                if (l.fact.visibility == .theorem) try out.facts.append(arena, .{ .name = tokText(f.source, l.fact.name), .line = lineOf(f.source, l.fact.name.start), .kind = .theorem });
+                var labels: std.StringHashMapUnmanaged(void) = .empty;
+                try collectLabels(arena, f.source, l.steps, &labels);
+                try indexSteps(arena, &out, @tagName(l.fact.visibility), tokText(f.source, l.fact.name), l.steps, &labels);
+            },
             .alias => {},
         },
-        // A `model` cites in THREE places, not one. The obvious one is an axiom discharge
-        // (`src.ax <- localFact`), where the local name on the right is the citation. A GUARDED
-        // model cites twice more, on the `:` map: a const's membership facts
-        // (`src.C: TGT(baseFact…)`) and an operation's closure facts (`src.op: F -| closure…`).
-        // Those nominate a local theorem exactly as `<-` does — the model does not type-check
-        // without them — so missing them reported 12 load-bearing std facts as uncited.
+        .axiom => |a| switch (a) {
+            .local => |l| if (!symbol_starts.contains(l.name.start)) {
+                try out.facts.append(arena, .{ .name = tokText(f.source, l.name), .line = lineOf(f.source, l.name.start), .kind = .axiom });
+            },
+            .alias => {},
+        },
+        .hole => |h| switch (h) {
+            .local => |l| try out.facts.append(arena, .{ .name = tokText(f.source, l.name), .line = lineOf(f.source, l.name.start), .kind = .hole }),
+            .alias => {},
+        },
+        // `fact Y = ns.thm` is a fact of this file AND a citation of its target. The chase stops
+        // here: `Y`'s own citers belong to `Y`.
+        .fact => |al| {
+            try out.facts.append(arena, .{ .name = tokText(f.source, al.name), .line = lineOf(f.source, al.name.start), .kind = .fact });
+            try note(arena, &out, al.target, null, null, .{ .path = f.path, .line = 0, .kind = "fact", .owner = tokText(f.source, al.name), .detail = "" });
+        },
+        // A model cites on BOTH sides of `<-` — the source axiom or theorem being discharged,
+        // and the local theorem discharging it — and twice more on a guarded `:` map, where a
+        // const nominates its membership witnesses and an operation its closure facts.
         .model => |m| {
+            const owner = tokText(f.source, m.name);
             for (m.obligations) |o| {
-                const key = resolveLocal(site, o.target) orelse continue;
-                const entry = buckets.getPtr(key) orelse continue;
-                try entry.append(arena, .{
-                    .path = f.path,
-                    .line = lineOf(f.source, o.target.start),
-                    .kind = "model",
-                    .owner = tokText(f.source, m.name),
-                    .detail = tokText(f.source, o.source),
-                });
+                const detail = tokText(f.source, o.source);
+                try note(arena, &out, o.source, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
+                try note(arena, &out, o.target, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
             }
             for (m.identifiers) |im| switch (im) {
                 .basic => {},
                 .refined_sort => |r| for (r.dischargers) |d| {
-                    try noteModelNomination(arena, buckets, site, tokText(f.source, m.name), r.mapping, d);
+                    try note(arena, &out, d, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = tokText(f.source, r.mapping.source) });
                 },
-                .closed_operation => |c| for (c.closure_facts) |cf| {
-                    try noteModelNomination(arena, buckets, site, tokText(f.source, m.name), c.mapping, cf);
+                .closed_operation => |co| for (co.closure_facts) |cf| {
+                    try note(arena, &out, cf, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = tokText(f.source, co.mapping.source) });
                 },
             };
         },
-        // A DEFINITION BLOCK CITES ITS OWN OBLIGATION THEOREMS. `existence:`/`uniqueness:` earn
-        // an implicit `oper` the right to be a definition, and `consistency:`/`termination:`/
-        // `totality:` do the same for the arm-wise cases — so the named theorem is load-bearing
-        // exactly as a proof step's citation is. Missing these made the report call a fact
-        // nothing-cites when removing it would break the definition that rests on it.
+        // A definition block cites the theorems that earn it the right to be a definition.
         .func => |fu| switch (fu) {
-            .local => |l| try collectInDefinition(arena, buckets, site, tokText(f.source, l.name), l.consistency, l.determinacy, l.termination, l.totality),
+            .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, l.determinacy, l.termination, l.totality),
             .alias => {},
         },
         .pred => |pr| switch (pr) {
-            .local => |l| try collectInDefinition(arena, buckets, site, tokText(f.source, l.name), l.consistency, null, null, l.totality),
+            .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, null, null, l.totality),
             .alias => {},
         },
         else => {},
+    };
+    return out;
+}
+
+/// Where `theory ns <<< "raw"` written in file `from` points, as the engine resolves it (see
+/// Engine/ParseTask.zig): a `std/…` path is anchored at `std_root`, anything else at the
+/// importing file's own directory. Normalized so it compares equal to a scope-walk path.
+fn resolveImport(arena: Allocator, from: []const u8, raw: []const u8, std_root: []const u8) Allocator.Error![]const u8 {
+    if (std.mem.startsWith(u8, raw, "std/")) {
+        return std.fs.path.resolve(arena, &.{ std_root, raw["std/".len..] });
     }
+    return std.fs.path.resolve(arena, &.{ std.fs.path.dirname(from) orelse ".", raw });
 }
 
-/// A guarded model's membership/closure nomination, reported like an axiom discharge but
-/// naming the SOURCE SYMBOL being guarded rather than a source axiom.
-fn noteModelNomination(
-    arena: Allocator,
-    buckets: *Buckets,
-    site: Site,
-    owner: []const u8,
-    mapping: ast.Mapping,
-    ref: lexer.Token,
-) Allocator.Error!void {
-    const key = resolveLocal(site, ref) orelse return;
-    const entry = buckets.getPtr(key) orelse return;
-    try entry.append(arena, .{
-        .path = site.file.path,
-        .line = lineOf(site.file.source, ref.start),
-        .kind = "model",
-        .owner = owner,
-        .detail = tokText(site.file.source, mapping.source),
-    });
+/// One spelling for a path however the caller wrote it: `./std/x.b4m`, `std/x.b4m` and
+/// `std//x.b4m` all become `std/x.b4m`.
+fn normalize(arena: Allocator, path: []const u8) Allocator.Error![]const u8 {
+    return std.fs.path.resolve(arena, &.{path});
 }
 
-/// The obligation theorems a definition block names, reported as `file:line definition f:@kind`
-/// so the reader sees WHICH obligation rests on the fact rather than just that one does.
-fn collectInDefinition(
+/// Is `key` inside directory `dir`? Both already normalized.
+fn underDirectory(key: []const u8, dir: []const u8) bool {
+    if (std.mem.eql(u8, dir, ".")) return true;
+    if (!std.mem.startsWith(u8, key, dir)) return false;
+    // a prefix match must land on a separator, or `std` would also match `standard/`
+    return key.len > dir.len and key[dir.len] == '/';
+}
+
+fn indexDefinition(
     arena: Allocator,
-    buckets: *Buckets,
-    site: Site,
+    p: *Parsed,
     owner: []const u8,
     consistency: ?ast.Consistency,
     determinacy: ?ast.Determinacy,
@@ -422,103 +396,135 @@ fn collectInDefinition(
     totality: ?ast.Totality,
 ) Allocator.Error!void {
     if (determinacy) |d| {
-        try noteDefinition(arena, buckets, site, owner, "existence", d.existence);
-        try noteDefinition(arena, buckets, site, owner, "uniqueness", d.uniqueness);
+        try noteDefinition(arena, p, owner, "existence", d.existence);
+        try noteDefinition(arena, p, owner, "uniqueness", d.uniqueness);
     }
-    // a `_` entry is discharged by the checker itself, so only a NAMED one is a citation
-    if (consistency) |c| for (c.entries) |maybe| {
-        if (maybe) |t| try noteDefinition(arena, buckets, site, owner, "consistency", t);
+    // a `_` entry is discharged by the checker itself; only a NAMED one cites
+    if (consistency) |cs| for (cs.entries) |maybe| {
+        if (maybe) |t| try noteDefinition(arena, p, owner, "consistency", t);
     };
-    if (termination) |t| for (t.entries) |maybe| {
-        if (maybe) |pair| try noteDefinition(arena, buckets, site, owner, "termination", pair.theorem);
+    // the generated predicate beside the theorem is not a fact
+    if (termination) |tm| for (tm.entries) |maybe| {
+        if (maybe) |pair| try noteDefinition(arena, p, owner, "termination", pair.theorem);
     };
-    if (totality) |t| try noteDefinition(arena, buckets, site, owner, "totality", t.theorem);
+    if (totality) |tt| try noteDefinition(arena, p, owner, "totality", tt.theorem);
 }
 
-fn noteDefinition(
-    arena: Allocator,
-    buckets: *Buckets,
-    site: Site,
-    owner: []const u8,
-    which: []const u8,
-    ref: lexer.Token,
-) Allocator.Error!void {
-    const key = resolveLocal(site, ref) orelse return;
-    const entry = buckets.getPtr(key) orelse return;
-    try entry.append(arena, .{
-        .path = site.file.path,
-        .line = lineOf(site.file.source, ref.start),
-        .kind = "definition",
-        .owner = owner,
-        .detail = which,
-    });
+fn noteDefinition(arena: Allocator, p: *Parsed, owner: []const u8, which: []const u8, tok: lexer.Token) Allocator.Error!void {
+    try note(arena, p, tok, null, null, .{ .path = p.file.path, .line = 0, .kind = "definition", .owner = owner, .detail = which });
 }
 
-fn collectInSteps(
-    arena: Allocator,
-    buckets: *Buckets,
-    site: Site,
-    kind: []const u8,
-    owner: []const u8,
-    steps: []const ast.Step,
-) Allocator.Error!void {
+/// Every label in a proof, at any depth — including the `case` arms' own labels.
+fn collectLabels(arena: Allocator, src: []const u8, steps: []const ast.Step, into: *std.StringHashMapUnmanaged(void)) Allocator.Error!void {
     for (steps) |step| {
-        const label = tokText(site.file.source, step.label);
+        try into.put(arena, tokText(src, step.label), {});
         switch (step.body) {
-            .claim => |c| {
-                // `import(I)`/`model(M)`/`arithmetic(I)` put a NAMESPACE in `schema`, which
-                // then qualifies the bare refs beside it; `instantiation NAME(...)` puts a
-                // schema name there instead, which is itself a citable fact. Try the slot as a
-                // namespace for the refs, and also as a ref in its own right.
-                const ns: ?[]const u8 = if (c.schema) |sc| blk: {
-                    const text = tokText(site.file.source, sc);
-                    break :blk if (site.imports.contains(text)) text else null;
-                } else null;
-                for (c.refs) |r| try note(arena, buckets, site, kind, owner, label, r, ns);
-                if (c.schema) |sc| try note(arena, buckets, site, kind, owner, label, sc, null);
-                if (c.fallback) |fb| try note(arena, buckets, site, kind, owner, label, fb, ns);
-            },
-            .assume => |b| try collectInSteps(arena, buckets, site, kind, owner, b.steps),
-            .fix => |b| try collectInSteps(arena, buckets, site, kind, owner, b.steps),
-            .unpack => |b| {
-                try note(arena, buckets, site, kind, owner, label, b.from, null);
-                try collectInSteps(arena, buckets, site, kind, owner, b.steps);
-            },
-            .case => |b| {
-                try note(arena, buckets, site, kind, owner, label, b.disj, null);
-                for (b.arms) |arm| try collectInSteps(arena, buckets, site, kind, owner, arm.steps);
+            .claim => {},
+            .assume => |b| try collectLabels(arena, src, b.steps, into),
+            .fix => |b| try collectLabels(arena, src, b.steps, into),
+            .unpack => |b| try collectLabels(arena, src, b.steps, into),
+            .case => |b| for (b.arms) |arm| {
+                try into.put(arena, tokText(src, arm.label), {});
+                try collectLabels(arena, src, arm.steps, into);
             },
         }
     }
 }
 
-fn note(
+/// The theory rules: `(ns)` after the rule word names a NAMESPACE the bare refs resolve in.
+fn isTheoryRule(rule: []const u8) bool {
+    const words = [_][]const u8{ "import", "model", "arithmetic", "polynomial", "polynomial_quantified", "extensionality", "extensionality_quantified", "definition_consistency" };
+    for (words) |w| if (std.mem.eql(u8, rule, w)) return true;
+    return false;
+}
+
+/// The rules whose PAREN arguments are lemma names rather than terms.
+fn isAssocRule(rule: []const u8) bool {
+    const words = [_][]const u8{ "assoc", "assoc_commut", "assoc_commut_quantified" };
+    for (words) |w| if (std.mem.eql(u8, rule, w)) return true;
+    return false;
+}
+
+/// Is the `schema` slot itself a fact reference? Under `instantiation` it is a schema's name,
+/// under `specialize` a fact or a label; under a theory rule it is a namespace and under
+/// `definition` a clause number.
+fn schemaIsRef(rule: []const u8) bool {
+    return std.mem.eql(u8, rule, "instantiation") or std.mem.eql(u8, rule, "specialize");
+}
+
+/// The namespace a claim's rule names in its parens, if it names one this file imports.
+fn ruleNamespace(p: *const Parsed, cl: ast.Step.Claim) ?[]const u8 {
+    const sc = cl.schema orelse return null;
+    if (!isTheoryRule(tokText(p.file.source, cl.rule))) return null;
+    const text = tokText(p.file.source, sc);
+    return if (p.imports.contains(text)) text else null;
+}
+
+fn indexSteps(
     arena: Allocator,
-    buckets: *Buckets,
-    site: Site,
+    p: *Parsed,
     kind: []const u8,
     owner: []const u8,
-    label: []const u8,
-    ref: lexer.Token,
-    rule_ns: ?[]const u8,
+    steps: []const ast.Step,
+    labels: *const std.StringHashMapUnmanaged(void),
 ) Allocator.Error!void {
-    const key = resolveRef(site, ref, rule_ns) orelse return;
-    const entry = buckets.getPtr(key) orelse return;
-    try entry.append(arena, .{
-        .path = site.file.path,
-        .line = lineOf(site.file.source, ref.start),
-        .kind = kind,
-        .owner = owner,
-        .detail = label,
-    });
+    const src = p.file.source;
+    for (steps) |step| {
+        const label = tokText(src, step.label);
+        switch (step.body) {
+            .claim => |cl| {
+                const rule = tokText(src, cl.rule);
+                const ns = ruleNamespace(p, cl);
+                const base: Citer = .{ .path = p.file.path, .line = 0, .kind = kind, .owner = owner, .detail = label };
+                // `[by definition(N) f]` and `[using import(I) definition(N) f]` name a SYMBOL
+                // whose clause N is cited — not a fact, so not a citation this index records
+                const cites_a_clause = std.mem.eql(u8, rule, "definition") or cl.definition_arm != null;
+                if (!cites_a_clause) for (cl.refs) |r| try note(arena, p, r, ns, labels, base);
+                if (cl.schema) |sc| if (schemaIsRef(rule)) try note(arena, p, sc, null, labels, base);
+                if (cl.fallback) |fb| try note(arena, p, fb, ns, labels, base);
+                if (isAssocRule(rule)) for (cl.args) |a| if (a.* == .name) try note(arena, p, a.name, ns, labels, base);
+            },
+            .assume => |b| try indexSteps(arena, p, kind, owner, b.steps, labels),
+            .fix => |b| try indexSteps(arena, p, kind, owner, b.steps, labels),
+            // `from` is a step-only slot; only the body is read
+            .unpack => |b| try indexSteps(arena, p, kind, owner, b.steps, labels),
+            // `disj` likewise
+            .case => |b| for (b.arms) |arm| try indexSteps(arena, p, kind, owner, arm.steps, labels),
+        }
+    }
 }
-/// over a whole corpus, so one unparseable file must not sink the report.
-fn parseOrSkip(arena: Allocator, f: File) ?[]const ast.Decl {
-    const sink = arena.create(diagnostics.Sink) catch return null;
-    sink.* = .init(arena);
-    var p: parser.Parser = .init(arena, f.source, sink);
-    const file = p.parseFile() catch return null;
-    return file.decls;
+
+/// Resolve `tok` as written in file `p` to the fact it names, or null: a label of the enclosing
+/// proof, or a qualifier `p` never imports.
+fn resolveRef(p: *const Parsed, tok: lexer.Token, rule_ns: ?[]const u8, labels: ?*const std.StringHashMapUnmanaged(void)) ?Ref {
+    const spelling = tokText(p.file.source, tok);
+    // QUALIFIED: `ns.X` is one token; `ns` is an import alias of the citing file
+    if (std.mem.lastIndexOfScalar(u8, spelling, '.')) |dot| {
+        const path = p.imports.get(spelling[0..dot]) orelse return null;
+        return .{ .file = path, .name = spelling[dot + 1 ..] };
+    }
+    // a step label of the enclosing proof is the step
+    if (labels) |ls| if (ls.contains(spelling)) return null;
+    // BARE under `import(I)` and the other theory rules: the fact lives in I
+    if (rule_ns) |ns| if (p.imports.get(ns)) |path| return .{ .file = path, .name = spelling };
+    // BARE otherwise: this file's own fact
+    return .{ .file = p.key, .name = spelling };
+}
+
+/// Add one citation to `p`'s index. A `citer.line` of 0 means "the token's own line" — the
+/// proof walk passes one template per step and lets each token place itself.
+fn note(
+    arena: Allocator,
+    p: *Parsed,
+    tok: lexer.Token,
+    rule_ns: ?[]const u8,
+    labels: ?*const std.StringHashMapUnmanaged(void),
+    citer: Citer,
+) Allocator.Error!void {
+    const ref = resolveRef(p, tok, rule_ns, labels) orelse return;
+    var placed = citer;
+    if (placed.line == 0) placed.line = lineOf(p.file.source, tok.start);
+    try p.citations.append(arena, .{ .ref = ref, .citer = placed });
 }
 
 fn tokText(source: []const u8, t: lexer.Token) []const u8 {
@@ -533,4 +539,182 @@ fn lineOf(source: []const u8, at: u32) usize {
         if (source[i] == '\n') line += 1;
     }
     return line;
+}
+
+// -- unit tests --------------------------------------------------------------------------------
+
+const testing = std.testing;
+
+test "resolveImport: std/ paths anchor at std_root, others at the importing file's directory" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    try testing.expectEqualStrings("std/peano.b4m", try resolveImport(arena, "tests/x/y.b4m", "std/peano.b4m", "std"));
+    try testing.expectEqualStrings("tests/x/sib.b4m", try resolveImport(arena, "tests/x/y.b4m", "sib.b4m", "std"));
+    try testing.expectEqualStrings("tests/base.b4m", try resolveImport(arena, "tests/x/y.b4m", "../base.b4m", "std"));
+    // a `./` scope walk and a `std` scope walk spell the same file; both normalize alike
+    try testing.expectEqualStrings("std/real.b4m", try normalize(arena, "./std/real.b4m"));
+    try testing.expectEqualStrings("std/real.b4m", try normalize(arena, "std//real.b4m"));
+}
+
+test "underDirectory: a prefix must land on a separator" {
+    try testing.expect(underDirectory("std/real/pi.b4m", "std"));
+    try testing.expect(underDirectory("std/real/pi.b4m", "std/real"));
+    try testing.expect(!underDirectory("standard/pi.b4m", "std"));
+    try testing.expect(!underDirectory("tests/x.b4m", "std"));
+    try testing.expect(underDirectory("anything/at/all.b4m", "."));
+}
+
+test "slot classification: theory rules name a namespace, instantiation/specialize a ref, the assoc family lemma args" {
+    try testing.expect(isTheoryRule("import"));
+    try testing.expect(isTheoryRule("model"));
+    try testing.expect(isTheoryRule("arithmetic"));
+    try testing.expect(!isTheoryRule("instantiation"));
+    try testing.expect(!isTheoryRule("specialize"));
+    try testing.expect(!isTheoryRule("definition"));
+    try testing.expect(schemaIsRef("instantiation"));
+    try testing.expect(schemaIsRef("specialize"));
+    try testing.expect(!schemaIsRef("import"));
+    try testing.expect(isAssocRule("assoc"));
+    try testing.expect(isAssocRule("assoc_commut_quantified"));
+    // `apply_at(t)` / `witness(t)` / `HEAD(t)` carry TERMS in their parens
+    try testing.expect(!isAssocRule("apply_at"));
+    try testing.expect(!isAssocRule("witness"));
+    try testing.expect(!isAssocRule("specialize"));
+}
+
+const provider_src =
+    \\sort T
+    \\const Z: T
+    \\pred good(a: T)
+    \\axiom zGood: good(Z)
+    \\intheory viaRef
+    \\intheory viaAlias
+    \\intheory never
+    \\theorem viaRef: good(Z)
+    \\proof
+    \\  @conclusion |
+    \\    good(Z)
+    \\    [by cite zGood]
+    \\qed
+    \\theorem viaAlias: good(Z)
+    \\proof
+    \\  @conclusion |
+    \\    good(Z)
+    \\    [by cite zGood]
+    \\qed
+    \\theorem never: good(Z)
+    \\proof
+    \\  @conclusion |
+    \\    good(Z)
+    \\    [by cite zGood]
+    \\qed
+    \\
+;
+
+// `again` imports the SAME file under a second alias: the consumer must still be scanned once,
+// or every citation below would be reported twice.
+const consumer_src =
+    \\theory prov <<< "provider.b4m"
+    \\theory again <<< "provider.b4m"
+    \\const Z = prov.Z
+    \\pred good = prov.good
+    \\fact aliased = prov.viaAlias
+    \\intheory usesRef
+    \\intheory usesAlias
+    \\theorem usesRef: good(Z)
+    \\proof
+    \\  @viaRef |
+    \\    good(Z)
+    \\    [by cite prov.viaRef]
+    \\  @conclusion |
+    \\    good(Z)
+    \\    [by cite viaRef]
+    \\qed
+    \\theorem usesAlias: good(Z)
+    \\proof
+    \\  @conclusion |
+    \\    good(Z)
+    \\    [by cite aliased]
+    \\qed
+    \\
+;
+
+test "parseOne: the fact list holds theorems, axioms and aliases; the import table is resolved" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const p = (try parseOne(arena, .{ .path = "dir/consumer.b4m", .source = consumer_src }, "std")).?;
+    try testing.expectEqualStrings("dir/consumer.b4m", p.key);
+    try testing.expectEqualStrings("dir/provider.b4m", p.imports.get("prov").?);
+    try testing.expectEqual(@as(usize, 3), p.facts.items.len);
+    try testing.expectEqualStrings("aliased", p.facts.items[0].name);
+    try testing.expectEqual(Kind.fact, p.facts.items[0].kind);
+    try testing.expectEqualStrings("usesRef", p.facts.items[1].name);
+    try testing.expectEqual(Kind.theorem, p.facts.items[1].kind);
+    const q = (try parseOne(arena, .{ .path = "dir/provider.b4m", .source = provider_src }, "std")).?;
+    try testing.expectEqual(@as(usize, 4), q.facts.items.len); // the axiom and three theorems
+    try testing.expectEqual(Kind.axiom, q.facts.items[0].kind);
+}
+
+test "the citation index: a qualified ref resolves through the import table, a label is the step, bare is this file" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const c = (try parseOne(arena, .{ .path = "dir/consumer.b4m", .source = consumer_src }, "std")).?;
+    // the alias, `prov.viaRef` in usesRef's first step, `aliased` in usesAlias — and NOT the
+    // bare `viaRef` in usesRef's second step, which spells that proof's own first label
+    try testing.expectEqual(@as(usize, 3), c.citations.items.len);
+    try testing.expectEqualStrings("dir/provider.b4m", c.citations.items[0].ref.file);
+    try testing.expectEqualStrings("viaAlias", c.citations.items[0].ref.name);
+    try testing.expectEqualStrings("fact", c.citations.items[0].citer.kind);
+    try testing.expectEqualStrings("dir/provider.b4m", c.citations.items[1].ref.file);
+    try testing.expectEqualStrings("viaRef", c.citations.items[1].ref.name);
+    try testing.expectEqualStrings("viaRef", c.citations.items[1].citer.detail); // the step label
+    try testing.expectEqualStrings("dir/consumer.b4m", c.citations.items[2].ref.file);
+    try testing.expectEqualStrings("aliased", c.citations.items[2].ref.name);
+    // the resolver's three arms, directly
+    // two imports, const, pred, fact, two intheory lines — then usesRef
+    const l = c.decls[7].theorem.local;
+    var labels: std.StringHashMapUnmanaged(void) = .empty;
+    try collectLabels(arena, c.file.source, l.steps, &labels);
+    const bare = l.steps[1].body.claim.refs[0];
+    try testing.expect(resolveRef(&c, bare, null, &labels) == null);
+    try testing.expectEqualStrings("dir/consumer.b4m", resolveRef(&c, bare, null, null).?.file);
+    try testing.expectEqualStrings("dir/provider.b4m", resolveRef(&c, bare, "prov", null).?.file);
+    try testing.expect(resolveRef(&c, bare, "nope", null).?.file.ptr == c.key.ptr);
+}
+
+test "cites: the alias is a citation of its target and a target of its own; the chase stops at it" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const files = [_]File{
+        .{ .path = "dir/provider.b4m", .source = provider_src },
+        .{ .path = "dir/consumer.b4m", .source = consumer_src },
+    };
+    const r = try cites(arena, &files, null, null, "dir", "std");
+    try testing.expect(r.ok);
+    try testing.expectEqualStrings(
+        \\dir/consumer.b4m:aliased (fact):
+        \\  dir/consumer.b4m:21 theorem usesAlias:@conclusion
+        \\
+        \\dir/consumer.b4m:usesRef: (uncited)
+        \\
+        \\dir/consumer.b4m:usesAlias: (uncited)
+        \\
+        \\dir/provider.b4m:zGood:
+        \\  dir/provider.b4m:12 theorem viaRef:@conclusion
+        \\  dir/provider.b4m:18 theorem viaAlias:@conclusion
+        \\  dir/provider.b4m:24 theorem never:@conclusion
+        \\
+        \\dir/provider.b4m:viaRef:
+        \\  dir/consumer.b4m:12 theorem usesRef:@viaRef
+        \\
+        \\dir/provider.b4m:viaAlias:
+        \\  dir/consumer.b4m:5 fact aliased
+        \\
+        \\dir/provider.b4m:never: (uncited)
+        \\
+    , r.text);
 }

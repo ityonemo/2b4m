@@ -1156,6 +1156,7 @@ test {
     std.testing.refAllDecls(query.search);
     std.testing.refAllDecls(query.uses);
     std.testing.refAllDecls(query.instance);
+    std.testing.refAllDecls(query.cites);
     std.testing.refAllDecls(debug.taint);
     std.testing.refAllDecls(debug.accelerant);
     std.testing.refAllDecls(debug.model);

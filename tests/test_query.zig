@@ -508,6 +508,9 @@ pub fn addTests(
         \\aZeroSumExists:
         \\  tests/cases/cli/cites_definition.b4m:46 definition theZeroSum:@existence
         \\
+        \\aZeroSumIsUnique:
+        \\  tests/cases/cli/cites_definition.b4m:47 definition theZeroSum:@uniqueness
+        \\
     );
 
     // A GUARDED MODEL'S `:` MAP CITES TOO. A const nominates the ground facts witnessing its
@@ -516,6 +519,15 @@ pub fn addTests(
     // not type-check without them — and counting only `<-` called 12 load-bearing std facts
     // uncited, `std/real/affine-group.b4m`'s `starClosed` among them.
     ctx.ok(&.{ "query", "cites", "tests/cases/cli/cites_model_nomination.b4m", "tests/cases/cli" },
+        \\combineZedLeftGuarded:
+        \\  tests/cases/cli/cites_model_nomination.b4m:47 model Guarded source.opUnitLeft
+        \\
+        \\zedIsGood:
+        \\  tests/cases/cli/cites_model_nomination.b4m:32 theorem theBaseIsGood:@conclusion
+        \\
+        \\combineStaysGood:
+        \\  tests/cases/cli/cites_model_nomination.b4m:40 theorem combiningStaysGood:@conclusion
+        \\
         \\theBaseIsGood:
         \\  tests/cases/cli/cites_model_nomination.b4m:45 model Guarded source.UNIT
         \\
@@ -540,6 +552,9 @@ pub fn addTests(
     // directory form has always done.
     ctx.ok(
         &.{ "query", "cites", "tests/cases/cli/directory-mode/ok/base.b4m", "tests/cases/cli/directory-mode/ok" },
+        \\zeroEven:
+        \\  tests/cases/cli/directory-mode/ok/base.b4m:14 theorem zeroIsEven:@conclusion
+        \\
         \\zeroIsEven:
         \\  tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:14 theorem stillEven:@conclusion
         \\
@@ -552,8 +567,168 @@ pub fn addTests(
     // uncited exports where the true figure is 466.
     ctx.ok(
         &.{ "query", "cites", "tests/cases/cli/qualified-cite/base.b4m", "tests/cases/cli/qualified-cite" },
+        \\zeroEven:
+        \\  tests/cases/cli/qualified-cite/base.b4m:14 theorem zeroIsEven:@conclusion
+        \\
         \\zeroIsEven:
         \\  tests/cases/cli/qualified-cite/sub/qualified_cite.b4m:19 theorem evenByQualifiedCite:@conclusion
+        \\
+    );
+
+    // THE GRAMMAR COVERAGE TABLE. `tests/cases/cli/cites/` holds one provider export per position
+    // of the grammar where a fact name can stand, each cited from a sibling file through exactly
+    // that position, plus the shapes that must NOT count: a step labelled like an export, a
+    // backticked mention in a comment, a same-named export in another file, and a `fact` alias
+    // whose own citer must not be credited to the alias's target. Every line below was checked
+    // by hand against the spec in cites.zig's header; a position the index stops reading shows
+    // up here as its fact going `(uncited)`.
+    ctx.ok(&.{ "query", "cites", "tests/cases/cli/cites", "tests/cases/cli/cites" },
+        \\tests/cases/cli/cites/arith_provider.b4m:lessThanSucc:
+        \\  tests/cases/cli/cites/arith_provider.b4m:20 theorem viaFallback:@conclusion
+        \\
+        \\tests/cases/cli/cites/arith_provider.b4m:viaFallback:
+        \\  tests/cases/cli/cites/consumer.b4m:72 theorem fallbackForm:@conclusion
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:aliasedComm (fact):
+        \\  tests/cases/cli/cites/consumer.b4m:92 theorem aliasIsCited:@conclusion
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:stepRefBare: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:stepRefQualified: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:instantiationForm: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:specializeHeadForm: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:fallbackForm: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:tacticArgsForm: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer.b4m:aliasIsCited: (uncited)
+        \\
+        \\tests/cases/cli/cites/consumer_of_sibling.b4m:siblingNameIsReached: (uncited)
+        \\
+        \\tests/cases/cli/cites/declaration_consumer.b4m:aChosenPartnerExists: (uncited)
+        \\
+        \\tests/cases/cli/cites/decoy.b4m:zedGood:
+        \\  tests/cases/cli/cites/decoy.b4m:27 theorem theDecoyProvesNothingOfTheProvider:@zed-good
+        \\
+        \\tests/cases/cli/cites/decoy.b4m:theDecoyProvesNothingOfTheProvider: (uncited)
+        \\
+        \\tests/cases/cli/cites/obligations.b4m:nrepConsistent:
+        \\  tests/cases/cli/cites/obligations.b4m:24 definition nrep:@consistency
+        \\
+        \\tests/cases/cli/cites/obligations.b4m:nrepCovers:
+        \\  tests/cases/cli/cites/obligations.b4m:25 definition nrep:@totality
+        \\
+        \\tests/cases/cli/cites/obligations.b4m:nrepAtZero: (uncited)
+        \\
+        \\tests/cases/cli/cites/provider.b4m:combineZedLeft:
+        \\  tests/cases/cli/cites/provider.b4m:52 theorem viaStepRefBare:@unit
+        \\  tests/cases/cli/cites/provider.b4m:63 theorem viaStepRefQualified:@unit
+        \\  tests/cases/cli/cites/provider.b4m:75 theorem viaInstantiation:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:83 theorem viaSpecializeHead:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:137 theorem viaModelDischargeRight:@unit-at-a
+        \\  tests/cases/cli/cites/provider.b4m:154 theorem viaModelDischargeLeft:@unit
+        \\  tests/cases/cli/cites/provider.b4m:183 theorem viaDefinitionExistence:@unit-at-a
+        \\  tests/cases/cli/cites/provider.b4m:215 theorem viaDefinitionUniqueness:@unit-at-b
+        \\  tests/cases/cli/cites/provider.b4m:218 theorem viaDefinitionUniqueness:@unit-at-c
+        \\
+        \\tests/cases/cli/cites/provider.b4m:combineAssoc:
+        \\  tests/cases/cli/cites/provider.b4m:93 theorem viaTacticArgAssoc:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:combineComm:
+        \\  tests/cases/cli/cites/provider.b4m:100 theorem viaTacticArgCommut:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:116 theorem viaFactAlias:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:combineSwap:
+        \\  tests/cases/cli/cites/provider.b4m:108 theorem viaTacticArgSwap:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:zedGood:
+        \\  tests/cases/cli/cites/provider.b4m:125 theorem viaReexport:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:165 theorem viaModelConstGuard:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:250 theorem viaDecoy:@it-is-good
+        \\  tests/cases/cli/cites/provider.b4m:262 theorem viaSiblingName:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:combineGood:
+        \\  tests/cases/cli/cites/provider.b4m:173 theorem viaModelClosure:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaStepRefBare:
+        \\  tests/cases/cli/cites/consumer.b4m:39 theorem stepRefBare:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaStepRefQualified:
+        \\  tests/cases/cli/cites/consumer.b4m:47 theorem stepRefQualified:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaInstantiation:
+        \\  tests/cases/cli/cites/consumer.b4m:55 theorem instantiationForm:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaSpecializeHead:
+        \\  tests/cases/cli/cites/consumer.b4m:63 theorem specializeHeadForm:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaTacticArgAssoc:
+        \\  tests/cases/cli/cites/consumer.b4m:82 theorem tacticArgsForm:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaTacticArgCommut:
+        \\  tests/cases/cli/cites/consumer.b4m:82 theorem tacticArgsForm:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaTacticArgSwap:
+        \\  tests/cases/cli/cites/consumer.b4m:82 theorem tacticArgsForm:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaFactAlias:
+        \\  tests/cases/cli/cites/consumer.b4m:23 fact aliasedComm
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaReexport:
+        \\  tests/cases/cli/cites/reexporter.b4m:7 fact reexported
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaModelDischargeRight:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:47 model GuardedModel source.opUnitLeft
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaModelDischargeLeft:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:48 model GuardedModel source.opUnitAtUnit
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaModelConstGuard:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:45 model GuardedModel source.UNIT
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaModelClosure:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:46 model GuardedModel source.op
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaDefinitionExistence:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:25 definition chosen:@existence
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:33 theorem aChosenPartnerExists:@conclusion
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaDefinitionUniqueness:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:26 definition chosen:@uniqueness
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaDecoy: (uncited)
+        \\
+        \\tests/cases/cli/cites/provider.b4m:viaSiblingName:
+        \\  tests/cases/cli/cites/sibling_decoy_consumer.b4m:14 theorem providerNameIsReached:@conclusion
+        \\
+        \\tests/cases/cli/cites/reexporter.b4m:reexported (fact):
+        \\  tests/cases/cli/cites/via_reexport.b4m:15 theorem zedIsGoodViaTheAlias:@conclusion
+        \\
+        \\tests/cases/cli/cites/sibling.b4m:zedGood:
+        \\  tests/cases/cli/cites/sibling.b4m:17 theorem viaSiblingName:@conclusion
+        \\
+        \\tests/cases/cli/cites/sibling.b4m:viaSiblingName:
+        \\  tests/cases/cli/cites/consumer_of_sibling.b4m:13 theorem siblingNameIsReached:@conclusion
+        \\
+        \\tests/cases/cli/cites/sibling_decoy_consumer.b4m:providerNameIsReached: (uncited)
+        \\
+        \\tests/cases/cli/cites/source_theory.b4m:opUnitLeft:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:47 model GuardedModel source.opUnitLeft
+        \\  tests/cases/cli/cites/source_theory.b4m:17 theorem opUnitAtUnit:@unit
+        \\
+        \\tests/cases/cli/cites/source_theory.b4m:opUnitAtUnit:
+        \\  tests/cases/cli/cites/declaration_consumer.b4m:48 model GuardedModel source.opUnitAtUnit
+        \\
+        \\tests/cases/cli/cites/termination_parse_only.b4m:theGroundingArgument:
+        \\  tests/cases/cli/cites/termination_parse_only.b4m:31 theorem downIsGroundedOffZero:@conclusion
+        \\
+        \\tests/cases/cli/cites/termination_parse_only.b4m:downIsGroundedOffZero:
+        \\  tests/cases/cli/cites/termination_parse_only.b4m:23 definition down:@termination
+        \\
+        \\tests/cases/cli/cites/via_reexport.b4m:zedIsGoodViaTheAlias: (uncited)
         \\
     );
 }

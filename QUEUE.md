@@ -308,6 +308,16 @@ admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 
 made `[using import(I) definition(N) f]` pass strict while failing `--fast`; see PAINPOINTS 52b.
 A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
 
+### 1(j). Route the scope-walking queries through the Loader
+
+**Blocked by: nothing. Small.** `query cites`, `query search` and the other corpus walks read
+every file in scope through `collectSearchFiles` — a synchronous `readSource` per file, serially,
+before any parsing starts. The engine's `Loader` already does these reads asynchronously
+(io_uring ring thread) and the queries bypass it. The WALK itself needs no scheduling — a parse
+depends on nothing but its own bytes, and the citation index is built from tables complete
+before any lookup — so this is a reads-only change: feed parses from the Loader, keep the pass
+sequential. Not the task engine; nothing in a query ever waits on another task's result.
+
 ## 2. Carathéodory / the chain rule
 
 **Blocked by: entry 1.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
