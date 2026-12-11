@@ -363,6 +363,16 @@ fn parseOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!?Pa
                 const detail = tokText(f.source, o.source);
                 try note(arena, &out, o.source, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
                 try note(arena, &out, o.target, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
+                // `src.ax <- LocalThm @other.ax` — the @-PROJECTION names a THIRD fact: the
+                // obligation in the projected model's own source. It is a real citation and
+                // the only one for facts that exist to discharge a nested model, so omitting
+                // it reported them uncited. Measured: `std/subgroup.b4m`'s opAssoc /
+                // opIdentityLeft / opInverseLeft are reached ONLY this way, from
+                // `tests/cases/model/model_subgroup_transfer.b4m`, and a trim that trusted
+                // the query deleted all three.
+                if (o.projection) |proj| {
+                    try note(arena, &out, proj, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
+                }
             }
             for (m.identifiers) |im| switch (im) {
                 .basic => {},
