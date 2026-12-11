@@ -509,4 +509,25 @@ pub fn addTests(
         \\  tests/cases/cli/cites_definition.b4m:46 definition theZeroSum:@existence
         \\
     );
+
+    // A DIRECTORY TARGET AND THE CITER SCOPE ARE INDEPENDENT. Asking "which of `sub/`'s
+    // exports does nothing cite" must search the WIDER `ok/` for citers while still asking
+    // only about `sub/` — so `base.b4m`'s own export is not a target here, even though the
+    // scope walk reads that file in order to find citers in it. Conflating the two is what
+    // made `query cites std .` report `tests/` fixtures and `drafts/` as std hygiene findings.
+    ctx.ok(
+        &.{ "query", "cites", "tests/cases/cli/directory-mode/ok/sub", "tests/cases/cli/directory-mode/ok" },
+        \\tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:stillEven: (uncited)
+        \\
+    );
+
+    // the same walk, targeted at the PARENT: now `base.b4m`'s export IS a target, and its
+    // citer is the file one level down — the citer scope reaching into `sub/` is what the
+    // directory form has always done.
+    ctx.ok(
+        &.{ "query", "cites", "tests/cases/cli/directory-mode/ok/base.b4m", "tests/cases/cli/directory-mode/ok" },
+        \\zeroIsEven:
+        \\  tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:14 theorem stillEven:@conclusion
+        \\
+    );
 }

@@ -599,8 +599,12 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
             const st = Io.Dir.cwd().statFile(io, tf, .{}) catch break :blk false;
             break :blk st.kind == .directory;
         };
+        // a directory target means "every file's exports" — of files UNDER THAT DIRECTORY,
+        // which `target_dir` carries so a wider citer scope does not widen the target set
+        var target_dir: ?[]const u8 = null;
         if (is_dir) {
-            target_file = null; // a directory target means "every file's exports"
+            target_dir = tf;
+            target_file = null;
             target_theorem = null;
         }
         const scope = if (rest.len == 3) rest[2] else if (is_dir) tf else std.fs.path.dirname(tf) orelse ".";
@@ -627,7 +631,7 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
                 files = grown;
             }
         }
-        const result = try b4m.query.cites.cites(arena, files, target_file, target_theorem);
+        const result = try b4m.query.cites.cites(arena, files, target_file, target_theorem, target_dir);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "instance")) {

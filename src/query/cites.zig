@@ -82,6 +82,14 @@ pub fn cites(
     target_file: ?[]const u8,
     /// null = every export of `target_file`
     target_theorem: ?[]const u8,
+    /// For the DIRECTORY form, the directory whose files are the targets — null means every
+    /// file in `files` is one.
+    ///
+    /// TARGETS AND CITERS ARE INDEPENDENT. "which of std's exports does nothing cite" has to
+    /// search `aata/` and `examples/` for citers while asking only about `std/`'s exports, and
+    /// without this the wider citer scope widened the TARGET set along with it — reporting
+    /// `tests/` fixtures and `drafts/` as hygiene findings.
+    target_dir: ?[]const u8,
 ) Allocator.Error!Result {
     var out: std.ArrayList(u8) = .empty;
 
@@ -89,6 +97,7 @@ pub fn cites(
     var groups: std.ArrayList(Group) = .empty;
     for (files) |f| {
         if (target_file) |tf| if (!std.mem.eql(u8, tf, f.path)) continue;
+        if (target_dir) |td| if (!underDirectory(f.path, td)) continue;
         const decls = parseOrSkip(arena, f) orelse continue;
         for (decls) |decl| {
             if (decl != .forward) continue;
@@ -161,6 +170,18 @@ pub fn cites(
     }
     if (groups.items.len == 0) try out.print(arena, "no exports found\n", .{});
     return .{ .text = out.items, .ok = true };
+}
+
+/// Is `path` inside directory `dir`? Compared on the path text, since both come from the same
+/// walk and carry the same spelling — `./std/x.b4m` from a `.` walk, `std/x.b4m` from a `std`
+/// one, so a leading `./` is stripped before the prefix test.
+fn underDirectory(path: []const u8, dir: []const u8) bool {
+    const p = if (std.mem.startsWith(u8, path, "./")) path[2..] else path;
+    const d = if (std.mem.startsWith(u8, dir, "./")) dir[2..] else dir;
+    if (std.mem.eql(u8, d, ".")) return true;
+    if (!std.mem.startsWith(u8, p, d)) return false;
+    // a prefix match must land on a path SEPARATOR, or `std` would also match `standard/`
+    return p.len == d.len or p[d.len] == '/' or d[d.len - 1] == '/';
 }
 
 fn whyNotAskable(v: ast.Visibility) []const u8 {
