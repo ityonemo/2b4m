@@ -764,7 +764,7 @@ pub fn main(init: std.process.Init) !u8 {
         try out.writeAll(
             \\2b4m — a proof checker
             \\
-            \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--chaos[=SEED]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
+            \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--list-proved[=PATH]] [--chaos[=SEED]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
             \\       2b4m fmt [--check] <file.b4m|.md>
             \\       2b4m lint <file.b4m|.md>
             \\       2b4m index <file.b4m>
@@ -789,6 +789,13 @@ pub fn main(init: std.process.Init) !u8 {
             \\--trace-facts reports, for every fact citation, WHICH fact it resolved
             \\to and in which namespace — for when a name means more than one thing
             \\in a run (see agents/debug-guide.md).
+            \\--list-proved[=PATH] writes one line per PROVEN fact,
+            \\file:line:kind:name, sorted — the SET of what a run established,
+            \\so two runs diff cleanly ("did my change alter what gets
+            \\proved?"). Unlike --trace-facts, which logs one line per
+            \\CITATION with run-varying task indices. Synthetic accelerant
+            \\instances and model transfers are excluded: their names and
+            \\their very existence are demand-order dependent.
             \\--axioms additionally reports what the proof BOTTOMS OUT IN: every
             \\axiom it transitively rests on, with the site each was declared at.
             \\A `hole` is an axiom as far as the kernel is concerned, so it is
@@ -926,6 +933,12 @@ pub fn main(init: std.process.Init) !u8 {
             library = true;
         } else if (std.mem.eql(u8, arg, "--trace-facts")) {
             verify.trace_facts = true;
+        } else if (std.mem.eql(u8, arg, "--list-proved")) {
+            verify.list_proved = ""; // bare form: stdout
+        } else if (std.mem.startsWith(u8, arg, "--list-proved=")) {
+            verify.list_proved = arg["--list-proved=".len..];
+            if (verify.list_proved.?.len == 0)
+                return fail("error: --list-proved= takes a path, e.g. --list-proved=proved.txt (or bare --list-proved for stdout)\n", .{});
         } else if (std.mem.startsWith(u8, arg, "-j")) {
             verify.workers = std.fmt.parseInt(usize, arg["-j".len..], 10) catch
                 return fail("error: -j takes a worker count, e.g. -j4\n", .{});
@@ -1008,6 +1021,20 @@ pub fn main(init: std.process.Init) !u8 {
         for (result.fact_trace) |line| try t.writeAll(line);
         try t.writeAll("--- end trace ---\n");
         try t.flush();
+    }
+    // `--list-proved`: the SET of facts this run established, sorted. Written AFTER the run
+    // completed, in one `writeFile` — so the file is absent or whole, never a truncated list
+    // that would diff against a complete one as "my change stopped proving these".
+    if (verify.list_proved) |dest| {
+        if (dest.len == 0) {
+            var lbuf: [4096]u8 = undefined;
+            var lfw: Io.File.Writer = .init(.stdout(), io, &lbuf);
+            try lfw.interface.writeAll(result.proved_list);
+            try lfw.interface.flush();
+        } else {
+            Io.Dir.cwd().writeFile(io, .{ .sub_path = dest, .data = result.proved_list }) catch |e|
+                return fail("error: cannot write '{s}': {t}\n", .{ dest, e });
+        }
     }
     if (!result.ok()) {
         var buf: [4096]u8 = undefined;

@@ -2128,12 +2128,29 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
             if (self.ctx.interner.keyOf(ix) == .schema) {
                 // the obligation was recorded against the schema's UNIVERSE locator (what
                 // ModelTask resolved), not this transfer namespace's.
+                //
+                // RACK OR BLOCK — never fall back. A schema is not racked as a root, so whether
+                // its universe copy is present HERE depends on whether some other task has
+                // already demanded it. This once fell back to the transfer-namespace copy when
+                // the universe one was absent, and `modelImage` then walked a key with no entry
+                // and returned a partial image — so `mapped == universe_ix` came out differently
+                // from one run to the next, and the transfer branched with it. Measured: five
+                // `check std --library -j1` sweeps proved `addLeftSwap` in 59, 97, 105, 59, 59
+                // model namespaces. The read pass is where waiting is legitimate, so wait.
                 const uns = self.ctx.interner.namespace(.universe, src_file) catch return error.OutOfMemory;
                 const universe_ix = if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = uns, .name = base })) |ust| switch (ust) {
                     .proven => |u| u,
-                    // neither yields a universe copy; fall back to the transfer-namespace one.
-                    .in_flight, .pending => ix,
-                } else ix;
+                    .in_flight => |owner| {
+                        if (owner == self.h.self_index) {
+                            self.ctx.sink.add(self.diagFile(), rtok.start, "model transfer of '{s}' depends on itself", .{self.text(rtok)}) catch return error.OutOfMemory;
+                            return .failed;
+                        }
+                        return .{ .blocked = owner };
+                    },
+                    // `pending` is an undemanded lemma, which a schema never is; treat exactly
+                    // as absent — demand it.
+                    .pending => return .{ .blocked = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{ .file = src_file, .name = base, .loc = rtok.start, .loc_file = self.file, .parent = self.self_key })) },
+                } else return .{ .blocked = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{ .file = src_file, .name = base, .loc = rtok.start, .loc_file = self.file, .parent = self.self_key })) };
                 const mapped = self.ctx.facts.modelImage(self.ctx.io, effective_model, .{ .namespace = uns, .name = base }, universe_ix);
                 if (mapped == universe_ix) {
                     // NO DISCHARGE. With EXPLICIT args that is not an error: instantiate the

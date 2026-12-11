@@ -230,6 +230,10 @@ pub const ProjectResult = struct {
     /// asked. Accumulated during the run (the engine interleaves tasks, so writing as we go
     /// would shred the lines into each other) and printed by the driver at the end.
     fact_trace: []const []const u8,
+    /// `--list-proved`: the rendered list of every PROVEN fact, `file:line:kind:name`, sorted.
+    /// Empty unless asked. A SET, where `fact_trace` is a LOG — a fact cited forty times appears
+    /// once here and forty times there — which is what makes this diffable between two runs.
+    proved_list: []const u8,
     /// `query instance <hash>`: the decoded preimage of every instance whose name carries that
     /// hash — schema, model, and each parameter bound to its argument. Empty unless asked, and
     /// empty-when-asked is itself the answer ("no instantiation in this run hashes to that").
@@ -458,6 +462,14 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
     const theorem: ?[]const u8 = if (roots.len == 1) roots[0].theorem else null;
     try noteSchemaRoot(loaded.context, theorem);
     const counts = try countRoot(loaded.context, theorem);
+    // RENDERED here, written by the driver — the same split `fact_trace` uses, and the reason is
+    // the same: output belongs at the CLI boundary, which owns every surface.
+    // RENDERED here, written by the driver — the same split `fact_trace` uses: output belongs at
+    // the CLI boundary, which owns every surface.
+    const proved_list: []const u8 = if (loaded.context.verify.list_proved != null)
+        try loaded.context.provedList()
+    else
+        "";
     // resolve every REACHED hole (a `hole` decl whose ProveTask published) to a reportable
     // {name, path, line, dependents}. The summary discloses all sites (default rejects; --draft
     // allows). DEPENDENTS (blast-radius) = the ROOT theorems whose proof transitively rests on
@@ -509,6 +521,7 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
     return .{
         .files = loaded.files,
         .sink = loaded.sink,
+        .proved_list = proved_list,
         .declarations = loaded.declarations,
         .theorems_proven = counts.proven,
         .theorems_trusted = 0,

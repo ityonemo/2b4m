@@ -882,6 +882,88 @@ fn reportUncitedLemmas(self: *Context) !void {
     }
 }
 
+/// `--list-proved`: one line per PROVEN fact, `file:line:kind:name`, sorted — the whole of what
+/// a run established, rendered so two runs DIFF cleanly.
+///
+/// NOT `--trace-facts`, which reports one line per CITATION: a fact cited forty times appears
+/// forty times there, and the lines carry task indices that shift between runs. This is a SET.
+///
+/// THREE THINGS ARE EXCLUDED, each because including it makes the list move on its own:
+///
+///  - SYNTHETIC instances (`specialize{hash}{mint}`, `Schema{hash}`) — an accelerant's own
+///    artifacts, named by a hash over arguments plus a mint counter. Measured across three runs
+///    of one file: both the counter and the hash varied.
+///  - MODEL TRANSFERS (any non-universe namespace) — which composition chains get minted is
+///    demand-order dependent. Measured: two `check std --library` sweeps differed by two lines,
+///    and `field/order.addLeftSwap` landed in 59-105 model namespaces across runs.
+///  - fact kinds with no declaration to point at.
+///
+/// What remains is what each file DECLARES and the run PROVED. Measured over two sweeps: the
+/// 4795 universe facts were IDENTICAL while the 2453 transfers were not.
+pub fn provedList(self: *Context) ![]const u8 {
+    const Line = struct {
+        path: []const u8,
+        line: usize,
+        kind: []const u8,
+        name: []const u8,
+
+        fn lessThan(_: void, a: @This(), b: @This()) bool {
+            const c = std.mem.order(u8, a.path, b.path);
+            if (c != .eq) return c == .lt;
+            if (a.line != b.line) return a.line < b.line;
+            return std.mem.order(u8, a.name, b.name) == .lt;
+        }
+    };
+    var lines: std.ArrayList(Line) = .empty;
+    const proven = try self.facts.allProven(self.io, self.arena);
+    for (proven) |p| {
+        // a synthetic instance carries a brace in its name; see the header.
+        if (std.mem.indexOfScalar(u8, self.interner.stringBytes(p.key.name), '{') != null) continue;
+        const nskey = self.interner.keyOf(p.key.namespace);
+        if (nskey != .namespace) continue;
+        const m = nskey.namespace.model;
+        if (m != .universe and m != InternPool.Index.none) continue; // a model transfer
+        const fid = self.fileOf(nskey.namespace.file) orelse continue;
+        const decl = self.declOf(fid, p.key.name) orelse continue;
+        const kind: []const u8 = switch (decl.*) {
+            // the SURFACE spelling: a lemma and an exercise are both fact-kind `theorem` to the
+            // kernel, and collapsing them would lose what a reader asked about.
+            .theorem => |t| switch (t) {
+                .local => |l| if (l.fact.params != null) "schema" else @tagName(l.fact.visibility),
+                .alias => continue,
+            },
+            .axiom => |a| switch (a) {
+                .local => |f| if (f.params != null) "axiom-schema" else "axiom",
+                .alias => continue,
+            },
+            .hole => "hole",
+            else => continue,
+        };
+        const nt = ast.declName(decl);
+        const src = self.files.get(@intFromEnum(fid));
+        try lines.append(self.arena, .{
+            .path = src.path,
+            .line = lineOfOffset(src.source, nt.start),
+            .kind = kind,
+            .name = self.interner.stringBytes(p.key.name),
+        });
+    }
+    std.mem.sort(Line, lines.items, {}, Line.lessThan);
+    var out: std.ArrayList(u8) = .empty;
+    for (lines.items) |l| try out.print(self.arena, "{s}:{d}:{s}:{s}\n", .{ l.path, l.line, l.kind, l.name });
+    return out.items;
+}
+
+/// 1-based line of a byte offset, matching diagnostic coordinates.
+fn lineOfOffset(source: []const u8, at: u32) usize {
+    var line: usize = 1;
+    var i: usize = 0;
+    while (i < at and i < source.len) : (i += 1) {
+        if (source[i] == '\n') line += 1;
+    }
+    return line;
+}
+
 fn reportWedge(self: *Context, eng: *Engine) !void {
     const stuck = try eng.wedged(self.arena);
     if (stuck.len == 0) return;

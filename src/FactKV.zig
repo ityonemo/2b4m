@@ -138,6 +138,29 @@ pub fn stillPending(self: *FactKV, io: std.Io, arena: std.mem.Allocator) std.mem
     return out.items;
 }
 
+/// Every `(namespace, name)` that is PROVEN, with its fact Index — the whole of what a run
+/// established. `--list-proved` is exactly this, rendered; the caller owns the slice.
+///
+/// WHY A DUMP AND NOT A STREAM ON `publish`: a streamed append would hold this table's
+/// exclusive lock across a file write, and — the deciding reason — would leave a PARTIAL file
+/// behind on a failed run, which is worse than none. A partial list diffs against a complete
+/// one as "my change stopped proving these" when the run merely died. Dumping at the end means
+/// the file is absent or whole. Sorting also needs the full set, and sortedness is the flag's
+/// entire purpose.
+pub const Proven = struct { key: Key, fact: InternPool.Index };
+
+pub fn allProven(self: *FactKV, io: std.Io, arena: std.mem.Allocator) std.mem.Allocator.Error![]Proven {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    var out: std.ArrayList(Proven) = .empty;
+    var it = self.map.iterator();
+    while (it.next()) |entry| switch (entry.value_ptr.*) {
+        .proven => |ix| try out.append(arena, .{ .key = entry.key_ptr.*, .fact = ix }),
+        .in_flight, .pending => {},
+    };
+    return out.items;
+}
+
 /// SUCCESS transition: the claiming task proved `key`, so mint its fact token (carrying
 /// its `kind` + the `formula` it asserts) and flip the entry in_flight -> proven. Returns
 /// the fact `Index`. The mint nests the InternPool write-mutex inside the FactKV exclusive
@@ -200,7 +223,14 @@ pub fn modelImage(self: *FactKV, io: std.Io, model: InternPool.Index, key: Key, 
     var hops: usize = 0;
     while (hops < 64) : (hops += 1) { // a cycle is impossible (an alias resolves before it publishes), but never spin
         if (self.pool.lexicalImageOf(model, cur.namespace, cur.name, resolved)) |mapped| return mapped;
-        cur = self.via.get(cur) orelse break;
+        cur = self.via.get(cur) orelse {
+            // A missing `via` is the chain's genuine end ONLY if `cur` is a proven non-alias. If
+            // `cur` is absent or in flight, its alias hop (if any) was never recorded, and walking
+            // on from a partial image is the timing bug `IdentKV.modelImage` describes.
+            const st = self.map.get(cur) orelse std.debug.panic("modelImage: alias hop '{s}' was never demanded (read-pass gap)", .{self.pool.stringBytes(cur.name)});
+            if (st != .proven) std.debug.panic("modelImage: alias hop '{s}' is not yet proven (read-pass gap)", .{self.pool.stringBytes(cur.name)});
+            break;
+        };
     }
     return resolved;
 }

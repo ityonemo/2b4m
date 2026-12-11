@@ -115,6 +115,15 @@ draft: bool = false,
 /// its source's facts, so "which one did this step actually get?" is not answerable from the
 /// source text. Written to stderr as the run proceeds; never affects the verdict.
 trace_facts: bool = false,
+/// `--list-proved[=PATH]`: after the run, emit one line per PROVEN fact as
+/// `file:line:kind:name`. Null = not asked for; empty slice = asked for, to stdout; a path =
+/// write there.
+///
+/// WHAT IT IS FOR: "did my change alter what gets proved?" Two runs diff cleanly, which
+/// `--trace-facts` cannot do — it emits task-level scheduling whose task IDs differ between
+/// runs. SORTED AND DETERMINISTIC is therefore a guarantee, not an accident of scheduling.
+/// Never affects the verdict.
+list_proved: ?[]const u8 = null,
 /// `query instance <file> <hash>`: the hash to DECODE, as the author pasted it — a bare
 /// `2e5cfa07d7a3de11` or the full `induction{2e5cfa07d7a3de11}` spelling. Null = not querying.
 ///

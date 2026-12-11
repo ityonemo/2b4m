@@ -154,13 +154,19 @@ pub fn modelImage(self: *IdentKV, io: std.Io, model: InternPool.Index, key: Key,
     while (hops < 64) : (hops += 1) { // a cycle is impossible (an alias resolves before it publishes), but never spin
         if (self.pool.lexicalImageOf(model, cur_key.namespace, cur_key.name, cur.index)) |mapped| return mapped;
         const via = cur.via orelse break; // not an alias: nothing left to ask
-        const up = self.lookup(io, via) orelse break;
+        // AN UNRESOLVED HOP IS A BUG, NOT A RESULT. The read pass exists so that every name a
+        // computation touches is resolved before the computation runs; an alias whose target is
+        // absent or still in flight here means the read pass did not demand it. Returning the
+        // partial image instead made a model's composed content depend on run timing, so two
+        // sweeps of one corpus minted different model namespaces. Loud, with the hop named, so
+        // the missing demand is identifiable the first time it fires.
+        const up = self.lookup(io, via) orelse std.debug.panic("modelImage: alias hop '{s}' of '{s}' was never demanded (read-pass gap)", .{ self.pool.stringBytes(via.name), self.pool.stringBytes(key.name) });
         switch (up) {
             .done => |d| {
                 cur_key = via;
                 cur = d;
             },
-            .in_flight => break,
+            .in_flight => std.debug.panic("modelImage: alias hop '{s}' of '{s}' is still in flight (read-pass gap)", .{ self.pool.stringBytes(via.name), self.pool.stringBytes(key.name) }),
         }
     }
     return resolved.index;
