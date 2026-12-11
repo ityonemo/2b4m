@@ -510,6 +510,20 @@ pub fn addTests(
         \\
     );
 
+    // A GUARDED MODEL'S `:` MAP CITES TOO. A const nominates the ground facts witnessing its
+    // membership in the cut (`src.C: TGT(fact…)`) and an operation the closure facts preserving
+    // it (`src.op: F -| fact…`). Both are citations in the same sense `<-` is — the model does
+    // not type-check without them — and counting only `<-` called 12 load-bearing std facts
+    // uncited, `std/real/affine-group.b4m`'s `starClosed` among them.
+    ctx.ok(&.{ "query", "cites", "tests/cases/cli/cites_model_nomination.b4m", "tests/cases/cli" },
+        \\theBaseIsGood:
+        \\  tests/cases/cli/cites_model_nomination.b4m:45 model Guarded source.UNIT
+        \\
+        \\combiningStaysGood:
+        \\  tests/cases/cli/cites_model_nomination.b4m:46 model Guarded source.op
+        \\
+    );
+
     // A DIRECTORY TARGET AND THE CITER SCOPE ARE INDEPENDENT. Asking "which of `sub/`'s
     // exports does nothing cite" must search the WIDER `ok/` for citers while still asking
     // only about `sub/` — so `base.b4m`'s own export is not a target here, even though the

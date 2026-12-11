@@ -172,6 +172,26 @@ pub fn cites(
     return .{ .text = out.items, .ok = true };
 }
 
+/// A guarded model's membership/closure nomination, reported like an axiom discharge but
+/// naming the SOURCE SYMBOL being guarded rather than a source axiom.
+fn noteModelNomination(
+    arena: Allocator,
+    by_name: *std.StringHashMapUnmanaged(std.ArrayList(Citer)),
+    f: File,
+    owner: []const u8,
+    mapping: ast.Mapping,
+    ref: lexer.Token,
+) Allocator.Error!void {
+    const entry = by_name.getPtr(tokText(f.source, ref)) orelse return;
+    try entry.append(arena, .{
+        .path = f.path,
+        .line = lineOf(f.source, ref.start),
+        .kind = "model",
+        .owner = owner,
+        .detail = tokText(f.source, mapping.source),
+    });
+}
+
 /// Is `path` inside directory `dir`? Compared on the path text, since both come from the same
 /// walk and carry the same spelling — `./std/x.b4m` from a `.` walk, `std/x.b4m` from a `std`
 /// one, so a leading `./` is stripped before the prefix test.
@@ -204,18 +224,33 @@ fn collectCiters(
             .local => |l| try collectInSteps(arena, by_name, f, @tagName(l.fact.visibility), tokText(f.source, l.fact.name), l.steps),
             .alias => {},
         },
-        // a `model` discharges an obligation (`src.ax <- localFact`) rather than running a
-        // step: the LOCAL name on the right is the citation.
-        .model => |m| for (m.obligations) |o| {
-            const name = tokText(f.source, o.target);
-            const entry = by_name.getPtr(name) orelse continue;
-            try entry.append(arena, .{
-                .path = f.path,
-                .line = lineOf(f.source, o.target.start),
-                .kind = "model",
-                .owner = tokText(f.source, m.name),
-                .detail = tokText(f.source, o.source),
-            });
+        // A `model` cites in THREE places, not one. The obvious one is an axiom discharge
+        // (`src.ax <- localFact`), where the local name on the right is the citation. A GUARDED
+        // model cites twice more, on the `:` map: a const's membership facts
+        // (`src.C: TGT(baseFact…)`) and an operation's closure facts (`src.op: F -| closure…`).
+        // Those nominate a local theorem exactly as `<-` does — the model does not type-check
+        // without them — so missing them reported 12 load-bearing std facts as uncited.
+        .model => |m| {
+            for (m.obligations) |o| {
+                const name = tokText(f.source, o.target);
+                const entry = by_name.getPtr(name) orelse continue;
+                try entry.append(arena, .{
+                    .path = f.path,
+                    .line = lineOf(f.source, o.target.start),
+                    .kind = "model",
+                    .owner = tokText(f.source, m.name),
+                    .detail = tokText(f.source, o.source),
+                });
+            }
+            for (m.identifiers) |im| switch (im) {
+                .basic => {},
+                .refined_sort => |r| for (r.dischargers) |d| {
+                    try noteModelNomination(arena, by_name, f, tokText(f.source, m.name), r.mapping, d);
+                },
+                .closed_operation => |c| for (c.closure_facts) |cf| {
+                    try noteModelNomination(arena, by_name, f, tokText(f.source, m.name), c.mapping, cf);
+                },
+            };
         },
         // A DEFINITION BLOCK CITES ITS OWN OBLIGATION THEOREMS. `existence:`/`uniqueness:` earn
         // an implicit `oper` the right to be a definition, and `consistency:`/`termination:`/
