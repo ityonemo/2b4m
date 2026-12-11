@@ -16,9 +16,17 @@
 //! the manifest, which is what a reader means by "this file's exports".
 //!
 //! A CITER IS REPORTED AT ITS STEP, not merely its file: `file:line kind name:@step` says
-//! which proof and which step, so the answer is navigable rather than a file list. A `model`
-//! block cites differently — it discharges an obligation rather than running a step — so it
-//! reports as `file:line model Name overloadName`.
+//! which proof and which step, so the answer is navigable rather than a file list. Two kinds of
+//! citer are not steps and report their own way:
+//!
+//!   `file:line model Name overloadName`   a `model` discharging an obligation
+//!   `file:line definition f:@existence`   a definition block naming an obligation theorem
+//!
+//! THE DEFINITION FORM MATTERS FOR HYGIENE. An implicit `oper`'s `existence:`/`uniqueness:`
+//! theorems — and the `consistency:`/`termination:`/`totality:` theorems of an arm-wise block —
+//! are cited by the DECLARATION, never by a proof step. Counting only steps reported 37 of
+//! std's load-bearing facts as uncited, which is precisely the demotion that then fails the
+//! `--library` gate.
 //!
 //! Pure over the AST: never elaborates, never checks. So it sees SPELLINGS, which is the
 //! documented limit — a citation that reaches the target through an alias chain is attributed
@@ -188,8 +196,65 @@ fn collectCiters(
                 .detail = tokText(f.source, o.source),
             });
         },
+        // A DEFINITION BLOCK CITES ITS OWN OBLIGATION THEOREMS. `existence:`/`uniqueness:` earn
+        // an implicit `oper` the right to be a definition, and `consistency:`/`termination:`/
+        // `totality:` do the same for the arm-wise cases — so the named theorem is load-bearing
+        // exactly as a proof step's citation is. Missing these made the report call a fact
+        // nothing-cites when removing it would break the definition that rests on it.
+        .func => |fu| switch (fu) {
+            .local => |l| try collectInDefinition(arena, by_name, f, tokText(f.source, l.name), l.consistency, l.determinacy, l.termination, l.totality),
+            .alias => {},
+        },
+        .pred => |pr| switch (pr) {
+            .local => |l| try collectInDefinition(arena, by_name, f, tokText(f.source, l.name), l.consistency, null, null, l.totality),
+            .alias => {},
+        },
         else => {},
     }
+}
+
+/// The obligation theorems a definition block names, reported as `file:line definition f:@kind`
+/// so the reader sees WHICH obligation rests on the fact rather than just that one does.
+fn collectInDefinition(
+    arena: Allocator,
+    by_name: *std.StringHashMapUnmanaged(std.ArrayList(Citer)),
+    f: File,
+    owner: []const u8,
+    consistency: ?ast.Consistency,
+    determinacy: ?ast.Determinacy,
+    termination: ?ast.Termination,
+    totality: ?ast.Totality,
+) Allocator.Error!void {
+    if (determinacy) |d| {
+        try noteDefinition(arena, by_name, f, owner, "existence", d.existence);
+        try noteDefinition(arena, by_name, f, owner, "uniqueness", d.uniqueness);
+    }
+    // a `_` entry is discharged by the checker itself, so only a NAMED one is a citation
+    if (consistency) |c| for (c.entries) |maybe| {
+        if (maybe) |t| try noteDefinition(arena, by_name, f, owner, "consistency", t);
+    };
+    if (termination) |t| for (t.entries) |maybe| {
+        if (maybe) |pair| try noteDefinition(arena, by_name, f, owner, "termination", pair.theorem);
+    };
+    if (totality) |t| try noteDefinition(arena, by_name, f, owner, "totality", t.theorem);
+}
+
+fn noteDefinition(
+    arena: Allocator,
+    by_name: *std.StringHashMapUnmanaged(std.ArrayList(Citer)),
+    f: File,
+    owner: []const u8,
+    which: []const u8,
+    ref: lexer.Token,
+) Allocator.Error!void {
+    const entry = by_name.getPtr(tokText(f.source, ref)) orelse return;
+    try entry.append(arena, .{
+        .path = f.path,
+        .line = lineOf(f.source, ref.start),
+        .kind = "definition",
+        .owner = owner,
+        .detail = which,
+    });
 }
 
 fn collectInSteps(

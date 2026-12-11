@@ -497,4 +497,16 @@ pub fn addTests(
         \\tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:10:  theorem stillEven: even(ZERO)
         \\
     );
+
+    // `query cites` counts A DEFINITION BLOCK'S OBLIGATIONS as citations. An implicit `oper`'s
+    // `existence:`/`uniqueness:` theorems are named by the DECLARATION and by no proof step, so
+    // a walk over steps alone calls them uncited — the one reading under which deleting the
+    // fact looks safe and breaks the definition resting on it. (It reported 37 such names
+    // across std.) The parse must carry the obligation NAMES without an interner, which is how
+    // every query parses.
+    ctx.ok(&.{ "query", "cites", "tests/cases/cli/cites_definition.b4m", "tests/cases/cli" },
+        \\aZeroSumExists:
+        \\  tests/cases/cli/cites_definition.b4m:46 definition theZeroSum:@existence
+        \\
+    );
 }

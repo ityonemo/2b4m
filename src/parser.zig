@@ -1945,7 +1945,7 @@ pub const Parser = struct {
                 // and determined pointwise by any condition on it (so uniqueness is free), and
                 // `parseWellformedness` rejects the obligations on an explicit block. So there
                 // is no determinacy to carry here.
-                return .{ .pred = .{ .local = .{ .name = name, .params = params, .consistency = pwf.consistency } } };
+                return .{ .pred = .{ .local = .{ .name = name, .params = params, .consistency = pwf.consistency, .totality = pwf.totality } } };
             },
             .keyword_fact => {
                 _ = self.advance();
@@ -2398,7 +2398,28 @@ pub const Parser = struct {
         // obligations, and a formatter or a usage query has no business enforcing them. `check`
         // always interns.
         if (self.interner == null) {
-            return .{ .consistency = found, .determinacy = null, .termination = null, .totality = null };
+            // CARRY THE NAMES, SKIP THE OBLIGATIONS. What this early return exists to skip is
+            // the soundness checking below and the SYNTHESIZED obligation statements, which
+            // need interning. The author's declared theorem NAMES are plain syntax, already
+            // parsed into `ex_tok`/`un_tok`/`term_entries`/`totality` — and a usage query needs
+            // them, because a definition block citing its obligation theorems is the only
+            // citation of those facts anywhere. Dropping them made `query cites` report 37 of
+            // std's load-bearing facts as uncited.
+            return .{
+                .consistency = found,
+                .determinacy = if (ex_tok != null and un_tok != null)
+                    .{ .existence = ex_tok.?, .uniqueness = un_tok.? }
+                else
+                    null,
+                .termination = if (saw_termination)
+                    .{ .theory = term_theory, .entries = try term_entries.toOwnedSlice(self.arena) }
+                else
+                    null,
+                .totality = if (tot_theorem) |thm|
+                    .{ .theory = tot_theory, .theorem = thm }
+                else
+                    null,
+            };
         }
 
         if (is_implicit) {
