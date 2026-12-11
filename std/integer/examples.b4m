@@ -18,6 +18,7 @@ theory mod_n <<< "std/integer/mod-n.b4m"
 theory sequence <<< "std/integer/product.b4m"
 theory integer <<< "std/integer.b4m"
 theory order <<< "std/integer/order.b4m"
+theory int_sum <<< "std/integer/sum.b4m"
 
 sort Int = integer.Int
 sort NonNegZ = integer.NonNeg
@@ -568,4 +569,299 @@ proof
   @conclusion |
     forall a, b: Int; mul(neg(a), neg(b)) = mul(a, b)
     [using import(integer) negMulNeg]
+qed
+
+// ===========================================================================
+// integer: the division-free closed forms for Σi, Σi² and Σi³
+// ===========================================================================
+
+// All three closed forms AT ZERO, where every right-hand side must collapse to ZERO. This is
+// the base case the inductions rest on, read back out of the finished theorems: the empty sum
+// is ZERO, so `2·0 = 0·(0−1)`, `6·0 = (0−1)·0·(2·0−1)` and `4·0 = (0·(0−1))²` all have to
+// hold, and each is a different polynomial in n vanishing there. A sign error in any factor
+// would survive the general statement and die here.
+exercise theClosedFormsVanishOnTheEmptySum:
+  mul(int_sum.SIX, int_sum.sumUpTo(int_sum.idSqSeq, ZERO)) =
+  mul(sub(ZERO, ONE), mul(ZERO, sub(mul(int_sum.TWO, ZERO), ONE))) and
+  mul(int_sum.FOUR, int_sum.sumUpTo(int_sum.idCubeSeq, ZERO)) =
+  mul(mul(ZERO, sub(ZERO, ONE)), mul(ZERO, sub(ZERO, ONE)))
+proof
+  @zero-is-nonneg |
+    is_nonneg(ZERO)
+    [using import(order) nonnegZero]
+  @squares-closed-form |
+    forall n: NonNegZ;
+      is_nonneg(n) ->
+      mul(int_sum.SIX, int_sum.sumUpTo(int_sum.idSqSeq, n)) =
+      mul(sub(n, ONE), mul(n, sub(mul(int_sum.TWO, n), ONE)))
+    [using import(int_sum) sumOfSquares]
+  @cubes-closed-form |
+    forall n: NonNegZ;
+      is_nonneg(n) ->
+      mul(int_sum.FOUR, int_sum.sumUpTo(int_sum.idCubeSeq, n)) =
+      mul(mul(n, sub(n, ONE)), mul(n, sub(n, ONE)))
+    [using import(int_sum) sumOfCubes]
+  @squares-at-zero |
+    mul(int_sum.SIX, int_sum.sumUpTo(int_sum.idSqSeq, ZERO)) =
+      mul(sub(ZERO, ONE), mul(ZERO, sub(mul(int_sum.TWO, ZERO), ONE)))
+    [using specialize squares-closed-form(ZERO) zero-is-nonneg]
+  @cubes-at-zero |
+    mul(int_sum.FOUR, int_sum.sumUpTo(int_sum.idCubeSeq, ZERO)) =
+      mul(mul(ZERO, sub(ZERO, ONE)), mul(ZERO, sub(ZERO, ONE)))
+    [using specialize cubes-closed-form(ZERO) zero-is-nonneg]
+  @conclusion |
+    mul(int_sum.SIX, int_sum.sumUpTo(int_sum.idSqSeq, ZERO)) =
+      mul(sub(ZERO, ONE), mul(ZERO, sub(mul(int_sum.TWO, ZERO), ONE))) and
+      mul(int_sum.FOUR, int_sum.sumUpTo(int_sum.idCubeSeq, ZERO)) =
+      mul(mul(ZERO, sub(ZERO, ONE)), mul(ZERO, sub(ZERO, ONE)))
+    [using tautology squares-at-zero cubes-at-zero]
+qed
+
+// The arithmetic-progression sum at ZERO. Its right-hand side carries the fixed scalar `X`,
+// an opaque constant, so the vanishing is structural rather than arithmetical: the factor n
+// forces the product to ZERO whatever X is. That is worth stating on its own — the other two
+// forms vanish because their polynomials do, this one because it is a multiple of n.
+exercise theArithmeticProgressionSumVanishesWhateverTheScalar:
+  mul(int_sum.TWO, int_sum.sumUpTo(int_sum.idApSeq, ZERO)) =
+  mul(mul(ZERO, sub(mul(int_sum.THREE, ZERO), ONE)), int_sum.X)
+proof
+  @zero-is-nonneg |
+    is_nonneg(ZERO)
+    [using import(order) nonnegZero]
+  @progression-closed-form |
+    forall n: NonNegZ;
+      is_nonneg(n) ->
+      mul(int_sum.TWO, int_sum.sumUpTo(int_sum.idApSeq, n)) =
+      mul(mul(n, sub(mul(int_sum.THREE, n), ONE)), int_sum.X)
+    [using import(int_sum) sumOfArithmeticProgression]
+  @conclusion |
+    mul(int_sum.TWO, int_sum.sumUpTo(int_sum.idApSeq, ZERO)) =
+      mul(mul(ZERO, sub(mul(int_sum.THREE, ZERO), ONE)), int_sum.X)
+    [using specialize progression-closed-form(ZERO) zero-is-nonneg]
+qed
+
+// ===========================================================================
+// integer: Bezout cofactors, coprimality, and the lcm's universal property
+// ===========================================================================
+
+// Dividing a Bezout identity through by the gcd leaves cofactors summing to ONE. If
+// d = (dk)r + (dm)s with d > 0, then kr + ms = 1 — which is the step that turns "d is a
+// common divisor expressible as a combination" into "k and m are coprime". The hypothesis
+// d > 0 is what licenses the cancellation.
+exercise dividingABezoutIdentityThroughLeavesCoprimeCofactors: forall k, m: Int;
+  less_than(ZERO, ONE) ->
+  ONE = add(mul(mul(ONE, k), ONE), mul(mul(ONE, m), ZERO)) ->
+  add(mul(k, ONE), mul(m, ZERO)) = ONE
+proof
+  @cofactors-are-coprime |
+    forall d, kk, mm, r, s: Int;
+      less_than(ZERO, d) ->
+      d = add(mul(mul(d, kk), r), mul(mul(d, mm), s)) ->
+      add(mul(kk, r), mul(mm, s)) = ONE
+    [using import(int_divides) cofactorsSatisfyBezout]
+  @generalize-k |
+    fix k: Int {
+      @generalize-m |
+        fix m: Int {
+          @conclusion-at-km |
+            less_than(ZERO, ONE) ->
+              ONE = add(mul(mul(ONE, k), ONE), mul(mul(ONE, m), ZERO)) ->
+              add(mul(k, ONE), mul(m, ZERO)) = ONE
+            [using specialize cofactors-are-coprime(ONE, k, m, ONE, ZERO)]
+        }
+      @discharge-m |
+        forall m: Int;
+          less_than(ZERO, ONE) ->
+          ONE = add(mul(mul(ONE, k), ONE), mul(mul(ONE, m), ZERO)) ->
+          add(mul(k, ONE), mul(m, ZERO)) = ONE
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall k, m: Int;
+      less_than(ZERO, ONE) ->
+      ONE = add(mul(mul(ONE, k), ONE), mul(mul(ONE, m), ZERO)) ->
+      add(mul(k, ONE), mul(m, ZERO)) = ONE
+    [by generalize generalize-k]
+qed
+
+// Coprimality read as a statement about COMMON DIVISORS: gcd(a, c) = 1 exactly says the only
+// integers dividing both are the units ±1. That is the form a proof reaches for when it has a
+// common divisor in hand and wants to conclude it is trivial — the gcd equation on its own
+// says nothing about an arbitrary divisor until this theorem connects them.
+exercise coprimalityMeansEveryCommonDivisorIsAUnit: forall a, c, e: Int;
+  gcd(a, c) = ONE -> divides(e, a) -> divides(e, c) ->
+  (e = ONE or e = neg(ONE))
+proof
+  @only-units-divide-both |
+    forall x, y: Int;
+      gcd(x, y) = ONE ->
+      forall d: Int; divides(d, x) -> divides(d, y) -> (d = ONE or d = neg(ONE))
+    [using import(int_divides) gcdOneImpliesUnitDivisors]
+  @generalize-a |
+    fix a: Int {
+      @generalize-c |
+        fix c: Int {
+          @generalize-e |
+            fix e: Int {
+              @given-coprime |
+                assume gcd(a, c) = ONE {
+                  @they-are-coprime |
+                    gcd(a, c) = ONE
+                    [by hypothesis given-coprime]
+                  @for-every-common-divisor |
+                    forall d: Int;
+                      divides(d, a) -> divides(d, c) -> (d = ONE or d = neg(ONE))
+                    [using specialize only-units-divide-both(a, c) they-are-coprime]
+                  @at-the-divisor-e |
+                    divides(e, a) -> divides(e, c) -> (e = ONE or e = neg(ONE))
+                    [using specialize for-every-common-divisor(e)]
+                }
+              @conclusion-at-ace |
+                gcd(a, c) = ONE -> divides(e, a) -> divides(e, c) ->
+                  (e = ONE or e = neg(ONE))
+                [by discharge given-coprime]
+            }
+          @discharge-e |
+            forall e: Int;
+              gcd(a, c) = ONE -> divides(e, a) -> divides(e, c) ->
+              (e = ONE or e = neg(ONE))
+            [by generalize generalize-e]
+        }
+      @discharge-c |
+        forall c, e: Int;
+          gcd(a, c) = ONE -> divides(e, a) -> divides(e, c) ->
+          (e = ONE or e = neg(ONE))
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall a, c, e: Int;
+      gcd(a, c) = ONE -> divides(e, a) -> divides(e, c) ->
+      (e = ONE or e = neg(ONE))
+    [by generalize generalize-a]
+qed
+
+// The lcm is characterized by its UNIVERSAL PROPERTY: a positive common multiple that divides
+// every common multiple IS the lcm. That is what makes `lcm` a definition rather than a
+// choice — the four hypotheses pin it uniquely, so any construction meeting them computes the
+// same value. Instantiated at the lcm itself, which must satisfy its own characterization.
+exercise theUniversalPropertyPinsTheLcmUniquely: forall a, b, m: Int;
+  less_than(ZERO, m) -> less_than(ZERO, lcm(a, b)) ->
+  divides(a, m) -> divides(b, m) ->
+  (forall n: Int; divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+  divides(m, lcm(a, b))
+proof
+  @the-characterization |
+    forall x, y, q: Int;
+      less_than(ZERO, q) -> less_than(ZERO, lcm(x, y)) ->
+      divides(x, q) -> divides(y, q) ->
+      (forall n: Int; divides(x, n) -> divides(y, n) -> divides(q, n)) ->
+      q = lcm(x, y)
+    [using import(int_divides) lcmUnique]
+  @generalize-a |
+    fix a: Int {
+      @generalize-b |
+        fix b: Int {
+          @generalize-m |
+            fix m: Int {
+              @given-m-positive |
+                assume less_than(ZERO, m) {
+                  @m-is-positive |
+                    less_than(ZERO, m)
+                    [by hypothesis given-m-positive]
+                  @given-the-lcm-positive |
+                    assume less_than(ZERO, lcm(a, b)) {
+                      @the-lcm-is-positive |
+                        less_than(ZERO, lcm(a, b))
+                        [by hypothesis given-the-lcm-positive]
+                      @given-a-divides-m |
+                        assume divides(a, m) {
+                          @a-divides-m |
+                            divides(a, m)
+                            [by hypothesis given-a-divides-m]
+                          @given-b-divides-m |
+                            assume divides(b, m) {
+                              @b-divides-m |
+                                divides(b, m)
+                                [by hypothesis given-b-divides-m]
+                              @given-m-is-least |
+                                assume forall n: Int;
+                                  divides(a, n) -> divides(b, n) -> divides(m, n) {
+                                  @m-is-least |
+                                    forall n: Int;
+                                      divides(a, n) -> divides(b, n) -> divides(m, n)
+                                    [by hypothesis given-m-is-least]
+                                  @m-is-the-lcm |
+                                    m = lcm(a, b)
+                                    [using specialize the-characterization(a, b, m)
+                                      m-is-positive the-lcm-is-positive a-divides-m
+                                      b-divides-m m-is-least]
+                                  @m-divides-itself |
+                                    divides(m, m)
+                                    [using specialize m-is-least(m) a-divides-m
+                                      b-divides-m]
+                                  @m-divides-the-lcm |
+                                    divides(m, lcm(a, b))
+                                    [by rewrite m-is-the-lcm m-divides-itself]
+                                }
+                              @least-gives-it |
+                                (forall n: Int;
+                                  divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+                                  divides(m, lcm(a, b))
+                                [by discharge given-m-is-least]
+                            }
+                          @b-dividing-gives-it |
+                            divides(b, m) ->
+                              (forall n: Int;
+                              divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+                              divides(m, lcm(a, b))
+                            [by discharge given-b-divides-m]
+                        }
+                      @a-dividing-gives-it |
+                        divides(a, m) -> divides(b, m) ->
+                          (forall n: Int;
+                          divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+                          divides(m, lcm(a, b))
+                        [by discharge given-a-divides-m]
+                    }
+                  @lcm-positive-gives-it |
+                    less_than(ZERO, lcm(a, b)) ->
+                      divides(a, m) -> divides(b, m) ->
+                      (forall n: Int;
+                      divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+                      divides(m, lcm(a, b))
+                    [by discharge given-the-lcm-positive]
+                }
+              @conclusion-at-abm |
+                less_than(ZERO, m) -> less_than(ZERO, lcm(a, b)) ->
+                  divides(a, m) -> divides(b, m) ->
+                  (forall n: Int;
+                  divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+                  divides(m, lcm(a, b))
+                [by discharge given-m-positive]
+            }
+          @discharge-m |
+            forall m: Int;
+              less_than(ZERO, m) -> less_than(ZERO, lcm(a, b)) ->
+              divides(a, m) -> divides(b, m) ->
+              (forall n: Int;
+              divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+              divides(m, lcm(a, b))
+            [by generalize generalize-m]
+        }
+      @discharge-b |
+        forall b, m: Int;
+          less_than(ZERO, m) -> less_than(ZERO, lcm(a, b)) ->
+          divides(a, m) -> divides(b, m) ->
+          (forall n: Int;
+          divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+          divides(m, lcm(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, m: Int;
+      less_than(ZERO, m) -> less_than(ZERO, lcm(a, b)) ->
+      divides(a, m) -> divides(b, m) ->
+      (forall n: Int; divides(a, n) -> divides(b, n) -> divides(m, n)) ->
+      divides(m, lcm(a, b))
+    [by generalize generalize-a]
 qed
