@@ -2245,3 +2245,41 @@ The locating move was comparing `--trace-facts` between modes: strict showed
 That is what distinguished "wrong namespace" from "wrong name", after two wrong guesses (a local
 alias of the symbol, then the `.definition` vs `.import` dispatch in `RefScan` — both of which
 turned out to mangle correctly).
+
+## 53. WHICH MODEL TRANSFERS EXIST IS DEMAND-ORDER DEPENDENT (narrowed, not fixed)
+
+**Live.** A fact's set of model-transfer namespaces varies between runs of the same corpus, even
+single-threaded. `check std --library --list-proved` is the handle: its universe facts are
+byte-identical across runs (6 runs, one hash, 4797 lines), which is why the flag excludes
+transfers — including them made the output move on its own.
+
+**What was fixed, and what was not.** Entry's predecessor cause — `demandTransfer` falling back
+to the transfer-namespace copy of a schema when the universe copy was absent, so `modelImage`
+walked a key with no entry — is FIXED (`7a73e693`, rack-or-block). That removed the variance in
+`addLeftSwap`'s *count* going 59/97/105/59/59 across sweeps. What remains is that a composed
+model's identity is content-addressed over its `lexical` and `dischargers` lists
+(`InternPool.keyEql`/`modelEql` compare pairwise by position), and `Context.ByName.image` can
+still produce different content for the same `(outer, inner)` pair depending on whether a
+target was `.proven` at that moment — the `.in_flight`/`.pending` arm falls through to
+`applyModel`, which is a DIFFERENT reading than `facts.modelImage`.
+
+**Why it was not fixed here.** Two attempts made it worse, both measured:
+
+- suspending the composing task on ITSELF (`.blocked = self.h.self_index`) — 5 distinct outputs
+  in 6 runs. A self-block is a re-run request, not a wait, so the retry can observe the same
+  state and compose provisionally again.
+- suspending on the unresolved target's owner — 6 distinct outputs in 6 runs.
+
+Neither converged, and the library stayed green throughout, so nothing unsound — but moving the
+variance around without a model of why is how a working engine gets broken. **Before attempting
+again: understand why waiting there does not converge.** The suspicion is that the composition
+happens at a point where the demand that would resolve the target has not been racked yet, so
+blocking on anything is blocking on work nobody has asked for.
+
+**The canary, cheap to re-run:** five `check std --library -j1 --trace-facts` sweeps; count
+`addLeftSwap`'s distinct `ns#` values. It should be constant. Before the fix it was
+59/97/105/59/59; after, still varying between 59 and 67 — smaller, not gone.
+
+**NOT the same as entry 38** (intermittent `'dist' is a define`), though they smell alike —
+both are model-target resolution reaching a not-yet-ready entry. If 38 ever gets a reproducer,
+check whether this is it.

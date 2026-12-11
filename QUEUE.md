@@ -20,7 +20,7 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** the mechanism parts (a)-(d), then the audit surfaces (e)-(g), then (h) the diff
+**ORDER:** the mechanism parts (a)-(b), then the audit surfaces (e)-(g), then (h) the diff
 lint, then (i) LAST — it is the one piece that touches an accelerant's generated certificate,
 so it wants a quiet tree. The
 user's framing: the lemma/exercise work and the export sweep are implicitly part of this
@@ -70,89 +70,9 @@ against the corpus) is a real cleanup but a multi-file change with its own blast
 stays pinned rather than being swept in. Removing `definitionOfSubtraction` WAS in that
 category and is now (d) below, scheduled last of the mechanism parts.
 
-### 1(a). The `exercise` keyword — check-triggered, uncitable
+### 1(a). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
 
-**Status: DONE** (`deccf45a`, docs `cbc44021`). Kept here only until (b) converts the pilot to use it.
-
-**WHAT IT IS.** A top-level declaration with a proof, like `theorem` and `lemma`, with two
-properties neither of those has together:
-
-1. **Triggered by `check`** — proved for being declared, like a `theorem`, so a file full of
-   them is exercised by an ordinary file or directory run.
-2. **Uncitable** — nothing may name it, from its own file or any other. An example is not
-   infrastructure; depending on one should be impossible rather than merely discouraged.
-
-**WHY IT IS NEEDED.** An examples file wants both, and today no keyword gives both:
-
-| keyword | triggered by check | citable |
-|---|---|---|
-| `theorem` | yes | yes — and owes an `intheory` entry, padding the manifest with non-exports |
-| `lemma` | **no** — demand-driven as of `983f55f0`, so an uncited one is an error | own file only |
-| `exercise` | yes | **no** |
-
-So a `<namespace>/examples.b4m` built from `theorem`s pollutes the export manifest with things
-that are not exports, and one built from `lemma`s cannot exist at all — each lemma would need a
-citation, which is the opposite of the point. Memory `intheory-overused-vs-lemma` records the
-user's observation that `theorem` + `intheory` is already over-used for non-exports; `exercise`
-removes the last legitimate reason to reach for it.
-
-**THE GROUNDWORK IS DONE.** `lemma` is demand-driven and the uncited check is an end-of-run
-demand-graph query with the schema/model subtraction (`983f55f0`, `9a4475bb`) — which is what
-makes `exercise` a clean addition rather than a special case: it is simply a fact that seeds
-like a theorem and refuses resolution like nothing else does.
-
-### Before implementing
-
-- **Seeding**: rack an `exercise` as a demand root (the `l.fact.exported` branch in
-  `ParseTask.zig`'s seeding loop is the model), and give it NO `intheory` entry — the manifest
-  is a table of contents for exports.
-- **Citation refusal** is the new behaviour, and it needs a diagnostic of its own at every
-  route a name can be reached by: a bare in-file citation, a qualified cross-file one
-  (`[by cite I.name]`), an `[using import(I) name]`, and a `fact` re-export. `lemma`'s
-  cross-file refusals (`lemma_cross_file_bad`, `lemma_realias_bad`) are the fixtures to copy,
-  but `exercise` must refuse the IN-FILE route too, which `lemma` permits.
-- **The uncited-lemma message** names the remedies ("cite it, make it a `theorem` … or delete
-  it"); add `exercise` as a fourth.
-- **`2b4m edit`** has `export`/`local` for the lemma↔theorem flip; decide whether an
-  `edit exercise` belongs beside them.
-- **Update when it lands**: GUIDE (a `### KEYWORD: exercise` section), the cheat-sheet's
-  declaration-keywords line, and memory `intheory-overused-vs-lemma`.
-
-### 1(b). `check --list-proved[=PATH]` — a diffable list of what got proved
-
-**Status: DESIGNED with the user 2026-12-10, NOT built.** Small, and it makes 1(c) measurable.
-
-`--list-proved[=PATH]` emits one line per proved fact, **`file:line:kind:name`** —
-e.g. `std/real/units.b4m:63:axiom:powerSucc`. Bare form writes to stdout (for a quick
-`| wc -l`), a path for the real use. **Sorted and deterministic**, since an unsorted list from
-a multithreaded run would diff as pure noise; that is a guarantee, not an accident of
-scheduling.
-
-**WHY A FILE AND NOT STDOUT.** `--list-proved=before.txt`, then `=after.txt`, then `diff` is
-the whole workflow. Writing to a path keeps the list out of the verdict line and any
-diagnostics, and a file written only on completion is honest about a failed run where stdout
-would silently truncate. It is also a few thousand lines — awkward in a terminal, and worse in
-an agent's context.
-
-**WHY `line` EARNS ITS PLACE:** it is clickable, matches how every diagnostic in the corpus
-reads, and disambiguates the mangled definition clauses where several facts share a stem
-(`definition{sub}{0}`). Putting `kind` before `name` groups by declaration type within a file,
-which is what you want when scanning for "which LEMMAS got proved".
-
-**THE QUESTION IT ANSWERS:** "did my engine change alter what gets proved?" That recurs
-whenever anyone touches racking or demand — and it was NOT answerable during the lemma work
-above. `--trace-facts` dumps ~200k lines of task-level scheduling whose task IDs differ
-between runs, so two traces are not diffable; the 3775 -> 3773 theorem drop could be bounded
-but never attributed to specific facts without rebuilding the old binary.
-
-**WHERE IT HOOKS:** `countRoot` (`src/root.zig:116`) already walks every root declaration and
-asks the fact store whether it is `.proven`. It has the file, the name token (hence the line
-via `lineCol`, `src/debug/taint.zig:182`) and the decl kind — so this is a few lines there plus
-a `Verify` flag, not new machinery.
-
-### 1(c). The EXPORT-HYGIENE sweep: headlines into examples, scaffolding into lemmas
-
-**Blocked by: nothing — (a) is done.** The pilot (`c7b13c28`) still stands in with
+**Blocked by: nothing.** The pilot (`c7b13c28`) still stands in with
 `theorem` + `intheory` and should convert to `exercise` as the sweep's first step.
 
 **THE TOOL FOR THIS IS BUILT:** `2b4m query cites` (`40354a05`) reports, per export, every
@@ -227,7 +147,7 @@ this file exist" question and needs a decision before anyone touches its exports
 - `aata/` and `examples/` were counted as consumers, so "uncited" means uncited by anything,
   not merely by `std/`.
 
-### 1(d). CATALOG AND SETTLE THE NAMING CONVENTIONS, then sweep
+### 1(b). CATALOG AND SETTLE THE NAMING CONVENTIONS, then sweep
 
 **Status: USER DIRECTION 2026-12-10, measured, NOT started.** Moved here from PINNED: this
 is cleanup, and it wants doing while the docs are open in (e). Two related questions surfaced
