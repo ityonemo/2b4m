@@ -453,10 +453,18 @@ fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, sourc
     }
     // a define'd guard: its expanded body over `#g0` at the carrier, reified as a guard term.
     const ns = try self.interner.namespace(.universe, file);
-    var scratch: term.Pool = .init(self.arena, self.gpa);
-    var walk: Walk = Walk.init(self.arena, self.interner, source, self.sink);
+    // Function-local elaboration scratch: the pool/walk/elab exist only to elaborate `expanded`
+    // and reify it to a durable guard term below. Nothing here survives the return (no suspend
+    // on this path), so it gets its own arena freed on exit rather than leaking into the
+    // never-reset run arena — one `check` resolves many guard-defines. (`reify` copies the
+    // result into `interner`, so `off` outlives the free.)
+    var scratch_arena: std.heap.ArenaAllocator = .init(self.gpa);
+    defer scratch_arena.deinit();
+    const sa = scratch_arena.allocator();
+    var scratch: term.Pool = .init(sa, self.gpa);
+    var walk: Walk = Walk.init(sa, self.interner, source, self.sink);
     var fresh: u32 = 0;
-    var e = Elab.init(self.arena, self.io, self, self.interner, &self.idents, &scratch, self.sink, source, &walk, ns, &fresh);
+    var e = Elab.init(sa, self.io, self, self.interner, &self.idents, &scratch, self.sink, source, &walk, ns, &fresh);
     e.pushBinder(g0, @enumFromInt(@intFromEnum(carrier)), g0) catch return error.OutOfMemory;
     const typed = e.elaborateExpr(expanded) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,

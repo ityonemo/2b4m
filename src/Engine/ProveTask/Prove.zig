@@ -227,7 +227,7 @@ pub fn deinit(self: *Prove) void {
 }
 
 pub fn elab(self: *Prove, w: *const Walk) Elab {
-    var e = Elab.init(self.ctx.arena, self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, self.source, w, self.ns, &self.fresh_counter);
+    var e = Elab.init(self.ta(), self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, self.source, w, self.ns, &self.fresh_counter);
     e.schema_args = self.schema_args; // null in an ordinary proof; set for a schema instance
     e.model = self.model; // .universe (identity) in an ordinary proof; M for a model transfer
     // obligations are checked in the PROCESS pass only (a read-pass elaboration is redone there).
@@ -419,7 +419,7 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
         } else false;
         if (!schema_transfer) return self.trustedReadPass(w, step);
     }
-    var scanner = RefScan.init(self.ctx.arena, self.ctx.interner, self.source, w);
+    var scanner = RefScan.init(self.ta(), self.ctx.interner, self.source, w);
     scanner.schema_params = self.schema_params; // skip param names when driving a schema instance
     scanner.ctx = self.ctx;
     scanner.file = self.file;
@@ -562,7 +562,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     const c = step.body.claim;
     // resolve the IDENT-domain refs only (skip fact/schema — those are the proof demands we
     // are here to AVOID). Model/import NAMES are ident-domain, so they resolve here.
-    var scanner = RefScan.init(self.ctx.arena, self.ctx.interner, self.source, w);
+    var scanner = RefScan.init(self.ta(), self.ctx.interner, self.source, w);
     scanner.schema_params = self.schema_params;
     scanner.ctx = self.ctx;
     scanner.file = self.file;
@@ -620,7 +620,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     // discarded — settles every one of those demands while suspending is still legal. `process`
     // then re-runs it against the real pool and finds everything resolved.
     if (src_file) |sf| if (self.trustedCiteName(c)) |cited| {
-        var scratch: term.Pool = .init(self.ctx.arena, self.ctx.arena);
+        var scratch: term.Pool = .init(self.ta(), self.ta());
         switch (try Demand.elaborateFactStatement(self.ctx, self.h, sf, cited, .universe, &scratch)) {
             .ready, .failed => {}, // `process` re-runs it and reports any failure there
             // elaborateFactStatement already called suspendOn; hand back that blocker.
@@ -725,7 +725,7 @@ fn trustedCiteName(self: *Prove, c: ast.Step.Claim) ?StrId {
             // `definition{f}{N}` — the bare symbol names a pred/func, whose decl states no
             // formula. Mangled here AND in `admitImport`, matching the strict path.
             const arm = c.definition_arm orelse break :blk tokName(c.refs[0]);
-            break :blk self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(tokName(c.refs[0])), arm) catch null;
+            break :blk self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(c.refs[0])), arm) catch null;
         },
         else => null,
     };
@@ -1122,7 +1122,7 @@ fn bindProofVar(self: *Prove, w: *Walk, b: ast.Binder) Error!BoundVar {
     var e = self.elab(w);
     const refined = try e.resolveBinderSort(b); // handles inline `S where inH`
     const sort: SortId = @enumFromInt(@intFromEnum(self.ctx.interner.carrierOf(@enumFromInt(@intFromEnum(refined)))));
-    const quals = self.ctx.interner.qualifiersOf(self.ctx.arena, @enumFromInt(@intFromEnum(refined))) catch return error.OutOfMemory;
+    const quals = self.ctx.interner.qualifiersOf(self.ta(), @enumFromInt(@intFromEnum(refined))) catch return error.OutOfMemory;
     // THE BINDER'S IDENTITY IS ITS SOURCE SITE, not a counter. `freshNamed` would spell this
     // `<name>#<fresh_counter>`, and that counter counts every fresh name minted EARLIER IN THIS
     // PROOF — so adding an unrelated step above a `fix` renamed its variable, which changed the
@@ -1523,7 +1523,7 @@ fn setupClosure(self: *Prove, kb: kernel.BlockId, loc: u32, g: TermId, a: std.me
         else => return .none,
     };
     var facts: std.ArrayList(InternPool.Index) = .empty;
-    try self.ctx.interner.modelDischargers(self.model, head, &facts, self.ctx.arena);
+    try self.ctx.interner.modelDischargers(self.model, head, &facts, self.ta());
     for (facts.items) |fact| {
         const formula = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(fact).fact.formula);
         const cite_just: kernel.Justification = .{ .cite_ref = .{ .stmt = fact, .loc = loc } };
@@ -1681,8 +1681,8 @@ fn bindSchemaArgsUnder(self: *Prove, e: *Elab, rs: ResolvedSchema, c: ast.Step.C
     // a schema-scoped Elab to resolve param SORT tokens in the schema's ns. Under a model
     // TRANSFER it is model-aware, so a param sort `Elem` remaps to its target (`Num`) —
     // matching the caller's already-remapped lambda args.
-    var empty_walk = Walk.init(self.ctx.arena, self.ctx.interner, rs.source, self.ctx.sink);
-    var se = Elab.init(self.ctx.arena, self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, rs.source, &empty_walk, rs.ns, &self.fresh_counter);
+    var empty_walk = Walk.init(self.ta(), self.ctx.interner, rs.source, self.ctx.sink);
+    var se = Elab.init(self.ta(), self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, rs.source, &empty_walk, rs.ns, &self.fresh_counter);
     se.model = if (source_space) .universe else (model_override orelse self.model);
 
     const args = try self.ctx.arena.create(Schema.SchemaArgs);
@@ -2129,7 +2129,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     // under a mangled name — re-derived here, so from this point the transfer machinery sees
     // an ordinary fact name and needs no further special case.
     const base = if (c.definition_arm) |arm|
-        self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory
+        self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory
     else
         tokName(rtok);
     const src_file = if (rtok.qualifier == InternPool.Index.none) self.file else blk: {
@@ -2403,8 +2403,8 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
             // are what the source-space pass compares against the schema's un-remapped binders.
             // a schema-scoped Elab with NO model: resolves the schema's own param sorts at
             // their source values (`Elem`, not `Thing`).
-            var src_walk = Walk.init(self.ctx.arena, self.ctx.interner, rs.source, self.ctx.sink);
-            var src_se = Elab.init(self.ctx.arena, self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, rs.source, &src_walk, rs.ns, &self.fresh_counter);
+            var src_walk = Walk.init(self.ta(), self.ctx.interner, rs.source, self.ctx.sink);
+            var src_se = Elab.init(self.ta(), self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, rs.source, &src_walk, rs.ns, &self.fresh_counter);
             src_se.model = .universe;
             const twin = try self.ctx.arena.create(Schema.SchemaArgs);
             twin.* = .empty;
@@ -2522,7 +2522,7 @@ fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
         // `tokName`, not `self.text`: a qualified token keeps the qualifier in its own field,
         // so the SOURCE SPAN is `lib.p` while the name is the bare `p` the clause was mangled
         // from. Using the span would build `definition{lib.p}{0}`, which matches nothing.
-        ftok.name = self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory;
+        ftok.name = self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory;
     }
     // the cited fact, resolved in I's namespace exactly as `[by cite I.thm]` resolves — the
     // TRANSFER redirect under a model (the read pass demanded the transferred copy in
@@ -3208,7 +3208,7 @@ fn admitImport(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     // names a pred/func, whose decl states no formula, so without this an admitted clause
     // citation failed with "'f' has no stated formula" while strict passed.
     const fname = if (c.definition_arm) |arm|
-        self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory
+        self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory
     else
         tokName(rtok);
     switch (try Demand.elaborateFactStatement(self.ctx, self.h, ifile, fname, .universe, self.pool)) {
@@ -3285,7 +3285,7 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
                     return self.fail(a.start, "`[by definition(N) …]` takes a clause NUMBER (zero-indexed); got '{s}'", .{txt});
                 };
             } else 0;
-            const mangled_id = self.ctx.interner.definitionClauseName(self.ctx.arena, self.text(rtok), arm) catch return error.OutOfMemory;
+            const mangled_id = self.ctx.interner.definitionClauseName(self.ta(), self.text(rtok), arm) catch return error.OutOfMemory;
             var lookup = rtok;
             lookup.name = mangled_id;
             const stmt = self.resolveFactRef(lookup) catch |err| switch (err) {
@@ -3618,7 +3618,7 @@ fn checkAllStepsUsed(self: *Prove) Allocator.Error!bool {
     const steps = self.low_steps.items;
     const blocks = self.low_blocks.items;
     if (steps.len == 0) return true;
-    const arena = self.ctx.arena;
+    const arena = self.ta(); // reachability scratch: bitmap + worklist, local to this call
     const reached = try arena.alloc(bool, steps.len);
     @memset(reached, false);
     const lastStepOf = struct {
