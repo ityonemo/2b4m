@@ -46,13 +46,14 @@ const Context = @import("../../Context.zig");
 const Walk = @import("Walk.zig");
 const RefScan = @import("RefScan.zig");
 
-/// The allocator backing each task's `task_arena`. During the per-task-arena migration it is
-/// the OS page allocator: a freed arena's pages are `munmap`'d, so a stale pointer into a
-/// concluded task's scratch FAULTS on the next read instead of silently reading recycled
-/// bytes — the site we misjudged as transient is caught at the exact access. Once the full
-/// corpus checks clean under it, flip to a GPA-backed arena for production (page granularity
-/// is wasteful for the many small per-task arenas).
-const task_arena_backing: std.mem.Allocator = std.heap.page_allocator;
+/// The allocator backing each task's `task_arena` — `ctx.gpa` in production (see `init`).
+///
+/// AUDIT TRICK, kept for anyone revisiting a suspected arena-lifetime bug: temporarily set
+/// `init` to `.init(std.heap.page_allocator)` instead of `.init(ctx.gpa)`. A freed arena's
+/// pages are then `munmap`'d, so a stale pointer into a concluded task's scratch FAULTS on
+/// the next read instead of silently reading recycled bytes — pinning a misclassified
+/// transient site at the exact access. The whole corpus checks clean under it today; flip
+/// back to the GPA for the real build (page granularity is wasteful for many small arenas).
 const Elab = @import("Elab.zig");
 const Schema = @import("Schema.zig");
 const Accelerants = @import("../../Accelerants.zig");
@@ -94,10 +95,8 @@ pool: *term.Pool,
 /// holds a self-referential pointer and this `Prove` is arena-created and assigned by
 /// value in `init`; the box gives the arena a stable address.
 ///
-/// AUDIT BACKING — see `task_arena_backing`: while migrating sites it is the OS page
-/// allocator, so any pointer that OUTLIVES the task (a site we misjudged as transient)
-/// SEGFAULTS on the stale read at the exact spot, rather than silently reading recycled
-/// memory. Flip to `ctx.gpa` once the whole corpus checks clean.
+/// Drawn from `ctx.gpa` in production. The audit note on `init` explains the temporary
+/// page-allocator backing that poisons freed scratch, for catching a misclassified site.
 task_arena: *std.heap.ArenaAllocator,
 /// the proving file's source (step tokens index into it)
 source: []const u8,
@@ -185,12 +184,13 @@ const CaseCtx = struct { goal: TermId, goal_source: TermId, disj: kernel.SRef, l
 
 pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPool.Index, ns: InternPool.Index) Allocator.Error!*Prove {
     const p = try ctx.arena.create(Prove);
-    // This task's OWN arena for its transient scratch (the pool, today), so it is reclaimed at
-    // conclusion rather than accumulating in `ctx.arena` for the whole run (the OOM: peak RSS
-    // was the SUM of every proof's scratch terms). Boxed on the GPA for a stable address; the
-    // arena itself draws from `task_arena_backing` (page allocator during the audit).
+    // This task's OWN arena for its transient scratch (the pool + per-task bookkeeping), so it
+    // is reclaimed at conclusion rather than accumulating in `ctx.arena` for the whole run (the
+    // OOM: peak RSS was the SUM of every proof's scratch terms). Boxed on the GPA for a stable
+    // address; the arena draws from `ctx.gpa` (see the audit note above for the page-allocator
+    // poisoning trick).
     const task_arena = try ctx.gpa.create(std.heap.ArenaAllocator);
-    task_arena.* = .init(task_arena_backing);
+    task_arena.* = .init(ctx.gpa);
     const pool = try ctx.arena.create(term.Pool);
     pool.* = .init(task_arena.allocator(), ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
     p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .source = source, .file = file, .ns = ns };
