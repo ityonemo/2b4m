@@ -45,6 +45,14 @@ const Engine = @import("../../Engine.zig");
 const Context = @import("../../Context.zig");
 const Walk = @import("Walk.zig");
 const RefScan = @import("RefScan.zig");
+
+/// The allocator backing each task's `task_arena`. During the per-task-arena migration it is
+/// the OS page allocator: a freed arena's pages are `munmap`'d, so a stale pointer into a
+/// concluded task's scratch FAULTS on the next read instead of silently reading recycled
+/// bytes — the site we misjudged as transient is caught at the exact access. Once the full
+/// corpus checks clean under it, flip to a GPA-backed arena for production (page granularity
+/// is wasteful for the many small per-task arenas).
+const task_arena_backing: std.mem.Allocator = std.heap.page_allocator;
 const Elab = @import("Elab.zig");
 const Schema = @import("Schema.zig");
 const Accelerants = @import("../../Accelerants.zig");
@@ -71,8 +79,26 @@ h: *Engine.Handle,
 /// this proof's OWN term scratchpad (Step 10): the substitution calculus is per-proof
 /// construction workspace, so each ProveTask builds its terms here, not in one shared
 /// pool. Cited durable terms `copyIn` from `extra`; the goal `reify`s back at publish.
-/// Arena-resident (survives suspends); discarded with the task arena at conclusion.
+///
+/// Backed by `task_arena` — this task's OWN arena, NOT `ctx.arena` — so the scratch
+/// terms (the dominant per-proof allocation; a deep citation closure re-copies the
+/// whole order/axiom tower here, gigabytes across the corpus) are RECLAIMED when the
+/// task concludes. The published fact does not point into this pool: the goal `reify`s
+/// back into `ctx.interner` at publish, so the pool is genuinely task-local and safe to
+/// free. `deinit` runs from the engine's done-path (see `ProveTask.new`'s `on_done`),
+/// once, never on a park — the pool survives suspends.
 pool: *term.Pool,
+/// This task's OWN arena, for ALL transient per-task scratch (the pool today; more call
+/// sites migrate here as the audit proceeds). Anything allocated here must be dead once
+/// the task concludes — `deinit` frees it then. Heap-boxed because an `ArenaAllocator`
+/// holds a self-referential pointer and this `Prove` is arena-created and assigned by
+/// value in `init`; the box gives the arena a stable address.
+///
+/// AUDIT BACKING — see `task_arena_backing`: while migrating sites it is the OS page
+/// allocator, so any pointer that OUTLIVES the task (a site we misjudged as transient)
+/// SEGFAULTS on the stale read at the exact spot, rather than silently reading recycled
+/// memory. Flip to `ctx.gpa` once the whole corpus checks clean.
+task_arena: *std.heap.ArenaAllocator,
 /// the proving file's source (step tokens index into it)
 source: []const u8,
 /// the proving file's pool `.file` Index and universe namespace
@@ -159,20 +185,45 @@ const CaseCtx = struct { goal: TermId, goal_source: TermId, disj: kernel.SRef, l
 
 pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPool.Index, ns: InternPool.Index) Allocator.Error!*Prove {
     const p = try ctx.arena.create(Prove);
+    // This task's OWN arena for its transient scratch (the pool, today), so it is reclaimed at
+    // conclusion rather than accumulating in `ctx.arena` for the whole run (the OOM: peak RSS
+    // was the SUM of every proof's scratch terms). Boxed on the GPA for a stable address; the
+    // arena itself draws from `task_arena_backing` (page allocator during the audit).
+    const task_arena = try ctx.gpa.create(std.heap.ArenaAllocator);
+    task_arena.* = .init(task_arena_backing);
     const pool = try ctx.arena.create(term.Pool);
-    pool.* = .init(ctx.arena, ctx.gpa); // durable nodes on the main arena; work-stacks on the GPA
-    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .source = source, .file = file, .ns = ns };
+    pool.* = .init(task_arena.allocator(), ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
+    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .source = source, .file = file, .ns = ns };
     p.known = .{ .blocks = &p.low_blocks };
     // kernel block 0 = the root proof body; sealed in finish().
-    try p.low_blocks.append(ctx.arena, .{
+    try p.low_blocks.append(task_arena.allocator(), .{
         .parent = null,
         .label = try ctx.interner.internString("proof"),
         .kind = .root,
         .first_step = 0,
         .last_step = 0,
     });
-    try p.ordinal_block.append(ctx.arena, @enumFromInt(0));
+    try p.ordinal_block.append(task_arena.allocator(), @enumFromInt(0));
     return p;
+}
+
+/// This task's transient-scratch allocator — everything that dies at conclusion goes here
+/// (`task_arena`), NOT `ctx.arena`. Migrating the per-task bookkeeping (the kernel lowering,
+/// the KB, the local scratch) onto this is what drains the run arena's permanent growth.
+fn ta(self: *Prove) std.mem.Allocator {
+    return self.task_arena.allocator();
+}
+
+/// Release this task's scratch. Called ONCE, from the engine's done-path (`Task.on_done`),
+/// after the task has concluded and never runs again — so everything on `task_arena` (the
+/// term pool and the per-task bookkeeping) is reclaimed. Safe because the published fact
+/// reified into `ctx.interner` and points at nothing in the task arena, and nothing outside
+/// this task's own run reads its lowering/pool (audited: `low_*`/`source_formulas`/`known`
+/// are touched only in Prove.zig + ProveTask.zig, never a post-conclusion path). MUST NOT
+/// run on a park: the arena survives suspends, and a resume would touch freed memory.
+pub fn deinit(self: *Prove) void {
+    self.task_arena.deinit();
+    self.ctx.gpa.destroy(self.task_arena);
 }
 
 pub fn elab(self: *Prove, w: *const Walk) Elab {
@@ -338,7 +389,7 @@ fn diagFile(self: *const Prove) u32 {
 /// `Schema.instanceHash`. Two binders cannot share a start offset, so this disambiguates as
 /// well as the counter did while being stable under edits elsewhere in the proof.
 pub fn freshNamedAt(self: *Prove, prefix: []const u8, loc: u32) Error!StrId {
-    const s = std.fmt.allocPrint(self.ctx.arena, "{s}#{d}", .{ prefix, loc }) catch return error.OutOfMemory;
+    const s = std.fmt.allocPrint(self.ta(), "{s}#{d}", .{ prefix, loc }) catch return error.OutOfMemory;
     return self.ctx.interner.internString(s) catch error.OutOfMemory;
 }
 
@@ -444,10 +495,10 @@ fn demandQualifiedCiteFiles(self: *Prove, c: ast.Step.Claim) Allocator.Error!?En
     const tactic = self.tacticOf(c) orelse return null; // model/import: `trustSourceFile` below
     var toks: std.ArrayList(lexer.Token) = .empty;
     if (c.schema) |t| switch (tactic.schemaSlot()) {
-        .head, .lemma => try toks.append(self.ctx.arena, t),
+        .head, .lemma => try toks.append(self.ta(), t),
         .theory_selector, .none => {},
     };
-    for (c.refs) |r| try toks.append(self.ctx.arena, r);
+    for (c.refs) |r| try toks.append(self.ta(), r);
     for (toks.items) |tok| {
         if (tok.qualifier == InternPool.Index.none) continue;
         const state = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = self.ns, .name = tok.qualifier }) orelse continue;
@@ -479,13 +530,13 @@ fn demandQualifiedCiteFiles(self: *Prove, c: ast.Step.Claim) Allocator.Error!?En
 fn demandCitedStatements(self: *Prove, w: *const Walk, tactic: Tactic, c: ast.Step.Claim) Allocator.Error!?Engine.TaskIndex {
     var toks: std.ArrayList(lexer.Token) = .empty;
     if (c.schema) |t| switch (tactic.schemaSlot()) {
-        .head, .lemma => try toks.append(self.ctx.arena, t),
+        .head, .lemma => try toks.append(self.ta(), t),
         .theory_selector, .none => {},
     };
     if (tactic.lemmaArgs()) for (c.args) |a| {
-        if (a.* == .name) try toks.append(self.ctx.arena, a.name);
+        if (a.* == .name) try toks.append(self.ta(), a.name);
     };
-    try toks.appendSlice(self.ctx.arena, c.refs);
+    try toks.appendSlice(self.ta(), c.refs);
     for (toks.items) |t| {
         if (w.findStep(tokName(t)) != null) continue; // a local step, not a fact
         // A name its file does not declare is a TYPO. Leave it to the process pass, which
@@ -516,7 +567,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     scanner.ctx = self.ctx;
     scanner.file = self.file;
     const refs = try scanner.scanStep(step);
-    const idents = try self.ctx.arena.alloc(RefScan.Ref, refs.len);
+    const idents = try self.ta().alloc(RefScan.Ref, refs.len);
     var n: usize = 0;
     for (refs) |r| switch (r.domain) {
         .ident, .model => { // an import NAME scans as `.ident` (resolved via IdentKV)
@@ -591,7 +642,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
 fn seedLocalRoot(self: *Prove, w: *const Walk, tok: lexer.Token) Error!void {
     if (tok.qualifier != InternPool.Index.none) return;
     const target = w.resolveStep(tokName(tok)) orelse return;
-    if (target == .step) try self.known.reachable.append(self.ctx.arena, @intFromEnum(self.ordinal_step.items[@intFromEnum(target.step)]));
+    if (target == .step) try self.known.reachable.append(self.ta(), @intFromEnum(self.ordinal_step.items[@intFromEnum(target.step)]));
 }
 
 /// As `seedLocalRoot`, but also DIAGNOSES a ref that names nothing at all. An admitted
@@ -625,7 +676,7 @@ fn seedAndCheckLocalRoot(self: *Prove, w: *const Walk, tok: lexer.Token) Error!v
         if (self.namesAFact(name)) return;
         return self.fail(tok.start, "unknown reference '{s}'", .{self.text(tok)});
     };
-    if (target == .step) try self.known.reachable.append(self.ctx.arena, @intFromEnum(self.ordinal_step.items[@intFromEnum(target.step)]));
+    if (target == .step) try self.known.reachable.append(self.ta(), @intFromEnum(self.ordinal_step.items[@intFromEnum(target.step)]));
 }
 
 /// Does `name` name a global fact — one already demanded (FactKV), or declared in this file's
@@ -801,7 +852,7 @@ fn processInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
                 const src_g = self.sourceExpr(c.goal);
                 break :blk (try se.requireProp(try se.elaborateExpr(src_g), src_g)).id;
             } else goal.id;
-            try self.case_stack.append(self.ctx.arena, .{ .goal = goal.id, .goal_source = goal_source, .disj = disj, .loc = step.label.start });
+            try self.case_stack.append(self.ta(), .{ .goal = goal.id, .goal_source = goal_source, .disj = disj, .loc = step.label.start });
         },
     }
 }
@@ -822,7 +873,7 @@ fn caseConcludeInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.
     self.current_block = kb;
     defer self.current_block = null;
     // resolve each arm's walked assume-block (each assumes its disjunct + concludes goal).
-    const arm_blocks = try self.ctx.arena.alloc(kernel.BRef, c.arms.len);
+    const arm_blocks = try self.ta().alloc(kernel.BRef, c.arms.len);
     for (c.arms, arm_blocks) |arm, *out| out.* = try self.resolveBlockRef(w, arm.label);
 
     const disj_formula = self.low_steps.items[@intFromEnum(cc.disj.id)].formula;
@@ -834,7 +885,7 @@ fn caseConcludeInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.
         .label = try self.localName(step.label),
         .loc = cc.loc,
     }, cc.goal_source);
-    try self.known.teach(self.ctx.arena, cc.goal, kb, @intCast(self.low_steps.items.len - 1));
+    try self.known.teach(self.ta(), cc.goal, kb, @intCast(self.low_steps.items.len - 1));
 }
 
 /// SETTLE the step's failed obligation lookups. Under a MODEL TRANSFER the model's NOMINATED
@@ -844,7 +895,7 @@ fn caseConcludeInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.
 /// Whatever remains is diagnosed here as `unproved obligation`, and the step is rejected.
 fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
     if (self.known.misses.items.len == 0) return;
-    const misses = try self.ctx.arena.dupe(Elab.Known.Miss, self.known.misses.items);
+    const misses = try self.ta().dupe(Elab.Known.Miss, self.known.misses.items);
     self.known.misses.clearRetainingCapacity();
     var unresolved = false;
     for (misses) |m| {
@@ -860,12 +911,12 @@ fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
         // (`Known.lookup`'s ancestor-or-self test), so it discharges nothing that was not
         // already proved and visible — it just stops asking before the answer exists.
         if (self.known.lookup(m.prop, kb)) |t| {
-            if (t.step) |st| self.known.reachable.append(self.ctx.arena, st) catch return error.OutOfMemory;
+            if (t.step) |st| self.known.reachable.append(self.ta(), st) catch return error.OutOfMemory;
             continue;
         }
         if (self.model != InternPool.Index.none and self.model != .universe) {
             if (try self.dischargeGoal(kb, m.loc, m.prop)) |sref| {
-                try self.known.teach(self.ctx.arena, m.prop, kb, @intFromEnum(sref.id));
+                try self.known.teach(self.ta(), m.prop, kb, @intFromEnum(sref.id));
                 continue;
             }
         }
@@ -882,7 +933,7 @@ fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
 fn teachAll(self: *Prove, e: *Elab, prop: TermId, block: kernel.BlockId, step: ?u32) Error!void {
     var members: std.ArrayList(TermId) = .empty;
     try e.conjuncts(prop, &members);
-    for (members.items) |m| try self.known.teach(self.ctx.arena, m, block, step);
+    for (members.items) |m| try self.known.teach(self.ta(), m, block, step);
 }
 
 /// The kernel block most recently created by `newBlock` (the block a fix/assume/unpack opened).
@@ -895,8 +946,8 @@ fn lastBlock(self: *const Prove) kernel.BlockId {
 /// generalize / a `requires` over the conjunction states).
 fn teachBinder(self: *Prove, b: BoundVar) Error!void {
     const blk = self.lastBlock();
-    for (b.quals) |q| try self.known.teach(self.ctx.arena, q, blk, null);
-    if (b.guard) |g| if (b.quals.len != 1) try self.known.teach(self.ctx.arena, g, blk, null);
+    for (b.quals) |q| try self.known.teach(self.ta(), q, blk, null);
+    if (b.guard) |g| if (b.quals.len != 1) try self.known.teach(self.ta(), g, blk, null);
 }
 
 /// Build the (possibly nested) common_conclusion justification for a `case` over a LEFT-NESTED
@@ -1001,15 +1052,15 @@ fn kernelBlock(self: *const Prove, ord: Walk.BlockOrdinal) kernel.BlockId {
 fn appendMainStep(self: *Prove, w: *const Walk, step: kernel.Step, source_formula: ?TermId) Error!void {
     std.debug.assert(w.next_step == self.ordinal_step.items.len);
     const id: kernel.StepId = @enumFromInt(self.low_steps.items.len);
-    try self.low_steps.append(self.ctx.arena, step);
-    try self.source_formulas.append(self.ctx.arena, source_formula orelse step.formula);
-    try self.ordinal_step.append(self.ctx.arena, id);
+    try self.low_steps.append(self.ta(), step);
+    try self.source_formulas.append(self.ta(), source_formula orelse step.formula);
+    try self.ordinal_step.append(self.ta(), id);
 }
 
 /// Append a SYNTHETIC kernel step (multi-arg apply_at intermediate) — no ordinal.
 pub fn emitSynthetic(self: *Prove, kb: kernel.BlockId, loc: u32, formula: TermId, just: kernel.Justification) Error!kernel.SRef {
     const id: kernel.StepId = @enumFromInt(self.low_steps.items.len);
-    try self.low_steps.append(self.ctx.arena, .{
+    try self.low_steps.append(self.ta(), .{
         .formula = formula,
         .just = just,
         .block = kb,
@@ -1017,7 +1068,7 @@ pub fn emitSynthetic(self: *Prove, kb: kernel.BlockId, loc: u32, formula: TermId
         .loc = loc,
     });
     // a synthetic intermediate is never an accelerant premise; keep `source_formulas` aligned.
-    try self.source_formulas.append(self.ctx.arena, formula);
+    try self.source_formulas.append(self.ta(), formula);
     return .{ .id = id, .loc = loc };
 }
 
@@ -1026,14 +1077,14 @@ pub fn emitSynthetic(self: *Prove, kb: kernel.BlockId, loc: u32, formula: TermId
 fn newBlock(self: *Prove, w: *const Walk, label: StrId, parent: kernel.BlockId, kind: kernel.Block.Kind) Error!void {
     std.debug.assert(w.next_block == self.ordinal_block.items.len);
     const id: kernel.BlockId = @enumFromInt(self.low_blocks.items.len);
-    try self.low_blocks.append(self.ctx.arena, .{
+    try self.low_blocks.append(self.ta(), .{
         .parent = parent,
         .label = label,
         .kind = kind,
         .first_step = @intCast(self.low_steps.items.len),
         .last_step = 0,
     });
-    try self.ordinal_block.append(self.ctx.arena, id);
+    try self.ordinal_block.append(self.ta(), id);
 }
 
 /// Create a SYNTHETIC kernel block (no Walk counterpart, so no ordinal record) and return
@@ -1041,7 +1092,7 @@ fn newBlock(self: *Prove, w: *const Walk, label: StrId, parent: kernel.BlockId, 
 /// current step count; seal with `closeSyntheticBlock`.
 fn newSyntheticBlock(self: *Prove, label: StrId, parent: kernel.BlockId, kind: kernel.Block.Kind) Error!kernel.BlockId {
     const id: kernel.BlockId = @enumFromInt(self.low_blocks.items.len);
-    try self.low_blocks.append(self.ctx.arena, .{
+    try self.low_blocks.append(self.ta(), .{
         .parent = parent,
         .label = label,
         .kind = kind,
@@ -1119,7 +1170,7 @@ fn bindProofVar(self: *Prove, w: *Walk, b: ast.Binder) Error!BoundVar {
     // build the guard over the fresh fvar (conjunction if multiple qualifiers), keeping each
     // qualifier's atom (what the binder TEACHES, see `teachBinder`).
     var guard: ?TermId = null;
-    const atoms = try self.ctx.arena.alloc(TermId, quals.len);
+    const atoms = try self.ta().alloc(TermId, quals.len);
     for (quals, atoms) |qual, *atom| {
         const fv = try self.pool.add(.{ .fvar = .{ .name = fvar, .sort = sort } });
         const app = try e.qualifierApp(qual, fv); // an opaque pred applies; a define'd guard term substitutes
@@ -1186,7 +1237,7 @@ pub fn conjunctPath(self: *Prove, tree: TermId, g: TermId, path: *std.ArrayList(
     try stack.append(a, .{ .node = tree, .prefix = &.{} });
     while (stack.pop()) |f| {
         if (self.pool.alphaEq(f.node, g)) {
-            try path.appendSlice(self.ctx.arena, f.prefix);
+            try path.appendSlice(self.ta(), f.prefix);
             return true;
         }
         const n = self.pool.get(f.node);
@@ -1232,8 +1283,8 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
             const sort: SortId = @enumFromInt(@intFromEnum(gn.quant.sort));
             const fvar: term.Node.Fvar = .{ .name = fv, .sort = sort };
             const fvt = try self.pool.add(.{ .fvar = fvar });
-            try eigen.append(self.ctx.arena, fvar);
-            try guards_per.append(self.ctx.arena, .empty);
+            try eigen.append(self.ta(), fvar);
+            try guards_per.append(self.ta(), .empty);
             g = try self.pool.open(gn.quant.body, fvt);
             f = try self.pool.open(fn_.quant.body, fvt);
             continue;
@@ -1254,8 +1305,8 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
             if (fn_ == .bin and fn_.bin.op == .implies and eigen.items.len > 0) {
                 var probe: std.ArrayList(bool) = .empty;
                 if (try self.conjunctPath(gn.bin.lhs, fn_.bin.lhs, &probe) and probe.items.len > 0) {
-                    try guards_per.items[guards_per.items.len - 1].append(self.ctx.arena, gn.bin.lhs);
-                    try subsumed.append(self.ctx.arena, .{ .guard = gn.bin.lhs, .antecedent = fn_.bin.lhs });
+                    try guards_per.items[guards_per.items.len - 1].append(self.ta(), gn.bin.lhs);
+                    try subsumed.append(self.ta(), .{ .guard = gn.bin.lhs, .antecedent = fn_.bin.lhs });
                     g = gn.bin.rhs;
                     f = fn_.bin.rhs;
                     continue;
@@ -1263,7 +1314,7 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
             }
             // else INJECTED guard (absent from the source here) → strip, associate with the binder.
             if (eigen.items.len == 0) return null; // a guard before any binder — not relativization
-            try guards_per.items[guards_per.items.len - 1].append(self.ctx.arena, gn.bin.lhs);
+            try guards_per.items[guards_per.items.len - 1].append(self.ta(), gn.bin.lhs);
             g = gn.bin.rhs;
             continue;
         }
@@ -1275,14 +1326,14 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
     // Build the block spine outer→inner: per binder an UNGUARDED fix, then one assume per
     // guard (claim order = nesting order).
     const nblocks = eigen.items.len;
-    const fix_blk = try self.ctx.arena.alloc(kernel.BlockId, nblocks);
-    const asm_blk = try self.ctx.arena.alloc([]kernel.BlockId, nblocks);
+    const fix_blk = try self.ta().alloc(kernel.BlockId, nblocks);
+    const asm_blk = try self.ta().alloc([]kernel.BlockId, nblocks);
     var parent = kb;
     for (eigen.items, 0..) |ev, i| {
         fix_blk[i] = try self.newSyntheticBlock(try self.freshNamed("weaken"), parent, .{ .fix = .{ .v = ev, .guard = null } });
         parent = fix_blk[i];
         const gs = guards_per.items[i].items;
-        const abs_ = try self.ctx.arena.alloc(kernel.BlockId, gs.len);
+        const abs_ = try self.ta().alloc(kernel.BlockId, gs.len);
         for (gs, abs_) |gg, *ab| {
             ab.* = try self.newSyntheticBlock(try self.freshNamed("weaken-assume"), parent, .{ .assume = gg });
             parent = ab.*;
@@ -2005,7 +2056,7 @@ fn lowerInstantiate(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId, 
     };
     const formula_off = self.ctx.interner.keyOf(fact).fact.formula;
     const instance = try self.pool.copyIn(self.ctx.interner, formula_off);
-    const premises = try self.ctx.arena.alloc(kernel.SRef, c.refs.len);
+    const premises = try self.ta().alloc(kernel.SRef, c.refs.len);
     for (c.refs, premises) |r, *out| out.* = try self.resolveStepRef(w, r);
     // under a model transfer the instance may lead with injected guard premises (see
     // `withGuardPremises`) — discharge them here like the accelerant site does.
@@ -2254,7 +2305,7 @@ fn lowerModel(self: *Prove, w: *const Walk, kb: kernel.BlockId, goal: TermId, c:
             .blocked => return self.fail(c.rule.start, "internal: transferred schema instance not resolved before process (read-pass bug)", .{}),
         };
         const instance = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(inst).fact.formula);
-        return self.withGuardPremises(kb, c.rule.start, instance, goal, try self.ctx.arena.alloc(kernel.SRef, 0));
+        return self.withGuardPremises(kb, c.rule.start, instance, goal, try self.ta().alloc(kernel.SRef, 0));
     }
     const loc = c.refs[0].start;
     return .{ .cite_ref = .{ .stmt = fact, .loc = loc } };
@@ -2721,7 +2772,7 @@ fn withGuardPremises(self: *Prove, kb: kernel.BlockId, loc: u32, instance: TermI
         if (!self.pool.alphaEq(walk_f, goal))
             return self.fail(loc, "the claim does not match the instance's conclusion:\n  claim:      {s}\n  instance:   {s}", .{ try self.renderTerm(goal), try self.renderTerm(instance) });
         const k = total - prems.len;
-        const all = try self.ctx.arena.alloc(kernel.SRef, total);
+        const all = try self.ta().alloc(kernel.SRef, total);
         // MATCH BY POSITION, NOT BY PREFIX. The guards are not always a leading run: an
         // instance's param guards are injected in PARAM order, and `freeFvarParams` APPENDS
         // the args' free variables after the schema's own params — so for a LOCAL-head
@@ -2789,7 +2840,7 @@ fn accelerantPremises(self: *Prove, w: *const Walk, c: ast.Step.Claim) Error![]c
             const head = c.schema orelse return self.fail(c.rule.start, "internal: head-shaped premises without a head", .{});
             const head_local = w.findStep(tokName(head)) != null;
             const n = c.refs.len + @intFromBool(head_local);
-            const out = try self.ctx.arena.alloc(kernel.SRef, n);
+            const out = try self.ta().alloc(kernel.SRef, n);
             var i: usize = 0;
             if (head_local) {
                 out[i] = try self.resolveStepRef(w, head);
@@ -2831,7 +2882,7 @@ fn syntheticObligations(self: *Prove, w: *const Walk, syn: Accelerants.Synthetic
     var out: std.ArrayList(TermId) = .empty;
     for (all.items) |p| {
         const contained = for (internal.items) |x| (if (x == p) break true) else false;
-        if (!contained) try out.append(self.ctx.arena, p);
+        if (!contained) try out.append(self.ta(), p);
     }
     // …UNLESS A SURVIVOR STILL OWES IT. An assumed obligation is subtracted because the
     // synthetic's own proof teaches it — but the statement's ANTECEDENTS are elaborated before
@@ -2854,7 +2905,7 @@ fn syntheticObligations(self: *Prove, w: *const Walk, syn: Accelerants.Synthetic
         }
         if (!needed) continue;
         const already = for (out.items) |x| (if (x == dropped) break true) else false;
-        if (!already) try out.append(self.ctx.arena, dropped);
+        if (!already) try out.append(self.ta(), dropped);
     }
     // ORDER THEM BY DEPENDENCY. `wrapObligations` emits these as nested antecedents
     // `o0 -> o1 -> … -> goal`, and an antecedent is KNOWN only while what FOLLOWS it
@@ -2870,8 +2921,8 @@ fn syntheticObligations(self: *Prove, w: *const Walk, syn: Accelerants.Synthetic
     // the schema (`Schema.instanceHash`), so an unstable order would mint a new instance per
     // run. Sets here are tiny (one or two guards) and a cycle is impossible: an obligation's
     // own obligations are over strict SUBTERMS.
-    const ordered = try self.ctx.arena.alloc(TermId, out.items.len);
-    const done = try self.ctx.arena.alloc(bool, out.items.len);
+    const ordered = try self.ta().alloc(TermId, out.items.len);
+    const done = try self.ta().alloc(bool, out.items.len);
     @memset(done, false);
     var placed: usize = 0;
     while (placed < ordered.len) {
@@ -2998,7 +3049,7 @@ fn projectBlockGuard(self: *Prove, kb: kernel.BlockId, bref: kernel.BRef, goal: 
 fn refForKnown(self: *Prove, kb: kernel.BlockId, loc: u32, prop: TermId) Error!?kernel.SRef {
     const t = self.known.lookup(prop, kb) orelse return null;
     if (t.step) |s| {
-        try self.known.reachable.append(self.ctx.arena, s);
+        try self.known.reachable.append(self.ta(), s);
         const whole = self.low_steps.items[s].formula;
         if (whole == prop) return .{ .id = @enumFromInt(s), .loc = loc };
         // taught as a CONJUNCT of that step: and_elim down to it.
@@ -3034,7 +3085,7 @@ fn localRefsToSteps(self: *Prove, w: *const Walk, refs: []const lexer.Token) Err
     var out: std.ArrayList(kernel.SRef) = .empty;
     for (refs) |r| {
         if (r.qualifier == InternPool.Index.none and w.findStep(tokName(r)) != null) {
-            try out.append(self.ctx.arena, try self.resolveStepRef(w, r));
+            try out.append(self.ta(), try self.resolveStepRef(w, r));
         }
     }
     return out.items;
@@ -3331,7 +3382,7 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
                     return self.fail(aloc, "apply_at: '{s}' is not universally quantified here", .{try self.renderTerm(cur_formula)});
                 }
                 const arg = (try e.elaborateExpr(arg_expr)).id;
-                try ops.append(self.ctx.arena, .{ .elim = .{ .arg = arg, .loc = aloc } });
+                try ops.append(self.ta(), .{ .elim = .{ .arg = arg, .loc = aloc } });
                 cur_formula = try self.pool.open(node.quant.body, arg);
             }
             const last_loc = Elab.exprLoc(c.args[c.args.len - 1]);

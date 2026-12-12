@@ -149,6 +149,11 @@ failure: ?std.mem.Allocator.Error = null,
 pub const Task = struct {
     payload: *anyopaque,
     run: *const fn (ctx: *Context, payload: *anyopaque, h: *Handle) std.mem.Allocator.Error!void,
+    /// Optional cleanup, called ONCE when the task COMPLETES (never on a park), from the
+    /// engine's done-path. Type-agnostic like `run`: the engine hands back the opaque
+    /// payload and the hook casts it. A ProveTask uses this to free its scratch-pool arena
+    /// at conclusion — the engine stays ignorant of why. null ⇒ nothing to release.
+    on_done: ?*const fn (payload: *anyopaque) void = null,
 };
 
 /// The scheduling handle handed to a running task: the ONLY way to rack more work. Keeps
@@ -366,6 +371,13 @@ pub fn run(self: *Engine) std.mem.Allocator.Error!void {
             self.noteMaybeOverLocked();
             self.unlock();
             try self.wake(index);
+            // The task is done and will never run again, so release whatever it held past its
+            // own run (a ProveTask frees its scratch-pool arena here). Outside the lock: the
+            // hook may `munmap`, which must not block other workers. Only this worker reaches
+            // this task's done-path (a task completes once), so the call is unsynchronized by
+            // construction. AFTER `wake`: a woken citer only reads this task's PUBLISHED fact
+            // (durable, in `ctx.interner`), never its task arena — see `Prove.deinit`.
+            if (task.on_done) |release| release(task.payload);
         }
     }
     if (self.failure) |err| return err;

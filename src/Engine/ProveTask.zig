@@ -145,7 +145,16 @@ const State = struct {
 pub fn new(arena: std.mem.Allocator, payload: ProveTask) std.mem.Allocator.Error!Engine.Task {
     const p = try arena.create(ProveTask);
     p.* = payload;
-    return .{ .payload = p, .run = &runErased };
+    return .{ .payload = p, .run = &runErased, .on_done = &releaseErased };
+}
+
+/// `Task.on_done`: the engine calls this once when the task concludes. Frees the Prove
+/// driver's `task_arena` (its scratch pool). Guarded on `st`: the early-return paths
+/// (`.proven` already, a fact alias, a schema locator, a diagnosed `locate`) conclude
+/// without ever building a State, so there is no Prove and nothing to free.
+fn releaseErased(payload: *anyopaque) void {
+    const task: *ProveTask = @ptrCast(@alignCast(payload));
+    if (task.st) |st| st.prove.deinit();
 }
 
 /// One `  <param> := <argument>` line per schema parameter, for `--trace-facts`.
