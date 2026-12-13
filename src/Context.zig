@@ -55,6 +55,13 @@ pub const DeclKey = struct { file: FileId, name: InternPool.StrId };
 /// and only this index collapsed them.
 pub const SyntheticKey = struct { file: FileId, loc: u32, model: InternPool.Index };
 
+/// Key for the define-expansion cache. The decl is identified by its SOURCE FORMULA pointer
+/// (stable across every instance/importer that expands it — the first attempt keyed on the
+/// unique per-instance schema NAME and never hit), plus its home file and the model space.
+/// `scope` is not in the key: it is a property of the decl (a schema's param names), constant
+/// for a given source formula.
+pub const ExpandKey = struct { file: InternPool.Index, formula: usize, model: InternPool.Index };
+
 /// One space a step produced a synthetic in — what `syntheticSpacesAt` enumerates.
 pub const SyntheticSpace = struct { model: InternPool.Index, decl: *const ast.Decl };
 
@@ -146,6 +153,16 @@ verify: Verify,
 std_root: []const u8,
 declarations: usize = 0,
 
+// MEMSTATS probe (TEMPORARY): to locate the peak RSS. `live_arena_bytes` is the running sum
+// of every live ProveTask `task_arena`'s reserved capacity (add at init, subtract at deinit);
+// `peak_arena_bytes` is its high-water mark — the most per-task scratch alive at once. Compare
+// to RSS: if they match, the pools ARE the peak; if RSS is far higher, another structure is.
+// Guarded by `side_lock`.
+live_pools: usize = 0,
+peak_pools: usize = 0,
+peak_arena_bytes: usize = 0,
+live_arenas: std.ArrayListUnmanaged(*std.heap.ArenaAllocator) = .empty,
+
 /// FILL-ON-PARSE tables, indexed by FileId (grown in lockstep with `files`, so
 /// `@intFromEnum(fid)` is the index). The engine's parse tasks populate these; the
 /// demand tasks read them. `import_maps[fid]` is that file's raw->child import
@@ -169,6 +186,13 @@ ast_index: std.AutoHashMapUnmanaged(DeclKey, *const ast.Decl) = .empty,
 /// `registerDecl`, keep-first). The debug reprint (`2b4m debug accelerant`) locates a step's
 /// synthetic through this; the engine itself resolves synthetics by NAME via `ast_index`.
 synthetic_at: std.AutoHashMapUnmanaged(SyntheticKey, DeclKey) = .empty,
+/// DEFINE-EXPANSION CACHE (keyed by SOURCE FORMULA — see `ExpandKey`): a decl's body is
+/// `expandProof`'d by every instance/importer task, identically (expansion substitutes
+/// `define`s and shadows param NAMES, independent of a schema instance's args). Measured ~2.6x
+/// re-expansion. The output is pure `ast` on `ctx.arena` (no pool-local refs), so it is safe to
+/// share cross-task. Boxed opaque (the `Expand.Proof` type lives in the engine layer). Only a
+/// fully-resolved `.ready` result is cached. Guarded by `ast_lock`.
+expand_cache: std.AutoHashMapUnmanaged(ExpandKey, *anyopaque) = .empty,
 import_maps: Segmented(ImportMap) = .empty,
 /// LAZY-PARSE state per FileId (Step 11): a file is discovered (source read, FileId +
 /// table slots reserved) LONG before it is parsed — parsing is on demand, when a
@@ -452,6 +476,23 @@ pub fn registerSynthetic(self: *Context, file: FileId, loc: u32, model: InternPo
     defer self.ast_lock.unlock();
     const gop = try self.synthetic_at.getOrPut(self.arena, .{ .file = file, .loc = loc, .model = model });
     if (!gop.found_existing) gop.value_ptr.* = .{ .file = file, .name = name };
+}
+
+/// The cached expansion for a decl (keyed by its source formula pointer), or null. Opaque:
+/// the caller owns the boxed `Expand.Proof`.
+pub fn expandCached(self: *const Context, file: InternPool.Index, formula: usize, model: InternPool.Index) ?*anyopaque {
+    const lock = @constCast(&self.ast_lock);
+    lock.lock();
+    defer lock.unlock();
+    return self.expand_cache.get(.{ .file = file, .formula = formula, .model = model });
+}
+
+/// Record a decl's expansion. Keep-first (deterministic). `box` is on `ctx.arena`.
+pub fn putExpandCache(self: *Context, file: InternPool.Index, formula: usize, model: InternPool.Index, box: *anyopaque) std.mem.Allocator.Error!void {
+    self.ast_lock.lock();
+    defer self.ast_lock.unlock();
+    const gop = try self.expand_cache.getOrPut(self.arena, .{ .file = file, .formula = formula, .model = model });
+    if (!gop.found_existing) gop.value_ptr.* = box;
 }
 
 /// The synthetic decl the step at `loc` in `file` produced IN `model`'s space, if any.

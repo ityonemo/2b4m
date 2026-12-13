@@ -80,6 +80,8 @@ fn symTok(self: *Delaborate, sym: InternPool.Index) Token {
 }
 
 fn box(self: *Delaborate, e: ast.Expr) Allocator.Error!*const ast.Expr {
+    const mt = @import("../../memtrack.zig");
+    mt.noteNode(&mt.n_nodes_delaborate, &mt.bytes_delaborate, @sizeOf(ast.Expr));
     const p = try self.arena.create(ast.Expr);
     p.* = e;
     return p;
@@ -119,18 +121,46 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
     const Frame = union(enum) {
         expand: TermId,
         rebuild: TermId, // its children's ast results are the top of `results`
+        memo_fill: TermId, // record `results` top as id's shared AST (DAG dedup, depth-0 only)
         pop_bound,
     };
     var work: std.ArrayList(Frame) = .empty;
     var results: std.ArrayList(*const ast.Expr) = .empty;
+    // DAG DEDUP: the kernel term is a DAG (interned — a shared subterm is one TermId); delaborate
+    // flattens it to a tree, materializing every reference as a fresh subtree. Memoize TermId ->
+    // its AST so a shared subterm maps to one shared `*ast.Expr` (AST is immutable `*const`, so
+    // sharing is safe). ONLY at binder depth 0: a public TermId is locally closed EXCEPT inside a
+    // quantifier body (see term.zig invariant), where its `bN` names depend on the binder stack —
+    // so its AST is NOT context-free and must not be shared. Depth 0 catches the big wins (the
+    // closed lemma-statement subterms repeated across a synthetic's steps).
+    var memo: std.AutoHashMapUnmanaged(TermId, *const ast.Expr) = .empty;
+    // MEMSTATS: visits vs distinct TermIds in THIS go call (measures sharing delaborate loses).
+    var visits: usize = 0;
+    var distinct: std.AutoHashMapUnmanaged(TermId, void) = .empty;
     try work.append(a, .{ .expand = root });
     while (work.pop()) |frame| switch (frame) {
         .pop_bound => _ = self.bound.pop(),
+        .memo_fill => |id| memo.put(a, id, results.items[results.items.len - 1]) catch {},
         .expand => |id| {
+            visits += 1;
+            _ = distinct.getOrPut(a, id) catch {};
+            // DAG dedup hit (depth 0 only — see `memo`).
+            if (self.bound.items.len == 0) {
+                if (memo.get(id)) |shared| {
+                    try results.append(a, shared);
+                    continue;
+                }
+            }
+            // At depth 0 a miss on a COMPOUND node schedules a memo_fill after its rebuild; a
+            // leaf is memoized inline below. (Inside a quantifier, no memoization.)
+            const memoize = self.bound.items.len == 0;
             switch (self.pool.get(id)) {
                 // leaves build directly onto `results`.
                 .bvar => |i| try results.append(a, try self.box(.{ .name = self.tok(self.boundName(i)) })),
-                .fvar => |v| try results.append(a, try self.box(.{ .name = self.tok(try self.displayId(v.name)) })),
+                .fvar => |v| {
+                    try results.append(a, try self.box(.{ .name = self.tok(try self.displayId(v.name)) }));
+                    if (memoize) memo.put(a, id, results.items[results.items.len - 1]) catch {};
+                },
                 .app, .pred => |ap| {
                     if (ap.args.len == 0) {
                         const callee = self.symTok(@enumFromInt(@intFromEnum(ap.sym)));
@@ -142,7 +172,9 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
                             try self.box(.{ .call = .{ .callee = callee, .args = &.{} } })
                         else
                             try self.box(.{ .name = callee }));
+                        if (memoize) memo.put(a, id, results.items[results.items.len - 1]) catch {};
                     } else {
+                        if (memoize) try work.append(a, .{ .memo_fill = id });
                         try work.append(a, .{ .rebuild = id });
                         const src = self.pool.args(ap);
                         var i: usize = src.len;
@@ -153,6 +185,7 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
                     }
                 },
                 .eq, .not, .bin => {
+                    if (memoize) try work.append(a, .{ .memo_fill = id });
                     try work.append(a, .{ .rebuild = id });
                     // push children reversed (rhs then lhs) so lhs result lands first.
                     switch (self.pool.get(id)) {
@@ -170,6 +203,9 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
                 },
                 .quant => |q| {
                     // ENTER: fresh binder name in scope for the body; rebuild after; pop after that.
+                    // memo_fill is pushed FIRST so it runs LAST — after pop_bound restores depth 0,
+                    // where this (closed) quant term is shareable.
+                    if (memoize) try work.append(a, .{ .memo_fill = id });
                     const bname = try self.freshBinder();
                     try self.bound.append(self.arena, bname);
                     try work.append(a, .pop_bound);
@@ -227,6 +263,16 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
             .bvar, .fvar => unreachable, // leaves never rebuild
         },
     };
+    {
+        const mt = @import("../../memtrack.zig");
+        const dcount = distinct.count();
+        mt.delab_visits += visits;
+        mt.delab_distinct += dcount;
+        if (visits > mt.delab_max_visits) {
+            mt.delab_max_visits = visits;
+            mt.delab_max_distinct = dcount;
+        }
+    }
     return results.items[0];
 }
 

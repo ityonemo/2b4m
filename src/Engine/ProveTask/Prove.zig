@@ -61,6 +61,14 @@ const Site = @import("../../Accelerants/Site.zig");
 const Demand = @import("Demand.zig");
 const Tactic = Accelerants.Tactic;
 const wordOfRule = Accelerants.wordOfRule;
+
+/// A cached accelerant synthesis (see `Prove.synth_cert`): the full result of driving one
+/// accelerant step, so a later drive of the SAME step in the SAME task replays it instead of
+/// rebuilding the synthetic AST. `syn` is the producer output; `syn_name` is its (possibly
+/// model-mangled) schema name, already registered + published the first drive. Per-task +
+/// keyed by step loc, so `syn.seen`'s pool-local TermIds and the per-task-stable obligation
+/// scope both stay valid. Boxed on the task arena.
+const SynthCert = struct { syn: Accelerants.Synthetic, syn_name: StrId };
 const Verify = @import("../../Verify.zig");
 const FactKV = @import("../../FactKV.zig");
 const FetchTask = @import("../../Engine/FetchTask.zig");
@@ -98,6 +106,17 @@ pool: *term.Pool,
 /// Drawn from `ctx.gpa` in production. The audit note on `init` explains the temporary
 /// page-allocator backing that poisons freed scratch, for catching a misclassified site.
 task_arena: *std.heap.ArenaAllocator,
+/// SYNTHESIS CERTIFICATE CACHE, keyed by the accelerant step's `loc` (the rule-token offset).
+/// This task RE-DRIVES its whole walk on every resume (~29x), re-running each accelerant's
+/// producer — which delaborates the entire synthetic proof into `ast.Expr` nodes (the measured
+/// 174M allocations / ~16 GB). The producer's output is deterministic per step, so cache it the
+/// first drive and replay it on every later one.
+///
+/// PER-TASK, not global: `Synthetic.seen` holds `TermId`s into THIS task's `pool`, meaningful
+/// only here — a cross-task cache handed those to a different pool and segfaulted. One task's
+/// pool is stable across its own resumes, which is exactly the re-drive axis, so a per-task
+/// cache is both safe and sufficient. Lives on `task_arena`, freed with the task.
+synth_cert: std.AutoHashMapUnmanaged(u32, *const SynthCert) = .empty,
 /// the proving file's source (step tokens index into it)
 source: []const u8,
 /// the proving file's pool `.file` Index and universe namespace
@@ -204,6 +223,12 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
         .last_step = 0,
     });
     try p.ordinal_block.append(task_arena.allocator(), @enumFromInt(0));
+    // MEMSTATS: register this live arena.
+    ctx.side_lock.lock();
+    ctx.live_pools += 1;
+    if (ctx.live_pools > ctx.peak_pools) ctx.peak_pools = ctx.live_pools;
+    ctx.live_arenas.append(ctx.gpa, task_arena) catch {};
+    ctx.side_lock.unlock();
     return p;
 }
 
@@ -211,6 +236,12 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
 /// (`task_arena`), NOT `ctx.arena`. Migrating the per-task bookkeeping (the kernel lowering,
 /// the KB, the local scratch) onto this is what drains the run arena's permanent growth.
 fn ta(self: *Prove) std.mem.Allocator {
+    return self.task_arena.allocator();
+}
+
+/// Public view of this task's transient-scratch allocator, for the ProveTask wrapper to put
+/// the State/Walk (also task-local, also dead at conclusion) on it rather than `ctx.arena`.
+pub fn taskArena(self: *Prove) std.mem.Allocator {
     return self.task_arena.allocator();
 }
 
@@ -222,6 +253,20 @@ fn ta(self: *Prove) std.mem.Allocator {
 /// are touched only in Prove.zig + ProveTask.zig, never a post-conclusion path). MUST NOT
 /// run on a park: the arena survives suspends, and a resume would touch freed memory.
 pub fn deinit(self: *Prove) void {
+    // MEMSTATS: sum reserved capacity across ALL live arenas (this one included, still live),
+    // peak it, then unregister. This captures the concurrent-live scratch high-water mark.
+    self.ctx.side_lock.lock();
+    var sum: usize = 0;
+    for (self.ctx.live_arenas.items) |a| sum += a.queryCapacity();
+    if (sum > self.ctx.peak_arena_bytes) self.ctx.peak_arena_bytes = sum;
+    for (self.ctx.live_arenas.items, 0..) |a, i| {
+        if (a == self.task_arena) {
+            _ = self.ctx.live_arenas.swapRemove(i);
+            break;
+        }
+    }
+    self.ctx.live_pools -= 1;
+    self.ctx.side_lock.unlock();
     self.task_arena.deinit();
     self.ctx.gpa.destroy(self.task_arena);
 }
@@ -2612,7 +2657,24 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
     const prev_painted = self.painted_production;
     self.painted_production = true;
     defer self.painted_production = prev_painted;
-    const syn = blk: {
+    const fid = self.ctx.fileOf(self.file).?;
+    // SYNTHESIS CERTIFICATE — cache ONLY the PRODUCER's output (`produceAccelerant`). That is
+    // the expensive, deterministic-per-`(file,loc,model)` part: it runs each accelerant's
+    // `certify`, which delaborates the whole synthetic proof into `ast.Expr` nodes (the 174M
+    // allocations / ~16 GB measured — the walk RE-DRIVES ~29x per proof and rebuilt it every
+    // time). The WHOLE synthesis — producer + obligation wrap + name mangle — is cached:
+    // within ONE task a given step `loc` is re-driven in the SAME scope every resume (the walk
+    // rebuilds its frames identically), so the obligations `syntheticObligations` reads off the
+    // live walk are identical across this task's drives. (Caching ACROSS tasks is unsafe —
+    // `syn.seen` holds pool-local TermIds and a nested step's scope can differ by caller — which
+    // is why this map is per-task and keyed by loc, not a global `(file,loc,model)` cache.)
+    var syn: Accelerants.Synthetic = undefined;
+    var syn_name: StrId = undefined;
+    if (self.synth_cert.get(c.rule.start)) |cached| {
+        syn = cached.syn;
+        syn_name = cached.syn_name;
+        self.producer_premise_refs = cached.syn.premises;
+    } else {
         var st = self.site();
         const produced = self.produceAccelerant(&st, w, e, goal, c) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -2626,52 +2688,58 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
                 return .failed;
             },
         };
-        if (produced) |s| {
-            self.producer_premise_refs = s.premises;
-            break :blk s;
+        syn = produced orelse {
+            // a null WITHOUT a diagnostic = the producer racked a demand it needs first.
+            if (st.producer_blocker) |blocker| {
+                st.producer_blocker = null;
+                return .{ .blocked = blocker };
+            }
+            return .failed; // producer diagnosed
+        };
+        self.producer_premise_refs = syn.premises;
+        // MODEL-MANGLE the synthetic's name (13e): the same source step produces DIFFERENT
+        // synthetics standalone vs under a transfer (the transfer's terms are remapped +
+        // relativized). The registry/FactKV keys carry no model, so an unmangled name would
+        // collide keep-first with the standalone synthetic — the transferred instance would
+        // resolve the UNRELATIVIZED schema. `{m<N>}` uses non-lexable braces (collision-free).
+        syn_name = syn.name;
+        const decl_ptr = self.ctx.arena.create(ast.Decl) catch return error.OutOfMemory;
+        // the generated theorem STATES the preconditions of the terms it restates (see
+        // `wrapObligations`); deterministic per step, so the keep-first registration is stable.
+        var wb: Accelerants.Builder = .{ .arena = self.ctx.arena, .interner = self.ctx.interner, .pool = self.pool, .loc = c.rule.start };
+        const obligations = self.syntheticObligations(w, syn) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
+        decl_ptr.* = self.wrapObligations(&wb, syn.decl, obligations) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
+        if (self.model != InternPool.Index.none and self.model != .universe) {
+            const bytes = std.fmt.allocPrint(self.ctx.arena, "{s}{{m{d}}}", .{ self.ctx.interner.stringBytes(syn.name), @intFromEnum(self.model) }) catch return error.OutOfMemory;
+            syn_name = self.ctx.interner.internString(bytes) catch return error.OutOfMemory;
+            setSyntheticName(decl_ptr, syn_name);
         }
-        // a null WITHOUT a diagnostic = the producer racked a demand it needs first.
-        if (st.producer_blocker) |blocker| {
-            st.producer_blocker = null;
-            return .{ .blocked = blocker };
+        // register the synthetic decl + publish its `.schema` locator into the FACT table ONCE
+        // (both idempotent). A schema is a fact-with-params, so it lives in FactKV like any fact.
+        _ = self.ctx.registerDecl(fid, decl_ptr) catch return error.OutOfMemory; // keep-first
+        self.ctx.registerSynthetic(fid, c.rule.start, self.model, syn_name) catch return error.OutOfMemory; // by step AND space, for the debug reprint
+        const schema_key = FactKV.Key{ .namespace = self.ns, .name = syn_name };
+        if (self.ctx.facts.lookup(self.ctx.io, schema_key) == null) {
+            const mt = @import("../../memtrack.zig");
+            mt.n_synth_published += 1;
+            mt.noteSynthName(@truncate(@intFromEnum(syn_name)));
+            _ = self.ctx.facts.publishSchema(self.ctx.io, schema_key, .{
+                .name = syn_name,
+                .file = self.file,
+                .loc = c.rule.start,
+            }) catch return error.OutOfMemory;
         }
-        return .failed; // producer diagnosed
-    };
-    // MODEL-MANGLE the synthetic's name (13e): the same source step produces DIFFERENT
-    // synthetics standalone vs under a transfer (the transfer's terms are remapped +
-    // relativized). The registry/FactKV keys carry no model, so an unmangled name would
-    // collide keep-first with the standalone synthetic — the transferred instance would
-    // resolve the UNRELATIVIZED schema. `{m<N>}` uses non-lexable braces (collision-free).
-    var syn_name = syn.name;
-    const fid = self.ctx.fileOf(self.file).?;
-    const decl_ptr = self.ctx.arena.create(ast.Decl) catch return error.OutOfMemory;
-    // the generated theorem STATES the preconditions of the terms it restates (see
-    // `wrapObligations`); deterministic per step, so the keep-first registration is stable.
-    var wb: Accelerants.Builder = .{ .arena = self.ctx.arena, .interner = self.ctx.interner, .pool = self.pool, .loc = c.rule.start };
-    const obligations = self.syntheticObligations(w, syn) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Recover => return .failed,
-    };
-    decl_ptr.* = self.wrapObligations(&wb, syn.decl, obligations) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.Recover => return .failed,
-    };
-    if (self.model != InternPool.Index.none and self.model != .universe) {
-        const bytes = std.fmt.allocPrint(self.ctx.arena, "{s}{{m{d}}}", .{ self.ctx.interner.stringBytes(syn.name), @intFromEnum(self.model) }) catch return error.OutOfMemory;
-        syn_name = self.ctx.interner.internString(bytes) catch return error.OutOfMemory;
-        setSyntheticName(decl_ptr, syn_name);
-    }
-    // register the synthetic decl + publish its `.schema` locator into the FACT table ONCE
-    // (both idempotent). A schema is a fact-with-params, so it lives in FactKV like any fact.
-    _ = self.ctx.registerDecl(fid, decl_ptr) catch return error.OutOfMemory; // keep-first
-    self.ctx.registerSynthetic(fid, c.rule.start, self.model, syn_name) catch return error.OutOfMemory; // by step AND space, for the debug reprint
-    const schema_key = FactKV.Key{ .namespace = self.ns, .name = syn_name };
-    if (self.ctx.facts.lookup(self.ctx.io, schema_key) == null) {
-        _ = self.ctx.facts.publishSchema(self.ctx.io, schema_key, .{
-            .name = syn_name,
-            .file = self.file,
-            .loc = c.rule.start,
-        }) catch return error.OutOfMemory;
+        // Cache the full synthesis on the task arena, keyed by step loc, so this task's later
+        // drives replay it whole instead of re-running the producer AND the obligation wrap.
+        const box = self.ta().create(SynthCert) catch return error.OutOfMemory;
+        box.* = .{ .syn = syn, .syn_name = syn_name };
+        self.synth_cert.put(self.ta(), c.rule.start, box) catch return error.OutOfMemory;
     }
     // demand the instance via the ordinary schema path, using a synthesized claim that names
     // the synthetic schema + carries the accelerant's args (premises ride c.refs separately).

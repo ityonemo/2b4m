@@ -143,6 +143,7 @@ pub const Builder = struct {
     /// Delaborate a kernel term into a fresh AST sub-tree (via `Delaborate`), its symbols
     /// stamped FINAL — a term's symbols are already interpreted (see `symTok`).
     pub fn termExpr(self: *Builder, id: TermId) Allocator.Error!*const ast.Expr {
+        @import("memtrack.zig").bump(&@import("memtrack.zig").n_term_expr);
         try self.seen.append(self.arena, id);
         return Delaborate.runExact(self.arena, self.pool, self.interner, id, self.loc);
     }

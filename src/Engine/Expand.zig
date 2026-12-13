@@ -59,6 +59,12 @@ pub const Options = struct {
     /// ONTO A DEFINE (`ctx.model_define_targets`) is expanded like a define — its body in the
     /// model's PARENT space (exact symbols, not subject to the model). `.universe` = none.
     model: Index = .universe,
+    /// Where the expanded AST is allocated. Null = `ctx.arena` (durable, the default — used for
+    /// anything retained past a task, e.g. a registered schema decl). A task that only WALKS its
+    /// expanded proof and discards it at conclusion passes its OWN task arena here, so the
+    /// expanded steps/args are reclaimed instead of accumulating on the never-reset run arena.
+    /// Only safe when the result is NOT shared across tasks (so not combined with the cache).
+    out_arena: ?Allocator = null,
 };
 
 const DefineSite = struct { file: Index, name: StrId };
@@ -392,6 +398,8 @@ const Expander = struct {
     }
 
     fn box(self: *Expander, e: ast.Expr) Allocator.Error!*const ast.Expr {
+        const mt = @import("../memtrack.zig");
+        mt.noteNode(&mt.n_nodes_expand, &mt.bytes_expand, @sizeOf(ast.Expr));
         const p = try self.arena.create(ast.Expr);
         p.* = e;
         return p;
@@ -407,6 +415,7 @@ const Expander = struct {
 
     /// Expand `root_e` in the root env. Returns the (possibly shared) expanded tree.
     fn expandExpr(self: *Expander, root_e: *const ast.Expr, root_env: *const Env) Allocator.Error!*const ast.Expr {
+        @import("../memtrack.zig").bump(&@import("../memtrack.zig").n_expand_expr);
         var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
         defer scratch.deinit();
         const a = scratch.allocator();
@@ -848,7 +857,7 @@ pub fn Outcome(comptime T: type) type {
 
 fn init(ctx: *Context, h: ?*Engine.Handle, file: Index, opts: Options) Allocator.Error!?Expander {
     const fid = ctx.fileOf(file) orelse return null;
-    return .{ .ctx = ctx, .h = h, .arena = ctx.arena, .file = file, .fid = fid, .opts = opts };
+    return .{ .ctx = ctx, .h = h, .arena = opts.out_arena orelse ctx.arena, .file = file, .fid = fid, .opts = opts };
 }
 
 /// Expand one expression (a stated formula, a `requires` precondition) in `file`'s context.
@@ -884,6 +893,9 @@ pub const Proof = struct { formula: *const ast.Expr, steps: []const ast.Step };
 
 /// Expand a proof-carrying decl (stated formula + steps) in `file`'s context.
 pub fn expandProof(ctx: *Context, h: *Engine.Handle, file: Index, formula: *const ast.Expr, steps: []const ast.Step, opts: Options) Allocator.Error!Outcome(Proof) {
+    @import("../memtrack.zig").bump(&@import("../memtrack.zig").n_expand_proof);
+    // discriminate a decl by its home file + the source formula pointer (stable per source decl).
+    @import("../memtrack.zig").noteExpandKey(@intCast(@intFromEnum(file) & 0xffffffff), @truncate(@intFromPtr(formula) >> 4));
     var x = (try init(ctx, h, file, opts)) orelse return .{ .ready = .{ .formula = formula, .steps = steps } };
     const env = x.root();
     const f = try x.expandExpr(formula, &env);

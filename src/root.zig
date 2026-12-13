@@ -45,6 +45,11 @@ pub const debug = @import("debug.zig");
 
 pub const ReadFileFn = Context.ReadFileFn;
 
+/// MEMSTATS (TEMPORARY): print the top ctx.arena allocation sites. See memtrack.zig.
+pub fn memtrackReport() void {
+    @import("memtrack.zig").report();
+}
+
 const builtin = @import("builtin");
 /// Program-wide THREAD-SAFE general-purpose allocator — the backing for TRANSIENT scratch arenas
 /// (recursion work-stacks, throwaway pools) that must be RECLAIMED, distinct from the durable main
@@ -60,12 +65,15 @@ pub fn gpa() std.mem.Allocator {
 /// Build a fresh demand-checking Context (interner + KV tables + shared scratchpad).
 fn newContext(
     io: std.Io,
-    arena: std.mem.Allocator,
+    arena_in: std.mem.Allocator,
     read_ctx: ?*anyopaque,
     read_fn: ReadFileFn,
     verify: Verify,
     std_root: []const u8,
 ) !*Context {
+    // MEMSTATS (TEMPORARY): wrap the durable arena so every ctx.arena allocation is attributed
+    // to its caller; `memtrack.report()` prints the top sites at run end. Finds the 22 GB hog.
+    const arena = @import("memtrack.zig").wrap(arena_in);
     const sink = try arena.create(diagnostics.Sink);
     sink.* = .init(arena);
     const interner = try arena.create(InternPool);
@@ -475,6 +483,16 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
     // allows). DEPENDENTS (blast-radius) = the ROOT theorems whose proof transitively rests on
     // the hole (from `hole_taint`); built by scanning the root theorems once.
     const ctx = loaded.context;
+    // MEMSTATS probe (TEMPORARY): peak concurrent-live scratch. Compare `peak_arena_MB` to the
+    // process RSS: if close, the task pools ARE the peak; if RSS is far higher, another
+    // structure is the hog.
+    {
+        const extra_b = @as(usize, ctx.interner.extra.count()) * @sizeOf(u32);
+        const items_b = @as(usize, ctx.interner.items.count()) * @sizeOf(InternPool.Item);
+        const str_b = @as(usize, ctx.interner.string_bytes.count());
+        std.debug.print("[memstats] interner: extra={d}MB items={d}MB strings={d}MB\n", .{ extra_b >> 20, items_b >> 20, str_b >> 20 });
+        std.debug.print("[memstats] pools: peak_live={d}  peak_arena_bytes={d}MB\n", .{ ctx.peak_pools, ctx.peak_arena_bytes >> 20 });
+    }
     // hole-name StrId -> the root theorem names that rest on it.
     var deps: std.AutoHashMapUnmanaged(InternPool.StrId, std.ArrayList([]const u8)) = .empty;
     for (ctx.root_files.items) |rf| {

@@ -167,7 +167,9 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
     }
     const source = task.load_bytes;
     self.files.at(idx).source = source; // in place: `at` is a stable pointer
-    var p: parser.Parser = .initInterningInFile(self.arena, source, self.sink, self.interner, idx);
+    // MEMSTATS: wrap the parse arena so all real-AST allocation is counted exactly.
+    const parse_arena = @import("../memtrack.zig").wrapParse(self.arena);
+    var p: parser.Parser = .initInterningInFile(parse_arena, source, self.sink, self.interner, idx);
     // The library HEADER STRUCTURE rule is `--library`-only and `.b4m`-only: a published
     // library's files declare their whole assumption surface up front, while a literate `.md`
     // is a document whose prose drives its declaration order.
@@ -175,6 +177,10 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
     const parsed = try p.parseFile();
     self.parsed.set(idx, parsed);
     self.addDeclarations(parsed.decls.len);
+    // MEMSTATS: count real (parsed) theorem decls.
+    for (parsed.decls) |decl| if (decl == .theorem) {
+        @import("../memtrack.zig").n_real_theorems += 1;
+    };
     // register each decl by name for O(1) by-name resolution (the demand tasks look up
     // decls by name, not position). The parsed slice is arena-stable, so the pointers hold.
     // This is the AUTHORITATIVE first pass: a name already registered here is a genuine
