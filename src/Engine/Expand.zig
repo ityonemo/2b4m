@@ -967,10 +967,11 @@ pub fn expandProof(ctx: *Context, h: *Engine.Handle, file: Index, formula: *cons
 /// same node of `source_proof` (expanded WITHOUT it). Both derive from one parsed decl, so the
 /// STEP structure is identical; only expression subtrees differ (and an unchanged subtree is
 /// the same pointer in both — those need no entry). ITERATIVE lockstep over the blocks.
-pub fn pairSource(ctx: *Context, model_proof: Proof, source_proof: Proof) Allocator.Error!*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) {
-    const map = try ctx.arena.create(std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr));
+/// The map is read only by the task that owns the proof, so `out` is that task's arena.
+pub fn pairSource(ctx: *Context, out: Allocator, model_proof: Proof, source_proof: Proof) Allocator.Error!*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) {
+    const map = try out.create(std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr));
     map.* = .empty;
-    if (model_proof.formula != source_proof.formula) try map.put(ctx.arena, model_proof.formula, source_proof.formula);
+    if (model_proof.formula != source_proof.formula) try map.put(out, model_proof.formula, source_proof.formula);
     var scratch: std.heap.ArenaAllocator = .init(ctx.gpa);
     defer scratch.deinit();
     const a = scratch.allocator();
@@ -982,21 +983,21 @@ pub fn pairSource(ctx: *Context, model_proof: Proof, source_proof: Proof) Alloca
         for (pr.m, pr.s) |ms, ss| switch (ms.body) {
             .claim => |mc| {
                 const sc = ss.body.claim;
-                if (mc.formula != sc.formula) try map.put(ctx.arena, mc.formula, sc.formula);
-                for (mc.args, sc.args) |ma, sa| if (ma != sa) try map.put(ctx.arena, ma, sa);
+                if (mc.formula != sc.formula) try map.put(out, mc.formula, sc.formula);
+                for (mc.args, sc.args) |ma, sa| if (ma != sa) try map.put(out, ma, sa);
             },
             .assume => |mb| {
                 const sb = ss.body.assume;
-                if (mb.formula != sb.formula) try map.put(ctx.arena, mb.formula, sb.formula);
+                if (mb.formula != sb.formula) try map.put(out, mb.formula, sb.formula);
                 try work.append(a, .{ .m = mb.steps, .s = sb.steps });
             },
             .fix => |mb| try work.append(a, .{ .m = mb.steps, .s = ss.body.fix.steps }),
             .unpack => |mb| try work.append(a, .{ .m = mb.steps, .s = ss.body.unpack.steps }),
             .case => |mc| {
                 const sc = ss.body.case;
-                if (mc.goal != sc.goal) try map.put(ctx.arena, mc.goal, sc.goal);
+                if (mc.goal != sc.goal) try map.put(out, mc.goal, sc.goal);
                 for (mc.arms, sc.arms) |ma, sa| {
-                    if (ma.assumption != sa.assumption) try map.put(ctx.arena, ma.assumption, sa.assumption);
+                    if (ma.assumption != sa.assumption) try map.put(out, ma.assumption, sa.assumption);
                     try work.append(a, .{ .m = ma.steps, .s = sa.steps });
                 }
             },

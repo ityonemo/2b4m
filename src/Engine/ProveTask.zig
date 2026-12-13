@@ -837,7 +837,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // for the accelerant producers' source twins (see Prove.source_ast).
     const source_ast: ?*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) = if (task.model != .universe and task.model != InternPool.Index.none and d == .theorem)
         switch (try Expand.expandProof(self, h, task.file, raw.theorem.formula, raw.theorem.steps, .{ .out_arena = ta })) {
-            .ready => |src| try Expand.pairSource(self, .{ .formula = d.theorem.formula, .steps = d.theorem.steps }, src),
+            .ready => |src| try Expand.pairSource(self, ta, .{ .formula = d.theorem.formula, .steps = d.theorem.steps }, src),
             .suspended, .failed => {
                 prove.deinit();
                 return null;
@@ -899,9 +899,9 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
         .suspended, .failed => return null,
     };
     // a proof-carrying schema under a TRANSFER keeps its source-space AST twin (Prove.source_ast).
-    const inst_source_ast: ?*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) = if (task.model != .universe and task.model != InternPool.Index.none and schema_steps != null)
+    const inst_source_proof: ?Expand.Proof = if (task.model != .universe and task.model != InternPool.Index.none and schema_steps != null)
         switch (try expandProofCached(self, h, task.file, .universe, schema_fact.formula, schema_decl.theorem.local.steps, .{ .scope = inst.params })) {
-            .ready => |src| try Expand.pairSource(self, .{ .formula = schema_formula, .steps = schema_steps.? }, src),
+            .ready => |src| src,
             .suspended, .failed => return null,
         }
     else
@@ -911,13 +911,17 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     // via prove.model + applyModel (so the monomorphized body is in target terms).
     const resolve_ns = try self.interner.namespace(.universe, task.file);
     const prove = try Prove.init(self, h, source, task.file, resolve_ns);
+    // From here on everything built is THIS task's: the live args, the guard-relativized
+    // instance proof, the State and the Walk. On the task arena, freed at conclusion — not on
+    // the never-reset `ctx.arena`, where `locate`'s equivalents already were not.
+    const ta = prove.taskArena();
     prove.model = task.model;
     // PROOF TREE: everything this proof demands records THIS fact as its parent.
     prove.self_key = .{ .namespace = ns, .name = task.name };
-    prove.source_ast = inst_source_ast;
+    prove.source_ast = if (inst_source_proof) |src| try Expand.pairSource(self, ta, .{ .formula = schema_formula, .steps = schema_steps.? }, src) else null;
 
     // rebuild the live SchemaArgs by copying each durable arg into the task's scratchpad.
-    const args = try self.arena.create(Schema.SchemaArgs);
+    const args = try ta.create(Schema.SchemaArgs);
     args.* = .empty;
     for (inst.params, inst.args) |pname, darg| {
         const live: Schema.SchemaArg = switch (darg) {
@@ -929,14 +933,14 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                 .result_sort = l.result_sort,
             } },
         };
-        try args.put(self.arena, pname, live);
+        try args.put(ta, pname, live);
     }
     prove.schema_args = args;
     // the SOURCE-space twins (the same map when they are the same slice — no model transfer).
     if (inst.args_source.ptr == inst.args.ptr) {
         prove.schema_args_source = args;
     } else {
-        const args_source = try self.arena.create(Schema.SchemaArgs);
+        const args_source = try ta.create(Schema.SchemaArgs);
         args_source.* = .empty;
         for (inst.params, inst.args_source) |pname, darg| {
             const live: Schema.SchemaArg = switch (darg) {
@@ -948,7 +952,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                     .result_sort = l.result_sort,
                 } },
             };
-            try args_source.put(self.arena, pname, live);
+            try args_source.put(ta, pname, live);
         }
         prove.schema_args_source = args_source;
     }
@@ -967,10 +971,10 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     var inst_formula: *const ast.Expr = schema_formula;
     var inst_steps: ?[]const ast.Step = schema_steps;
     if (task.model != InternPool.Index.none and task.model != .universe) {
-        var b: Accelerants.Builder = .{ .arena = self.arena, .interner = self.interner, .pool = prove.pool, .loc = schema_fact.name.start };
+        var b: Accelerants.Builder = .{ .arena = ta, .interner = self.interner, .pool = prove.pool, .loc = schema_fact.name.start };
         // a schema-scoped, model-aware Elab to resolve each param's sort token to its image.
-        var sort_walk = Walk.init(self.arena, self.interner, source, self.sink);
-        var se = Elab.init(self.arena, self.io, self, self.interner, &self.idents, prove.pool, self.sink, source, &sort_walk, resolve_ns, &prove.fresh_counter);
+        var sort_walk = Walk.init(ta, self.interner, source, self.sink);
+        var se = Elab.init(ta, self.io, self, self.interner, &self.idents, prove.pool, self.sink, source, &sort_walk, resolve_ns, &prove.fresh_counter);
         se.model = task.model;
         var guards: std.ArrayList(*const ast.Expr) = .empty; // in param order (outermost first)
         // the guarded params: each schema value param at its sort token's image, then the EXTRA
@@ -986,19 +990,19 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                 error.OutOfMemory => return error.OutOfMemory,
                 else => break, // diagnosed into the sink; the instance proof reports it
             };
-            try guarded.append(self.arena, .{ .name = p.name.name, .image = @enumFromInt(@intFromEnum(image)) });
+            try guarded.append(ta, .{ .name = p.name.name, .image = @enumFromInt(@intFromEnum(image)) });
         }
         const nschema = schema_fact.params.?.len;
         if (inst.params.len > nschema) {
             for (inst.params[nschema..], inst.args_source[nschema..]) |pname, darg| {
                 const src_sort: InternPool.Index = @enumFromInt(@intFromEnum(darg.value.sort));
-                try guarded.append(self.arena, .{ .name = pname, .image = self.interner.applyModel(task.model, src_sort) });
+                try guarded.append(ta, .{ .name = pname, .image = self.interner.applyModel(task.model, src_sort) });
             }
         }
         for (guarded.items) |gp| {
             const image_ix = gp.image;
             if (!self.interner.isRefined(image_ix)) continue;
-            const quals = try self.interner.qualifiersOf(self.arena, image_ix);
+            const quals = try self.interner.qualifiersOf(ta, image_ix);
             for (quals) |q| switch (self.interner.keyOf(q)) {
                 // a define'd guard TERM: substitute the param (as an fvar named after it, which
                 // delaborates to the param's name and re-resolves as the schema arg) for `#g0`.
@@ -1007,14 +1011,14 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                     const pv = try prove.pool.add(.{ .fvar = .{ .name = gp.name, .sort = @enumFromInt(@intFromEnum(g.carrier)) } });
                     const g0 = self.interner.internString("#g0") catch return error.OutOfMemory;
                     const at_p = try prove.pool.substFvar(t, g0, pv);
-                    try guards.append(self.arena, try Delaborate.runExact(self.arena, prove.pool, self.interner, at_p, schema_fact.name.start));
+                    try guards.append(ta, try Delaborate.runExact(ta, prove.pool, self.interner, at_p, schema_fact.name.start));
                 },
                 else => {
-                    const arg1 = try self.arena.alloc(*const ast.Expr, 1);
+                    const arg1 = try ta.alloc(*const ast.Expr, 1);
                     arg1[0] = try b.nameExpr(gp.name);
-                    const call = try self.arena.create(ast.Expr);
+                    const call = try ta.create(ast.Expr);
                     call.* = .{ .call = .{ .callee = b.symTok(q), .args = arg1 } };
-                    try guards.append(self.arena, call);
+                    try guards.append(ta, call);
                 },
             };
         }
@@ -1036,16 +1040,16 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                     j -= 1;
                     const blk_label = prove.freshNamed("guard-assume") catch return error.OutOfMemory;
                     var lvl: std.ArrayList(ast.Step) = .empty;
-                    try lvl.append(self.arena, try b.assumeStep(blk_label, guards.items[j], body));
+                    try lvl.append(ta, try b.assumeStep(blk_label, guards.items[j], body));
                     var exported = schema_formula;
                     var k = guards.items.len;
                     while (k > j) {
                         k -= 1;
                         exported = try b.implies(guards.items[k], exported);
                     }
-                    const refs = try self.arena.alloc(lexer.Token, 1);
+                    const refs = try ta.alloc(lexer.Token, 1);
                     refs[0] = b.tok(blk_label);
-                    try lvl.append(self.arena, try b.claimStep(
+                    try lvl.append(ta, try b.claimStep(
                         if (j == 0) try b.intern("conclusion") else prove.freshNamed("guard-export") catch return error.OutOfMemory,
                         exported,
                         .by,
@@ -1053,7 +1057,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                         &.{},
                         refs,
                     ));
-                    body = try lvl.toOwnedSlice(self.arena);
+                    body = try lvl.toOwnedSlice(ta);
                 }
                 inst_steps = body;
                 prove.guard_wrappers = @intCast(guards.items.len);
@@ -1061,9 +1065,9 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
         }
     }
 
-    const st = try self.arena.create(State);
-    const walk = try self.arena.create(Walk);
-    walk.* = Walk.init(self.arena, self.interner, source, self.sink);
+    const st = try ta.create(State);
+    const walk = try ta.create(Walk);
+    walk.* = Walk.init(ta, self.interner, source, self.sink);
     st.* = .{
         .source = source,
         .file = @intFromEnum(fid),

@@ -202,15 +202,16 @@ producer_premise_refs: ?[]const lexer.Token = null,
 const CaseCtx = struct { goal: TermId, goal_source: TermId, disj: kernel.SRef, loc: u32 };
 
 pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPool.Index, ns: InternPool.Index) Allocator.Error!*Prove {
-    const p = try ctx.arena.create(Prove);
     // This task's OWN arena for its transient scratch (the pool + per-task bookkeeping), so it
     // is reclaimed at conclusion rather than accumulating in `ctx.arena` for the whole run (the
     // OOM: peak RSS was the SUM of every proof's scratch terms). Boxed on the GPA for a stable
     // address; the arena draws from `ctx.gpa` (see the audit note above for the page-allocator
-    // poisoning trick).
+    // poisoning trick). The Prove and its Pool live ON that arena too — they are the task's,
+    // and nothing holds them past conclusion (`deinit` copies what it needs out first).
     const task_arena = try ctx.gpa.create(std.heap.ArenaAllocator);
     task_arena.* = .init(ctx.gpa);
-    const pool = try ctx.arena.create(term.Pool);
+    const p = try task_arena.allocator().create(Prove);
+    const pool = try task_arena.allocator().create(term.Pool);
     pool.* = .init(task_arena.allocator(), ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
     p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .source = source, .file = file, .ns = ns };
     p.known = .{ .blocks = &p.low_blocks };
@@ -267,8 +268,11 @@ pub fn deinit(self: *Prove) void {
     }
     self.ctx.live_pools -= 1;
     self.ctx.side_lock.unlock();
-    self.task_arena.deinit();
-    self.ctx.gpa.destroy(self.task_arena);
+    // `self` lives ON this arena: read what the teardown needs before freeing it.
+    const arena = self.task_arena;
+    const gpa = self.ctx.gpa;
+    arena.deinit();
+    gpa.destroy(arena);
 }
 
 pub fn elab(self: *Prove, w: *const Walk) Elab {
