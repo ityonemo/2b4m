@@ -99,6 +99,11 @@ pub const Builder = struct {
     interner: *InternPool,
     pool: *const term.Pool,
     loc: u32,
+    /// Persistent delaborate DAG-dedup memo, shared across every `termExpr` of this synthetic
+    /// (goal, each step formula, each premise), so a closed subterm repeated across them —
+    /// typically the cited lemma's statement — is delaborated once and shared. See
+    /// `Delaborate.runExactMemo`.
+    delab_memo: Delaborate.Memo = .empty,
     /// the terms `termExpr` delaborated, in order (see `Synthetic.seen`)
     seen: std.ArrayList(TermId) = .empty,
     /// the terms the synthetic ASSUMES — every `assumeTerm` hypothesis (see `Synthetic.assumed`).
@@ -145,7 +150,7 @@ pub const Builder = struct {
     pub fn termExpr(self: *Builder, id: TermId) Allocator.Error!*const ast.Expr {
         @import("memtrack.zig").bump(&@import("memtrack.zig").n_term_expr);
         try self.seen.append(self.arena, id);
-        return Delaborate.runExact(self.arena, self.pool, self.interner, id, self.loc);
+        return Delaborate.runExactMemo(self.arena, self.pool, self.interner, id, self.loc, &self.delab_memo, self.arena);
     }
 
     /// `lhs -> rhs`.

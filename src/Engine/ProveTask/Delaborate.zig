@@ -55,6 +55,17 @@ bound: std.ArrayList(StrId) = .empty,
 /// emit EXACT symbol tokens (`.qualifier = .universe`: the parent space, no model applied) —
 /// for a term that already lives in the parent space (a refined sort's guard).
 exact: bool = false,
+/// OPTIONAL persistent DAG-dedup memo, shared across many `go` calls (one accelerant synthetic
+/// delaborates its goal, each step formula, each premise — many terms sharing big closed
+/// subterms, e.g. the cited lemma's statement repeated). Caller owns it (lives on the Builder's
+/// arena), so a term delaborated once is reused across the whole synthetic. Still depth-0 only
+/// (see `go`): a shared entry is always a closed, context-free term. A memo must not be reused
+/// across a `.exact`/non-`.exact` mix — the symbol qualifier differs. `Builder.termExpr` is all
+/// `.exact`, so its one memo is consistent.
+shared_memo: ?*std.AutoHashMapUnmanaged(TermId, *const ast.Expr) = null,
+shared_memo_arena: Allocator = undefined,
+
+pub const Memo = std.AutoHashMapUnmanaged(TermId, *const ast.Expr);
 
 /// Delaborate `id` into a fresh `ast.Expr` tree on `arena`. `loc` is stamped into every
 /// synthetic token (a valid offset in the file the AST will be elaborated against).
@@ -66,6 +77,13 @@ pub fn run(arena: Allocator, pool: *const term.Pool, interner: *InternPool, id: 
 /// Like `run`, emitting EXACT symbol tokens (no model applies on re-elaboration).
 pub fn runExact(arena: Allocator, pool: *const term.Pool, interner: *InternPool, id: TermId, loc: u32) Allocator.Error!*const ast.Expr {
     var d: Delaborate = .{ .arena = arena, .pool = pool, .interner = interner, .loc = loc, .exact = true };
+    return d.go(id);
+}
+
+/// `runExact` with a caller-owned persistent memo, so repeated closed subterms across this
+/// synthetic's many delaborations share one AST. `memo_arena` backs the memo's growth.
+pub fn runExactMemo(arena: Allocator, pool: *const term.Pool, interner: *InternPool, id: TermId, loc: u32, memo: *Memo, memo_arena: Allocator) Allocator.Error!*const ast.Expr {
+    var d: Delaborate = .{ .arena = arena, .pool = pool, .interner = interner, .loc = loc, .exact = true, .shared_memo = memo, .shared_memo_arena = memo_arena };
     return d.go(id);
 }
 
@@ -140,12 +158,23 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
     try work.append(a, .{ .expand = root });
     while (work.pop()) |frame| switch (frame) {
         .pop_bound => _ = self.bound.pop(),
-        .memo_fill => |id| memo.put(a, id, results.items[results.items.len - 1]) catch {},
+        .memo_fill => |id| {
+            const built_ast = results.items[results.items.len - 1];
+            memo.put(a, id, built_ast) catch {};
+            if (self.shared_memo) |sm| sm.put(self.shared_memo_arena, id, built_ast) catch {};
+        },
         .expand => |id| {
             visits += 1;
             _ = distinct.getOrPut(a, id) catch {};
-            // DAG dedup hit (depth 0 only — see `memo`).
+            // DAG dedup hit (depth 0 only — see `memo`). Check the persistent cross-`go` memo
+            // first (shared across this synthetic's delaborations), then the per-`go` memo.
             if (self.bound.items.len == 0) {
+                if (self.shared_memo) |sm| {
+                    if (sm.get(id)) |shared| {
+                        try results.append(a, shared);
+                        continue;
+                    }
+                }
                 if (memo.get(id)) |shared| {
                     try results.append(a, shared);
                     continue;
