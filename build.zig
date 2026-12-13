@@ -15,9 +15,13 @@ pub fn build(b: *std.Build) void {
         if (b.user_input_options.get("optimize") != null) requested_optimize else .ReleaseFast;
 
     // Core library module: all proof-checking logic lives here; main.zig is a thin CLI.
+    // PROBE-ONLY: keep frame pointers so `B4M_MEMTRACK` can attribute an allocation to its whole
+    // call stack rather than one return address. Off by default; costs a little speed.
+    const frame_pointers = b.option(bool, "frame-pointers", "keep frame pointers (memory-probe attribution)") orelse false;
     const mod = b.addModule("b4m", .{
         .root_source_file = b.path("src/root.zig"),
         .target = target,
+        .omit_frame_pointer = if (frame_pointers) false else null,
     });
 
     const exe = b.addExecutable(.{
@@ -26,6 +30,7 @@ pub fn build(b: *std.Build) void {
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
+            .omit_frame_pointer = if (frame_pointers) false else null,
             .imports = &.{
                 .{ .name = "b4m", .module = mod },
             },

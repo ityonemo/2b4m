@@ -192,8 +192,41 @@ const vtable: std.mem.Allocator.VTable = .{
     .free = freeFn,
 };
 
+// STACK ATTRIBUTION (needs `-Dframe-pointers=true`): one return address names only the innermost
+// caller, which for a generic container (a hash map's growIfNeeded) is the container itself.
+// With frame pointers, record the first `depth` return addresses of each distinct stack.
+const depth = 6;
+const Stack = struct { bytes: usize = 0, count: usize = 0, frames: [depth]usize = @splat(0) };
+var stacks: std.AutoHashMapUnmanaged(u64, Stack) = .empty;
+fn walkStack(out: *[depth]usize) void {
+    var fp = @frameAddress();
+    var n: usize = 0;
+    while (n < depth) {
+        if (fp == 0 or fp & 7 != 0) break;
+        const next_fp = @as(*const usize, @ptrFromInt(fp)).*;
+        const ret = @as(*const usize, @ptrFromInt(fp + 8)).*;
+        if (ret == 0) break;
+        out[n] = ret;
+        n += 1;
+        if (next_fp <= fp or next_fp - fp > (1 << 24)) break;
+        fp = next_fp;
+    }
+}
+fn noteStack(len: usize) void {
+    if (@import("builtin").omit_frame_pointer) return;
+    var frames: [depth]usize = @splat(0);
+    walkStack(&frames);
+    var h: u64 = 1469598103934665603;
+    for (frames) |f| h = (h ^ f) *% 1099511628211;
+    const g = stacks.getOrPut(std.heap.page_allocator, h) catch return;
+    if (!g.found_existing) g.value_ptr.* = .{ .frames = frames };
+    g.value_ptr.bytes += len;
+    g.value_ptr.count += 1;
+}
+
 fn allocFn(_: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
     const p = tracking.vtable.alloc(tracking.ptr, len, alignment, ret_addr);
+    if (p != null and armed and on) noteStack(len);
     if (p != null and armed and on) {
         const gop = sites.getOrPut(std.heap.page_allocator, ret_addr) catch return p;
         if (!gop.found_existing) gop.value_ptr.* = .{};
@@ -248,12 +281,17 @@ pub fn report() void {
     if (synthDistinct() > 0) std.debug.print("[memtrack] nodes/synth-theorem: delaborate={d} expand-per-distinct-decl={d}\n", .{ n_nodes_delaborate / synthDistinct(), n_nodes_expand / @max(1, expand_keys.count()) });
     std.debug.print("[memtrack] delaborate DAG-flatten: visits={d} distinct={d} (sharing-lost {d}.{d}x)  largest go: {d} visits / {d} distinct\n", .{ delab_visits, delab_distinct, if (delab_distinct > 0) delab_visits / delab_distinct else 0, if (delab_distinct > 0) (delab_visits * 10 / delab_distinct) % 10 else 0, delab_max_visits, delab_max_distinct });
     std.debug.print("[memtrack] theorems: real={d}  synth_published={d}  synth_distinct={d}  (double-tap ratio {d}.{d}x)\n", .{ n_real_theorems, n_synth_published, synthDistinct(), if (synthDistinct() > 0) n_synth_published / synthDistinct() else 0, if (synthDistinct() > 0) (n_synth_published * 10 / synthDistinct()) % 10 else 0 });
-    std.debug.print("[memtrack] top ctx.arena allocation sites by bytes:\n", .{});
-    var shown: usize = 0;
+    var total: usize = 0;
+    for (list.items) |e| total += e.site.bytes;
+    std.debug.print("[memtrack] ctx.arena allocation sites: {d} sites, {d} MB total (fresh allocations only; in-place growth is not counted)\n", .{ list.items.len, total >> 20 });
     for (list.items) |e| {
-        if (shown >= 20) break;
-        std.debug.print("[memtrack]   {d:>8} MB  x{d:<8}  ret_addr=0x{x}\n", .{ e.site.bytes >> 20, e.site.count, e.addr });
-        shown += 1;
+        std.debug.print("[memsite] {d} {d} 0x{x}\n", .{ e.site.bytes, e.site.count, e.addr });
+    }
+    var sit = stacks.valueIterator();
+    while (sit.next()) |st| {
+        std.debug.print("[memstack] {d} {d}", .{ st.bytes, st.count });
+        for (st.frames) |f| std.debug.print(" 0x{x}", .{f});
+        std.debug.print("\n", .{});
     }
 }
 
