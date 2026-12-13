@@ -49,6 +49,12 @@ pub const ReadFileFn = Context.ReadFileFn;
 pub fn memtrackReport() void {
     @import("memtrack.zig").report();
 }
+pub fn setMemtrack(v: bool) void {
+    @import("memtrack.zig").on = v;
+}
+pub fn memtrackEnabled() bool {
+    return @import("memtrack.zig").on;
+}
 
 const builtin = @import("builtin");
 /// Program-wide THREAD-SAFE general-purpose allocator — the backing for TRANSIENT scratch arenas
@@ -490,8 +496,10 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         const extra_b = @as(usize, ctx.interner.extra.count()) * @sizeOf(u32);
         const items_b = @as(usize, ctx.interner.items.count()) * @sizeOf(InternPool.Item);
         const str_b = @as(usize, ctx.interner.string_bytes.count());
-        std.debug.print("[memstats] interner: extra={d}MB items={d}MB strings={d}MB\n", .{ extra_b >> 20, items_b >> 20, str_b >> 20 });
-        std.debug.print("[memstats] pools: peak_live={d}  peak_arena_bytes={d}MB\n", .{ ctx.peak_pools, ctx.peak_arena_bytes >> 20 });
+        if (@import("memtrack.zig").enabled()) {
+            std.debug.print("[memstats] interner: extra={d}MB items={d}MB strings={d}MB\n", .{ extra_b >> 20, items_b >> 20, str_b >> 20 });
+            std.debug.print("[memstats] pools: peak_live={d}  peak_arena_bytes={d}MB\n", .{ ctx.peak_pools, ctx.peak_arena_bytes >> 20 });
+        }
     }
     // hole-name StrId -> the root theorem names that rest on it.
     var deps: std.AutoHashMapUnmanaged(InternPool.StrId, std.ArrayList([]const u8)) = .empty;

@@ -19,10 +19,94 @@ pub var n_term_expr: usize = 0; // Builder.termExpr calls (accelerant delaborati
 pub var n_walk_process: usize = 0; // Walk process-step invocations (re-driven each resume)
 pub var n_expand_proof: usize = 0; // Expand.expandProof invocations
 pub var n_expand_expr: usize = 0; // Expand.expandExpr invocations (per expanded formula/arg)
+// EXPAND ATTRIBUTION (-j1 only): which entry point drives expandExpr. `tag` is set by the
+// caller just before it enters Expand. 0=untagged 1=Demand.factStatement 2=Fetch.guard
+// 3=Fetch.requires 4=Prove.axiom/hole/instance-formula 5=expandProof 6=expandStatedFormula
+pub var tag: usize = 0;
+pub var tag_calls: [8]usize = @splat(0);
+pub var tag_suspended: [8]usize = @splat(0);
+pub var tag_exprs: [8]usize = @splat(0);
+var tag_keys: [8]std.AutoHashMapUnmanaged(usize, void) = @splat(.empty);
+pub var run_calls: usize = 0;
+pub var run_distinct_sum: usize = 0;
+pub var run_dup_runs: usize = 0;
+pub var run_dup_calls: usize = 0;
+pub var run_dup_distinct: usize = 0;
+var run_set: std.AutoHashMapUnmanaged(usize, void) = .empty;
+var run_n: usize = 0;
+pub fn runBegin() void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
+    run_set.clearRetainingCapacity();
+    run_n = 0;
+}
+pub var cur_name: []const u8 = "?";
+pub var cur_instance: bool = false;
+const Bucket = struct { runs: usize = 0, calls: usize = 0, distinct: usize = 0 };
+var by_prefix: std.StringHashMapUnmanaged(Bucket) = .empty;
+fn prefixOf(n: []const u8) []const u8 {
+    var i: usize = 0;
+    while (i < n.len and (std.ascii.isAlphabetic(n[i]) or n[i] == '_')) i += 1;
+    // a REAL theorem's name is all letters: fold those into one bucket
+    if (i == n.len) return if (cur_instance) "(instance of a parsed schema)" else "(parsed-theorem)";
+    return n[0..i];
+}
+pub fn reportPrefixes() void {
+    var it = by_prefix.iterator();
+    while (it.next()) |e| std.debug.print("[memtrack] runs by decl kind {s:<28} runs={d:<7} calls={d:<9} distinct-roots={d}\n", .{ e.key_ptr.*, e.value_ptr.runs, e.value_ptr.calls, e.value_ptr.distinct });
+}
+pub fn runEnd() void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
+    {
+        const pa = std.heap.page_allocator;
+        const k = pa.dupe(u8, prefixOf(cur_name)) catch "?";
+        const g = by_prefix.getOrPut(pa, k) catch unreachable;
+        if (!g.found_existing) g.value_ptr.* = .{};
+        g.value_ptr.runs += 1;
+        g.value_ptr.calls += run_n;
+        g.value_ptr.distinct += run_set.count();
+    }
+    run_calls += run_n;
+    run_distinct_sum += run_set.count();
+    if (run_n > run_set.count() * 2) {
+        run_dup_runs += 1;
+        run_dup_calls += run_n;
+        run_dup_distinct += run_set.count();
+    }
+}
+pub fn noteTagFormula(formula: usize) void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
+    run_n += 1;
+    _ = run_set.getOrPut(std.heap.page_allocator, formula) catch {};
+    tag_exprs[tag] += 1;
+    _ = tag_keys[tag].getOrPut(std.heap.page_allocator, formula) catch return;
+}
+pub fn reportTags() void {
+    const names = [_][]const u8{ "untagged", "Demand.factStatement", "Fetch.guard", "Fetch.requires", "Prove.formula", "expandProof", "statedFormula", "-" };
+    for (names, 0..) |n, i| {
+        if (tag_calls[i] == 0 and tag_exprs[i] == 0) continue;
+        std.debug.print("[memtrack] expand by entry {s:<22} calls={d:<8} suspended={d:<8} expandExpr={d:<9} distinct_formulas={d}\n", .{ n, tag_calls[i], tag_suspended[i], tag_exprs[i], tag_keys[i].count() });
+    }
+}
+pub var n_expand_in_define: usize = 0; // expandExpr calls whose env is inside a define substitution
+// distinct (formula-ptr, env-def-ptr) expandExpr roots — total vs distinct = re-expansion waste.
+var expand_expr_keys: std.AutoHashMapUnmanaged(u64, void) = .empty;
+var expand_formula_keys: std.AutoHashMapUnmanaged(usize, void) = .empty;
+pub fn noteExpandExprKey(formula: usize, env: usize) void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
+    _ = expand_expr_keys.getOrPut(std.heap.page_allocator, (@as(u64, @truncate(formula)) << 20) ^ @as(u64, @truncate(env))) catch return;
+    _ = expand_formula_keys.getOrPut(std.heap.page_allocator, formula) catch return;
+}
+pub fn expandFormulaDistinct() usize {
+    return expand_formula_keys.count();
+}
+pub fn expandExprDistinct() usize {
+    return expand_expr_keys.count();
+}
 // Distinct (file,name) keys that got expanded — if this is far below n_expand_proof, the same
 // decl is re-expanded many times (across imports / per schema-instance).
 var expand_keys: std.AutoHashMapUnmanaged(u64, void) = .empty;
 pub fn noteExpandKey(file: u32, name: u32) void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
     const k = (@as(u64, file) << 32) | @as(u64, name);
     _ = expand_keys.getOrPut(std.heap.page_allocator, k) catch return;
 }
@@ -85,6 +169,7 @@ pub var delab_max_distinct: usize = 0; // distinct TermIds in that largest call
 pub var n_synth_published: usize = 0; // publishSchema calls (synthetic schema publications)
 var synth_names: std.AutoHashMapUnmanaged(u32, void) = .empty; // distinct synthetic schema names
 pub fn noteSynthName(name: u32) void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
     _ = synth_names.getOrPut(std.heap.page_allocator, name) catch return;
 }
 pub fn synthDistinct() usize {
@@ -109,7 +194,7 @@ const vtable: std.mem.Allocator.VTable = .{
 
 fn allocFn(_: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
     const p = tracking.vtable.alloc(tracking.ptr, len, alignment, ret_addr);
-    if (p != null and armed) {
+    if (p != null and armed and on) {
         const gop = sites.getOrPut(std.heap.page_allocator, ret_addr) catch return p;
         if (!gop.found_existing) gop.value_ptr.* = .{};
         gop.value_ptr.bytes += len;
@@ -132,7 +217,15 @@ fn freeFn(_: *anyopaque, buf: []u8, alignment: std.mem.Alignment, ret_addr: usiz
 
 const Entry = struct { addr: usize, site: Site };
 
+/// The probes report only when `B4M_MEMTRACK` is set. They are investigation scaffolding and
+/// may be removed wholesale; nothing should come to depend on their output.
+pub var on: bool = false; // set once by `main` from the environment
+pub fn enabled() bool {
+    return on;
+}
+
 pub fn report() void {
+    if (!enabled()) return;
     // collect, sort by bytes desc, print top 20.
     var list: std.ArrayListUnmanaged(Entry) = .empty;
     var it = sites.iterator();
@@ -143,7 +236,10 @@ pub fn report() void {
         }
     }.lt);
     std.debug.print("[memtrack] counters: run_entries={d} term_expr={d} walk_process={d}\n", .{ n_run_entries, n_term_expr, n_walk_process });
-    std.debug.print("[memtrack] expand: expandProof={d} expandExpr={d} distinct_decls={d}\n", .{ n_expand_proof, n_expand_expr, expand_keys.count() });
+    reportTags();
+    reportProofRuns();
+    reportPrefixes();
+    std.debug.print("[memtrack] expand: expandProof={d} expandExpr={d} distinct(formula+env)={d} distinct(formula-only)={d}\n", .{ n_expand_proof, n_expand_expr, expandExprDistinct(), expandFormulaDistinct() });
     std.debug.print("[memtrack] AST nodes: parser={d} delaborate={d} expand={d}\n", .{ n_nodes_parser, n_nodes_delaborate, n_nodes_expand });
     std.debug.print("[memtrack] AST bytes: parser={d}MB delaborate={d}MB expand={d}MB  total={d}MB\n", .{ bytes_parser >> 20, bytes_delaborate >> 20, bytes_expand >> 20, (bytes_parser + bytes_delaborate + bytes_expand) >> 20 });
     const ast = @import("ast.zig");
@@ -159,4 +255,64 @@ pub fn report() void {
         std.debug.print("[memtrack]   {d:>8} MB  x{d:<8}  ret_addr=0x{x}\n", .{ e.site.bytes >> 20, e.site.count, e.addr });
         shown += 1;
     }
+}
+
+// PROOF-RUN ATTRIBUTION (-j1): expandExpr volume per expandProof call, split by outcome and by
+// whether this (formula, model, arena-kind) was already expanded to completion before.
+pub var pr_first_ready: usize = 0;
+pub var pr_repeat_ready: usize = 0;
+pub var pr_suspended: usize = 0;
+pub var pr_n_first: usize = 0;
+pub var pr_n_repeat: usize = 0;
+pub var pr_n_susp: usize = 0;
+pub var pr_max_susp_per_key: usize = 0;
+var pr_ready_keys: std.AutoHashMapUnmanaged(u64, void) = .empty;
+var pr_susp_keys: std.AutoHashMapUnmanaged(u64, usize) = .empty;
+pub fn noteProofRun(key: u64, spent: usize, suspended: bool) void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
+    const pa = std.heap.page_allocator;
+    if (suspended) {
+        pr_suspended += spent;
+        pr_n_susp += 1;
+        const g = pr_susp_keys.getOrPut(pa, key) catch return;
+        if (!g.found_existing) g.value_ptr.* = 0;
+        g.value_ptr.* += 1;
+        if (g.value_ptr.* > pr_max_susp_per_key) pr_max_susp_per_key = g.value_ptr.*;
+        return;
+    }
+    const g = pr_ready_keys.getOrPut(pa, key) catch return;
+    if (g.found_existing) {
+        pr_repeat_ready += spent;
+        pr_n_repeat += 1;
+    } else {
+        pr_first_ready += spent;
+        pr_n_first += 1;
+    }
+}
+pub var mr_universe: usize = 0;
+pub var mr_model: usize = 0;
+var mr_by_model: std.AutoHashMapUnmanaged(u64, usize) = .empty;
+var mr_models_per_formula: std.AutoHashMapUnmanaged(usize, usize) = .empty;
+pub fn noteModelRun(model: u64, formula: usize, spent: usize, universe: bool) void {
+    if (!on) return; // the maps below are unlocked: single-threaded runs only
+    const pa = std.heap.page_allocator;
+    if (universe) mr_universe += spent else mr_model += spent;
+    const g = mr_by_model.getOrPut(pa, model) catch return;
+    if (!g.found_existing) g.value_ptr.* = 0;
+    g.value_ptr.* += spent;
+    const f = mr_models_per_formula.getOrPut(pa, formula) catch return;
+    if (!f.found_existing) f.value_ptr.* = 0;
+    f.value_ptr.* += 1;
+}
+pub fn reportProofRuns() void {
+    std.debug.print("[memtrack] intra-run sharing: calls={d} sum-of-distinct-roots={d} | runs with >2x dup: n={d} calls={d} distinct={d}\n", .{ run_calls, run_distinct_sum, run_dup_runs, run_dup_calls, run_dup_distinct });
+    std.debug.print("[memtrack] expandProof exprs: universe={d} under-a-model={d} distinct-models={d} distinct-source-proofs={d}\n", .{ mr_universe, mr_model, mr_by_model.count(), mr_models_per_formula.count() });
+    var hist: [8]usize = @splat(0);
+    var it = mr_models_per_formula.valueIterator();
+    while (it.next()) |v| {
+        const b: usize = if (v.* == 1) 0 else if (v.* <= 2) 1 else if (v.* <= 4) 2 else if (v.* <= 8) 3 else if (v.* <= 16) 4 else if (v.* <= 32) 5 else if (v.* <= 64) 6 else 7;
+        hist[b] += 1;
+    }
+    std.debug.print("[memtrack] runs per source proof: 1={d} 2={d} 3-4={d} 5-8={d} 9-16={d} 17-32={d} 33-64={d} 65+={d}\n", .{ hist[0], hist[1], hist[2], hist[3], hist[4], hist[5], hist[6], hist[7] });
+    std.debug.print("[memtrack] expandProof runs: first-ready n={d} exprs={d} | repeat-ready n={d} exprs={d} | suspended n={d} exprs={d} (distinct keys {d}, max suspends/key {d})\n", .{ pr_n_first, pr_first_ready, pr_n_repeat, pr_repeat_ready, pr_n_susp, pr_suspended, pr_susp_keys.count(), pr_max_susp_per_key });
 }

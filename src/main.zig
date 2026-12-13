@@ -885,6 +885,7 @@ pub fn main(init: std.process.Init) !u8 {
         return 0;
     }
     const std_root = init.environ_map.get("B4M_STD_DIR") orelse "std";
+    b4m.setMemtrack(init.environ_map.get("B4M_MEMTRACK") != null);
     if (args.len >= 2 and std.mem.eql(u8, args[1], "fmt")) {
         return fmtCommand(arena, args[2..]);
     }
@@ -1022,7 +1023,7 @@ pub fn main(init: std.process.Init) !u8 {
     // MEMSTATS probe (TEMPORARY): total reserved bytes of the process-lifetime `init.arena`
     // (= ctx.arena, never reset). If this is ~RSS, the durable run arena IS the 19 GB — and we
     // then find WHICH structure on it dominates.
-    std.debug.print("[memstats] init.arena total reserved = {d}MB\n", .{init.arena.queryCapacity() >> 20});
+    if (b4m.memtrackEnabled()) std.debug.print("[memstats] init.arena total reserved = {d}MB\n", .{init.arena.queryCapacity() >> 20});
     b4m.memtrackReport();
     // `--trace-facts`: the citation trace, printed as one block BEFORE the verdict so it is
     // readable even when the run then fails (which is the case it exists for).

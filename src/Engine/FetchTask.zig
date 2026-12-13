@@ -420,6 +420,7 @@ fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, sourc
     const call = try self.arena.create(ast.Expr);
     call.* = .{ .call = .{ .callee = tok, .args = args } };
     const scope_names = [_]InternPool.StrId{g0};
+    @import("../memtrack.zig").tag = 2;
     const expanded = switch (try Expand.expandFormula(self, h, file, call, .{ .scope = &scope_names, .symbolize_root = true })) {
         .ready => |x| x,
         .suspended, .failed => return error.Unresolved,
@@ -571,6 +572,7 @@ fn reifyGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, source:
     _ = name;
     const pnames = try self.arena.alloc(InternPool.StrId, params.len);
     for (params, pnames) |b, *o| o.* = b.name.name;
+    @import("../memtrack.zig").tag = 3;
     const body = switch (try Expand.expandFormula(self, h, file, requires, .{ .scope = pnames, .symbolize_root = true })) {
         .ready => |x| x,
         .suspended, .failed => return error.Unresolved,
