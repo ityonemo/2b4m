@@ -2355,8 +2355,8 @@ across every file in a directory sweep. On `check std --library -j1` that reache
 source-formula pointer, and a delaborate memo that keeps the interned term DAG shared instead
 of flattening it to a tree.
 
-**STILL LIVE: `zig build test` approaches 25 GB.** It runs `check std` at default parallelism
-and has OOM-killed the machine. Run it capped:
+**`zig build test` approached 25 GB before the fixes below** and OOM-killed the machine. It has
+not been re-measured since, so keep running it capped until it has been:
 
     systemd-run --user --scope -p MemoryMax=20G -- zig build test
 
@@ -2365,12 +2365,22 @@ is multiplied by the re-drive count — a ProveTask's walk re-drives every step 
 Cache it per task, or allocate it on the task arena so it dies at conclusion
 (`Expand.Options.out_arena`).
 
-**OPEN: `expandExpr` runs ~11x per distinct source formula** (~4.4M calls over ~390K formula
-pointers, while `expandProof` runs only ~52K times). The driving caller is not identified.
-Suspects: `Demand.elaborateFactStatement` re-expanding a cited fact's statement per citation
-and per re-drive; `FetchTask.reifyGuard`; and `locate` in `ProveTask.zig` re-expanding the
-whole proof each time expansion suspends. Also uninvestigated: ~1.9 GB of `ast.Step` list
-growth at two `addOne` sites.
+**RESOLVED: `expandExpr` ran ~11x per distinct source formula.** The multiplier was inside a
+single `expandProof` run, and every affected run was a `tautology` certificate: its AST is a
+DAG (delaboration memoizes per kernel term), it restates its goal at every split, and
+expanding each occurrence afresh flattened the DAG back into a tree. Two fixes: a per-run
+expansion memo, cleared whenever the proof's local names change; and a `tautology` certificate
+that CITES a goal subformula which is a premise (or a conjunct of one) instead of
+case-splitting on its atoms, which shrank the certificates about tenfold. Peak RSS for
+`check std --library` is now ~2.1 GB.
+
+**A TRAP FOUND ON THE WAY: do not hoist a certificate's excluded-middle lemma to its root.**
+`atom or not atom` depends on no branch assumption, but STATING it can depend on a branch's
+guard — an atom `recip(z) = w` owes `nonzero(z)`, which an enclosing arm has assumed and the
+root has not. Hoisting fails with `unproved obligation`.
+
+Still uninvestigated: ~1.9 GB of `ast.Step` list growth at two `addOne` sites (measured before
+the fixes above; re-measure first).
 
 **FOUR DEAD ENDS — each fails for a structural reason, so do not retry as-is:**
 
@@ -2387,4 +2397,5 @@ growth at two `addOne` sites.
 **Auditing an arena lifetime:** back `task_arena` with `std.heap.page_allocator` in
 `Prove.init`, so a stale read faults at the access instead of reading reused memory.
 
-`src/memtrack.zig` and its counters print to stderr on every run and assume `-j1` (no locking).
+`src/memtrack.zig` and its counters are inert unless `B4M_MEMTRACK` is set, and then assume `-j1`:
+they update shared maps with no locking, and at default parallelism that segfaults or hangs.

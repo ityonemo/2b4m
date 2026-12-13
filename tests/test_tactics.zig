@@ -882,6 +882,10 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/tautology/tautology.b4m" });
 
     // non-consequence: the diagnostic carries the countermodel
+    // A goal that merely RECOMBINES its premises is proved by citing them, with no case
+    // split. The fixture's right conjunct is guarded by its left one, and the certificate
+    // states that conjunct alone at its root — the guard must still be discharged there.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/tautology/tautology_guarded_conjunct.b4m" });
     ctx.fail(&.{ "check", "tests/cases/tactics/tautology/tautology_bad.b4m" }, "tests/cases/tactics/tautology/tautology_bad.b4m:13:12: error: tautology: not a propositional consequence; countermodel: p() := true, q() := false\n");
 
     // the atom cap is a hard, honest limit

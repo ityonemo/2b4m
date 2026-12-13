@@ -197,6 +197,21 @@ pub const TautAst = struct {
     assignment: []?bool,
     /// per atom: the assume-block LABEL whose hypothesis is the (positive/negative) literal
     lit_blocks: []?StrId,
+    /// What is KNOWN OUTRIGHT at the certificate's root: every premise, closed under
+    /// conjunction-elimination. A goal subformula that IS one of these is cited, never
+    /// re-derived from literals — which is what lets a goal that merely recombines its premises
+    /// be proved with no case split at all. Built by `deriveGoal`.
+    known: std.ArrayList(Known) = .empty,
+    /// the certificate's root block: a known conjunct is emitted here, in scope for every arm
+    root: ?*std.ArrayList(ast.Step) = null,
+
+    const Known = struct {
+        formula: TermId,
+        /// the conjunction this is a side of (null: a premise, already a step)
+        parent: ?usize,
+        left: bool,
+        label: ?StrId,
+    };
 
     /// A cited premise surfaced as an antecedent: its formula + its restated-hypothesis label.
     pub const Prem = struct {
@@ -253,6 +268,81 @@ pub const TautAst = struct {
         return self.emit(&blk.body, formula, "hypothesis", &.{blk.label});
     }
 
+    fn knownIndex(self: *const TautAst, f: TermId) ?usize {
+        for (self.known.items, 0..) |k, i| {
+            if (self.pool().alphaEq(k.formula, f)) return i;
+        }
+        return null;
+    }
+
+    /// The step proving known fact `i`, emitting the conjunction-eliminations down from its
+    /// nearest already-emitted ancestor into the root block on first use.
+    fn materialize(self: *TautAst, i: usize) CertError!StrId {
+        var chain: [64]usize = undefined;
+        var n: usize = 0;
+        var cur = i;
+        while (self.known.items[cur].label == null) {
+            chain[n] = cur;
+            n += 1;
+            cur = self.known.items[cur].parent.?;
+        }
+        while (n > 0) {
+            n -= 1;
+            const k = self.known.items[chain[n]];
+            const parent = self.known.items[k.parent.?];
+            const iff = self.p.isBiconditionalShape(parent.formula);
+            const rule: []const u8 = if (k.left) (if (iff) "equiv_forward" else "and_lhs") else (if (iff) "equiv_converse" else "and_rhs");
+            self.known.items[chain[n]].label = try self.emit(self.root.?, k.formula, rule, &.{parent.label.?});
+        }
+        return self.known.items[i].label.?;
+    }
+
+    /// Is `f` DERIVABLE TRUE right now — from what is known outright, from the current
+    /// assignment, or structurally from parts that are? A superset of `eval(f) == true`, and
+    /// exactly the cases `deriveStructural(.true, …)` can emit.
+    fn holds(self: *const TautAst, root_f: TermId) CertError!bool {
+        return self.holdsOpt(root_f, false);
+    }
+
+    /// `holds`, optionally refusing to count `root_f` ITSELF as known. A known fact is cited,
+    /// which emits no step — so where the derivation must END IN A STEP OF THE CURRENT BLOCK
+    /// (a block's concluding step, an implication's consequent) a bare citation is not enough
+    /// and the formula has to be derivable structurally.
+    fn holdsOpt(self: *const TautAst, root_f: TermId, must_emit_root: bool) CertError!bool {
+        var scratch: std.heap.ArenaAllocator = .init(self.pool().gpa);
+        defer scratch.deinit();
+        const sa = scratch.allocator();
+        const Frame = struct { f: TermId, expanded: bool, must_emit: bool = false };
+        var work: std.ArrayList(Frame) = .empty;
+        var vals: std.ArrayList(bool) = .empty;
+        try work.append(sa, .{ .f = root_f, .expanded = false, .must_emit = must_emit_root });
+        while (work.pop()) |frame| {
+            if (!frame.expanded and !frame.must_emit and self.knownIndex(frame.f) != null) {
+                try vals.append(sa, true);
+                continue;
+            }
+            switch (self.pool().get(frame.f)) {
+                .bin => |bn| if (!frame.expanded) {
+                    try work.append(sa, .{ .f = frame.f, .expanded = true });
+                    // an implication's consequent is proved INSIDE its assume block
+                    try work.append(sa, .{ .f = bn.rhs, .expanded = false, .must_emit = bn.op == .implies });
+                    // an implication's antecedent is only ever REFUTED, never derived
+                    if (bn.op != .implies) try work.append(sa, .{ .f = bn.lhs, .expanded = false });
+                } else {
+                    const r = vals.pop().?;
+                    try vals.append(sa, switch (bn.op) {
+                        .and_op => vals.pop().? and r,
+                        .or_op => vals.pop().? or r,
+                        .implies => r or self.eval(bn.lhs) == false,
+                    });
+                },
+                .not => |inner| try vals.append(sa, self.eval(inner) == false),
+                else => try vals.append(sa, self.eval(frame.f) == true),
+            }
+        }
+        return vals.items[0];
+    }
+
     /// Prove `goal` in `block`. The entry point: a refuted premise closes by `ex_falso`; a
     /// true goal derives structurally; otherwise split on the first unassigned atom via an
     /// excluded-middle lemma + `common_conclusion` over the two assumption branches.
@@ -280,18 +370,33 @@ pub const TautAst = struct {
         var work: std.ArrayList(Frame) = .empty;
         try work.append(sa, .{ .expand = block });
 
+        self.root = block;
+        for (self.premises) |pr| try self.known.append(self.p.ctx.arena, .{ .formula = pr.formula, .parent = null, .left = false, .label = pr.label });
+        var ki: usize = 0;
+        while (ki < self.known.items.len and self.known.items.len < 64) : (ki += 1) {
+            switch (self.pool().get(self.known.items[ki].formula)) {
+                .bin => |bn| if (bn.op == .and_op) {
+                    try self.known.append(self.p.ctx.arena, .{ .formula = bn.lhs, .parent = ki, .left = true, .label = null });
+                    try self.known.append(self.p.ctx.arena, .{ .formula = bn.rhs, .parent = ki, .left = false, .label = null });
+                },
+                else => {},
+            }
+        }
+
         while (work.pop()) |frame| switch (frame) {
             .expand => |blk| {
+                // DIRECT FIRST: a goal that follows from what is known, with whatever is
+                // assigned so far, needs no further split — and at the root, none at all.
+                if (try self.holdsOpt(self.goal, true)) {
+                    _ = try self.deriveTrue(blk, self.goal);
+                    continue;
+                }
                 const refuted_premise: ?Prem = for (self.premises) |pr| {
                     if (self.eval(pr.formula) == false) break pr;
                 } else null;
                 if (refuted_premise) |pr| {
                     const refuted = try self.deriveFalse(blk, pr.formula);
                     _ = try self.emit(blk, self.goal, "ex_falso", &.{ pr.label, refuted });
-                    continue;
-                }
-                if (self.eval(self.goal) == true) {
-                    _ = try self.deriveTrue(blk, self.goal);
                     continue;
                 }
                 // some atom is still unassigned; split on it (see the recursive-version note).
@@ -302,6 +407,10 @@ pub const TautAst = struct {
                 const atom = self.atoms[idx];
                 const not_atom = try self.pool().add(.{ .not = atom });
                 const disj = try self.pool().add(.{ .bin = .{ .op = .or_op, .lhs = atom, .rhs = not_atom } });
+                // PER BRANCH, deliberately. `atom or not atom` rests on no branch ASSUMPTION, but
+                // stating it can rest on a branch's GUARD: an atom `recip(z) = w` owes
+                // `nonzero(z)`, which an enclosing arm has assumed and the root has not. Hoisting
+                // the lemma to the root loses that discharge.
                 const lem = try self.emitLem(blk, atom, not_atom, disj);
 
                 const left = try sa.create(OpenBlock);
@@ -381,7 +490,8 @@ pub const TautAst = struct {
         // A fresh sub-block heap-allocated on the scratch arena so `&ob.body` pointers stay
         // stable across the worklist loop (the recursive version used a stack local).
         const Frame = union(enum) {
-            expand: struct { mode: Mode, block: *std.ArrayList(ast.Step), f: TermId },
+            /// `must_emit`: the derivation has to end in a step of `block` (see `holdsOpt`)
+            expand: struct { mode: Mode, block: *std.ArrayList(ast.Step), f: TermId, must_emit: bool = false },
             // combiners — each pops N labels from `results`, emits, pushes one label.
             combine_and: struct { block: *std.ArrayList(ast.Step), f: TermId }, // pops left,right
             combine_or_left: struct { block: *std.ArrayList(ast.Step), f: TermId }, // pops l
@@ -401,11 +511,14 @@ pub const TautAst = struct {
         };
         var work: std.ArrayList(Frame) = .empty;
         var results: std.ArrayList(StrId) = .empty;
-        try work.append(sa, .{ .expand = .{ .mode = root_mode, .block = root_block, .f = root_f } });
+        try work.append(sa, .{ .expand = .{ .mode = root_mode, .block = root_block, .f = root_f, .must_emit = root_mode == .true } });
 
         while (work.pop()) |frame| switch (frame) {
             .expand => |e| switch (e.mode) {
-                .true => switch (self.pool().get(e.f)) {
+                .true => if (if (e.must_emit) null else self.knownIndex(e.f)) |known_i| {
+                    // KNOWN OUTRIGHT: cite it whole, never rebuild it from its literals.
+                    try results.append(sa, try self.materialize(known_i));
+                } else switch (self.pool().get(e.f)) {
                     .bin => |bn| switch (bn.op) {
                         .and_op => {
                             // children into same block; combine emits both/make_equivalence.
@@ -414,7 +527,7 @@ pub const TautAst = struct {
                             try work.append(sa, .{ .expand = .{ .mode = .true, .block = e.block, .f = bn.lhs } });
                         },
                         .or_op => {
-                            if (self.eval(bn.lhs) == true) {
+                            if (try self.holds(bn.lhs)) {
                                 try work.append(sa, .{ .combine_or_left = .{ .block = e.block, .f = e.f } });
                                 try work.append(sa, .{ .expand = .{ .mode = .true, .block = e.block, .f = bn.lhs } });
                             } else {
@@ -425,9 +538,9 @@ pub const TautAst = struct {
                         .implies => {
                             const blk = try sa.create(OpenBlock);
                             blk.* = try self.openBlock();
-                            if (self.eval(bn.rhs) == true) {
+                            if (try self.holdsOpt(bn.rhs, true)) {
                                 try work.append(sa, .{ .combine_true_implies = .{ .block = e.block, .f = e.f, .blk = blk, .ante = bn.lhs } });
-                                try work.append(sa, .{ .expand = .{ .mode = .true, .block = &blk.body, .f = bn.rhs } });
+                                try work.append(sa, .{ .expand = .{ .mode = .true, .block = &blk.body, .f = bn.rhs, .must_emit = true } });
                             } else {
                                 // antecedent false: assume it, refute it, explode into consequent.
                                 const h = try self.hyp(blk, bn.lhs);
