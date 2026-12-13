@@ -2347,18 +2347,44 @@ Both near-misses in this class passed one gate and failed the other.
 category, which means the flag cannot be a pure citation query. The honest discriminator is
 "would deleting this orphan a `--library` declaration?", which is only answerable by trying it.
 
-## 56. `check std --library` can be OOM-killed at default parallelism
+## 56. `check std --library` peak memory: the run arena is never reset
 
-`check std --library` was killed with exit 137 on a 30 GB machine with 24 GB free, at default
-`-j`. The same sweep passes at `-j2`, and every individual file passes alone, so it is peak
-memory across concurrent workers rather than any one proof.
+`ctx.arena` lives for the whole run and is never reset, so anything allocated there accumulates
+across every file in a directory sweep. On `check std --library -j1` that reached 22.6 GB; it is
+~6.4 GB with per-task arenas, a per-task synthesis cache, an expansion cache keyed by
+source-formula pointer, and a delaborate memo that keeps the interned term DAG shared instead
+of flattening it to a tree.
 
-Not diagnosed. Two things worth knowing before chasing it:
+**STILL LIVE: `zig build test` approaches 25 GB.** It runs `check std` at default parallelism
+and has OOM-killed the machine. Run it capped:
 
-- the kill came immediately after a run where theorem count had just grown (3831 -> 3841), so
-  whatever the peak scales with, it tracks total work rather than a single file
-- `-j2` is a reliable workaround and costs little on this sweep, so this is not blocking
+    systemd-run --user --scope -p MemoryMax=20G -- zig build test
 
-Suspicion, untested: per-worker arenas that are never released until quiescence, so peak is
-`workers × largest-file-footprint` rather than bounded. If so the fix is arena reuse between
-files, not a smaller default.
+**THE SHAPE TO WATCH FOR:** anything deterministic per (task, step) that lands on the run arena
+is multiplied by the re-drive count — a ProveTask's walk re-drives every step on each resume.
+Cache it per task, or allocate it on the task arena so it dies at conclusion
+(`Expand.Options.out_arena`).
+
+**OPEN: `expandExpr` runs ~11x per distinct source formula** (~4.4M calls over ~390K formula
+pointers, while `expandProof` runs only ~52K times). The driving caller is not identified.
+Suspects: `Demand.elaborateFactStatement` re-expanding a cited fact's statement per citation
+and per re-drive; `FetchTask.reifyGuard`; and `locate` in `ProveTask.zig` re-expanding the
+whole proof each time expansion suspends. Also uninvestigated: ~1.9 GB of `ast.Step` list
+growth at two `addOne` sites.
+
+**FOUR DEAD ENDS — each fails for a structural reason, so do not retry as-is:**
+
+- memoizing `expandExpr` by source formula is UNSOUND, even with file and model in the key:
+  expansion reads the Expander's live `locals`/`scope` (proof-local `fix`/`unpack` names),
+  which are not in `Env`. The 11x has to be fixed by removing the repeated CALLS.
+- a CROSS-TASK synthesis cache segfaults: `Synthetic.seen` holds `TermId`s valid only in the
+  producing task's pool. Per-task is the widest sound scope.
+- caching the obligation-wrapped synthetic decl across tasks is wrong:
+  `syntheticObligations` reads the live walk.
+- instance-path expansion cannot move to a task arena: its result is shared across instances
+  through `expand_cache`.
+
+**Auditing an arena lifetime:** back `task_arena` with `std.heap.page_allocator` in
+`Prove.init`, so a stale read faults at the access instead of reading reused memory.
+
+`src/memtrack.zig` and its counters print to stderr on every run and assume `-j1` (no locking).
