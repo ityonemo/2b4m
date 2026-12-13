@@ -908,11 +908,16 @@ pub const Pool = struct {
     /// the run's start offset. A pool WRITE — the caller must hold `ip`'s write-mutex.
     /// Run = `[word_count, ...post-order node groups...]`.
     pub fn reify(self: *const Pool, id: TermId, ip: *InternPool) Allocator.Error!u32 {
-        var r: Reifier = .{ .pool = self, .arena = ip.arena };
+        // Everything here is SCRATCH: `appendExtraRun` copies the finished run into `extra`, so
+        // the work stack, the `seen` map, the child buffers and the run itself die on return.
+        // On the interner's arena they never did — ~236 MB over `check std --library`.
+        var scratch: std.heap.ArenaAllocator = .init(self.gpa);
+        defer scratch.deinit();
+        var r: Reifier = .{ .pool = self, .arena = scratch.allocator() };
         _ = try r.go(id);
         var run: std.ArrayList(u32) = .empty;
-        try run.append(ip.arena, @intCast(r.words.items.len));
-        try run.appendSlice(ip.arena, r.words.items);
+        try run.append(r.arena, @intCast(r.words.items.len));
+        try run.appendSlice(r.arena, r.words.items);
         return ip.appendExtraRun(run.items);
     }
 
