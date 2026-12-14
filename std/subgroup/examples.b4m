@@ -1,4 +1,5 @@
-// Worked example for `std/subgroup.b4m`'s intersection result.
+// Worked examples for `std/subgroup.b4m`: a subgroup is a group, the one-step test, and the
+// intersection result.
 //
 // Why this file exists: "an intersection of two subgroups is a subgroup" is proved there as
 // three facts — the intersection contains the identity and is closed under the operation and
@@ -14,6 +15,19 @@ oper op = group.op
 oper inverse = group.inverse
 pred inSubgroup = subgroup.inSubgroup
 pred inSubgroup2 = subgroup.inSubgroup2
+pred oneStepSubset = subgroup.oneStepSubset
+sort Sub = subgroup.Sub
+
+// ── CANARY: the predicated sort `Sub` composes ─────────────────────────────────
+// A liveness check for the PREDICATED-SORT machinery on the real `Sub` sort. It
+// declares Sub-RESULT operations (which ASSERT closure by their signature — the
+// opposite of std/subgroup.b4m's closure proofs, which PROVE it) and shows a downstream use composes
+// through the result-postcondition surfacing: `subCombine(g, h)` lands in `Sub`, so
+// the `Sub`-argument `subConsume` accepts it with no explicit closure step. If
+// predicated sorts ever regress, this canary breaks first. It is not part of the
+// subgroup theory, and it may be deleted or rewritten freely.
+oper subCombine(a: Sub, b: Sub) => Sub // asserts: Sub is closed under this op
+oper subConsume(x: Sub) => Grp // needs a Sub argument
 
 // What this file proves (verified manifest):
 
@@ -85,4 +99,90 @@ proof
       ((inSubgroup(a) and inSubgroup2(a)) ->
       (inSubgroup(inverse(a)) and inSubgroup2(inverse(a)))))
     [by generalize generalize-a]
+qed
+
+// THE ONE-STEP TEST. A nonempty subset closed under g·h⁻¹ satisfies all three subgroup
+// conditions: it holds the identity, and is closed under inverses and under the operation.
+exercise theOneStepTestGivesASubgroup:
+  oneStepSubset(E) and
+  ((forall g: Grp; oneStepSubset(g) -> oneStepSubset(inverse(g))) and
+  (forall h1, h2: Grp; oneStepSubset(h1) -> oneStepSubset(h2) -> oneStepSubset(op(h1, h2))))
+proof
+  @the-subset-holds-the-identity |
+    oneStepSubset(E)
+    [using import(subgroup) oneStepHasIdentity]
+  @closed-under-inverses |
+    forall g: Grp; oneStepSubset(g) -> oneStepSubset(inverse(g))
+    [using import(subgroup) oneStepClosedInverse]
+  @closed-under-the-operation |
+    forall h1, h2: Grp; oneStepSubset(h1) -> oneStepSubset(h2) -> oneStepSubset(op(h1, h2))
+    [using import(subgroup) oneStepClosedOp]
+  @the-closures |
+    (forall g: Grp; oneStepSubset(g) -> oneStepSubset(inverse(g))) and
+      (forall h1, h2: Grp; oneStepSubset(h1) -> oneStepSubset(h2) -> oneStepSubset(op(h1, h2)))
+    [by both closed-under-inverses closed-under-the-operation]
+  @conclusion |
+    oneStepSubset(E) and
+      ((forall g: Grp; oneStepSubset(g) -> oneStepSubset(inverse(g))) and
+      (forall h1, h2: Grp; oneStepSubset(h1) -> oneStepSubset(h2) -> oneStepSubset(op(h1, h2))))
+    [by both the-subset-holds-the-identity the-closures]
+qed
+
+// A SUBGROUP IS A GROUP. The group laws hold on the subgroup sort `Sub` itself: the
+// operation is associative there, E is a two-sided identity, and every element's inverse is a
+// two-sided inverse.
+exercise aSubgroupSatisfiesTheGroupLaws:
+  (forall a, b, c: Sub; op(op(a, b), c) = op(a, op(b, c))) and
+  (((forall a: Sub; op(E, a) = a) and (forall a: Sub; op(a, E) = a)) and
+  ((forall a: Sub; op(inverse(a), a) = E) and (forall a: Sub; op(a, inverse(a)) = E)))
+proof
+  @the-operation-is-associative |
+    forall a, b, c: Sub; op(op(a, b), c) = op(a, op(b, c))
+    [using import(subgroup) opAssoc]
+  @the-identity-on-the-left |
+    forall a: Sub; op(E, a) = a
+    [using import(subgroup) opIdentityLeft]
+  @the-identity-on-the-right |
+    forall a: Sub; op(a, E) = a
+    [using import(subgroup) opIdentityRight]
+  @the-inverse-on-the-left |
+    forall a: Sub; op(inverse(a), a) = E
+    [using import(subgroup) opInverseLeft]
+  @the-inverse-on-the-right |
+    forall a: Sub; op(a, inverse(a)) = E
+    [using import(subgroup) opInverseRight]
+  @the-identity-is-two-sided |
+    (forall a: Sub; op(E, a) = a) and (forall a: Sub; op(a, E) = a)
+    [by both the-identity-on-the-left the-identity-on-the-right]
+  @the-inverse-is-two-sided |
+    (forall a: Sub; op(inverse(a), a) = E) and (forall a: Sub; op(a, inverse(a)) = E)
+    [by both the-inverse-on-the-left the-inverse-on-the-right]
+  @the-unit-laws |
+    ((forall a: Sub; op(E, a) = a) and (forall a: Sub; op(a, E) = a)) and
+      ((forall a: Sub; op(inverse(a), a) = E) and (forall a: Sub; op(a, inverse(a)) = E))
+    [by both the-identity-is-two-sided the-inverse-is-two-sided]
+  @conclusion |
+    (forall a, b, c: Sub; op(op(a, b), c) = op(a, op(b, c))) and
+      (((forall a: Sub; op(E, a) = a) and (forall a: Sub; op(a, E) = a)) and
+      ((forall a: Sub; op(inverse(a), a) = E) and (forall a: Sub; op(a, inverse(a)) = E)))
+    [by both the-operation-is-associative the-unit-laws]
+qed
+
+exercise canaryClosureComposes: forall g, h: Sub; subConsume(subCombine(g, h)) = subConsume(subCombine(g, h))
+proof
+  @generalize-g |
+    fix g: Sub {
+      @generalize-h |
+        fix h: Sub {
+          @reflexive |
+            subConsume(subCombine(g, h)) = subConsume(subCombine(g, h))
+            [by reflexivity]
+        }
+      @discharge-h |
+        forall h: Sub; subConsume(subCombine(g, h)) = subConsume(subCombine(g, h))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Sub; subConsume(subCombine(g, h)) = subConsume(subCombine(g, h))
+    [by generalize generalize-g]
 qed
