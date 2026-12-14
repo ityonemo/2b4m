@@ -318,7 +318,7 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
             return err(arena, "'{s}' is already declared in this file (line {d}) — pick another name\n", .{ new, line(source, d.name_start) });
         }
     }
-    if (!declares_old and !qualified) {
+    if (!declares_old and !qualified and !namesTerminationPredicate(source, toks, old)) {
         return err(arena, "'{s}' is not declared in this file — rename only renames a declaration it owns (a qualified name belongs to its source theory)\n", .{old});
     }
 
@@ -382,6 +382,30 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
         rw.writeAll("  (backtick a mention to have it renamed with the identifier)\n") catch return error.OutOfMemory;
     }
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// Does a `termination:` section name `name` as the generated predicate of a recursive
+/// arm (`{theorem, name}`)? That entry is where the predicate is declared: the checker
+/// generates its meaning, but the spelling is the file's own.
+fn namesTerminationPredicate(source: []const u8, toks: []const Token, name: []const u8) bool {
+    var k: usize = 0;
+    while (k + 4 < toks.len) : (k += 1) {
+        if (toks[k].tag != .l_brace or toks[k + 2].tag != .comma or toks[k + 4].tag != .r_brace) continue;
+        if (toks[k + 1].tag != .identifier or toks[k + 3].tag != .identifier) continue;
+        if (!spelled(source, toks[k + 3], name)) continue;
+        // walk back through this section's entries to its `termination` head
+        var b = k;
+        while (b > 0) {
+            b -= 1;
+            const t = toks[b];
+            if (t.tag == .identifier and spelled(source, t, "termination")) return true;
+            switch (t.tag) {
+                .l_brace, .r_brace, .comma, .identifier, .l_paren, .r_paren, .colon, .comment => {},
+                else => if (!spelled(source, t, "_")) break,
+            }
+        }
+    }
+    return false;
 }
 
 /// Is `tok` the bare fact of an `import(ns) X` citation, where `qualified_name` is `ns.X`?
@@ -2249,6 +2273,26 @@ test "a qualified rename rewrites exactly that qualified name" {
     try std_testing.expect(!(try rename(arena, source, "other.QPoly", "other.RatPoly")).ok);
     try std_testing.expect(!(try rename(arena, source, "poly.QPoly", "other.RatPoly")).ok);
     try std_testing.expect(!(try rename(arena, source, "QPoly", "poly.RatPoly")).ok);
+}
+
+test "rename treats a termination predicate as the file's own declaration" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const source =
+        \\oper qpower(a: Rat, n: Nat) => Rat:
+        \\  qpower(a, n) = ONE when n = ZERO;
+        \\  qpower(a, n) = mul(a, qpower(a, prev(n))) when n != ZERO
+        \\  termination(peano): _, {qpowerIsGrounded, qpowerGrounded}
+        \\theorem t: qpowerGrounded(ZERO) proof @conclusion | qpowerGrounded(ZERO) [by definition qpowerGrounded] qed
+        \\
+    ;
+    const r = try rename(arena, source, "qpowerGrounded", "ratPowerGrounded");
+    try std_testing.expect(r.ok);
+    try std_testing.expect(std.mem.indexOf(u8, r.source.?, "{qpowerIsGrounded, ratPowerGrounded}") != null);
+    try std_testing.expect(std.mem.indexOf(u8, r.source.?, "qpowerGrounded") == null);
 }
 
 test "rename reports a mention it left, even in a comment it rewrote" {
