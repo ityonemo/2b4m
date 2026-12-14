@@ -253,8 +253,8 @@ symptom, which is now rejected:
 
 ```
 - max — 'lessOrEqualRefl' does not state the obligation for clauses 0 and 1
-    it states:  forall a: Ordered; less_than(a, a) or a = a
-    wanted:     forall a: Ordered; forall b: Ordered; ((less_than(a, b) or a = b) and …) -> b = a
+    it states:  forall a: Ordered; lessThan(a, a) or a = a
+    wanted:     forall a: Ordered; forall b: Ordered; ((lessThan(a, b) or a = b) and …) -> b = a
 ```
 
 `totality:` and `termination:` get the same treatment. **The obligation is the arms' conditions
@@ -345,7 +345,7 @@ trades that property away for a narrow class of authoring error.
 1. **An import is a CONSUMPTION; a declaration is a PUBLICATION.** "This file never reaches
    it" is locally decidable; "nothing needs this" is a whole-corpus question.
 2. **The AGGREGATOR requirement is SOUNDNESS, not convenience.** `std/peano.b4m` must keep
-   `pred less_than` even though it never says `less_than` itself, because 16 neighbouring
+   `pred lessThan` even though it never says `lessThan` itself, because 16 neighbouring
    `fact` re-exports are PHRASED in it. Delete it and `peano.b4m` passes ALONE while the
    LIBRARY sweep fails with `reference not found` — an undemanded `fact` is never resolved,
    so only a whole-library strict run sees it. (std declares 1426 non-`fact` aliases, so
@@ -800,8 +800,8 @@ Measured 2026-12-03 building `std/real/bolzano-weierstrass.b4m`. Unfolding "n is
 
 ```
 tautology: not a propositional consequence; countermodel:
-  forall m: Nat; (less_than(n, m) or n = m) -> (… ) := false,
-  exists m: Nat; not ((less_than(n, m) or n = m) -> (…)) := false
+  forall m: Nat; (lessThan(n, m) or n = m) -> (… ) := false,
+  exists m: Nat; not ((lessThan(n, m) or n = m) -> (…)) := false
 ```
 
 Both set to false independently — the countermodel tell from entry 21, but with a different
@@ -818,7 +818,7 @@ four directions, and the CITED PREMISE's shape picks which — so the unfolding 
 
 ```2b4m
 @a-counterexample |
-  exists m: Nat; not (less_or_equal(n, m) -> less_or_equal(at(s, m), at(s, n)))
+  exists m: Nat; not (lessOrEqual(n, m) -> lessOrEqual(at(s, m), at(s, n)))
   [using quantifier_negation the-peak-fails]
 ```
 
@@ -1208,7 +1208,7 @@ no `div`:
 
 ```2b4m
 theorem addPreservesOrder: forall a, b, c: Real;
-  less_than(a, b) -> less_than(real.add(a, c), real.add(b, c))
+  lessThan(a, b) -> lessThan(real.add(a, c), real.add(b, c))
   [using arithmetic(real)]
 ```
 
@@ -1358,7 +1358,7 @@ ones. Counting conjuncts measures nothing. **The composition audit — matching 
 demanded premises against what the chain supplies — is the only thing that found any of
 these, and it found one every time it was run.**
 
-One still open: the descent step gives `less_than(ZERO, e)` (POSITIVE only) and unbounded
+One still open: the descent step gives `lessThan(ZERO, e)` (POSITIVE only) and unbounded
 divisibility, while coprimality needs all integer `e` (negative and zero matter, since `-1`
 divides `ONE`) and a BOUNDED range.
 
@@ -1665,7 +1665,7 @@ fixture AND a negative control, in `tests/cases/sorts/`.
 `std/nested-sum.b4m` states its own recurrence with an unguarded guarded operation:
 
 ```2b4m
-oper sub(a: Nat, b: Nat) => Nat requires ordering.less_or_equal(b, a)   // std/peano/subtraction.b4m
+oper sub(a: Nat, b: Nat) => Nat requires ordering.lessOrEqual(b, a)   // std/peano/subtraction.b4m
 axiom shortenedRowsSucc: forall m, n: Nat;
   shortenedRows(succ(m), n) = combine(shortenedRows(m, n), rowUpTo(m, sub(n, m)))
 ```
@@ -1676,7 +1676,7 @@ each one has the bound in hand from the rearrangement's `m <= succ(n)` guard.
 
 **What bites is a CONSUMER whose induction instantiates the recurrence at a free row count.**
 Carrying the same shape into `std/real/sequence/series/cauchy-product.b4m` produced
-`unproved obligation: 'less_than(k, n) or k = n'` at the instantiation site — twice, in two
+`unproved obligation: 'lessThan(k, n) or k = n'` at the instantiation site — twice, in two
 different lemmas, because the guard is owed per use and the induction has no such bound.
 
 **THE FIX IS `monus`, AND IT IS THE CORRECT OPERATOR, not a workaround.** Past the diagonal a
@@ -1836,10 +1836,10 @@ Presburger exists for — fails with
 | `nat_less_than(n, succ(n))` | **passes** |
 | `nat_less_than(n, add(n, succ(ZERO)))` | **passes** |
 | `nat_less_than(n, add(n, succ(g)))` | reported FALSE |
-| `peano.less_or_equal(n, add(n, g))` | reported FALSE |
+| `peano.lessOrEqual(n, add(n, g))` | reported FALSE |
 | `nat_less_than(n, succ(add(n, g))) or n = succ(add(n, g))` (the raw disjunction) | reported FALSE |
 
-So it is NOT the `define` (`peano.less_or_equal` chains through `order.less_or_equal` to a
+So it is NOT the `define` (`peano.lessOrEqual` chains through `order.lessOrEqual` to a
 disjunction, and the hand-expanded disjunction fails identically), and NOT `succ`, and NOT the
 `or`. The trigger is **`add` whose second argument is a VARIABLE**: with a closed addend the
 same claim decides.
@@ -1854,7 +1854,7 @@ family already has for a different case, and it would have been correct here.
 
 ```2b4m
 @gap-characterization |
-  forall a, b: Nat; peano.less_or_equal(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+  forall a, b: Nat; peano.lessOrEqual(a, b) iff (exists d: Nat; peano.add(a, d) = b)
   [using import(peano_order) lessOrEqualIsGapExistential]
 ```
 
@@ -1907,7 +1907,7 @@ because the diagnostic names a guard the proof visibly discharges three lines ab
 **THE SYMPTOM.** A step instantiates a quantified fact whose conclusion mentions a guarded
 application — `pow(TWO, e)`, `recip(x)`, `sum(s)` — and the checker reports
 
-    error: unproved obligation: 'less_than(ZERO, TWO)'
+    error: unproved obligation: 'lessThan(ZERO, TWO)'
 
 with the column pointing at the REFERENCE, not at the step's own formula. The guard is already
 a step in the same proof, at the top level and before the citation. Moving it earlier, later,
@@ -1923,7 +1923,7 @@ nothing taught" — and `Elab.zig:650`'s comment records the same asymmetry from
 **HOW TO SEE IT IN ONE RUN.** Flip `const guard_trace = false` to `true` at
 `src/Engine/ProveTask/Elab.zig:770` and rebuild. The trace line carries the decisive field:
 
-    [guard-miss] prop=125 'less_than(ZERO, TWO)' at kb=0 loc=50713 entries=0
+    [guard-miss] prop=125 'lessThan(ZERO, TWO)' at kb=0 loc=50713 entries=0
 
 `entries=0` is the answer — the table is EMPTY, so this is not a wrong-block or stale-lookup
 problem and no amount of moving the guard will help. A nonzero `entries` with a `SAME TEXT
@@ -2032,11 +2032,11 @@ but it bites a model author one phase late.**
 
 **THE SYMPTOM.** `normed_series.theMagnitudeIsNonnegative <- real_abs.absIsNonnegative` — the
 source axiom is `real_at_most(REAL_ZERO, abs(a))`, the target theorem is
-`not less_than(abs(a), ZERO)`. Same fact, different formula. The block checked green and the
+`not lessThan(abs(a), ZERO)`. Same fact, different formula. The block checked green and the
 library gate passed. One commit later, the first theorem whose transfer CITES that discharge
 (`theMagnitudeIsNeverBelowZero`, re-proved under the ℝ model) failed with
 
-    step claims 'less_than(ZERO, abs(a)) or ZERO = abs(a)' but instantiate derives 'not less_than(abs(a), ZERO)'
+    step claims 'lessThan(ZERO, abs(a)) or ZERO = abs(a)' but instantiate derives 'not lessThan(abs(a), ZERO)'
 
 **THE RULE.** A `<-` target must be α-equal to the source statement after mapping, not merely
 equivalent; nothing checks that at the block. When writing a discharge, read the target's

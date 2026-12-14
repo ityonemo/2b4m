@@ -309,13 +309,13 @@ pub fn addTests(
     // error, so --draft does not relax it.
     ctx.fail(&.{ "check", "tests/cases/define/define_param_sort_bad.b4m" }, "tests/cases/define/define_param_sort_bad.b4m:7:16: error: define parameters take no sort — a define is a macro whose sorts are inferred from its body\n");
 
-    // a define that ONLY FORWARDS an opaque symbol (`define lt(a, b) = ordering.less_than(a, b)`)
+    // a define that ONLY FORWARDS an opaque symbol (`define lt(a, b) = ordering.lessThan(a, b)`)
     // is an alias written as a macro — the name gets the wrong kind (define, not pred), so
     // downstream `pred lt = this.lt` aliases refuse it. Rejected unless --draft (diagnosed at
     // the define's FIRST USE — a define is only ever met by expansion); the diagnostic spells
-    // the alias form. A PERMUTED forward (`gt(a, b) = less_than(b, a)`) is
+    // the alias form. A PERMUTED forward (`gt(a, b) = lessThan(b, a)`) is
     // a genuine macro and is accepted.
-    ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: define 'lt' only forwards 'ordering.less_than' — it is an alias, not a macro; write `pred lt = ordering.less_than` (--draft allows)\n");
+    ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: define 'lt' only forwards 'ordering.lessThan' — it is an alias, not a macro; write `pred lt = ordering.lessThan` (--draft allows)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/define/define_alias_bad.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/define/define_forward_permuted_ok.b4m" });
 

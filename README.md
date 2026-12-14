@@ -194,13 +194,13 @@ trusted, everything is kernel-checked. `2b4m debug accelerant` reprints it, as t
 
 ```
 $ 2b4m debug accelerant tests/cases/tactics/farkas/farkas.b4m belowBothWaysIsAbsurd conclusion
-theorem arithmetic: forall a: Nat; forall b: Nat; less_than(a, b) -> less_than(b, a) -> less_than(a, a)
+theorem arithmetic: forall a: Nat; forall b: Nat; lessThan(a, b) -> lessThan(b, a) -> lessThan(a, a)
 proof
   @b2 |
     fix a: Nat {
     ...
       @s8 |
-        less_than(a, a)
+        lessThan(a, a)
         [by modus_ponens s7 s2]
     ...
 qed

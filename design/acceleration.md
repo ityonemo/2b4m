@@ -39,7 +39,7 @@ theory names the missing symbol or lemma to add:
     error: 'arithmetic' is valid but no certifier could prove it here:
       - equation/order/exists: form not in certification scope
       - mixed-skeleton: form not in certification scope
-      - farkas: theory lacks symbol 'less_than'
+      - farkas: theory lacks symbol 'lessThan'
       - cooper: form not in certification scope
     use --fast to accept the accelerated verdict
 
@@ -247,7 +247,7 @@ is one sentence: **`--fast` does not dead-check.** The standing invariant it pro
 ## What no word checks, in either mode's decision
 
 A decision binds its vocabulary by well-known NAME — `add`, `mul`, `ZERO`, `succ`,
-`less_than`, `nonneg`, the ext lemma, the associativity lemma — and never verifies the bound
+`lessThan`, `nonneg`, the ext lemma, the associativity lemma — and never verifies the bound
 symbol OBEYS the laws it assumes. Over a theory whose `add` is not associative, Presburger
 can return `.valid`.
 
@@ -278,7 +278,7 @@ only strict notices.
 ### `arithmetic` — the fragment, and `fallback`
 
 **Fragment**: terms over `ZERO`, `ONE`, `succ`, `add`, and `mul` where one side folds to a
-literal; atoms `=`, `!=`, `less_than`; the propositional connectives; `forall`/`exists`.
+literal; atoms `=`, `!=`, `lessThan`; the propositional connectives; `forall`/`exists`.
 Anything else — foreign predicates, nonlinear terms, quantified subformulas that are not
 wholly arithmetic — becomes an **opaque propositional atom** in an SMT combination (DPLL
 over the mixed skeleton, with Presburger as the theory solver). Opaque atoms are never
@@ -320,7 +320,7 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   (recursion axioms plus `addZeroRight`/`addSuccRight`/`addIsAssociative`, with the residual
   permutation a chain of `addIsCommutative`/`addLeftSwap` rewrites); order goals synthesize
   the difference witness `d`, certify `add(a, succ(d)) = b`, and close with `lessThanIntro`;
-  existentials search a constant witness tower. Cited `less_than`/`=` steps enter by witness
+  existentials search a constant witness tower. Cited `lessThan`/`=` steps enter by witness
   substitution — each order premise is `lessThanElim`-unpacked and its flipped witness
   equation becomes a ground rewrite rule — so difference-logic chains including transitivity
   certify.

@@ -59,9 +59,9 @@ Declare the guard on the DECLARATION, with `requires`, so every application owes
 obligation at the call site:
 
 ```2b4m
-oper div(a: Int, b: Int) => Int requires less_than(ZERO, b)
+oper div(a: Int, b: Int) => Int requires lessThan(ZERO, b)
 oper recip(a: Field) => Field requires nonzero(a)
-oper sqrt(x: Real) => Real requires less_or_equal(ZERO, x)
+oper sqrt(x: Real) => Real requires lessOrEqual(ZERO, x)
 oper inverse(f: Fn) => Fn requires invertible(f)
 ```
 
@@ -166,7 +166,7 @@ one derived from a path.
   `INT_ZERO`.
 
 **Never prefix a name nothing competes for.** `nat_less_than` in a permutation file guards
-against a `less_than` that does not exist (permutations have no order) and reads as a
+against a `lessThan` that does not exist (permutations have no order) and reads as a
 collision where there is none. Check first: if no local declaration claims the bare name,
 take it.
 

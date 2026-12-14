@@ -195,7 +195,7 @@ falls, and two failures live beyond it:
    verdict; strict demands the proof. Sometimes that is a benign certification gap (the goal
    IS true, no certifier covers its shape — `arithmetic` says "valid but no certifier could
    prove it here"). Sometimes the decision was reasoning over a vocabulary that does not mean
-   what it assumes: a decision binds `add`, `mul`, `ZERO`, `succ`, `less_than`, `nonneg` by
+   what it assumes: a decision binds `add`, `mul`, `ZERO`, `succ`, `lessThan`, `nonneg` by
    well-known NAME and never checks the bound symbol obeys the laws it needs, so over a theory
    whose `add` is not associative, Presburger can return valid. **Strict still rejects that** —
    its certificate must discharge against the theory's DECLARED AXIOMS, and a misbound operator
@@ -326,11 +326,11 @@ alias (`pred does_divide = int_divides.divides`). It has no identity of its own,
 cannot be *named* where a symbol is required (a model mapping's SOURCE, a citation).
 
 A define that merely FORWARDS an opaque symbol in the same argument order —
-`define lt(a, b) = ordering.less_than(a, b)` — is an ALIAS written as a macro, and
-is rejected (`--draft` allows it). Write the alias form `pred lt = ordering.less_than`
+`define lt(a, b) = ordering.lessThan(a, b)` — is an ALIAS written as a macro, and
+is rejected (`--draft` allows it). Write the alias form `pred lt = ordering.lessThan`
 instead: an alias binds the name to the target's identity, so it keeps its KIND and
 downstream files can alias it in turn. A PERMUTED forward (`define gt(a, b) =
-ordering.less_than(b, a)`) is a genuine macro and is fine.
+ordering.lessThan(b, a)`) is a genuine macro and is fine.
 
 ### KEYWORD: oper
 
@@ -406,7 +406,7 @@ declaration, a use in a formula, a schema parameter standing for it
 (`instantiation t(raining())`).
 
 ```2b4m
-pred less_than(a: Nat, b: Nat)
+pred lessThan(a: Nat, b: Nat)
 pred raining()
 ```
 
@@ -576,7 +576,7 @@ condition on it determines it pointwise.
 oper fib(n: Nat) => Nat:
   fib(ZERO) = ZERO;
   fib(ONE) = ONE;
-  fib(n) = add(fib(prev(n)), fib(prev(prev(n)))) when less_than(ONE, n).
+  fib(n) = add(fib(prev(n)), fib(prev(prev(n)))) when lessThan(ONE, n).
   totality(peano): fibCovers
   termination(peano): _, _, {fibIsGrounded, fibGrounded}
 ```
@@ -598,8 +598,8 @@ one arm may land in another. A negative arm reflecting into a positive one is th
 ```2b4m
 oper twice(n: Int) => Int:
   twice(ZERO) = ZERO;
-  twice(n) = succ(succ(twice(prev(n)))) when less_than(ZERO, n);
-  twice(n) = neg(twice(neg(n))) when less_than(n, ZERO).
+  twice(n) = succ(succ(twice(prev(n)))) when lessThan(ZERO, n);
+  twice(n) = neg(twice(neg(n))) when lessThan(n, ZERO).
   totality(integer): twiceCovers
   termination(integer): _, {twiceIsGroundedAbove, twiceGrounded},
   {twiceIsGroundedBelow, twiceGrounded}
@@ -609,8 +609,8 @@ The shared predicate carries each arm's calls under that arm's own condition, st
 declared parameters:
 
 ```
-twiceGrounded(n) iff (less_than(ZERO, n) -> (twiceGrounded(prev(n)) or prev(n) = ZERO))
-                 and (less_than(n, ZERO) -> (twiceGrounded(neg(n)) or neg(n) = ZERO))
+twiceGrounded(n) iff (lessThan(ZERO, n) -> (twiceGrounded(prev(n)) or prev(n) = ZERO))
+                 and (lessThan(n, ZERO) -> (twiceGrounded(neg(n)) or neg(n) = ZERO))
 ```
 
 So each arm's obligation can lean on another's: at a negative `n` the first conjunct is
@@ -621,7 +621,7 @@ could not express this, being circular across the arms (`-1` needs `1` needs `-1
 The obligation is the recursive arm's own guard:
 
 ```
-forall n: Nat; less_than(ONE, n) -> fibGrounded(n)
+forall n: Nat; lessThan(ONE, n) -> fibGrounded(n)
 ```
 
 **It names no ordering and no induction principle** — how to prove it is yours to choose
@@ -642,7 +642,7 @@ Two rules a recursive block must follow, both enforced:
 
 `prev` is the natural descent: `oper prev(n: Nat) => Nat requires n != ZERO` in `std/peano.b4m`.
 Its guard is a disequation the arm's own condition supplies, where `sub(n, ONE)` would owe the
-order fact `less_or_equal(ONE, n)` and need a bridging lemma.
+order fact `lessOrEqual(ONE, n)` and need a bridging lemma.
 
 #### `totality(<theory>):` — do the arms cover?
 
@@ -672,7 +672,7 @@ propositionally exhaustive the block covers by construction, and the checker say
 - a PREDICATE split — `p(x)` and `not p(x)`
 - `swap`'s three-way — `x = u`, `x = v`, `x != u and x != v`
 
-Autodetection is deliberately SYNTACTIC: it refuses `n = ZERO` beside `less_than(ONE, n)`,
+Autodetection is deliberately SYNTACTIC: it refuses `n = ZERO` beside `lessThan(ONE, n)`,
 which leaves a real gap at `ONE`. Deciding that pair needs arithmetic, and a detector that
 reasons could be wrong — so a refusal means you name a theorem, which is where a reader should
 look.
@@ -1483,11 +1483,11 @@ earlier steps and enclosing blocks by (bare) label.
 
 ```2b4m
 @hyp |
-  assume less_than(a, b) {
+  assume lessThan(a, b) {
     ...
   }
 @imp |
-  less_than(a, b) -> less_than(a, succ(b))
+  lessThan(a, b) -> lessThan(a, succ(b))
   [by discharge hyp]
 ```
 
@@ -1517,7 +1517,7 @@ established existential; `unpacked` exports any witness-free conclusion.
     ...
   }
 @exported |
-  less_than(a, b)
+  lessThan(a, b)
   [by unpacked use-witness]
 ```
 
@@ -1532,7 +1532,7 @@ write N arms, not a hand-nested `common_conclusion` tree.
   q1 = q2
   case tri-q1q2 {
     @arm-lt |
-      assume less_than(q1, q2) {
+      assume lessThan(q1, q2) {
         ...
         @out |
           q1 = q2
@@ -1545,7 +1545,7 @@ write N arms, not a hand-nested `common_conclusion` tree.
           [by hypothesis arm-eq]
       }
     @arm-gt |
-      assume less_than(q2, q1) {
+      assume lessThan(q2, q1) {
         ...
         @out |
           q1 = q2
@@ -1668,9 +1668,9 @@ old forms; they are no longer rule words — use `cite`.)
 witness fact of an enclosing `unpack` block. One ref: the block label.
 
 ```2b4m
-assume less_than(a, b) {
+assume lessThan(a, b) {
   @h |
-    less_than(a, b)
+    lessThan(a, b)
     [by hypothesis <this-block-label>]
 }
 ```
@@ -1731,7 +1731,7 @@ eigenvariable `u` may not escape — a conclusion mentioning `u` is a kernel err
 
 ```2b4m
 @exported |
-  less_than(a, b)          // no `u` here
+  lessThan(a, b)          // no `u` here
   [by unpacked use-witness]
 ```
 
@@ -1911,7 +1911,7 @@ throwaway `-rule`/`-at-args` labels.
 ```2b4m
 // forall a, d; d>0 -> exists q,r; a = dq+r ∧ 0≤r<d, applied at (a, d):
 @decomposed |
-  exists q: Int; exists r: Int; a = add(mul(d, q), r) and (is_nonneg(r) and less_than(r, d))
+  exists q: Int; exists r: Int; a = add(mul(d, q), r) and (is_nonneg(r) and lessThan(r, d))
   [using specialize divisionAlgorithmExists(a, d) d-is-positive]
 ```
 
@@ -2360,10 +2360,10 @@ direction argument to get wrong.
 
 ```2b4m
 @the-bound-fails |
-  not (forall m: Real; less_or_equal(n, m) -> less_or_equal(apply(f, m), bound))
+  not (forall m: Real; lessOrEqual(n, m) -> lessOrEqual(apply(f, m), bound))
   [by hypothesis given-the-bound-fails]
 @a-counterexample |
-  exists m: Real; not (less_or_equal(n, m) -> less_or_equal(apply(f, m), bound))
+  exists m: Real; not (lessOrEqual(n, m) -> lessOrEqual(apply(f, m), bound))
   [using quantifier_negation the-bound-fails]
 ```
 
@@ -2395,7 +2395,7 @@ one opaque atom to it, so a negated quantifier and its dual are two unrelated at
 Linear arithmetic over Nat.
 
 `[using arithmetic refs...]` decides goals over `ZERO`, `ONE`, `succ`, `add`,
-`mul`-by-literal, `=`, `!=`, and `less_than`, with full propositional
+`mul`-by-literal, `=`, `!=`, and `lessThan`, with full propositional
 structure and quantifiers over Nat; anything else becomes an opaque
 propositional atom in an SMT-style combination. The vocabulary is
 recognized by those well-known names in the current scope, and
@@ -2412,7 +2412,7 @@ reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel.
 
 ```2b4m
 @conc-in |
-  less_than(a, succ(b))
+  lessThan(a, succ(b))
   [using arithmetic have]
 ```
 
@@ -2583,7 +2583,7 @@ that name — is still refused with the line it is declared on.
 obligations it discharges:
 
 ```
-$ printf 'model NatIsOrdered {\n  order.Ordered: Nat\n  order.less_than: less_than\n  order.lessThanTransitive <- lessThanTransitive\n}\n' \
+$ printf 'model NatIsOrdered {\n  order.Ordered: Nat\n  order.lessThan: lessThan\n  order.lessThanTransitive <- lessThanTransitive\n}\n' \
     | 2b4m edit new-fact ordered.b4m --after trichotomy
 added model 'NatIsOrdered' after `trichotomy` (a model needs no manifest entry)
 check --fast: OK (ordered.b4m) — structure holds; plain `2b4m check` is the finish line
@@ -2671,11 +2671,11 @@ number** or an enclosing **theorem + step-label** pair.
 
 ```
 $ 2b4m debug accelerant tests/cases/tactics/farkas/farkas.b4m belowBothWaysIsAbsurd conclusion
-theorem arithmetic: forall a: Nat; forall b: Nat; less_than(a, b) -> less_than(b, a) -> less_than(a, a)
+theorem arithmetic: forall a: Nat; forall b: Nat; lessThan(a, b) -> lessThan(b, a) -> lessThan(a, a)
 proof
   ...
       @s8 |
-        less_than(a, a)
+        lessThan(a, a)
         [by modus_ponens s7 s2]
   ...
 qed

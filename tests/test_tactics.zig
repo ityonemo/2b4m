@@ -1117,7 +1117,7 @@ pub fn addTests(
         \\tests/cases/tactics/cooper/cooper_gap_raw.b4m:28:12: error: 'arithmetic' is valid but no certifier could prove it here:
         \\  - equation/order/exists: form not in certification scope
         \\  - mixed-skeleton: form not in certification scope
-        \\  - farkas: theory lacks symbol 'less_than'
+        \\  - farkas: theory lacks symbol 'lessThan'
         \\  - cooper: form not in certification scope
         \\use --fast to accept the accelerated verdict
         \\

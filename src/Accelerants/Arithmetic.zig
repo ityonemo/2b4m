@@ -50,7 +50,7 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     _ = self;
     _ = w;
     const loc = c.rule.start;
-    const wk = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub", "less_than", "nonneg" };
+    const wk = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub", "lessThan", "nonneg" };
     const fid = site.ctx.fileOf(site.file).?;
     var refs: std.ArrayList(RefScan.Ref) = .empty;
     for (wk) |name| {
@@ -106,7 +106,7 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId) Error!S
     if (s.one == null) s.one = resolveArithSym(site, "ONE", .constant);
     if (s.neg == null) s.neg = resolveArithSym(site, "neg", .oper);
     if (s.sub == null) s.sub = resolveArithSym(site, "sub", .oper);
-    if (s.less_than == null) s.less_than = resolveArithSym(site, "less_than", .pred);
+    if (s.less_than == null) s.less_than = resolveArithSym(site, "lessThan", .pred);
 
     const anchor = s.succ orelse s.add orelse s.zero orelse s.one orelse s.mul orelse s.sub orelse s.neg;
     if (anchor) |sym| s.nat = @enumFromInt(@intFromEnum(site.ctx.interner.symResult(@enumFromInt(@intFromEnum(sym)))));
@@ -188,7 +188,7 @@ fn collectArithSyms(site: *Site, id: TermId, s: *Symbols) Error!void {
                 else if (std.mem.eql(u8, name, "mul")) s.mul = a.sym //
                 else if (std.mem.eql(u8, name, "neg")) s.neg = a.sym //
                 else if (std.mem.eql(u8, name, "sub")) s.sub = a.sym //
-                else if (std.mem.eql(u8, name, "less_than")) s.less_than = a.sym //
+                else if (std.mem.eql(u8, name, "lessThan")) s.less_than = a.sym //
                 else if (std.mem.eql(u8, name, "nonneg")) s.nonneg = a.sym;
                 try site.pool.pushChildren(&stack, wa, node);
             },
@@ -533,7 +533,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
             .valid => {
                 // every link declined; name each one's reason (the farkas link needs the order
                 // predicate, the others decline on shape).
-                const farkas_reason: []const u8 = if (symbols.less_than == null) "theory lacks symbol 'less_than'" else "form not in certification scope";
+                const farkas_reason: []const u8 = if (symbols.less_than == null) "theory lacks symbol 'lessThan'" else "form not in certification scope";
                 return site.fail(c.rule.start, "'arithmetic' is valid but no certifier could prove it here:\n  - equation/order/exists: form not in certification scope\n  - mixed-skeleton: form not in certification scope\n  - farkas: {s}\n  - cooper: form not in certification scope\nuse --fast to accept the accelerated verdict", .{farkas_reason});
             },
             .countermodel => |cm| return arithCountermodelFail(site, c.rule.start, cm, abs),

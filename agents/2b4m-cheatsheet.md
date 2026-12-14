@@ -42,7 +42,7 @@ falls, and two failures live beyond it — the second is the one that surprises 
    verdict; strict demands the proof. Sometimes benign (the goal IS true, no certifier
    covers its shape — `arithmetic` says "valid but no certifier could prove it here").
    Sometimes the decision was reasoning over a vocabulary that does not mean what it
-   assumes: `add`, `mul`, `ZERO`, `succ`, `less_than`, `nonneg` are bound by well-known
+   assumes: `add`, `mul`, `ZERO`, `succ`, `lessThan`, `nonneg` are bound by well-known
    NAME, with no check the symbol obeys the laws the decision needs. Strict still rejects
    that — its certificate must discharge against DECLARED AXIOMS — but from inside `--fast`
    the two look identical, since both are a true verdict with no certificate. **The decision
@@ -408,7 +408,7 @@ qed
 - `=` / `!=` are term comparisons, NOT boolean ops — never need parens against a connective (`x = y and p` parses as `(x = y) and p`).
 - Quantifier binders end with `;`: `forall a, b: Nat; …`, `exists w: Nat; …`.
 - No infix minus, ever — write `sub(a, b)`. On ℕ `sub` is GUARDED
-  (`requires less_or_equal(b, a)`), so each use owes that from a proved step in scope; for
+  (`requires lessOrEqual(b, a)`), so each use owes that from a proved step in scope; for
   stepping back by one prefer `prev(n)` (`requires n != ZERO`), whose disequation guard is
   usually already in hand. `monus` (truncated subtraction, floors at zero) is the total option
   where the index genuinely runs past.
