@@ -120,6 +120,14 @@ A truly generic list of variables, none of which has a role, may take the first 
 letter with an index: `x1`, `x2`, `x3`, `x4`; `a1` … `a4`; `z1` … `z4`. Never use an indexed
 name for a variable that has a role.
 
+When generic variables fall into meaningful groups, give each group its own allowed letter
+and index within it: `x1`, `x2`, `y1`, `y2` for two pairs of reals. Group the way the
+mathematics does: coordinates are grouped by point, (`x1`, `y1`), (`x2`, `y2`). If there
+aren't enough allowed letters for the groups, use descriptive words.
+
+Never merge separate ideas into one indexed list: `x1`, `x2`, `x3`, `scale` stays that way,
+and does not become `x1`, `x2`, `x3`, `x4`.
+
 - A `fix` reuses the statement's own binder name.
 - No shadowing.
 - A conceptual variable fixed again in a disjoint subproof takes an index (`a`, `a2`).
