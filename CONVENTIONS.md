@@ -90,6 +90,7 @@ Single letters are reserved by what the variable is:
 | `x`, `y`, `z` | reals and rationals |
 | `a`, `b` | the endpoints of an interval, [a, b] |
 | `t` | a time-like real, such as the parameter of a curve (`x(t)`, `y(t)`) |
+| `d` | a distance; two distances are `d1` and `d2` |
 | `r` | a radius |
 | `z`, `w` | complex numbers |
 | `s` | the complex variable of an L-function or Dirichlet series |
