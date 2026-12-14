@@ -161,18 +161,24 @@ pub fn allProven(self: *FactKV, io: std.Io, arena: std.mem.Allocator) std.mem.Al
     return out.items;
 }
 
-/// SUCCESS transition: the claiming task proved `key`, so mint its fact token (carrying
-/// its `kind` + the `formula` it asserts) and flip the entry in_flight -> proven. Returns
-/// the fact `Index`. The mint nests the InternPool write-mutex inside the FactKV exclusive
-/// lock (order FactKV -> InternPool). Callers then wake anyone parked on the claiming
-/// task's index (engine-side).
-pub fn publish(self: *FactKV, io: std.Io, key: Key, kind: InternPool.Key.Kind, formula: InternPool.TermOff, loc: u32) std.mem.Allocator.Error!InternPool.Index {
+/// SUCCESS, step 1 of 2: mint the fact token (carrying its `kind` + the `formula` it asserts)
+/// WITHOUT making it visible — `key` stays in_flight, so no lookup can see the fact yet. The
+/// caller records every side table keyed by the fact (axiom/hole taint, origin, proof parent)
+/// and only THEN `commit`s. The order is the point: a fact turns visible the instant it is
+/// `.proven`, and a concurrent citer resolving it before its axiom taint is recorded inherits
+/// nothing — the cited axioms then read as unused.
+pub fn mint(self: *FactKV, key: Key, kind: InternPool.Key.Kind, formula: InternPool.TermOff, loc: u32) std.mem.Allocator.Error!InternPool.Index {
+    // the fact's name IS its identity key's name; loc comes from the caller (declaration site).
+    return self.pool.mintFact(kind, formula, key.name, loc);
+}
+
+/// SUCCESS, step 2 of 2: flip `key` in_flight -> proven, binding the fact `mint` returned.
+/// From here on every lookup sees it. Callers then wake anyone parked on the claiming task's
+/// index (engine-side).
+pub fn commit(self: *FactKV, io: std.Io, key: Key, fact: InternPool.Index) std.mem.Allocator.Error!void {
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
-    // the fact's name IS its identity key's name; loc comes from the caller (declaration site).
-    const index = try self.pool.mintFact(kind, formula, key.name, loc);
-    try self.map.put(self.pool.arena, key, .{ .proven = index });
-    return index;
+    try self.map.put(self.pool.arena, key, .{ .proven = fact });
 }
 
 /// A SCHEMA (a fact WITH params) resolves through the fact table like any axiom/theorem, but
@@ -262,10 +268,16 @@ test "FactKV demand table: claim -> in_flight -> publish -> proven; the entry pr
         try kv.claimOrLookup(io, k, other_task),
     );
 
-    // PUBLISH on success: in-flight -> proven, minting the fact token (kind + formula).
+    // MINT on success: the fact token (kind + formula) exists but is NOT yet visible.
     // formula = a reified-term `extra` offset (Step 3); any u32 works for this round-trip.
     const formula: InternPool.TermOff = 5;
-    const fact = try kv.publish(io, k, .theorem, formula, 0);
+    const fact = try kv.mint(k, .theorem, formula, 0);
+    try std.testing.expectEqual(
+        FactKV.Outcome{ .in_flight = my_task },
+        try kv.claimOrLookup(io, k, other_task),
+    );
+    // COMMIT: in-flight -> proven.
+    try kv.commit(io, k, fact);
     try std.testing.expectEqual(InternPool.Key.Kind.theorem, pool.keyOf(fact).fact.kind);
     try std.testing.expectEqual(formula, pool.keyOf(fact).fact.formula);
     try std.testing.expectEqual(k.name, pool.keyOf(fact).fact.name);

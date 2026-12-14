@@ -361,9 +361,11 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
             // an axiom is a LEAF: its assertion IS the fact. It SEEDS the axiom taint (it rests
             // on itself), and its declaring file is recorded so `--axioms` can cite file:line.
             const off = try st.prove.pool.reify(st.goal.?, self.interner);
-            const fact = try self.facts.publish(self.io, key, .axiom, off, st.goal_loc);
+            // mint, record, THEN commit: the fact must not be visible before its taint is.
+            const fact = try self.facts.mint(key, .axiom, off, st.goal_loc);
             try self.recordAxiomTaint(fact, try self.arena.dupe(InternPool.Index, &.{fact}));
             try self.recordAxiomOrigin(fact, .{ .name = task.name, .file = task.file, .loc = st.goal_loc });
+            try self.facts.commit(self.io, key, fact);
         },
         .theorem => |t| return proveSteps(self, task, h, st, key, t.steps),
         .instance => |i| {
@@ -375,7 +377,7 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
             // racks this task at all — so there is no per-instance trust bit here.)
             if (i.steps) |steps| return proveSteps(self, task, h, st, key, steps);
             const off = try st.prove.pool.reify(st.goal.?, self.interner);
-            const fact = try self.facts.publish(self.io, key, .theorem, off, st.goal_loc);
+            const fact = try self.facts.mint(key, .theorem, off, st.goal_loc);
             try self.recordProofParent(fact, task.parent); // proof tree: an instance is a node
             // an AXIOM-schema's instance is a trusted monomorphization: it rests on the schema
             // itself. Seed the axiom taint with the schema's LOCATOR (what `--axioms` reports
@@ -387,6 +389,7 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
             };
             try axs.appendSlice(self.arena, st.prove.axioms_used.items);
             if (axs.items.len > 0) try self.recordAxiomTaint(fact, axs.items);
+            try self.facts.commit(self.io, key, fact);
         },
         .hole => |hh| {
             // a hole is treated as an AXIOM everywhere except HERE: publish the leaf (its
@@ -396,7 +399,7 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
             // summary — publishing here lets us reach + report all hole sites, not just the
             // first. See [[hole-mechanism]].
             const off = try st.prove.pool.reify(st.goal.?, self.interner);
-            const fact = try self.facts.publish(self.io, key, .axiom, off, st.goal_loc);
+            const fact = try self.facts.mint(key, .axiom, off, st.goal_loc);
             try self.recordHoleReached(.{ .name = hh.name, .file = task.file, .loc = st.goal_loc, .cites = hh.cites });
             // a hole is an axiom to the kernel, so it seeds the axiom taint like one; the
             // `--axioms` report tells the two apart by consulting `holes_reached`.
@@ -405,6 +408,7 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
             // the hole rests on ITSELF (the taint seed) — so any dependent inheriting this fact's
             // taint records this hole in its blast-radius.
             try self.recordHoleTaint(fact, try self.arena.dupe(InternPool.StrId, &.{hh.name}));
+            try self.facts.commit(self.io, key, fact);
         },
     }
 }
@@ -471,7 +475,8 @@ fn proveSteps(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *State, k
         .done => {
             if (!try st.prove.finish(st.goal.?, st.goal_loc)) return; // no publish
             const off = try st.prove.pool.reify(st.goal.?, self.interner);
-            const fact = try self.facts.publish(self.io, key, .theorem, off, st.goal_loc);
+            // mint, record, THEN commit: the fact must not be visible before its taint is.
+            const fact = try self.facts.mint(key, .theorem, off, st.goal_loc);
             try self.recordProofParent(fact, task.parent); // proof tree: a proved theorem is a node
             // record any `using` words this proof ADMITTED (`--fast`) against the fact, for the
             // summary's trust disclosure. Empty in strict mode (nothing admitted).
@@ -482,6 +487,7 @@ fn proveSteps(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *State, k
             // record the AXIOMS this proof transitively rests on (the `--axioms` report only).
             if (st.prove.axioms_used.items.len > 0)
                 try self.recordAxiomTaint(fact, st.prove.axioms_used.items);
+            try self.facts.commit(self.io, key, fact);
         },
     }
 }
