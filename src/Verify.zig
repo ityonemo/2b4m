@@ -98,6 +98,17 @@ pub const Word = enum {
 /// The set of `using` words TRUSTED (accelerated, cert not built). Empty = strict (the default:
 /// everything kernel-checked). Populated by the CLI `--fast` parsing.
 trusted: Word.Set = Word.Set.initEmpty(),
+/// WITHIN-ROOTS mode: prove the ROOT files strictly and take every other file's theorems at
+/// their statements, as if they were axioms. A strict check of one file otherwise follows its
+/// citations into every file they reach and proves those theorems too, so its verdict depends
+/// on the health of the whole import graph. Under this mode the verdict is about the root files
+/// alone: every certificate generated inside them is still built and kernel-checked, but a
+/// citation that leaves them is admitted at its statement. A theorem transferred through a
+/// model is still proved — re-proving it under the model is what the model is for.
+///
+/// INTERNAL: no CLI flag sets it. `2b4m edit prune` gates with it, because an edit to one file
+/// cannot break another file's proofs, so checking them is cost without information.
+within_roots: bool = false,
 /// `--library` mode: the file set is a published LIBRARY, not a working directory, so the
 /// stricter publishing rules apply — no axiom nothing rests on, and the per-file STRUCTURE
 /// rule (a `.b4m` file's header declares its whole assumption surface before any proof).

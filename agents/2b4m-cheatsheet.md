@@ -171,6 +171,9 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
 **The gate is `check --fast`, so `check --fast: OK` is not a finished proof** — it says the
 structure holds (steps compose, blocks discharge, references resolve), which is the damage
 class a structural edit does. Plain `2b4m check` is still the finish line.
+**Except `prune`, whose gate is STRICT within the file**: an accelerant's generated proof can
+cite a `fact` alias no token spells, which `--fast` would miss. If the full prune breaks that
+check, prune retries keeping every `fact` alias and lists the ones it kept.
 
 **THREE check policies, sorted by "do you expect this to check?"** `rename`/`prune`/`replace`
 REVERT on failure (a broken transformation is never wanted).

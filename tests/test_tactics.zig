@@ -803,7 +803,7 @@ pub fn addTests(
     // the polynomial tactic on a thin theory (no ring lemmas): it EMITS the certificate citing
     // the well-known lemmas by name (no produce-time lookup); the generated schema's ProveTask
     // then can't resolve them, failing "reference not found" at the `polynomial` step.
-    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:25:12: error: the generated proof of this step cites 'mulAddDistribRight', which is not in scope here; alias it from the theory that states it (`theorem mulAddDistribRight = <module>.mulAddDistribRight`)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:25:12: error: the generated proof of this step cites 'mulAddDistribRight', which is not in scope here; alias it from the theory that states it (`fact mulAddDistribRight = <module>.mulAddDistribRight`)\n");
 
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" },
         \\OK: 7 declarations, 1 theorems proven
@@ -836,7 +836,7 @@ pub fn addTests(
     // citing the well-known AC triple by name (no produce-time lookup); the generated schema's
     // ProveTask can't resolve them, failing "reference not found" at the `assoc_commut` step.
     // (--fast is SUSPENDED during the demand rebuild — strict-only, so it errors identically.)
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_oracle.b4m" }, "tests/cases/tactics/assoc/assoc_commut_oracle.b4m:19:12: error: the generated proof of this step cites 'addIsAssociative', which is not in scope here; alias it from the theory that states it (`theorem addIsAssociative = <module>.addIsAssociative`)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_oracle.b4m" }, "tests/cases/tactics/assoc/assoc_commut_oracle.b4m:19:12: error: the generated proof of this step cites 'addIsAssociative', which is not in scope here; alias it from the theory that states it (`fact addIsAssociative = <module>.addIsAssociative`)\n");
     // `--fast-only assoc_commut_all` ADMITS the step: `assoc_commut` accepts it on its own fast
     // check and never RESOLVES the cited lemma, so the strict-only "reference not found" is not
     // raised. Trusting the accelerant means accepting its steps unproved — the missing lemma
@@ -1023,7 +1023,7 @@ pub fn addTests(
 
     // a relation opaque only because it hides a nonlinear term is
     // reported honestly as outside the fragment, not as a false countermodel
-    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_frag.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_frag.b4m:18:12: error: the generated proof of this step cites 'mulIsCommutative', which is not in scope here; alias it from the theory that states it (`theorem mulIsCommutative = <module>.mulIsCommutative`)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_frag.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_frag.b4m:18:12: error: the generated proof of this step cites 'mulIsCommutative', which is not in scope here; alias it from the theory that states it (`fact mulIsCommutative = <module>.mulIsCommutative`)\n");
 
     // Milestone D: the SMT combination — mixed goals, one accelerated-tactic name
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/smt/smt.b4m" },
@@ -1076,7 +1076,7 @@ pub fn addTests(
     // and hides the one-alias fix). Guards the equation certifier's decline reason.
     ctx.fail(
         &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m" },
-        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:51:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`theorem addLeftSwap = <module>.addLeftSwap`)\n",
+        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:51:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`fact addLeftSwap = <module>.addLeftSwap`)\n",
     );
 
     // opaque compound leaves: `add(f(x), sub(g(y), f(x))) = g(y)` — foreign

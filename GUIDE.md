@@ -2461,6 +2461,15 @@ discharge, the references resolve. It does **not** drill into certificates, so
 `check --fast: OK` is not a finished proof; plain `2b4m check` remains the finish
 line (see "`--fast` IS A STRUCTURAL CHECK UP TO A TRUST BOUNDARY" above).
 
+**`prune` is the exception: its gate is STRICT, within the file.** It removes names, and an
+accelerant's generated proof cites some names (`addIsAssociative`, for one) that no source
+token spells, so such an alias reads as uncited. A `--fast` run never generates that proof and
+would pass the removal. So `prune` builds every certificate in the file, while taking any
+citation into another file at its statement — removing an alias here cannot break a proof
+there. When the full prune fails that check, `prune` retries once keeping every `fact` alias
+(the only kind a generated proof cites) and reports the ones it kept; the dead aliases of every
+other kind still go. It reports `check (strict, within the file): OK`.
+
 **THREE CHECK POLICIES, because what the check is FOR differs by operation.** The
 question that sorts them is "do you expect this edit to check?"
 

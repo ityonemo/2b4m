@@ -755,7 +755,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
         // well-known lemma by name and the citing file has no such name in scope.
         const loc_file = task.loc_file orelse task.file;
         if (self.fileOf(loc_file)) |lfid| if (self.syntheticAtAnySpace(lfid, task.loc)) {
-            try demandDiag(self, task, "the generated proof of this step cites '{s}', which is not in scope here; alias it from the theory that states it (`theorem {s} = <module>.{s}`)", .{ name, name, name });
+            try demandDiag(self, task, "the generated proof of this step cites '{s}', which is not in scope here; alias it from the theory that states it (`fact {s} = <module>.{s}`)", .{ name, name, name });
             return null;
         };
         // a MANGLED definition-clause name never appeared in source, so echoing it would name
@@ -789,6 +789,12 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
                     try demandDiag(self, task, "'{s}' is a schema; use `[using instantiation {s}(...)]`, not a fact citation", .{ self.interner.stringBytes(task.name), self.interner.stringBytes(task.name) });
                     return null;
                 }
+                // WITHIN-ROOTS: a theorem outside the root files is admitted at its statement —
+                // a leaf, exactly like an axiom — unless it is being transferred under a model.
+                if (self.verify.within_roots and
+                    (task.model == InternPool.Index.none or task.model == .universe) and
+                    !self.isRootFile(fid))
+                    break :blk .{ .axiom = .{ .formula = l.fact.formula } };
                 break :blk .{ .theorem = .{ .formula = l.fact.formula, .steps = l.steps } };
             },
             .alias => {

@@ -2397,19 +2397,3 @@ the fixes above; re-measure first).
 
 Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
 and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
-
-## 57. `edit prune` drops a `fact` alias that only an accelerant's generated proof cites
-
-`prune` counts a declaration as used when another TOKEN in the file spells its name. An
-accelerant's generated certificate cites some lemmas by WELL-KNOWN NAME (`addIsAssociative`,
-for one), and no source token spells that citation. So a `fact` alias that only an accelerant
-reaches looks uncited and gets pruned. Prune's own `check --fast` gate trusts the accelerant
-without generating the certificate, so it passes; plain `check` then fails at the step that
-needs the certificate.
-
-**What to do now:** after any `edit prune`, run plain `2b4m check <file>` (or the library gate),
-not just the `--fast` gate prune runs. Restore an alias the strict check reports missing.
-
-**The fix would be** for prune's view of "used" to include the well-known names the file's
-accelerated steps cite. One way is to run the strict check as prune's gate; another is to ask
-the accelerant layer which names it binds by default.

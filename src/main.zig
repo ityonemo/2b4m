@@ -347,22 +347,54 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     // when that is where we wrote.
     const check_path = target;
     var verify: b4m.Verify = .{};
-    // THE GATE IS `--fast`, deliberately: this runs on every edit, so it has to be
-    // cheap enough not to be skipped. What that buys is the structural guarantee —
-    // the steps compose, the blocks discharge, the references resolve — which is
+    // THE GATE IS `--fast` for every operation but `prune`, deliberately: this runs on every
+    // edit, so it has to be cheap enough not to be skipped. What that buys is the structural
+    // guarantee — the steps compose, the blocks discharge, the references resolve — which is
     // exactly the class of damage a structural edit does. It does NOT drill into
-    // certificates, so a `check: OK` here is not a finished proof; the report says
-    // so, and plain `2b4m check` remains the finish line.
-    verify.trusted = b4m.Verify.Word.all();
+    // certificates, so a `check: OK` here is not a finished proof; the report says so, and
+    // plain `2b4m check` remains the finish line.
+    //
+    // `prune` IS THE EXCEPTION: it removes NAMES, and an accelerant's generated proof cites
+    // some names that no source token spells — so a `--fast` run, which never generates that
+    // proof, passes a prune that broke the file. Its gate is STRICT, and WITHIN THE FILE
+    // (`within_roots`): every certificate in the file is built, while a citation into another
+    // file is taken at its statement, since removing an alias here cannot break a proof there.
+    const strict_gate = op == .prune;
+    if (strict_gate) verify.within_roots = true else verify.trusted = b4m.Verify.Word.all();
     const roots: []const b4m.Context.Root = &.{.{ .path = check_path }};
-    const checked = b4m.checkProject(io, arena, roots, null, readRaw, .filesystem, verify, std_root, false, false) catch null;
+    var checked = b4m.checkProject(io, arena, roots, null, readRaw, .filesystem, verify, std_root, false, false) catch null;
+    var check_ok = if (checked) |c| c.ok() else false;
+    var report_text = result.text;
 
-    const check_ok = if (checked) |c| c.ok() else false;
+    // PRUNE'S RETRY: only a `fact` alias can be cited by a generated proof, so when the full
+    // prune breaks the strict check, prune again keeping every `fact` alias. One extra check,
+    // and the dead aliases of every other kind still go.
+    if (!check_ok and op == .prune) {
+        const retry = try b4m.edit.pruneWith(arena, source, .{ .keep_facts = true });
+        const retry_source = retry.source orelse source;
+        if (retry.ok and !std.mem.eql(u8, retry_source, edited)) {
+            try Io.Dir.cwd().writeFile(io, .{ .sub_path = target, .data = retry_source });
+            const rechecked = b4m.checkProject(io, arena, roots, null, readRaw, .filesystem, verify, std_root, false, false) catch null;
+            if (if (rechecked) |c| c.ok() else false) {
+                checked = rechecked;
+                check_ok = true;
+                report_text = retry.text;
+            } else {
+                // the facts were not the problem; report the full prune's failure
+                try Io.Dir.cwd().writeFile(io, .{ .sub_path = target, .data = edited });
+            }
+        }
+    }
+
     var fw: Io.File.Writer = .init(if (check_ok) .stdout() else .stderr(), io, &buf);
     const w = &fw.interface;
-    try w.writeAll(result.text);
+    try w.writeAll(report_text);
     if (check_ok) {
-        try w.print("check --fast: OK ({s}) — structure holds; plain `2b4m check` is the finish line\n", .{target});
+        if (strict_gate) {
+            try w.print("check (strict, within the file): OK ({s})\n", .{target});
+        } else {
+            try w.print("check --fast: OK ({s}) — structure holds; plain `2b4m check` is the finish line\n", .{target});
+        }
         try w.flush();
         return 0;
     }

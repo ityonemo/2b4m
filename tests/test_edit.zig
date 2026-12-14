@@ -22,6 +22,8 @@ const Ctx = @import("Ctx.zig");
 
 const subject = "tests/cases/edit/subject.b4m";
 const prunable = "tests/cases/edit/prunable.b4m";
+/// three `fact` aliases cited only by an accelerant's generated proof, and one dead `const`.
+const accelerant_alias = "tests/cases/edit/accelerant-alias.b4m";
 /// models `std/order.b4m` over ℕ. Its `model` block is LOAD-BEARING — the theorem below it
 /// transfers through the block — so an edit that disturbs the block fails the check rather
 /// than merely reformatting it.
@@ -86,6 +88,19 @@ pub fn addTests(
     ctx.okContains(&.{ "edit", "prune", prunable, "--dry-run" }, "ZERO");
     ctx.okContains(&.{ "edit", "prune", prunable, "--dry-run" }, "ONE");
     ctx.okContains(&.{ "edit", "prune", subject, "--dry-run" }, "nothing to prune");
+
+    // A `fact` alias whose only citer is an accelerant's GENERATED proof reads as uncited, and
+    // a `--fast` gate never generates that proof, so it would wave the removal through. Prune's
+    // gate is strict (within the file), so it sees the break, keeps the `fact` aliases, and
+    // still takes the alias that really is dead. Exit 0 means the kept result checked.
+    ctx.okContains(
+        &.{ "edit", "prune", accelerant_alias, "--into", "zig-out/edit-accelerant-pruned.b4m" },
+        "const ZERO",
+    );
+    ctx.okContains(
+        &.{ "edit", "prune", accelerant_alias, "--into", "zig-out/edit-accelerant-pruned-2.b4m" },
+        "kept 3 uncited `fact` alias(es)",
+    );
 
     // -- replace ----------------------------------------------------------------
     // AMBIGUITY IS AN ERROR — the whole point over `s.replace(old, new)`.
@@ -423,7 +438,6 @@ pub fn addTests(
         new_theorem,
         "at most one",
     );
-
 
     // -- delete-lemma -----------------------------------------------------------
     // LEMMAS ONLY, and the restriction is the soundness argument: a lemma is

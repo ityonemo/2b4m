@@ -479,10 +479,23 @@ pub fn replace(arena: Allocator, source: []const u8, spec: []const u8) Allocator
 /// nothing cites may still be the file's whole point (the library's own exports),
 /// so removing one is a mathematical decision, not a mechanical repair.
 pub fn prune(arena: Allocator, source: []const u8) Allocator.Error!Result {
+    return pruneWith(arena, source, .{});
+}
+
+pub const PruneOptions = struct {
+    /// Leave every `fact` alias in place. An accelerant's generated proof cites some facts by
+    /// WELL-KNOWN NAME, which no source token spells, so a `fact` alias can read as uncited and
+    /// still be load-bearing. The gate retries with this set when the full prune breaks the
+    /// strict check — the other kinds of alias are never cited that way.
+    keep_facts: bool = false,
+};
+
+pub fn pruneWith(arena: Allocator, source: []const u8, options: PruneOptions) Allocator.Error!Result {
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
 
     var dead: std.ArrayList(Decl) = .empty;
+    var kept: std.ArrayList(Decl) = .empty;
     for (decls) |d| {
         switch (d.kind) {
             .sort, .konst, .oper, .pred, .fact, .define => {},
@@ -496,18 +509,30 @@ pub fn prune(arena: Allocator, source: []const u8) Allocator.Error!Result {
             if (tok.tag != .identifier and tok.tag != .kebab_identifier) continue;
             if (spelled(source, tok, d.name)) uses += 1;
         }
-        if (uses == 0) try dead.append(arena, d);
+        if (uses != 0) continue;
+        if (d.kind == .fact and options.keep_facts) {
+            try kept.append(arena, d);
+        } else {
+            try dead.append(arena, d);
+        }
     }
 
+    var report: std.Io.Writer.Allocating = .init(arena);
+    if (kept.items.len != 0) {
+        report.writer.print("kept {d} uncited `fact` alias(es) — pruning them broke the strict check, and a generated proof may cite any of them by name; remove one by hand only if the check stays green without it:\n", .{kept.items.len}) catch return error.OutOfMemory;
+        for (kept.items) |d| {
+            report.writer.print("  line {d}: fact {s}\n", .{ line(source, d.name_start), d.name }) catch return error.OutOfMemory;
+        }
+    }
     if (dead.items.len == 0) {
-        return .{ .source = null, .text = "nothing to prune: every declaration is cited\n", .ok = true };
+        report.writer.writeAll("nothing to prune: every declaration is cited\n") catch return error.OutOfMemory;
+        return .{ .source = null, .text = try report.toOwnedSlice(), .ok = true };
     }
 
     var spans: std.ArrayList(Span) = .empty;
     for (dead.items) |d| try spans.append(arena, lineSpan(source, d.start, d.end));
     const pruned = try excise(arena, source, spans.items);
 
-    var report: std.Io.Writer.Allocating = .init(arena);
     report.writer.print("pruned {d} uncited declaration(s):\n", .{dead.items.len}) catch return error.OutOfMemory;
     for (dead.items) |d| {
         report.writer.print("  line {d}: {s} {s}\n", .{ line(source, d.name_start), d.kind.spelling(), d.name }) catch return error.OutOfMemory;

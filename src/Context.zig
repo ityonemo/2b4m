@@ -202,9 +202,11 @@ parse_state: Segmented(ParseState) = .empty,
 /// the root FileId (its theorems are the roots of demand).
 root_file: FileId = undefined,
 /// The files this run was ASKED ABOUT — one for a single-file check, N for a directory. Set
-/// by whoever racks the roots; the ENGINE never consults it (a file's tasks say what to do).
-/// It exists for REPORTING: the summary counts, the axiom report and the hole blast-radius all
-/// walk "the files the user named". `root_file` is the first entry.
+/// by whoever racks the roots, all before the workers start, and never changed after — so it is
+/// read without a lock. It exists for REPORTING (the summary counts, the axiom report and the
+/// hole blast-radius all walk "the files the user named"), and for the one engine decision that
+/// depends on it: `Verify.within_roots`, which proves only these files' theorems. `root_file`
+/// is the first entry.
 root_files: std.ArrayList(FileId) = .empty,
 /// ACCELERATED facts (`--fast`): a published fact Index -> the set of `using` words its proof
 /// ADMITTED (trusted, not proved). Populated at publish from the ProveTask's `prove.admitted`;
@@ -788,6 +790,12 @@ pub fn fileOf(self: *const Context, file: InternPool.Index) ?FileId {
     lock.lock();
     defer lock.unlock();
     return self.pool_file.get(file);
+}
+
+/// Is `fid` one of the files this run was asked about? Lock-free: `root_files` is complete
+/// before any worker runs.
+pub fn isRootFile(self: *const Context, fid: FileId) bool {
+    return std.mem.indexOfScalar(FileId, self.root_files.items, fid) != null;
 }
 
 pub fn fileList(self: *const Context, arena: std.mem.Allocator) std.mem.Allocator.Error![]const diagnostics.FileSrc {
