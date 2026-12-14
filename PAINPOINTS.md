@@ -2413,13 +2413,3 @@ not just the `--fast` gate prune runs. Restore an alias the strict check reports
 **The fix would be** for prune's view of "used" to include the well-known names the file's
 accelerated steps cite. One way is to run the strict check as prune's gate; another is to ask
 the accelerant layer which names it binds by default.
-
-## 58. `edit insert-step`/`insert-block`/`delete-step` cannot address an `exercise`
-
-All three locate their target with `findTheorem`, which accepts `.theorem` and `.lemma` only, so
-a step in an `exercise` is reported as `no theorem named '<x>' in this file`. The examples
-files are where most exercises live, and an unused step there has to be removed with
-`edit replace` instead.
-
-**The fix:** accept `.exercise` in `findTheorem` (`src/edit.zig`); the three callers need no
-other change.

@@ -529,7 +529,9 @@ const Anchor = struct {
 fn findTheorem(decls: []const Decl, name: []const u8) ?Decl {
     for (decls) |d| {
         switch (d.kind) {
-            .theorem, .lemma => {},
+            // every proof-carrying declaration: an exercise's steps are addressed exactly
+            // as a theorem's are
+            .theorem, .lemma, .exercise => {},
             else => continue,
         }
         if (std.mem.eql(u8, d.name, name)) return d;
@@ -607,7 +609,7 @@ pub fn insertStep(
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
     const thm = findTheorem(decls, theorem) orelse
-        return err(arena, "no theorem named '{s}' in this file\n", .{theorem});
+        return err(arena, "no theorem, lemma or exercise named '{s}' in this file\n", .{theorem});
     const anchor = findAnchor(source, toks, thm, before) orelse
         return err(arena, "no step labeled '{s}' in theorem '{s}'\n", .{ before, theorem });
 
@@ -680,7 +682,7 @@ pub fn insertBlock(
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
     const thm = findTheorem(decls, theorem) orelse
-        return err(arena, "no theorem named '{s}' in this file\n", .{theorem});
+        return err(arena, "no theorem, lemma or exercise named '{s}' in this file\n", .{theorem});
     const anchor = findAnchor(source, toks, thm, before) orelse
         return err(arena, "no step labeled '{s}' in theorem '{s}'\n", .{ before, theorem });
 
@@ -1248,7 +1250,7 @@ pub fn deleteStep(
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
     const thm = findTheorem(decls, theorem) orelse
-        return err(arena, "no theorem named '{s}' in this file\n", .{theorem});
+        return err(arena, "no theorem, lemma or exercise named '{s}' in this file\n", .{theorem});
     const span = stepSpan(source, toks, thm, label) orelse
         return err(arena, "no step labeled '{s}' in theorem '{s}'\n", .{ label, theorem });
 
@@ -2211,4 +2213,40 @@ test "delete-lemma leaves one blank line between its neighbours, not two" {
         \\qed
         \\
     , r.source.?);
+}
+
+test "the step operations address an exercise as well as a theorem" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // An examples file holds `exercise` declarations, which carry proofs exactly as a theorem
+    // does, so delete-step and insert-step must find their steps the same way.
+    const source =
+        \\theory peano <<< "std/peano.b4m"
+        \\sort Nat = peano.Nat
+        \\
+        \\exercise reflexive: forall n: Nat; n = n
+        \\proof
+        \\  @unused |
+        \\    forall n: Nat; n = n
+        \\    [by cite peano.reflexive]
+        \\  @conclusion |
+        \\    forall n: Nat; n = n
+        \\    [by cite peano.reflexive]
+        \\qed
+        \\
+    ;
+    const deleted = try deleteStep(arena, source, "reflexive", "unused");
+    try std_testing.expect(deleted.ok);
+    try std_testing.expect(std.mem.indexOf(u8, deleted.source.?, "@unused") == null);
+
+    const inserted = try insertStep(arena, deleted.source.?, "reflexive", "conclusion",
+        \\@again |
+        \\forall n: Nat; n = n
+        \\[by cite peano.reflexive]
+    );
+    try std_testing.expect(inserted.ok);
+    try std_testing.expect(std.mem.indexOf(u8, inserted.source.?, "@again") != null);
 }
