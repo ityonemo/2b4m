@@ -16,7 +16,7 @@ The trust is disclosed, never silent:
   inherits the accelerated-tactic names **transitively**;
 - the summary reports the split on its own line:
 
-      OK: 9 declarations, 5 theorems proven
+      OK: 9 declarations, 5 facts proven
         — NOT FULLY VERIFIED: 3 theorem(s) accelerated (admitted, not proved): tautology
 
 - by default `2b4m check` **rejects every accelerated step with a located

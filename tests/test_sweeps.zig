@@ -64,7 +64,7 @@ pub fn addTests(
     // numbers, so the stdout verdict is pinned exactly and the stderr trace only by its
     // footer (a checked run must state SOME expectation for a stream it writes to).
     const traced = ctx.run(&.{ "check", "--trace-facts", "tests/cases/cli/single_theorem.b4m", "good" });
-    traced.expectStdOutEqual("OK: 7 declarations, 1 theorems proven\n");
+    traced.expectStdOutEqual("OK: 7 declarations, 1 facts proven\n");
     traced.expectStdErrMatch("--- end trace ---\n");
     traced.expectExitCode(0);
 
@@ -78,7 +78,7 @@ pub fn addTests(
     // now. (agents/debug-guide.md shows the wider by-hand sweep over a directory; the corpus
     // is deterministic under chaos today, and this keeps the cheapest witness in the suite.)
     const holes_report =
-        \\OK: 16 declarations, 4 theorems proven
+        \\OK: 16 declarations, 4 facts proven
         \\  — rests on 4 axiom(s):
         \\      holeAlpha  (tests/cases/namespaces/holes_many.b4m:18)  — HOLE
         \\      holeBravo  (tests/cases/namespaces/holes_many.b4m:19)  — HOLE

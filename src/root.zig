@@ -115,7 +115,7 @@ const Counts = struct {
 
 /// A single-theorem check that named a SCHEMA proves nothing: a schema is checked at its
 /// instantiations by design (its ProveTask only publishes a locator), so the run would end
-/// "0 theorems proven" with no word of why. Say so, at the declaration. (A missing name is
+/// "0 facts proven" with no word of why. Say so, at the declaration. (A missing name is
 /// the racked task's own diagnostic; an axiom is a legitimate statement-elaborating task.)
 fn noteSchemaRoot(ctx: *Context, theorem: ?[]const u8) !void {
     const t = theorem orelse return;
@@ -171,7 +171,7 @@ pub const CheckResult = struct {
     file: ast.File,
     sink: *diagnostics.Sink,
     declarations: usize,
-    theorems_proven: usize,
+    facts_proven: usize,
 
     pub fn ok(self: *const CheckResult) bool {
         return self.sink.list.items.len == 0;
@@ -221,7 +221,7 @@ pub fn checkSourceTheorem(arena: std.mem.Allocator, source: []const u8, theorem:
         .file = context.parsed.get(@intFromEnum(context.root_file)),
         .sink = context.sink,
         .declarations = context.declarations,
-        .theorems_proven = counts.proven,
+        .facts_proven = counts.proven,
     };
 }
 
@@ -231,7 +231,7 @@ pub const ProjectResult = struct {
     files: []const diagnostics.FileSrc,
     sink: *diagnostics.Sink,
     declarations: usize,
-    theorems_proven: usize,
+    facts_proven: usize,
     /// theorems whose imported proofs were trusted (not re-checked). Currently always 0 —
     /// import-proof re-checking is not a distinct trust axis on the demand path (an imported
     /// theorem is proved by its own ProveTask; `--fast import` only admits the CITATION).
@@ -484,7 +484,7 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .sink = loaded.sink,
         .proved_list = proved_list,
         .declarations = loaded.declarations,
-        .theorems_proven = counts.proven,
+        .facts_proven = counts.proven,
         .theorems_trusted = 0,
         .theorems_accelerated = counts.accelerated,
         .accelerated_names = counts.accelerated_names,
@@ -710,14 +710,14 @@ test "a single-theorem check proves only the named theorem; the file's other pro
     // the whole file: the broken proof is diagnosed.
     const whole = try checkSource(arena, single_theorem_source);
     try std.testing.expect(!whole.ok());
-    // just `good`: clean, one theorem proven — `broken` is never run.
+    // just `good`: clean, one fact proven — `broken` is never run.
     const good = try checkSourceTheorem(arena, single_theorem_source, "good");
     try std.testing.expect(good.ok());
-    try std.testing.expectEqual(@as(usize, 1), good.theorems_proven);
+    try std.testing.expectEqual(@as(usize, 1), good.facts_proven);
     // just `broken`: its diagnosis, nothing else.
     const broken = try checkSourceTheorem(arena, single_theorem_source, "broken");
     try std.testing.expect(!broken.ok());
-    try std.testing.expectEqual(@as(usize, 0), broken.theorems_proven);
+    try std.testing.expectEqual(@as(usize, 0), broken.facts_proven);
 }
 
 test "a single-theorem check: a missing name is the racked task's diagnostic; an axiom elaborates; a schema is noted" {
@@ -731,7 +731,7 @@ test "a single-theorem check: a missing name is the racked task's diagnostic; an
     // an axiom is a legitimate root task (its statement is elaborated); nothing is PROVED.
     const axiom = try checkSourceTheorem(arena, single_theorem_source, "pq");
     try std.testing.expect(axiom.ok());
-    try std.testing.expectEqual(@as(usize, 0), axiom.theorems_proven);
+    try std.testing.expectEqual(@as(usize, 0), axiom.facts_proven);
     const schema = try checkSourceTheorem(arena, "sort T\npred p(x: T)\nintheory sch\ntheorem sch(prop(T)): forall x: T; prop(x) -> prop(x)\nproof\n  @conclusion |\n    forall x: T; prop(x) -> prop(x)\n    [using tautology]\nqed\n", "sch");
     try std.testing.expectEqual(@as(usize, 1), schema.sink.list.items.len);
     try std.testing.expectEqualStrings("'sch' is a schema; it is checked at its instantiations — check a theorem that instantiates it", schema.sink.list.items[0].message);
@@ -790,7 +790,7 @@ test "library: an axiom no root theorem rests on is unused; one reached through 
     };
     const r = try checkSources(arena, &files, true);
     try std.testing.expect(r.ok());
-    try std.testing.expectEqual(@as(usize, 3), r.theorems_proven);
+    try std.testing.expectEqual(@as(usize, 3), r.facts_proven);
     // `spare` alone is unused: zeroEven is cited, evenInduction is instantiated (a schema
     // reached through its locator), and the report names the site.
     try std.testing.expectEqual(@as(usize, 1), r.unused_axioms.len);

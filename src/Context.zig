@@ -854,7 +854,7 @@ pub fn loadRoots(self: *Context, roots: []const Root) !FileId {
 /// would add an error to every failing file. `Engine.Wedged.in_cycle` is exactly that split.
 ///
 /// Why this must exist: without it a citation cycle is SILENT — the theorems are simply never
-/// proved, the run looks quiescent, and `2b4m check` prints `OK: 0 theorems proven` and exits
+/// proved, the run looks quiescent, and `2b4m check` prints `OK: 0 facts proven` and exits
 /// 0. Silence must never imply verification.
 /// Collect every name a step tree CITES, for the uncited-lemma filter. Syntactic and coarse
 /// on purpose: it answers "would this have been demanded had the schema been instantiated",

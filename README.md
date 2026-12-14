@@ -83,7 +83,7 @@ leak-detecting allocator or the runtime safety checks. `2b4m --help` prints whic
 are running.
 
 ```
-OK: 18 declarations, 6 theorems proven (1 accelerated: arithmetic)
+OK: 18 declarations, 6 facts proven (1 accelerated: arithmetic)
 ```
 
 A proof is a sequence of labeled steps, each justified by a rule:
@@ -147,7 +147,7 @@ literate proof document is a first-class, checkable artifact. See
 
 ```
 $ 2b4m check examples/literate.md
-OK: 6 declarations, 1 theorems proven
+OK: 6 declarations, 1 facts proven
 ```
 
 The `2b4m query` commands (below) also understand `.md` — they extract the same

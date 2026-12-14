@@ -22,7 +22,7 @@ pub fn addTests(
     // the banner fires. Under the default mode below they build kernel-checked
     // certificates (no acceleration).
     ctx.ok(&.{ "check", "--fast", "examples/peano.b4m" },
-        \\OK: 21 declarations, 6 theorems proven
+        \\OK: 21 declarations, 6 facts proven
         \\  — NOT FULLY VERIFIED: 6 theorem(s) accelerated (admitted, not proved): simplify, arithmetic
         \\
     );

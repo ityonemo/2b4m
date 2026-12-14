@@ -294,7 +294,7 @@ pub fn addTests(
     // --fast trusts the transfer wholesale (remap the source theorem, α-match the
     // goal, taint accelerated: model) — checks nothing about the source proof.
     ctx.ok(&.{ "check", "--fast", "tests/cases/model/model_transfer.b4m" },
-        \\OK: 17 declarations, 1 theorems proven
+        \\OK: 17 declarations, 1 facts proven
         \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): model
         \\
     );
@@ -311,7 +311,7 @@ pub fn addTests(
     // proof is NOT re-materialized), disclosed via the NOT-FULLY-VERIFIED banner. Scoped to
     // `model` so the banner lists just that word.
     ctx.ok(&.{ "check", "--fast-only", "model", "tests/cases/model/model_recurse.b4m" },
-        \\OK: 19 declarations, 2 theorems proven
+        \\OK: 19 declarations, 2 facts proven
         \\  — NOT FULLY VERIFIED: 2 theorem(s) accelerated (admitted, not proved): model
         \\
     );
@@ -575,7 +575,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_source.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema.b4m" });
     ctx.ok(&.{ "check", "--fast-only", "model", "tests/cases/model/schema/model_schema.b4m" },
-        \\OK: 16 declarations, 2 theorems proven
+        \\OK: 16 declarations, 2 facts proven
         \\  — (--fast set given, but no step used a trusted word — fully verified)
         \\
     );
@@ -631,11 +631,11 @@ pub fn addTests(
     // "uncited code isn't checked"; a future --library mode would catch it. Both modes pass (no
     // step is admitted → --fast adds only the "no trusted word used" note).
     ctx.ok(&.{ "check", "tests/cases/schema/schema_wellformed_bad.b4m" },
-        \\OK: 13 declarations, 1 theorems proven
+        \\OK: 13 declarations, 1 facts proven
         \\
     );
     ctx.ok(&.{ "check", "--fast", "tests/cases/schema/schema_wellformed_bad.b4m" },
-        \\OK: 13 declarations, 1 theorems proven
+        \\OK: 13 declarations, 1 facts proven
         \\  — (--fast set given, but no step used a trusted word — fully verified)
         \\
     );
@@ -818,7 +818,7 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:25:12: error: the generated proof of this step cites 'mulAddDistribRight', which is not in scope here; alias it from the theory that states it (`fact mulAddDistribRight = <module>.mulAddDistribRight`)\n");
 
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" },
-        \\OK: 7 declarations, 1 theorems proven
+        \\OK: 7 declarations, 1 facts proven
         \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): polynomial_quantified
         \\
     );
@@ -828,7 +828,7 @@ pub fn addTests(
     // which pool.args aliases — the old code read a dangling arg slice and
     // panicked. Must check clean under --fast (never crash).
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oob.b4m" },
-        \\OK: 7 declarations, 1 theorems proven
+        \\OK: 7 declarations, 1 facts proven
         \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): polynomial_quantified
         \\
     );
@@ -854,7 +854,7 @@ pub fn addTests(
     // raised. Trusting the accelerant means accepting its steps unproved — the missing lemma
     // surfaces only in a strict run. Disclosed via the banner.
     ctx.ok(&.{ "check", "--fast-only", "assoc_commut_all", "tests/cases/tactics/assoc/assoc_commut_oracle.b4m" },
-        \\OK: 5 declarations, 1 theorems proven
+        \\OK: 5 declarations, 1 facts proven
         \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): assoc_commut_quantified
         \\
     );
@@ -961,7 +961,7 @@ pub fn addTests(
     // --fast builds no demand graph, so it reports nothing — which is what keeps the two modes
     // agreeing BOTH ways (PAINPOINTS 52). Measured when this was wrong: 763 false reports
     // across std/ against zero in strict.
-    ctx.ok(&.{ "check", "--fast", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "OK: 7 declarations, 1 theorems proven\n  \xe2\x80\x94 NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): specialize\n");
+    ctx.ok(&.{ "check", "--fast", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "OK: 7 declarations, 1 facts proven\n  \xe2\x80\x94 NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): specialize\n");
     // TWO LAZY CONSTRUCTS ARE SUBTRACTED FROM THAT REPORT, because neither is elaborated unless
     // used, so a lemma reachable only through one is never demanded while still being reachable
     // by a future caller. A theorem-SCHEMA's body (instantiated on demand)…
@@ -1014,7 +1014,7 @@ pub fn addTests(
 
     // Milestone C: arithmetic accelerated tactic — Presburger quantifier elimination
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic.b4m" },
-        \\OK: 14 declarations, 4 theorems proven
+        \\OK: 14 declarations, 4 facts proven
         \\  — NOT FULLY VERIFIED: 4 theorem(s) accelerated (admitted, not proved): arithmetic
         \\
     );
@@ -1025,7 +1025,7 @@ pub fn addTests(
     // fixture has no ring lemmas in scope to certify with; strict certification
     // is exercised over the real integer theory in the std corpus.)
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_integer.b4m" },
-        \\OK: 25 declarations, 8 theorems proven
+        \\OK: 25 declarations, 8 facts proven
         \\  — NOT FULLY VERIFIED: 8 theorem(s) accelerated (admitted, not proved): arithmetic
         \\
     );
@@ -1039,7 +1039,7 @@ pub fn addTests(
 
     // Milestone D: the SMT combination — mixed goals, one accelerated-tactic name
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/smt/smt.b4m" },
-        \\OK: 11 declarations, 2 theorems proven
+        \\OK: 11 declarations, 2 facts proven
         \\  — NOT FULLY VERIFIED: 2 theorem(s) accelerated (admitted, not proved): arithmetic
         \\
     );
@@ -1124,7 +1124,7 @@ pub fn addTests(
     );
     // ...and --fast accepts the accelerated verdict, marking the theorem accelerated.
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/cooper/cooper_gap_raw.b4m" },
-        \\OK: 16 declarations, 1 theorems proven
+        \\OK: 16 declarations, 1 facts proven
         \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): arithmetic
         \\
     );

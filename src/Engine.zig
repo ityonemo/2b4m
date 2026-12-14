@@ -644,7 +644,7 @@ test "wedged: two tasks parked on each other are reported as a CYCLE" {
     // The real shape of a citation cycle: task A demands B (racks it) and suspends on it;
     // B, running, demands A — which already exists and is parked — and suspends on THAT.
     // Neither can ever complete, the run queue drains, and `run` returns as if quiescent.
-    // This is what made two mutually-citing theorems print "OK: 0 theorems proven", exit 0.
+    // This is what made two mutually-citing theorems print "OK: 0 facts proven", exit 0.
     const Shared = struct { a: ?TaskIndex = null, b: ?TaskIndex = null };
     const Tasks = struct {
         fn a(ctx: *Context, payload: *anyopaque, h: *Handle) std.mem.Allocator.Error!void {

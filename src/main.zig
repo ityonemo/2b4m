@@ -1170,9 +1170,9 @@ pub fn main(init: std.process.Init) !u8 {
     const out = &fw.interface;
     // ONE aggregate line: a directory adds its file count.
     if (is_dir) {
-        try out.print("OK: {d} files, {d} declarations, {d} theorems proven", .{ result.files_checked, result.declarations, result.theorems_proven });
+        try out.print("OK: {d} files, {d} declarations, {d} facts proven", .{ result.files_checked, result.declarations, result.facts_proven });
     } else {
-        try out.print("OK: {d} declarations, {d} theorems proven", .{ result.declarations, result.theorems_proven });
+        try out.print("OK: {d} declarations, {d} facts proven", .{ result.declarations, result.facts_proven });
     }
     // --fast trust disclosure. When at least one step was ACTUALLY ADMITTED (a trusted `using`
     // word accepted it without a kernel-checked proof), the result is NOT fully verified — say so
