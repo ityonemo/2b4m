@@ -772,7 +772,7 @@ pub fn main(init: std.process.Init) !u8 {
         try out.writeAll(
             \\2b4m — a proof checker
             \\
-            \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--list-proved[=PATH]] [--chaos[=SEED]] [--perf] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
+            \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--list-proved[=PATH]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
             \\       2b4m fmt [--check] <file.b4m|.md>
             \\       2b4m lint <file.b4m|.md>
             \\       2b4m index <file.b4m>
@@ -804,8 +804,8 @@ pub fn main(init: std.process.Init) !u8 {
             \\CITATION with run-varying task indices. Synthetic accelerant
             \\instances and model transfers are excluded: their names and
             \\their very existence are demand-order dependent.
-            \\--perf prints the run's performance counters (nodes created, expansions,
-            \\kernel steps, tasks…) after it finishes, whatever the verdict.
+            \\Engine-developer flags (--perf, --perf-memory, --audit-task-arenas,
+            \\--chaos) are described in DEBUG.md.
             \\--axioms additionally reports what the proof BOTTOMS OUT IN: every
             \\axiom it transitively rests on, with the site each was declared at.
             \\A `hole` is an axiom as far as the kernel is concerned, so it is
@@ -887,7 +887,6 @@ pub fn main(init: std.process.Init) !u8 {
         return 0;
     }
     const std_root = init.environ_map.get("B4M_STD_DIR") orelse "std";
-    b4m.setMemtrack(init.environ_map.get("B4M_MEMTRACK") != null);
     if (args.len >= 2 and std.mem.eql(u8, args[1], "fmt")) {
         return fmtCommand(arena, args[2..]);
     }
@@ -906,7 +905,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 2 and std.mem.eql(u8, args[1], "edit")) {
         return editCommand(arena, std_root, args[2..]);
     }
-    const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--chaos[=SEED]] [--perf] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n       2b4m lint <file.b4m|.md>\n" ++
+    const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n       2b4m lint <file.b4m|.md>\n" ++
         "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
     if (args.len < 3 or !std.mem.eql(u8, args[1], "check")) {
         return fail(usage, .{});
@@ -945,6 +944,10 @@ pub fn main(init: std.process.Init) !u8 {
             library = true;
         } else if (std.mem.eql(u8, arg, "--perf")) {
             perf = true;
+        } else if (std.mem.eql(u8, arg, "--perf-memory")) {
+            b4m.perfmem.on = true;
+        } else if (std.mem.eql(u8, arg, "--audit-task-arenas")) {
+            verify.audit_task_arenas = true;
         } else if (std.mem.eql(u8, arg, "--trace-facts")) {
             verify.trace_facts = true;
         } else if (std.mem.eql(u8, arg, "--list-proved")) {
@@ -1025,17 +1028,20 @@ pub fn main(init: std.process.Init) !u8 {
     } else &.{.{ .path = root_path, .theorem = split.theorem }};
 
     var result = try b4m.checkProject(io, arena, roots, null, readRaw, .filesystem, verify, std_root, axioms, library);
-    // MEMSTATS probe (TEMPORARY): total reserved bytes of the process-lifetime `init.arena`
-    // (= ctx.arena, never reset). If this is ~RSS, the durable run arena IS the 19 GB — and we
-    // then find WHICH structure on it dominates.
-    if (b4m.memtrackEnabled()) std.debug.print("[memstats] init.arena total reserved = {d}MB\n", .{init.arena.queryCapacity() >> 20});
-    b4m.memtrackReport();
     // `--perf`: the counters, printed whatever the verdict (a failing run is still a measurement).
     if (perf) {
         var pbuf: [4096]u8 = undefined;
         var pfw: Io.File.Writer = .init(.stderr(), io, &pbuf);
         try b4m.perf.report(&pfw.interface);
         try pfw.interface.flush();
+    }
+    // `--perf-memory`: the allocator report. The run arena is `init.arena`, never reset, so its
+    // final reserved size is its peak.
+    if (b4m.perfmem.on) {
+        var mbuf: [4096]u8 = undefined;
+        var mfw: Io.File.Writer = .init(.stderr(), io, &mbuf);
+        try b4m.perfmem.report(io, &mfw.interface, init.arena.queryCapacity());
+        try mfw.interface.flush();
     }
     // `--trace-facts`: the citation trace, printed as one block BEFORE the verdict so it is
     // readable even when the run then fails (which is the case it exists for).

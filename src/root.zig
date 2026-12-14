@@ -45,17 +45,8 @@ pub const debug = @import("debug.zig");
 
 pub const ReadFileFn = Context.ReadFileFn;
 pub const perf = @import("perf.zig");
+pub const perfmem = @import("perfmem.zig");
 
-/// MEMSTATS (TEMPORARY): print the top ctx.arena allocation sites. See memtrack.zig.
-pub fn memtrackReport() void {
-    @import("memtrack.zig").report();
-}
-pub fn setMemtrack(v: bool) void {
-    @import("memtrack.zig").on = v;
-}
-pub fn memtrackEnabled() bool {
-    return @import("memtrack.zig").on;
-}
 
 const builtin = @import("builtin");
 /// Program-wide THREAD-SAFE general-purpose allocator — the backing for TRANSIENT scratch arenas
@@ -78,9 +69,15 @@ fn newContext(
     verify: Verify,
     std_root: []const u8,
 ) !*Context {
-    // MEMSTATS (TEMPORARY): wrap the durable arena so every ctx.arena allocation is attributed
-    // to its caller; `memtrack.report()` prints the top sites at run end. Finds the 22 GB hog.
-    const arena = @import("memtrack.zig").wrap(arena_in);
+    // `--perf-memory`: count what the run asks of each allocator. Off, these are the plain
+    // allocators and nothing here is in any allocation path. The wrappers live on the run arena,
+    // which outlives everything allocated through them.
+    const arena = if (perfmem.on) try perfmem.wrap(arena_in, arena_in, .run) else arena_in;
+    const run_gpa = if (perfmem.on) try perfmem.wrap(arena_in, gpa(), .gpa) else gpa();
+    // `--audit-task-arenas`: task arenas draw from the page allocator, so a freed task's pages
+    // are unmapped and a stale read faults (see `Verify.audit_task_arenas`).
+    const task_source = if (verify.audit_task_arenas) std.heap.page_allocator else gpa();
+    const task_backing = if (perfmem.on) try perfmem.wrap(arena_in, task_source, .task_chunks) else task_source;
     const sink = try arena.create(diagnostics.Sink);
     sink.* = .init(arena);
     const interner = try arena.create(InternPool);
@@ -88,7 +85,8 @@ fn newContext(
     const context = try arena.create(Context);
     context.* = .{
         .arena = arena,
-        .gpa = gpa(), // program-wide thread-safe GPA for transient scratch (see `gpa`)
+        .gpa = run_gpa, // program-wide thread-safe GPA for transient scratch (see `gpa`)
+        .task_backing = task_backing,
         .io = io,
         .sink = sink,
         .interner = interner,
@@ -490,18 +488,6 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
     // allows). DEPENDENTS (blast-radius) = the ROOT theorems whose proof transitively rests on
     // the hole (from `hole_taint`); built by scanning the root theorems once.
     const ctx = loaded.context;
-    // MEMSTATS probe (TEMPORARY): peak concurrent-live scratch. Compare `peak_arena_MB` to the
-    // process RSS: if close, the task pools ARE the peak; if RSS is far higher, another
-    // structure is the hog.
-    {
-        const extra_b = @as(usize, ctx.interner.extra.count()) * @sizeOf(u32);
-        const items_b = @as(usize, ctx.interner.items.count()) * @sizeOf(InternPool.Item);
-        const str_b = @as(usize, ctx.interner.string_bytes.count());
-        if (@import("memtrack.zig").enabled()) {
-            std.debug.print("[memstats] interner: extra={d}MB items={d}MB strings={d}MB\n", .{ extra_b >> 20, items_b >> 20, str_b >> 20 });
-            std.debug.print("[memstats] pools: peak_live={d}  peak_arena_bytes={d}MB\n", .{ ctx.peak_pools, ctx.peak_arena_bytes >> 20 });
-        }
-    }
     // hole-name StrId -> the root theorem names that rest on it.
     var deps: std.AutoHashMapUnmanaged(InternPool.StrId, std.ArrayList([]const u8)) = .empty;
     for (ctx.root_files.items) |rf| {

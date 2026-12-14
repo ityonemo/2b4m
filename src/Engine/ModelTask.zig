@@ -621,6 +621,7 @@ fn fixtureCtx(arena: std.mem.Allocator, io: std.Io, path: []const u8, src: []con
     ctx.* = .{
         .arena = arena,
         .gpa = arena, // test fixture: arena doubles as the scratch GPA
+        .task_backing = arena,
         .io = io,
         .sink = sink,
         .interner = interner,

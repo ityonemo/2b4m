@@ -35,6 +35,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../../ast.zig");
 const perf = @import("../../perf.zig");
+const perfmem = @import("../../perfmem.zig");
 const lexer = @import("../../lexer.zig");
 const InternPool = @import("../../InternPool.zig");
 const StrId = InternPool.StrId;
@@ -47,14 +48,9 @@ const Context = @import("../../Context.zig");
 const Walk = @import("Walk.zig");
 const RefScan = @import("RefScan.zig");
 
-/// The allocator backing each task's `task_arena` — `ctx.gpa` in production (see `init`).
-///
-/// AUDIT TRICK, kept for anyone revisiting a suspected arena-lifetime bug: temporarily set
-/// `init` to `.init(std.heap.page_allocator)` instead of `.init(ctx.gpa)`. A freed arena's
-/// pages are then `munmap`'d, so a stale pointer into a concluded task's scratch FAULTS on
-/// the next read instead of silently reading recycled bytes — pinning a misclassified
-/// transient site at the exact access. The whole corpus checks clean under it today; flip
-/// back to the GPA for the real build (page granularity is wasteful for many small arenas).
+// Each task's `task_arena` draws its chunks from `ctx.task_backing` (see `init`). To audit an
+// arena lifetime, run with `--audit-task-arenas`: the backing becomes the page allocator, so a
+// stale read into a concluded task's scratch faults at the access.
 const Elab = @import("Elab.zig");
 const Schema = @import("Schema.zig");
 const Accelerants = @import("../../Accelerants.zig");
@@ -107,6 +103,9 @@ pool: *term.Pool,
 /// Drawn from `ctx.gpa` in production. The audit note on `init` explains the temporary
 /// page-allocator backing that poisons freed scratch, for catching a misclassified site.
 task_arena: *std.heap.ArenaAllocator,
+/// The allocator this task's code uses: `task_arena`'s, or under `--perf-memory` that same
+/// arena behind a `task` counter. Everything that dies at conclusion goes through this.
+task_alloc: std.mem.Allocator,
 /// SYNTHESIS CERTIFICATE CACHE, keyed by the accelerant step's `loc` (the rule-token offset).
 /// This task RE-DRIVES its whole walk on every resume (~29x), re-running each accelerant's
 /// producer — which delaborates the entire synthetic proof into `ast.Expr` nodes (the measured
@@ -210,27 +209,23 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
     // poisoning trick). The Prove and its Pool live ON that arena too — they are the task's,
     // and nothing holds them past conclusion (`deinit` copies what it needs out first).
     const task_arena = try ctx.gpa.create(std.heap.ArenaAllocator);
-    task_arena.* = .init(ctx.gpa);
-    const p = try task_arena.allocator().create(Prove);
-    const pool = try task_arena.allocator().create(term.Pool);
-    pool.* = .init(task_arena.allocator(), ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
-    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .source = source, .file = file, .ns = ns };
+    task_arena.* = .init(ctx.task_backing);
+    // under `--perf-memory`, what this task's code asks of its arena is counted as `task`.
+    const task_alloc = if (perfmem.on) try perfmem.wrap(task_arena.allocator(), task_arena.allocator(), .task) else task_arena.allocator();
+    const p = try task_alloc.create(Prove);
+    const pool = try task_alloc.create(term.Pool);
+    pool.* = .init(task_alloc, ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
+    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .source = source, .file = file, .ns = ns };
     p.known = .{ .blocks = &p.low_blocks };
     // kernel block 0 = the root proof body; sealed in finish().
-    try p.low_blocks.append(task_arena.allocator(), .{
+    try p.low_blocks.append(task_alloc, .{
         .parent = null,
         .label = try ctx.interner.internString("proof"),
         .kind = .root,
         .first_step = 0,
         .last_step = 0,
     });
-    try p.ordinal_block.append(task_arena.allocator(), @enumFromInt(0));
-    // MEMSTATS: register this live arena.
-    ctx.side_lock.lock();
-    ctx.live_pools += 1;
-    if (ctx.live_pools > ctx.peak_pools) ctx.peak_pools = ctx.live_pools;
-    ctx.live_arenas.append(ctx.gpa, task_arena) catch {};
-    ctx.side_lock.unlock();
+    try p.ordinal_block.append(task_alloc, @enumFromInt(0));
     return p;
 }
 
@@ -238,13 +233,13 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
 /// (`task_arena`), NOT `ctx.arena`. Migrating the per-task bookkeeping (the kernel lowering,
 /// the KB, the local scratch) onto this is what drains the run arena's permanent growth.
 fn ta(self: *Prove) std.mem.Allocator {
-    return self.task_arena.allocator();
+    return self.task_alloc;
 }
 
 /// Public view of this task's transient-scratch allocator, for the ProveTask wrapper to put
 /// the State/Walk (also task-local, also dead at conclusion) on it rather than `ctx.arena`.
 pub fn taskArena(self: *Prove) std.mem.Allocator {
-    return self.task_arena.allocator();
+    return self.task_alloc;
 }
 
 /// Release this task's scratch. Called ONCE, from the engine's done-path (`Task.on_done`),
@@ -255,20 +250,6 @@ pub fn taskArena(self: *Prove) std.mem.Allocator {
 /// are touched only in Prove.zig + ProveTask.zig, never a post-conclusion path). MUST NOT
 /// run on a park: the arena survives suspends, and a resume would touch freed memory.
 pub fn deinit(self: *Prove) void {
-    // MEMSTATS: sum reserved capacity across ALL live arenas (this one included, still live),
-    // peak it, then unregister. This captures the concurrent-live scratch high-water mark.
-    self.ctx.side_lock.lock();
-    var sum: usize = 0;
-    for (self.ctx.live_arenas.items) |a| sum += a.queryCapacity();
-    if (sum > self.ctx.peak_arena_bytes) self.ctx.peak_arena_bytes = sum;
-    for (self.ctx.live_arenas.items, 0..) |a, i| {
-        if (a == self.task_arena) {
-            _ = self.ctx.live_arenas.swapRemove(i);
-            break;
-        }
-    }
-    self.ctx.live_pools -= 1;
-    self.ctx.side_lock.unlock();
     // `self` lives ON this arena: read what the teardown needs before freeing it.
     const arena = self.task_arena;
     const gpa = self.ctx.gpa;

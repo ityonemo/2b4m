@@ -2394,8 +2394,8 @@ the fixes above; re-measure first).
 - instance-path expansion cannot move to a task arena: its result is shared across instances
   through `expand_cache`.
 
-**Auditing an arena lifetime:** back `task_arena` with `std.heap.page_allocator` in
-`Prove.init`, so a stale read faults at the access instead of reading reused memory.
+**Auditing an arena lifetime:** `check --audit-task-arenas` backs every task arena with
+`std.heap.page_allocator`, so a stale read faults at the access instead of reading reused memory.
 
-`src/memtrack.zig` and its counters are inert unless `B4M_MEMTRACK` is set, and then assume `-j1`:
-they update shared maps with no locking, and at default parallelism that segfaults or hangs.
+Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
+and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.

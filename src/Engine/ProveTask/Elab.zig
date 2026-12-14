@@ -1305,6 +1305,7 @@ const World = struct {
         ctx.* = .{
             .arena = arena,
             .gpa = arena, // test fixture: arena doubles as the scratch GPA
+            .task_backing = arena,
             .io = threaded.io(),
             .sink = sink,
             .interner = interner,

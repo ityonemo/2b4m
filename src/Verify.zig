@@ -161,6 +161,10 @@ decode_instance: ?[]const u8 = null,
 /// result was identical; only how much work the demand engine redid to reach it moved. That
 /// is the determinism contract holding while its test harness was broken.
 chaos_seed: ?u64 = null,
+/// `--audit-task-arenas` (engine debugging; see DEBUG.md): back every ProveTask arena with
+/// `std.heap.page_allocator` instead of the GPA. A concluded task's pages are then unmapped,
+/// so a stale pointer into its scratch FAULTS at the access instead of reading reused memory.
+audit_task_arenas: bool = false,
 /// `-j<n>`: how many worker threads prove in parallel; null = `defaultWorkers()`.
 ///
 /// DEFAULT (user ruling 2026-09-20): `max(1, logical_cpus / 2)` — the logical CPU count

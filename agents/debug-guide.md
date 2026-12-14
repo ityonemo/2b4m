@@ -117,39 +117,6 @@ Per proof, every step whose rule *can* fall back to an accelerated verdict, at i
 `file:line:col`. A syntactic upper bound — a flagged step may still certify — so a clean
 report guarantees every step is kernel-checked, while a flagged one is only a candidate.
 
-## `--chaos[=SEED]` — does the output depend on the schedule?
-
-```
-2b4m check --chaos=42 <file | dir>
-```
-
-Shuffles the engine's scheduling order under a fixed seed. The run does the same WORK in a
-different ORDER: a different task is pulled each time, so suspensions and wakeups interleave
-differently, deterministically per seed.
-
-`--chaos` IMPLIES `-j1 --sync-io`, and it has to. A seed only picks among the tasks that are
-RUNNABLE, while the worker count and async read-completion order decide which tasks those
-are — so without pinning both, the same seed replayed a different schedule (measured: it
-bites even at `-j1`, because IO completion still varies). The verdict was never affected,
-only how much work got redone.
-
-This exists to TEST the determinism contract: output is a function of (tree, roots), never
-of scheduling — that is what the goldens encode, and what lets the engine reorder freely.
-So the check is a diff:
-
-```
-2b4m check std > base.txt
-for s in 1 2 3 7 42 99; do 2b4m check std --chaos=$s | diff base.txt - || echo "seed $s DIFFERS"; done
-```
-
-Any difference is a determinism BUG — something leaked task order into output (an
-append-ordered list printed as-is, a count taken from scheduling, a hashmap iterated into a
-message). Because it is single-threaded and seeded, the failing schedule replays exactly,
-which is why this is worth reaching for BEFORE blaming a race.
-
-Note `--trace-facts` is deliberately exempt: it is a view OF the schedule, so its output is
-*expected* to change under `--chaos`. Never put it in a golden.
-
 ## Which to reach for
 
 | symptom | tool |
@@ -159,7 +126,7 @@ Note `--trace-facts` is deliberately exempt: it is a view OF the schedule, so it
 | "reference not found" inside a generated proof | `2b4m debug accelerant` on the step |
 | a proof depends on something it shouldn't | `--axioms` |
 | is this really kernel-checked? | `2b4m debug taint`, then plain `2b4m check` |
-| output changed and the source didn't | `--chaos` sweep: if seeds disagree, it's a determinism bug |
+| output changed and the source didn't | likely an engine determinism bug: see `DEBUG.md` (`--chaos`) |
 
 ## `--fast` and strict must agree on the VERDICT
 

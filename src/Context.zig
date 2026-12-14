@@ -72,6 +72,10 @@ arena: std.mem.Allocator,
 /// recursion work-stacks + throwaway pools spin up `ArenaAllocator.init(ctx.gpa)` + `defer deinit`
 /// rather than leaking into the never-reset main arena. Distinct from `arena` by lifetime.
 gpa: std.mem.Allocator,
+/// What each ProveTask's arena draws its chunks from: the raw program GPA (`root.gpa`), or —
+/// under `--perf-memory` — that GPA behind a `task_chunks` counter, kept apart from `gpa` so a
+/// chunk is not counted twice.
+task_backing: std.mem.Allocator,
 /// The Io handle (from Zig 0.16 "juicy main" `init.io`), threaded through the entry
 /// points. Writers use it to take the InternPool write-mutex / KV RwLocks. Reads are
 /// lock-free and never need it. Single-threaded today, so locks are uncontended.
@@ -152,16 +156,6 @@ verify: Verify,
 /// (the prefix is reserved) instead of relative to the importing file
 std_root: []const u8,
 declarations: usize = 0,
-
-// MEMSTATS probe (TEMPORARY): to locate the peak RSS. `live_arena_bytes` is the running sum
-// of every live ProveTask `task_arena`'s reserved capacity (add at init, subtract at deinit);
-// `peak_arena_bytes` is its high-water mark — the most per-task scratch alive at once. Compare
-// to RSS: if they match, the pools ARE the peak; if RSS is far higher, another structure is.
-// Guarded by `side_lock`.
-live_pools: usize = 0,
-peak_pools: usize = 0,
-peak_arena_bytes: usize = 0,
-live_arenas: std.ArrayListUnmanaged(*std.heap.ArenaAllocator) = .empty,
 
 /// FILL-ON-PARSE tables, indexed by FileId (grown in lockstep with `files`, so
 /// `@intFromEnum(fid)` is the index). The engine's parse tasks populate these; the
