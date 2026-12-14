@@ -79,7 +79,7 @@ fn lessThan(_: void, a: Hit, b: Hit) bool {
 const Candidate = struct { name: []const u8, name_off: u32, kind: []const u8, sig: []const u8 };
 
 /// A searchable declaration (theorem or axiom, incl. schemas) → its name +
-/// one-line signature. Others (func/pred/import/alias/…) are skipped.
+/// one-line signature. Others (oper/pred/import/alias/…) are skipped.
 fn candidate(arena: Allocator, source: []const u8, decl: ast.Decl) Allocator.Error!?Candidate {
     return switch (decl) {
         // a theorem (incl. proof-carrying schema = theorem with params); alias skipped.

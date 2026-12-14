@@ -1,4 +1,4 @@
-//! The fetch task — the task type that produces an IDENTIFIER (sort/const/func/pred/
+//! The fetch task — the task type that produces an IDENTIFIER (sort/const/oper/pred/
 //! define/import), the non-fact sibling of ProveTask. Racked ON DEMAND when a read pass
 //! finds a name absent from IdentKV; it finds the name's DECLARATION in its file's parsed
 //! AST, assembles the identifier's pool content, mints it, and publishes the `Index` into
@@ -13,10 +13,10 @@
 //!
 //! PRODUCTION (layer 1 — Step 8 W3): plain `sort` decls (root sorts) and `import` decls
 //! (the target file was resolved at parse time via the import map). LAYER 2 (W4.5):
-//! constants, funcs and preds — their referenced SORTS are themselves DEMANDED (IdentKV
+//! constants, opers and preds — their referenced SORTS are themselves DEMANDED (IdentKV
 //! lookup; a miss racks a sub-FetchTask and SUSPENDS; resume re-runs `produce`, which is
-//! idempotent — earlier demands now hit `done`). A GUARDED func (`requires`) additionally
-//! REIFIES its precondition into the func Item's `.guard` term (`reifyGuard`): the closure of
+//! idempotent — earlier demands now hit `done`). A GUARDED oper (`requires`) additionally
+//! REIFIES its precondition into the oper Item's `.guard` term (`reifyGuard`): the closure of
 //! the precondition's refs is demanded first (it must resolve before elaboration), then a
 //! throwaway Elab elaborates it over the params (bound to `#gN` fvars) and it is reified durably.
 //! Still unsupported (diagnosed, no publish): predicated params (`where` on a param).
@@ -95,7 +95,7 @@ pub fn run(self: *Context, task: FetchTask, h: *Engine.Handle) std.mem.Allocator
 }
 
 /// Find the declaration and assemble/publish the identifier. Layer 1: root sorts +
-/// imports (no identifier references — never suspends). Layer 2: constants/funcs/preds
+/// imports (no identifier references — never suspends). Layer 2: constants/opers/preds
 /// — referenced sorts are demanded via `resolveSortDemand`, which may rack sub-fetches
 /// and SUSPEND; each resume re-enters here idempotently (earlier demands hit `done`).
 /// Record a demand-site diagnostic against the file `task.loc` is relative to — the
@@ -144,9 +144,9 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
                 },
                 // `sort A = G` → ALIAS-COLLAPSE: bind A to G's EXISTING Index (identity by
                 // origin, mints nothing), so A and G are the SAME sort everywhere — kernel
-                // terms + every func/const/pred sig referencing either coincide. (A plain
+                // terms + every oper/const/pred sig referencing either coincide. (A plain
                 // re-export is definitionally G; collapsing keeps sorts consistent with the
-                // const/func/pred aliases, which also collapse — otherwise a local `Int` and
+                // const/oper/pred aliases, which also collapse — otherwise a local `Int` and
                 // an aliased `mul`'s `integer.Int` sig would be distinct Indexes.) The GUARDED
                 // form below is the only sort alias that mints a new (refined) sort.
                 .alias => |a| {
@@ -214,16 +214,16 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
                 },
                 .alias => |a| return publishAlias(self, h, task, key, a, .constant),
             },
-            .func => |fu| switch (fu) {
+            .oper => |fu| switch (fu) {
                 .local => |d| {
                     const parts = assembleSig(self, h, task.file, source, d.params, d.result) catch |e| switch (e) {
                         error.OutOfMemory => return error.OutOfMemory,
                         error.Unresolved => return,
                     };
-                    // A GUARDED func (`requires`): reify its precondition into the Item's guard
+                    // A GUARDED oper (`requires`): reify its precondition into the Item's guard
                     // term (params as hygienic `#gN` fvars — see `reifyGuard`), so every call site
                     // substitutes the actuals and owes the resulting obligation (mirrors the
-                    // refined-sort TCC path). Unguarded funcs store `no_term`.
+                    // refined-sort TCC path). Unguarded opers store `no_term`.
                     const guard: InternPool.TermOff = if (d.requires) |req|
                         reifyGuard(self, h, task.file, source, task.name, d.params, parts.sig, req) catch |e| switch (e) {
                             error.OutOfMemory => return error.OutOfMemory,
@@ -231,7 +231,7 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
                         }
                     else
                         InternPool.no_term;
-                    _ = try self.idents.publish(self.io, key, .{ .func = .{
+                    _ = try self.idents.publish(self.io, key, .{ .oper = .{
                         .sig = parts.sig,
                         .guard = guard,
                         .param_names = parts.param_names,
@@ -240,7 +240,7 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
                     } });
                     return;
                 },
-                .alias => |a| return publishAlias(self, h, task, key, a, .func),
+                .alias => |a| return publishAlias(self, h, task, key, a, .oper),
             },
             .pred => |pr| switch (pr) {
                 .local => |d| {
@@ -280,17 +280,17 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
     }
 }
 
-/// The identifier kind an alias must resolve to (const/func/pred). Sort aliases take the
+/// The identifier kind an alias must resolve to (const/oper/pred). Sort aliases take the
 /// refined-re-export path (they carry a carrier walk), not alias-collapse.
 const AliasKind = enum {
     constant,
-    func,
+    oper,
     pred,
 
     fn matches(self: AliasKind, tag: std.meta.Tag(InternPool.Key)) bool {
         return switch (self) {
             .constant => tag == .constant,
-            .func => tag == .func,
+            .oper => tag == .oper,
             .pred => tag == .pred,
         };
     }
@@ -298,13 +298,13 @@ const AliasKind = enum {
     fn label(self: AliasKind) []const u8 {
         return switch (self) {
             .constant => "constant",
-            .func => "function",
+            .oper => "function",
             .pred => "predicate",
         };
     }
 };
 
-/// ALIAS-COLLAPSE (Foundation C): `const/func/pred LOCAL = TARGET` binds LOCAL to TARGET's
+/// ALIAS-COLLAPSE (Foundation C): `const/oper/pred LOCAL = TARGET` binds LOCAL to TARGET's
 /// EXISTING pool Index — mints nothing (identity by origin). Resolve TARGET (demanding it +
 /// following qualifiers; transitive through a chain of aliases for free, since each aliased
 /// target already resolved to its origin Index), check its kind, then publish `Mint.existing`.
@@ -548,14 +548,14 @@ fn assembleSig(self: *Context, h: *Engine.Handle, file: InternPool.Index, source
 /// The hygienic fvar name for a guard's parameter at position `i` — `#gN`. '#' cannot lex, so
 /// these never collide with a userland arg term's free variables (the capture-safety `substFvar`
 /// relies on at the call site). Position-based is enough: a guard is copied in + FULLY
-/// substituted at each call before it enters the surrounding term, so two funcs may reuse `#g0`.
+/// substituted at each call before it enters the surrounding term, so two opers may reuse `#g0`.
 fn guardParamName(self: *Context, i: usize) std.mem.Allocator.Error!InternPool.StrId {
     const bytes = try std.fmt.allocPrint(self.arena, "#g{d}", .{i});
     return self.interner.internString(bytes);
 }
 
-/// Reify a guarded func's `requires` precondition into a durable guard TERM over its PARAMS,
-/// returning the `extra` offset (an `InternPool.TermOff`) stored in the func Item. The params
+/// Reify a guarded oper's `requires` precondition into a durable guard TERM over its PARAMS,
+/// returning the `extra` offset (an `InternPool.TermOff`) stored in the oper Item. The params
 /// bind to hygienic `#gN` fvars (`guardParamName`); a call site substitutes the actual arg
 /// terms for these fvars and owes the resulting obligation (`Elab.elaborateCall`).
 ///
@@ -673,7 +673,7 @@ test "ast registry: declOf resolves parsed decls by name; a miss is null; a synt
 
     // each named decl resolves by its stamped name, to the right kind.
     try testing.expect(ctx.declOf(fid, try ctx.interner.internString("Nat")).?.* == .sort);
-    try testing.expect(ctx.declOf(fid, try ctx.interner.internString("succ")).?.* == .func);
+    try testing.expect(ctx.declOf(fid, try ctx.interner.internString("succ")).?.* == .oper);
     try testing.expect(ctx.declOf(fid, try ctx.interner.internString("refl")).?.* == .axiom);
     // an undeclared name misses cleanly.
     try testing.expect(ctx.declOf(fid, try ctx.interner.internString("Missing")) == null);
@@ -826,7 +826,7 @@ test "fetch: an undeclared name diagnoses 'reference not found' and publishes no
     try testing.expect(outcome != .done);
 }
 
-test "fetch layer 2: a func's sorts are sub-demanded; sig + param names assemble" {
+test "fetch layer 2: a oper's sorts are sub-demanded; sig + param names assemble" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -858,9 +858,9 @@ test "fetch layer 2: a func's sorts are sub-demanded; sig + param names assemble
     const nat_state = ctx.idents.lookup(io, .{ .namespace = ns, .name = try ctx.interner.internString("Nat") }).?;
     const nat = nat_state.done.index; // the sub-demanded sort published
 
-    { // func add: sig (Nat,Nat)->Nat, unguarded, param names [a,b]
+    { // oper add: sig (Nat,Nat)->Nat, unguarded, param names [a,b]
         const add_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = add }).?.done.index;
-        const c = ctx.interner.keyOf(add_ix).func;
+        const c = ctx.interner.keyOf(add_ix).oper;
         try testing.expectEqual(InternPool.no_term, c.guard);
         const sig = ctx.interner.keyOf(c.sig).sig;
         try testing.expectEqual(nat, sig.result);
@@ -913,18 +913,18 @@ test "fetch layer 2: a qualified param sort walks import -> child file's sort" {
     try testing.expectEqual(eng.racked, eng.completed);
     try testing.expectEqual(@as(usize, 0), ctx.sink.list.items.len);
 
-    // the func's arg/result sort is the CHILD file's Nat
+    // the oper's arg/result sort is the CHILD file's Nat
     const parent_ns = try ctx.interner.namespace(.universe, parent);
     const child_file = try ctx.fileIndex("/t/child.b4m");
     const child_ns = try ctx.interner.namespace(.universe, child_file);
     const nat = ctx.idents.lookup(io, .{ .namespace = child_ns, .name = try ctx.interner.internString("Nat") }).?.done.index;
     const dbl = ctx.idents.lookup(io, .{ .namespace = parent_ns, .name = double }).?.done.index;
-    const sig = ctx.interner.keyOf(ctx.interner.keyOf(dbl).func.sig).sig;
+    const sig = ctx.interner.keyOf(ctx.interner.keyOf(dbl).oper.sig).sig;
     try testing.expectEqual(nat, sig.result);
     try testing.expectEqual(nat, sig.args[0]);
 }
 
-test "fetch layer 2: a guarded func ('requires') reifies its precondition into the Item's guard" {
+test "fetch layer 2: a guarded oper ('requires') reifies its precondition into the Item's guard" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -947,7 +947,7 @@ test "fetch layer 2: a guarded func ('requires') reifies its precondition into t
     try testing.expectEqual(@as(usize, 0), ctx.sink.list.items.len);
     const ns = try ctx.interner.namespace(.universe, f);
     const dec_ix = ctx.idents.lookup(io, .{ .namespace = ns, .name = dec }).?.done.index;
-    const c = ctx.interner.keyOf(dec_ix).func;
+    const c = ctx.interner.keyOf(dec_ix).oper;
     // a guard was reified (not `no_term`); rebuild it and check it is `pos(#g0)` — the
     // precondition over the param-0 fvar, ready for a call site to substitute the actual arg.
     try testing.expect(c.guard != InternPool.no_term);

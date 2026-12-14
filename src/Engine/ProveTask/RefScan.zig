@@ -48,7 +48,7 @@ pub const Ref = struct {
     pub const Domain = enum {
         /// an axiom/theorem citation — resolved via FactKV (a ProveTask produces it)
         fact,
-        /// a sort/const/func/pred/import — resolved via IdentKV (a FetchTask produces it)
+        /// a sort/const/oper/pred/import — resolved via IdentKV (a FetchTask produces it)
         ident,
         /// a schema name in a `using instantiation` step — a fact-with-params, so resolved via
         /// FactKV (a ProveTask publishes the .schema locator, like any fact); the instantiate
@@ -101,7 +101,7 @@ pub fn scanStep(self: *Scanner, step: *const ast.Step) Allocator.Error![]const R
                 .fact => for (c.refs) |r| try self.addTok(r, .fact),
                 // `[by definition(N) f]` cites the clause axiom the parser published under
                 // the MANGLED name `definition{f}{N}` — so the read pass must demand THAT,
-                // not the bare symbol (which names a pred/func, not a fact). Re-mangling
+                // not the bare symbol (which names a pred/oper, not a fact). Re-mangling
                 // here mirrors the citation's own lookup: deterministic in (symbol, arm).
                 .definition => for (c.refs) |r| {
                     const arm: usize = if (c.schema) |a|
@@ -124,7 +124,7 @@ pub fn scanStep(self: *Scanner, step: *const ast.Step) Allocator.Error![]const R
                     // `using import(I) definition(N) I.f` cites a definition CLAUSE across the
                     // import, so the name must be MANGLED exactly as the `.definition` arm
                     // above does it — the clause was published as `definition{f}{N}`, and the
-                    // bare symbol names a pred/func, not a fact. Without this the demand
+                    // bare symbol names a pred/oper, not a fact. Without this the demand
                     // resolved to the identifier and reported "names an identifier, not an
                     // axiom/theorem", even though the parser accepts the syntax
                     // (`definition(N)` gates on `isTheoryRule`, which includes `import`).

@@ -265,7 +265,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/ring.b4m" });
 
     // the field theory (std/field.b4m): a commutative ring with unit + a partial
-    // multiplicative inverse `recip` (total func, guarded axiom x≠0 → x·recip x = 1).
+    // multiplicative inverse `recip` (total oper, guarded axiom x≠0 → x·recip x = 1).
     // MODELS std/ring.b4m to inherit the ring corpus; derives mulOneRight,
     // recipMulLeft, and noZeroDivisors (a·b=0 → a=0 or b=0). Base of the ℚ/ℝ/ℂ tower.
     ctx.okSilent(&.{ "check", "std/field.b4m" });
@@ -383,7 +383,7 @@ pub fn addTests(
     // swap: involution, permutation, own inverse), and `permutes(f, a)` — the
     // permutations OF a set — closed under identity, composition, inverse, and
     // containing every transposition of two members. Exercises aliasing a predicated
-    // sort (`sort Perm = function_invertible.InvFn`), a `func` alias of a
+    // sort (`sort Perm = function_invertible.InvFn`), a `oper` alias of a
     // definition-block symbol, and define-forwarding of another file's defines.
     ctx.okSilent(&.{ "check", "std/permutation.b4m" });
 

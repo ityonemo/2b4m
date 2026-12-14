@@ -946,8 +946,17 @@ fn reportUncitedLemmas(self: *Context) !void {
                 .local => |l| if (l.fact.params != null) try collectCited(self.arena, &excused, l.steps),
                 .alias => {},
             },
-            // a model's `<-` discharges: the LOCAL fact on the right of each arrow
-            .model => |m| for (m.obligations) |o| try excused.put(self.arena, o.target.name, {}),
+            // a model's `<-` discharges, the LOCAL fact on the right of each arrow, and its
+            // `-|` closure facts and `(…)` membership facts: every fact the model demands
+            // when it is validated, which happens only when something cites the model
+            .model => |m| {
+                for (m.obligations) |o| try excused.put(self.arena, o.target.name, {});
+                for (m.identifiers) |im| switch (im) {
+                    .basic => {},
+                    .refined_sort => |r| for (r.dischargers) |d| try excused.put(self.arena, d.name, {}),
+                    .closed_operation => |c| for (c.closure_facts) |f| try excused.put(self.arena, f.name, {}),
+                };
+            },
             else => {},
         };
     }

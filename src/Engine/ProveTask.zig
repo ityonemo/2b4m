@@ -461,7 +461,7 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     st.prove.known.missed = false;
     e.known = &st.prove.known;
     e.known_block = @enumFromInt(0);
-    e.in_statement = true; // suppress refined-sort arg obligations in the statement (guard-func only)
+    e.in_statement = true; // suppress refined-sort arg obligations in the statement (guard-oper only)
     const typed = e.requireProp(e.elaborateExpr(formula) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .done, // diagnosed; no publish (st.goal stays null)
@@ -540,7 +540,7 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
         const sym_id = self.interner.internString(parts.symbol) catch return error.OutOfMemory;
         const sym_decl = self.declOf(fid, sym_id) orelse return .not_alias;
         const sym_alias: ast.Alias = switch (sym_decl.*) {
-            .func => |f| switch (f) {
+            .oper => |f| switch (f) {
                 .alias => |x| x,
                 .local => return .not_alias,
             },
@@ -1025,7 +1025,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
         for (schema_fact.params.?) |p| {
             if (p.argSorts().len != 0) continue; // a generator param has no element to guard
             // only VALUE params reach here (generators `continue`d above), so the result token
-            // is always present — a pred/func param has already been skipped.
+            // is always present — a pred/oper param has already been skipped.
             const image = se.resolveSortTok(p.resultSort().?) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 else => break, // diagnosed into the sink; the instance proof reports it

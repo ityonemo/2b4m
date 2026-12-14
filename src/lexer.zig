@@ -29,7 +29,7 @@ pub const Token = struct {
         /// step DEFINITION; citations of the label stay bare (no `@`).
         at_label,
         /// A SYNTHETIC token (never lexed) whose `.name` is a resolved SYMBOL's InternPool
-        /// Index — a sort/const/func/pred IDENTITY, not a name to look up. Delaboration
+        /// Index — a sort/const/oper/pred IDENTITY, not a name to look up. Delaboration
         /// (kernel term → AST) emits these so a term's symbols survive re-elaboration in any
         /// namespace — a schema instantiated at another file's symbols has synthetics
         /// mentioning names that file never declared. Elab applies the ambient model to it
@@ -102,7 +102,7 @@ pub const Token = struct {
         string,
         import_arrow, // <<<
         obligation_arrow, // <- (model axiom-obligation discharge)
-        closure_turnstile, // -| (model func closure-discharge: `op -| closureFact`)
+        closure_turnstile, // -| (model oper closure-discharge: `op -| closureFact`)
         /// only emitted when `keep_comments` is set (used by `2b4m fmt`)
         comment,
         invalid,

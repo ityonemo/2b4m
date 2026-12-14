@@ -81,7 +81,7 @@ sees the whole root set, which is why it catches what per-file laziness cannot â
 the dangling-`fact` case above.
 
 It rides on per-theorem axiom taint (the facts a proof rests on). Note what that does NOT
-cover: sorts, consts, funcs and preds are used by appearing in STATEMENTS AND TERMS rather
+cover: sorts, consts, opers and preds are used by appearing in STATEMENTS AND TERMS rather
 than in a citation closure, and no symbol-usage graph exists â€” so the unused-SYMBOL half of
 the same idea is not available. Note also that a rewrite named in a `simplify` set does not
 appear in taint, so `--axioms` will not show it.

@@ -3,7 +3,7 @@
 //! THE LIFECYCLE (user ruling, 2026-09-11). A `define` is a MACRO, not an identifier: it never
 //! enters IdentKV, never mints a pool Item, is never the answer to "what is this name?". Before
 //! any AST walk that needs MEANING (FetchTask producing a decl, ProveTask's goal phase + steps,
-//! a `--fast` statement α-match, a guarded func's `requires`), the consumer runs this pass over
+//! a `--fast` statement α-match, a guarded oper's `requires`), the consumer runs this pass over
 //! the decl's AST and gets back DEFINE-FREE AST:
 //!   1. make sure every import the AST names is known — rack what is missing, suspend;
 //!   2. look every name up in the define registry (`ctx.declOf`, populated by ParseTask for
@@ -55,10 +55,10 @@ const Engine = @import("../Engine.zig");
 const FetchTask = @import("FetchTask.zig");
 
 pub const Options = struct {
-    /// names bound at the root — schema params, a func's params — shadow globals, never expand.
+    /// names bound at the root — schema params, a oper's params — shadow globals, never expand.
     scope: []const StrId = &.{},
     /// resolve the ROOT's free globals to `.symbol` identities too (demanding them): for an AST
-    /// elaborated by a throwaway Elab with no read pass of its own (a guarded func's `requires`).
+    /// elaborated by a throwaway Elab with no read pass of its own (a guarded oper's `requires`).
     symbolize_root: bool = false,
     /// the MODEL the AST will be elaborated under (a transfer): a source symbol the model maps
     /// ONTO A DEFINE (`ctx.model_define_targets`) is expanded like a define — its body in the
@@ -213,7 +213,7 @@ const Expander = struct {
         pending, // a demand is outstanding; leave the name as written this run
     };
 
-    /// Is `tok` (resolved in `env`) a define — directly, through a chain of const/func/pred
+    /// Is `tok` (resolved in `env`) a define — directly, through a chain of const/oper/pred
     /// ALIASES ending on one (followed by name through the registry: identity by origin; a
     /// looping chain is cut by the bound), or — under a model — a source symbol the model maps
     /// ONTO a define (a `.model_target` resolution: the body is the parent space's, exact)?
@@ -230,14 +230,14 @@ const Expander = struct {
         const direct = try self.resolveDeclDefine(env, tok);
         if (direct != .other) return direct;
         // model-mapped: only for names the MODEL applies to (a parent-space body is exact), and
-        // only for names the registry knows as SYMBOLS (const/func/pred, local or alias) — a fact
+        // only for names the registry knows as SYMBOLS (const/oper/pred, local or alias) — a fact
         // name in argument position (`assoc(opAssoc)`) or an unknown name is never demanded as
         // an identifier here (the elaborator/read pass own those diagnostics).
         if (self.opts.model == .universe or self.opts.model == Index.none or env.exact) return .other;
         const target = (try self.targetOf(env, tok)) orelse return if (self.blocker != null) .pending else .other;
         const sym_decl = self.ctx.declOf(target.fid, tok.name) orelse return .other;
         switch (sym_decl.*) {
-            .constant, .func, .pred => {},
+            .constant, .oper, .pred => {},
             else => return .other,
         }
         // the name must resolve (demanded here) and the model is asked BY THAT NAME, in the
@@ -273,10 +273,10 @@ const Expander = struct {
                         return .other;
                     },
                 },
-                .func => |f| switch (f) {
+                .oper => |f| switch (f) {
                     .alias => |a| a,
                     else => {
-                        self.trace("'{s}': a local func in file#{d} (hop {d}) -> other", .{ self.text(name), @intFromEnum(target.fid), hops });
+                        self.trace("'{s}': a local oper in file#{d} (hop {d}) -> other", .{ self.text(name), @intFromEnum(target.fid), hops });
                         return .other;
                     },
                 },
@@ -739,7 +739,7 @@ const Expander = struct {
         const target = (try self.demandGlobal(ienv, callee)) orelse return;
         const keyword: []const u8 = switch (self.ctx.interner.keyOf(target)) {
             .constant => "const",
-            .func => "oper",
+            .oper => "oper",
             .pred => "pred",
             else => return,
         };

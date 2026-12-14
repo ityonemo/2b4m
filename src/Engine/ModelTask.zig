@@ -102,7 +102,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
     // (`addMapping`) — a model maps spellings, so mapping one of two aliases of a single origin
     // moves that name alone, not its sibling or the root. A `:` map may also carry
     // GUARD-DISCHARGER witnesses (`tgt(f…)` for a const→refined sort, `tgt -| f` for a
-    // func→refined result) — validated here (const-vs-func kind check) since the target's
+    // oper→refined result) — validated here (const-vs-oper kind check) since the target's
     // KIND is resolved at this point.
     var dischargers: std.ArrayList(InternPool.Key.Mapping) = .empty; // (target-symbol, establishing-fact)
     var lexical: std.ArrayList(InternPool.Key.Lexical) = .empty;
@@ -162,7 +162,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 // (published under mangled names), so the symbol names a whole obligation SET.
                 // `base.f <- tgt.f` pairs them arm-for-arm — see `pairDefinitionClauses`. A
                 // symbol with NO clauses is the old error: nothing to discharge.
-                .func, .pred => {
+                .oper, .pred => {
                     // an ALIAS of a definition symbol carries the origin's clauses under its own
                     // spelling (`ProveTask.factAlias`), so count the arms where they are declared.
                     const origin = (try definitionOrigin(self, h, sd.file, mapping.source.name, &blocker)) orelse {
@@ -288,7 +288,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
 /// How many definition clauses the symbol `name` declares in `file` — found by probing the
 /// mangled clause names `definition{sym}{0}`, `{1}`, … in that file's registry until one is
 /// absent. The parser stages clauses contiguously from arm 0, so the first gap is the count.
-/// Zero means the symbol carries no definition block (a bare `func`/`pred`).
+/// Zero means the symbol carries no definition block (a bare `oper`/`pred`).
 ///
 /// Takes the symbol's ALREADY-RESOLVED file, deliberately: resolving it here would demand the
 /// declaring file's parse, and doing that for every `<-` source — definitional or not — pulls
@@ -318,7 +318,7 @@ fn definitionOrigin(self: *Context, h: *Engine.Handle, file: InternPool.Index, n
         const fid = self.fileOf(cur_file) orelse return null;
         const decl = self.declOf(fid, cur_name) orelse return null;
         const target: Token = switch (decl.*) {
-            .func => |f| switch (f) {
+            .oper => |f| switch (f) {
                 .alias => |x| x.target,
                 .local => return .{ .file = cur_file, .name = cur_name },
             },
@@ -433,7 +433,7 @@ fn identMapping(im: ast.IdentMapping) ast.Mapping {
 /// Validate + resolve a `:` symbol map's guard-discharger witness clause. Returns `true` if a
 /// diagnostic was recorded (the caller aborts). The KIND rule: the PARENS form `tgt(f…)` is
 /// legal ONLY for a CONST target whose sort is refined; the `-|` form `tgt -| f` ONLY for a
-/// FUNC target whose result is refined. Wrong pairing = a hard error. Each resolved discharger
+/// OPER target whose result is refined. Wrong pairing = a hard error. Each resolved discharger
 /// fact is appended to `dischargers` as `(tgt-symbol, fact)` (only once fully resolved; a
 /// not-yet-resolved fact racks a blocker and is picked up on the resume re-run, which rebuilds
 /// the list from scratch — no cross-resume duplication).
@@ -459,10 +459,10 @@ fn checkWitnesses(self: *Context, h: *Engine.Handle, task: ModelTask, source: []
             return false;
         },
         .closed_operation => |c| {
-            // `-|`: a closure fact for a FUNC witness. (As above, refinement is model-contributed,
-            // so only the func-kind is checked here.)
-            if (tgt_key != .func) {
-                try demandDiag(self, task, "the `-|` closure-witness form is only valid mapping to a FUNC; '{s}' is not a function", .{self.interner.stringBytes(self.interner.nameOf(tgt))});
+            // `-|`: a closure fact for an OPER witness. (As above, refinement is model-contributed,
+            // so only the oper-kind is checked here.)
+            if (tgt_key != .oper) {
+                try demandDiag(self, task, "the `-|` closure-witness form is only valid mapping to an OPER; '{s}' is not an operation", .{self.interner.stringBytes(self.interner.nameOf(tgt))});
                 return true;
             }
             for (c.closure_facts) |cf| {
@@ -519,19 +519,21 @@ fn resolveEntity(self: *Context, h: *Engine.Handle, file: InternPool.Index, sour
             };
         },
         .fact => {
-            const st = self.facts.lookup(self.io, .{ .namespace = target_ns, .name = name }) orelse {
+            // ABSENT, or PENDING — a `lemma` of the model's own file that nothing has demanded
+            // yet. A model block may name one on the right of `<-`, `-|` or `(…)`: the block is
+            // in the lemma's file, so the lemma is in scope. Either way, demand its proof and wait.
+            const st = self.facts.lookup(self.io, .{ .namespace = target_ns, .name = name });
+            if (st == null or st.? == .pending) {
                 blocker.* = try h.rackIndexed(try ProveTask.new(self.arena, .{ .file = target_file, .name = name, .loc = tok.start, .loc_file = file }));
                 return null;
-            };
-            return switch (st) {
+            }
+            return switch (st.?) {
                 .proven => |ix| ix,
                 .in_flight => |owner| blk: {
                     if (owner != h.self_index) blocker.* = owner;
                     break :blk null;
                 },
-                // `pending` is an undemanded LEMMA, never a model-transfer target (a lemma
-                // is not exported, so no model block can name it) — no image, like absent.
-                .pending => null,
+                .pending => unreachable,
             };
         },
     }
@@ -648,7 +650,7 @@ test "model: overlay populated from same-file symbol + obligation mappings; dedu
     var threaded: std.Io.Threaded = .init(arena, .{});
     const io = threaded.io();
 
-    // a self-contained model: a `.symbol` map (func srcF -> tgtF) and an `.obligation`
+    // a self-contained model: a `.symbol` map (oper srcF -> tgtF) and an `.obligation`
     // (axiom srcAx <- tgtAx). All same-file so no import qualifier is needed.
     const ctx = try fixtureCtx(arena, io, "/t/m.b4m",
         \\sort T

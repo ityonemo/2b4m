@@ -18,7 +18,7 @@
 //!
 //! FUTURE RULES (not yet implemented) — this is where the corpus's naming and
 //! style conventions (today enforced only by review) will move:
-//!   - **casing**: sorts `ProudCamelCase`, consts `ALLCAPS`, funcs/preds/vars
+//!   - **casing**: sorts `ProudCamelCase`, consts `ALLCAPS`, opers/preds/vars
 //!     `snake_case` (never one letter), axioms/theorems `camelCase` spelled out,
 //!     labels/`[by …]` refs kebab-case — flag a declaration that violates its
 //!     kind's case.
@@ -85,7 +85,7 @@ fn lintDecl(arena: Allocator, sink: *diagnostics.Sink, source: []const u8, decl:
             .local => |l| l.fact.formula,
             .alias => return,
         },
-        else => return, // sorts/consts/funcs/preds/imports/aliases/models: nothing to lint
+        else => return, // sorts/consts/opers/preds/imports/aliases/models: nothing to lint
     };
     try checkBinderOrder(arena, sink, source, formula);
 }

@@ -80,7 +80,7 @@ pub fn instanceHash(ip: *const InternPool, pool: *const term.Pool, schema_name: 
 /// — depth-safe. The hash SEQUENCE must match the old recursion EXACTLY (it addresses a schema
 /// instance), so: pop a node, hash its scalars (tag first, as before), then push its children
 /// REVERSED so child 0 hashes next — reproducing pre-order. Scratch stack on the pool's GPA.
-/// Hash an ENTITY (sort/const/func/pred) by its `(name, loc)` rather than its `Index`.
+/// Hash an ENTITY (sort/const/oper/pred) by its `(name, loc)` rather than its `Index`.
 ///
 /// Those Items are MINTED, not deduped (InternPool.Key), so their `Index` is
 /// `@enumFromInt(items.len)` at first demand — allocation-ordered, hence dependent on the

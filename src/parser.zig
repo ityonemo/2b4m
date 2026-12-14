@@ -434,7 +434,7 @@ pub const Parser = struct {
     intern_oom: bool = false,
     /// DESUGARED declarations a `parseDecl` produced BESIDES its return value, drained by
     /// `parseFile` right after it. A DEFINITION BLOCK (`pred p(x: T): <clauses>`) is one
-    /// source declaration that becomes several AST ones — the `pred`/`func` itself, returned
+    /// source declaration that becomes several AST ones — the `pred`/`oper` itself, returned
     /// normally, plus one `axiom` per clause staged here. Nothing downstream learns that
     /// definitions exist: they are axioms by the time anyone looks.
     pending: std.ArrayList(ast.Decl) = .empty,
@@ -449,14 +449,14 @@ pub const Parser = struct {
     /// — parse-only tools (fmt/lint/query) leave ids `.none` and skip the check.
     unused_imports: std.AutoArrayHashMapUnmanaged(InternPool.StrId, PendingImport) = .empty,
 
-    /// Non-`fact` ALIASES (`sort A = ns.B`, and the same for const/func/pred) that no bare
+    /// Non-`fact` ALIASES (`sort A = ns.B`, and the same for const/oper/pred) that no bare
     /// name has mentioned yet. Same shape as `unused_imports` and deliberately NOT shared
     /// code with it: the two answer different questions over different token kinds (an
     /// import is used by a QUALIFIER, an alias by a BARE name), so a common mechanism would
     /// need a mode flag to tell them apart and earn nothing.
     ///
     /// WHY NON-`fact` ONLY: a `fact` alias is a genuine re-export — a theory's takeaway
-    /// result, meant to be cited from outside, so "unused here" is normal. Sort/const/func/
+    /// result, meant to be cited from outside, so "unused here" is normal. Sort/const/oper/
     /// pred aliases are local vocabulary; a consumer should import the theory that OWNS a
     /// symbol rather than borrow an intermediate file's nickname for it (identity is by
     /// origin — see `alias-collapse` — so routing through the nickname gains nothing).
@@ -464,7 +464,7 @@ pub const Parser = struct {
     /// ONE DRAIN SITE SUFFICES: `stamp` runs from the single `advance`, so every token in
     /// the file passes through it. A bare local name is used in ~10 syntactic positions
     /// (expressions, callees, binder sorts and guards, a guarded sort's parent, a model
-    /// block's targets/dischargers/closure facts, func params and results); enumerating
+    /// block's targets/dischargers/closure facts, oper params and results); enumerating
     /// them would be complete only until someone adds the eleventh.
     unused_aliases: std.AutoArrayHashMapUnmanaged(InternPool.StrId, PendingAlias) = .empty,
     /// `--library` on a `.b4m` file: enforce the HEADER STRUCTURE rule below. Off for a
@@ -635,7 +635,7 @@ pub const Parser = struct {
                 .local => |l| l.name,
                 .alias => |a| a.name,
             },
-            .func => |f| switch (f) {
+            .oper => |f| switch (f) {
                 .local => |l| l.name,
                 .alias => |a| a.name,
             },
@@ -709,7 +709,7 @@ pub const Parser = struct {
     /// Without this a block could name anything: `existence: trivial` against
     /// `theorem trivial: ZERO = ZERO` was accepted, and a clause characterizing a value that
     /// cannot exist then derived `ZERO = ONE` under strict check with zero holes.
-    fn stageDeterminacyTheorem(
+    fn stageObligationCitation(
         self: *Parser,
         name: Token,
         which: []const u8,
@@ -718,21 +718,30 @@ pub const Parser = struct {
     ) ParseError!void {
         const ip = self.interner orelse return; // fmt/lint/query parse without interning
         var mangled = name;
-        mangled.name = ip.determinacyObligationName(self.arena, self.text(name), which) catch {
+        mangled.name = ip.definitionObligationName(self.arena, self.text(name), which) catch {
             self.intern_oom = true;
             return;
         };
+        try self.stageCitation(mangled, obligation, named);
+    }
+
+    /// Stage the theorem `mangled: obligation` proved by `[by cite named]`. Shared by every
+    /// named definition section, and by a named `consistency:` entry under its pair's mangle.
+    fn stageCitation(self: *Parser, mangled: Token, obligation: *const ast.Expr, named: Token) ParseError!void {
+        const ip = self.interner orelse return;
         const rule = ip.internString("cite") catch {
             self.intern_oom = true;
             return;
         };
-        var rule_tok = name;
+        var rule_tok = named; // located at the entry the author wrote, so a mismatch points there
+        rule_tok.qualifier = .none;
         rule_tok.name = rule;
         const label = ip.internString("conclusion") catch {
             self.intern_oom = true;
             return;
         };
-        var label_tok = name;
+        var label_tok = named;
+        label_tok.qualifier = .none;
         label_tok.name = label;
         const refs = try self.arena.alloc(Token, 1);
         refs[0] = named;
@@ -1915,11 +1924,11 @@ pub const Parser = struct {
                 const name = try self.expect(.identifier);
                 if (try self.parseAliasTail()) |target| {
                     try self.presumeAliasDead(name, "oper", target);
-                    return .{ .func = .{ .alias = .{ .name = name, .target = target } } };
+                    return .{ .oper = .{ .alias = .{ .name = name, .target = target } } };
                 }
                 const params = try self.parseParams(false);
                 // `=> Result`, not `: Result` — the colon is reserved for a DEFINITION
-                // block (`func f(a: T) => U:` followed by its defining clauses). `=>` is
+                // block (`oper f(a: T) => U:` followed by its defining clauses). `=>` is
                 // already the lambda arrow (`fun k: Nat => body`), so it reads the same way:
                 // takes these, gives that.
                 _ = try self.expect(.fat_arrow);
@@ -1929,9 +1938,9 @@ pub const Parser = struct {
                     _ = self.advance();
                     requires = try self.parseExpr();
                 }
-                // `func f(a: T) => U:` opens a DEFINITION BLOCK (see parseDefinitionClauses).
+                // `oper f(a: T) => U:` opens a DEFINITION BLOCK (see parseDefinitionClauses).
                 const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, requires) else .{};
-                return .{ .func = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality } } };
+                return .{ .oper = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality } } };
             },
             .keyword_pred => {
                 _ = self.advance();
@@ -2047,14 +2056,14 @@ pub const Parser = struct {
     ///   `<source> : <target>`                — a symbol/sort interpretation (→ `identifiers`)
     ///   `<source> : <target>(f1, f2, …)`     — CONST→refined-sort: PARENS base-fact witnesses
     ///                                           (`refined_sort`; one fact per target-sort guard)
-    ///   `<source> : <target> -| <closure>`   — FUNC→refined-result: closure discharger
+    ///   `<source> : <target> -| <closure>`   — OPER→refined-result: closure discharger
     ///                                           (`closed_operation`; single fact for now)
     ///   `<source> <- <localThm>`             — an axiom-obligation discharge (→ `obligations`)
     /// A `<-` whose SOURCE is a definition block's symbol discharges its whole clause set
     /// arm-for-arm, and its TARGET must likewise be a definition block (see ModelTask).
     /// A `<target>@<projected>` model-projection value is only valid on the `<-` form. The
     /// PARENS/`- |` witness clauses are only valid on the `:` form (a symbol map); which of
-    /// them is legal for a given symbol (const vs func) is checked later, in ModelTask, where
+    /// them is legal for a given symbol (const vs oper) is checked later, in ModelTask, where
     /// the symbol's KIND is resolved.
     fn parseModelMappings(self: *Parser) ParseError!struct { identifiers: []const ast.IdentMapping, obligations: []const ast.Mapping } {
         _ = try self.expect(.l_brace);
@@ -2102,7 +2111,7 @@ pub const Parser = struct {
                     _ = try self.expect(.r_paren);
                     break :blk .{ .refined_sort = .{ .mapping = mapping, .dischargers = try dischargers.toOwnedSlice(self.arena) } };
                 },
-                // FUNC → refined result: `target -| closure1, closure2, …` (one closure fact
+                // OPER → refined result: `target -| closure1, closure2, …` (one closure fact
                 // per guard predicate of the result's refined sort; comma list).
                 .closure_turnstile => blk: {
                     _ = self.advance();
@@ -2145,12 +2154,12 @@ pub const Parser = struct {
 
     /// `( ident: sort, ... )` — absent or `()` means ZERO-ary.
     /// A DEFINITION BLOCK's clauses, staged onto `pending` as synthetic `axiom` decls.
-    /// Called with the `:` still current, after the `pred`/`func` header is parsed.
+    /// Called with the `:` still current, after the `pred`/`oper` header is parsed.
     ///
     ///     pred isEvenPerm(g: Grp):
     ///       isEvenPerm(g) iff exists s: Seq; …
     ///
-    ///     func add(a: Nat, b: Nat) => Nat:
+    ///     oper add(a: Nat, b: Nat) => Nat:
     ///       add(ZERO, b) = b;
     ///       add(succ(k), b) = succ(add(k, b))
     ///
@@ -2292,8 +2301,21 @@ pub const Parser = struct {
             // no params, so the obligation is actually DISCHARGED rather than just declared.
             // A NAMED entry stages nothing; its own theorem is checked against the obligation.
             for (list, 0..) |entry, p| {
-                if (entry != null) continue;
                 if (p >= obligations.len) break;
+                if (entry) |named| {
+                    // A NAMED entry stages a citation of the author's theorem under the pair's
+                    // mangle, so the theorem is DEMANDED (proved even as a `lemma`) and its shape
+                    // checked by the citation, as for every other named section.
+                    const ip = self.interner orelse continue;
+                    const pair = (ast.Consistency{ .arms = arms, .entries = &.{} }).pairAt(p);
+                    var mangled = name;
+                    mangled.name = ip.consistencyPairName(self.arena, self.text(name), pair.i, pair.j) catch {
+                        self.intern_oom = true;
+                        continue;
+                    };
+                    try self.stageCitation(mangled, obligations[p], named);
+                    continue;
+                }
                 // The DECLARED selector wins; `constructorTheory`'s sniff is the fallback so
                 // existing qualified-pattern blocks keep working unchanged.
                 try self.stageConsistencyTheorem(name, obligations[p], p, arms, selector orelse constructorTheory(clauses, name));
@@ -2383,7 +2405,10 @@ pub const Parser = struct {
                     continue;
                 };
                 try self.stageGroundedPredicate(name, params, clauses, i, pair.predicate);
-                try term_obligations.append(self.arena, try self.terminationObligation(name, params, clauses, i, pair.predicate));
+                const ob = try self.terminationObligation(name, params, clauses, i, pair.predicate);
+                try term_obligations.append(self.arena, ob);
+                const which = try std.fmt.allocPrint(self.arena, "termination{{{d}}}", .{i});
+                if (ob) |o| try self.stageObligationCitation(name, which, o, pair.theorem);
             }
         }
 
@@ -2577,6 +2602,7 @@ pub const Parser = struct {
                     .theorem = thm,
                     .obligation = try self.coverageObligation(name, params, conds.items),
                 };
+                try self.stageObligationCitation(name, "totality", totality.?.obligation.?, thm);
             } else if (tot_theorem) |thm| {
                 _ = thm;
                 return self.fail("definition '{s}' already covers its domain by propositional logic (its arms' conditions are exhaustive), so `totality:` declares an obligation it does not owe", .{self.text(name)});
@@ -2594,8 +2620,8 @@ pub const Parser = struct {
             var ob: ?Obligations = null;
             if (is_implicit) {
                 ob = try self.determinacyObligations(name, params, clauses, requires);
-                try self.stageDeterminacyTheorem(name, "existence", ob.?.existence, ex_tok.?);
-                try self.stageDeterminacyTheorem(name, "uniqueness", ob.?.uniqueness, un_tok.?);
+                try self.stageObligationCitation(name, "existence", ob.?.existence, ex_tok.?);
+                try self.stageObligationCitation(name, "uniqueness", ob.?.uniqueness, un_tok.?);
             }
             break :blk .{
                 .existence = ex_tok.?,
@@ -2642,7 +2668,7 @@ pub const Parser = struct {
             if (!is_param) try binders.append(self.arena, m);
         }
         // NESTED single-binder quantifiers (innermost = last binder): a quantifier node shares
-        // ONE sort across its binders, so `func cycle(s: Points, k: Nat)` must not become
+        // ONE sort across its binders, so `oper cycle(s: Points, k: Nat)` must not become
         // `forall s, k: Points`; and an inferred binder is settled per node.
         var formula = clause;
         var i = binders.items.len;
@@ -2655,7 +2681,7 @@ pub const Parser = struct {
             formula = node;
         }
         // The emitted axiom's name is MANGLED — it cannot be the declaration's own, which
-        // already names the pred/func (that collision is what `definition{…}` avoids). The
+        // already names the pred/oper (that collision is what `definition{…}` avoids). The
         // mangling is DETERMINISTIC in (symbol, arm), so `[by definition(N) f]` finds the
         // fact by re-mangling rather than searching, and `{}` cannot occur in a parsed
         // identifier, so a mangled name can never collide with a user's. `--axioms` reads
@@ -2733,7 +2759,7 @@ pub const Parser = struct {
     }
 
     /// `require_parens` is for `pred`: a predicate ALWAYS writes its signature's parens, so
-    /// a zero-argument one is `pred base()` and bare `pred base` is an error. A `func` does
+    /// a zero-argument one is `pred base()` and bare `pred base` is an error. A `oper` does
     /// not (its zero-arity form is `const`), and a nullary proposition is then written `base()`
     /// at every use — one spelling in all four positions (declaration, schema parameter,
     /// formula, schema argument).
@@ -2786,11 +2812,11 @@ pub const Parser = struct {
     /// `( x: Nat, prop(Nat), spec(Element, Element), f(Item) => Item )`
     ///
     /// THREE KINDS, no keyword — the token after the parameter NAME decides, on one-token
-    /// lookahead (and `=>` after the `)` separates func from pred):
+    /// lookahead (and `=>` after the `)` separates oper from pred):
     ///
     ///     x: Nat                  VALUE   `:`
     ///     prop(Nat)   q()          PRED    `(` … `)`
-    ///     f(Item) => Item         FUNC    `(` … `)` `=>`
+    ///     f(Item) => Item         OPER    `(` … `)` `=>`
     ///
     /// A PRED writes no result because it cannot have one (see `ast.SchemaParam`). This frees
     /// `->` to mean implication only — it used to mean BOTH, disambiguated purely by which
@@ -2805,7 +2831,7 @@ pub const Parser = struct {
     /// whose sort was forgotten.
     ///
     /// `x: Nat` is deliberately `parseParams`' own binder spelling, and `prop(Nat)` /
-    /// `f(Item) => Item` read like the `pred` / `func` declarations they stand for.
+    /// `f(Item) => Item` read like the `pred` / `oper` declarations they stand for.
     fn parseSchemaParams(self: *Parser) ParseError![]const ast.SchemaParam {
         _ = try self.expect(.l_paren);
         var params: std.ArrayList(ast.SchemaParam) = .empty;
@@ -2829,7 +2855,7 @@ pub const Parser = struct {
                 const args = try sorts.toOwnedSlice(self.arena);
                 if (self.tok.tag != .fat_arrow) break :blk .{ .pred = args };
                 _ = self.advance();
-                break :blk .{ .func = .{ .args = args, .result = try self.expect(.identifier) } };
+                break :blk .{ .oper = .{ .args = args, .result = try self.expect(.identifier) } };
             };
             try params.append(self.arena, .{ .name = name, .kind = kind });
             if (self.tok.tag != .comma) break;
@@ -3562,7 +3588,7 @@ test "declarations parse" {
     try testing.expectEqual(0, sink.list.items.len);
     try testing.expectEqual(6, file.decls.len);
 
-    const div = file.decls[2].func.local;
+    const div = file.decls[2].oper.local;
     try testing.expectEqualStrings("div", source[div.name.start..div.name.end]);
     try testing.expectEqual(2, div.params.len);
     try testing.expect(div.requires != null);
@@ -3999,7 +4025,7 @@ test "a definition block synthesizes one consistency obligation per clause pair"
     // find `f`'s declaration and its consistency record
     var cons: ?ast.Consistency = null;
     for (file.decls) |d| switch (d) {
-        .func => |fu| switch (fu) {
+        .oper => |fu| switch (fu) {
             .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "f")) {
                 cons = l.consistency;
             },
@@ -4064,7 +4090,7 @@ test "collectRecursiveCalls finds every self-call on the RHS, in order" {
     var fib_name: ?Token = null;
     var clause: ?*const ast.Expr = null;
     for (file.decls) |d| switch (d) {
-        .func => |fu| switch (fu) {
+        .oper => |fu| switch (fu) {
             .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "fib")) {
                 fib_name = l.name;
             },
@@ -4136,7 +4162,7 @@ test "an ARROW-guarded clause states its condition like `when` does" {
 
     var cons: ?ast.Consistency = null;
     for (file.decls) |d| switch (d) {
-        .func => |fu| switch (fu) {
+        .oper => |fu| switch (fu) {
             .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "monomial")) {
                 cons = l.consistency;
             },
@@ -4193,7 +4219,7 @@ test "a DECLARED name is a symbol whatever its case, not a clause variable" {
     // variable and still binds; `zeroF` must not appear as a binder anywhere.
     var determ: ?ast.Determinacy = null;
     for (file.decls) |d| switch (d) {
-        .func => |fu| switch (fu) {
+        .oper => |fu| switch (fu) {
             .local => |l| if (std.mem.eql(u8, ip.stringBytes(l.name.name), "mono")) {
                 determ = l.determinacy;
             },

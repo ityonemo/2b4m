@@ -316,13 +316,13 @@ fn parseOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!?Pa
     };
 
     // A DEFINITION BLOCK'S CLAUSES ARRIVE AS AXIOMS. The parser desugars `oper f(…): c1; c2.`
-    // into the `func` plus one staged `axiom` per clause, and the staged axiom's name token is
+    // into the `oper` plus one staged `axiom` per clause, and the staged axiom's name token is
     // the SYMBOL's own token with a mangled identity — so by spelling it reads as `f`. Those are
     // clauses, cited through `by definition(N) f`, not facts; they are recognized by the token
     // offset they share with the symbol and left off the list.
     var symbol_starts: std.AutoHashMapUnmanaged(u32, void) = .empty;
     for (file.decls) |decl| switch (decl) {
-        .func => |fu| if (fu == .local) try symbol_starts.put(arena, fu.local.name.start, {}),
+        .oper => |fu| if (fu == .local) try symbol_starts.put(arena, fu.local.name.start, {}),
         .pred => |pr| if (pr == .local) try symbol_starts.put(arena, pr.local.name.start, {}),
         else => {},
     };
@@ -385,7 +385,7 @@ fn parseOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!?Pa
             };
         },
         // A definition block cites the theorems that earn it the right to be a definition.
-        .func => |fu| switch (fu) {
+        .oper => |fu| switch (fu) {
             .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, l.determinacy, l.termination, l.totality),
             .alias => {},
         },

@@ -116,7 +116,7 @@ const Printer = struct {
                 try w.writeAll(self.symName(ap.sym));
                 // A nullary PREDICATE prints `base()`: a predicate always writes its parens, so
                 // a diagnostic must show the spelling the author has to type. A nullary APP is a
-                // const/nullary func and stays bare.
+                // const/nullary oper and stays bare.
                 if (ap.args.len == 0 and self.pool.get(id) == .pred) {
                     try w.writeAll("()");
                 } else if (ap.args.len > 0) {
@@ -211,7 +211,7 @@ const Printer = struct {
 
 const testing = std.testing;
 
-/// Pool-backed fixture: sort Nat, funcs/preds minted straight into the pool
+/// Pool-backed fixture: sort Nat, opers/preds minted straight into the pool
 /// (mint index == the SymId/SortId a term carries in the demand world).
 const Fixture = struct {
     interner: *InternPool,
@@ -229,7 +229,7 @@ const Fixture = struct {
         const nat_ix = try interner.mintSort(.{ .name = try interner.internString("Nat"), .loc = 0, .refinement = null });
         const nat2 = [_]InternPool.Index{ nat_ix, nat_ix };
         const add_sig = try interner.intern(.{ .sig = .{ .result = nat_ix, .result_refined = .none, .args = &nat2 } });
-        const add_ix = try interner.mintFunc(.{ .sig = add_sig, .guard = InternPool.no_term, .param_names = &.{}, .name = try interner.internString("add"), .loc = 0 });
+        const add_ix = try interner.mintOper(.{ .sig = add_sig, .guard = InternPool.no_term, .param_names = &.{}, .name = try interner.internString("add"), .loc = 0 });
         const nat1 = [_]InternPool.Index{nat_ix};
         const even_sig = try interner.intern(.{ .sig = .{ .result = .none, .result_refined = .none, .args = &nat1 } });
         const even_ix = try interner.mintPred(.{ .sig = even_sig, .guard = InternPool.no_term, .param_names = &.{}, .name = try interner.internString("even"), .loc = 0 });

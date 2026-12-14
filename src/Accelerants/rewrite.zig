@@ -311,7 +311,7 @@ fn binderIndex(rule: Rule, name: StrId) ?usize {
 /// is the same integer as its InternPool `Index`. Non-term structure never matches a
 /// term-sorted binder (returns `.prop`).
 ///
-/// The lowering matters because a func may DECLARE a refined result (`tr(u, v): Map` for
+/// The lowering matters because a oper may DECLARE a refined result (`tr(u, v): Map` for
 /// `Map = Rel where isFn`, the subgroup-closure pattern) while a rule's own binders arrive at
 /// the carrier — a refined binder desugars to `∀s: Rel; isFn(s) -> …`. Reading the result raw
 /// compared `Map` against `Rel` and the pattern did not match, so `simplify` reported "normal
@@ -349,7 +349,7 @@ fn mintNatFn(ip: *InternPool, name: []const u8, arity: usize, nat: InternPool.In
     const sig = try ip.intern(.{ .sig = .{ .result = nat, .result_refined = .none, .args = args } });
     const pnames = try ip.arena.alloc(InternPool.Index, arity);
     for (pnames, 0..) |*p, i| p.* = try ip.internString(try std.fmt.allocPrint(ip.arena, "a{d}", .{i}));
-    const ix = try ip.mintFunc(.{ .sig = sig, .guard = InternPool.no_term, .param_names = pnames, .name = nm, .loc = 0 });
+    const ix = try ip.mintOper(.{ .sig = sig, .guard = InternPool.no_term, .param_names = pnames, .name = nm, .loc = 0 });
     return @enumFromInt(@intFromEnum(ix));
 }
 

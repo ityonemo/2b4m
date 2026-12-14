@@ -1167,7 +1167,7 @@ obligation — with a spelling that differs by symbol kind:
 - **`src.C: TGT(fact, …)`** — a CONST mapped to `TGT` nominates the GROUND base
   fact(s) proving `TGT`'s membership, one per guard predicate of the target sort
   (parens form). E.g. `group.E: ZERO(zeroInH)` where `axiom zeroInH: inH(ZERO)`.
-- **`src.op: F -| closure, …`** — a FUNC mapped to `F` nominates the CLOSURE
+- **`src.op: F -| closure, …`** — an OPER mapped to `F` nominates the CLOSURE
   fact(s): `F` preserves membership. E.g. `group.op: add -| addClosed` where
   `axiom addClosed: forall a, b; inH(a) -> inH(b) -> inH(add(a, b))`. The `-|`
   reverse-turnstile reads like `<-`: the obligation-bearer on the left, the

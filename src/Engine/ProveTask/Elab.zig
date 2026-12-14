@@ -18,7 +18,7 @@
 //! pool's reserved Prop (`Index.prop`); at the demand flip `term.SortId.prop` renumbers
 //! to the same value and the two spellings collapse.
 //!
-//! GUARDED FUNCTIONS (`requires`): a call to a guarded func emits its precondition — the stored
+//! GUARDED OPERS (`requires`): a call to a guarded oper emits its precondition — the stored
 //! guard term with the param fvars (`#gN`) substituted by the actual args — as a proof obligation
 //! into `tccs`, exactly as a refined param sort does (Step 3c). The guard was reified over `#gN`
 //! fvars by FetchTask `reifyGuard`; here `emitGuardObligation` copies + substitutes it.
@@ -53,7 +53,7 @@ pub const Typed = struct { id: TermId, sort: SortId };
 /// identity`). A proposition enters when it is TAUGHT: a binder's refinement guard at a
 /// `fix`/`unpack`, an `assume`'s hypothesis, every proved step's formula, a refined-RESULT
 /// function's closure fact. A guarded application's REQUIRED proposition (`inH(arg)` for a refined
-/// param sort, the substituted precondition of a `requires` func) is then LOOKED UP by canonical
+/// param sort, the substituted precondition of a `requires` oper) is then LOOKED UP by canonical
 /// identity (the proof pool is hash-consed: alpha-equal ⇔ same id) — never searched for by
 /// content. Visibility is block-structured: an entry taught in block `b` is visible to a use in `b`
 /// or any block nested in it; steps precede uses by construction (a step teaches after it is
@@ -106,7 +106,7 @@ pub const Known = struct {
 };
 
 /// THE PROPOSITION MARKER. `Prop` is NOT a sort — a sort is a domain of individuals, something
-/// a binder ranges over and a `func` returns, and propositions are none of those (the kernel
+/// a binder ranges over and a `oper` returns, and propositions are none of those (the kernel
 /// already agrees: `kernel.sortOfTerm` rejects a proposition by NODE KIND and never consults a
 /// Prop sort). But the elaborator computes and compares sorts bottom-up, and a proposition has
 /// to flow through that same channel, so it travels as a reserved SortId value that matches no
@@ -491,26 +491,26 @@ fn elaborateName(self: *Elab, tok: lexer.Token) Error!Typed {
 }
 
 /// A resolved global in NAME position (no written arguments): a constant or a nullary
-/// func/pred applies bare; anything wanting arguments (or that isn't a value) errors.
+/// oper/pred applies bare; anything wanting arguments (or that isn't a value) errors.
 fn elaborateSymRef(self: *Elab, tok: lexer.Token, ns: InternPool.Index, name: StrId) Error!Typed {
     const sym = self.resolveSymbolTok(tok) orelse self.lookupIdent(ns, name) orelse {
         return self.fail(tok.start, "unknown identifier '{s}'", .{self.text(tok)});
     };
     switch (self.interner.keyOf(sym)) {
-        .func, .pred => |c| {
+        .oper, .pred => |c| {
             const sig = self.interner.keyOf(c.sig).sig;
             if (sig.args.len != 0) {
                 return self.fail(tok.start, "'{s}' expects {d} argument(s), got 0", .{ self.text(tok), sig.args.len });
             }
             // A PREDICATE always writes its parens — a nullary proposition is `base()`, never a
             // bare `base`, so that one spelling serves its declaration, its uses, and a schema
-            // parameter standing for it. A nullary FUNC still applies bare: that is the
+            // parameter standing for it. A nullary OPER still applies bare: that is the
             // `const`-shaped zero-arity form, and it is unaffected.
             if (self.interner.keyOf(sym) == .pred) {
                 return self.fail(tok.start, "'{s}' is a predicate — write '{s}()'", .{ self.text(tok), self.text(tok) });
             }
-            // a nullary guarded func (guard over globals only, no params) still owes its
-            // precondition here; a guarded func WITH params can't reach name position (the
+            // a nullary guarded oper (guard over globals only, no params) still owes its
+            // precondition here; a guarded oper WITH params can't reach name position (the
             // arg-count check above already rejected it).
             try self.emitGuardObligation(c.guard, &.{}, tok.start);
             return self.applyResolved(sym, &.{});
@@ -539,7 +539,7 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
         return self.fail(c.callee.start, "unknown identifier '{s}'", .{self.text(c.callee)});
     };
     const callable = switch (self.interner.keyOf(sym)) {
-        .func, .pred => |cb| cb,
+        .oper, .pred => |cb| cb,
         else => return self.fail(c.callee.start, "'{s}' is not callable", .{self.text(c.callee)}),
     };
     const sig = self.interner.keyOf(callable.sig).sig;
@@ -584,7 +584,7 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
         try self.emitArgObligations(expected_ix, typed.id, exprLoc(arg));
         out.* = typed.id;
     }
-    // a GUARDED func demands its (substituted) precondition — the TCC that forbids `div(x, 0)`
+    // a GUARDED oper demands its (substituted) precondition — the TCC that forbids `div(x, 0)`
     // (mirrors the refined-sort obligation above). Emitted AFTER the args, so a nested guarded
     // arg's obligation is reported before the outer one.
     try self.emitGuardObligation(callable.guard, arg_ids, c.callee.start);
@@ -595,7 +595,7 @@ fn elaborateCall(self: *Elab, c: ast.Expr.Call) Error!Typed {
 /// (the obligation that forbids `div(x, 0)`). The stored guard is a term over the hygienic `#gN`
 /// param fvars (see FetchTask `reifyGuard`): copy it into the scratchpad, `substFvar` each `#gi`
 /// with the corresponding actual arg term (capture-safe — `#` cannot lex, so no userland arg fvar
-/// collides), and look the closed result up. No-op for an unguarded func (`no_term`).
+/// collides), and look the closed result up. No-op for an unguarded oper (`no_term`).
 fn emitGuardObligation(self: *Elab, guard: InternPool.TermOff, args: []const TermId, loc: u32) Error!void {
     if (guard == InternPool.no_term) return;
     if (self.known == null) return;
@@ -637,7 +637,7 @@ pub fn collectObligations(self: *Elab, root: TermId, out: *std.ArrayList(TermId)
         switch (node) {
             .app, .pred => |ap| {
                 const callable = switch (self.interner.keyOf(@enumFromInt(@intFromEnum(ap.sym)))) {
-                    .func, .pred => |cb| cb,
+                    .oper, .pred => |cb| cb,
                     else => null,
                 };
                 if (callable) |cb| {
@@ -689,7 +689,7 @@ pub fn collectObligations(self: *Elab, root: TermId, out: *std.ArrayList(TermId)
 }
 
 /// Whether `arg`'s own DECLARED result sort is refined by `qual` — i.e. the qualifier holds of
-/// `arg` by declaration, so nothing is owed. A func/const application reads its symbol's result
+/// `arg` by declaration, so nothing is owed. A oper/const application reads its symbol's result
 /// sort; anything else (a bvar, fvar or equation) declares nothing and returns false. The
 /// counterpart of the surfacing `applyResolved` does when `known` is attached.
 fn argSortSatisfies(self: *const Elab, arg: TermId, qual: InternPool.Index) bool {
@@ -843,7 +843,7 @@ fn applyResolved(self: *Elab, sym: InternPool.Index, args: []const TermId) Error
     const id = try self.scratch.addApp(kind, @enumFromInt(@intFromEnum(sym)), args);
     // A PREDICATE application is a proposition, not a term: it has no result sort to read (its
     // sig's result slot is `Index.none`), and the `.pred` tag computed above is what says so.
-    // Only a FUNC/CONST application has a sort worth asking for.
+    // Only an OPER/CONST application has a sort worth asking for.
     const result: SortId = if (kind == .pred) prop_sort else @enumFromInt(@intFromEnum(self.interner.symResult(sym)));
     // a REFINED result sort TEACHES the application its closure fact `inH(f(…))` — a universal
     // truth about that term, so it is known proof-wide (the root block). A proposition has no
@@ -897,7 +897,7 @@ pub fn resolveBinderSort(self: *Elab, b: ast.Binder) Error!SortId {
 }
 
 /// The sort of an inferred clause variable `bname`, read off its FIRST use in `body`: the
-/// parameter sort at the argument position it fills in a call to a declared func/pred (a
+/// parameter sort at the argument position it fills in a call to a declared oper/pred (a
 /// refined parameter sort refines the variable — the clause then holds under that guard,
 /// which is exactly what the call's obligation needs), or, failing that, the result sort of
 /// the declared call it is equated with. Iterative walk (task #92), first-appearance order.
@@ -940,7 +940,7 @@ fn bindsName(binders: []const ast.Binder, name: StrId) bool {
     return false;
 }
 
-/// The signature of a call's callee if it resolves to a declared func/pred (a schema
+/// The signature of a call's callee if it resolves to a declared oper/pred (a schema
 /// generator param, an unknown name, or a non-callable yields null — the elaboration proper
 /// diagnoses those).
 fn calleeSig(self: *Elab, callee: lexer.Token) ?InternPool.Key.Sig {
@@ -952,7 +952,7 @@ fn calleeSig(self: *Elab, callee: lexer.Token) ?InternPool.Key.Sig {
     if (!dotted) if (self.schema_args) |sa| if (sa.get(target.base) != null) return null;
     const sym = self.resolveSymbolTok(callee) orelse self.lookupIdent(target.ns, target.base) orelse return null;
     const callable = switch (self.interner.keyOf(sym)) {
-        .func, .pred => |cb| cb,
+        .oper, .pred => |cb| cb,
         else => return null,
     };
     return self.interner.keyOf(callable.sig).sig;
@@ -976,7 +976,7 @@ fn callResultSort(self: *Elab, e: *const ast.Expr) ?SortId {
             return @enumFromInt(@intFromEnum(sig.result));
         },
         // a bare name: a declared CONSTANT carries its sort directly (`Key.Constant.sort`),
-        // which `calleeSig` cannot report since it only accepts `.func`/`.pred`. A clause
+        // which `calleeSig` cannot report since it only accepts `.oper`/`.pred`. A clause
         // variable resolves to nothing, so the rule simply does not fire for one.
         .name => |n| {
             const sym = self.resolveSymbolTok(n) orelse blk: {
@@ -1258,7 +1258,7 @@ fn diagFile(self: *const Elab) u32 {
 const testing = std.testing;
 const parser = @import("../../parser.zig");
 
-/// A hand-populated demand world: sort Nat, func add(Nat,Nat):Nat, pred le(Nat,Nat) —
+/// A hand-populated demand world: sort Nat, oper add(Nat,Nat):Nat, pred le(Nat,Nat) —
 /// published as `done` IdentKV entries under the fixture file's namespace.
 const World = struct {
     arena: Allocator,
@@ -1274,8 +1274,8 @@ const World = struct {
     nat: InternPool.Index = undefined,
     add_f: InternPool.Index = undefined,
     le_p: InternPool.Index = undefined,
-    /// `pred inH(Nat)`, `sort H = Nat where inH`, `func shift(h: H): Nat` (a GUARDED param),
-    /// `func mk(n: Nat): H` (a refined RESULT) — the obligation-discharge fixtures.
+    /// `pred inH(Nat)`, `sort H = Nat where inH`, `oper shift(h: H): Nat` (a GUARDED param),
+    /// `oper mk(n: Nat): H` (a refined RESULT) — the obligation-discharge fixtures.
     inh_p: InternPool.Index = undefined,
     h_sort: InternPool.Index = undefined,
     shift_f: InternPool.Index = undefined,
@@ -1343,7 +1343,7 @@ const World = struct {
         const nat2 = [_]InternPool.Index{ w.nat, w.nat };
         const add_sig = try interner.intern(.{ .sig = .{ .result = w.nat, .result_refined = .none, .args = &nat2 } });
         const add_name = try interner.internString("add");
-        w.add_f = try idents.publish(w.io, .{ .namespace = w.ns, .name = add_name }, .{ .func = .{
+        w.add_f = try idents.publish(w.io, .{ .namespace = w.ns, .name = add_name }, .{ .oper = .{
             .sig = add_sig,
             .guard = InternPool.no_term,
             .param_names = &.{},
@@ -1390,7 +1390,7 @@ const World = struct {
         const h1 = [_]InternPool.Index{w.h_sort};
         const shift_sig = try interner.intern(.{ .sig = .{ .result = w.nat, .result_refined = .none, .args = &h1 } });
         const shift_name = try interner.internString("shift");
-        w.shift_f = try idents.publish(w.io, .{ .namespace = w.ns, .name = shift_name }, .{ .func = .{
+        w.shift_f = try idents.publish(w.io, .{ .namespace = w.ns, .name = shift_name }, .{ .oper = .{
             .sig = shift_sig,
             .guard = InternPool.no_term,
             .param_names = &.{},
@@ -1399,7 +1399,7 @@ const World = struct {
         } });
         const mk_sig = try interner.intern(.{ .sig = .{ .result = w.h_sort, .result_refined = .none, .args = &nat1 } });
         const mk_name = try interner.internString("mk");
-        w.mk_f = try idents.publish(w.io, .{ .namespace = w.ns, .name = mk_name }, .{ .func = .{
+        w.mk_f = try idents.publish(w.io, .{ .namespace = w.ns, .name = mk_name }, .{ .oper = .{
             .sig = mk_sig,
             .guard = InternPool.no_term,
             .param_names = &.{},
@@ -1437,7 +1437,7 @@ const World = struct {
         const nat2 = [_]InternPool.Index{ w.nat, w.nat };
         const div_sig = try w.interner.intern(.{ .sig = .{ .result = w.nat, .result_refined = .none, .args = &nat2 } });
         const div_name = try w.interner.internString("div");
-        _ = try w.idents.publish(w.io, .{ .namespace = w.ns, .name = div_name }, .{ .func = .{
+        _ = try w.idents.publish(w.io, .{ .namespace = w.ns, .name = div_name }, .{ .oper = .{
             .sig = div_sig,
             .guard = guard_off,
             .param_names = &.{},

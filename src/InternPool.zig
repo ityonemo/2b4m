@@ -47,7 +47,7 @@ pub const StrId = Index;
 /// distinctly so a term-offset is never confused with an entity `Index` at a field.
 pub const TermOff = u32;
 
-/// The ABSENT marker for an optional `TermOff` (e.g. a func's missing guard). Offset 0 is a
+/// The ABSENT marker for an optional `TermOff` (e.g. a oper's missing guard). Offset 0 is a
 /// valid term location, so the top of the range is the sentinel — mirrors `Index.none`.
 pub const no_term: TermOff = 0xFFFF_FFFF;
 
@@ -98,7 +98,7 @@ pub const Index = enum(u32) {
     prop_name = 1,
     _,
 
-    /// The ABSENT marker for optional `Index` slots packed into `extra` (e.g. a func's
+    /// The ABSENT marker for optional `Index` slots packed into `extra` (e.g. a oper's
     /// missing guard). Index 0 is a real entry (the universe model), so the top of the
     /// range is the sentinel. A `?Index` is encoded as this on `null`, decoded back to
     /// `null` on read. NOT a valid pool entry — never appears as a `get`/`keyOf` result.
@@ -151,7 +151,7 @@ pub const RuleStr = enum(u32) {
     /// boundary (a `--fast`/strict trust boundary later), mirroring `model(M)`. `using`-side.
     import,
     /// DEFINITION citation (`[by definition p]`, `[by definition(N) f]`): cite a clause
-    /// axiom emitted by a definition block (`pred p(x: T): …` / `func f(…) => U: …`). A
+    /// axiom emitted by a definition block (`pred p(x: T): …` / `oper f(…) => U: …`). A
     /// kernel fact citation like `cite` — nothing is generated, the kernel re-checks the
     /// formula — so it is `by`-side. The cited fact is found by RE-MANGLING (symbol, arm),
     /// never by search; `(N)` selects a function's clause and is ZERO-INDEXED. A predicate
@@ -227,7 +227,7 @@ pub const Tag = enum(u8) {
 
     // -- SUPPORTING (structural, deduped like terms) --------------------------------------
 
-    /// A SIGNATURE — a func/pred's arrow type. `data` is an offset into `extra` holding
+    /// A SIGNATURE — a oper/pred's arrow type. `data` is an offset into `extra` holding
     /// `[result, result_refined, argc, a0, …]`: the result sort `Index`, the result's
     /// refinement sort `Index` (or `none`), an arg count, then that many argument sort
     /// `Index`es. Variable-length (hand-encoded). Deduped: two symbols with the same
@@ -246,12 +246,12 @@ pub const Tag = enum(u8) {
     /// A CONSTANT. `data` IS its sort `Index` (single-ref, no `extra`). Minted; its name
     /// lives in IdentKV.
     constant,
-    /// A FUNCTION. `data` is an offset into `extra` holding `[sig, guard, paramc, pn0, …]`:
+    /// An OPER (operation). `data` is an offset into `extra` holding `[sig, guard, paramc, pn0, …]`:
     /// its signature `Index`, an optional guard term `Index` (`none` if unguarded), a
     /// param-name count, then that many param-name string `Index`es. Minted; name is
     /// IdentKV's.
-    func,
-    /// A PREDICATE. Identical `[sig, guard, paramc, pn0, …]` layout to `func`, a distinct
+    oper,
+    /// A PREDICATE. Identical `[sig, guard, paramc, pn0, …]` layout to `oper`, a distinct
     /// tag. Minted; name is IdentKV's.
     pred,
     /// An anonymous GUARD TERM: a refined sort's qualifier given by a define'd predicate
@@ -290,14 +290,14 @@ pub const Key = union(enum) {
     /// formula it asserts. No identity here (that's FactKV's); minted by `mintFact`,
     /// never deduped.
     fact: Fact,
-    /// A signature (func/pred arrow type). Deduped on `(result, result_refined, args…)`.
+    /// A signature (oper/pred arrow type). Deduped on `(result, result_refined, args…)`.
     sig: Sig,
     /// A sort identifier's content: its refinement (null = a root sort) + name/loc. Minted.
     sort: Sort,
     /// A constant identifier's content: its sort `Index` + name/loc. Minted.
     constant: Constant,
     /// A function identifier's content: signature + optional guard + param names + name/loc.
-    func: Callable,
+    oper: Callable,
     /// A predicate identifier's content — same `Callable` payload, a distinct kind. Minted.
     pred: Callable,
     /// An anonymous guard TERM (see the `guard` tag): `[term, carrier]`.
@@ -326,7 +326,7 @@ pub const Key = union(enum) {
     /// fixpoint. `dischargers` is a SEPARATE parallel table for guard-discharge (13e): each
     /// entry `(src=target-symbol, tgt=establishing-fact)` names a fact that proves the TARGET
     /// symbol's refined-sort guard — a base fact for a mapped const, a closure fact for a mapped
-    /// func. Keyed by the TARGET symbol (`src` slot holds it), so the transfer's discharge walk,
+    /// oper. Keyed by the TARGET symbol (`src` slot holds it), so the transfer's discharge walk,
     /// working in target space, finds a symbol's dischargers by scanning for matching `src`.
     /// Multiple entries with the same `src` = multiple facts (multi-guard const / >1 closure).
     /// `home` is the `.file` Index of the file the model is DECLARED in — where its guard
@@ -384,9 +384,9 @@ pub const Key = union(enum) {
     /// A constant's content: its sort `Index` + name/loc.
     pub const Constant = struct { sort: Index, name: StrId, loc: u32 };
 
-    /// A func/pred's content: its signature `Index`, the `extra`-offset of an optional
+    /// A oper/pred's content: its signature `Index`, the `extra`-offset of an optional
     /// guard term (`no_term` = unguarded), its param-name string `Index`es, and name/loc.
-    /// Shared by `func` and `pred` (identical layout; the tag says which). Variable-length.
+    /// Shared by `oper` and `pred` (identical layout; the tag says which). Variable-length.
     pub const Callable = struct { sig: Index, guard: TermOff, param_names: []const Index, name: StrId, loc: u32 };
 
     /// A define'd refinement guard reified as a prop TERM over the fvar `#g0` at `carrier`.
@@ -426,7 +426,7 @@ fn hashKey(key: Key) u64 {
             for (s.args) |arg| std.hash.autoHash(&h, arg);
         },
         // facts and identifiers are never deduped — minted via mintFact/mint*, not get
-        .fact, .sort, .constant, .func, .pred, .guard, .import, .schema => unreachable,
+        .fact, .sort, .constant, .oper, .pred, .guard, .import, .schema => unreachable,
     }
     return h.final();
 }
@@ -452,7 +452,7 @@ fn keyEql(a: Key, b: Key) bool {
         .model => modelEql(a.model, b.model),
         .namespace => std.meta.eql(a.namespace, b.namespace),
         .sig => sigEql(a.sig, b.sig),
-        .fact, .sort, .constant, .func, .pred, .guard, .import, .schema => unreachable, // minted
+        .fact, .sort, .constant, .oper, .pred, .guard, .import, .schema => unreachable, // minted
     };
 }
 
@@ -633,7 +633,7 @@ pub fn intern(self: *InternPool, key: Key) std.mem.Allocator.Error!Index {
             _ = try self.items.append(self.arena, .{ .tag = .sig, .data = off });
         },
         // facts/identifiers are minted via mintFact/mint*, never `get` (no dedup)
-        .fact, .sort, .constant, .func, .pred, .guard, .import, .schema => unreachable,
+        .fact, .sort, .constant, .oper, .pred, .guard, .import, .schema => unreachable,
     }
     try self.dedup.insertLocked(self.arena, self, key, index); // item is complete; publish it
     return index;
@@ -695,7 +695,7 @@ fn sortData(self: *const InternPool, off: u32) Key.Sort {
 
 // -- pool-backed refinement / signature queries -------------------------------------
 // These mirror `env.Env`'s `carrierOf`/`qualifiersOf`/`isRefined`/`symResult` over the
-// pool's `sort`/`func`/`pred` Items, reading refinement chains stored in `extra`. As the
+// pool's `sort`/`oper`/`pred` Items, reading refinement chains stored in `extra`. As the
 // demand model takes over (env dissolves), name resolution + kernel reads route here.
 // (`sortName` waits until a `sort` Item carries its name — Step 6.)
 
@@ -710,13 +710,13 @@ pub fn sortName(self: *const InternPool, id: Index) []const u8 {
     return self.stringBytes(self.keyOf(id).sort.name);
 }
 
-/// A named Item's `name` StrId (sort/constant/func/pred/define/import/fact). For readers
+/// A named Item's `name` StrId (sort/constant/oper/pred/define/import/fact). For readers
 /// that need the entity's source name (render, diagnostics) without caring about its kind.
 pub fn nameOf(self: *const InternPool, id: Index) StrId {
     return switch (self.keyOf(id)) {
         .sort => |s| s.name,
         .constant => |c| c.name,
-        .func, .pred => |c| c.name,
+        .oper, .pred => |c| c.name,
         .import => |m| m.name,
         .fact => |f| f.name,
         .schema => |s| s.name,
@@ -724,7 +724,7 @@ pub fn nameOf(self: *const InternPool, id: Index) StrId {
     };
 }
 
-/// Whether `id` addresses a MINTED, NAMED Item (sort/constant/func/pred/import/schema) — the
+/// Whether `id` addresses a MINTED, NAMED Item (sort/constant/oper/pred/import/schema) — the
 /// ones `nameOf`/`locOf` can resolve. False for `Index.none`, for the reserved low slots (the
 /// rule words, `SortId.prop`), and for unnamed kinds (string/file/model/namespace/fact/sig/
 /// guard). A caller that hashes an entity must branch on this: a named Item hashes by
@@ -734,13 +734,13 @@ pub fn isNamedItem(self: *const InternPool, id: Index) bool {
     const n = @intFromEnum(id);
     if (n >= self.items.len) return false;
     return switch (self.items.get(n).tag) {
-        .sort, .constant, .func, .pred, .import, .schema => true,
+        .sort, .constant, .oper, .pred, .import, .schema => true,
         else => false,
     };
 }
 
 /// A named Item's declaration `loc`. Pairs with `nameOf` to give an entity a CONTENT-STABLE
-/// identity: sorts/constants/funcs/preds are MINTED, not deduped, so their `Index` is
+/// identity: sorts/constants/opers/preds are MINTED, not deduped, so their `Index` is
 /// allocation-ordered and therefore demand-order dependent — but `(name, loc)` is fixed by the
 /// source. Anything that must hash or key on an entity ACROSS RUNS (see
 /// `Engine/ProveTask/Schema.instanceHash`) must use this pair, never the raw `Index`.
@@ -748,7 +748,7 @@ pub fn locOf(self: *const InternPool, id: Index) u32 {
     return switch (self.keyOf(id)) {
         .sort => |s| s.loc,
         .constant => |c| c.loc,
-        .func, .pred => |c| c.loc,
+        .oper, .pred => |c| c.loc,
         .import => |m| m.loc,
         .schema => |s| s.loc,
         else => 0, // a fact has no decl loc of its own; its formula carries the content
@@ -790,12 +790,12 @@ pub fn qualifiersOf(self: *const InternPool, arena: std.mem.Allocator, sort: Ind
     return acc.toOwnedSlice(arena);
 }
 
-/// A symbol's RESULT sort `Index`: a func/pred's signature result, or a constant's sort
+/// A symbol's RESULT sort `Index`: a oper/pred's signature result, or a constant's sort
 /// (a constant is a nullary application to every term reader). Asserts `sym` names a
-/// `.func`/`.pred`/`.constant` Item.
+/// `.oper`/`.pred`/`.constant` Item.
 pub fn symResult(self: *const InternPool, sym: Index) Index {
     const callable = switch (self.keyOf(sym)) {
-        .func => |c| c,
+        .oper => |c| c,
         .pred => |c| c,
         .constant => |c| return c.sort,
         else => unreachable,
@@ -851,18 +851,18 @@ fn callableData(self: *const InternPool, off: u32) Key.Callable {
     return .{ .sig = sig, .guard = guard, .name = name, .loc = loc, .param_names = @ptrCast(raw) };
 }
 
-/// Mint a fresh FUNCTION identifier, ALWAYS appending (no dedup; IdentKV owns identity).
+/// Mint a fresh OPER identifier, ALWAYS appending (no dedup; IdentKV owns identity).
 /// Spills `[sig, guard, paramc, pn0, …]` into `extra`.
-pub fn mintFunc(self: *InternPool, c: Key.Callable) std.mem.Allocator.Error!Index {
+pub fn mintOper(self: *InternPool, c: Key.Callable) std.mem.Allocator.Error!Index {
     self.write_lock.lock();
     defer self.write_lock.unlock();
     const index: Index = @enumFromInt(self.items.len);
     const off = try self.addCallable(c);
-    _ = try self.items.append(self.arena, .{ .tag = .func, .data = off });
+    _ = try self.items.append(self.arena, .{ .tag = .oper, .data = off });
     return index;
 }
 
-/// Mint a fresh PREDICATE identifier — same `Callable` payload as `mintFunc`, a distinct
+/// Mint a fresh PREDICATE identifier — same `Callable` payload as `mintOper`, a distinct
 /// tag. ALWAYS appends (no dedup; IdentKV owns identity).
 pub fn mintPred(self: *InternPool, c: Key.Callable) std.mem.Allocator.Error!Index {
     self.write_lock.lock();
@@ -942,7 +942,7 @@ pub fn keyOf(self: *const InternPool, index: Index) Key {
         .sig => .{ .sig = self.sigData(item.data) },
         .sort => .{ .sort = self.sortData(item.data) },
         .constant => .{ .constant = self.extraData(Key.Constant, item.data) },
-        .func => .{ .func = self.callableData(item.data) },
+        .oper => .{ .oper = self.callableData(item.data) },
         .pred => .{ .pred = self.callableData(item.data) },
         .guard => .{ .guard = self.extraData(Key.Guard, item.data) },
         .import => .{ .import = self.extraData(Key.Import, item.data) },
@@ -963,7 +963,7 @@ pub fn internString(self: *InternPool, bytes: []const u8) std.mem.Allocator.Erro
 }
 
 /// A definition block's clause axiom is PUBLISHED under a mangled name, `definition{sym}{arm}`,
-/// so it cannot collide with the pred/func declaration that the block already names, and so
+/// so it cannot collide with the pred/oper declaration that the block already names, and so
 /// reports can tell a STIPULATION from an ASSUMPTION. `{` cannot occur in a parsed identifier,
 /// so the spelling is unreachable from source — every surface that wants a clause (a
 /// `[by definition(N) f]` cite, a `<- definition(N) f` discharge, the read pass's demand)
@@ -988,28 +988,35 @@ pub fn consistencyPairName(self: *InternPool, arena: std.mem.Allocator, symbol: 
     return self.internString(text);
 }
 
-/// `definition-<symbol>-existence` / `definition-<symbol>-uniqueness`, the staged theorems a
-/// determinacy obligation is checked through. Same unwritable-from-source shape as
-/// `consistencyPairName`: the `definition-` kebab half is rejected in a declaration-name
-/// position, so an author cannot collide with one.
-pub fn determinacyObligationName(self: *InternPool, arena: std.mem.Allocator, symbol: []const u8, which: []const u8) std.mem.Allocator.Error!StrId {
+/// The publication name of a staged DEFINITION OBLIGATION, the theorem a definition block's
+/// named section is checked through: `definition-<symbol>-<which>`, where `which` is
+/// `existence`, `uniqueness`, `totality`, or `termination{N}` for recursive arm `N`. Same
+/// unwritable-from-source shape as `consistencyPairName`: the `definition-` kebab half is
+/// rejected in a declaration-name position, so an author cannot collide with one.
+pub fn definitionObligationName(self: *InternPool, arena: std.mem.Allocator, symbol: []const u8, which: []const u8) std.mem.Allocator.Error!StrId {
     const text = try std.fmt.allocPrint(arena, "definition-{s}-{s}", .{ symbol, which });
     return self.internString(text);
 }
 
-/// If `name` is a determinacy obligation's mangled name, the symbol and which half it is;
-/// else null. Lets the manifest and lint exemptions recognize one without re-deriving it.
-pub fn determinacyObligationParts(name: []const u8) ?struct { symbol: []const u8, which: []const u8 } {
+/// If `name` is a staged definition obligation's mangled name, the symbol and which section
+/// it discharges; else null. Lets the manifest and lint exemptions recognize one without
+/// re-deriving it.
+pub fn definitionObligationParts(name: []const u8) ?struct { symbol: []const u8, which: []const u8 } {
     const prefix = "definition-";
     if (!std.mem.startsWith(u8, name, prefix)) return null;
-    for ([_][]const u8{ "existence", "uniqueness" }) |which| {
+    for ([_][]const u8{ "existence", "uniqueness", "totality" }) |which| {
         const suffix_len = which.len + 1; // the `-` too
         if (name.len < prefix.len + 1 + suffix_len) continue;
         if (!std.mem.endsWith(u8, name, which)) continue;
         if (name[name.len - suffix_len] != '-') continue;
         return .{ .symbol = name[prefix.len .. name.len - suffix_len], .which = which };
     }
-    return null;
+    // `termination{N}`: the arm index in braces, which no identifier can spell
+    if (name[name.len - 1] != '}') return null;
+    const marker = "-termination{";
+    const at = std.mem.lastIndexOf(u8, name, marker) orelse return null;
+    if (at <= prefix.len) return null;
+    return .{ .symbol = name[prefix.len..at], .which = name[at + 1 ..] };
 }
 
 /// If `name` is a consistency obligation's mangled name, the symbol and the two clause
@@ -1091,9 +1098,9 @@ pub fn applyModel(self: *const InternPool, model: Index, source: Index) Index {
     }
 }
 
-/// Collect the model-nominated GUARD-DISCHARGER facts for a TARGET `symbol` (a const or func
+/// Collect the model-nominated GUARD-DISCHARGER facts for a TARGET `symbol` (a const or oper
 /// in target space) into `out` — the facts the model named to establish that symbol's
-/// refined-sort guard (13e: a const's base facts, a func's closure facts). Walks the model's
+/// refined-sort guard (13e: a const's base facts, a oper's closure facts). Walks the model's
 /// discharger table (and its parents'). `out` accumulates; may append 0+ facts (multi-guard /
 /// >1 closure). Lock-free (models are immutable once interned).
 pub fn modelDischargers(self: *const InternPool, model: Index, symbol: Index, out: *std.ArrayList(Index), gpa: std.mem.Allocator) std.mem.Allocator.Error!void {
@@ -1379,9 +1386,9 @@ test "refinement queries: carrierOf/qualifiersOf/isRefined walk the chain" {
     try std.testing.expectEqualSlices(Index, &.{}, try pool.qualifiersOf(arena, a));
     try std.testing.expectEqualSlices(Index, &.{ in_b, in_c }, try pool.qualifiersOf(arena, c));
 
-    // symResult reads a func's signature result sort.
+    // symResult reads a oper's signature result sort.
     const sig = try pool.intern(.{ .sig = .{ .result = a, .result_refined = .none, .args = &.{a} } });
-    const f = try pool.mintFunc(.{ .sig = sig, .guard = no_term, .param_names = &.{try pool.internString("x")}, .name = nm, .loc = 0 });
+    const f = try pool.mintOper(.{ .sig = sig, .guard = no_term, .param_names = &.{try pool.internString("x")}, .name = nm, .loc = 0 });
     try std.testing.expectEqual(a, pool.symResult(f));
 }
 
@@ -1400,7 +1407,7 @@ test "constant: data = sort Index, minted fresh (same sort → distinct constant
     try std.testing.expectEqual(nat, pool.keyOf(one).constant.sort);
 }
 
-test "func: [sig, guard|none, paramc, names…] minted fresh, round-trips; guard optional" {
+test "oper: [sig, guard|none, paramc, names…] minted fresh, round-trips; guard optional" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     var pool: InternPool = try .init(arena_state.allocator());
@@ -1413,25 +1420,25 @@ test "func: [sig, guard|none, paramc, names…] minted fresh, round-trips; guard
     // stand-in guard term-offset (a real guard is a reified `extra` offset; any u32 works).
     const guard: TermOff = 42;
 
-    // a func WITHOUT a guard
-    const add = try pool.mintFunc(.{ .sig = sig, .guard = InternPool.no_term, .param_names = &.{ n_name, m_name }, .name = nm, .loc = 0 });
-    const add2 = try pool.mintFunc(.{ .sig = sig, .guard = InternPool.no_term, .param_names = &.{ n_name, m_name }, .name = nm, .loc = 0 });
+    // a oper WITHOUT a guard
+    const add = try pool.mintOper(.{ .sig = sig, .guard = InternPool.no_term, .param_names = &.{ n_name, m_name }, .name = nm, .loc = 0 });
+    const add2 = try pool.mintOper(.{ .sig = sig, .guard = InternPool.no_term, .param_names = &.{ n_name, m_name }, .name = nm, .loc = 0 });
     try std.testing.expect(add != add2); // minted → distinct despite identical content
-    const ka = pool.keyOf(add).func;
+    const ka = pool.keyOf(add).oper;
     try std.testing.expectEqual(sig, ka.sig);
     try std.testing.expectEqual(InternPool.no_term, ka.guard);
     try std.testing.expectEqual(@as(usize, 2), ka.param_names.len);
     try std.testing.expectEqual(n_name, ka.param_names[0]);
     try std.testing.expectEqual(m_name, ka.param_names[1]);
 
-    // a func WITH a guard
-    const g = try pool.mintFunc(.{ .sig = sig, .guard = guard, .param_names = &.{n_name}, .name = nm, .loc = 0 });
-    const kg = pool.keyOf(g).func;
+    // a oper WITH a guard
+    const g = try pool.mintOper(.{ .sig = sig, .guard = guard, .param_names = &.{n_name}, .name = nm, .loc = 0 });
+    const kg = pool.keyOf(g).oper;
     try std.testing.expectEqual(guard, kg.guard);
     try std.testing.expectEqual(@as(usize, 1), kg.param_names.len);
 }
 
-test "pred: same Callable payload as func, minted under a DISTINCT kind" {
+test "pred: same Callable payload as oper, minted under a DISTINCT kind" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     var pool: InternPool = try .init(arena_state.allocator());

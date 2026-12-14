@@ -184,9 +184,9 @@ pub fn addTests(
 
     // a named theorem that RESOLVES and is TRUE but states something else settles nothing.
     // Both sides are shown, because the author never wrote the obligation.
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency-mismatch" }, "error: 1 definition block(s) with an unsettled `consistency:` declaration:\n  - nrep  (tests/cases/definition/library-consistency-mismatch/wrong.b4m:23) — 'wrongStatement' does not state the obligation for clauses 0 and 1\n      it states:  ZERO = ZERO\n      wanted:     forall a: Nat; forall arg2: Nat; forall n: Nat; (arg2 = ZERO and arg2 = succ(n)) -> a = succ(a)\n");
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency-mismatch" }, "tests/cases/definition/library-consistency-mismatch/wrong.b4m:23:16: error: step claims 'forall a: Nat; forall arg2: Nat; forall n: Nat; (arg2 = ZERO and arg2 = succ(n)) -> a = succ(a)' but the theorem derives 'ZERO = ZERO'\n");
 
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency" }, "error: 1 definition block(s) with an unsettled `consistency:` declaration:\n  - f  (tests/cases/definition/library-consistency/bad.b4m:28) — 'noSuchTheorem' names no fact in this file (declared for clauses 0 and 1)\n");
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency" }, "tests/cases/definition/library-consistency/bad.b4m:28:16: error: reference not found: 'noSuchTheorem'\n");
 
     // -- `termination(<theory>):` on a RECURSIVE definition block ----------------------------
     //
@@ -232,17 +232,22 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/definition/termination/arm-mismatch.b4m" }, "tests/cases/definition/termination/arm-mismatch.b4m:17:1: error: `termination:` entry 3 is `_`, but clause 2 of 'fib' RECURSES — a recursive arm needs `{theorem, predicate}`\n");
     ctx.fail(&.{ "check", "tests/cases/definition/termination/not-recursive.b4m" }, "tests/cases/definition/termination/not-recursive.b4m:15:1: error: `termination:` entry 2 names a theorem, but clause 1 of 'twice' does not recurse — a terminating arm takes `_`\n");
 
-    // REGRESSION: a HOLE named as the obligation resolves through the AST, not the facts table
-    // (which holds proven facts only). It used to report "names no fact in this file" — wrong
-    // twice over, since the declaration is present and its statement is comparable unproved.
-    // A hole stating the WRONG obligation must still be reported with both sides. The same bug
-    // was in the `consistency:` collector, this one's template, and is fixed alongside.
-    ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "error: 1 recursive definition block(s) with an unsettled `termination:` declaration:\n  - g  (tests/cases/definition/library-termination-hole/wrong.b4m:20) — 'gTerminates' does not state the termination obligation for clause 1\n      it states:  forall n: N; gGrounded(n)\n      wanted:     forall n: N; n != Z -> gGrounded(n)\n");
+    // A HOLE named as the obligation is cited like any fact, so one stating the WRONG
+    // obligation is reported with both sides, located at the `termination:` entry.
+    ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "tests/cases/definition/library-termination-hole/wrong.b4m:20:3: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall n: N; gGrounded(n)'\n");
 
-    // `--library`: the named theorem must STATE the obligation. A theorem that resolves and
-    // is true but says something else settles nothing — and both sides are shown, since the
-    // author never wrote the obligation.
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "error: 1 recursive definition block(s) with an unsettled `termination:` declaration:\n  - g  (tests/cases/definition/library-termination-mismatch/wrong.b4m:18) — 'gTerminates' does not state the termination obligation for clause 1\n      it states:  forall a: N; unrelated(a)\n      wanted:     forall n: N; n != Z -> gGrounded(n)\n");
+    // The named theorem must STATE the obligation. A theorem that resolves and is true but says
+    // something else settles nothing — and both sides are shown, since the author never wrote
+    // the obligation. The block stages a citation of the entry, so plain `check` catches it.
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:18:27: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
+
+    // A `lemma` may be named in `termination:`/`totality:` or on the right of a model's `<-`:
+    // the block stages a citation of it (the model demands it), so it is PROVED, not excused —
+    // a broken proof fails where it is written.
+    ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:24:4: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
+    ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/model_lemma_bad.b4m:23:4: error: step claims 'forall a: Thing; combine(ZED, a) = a' but the axiom derives 'forall a: Thing; forall b: Thing; combine(a, b) = combine(b, a)'\n");
 
     ctx.fail(&.{ "check", "tests/cases/definition/consistency_arity_bad.b4m" }, "tests/cases/definition/consistency_arity_bad.b4m:9:12: error: definition_consistency expects either a constructor split (`forall …; (k = <base> and k = <step>(n)) -> …`) or conditions containing a proposition and its negation; this goal is neither\n");
 
@@ -440,7 +445,7 @@ pub fn addTests(
     // inside the SOURCE file.
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_transfer.b4m" });
     // WHAT IS NOT A SORT. `Prop` was demoted from a sort (a sort is a domain of individuals;
-    // propositions are not), and `pred`/`func` declare CALLABLES, which have signatures rather
+    // propositions are not), and `pred`/`oper` declare CALLABLES, which have signatures rather
     // than sorts. All three are rejected in binder position, each naming the actual rule —
     // first-orderness is exactly "a binder's sort must be a term sort", which is why schemas
     // exist. `Prop` stays legal as a schema parameter's RESULT.
@@ -594,13 +599,13 @@ pub fn addTests(
     // while still modelling an abstract theory whose operations are likewise definitions.
     // The fixture transfers a theorem resting on EACH arm, so a mis-paired discharge fails.
     ctx.okSilent(&.{ "check", "tests/cases/model/definition/model_definition_discharge.b4m" });
-    // A definitional axiom is overloadable ONLY by a definition: a bare `func` plus a named
+    // A definitional axiom is overloadable ONLY by a definition: a bare `oper` plus a named
     // axiom has no arms to pair.
     ctx.fail(&.{ "check", "tests/cases/model/definition/model_definition_bad.b4m" }, "tests/cases/model/definition/model_definition_bad.b4m:19:16: error: 'madd' discharges the definition 'base.nadd', so it must itself be a definition block (a definitional axiom is overloadable only by a definition)\n");
     // ...and the two clause sets must be the same size, since the pairing is positional.
     ctx.fail(&.{ "check", "tests/cases/model/definition/model_definition_arity_bad.b4m" }, "tests/cases/model/definition/model_definition_arity_bad.b4m:18:16: error: 'madd' has 1 definition clause(s) but 'base.nadd' has 2 — a definitional discharge pairs them arm for arm\n");
     // The CITATION direction: `[using model(M) definition(N) src.f]` cites one clause of a
-    // source definition, for a target that does NOT overload it (an opaque local func). The
+    // source definition, for a target that does NOT overload it (an opaque local oper). The
     // clause is then an assumption this file inherits, and `--axioms` says so.
     ctx.okSilent(&.{ "check", "tests/cases/model/definition/model_definition_cite.b4m" });
 
@@ -705,7 +710,7 @@ pub fn addTests(
     // A schema-arg lambda binding two DIFFERENT sorts (`fun i: Nat, v: Q => …`). The binder
     // grammar forced one sort for the whole list, so a spec over two sorts had no lambda form
     // — only instantiation at a bare predicate name, which forces pinning the varying
-    // arguments as file-scope nullary funcs.
+    // arguments as file-scope nullary opers.
     ctx.okSilent(&.{ "check", "tests/cases/schema/schema_lambda_mixed_sorts.b4m" });
 
     // PREDICATED SORT `sort H = G where inH` — binder positions: ∀/∃
@@ -713,7 +718,7 @@ pub fn addTests(
     // by `[by predicate <lbl>]`, made the generalize antecedent), `unpack h: H`
     // gets it from the ∃'s conjunct. Pure sugar over the carrier; kernel-checked.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_binders.b4m" });
-    // PREDICATED SORT — func RESULT closure: `func op2(a: H, b: H): H`
+    // PREDICATED SORT — oper RESULT closure: `oper op2(a: H, b: H): H`
     // surfaces `inH(op2(x,y))` at each use, so `f(op2(h,h))` composes (the
     // subgroup-closure pattern). Gated by the arg-obligations; equivalent to an
     // explicit closure axiom. Kernel-checked.
@@ -738,7 +743,7 @@ pub fn addTests(
     // it honest — unrelated sorts differ at the CARRIER and are still rejected.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_equation.b4m" });
     // ... and a REFINED-RESULT term as an `apply_at`/`specialize` WITNESS. Kernel terms are
-    // carrier-level, but `sortOfTerm` read a func's declared result sort raw — the one place
+    // carrier-level, but `sortOfTerm` read a oper's declared result sort raw — the one place
     // that invariant did not hold — so `forall y: G` could not be eliminated at `mkH(x): H`.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/predicated_sort_apply_at_refined.b4m" });
     // A REFINED-BINDER equation is usable as a `simplify` rewrite RULE. Its equation sits

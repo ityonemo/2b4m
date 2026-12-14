@@ -233,9 +233,9 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
             // entry, and nobody can cite it. Same exemption the mangled definition clauses get.
             const spelled = self.interner.stringBytes(name.name);
             if (InternPool.consistencyPairParts(spelled) != null) continue;
-            // A DETERMINACY obligation is the same case: `definition-<sym>-existence` and
-            // `-uniqueness` are staged, unwritable from source, and cited by nobody.
-            if (InternPool.determinacyObligationParts(spelled) != null) continue;
+            // A STAGED definition obligation is the same case: `definition-<sym>-existence`,
+            // `-uniqueness`, `-totality`, `-termination{N}` are unwritable and cited by nobody.
+            if (InternPool.definitionObligationParts(spelled) != null) continue;
             const declared = for (self.parsed.get(idx).decls) |d| {
                 if (d == .forward and d.forward.name.name == name.name) break true;
             } else false;

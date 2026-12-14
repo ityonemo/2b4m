@@ -112,7 +112,7 @@ prohibited-forms list.
   mathematical constants `pi`, `e`, `i` (circle constant, Euler's number,
   imaginary unit), written **lowercase** because their conventional notation is
   lowercase (`i*i = neg(one)`); the abstract group-identity `E` is a different
-  constant and stays uppercase; funcs/preds `snake_case`
+  constant and stays uppercase; opers/preds `snake_case`
   words never one letter (`succ` not `S`); axioms/theorems `camelCase` spelled
   out (`addZeroLeft`, not `addZ`; `addIsCommutative`, not `addComm`);
   equation-shaped names encode the argument position (`addZeroLeft` =

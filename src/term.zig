@@ -33,7 +33,7 @@ pub const Node = union(enum) {
     bvar: u16,
     /// free variable (or eigenvariable): named, sorted
     fvar: Fvar,
-    /// function/constant application (constants are 0-ary funcs)
+    /// function/constant application (constants are 0-ary opers)
     app: App,
     /// predicate application
     pred: App,

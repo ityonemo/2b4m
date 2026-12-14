@@ -189,7 +189,7 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
                         const callee = self.symTok(@enumFromInt(@intFromEnum(ap.sym)));
                         // A nullary PREDICATE prints `base()` — a predicate always writes its
                         // parens, so the surface form must round-trip through re-elaboration
-                        // (which rejects a bare `base`). A nullary APP is a const/nullary func
+                        // (which rejects a bare `base`). A nullary APP is a const/nullary oper
                         // and stays bare. The node tag already tells them apart.
                         try results.append(a, if (self.pool.get(id) == .pred)
                             try self.box(.{ .call = .{ .callee = callee, .args = &.{} } })

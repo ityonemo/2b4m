@@ -98,14 +98,14 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId) Error!S
     // fetch/suspend) — the old scope-based `wellKnownSym`. A pure-succ order goal like
     // `less_than(succ(ZERO), succ(succ(ZERO)))` has no `add`, but the order cert needs it for
     // `lessThanIntro`'s `add(a, succ(d)) = b`. Absent (not a top-level ident) → stays null.
-    if (s.add == null) s.add = resolveArithSym(site, "add", .func);
-    if (s.mul == null) s.mul = resolveArithSym(site, "mul", .func);
-    if (s.succ == null) s.succ = resolveArithSym(site, "succ", .func);
-    if (s.prev == null) s.prev = resolveArithSym(site, "prev", .func);
+    if (s.add == null) s.add = resolveArithSym(site, "add", .oper);
+    if (s.mul == null) s.mul = resolveArithSym(site, "mul", .oper);
+    if (s.succ == null) s.succ = resolveArithSym(site, "succ", .oper);
+    if (s.prev == null) s.prev = resolveArithSym(site, "prev", .oper);
     if (s.zero == null) s.zero = resolveArithSym(site, "ZERO", .constant);
     if (s.one == null) s.one = resolveArithSym(site, "ONE", .constant);
-    if (s.neg == null) s.neg = resolveArithSym(site, "neg", .func);
-    if (s.sub == null) s.sub = resolveArithSym(site, "sub", .func);
+    if (s.neg == null) s.neg = resolveArithSym(site, "neg", .oper);
+    if (s.sub == null) s.sub = resolveArithSym(site, "sub", .oper);
     if (s.less_than == null) s.less_than = resolveArithSym(site, "less_than", .pred);
 
     const anchor = s.succ orelse s.add orelse s.zero orelse s.one orelse s.mul orelse s.sub orelse s.neg;
@@ -127,7 +127,7 @@ fn resolveArithNonneg(site: *Site) ?term.SymId {
 /// entry of the given kind), or null. No fetch/suspend — a top-level alias/decl is resolved in
 /// the read pass; an absent name reads as unresolved. This is the demand-framework equivalent
 /// of the old scope-based `wellKnownSym`.
-fn resolveArithSym(site: *Site, name: []const u8, comptime kind: enum { func, pred, constant }) ?term.SymId {
+fn resolveArithSym(site: *Site, name: []const u8, comptime kind: enum { oper, pred, constant }) ?term.SymId {
     const nid = site.ctx.interner.internString(name) catch return null;
     const state = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = nid }) orelse return null;
     const ix = switch (state) {
@@ -135,7 +135,7 @@ fn resolveArithSym(site: *Site, name: []const u8, comptime kind: enum { func, pr
         .in_flight => return null,
     };
     return switch (site.ctx.interner.keyOf(ix)) {
-        .func => if (kind == .func) @enumFromInt(@intFromEnum(ix)) else null,
+        .oper => if (kind == .oper) @enumFromInt(@intFromEnum(ix)) else null,
         .pred => if (kind == .pred) @enumFromInt(@intFromEnum(ix)) else null,
         .constant => if (kind == .constant) @enumFromInt(@intFromEnum(ix)) else null,
         else => null,

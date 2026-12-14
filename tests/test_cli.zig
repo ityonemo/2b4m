@@ -98,7 +98,7 @@ pub fn addTests(
 
     // M3: proofs that must check
     ctx.okSilent(&.{ "check", "tests/cases/kernel/modus_ponens.b4m" });
-    // DEFINITION BLOCKS: a pred/func declaration carrying its defining clauses. Pins all
+    // DEFINITION BLOCKS: a pred/oper declaration carrying its defining clauses. Pins all
     // three forms — a predicate (one clause, cited bare), a multi-clause function (cited by
     // zero-indexed arm), and Erlang-style `when` guards — plus that the emitted axioms are
     // real, kernel-checked facts (the theorems instantiate them).
@@ -119,7 +119,7 @@ pub fn addTests(
     // primitive, and only the second is something a reader should weigh. Reported under the
     // SYMBOL and its clause — never the mangled publication name.
     ctx.ok(&.{ "check", "tests/cases/define/definition_blocks.b4m", "--axioms" },
-        \\OK: 28 declarations, 5 theorems proven
+        \\OK: 29 declarations, 5 theorems proven
         \\  — rests on 7 axiom(s):
         \\      pOfS  (tests/cases/define/definition_blocks.b4m:13)
         \\      sNotZero  (tests/cases/define/definition_blocks.b4m:14)
@@ -242,7 +242,7 @@ pub fn addTests(
 
     // a PREDICATE always writes its parens, a nullary one included: one spelling in all
     // four positions (declaration, formula use, schema parameter, schema argument). The
-    // nullary FUNC stays bare — its zero-arity form is `const`.
+    // nullary OPER stays bare — its zero-arity form is `const`.
     ctx.okSilent(&.{ "check", "tests/cases/syntax/nullary_pred_parens.b4m" });
     ctx.fail(&.{ "check", "tests/cases/syntax/nullary_pred_bare_bad.b4m" }, "tests/cases/syntax/nullary_pred_bare_bad.b4m:14:1: error: a predicate writes its parameter list — a zero-argument predicate is 'name()', not a bare name\n");
 
@@ -332,7 +332,7 @@ pub fn addTests(
     // (the pass re-runs), never symbolized — symbolizing demands a define as an identifier.
     ctx.okSilent(&.{ "check", "tests/cases/define/define_guard_nested.b4m" });
 
-    // ALIAS-COLLAPSE (Foundation C): an IDENT alias (sort/const/func/pred) binds to the
+    // ALIAS-COLLAPSE (Foundation C): an IDENT alias (sort/const/oper/pred) binds to the
     // target's origin Index, so a local proof matches a source axiom cited across the alias
     // boundary (the collapsed sorts are one Index — no mismatch).
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/alias_ident.b4m" });

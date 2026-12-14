@@ -192,15 +192,15 @@ fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops) Err
         }
     }
     if (need_zero) ops.zero = (try demandWellKnown(site, ns, file, "ZERO", .constant, selector)) orelse return null;
-    if (need_neg) ops.neg = (try demandWellKnown(site, ns, file, "neg", .func, selector)) orelse return null;
-    if (need_add) ops.add = (try demandWellKnown(site, ns, file, "add", .func, selector)) orelse return null;
+    if (need_neg) ops.neg = (try demandWellKnown(site, ns, file, "neg", .oper, selector)) orelse return null;
+    if (need_add) ops.add = (try demandWellKnown(site, ns, file, "add", .oper, selector)) orelse return null;
     return ops;
 }
 
 /// A well-known symbol by NAME in the theory namespace `ns` (file `file`): its SymId when
 /// fetched (kind-checked; the ambient model applied), else null with `producer_blocker` set
 /// (racked or already in flight). Diagnoses a fetched symbol of the wrong kind.
-fn demandWellKnown(site: *Site, ns: InternPool.Index, file: InternPool.Index, name: []const u8, comptime kind: enum { func, constant }, at: ?lexer.Token) Error!?term.SymId {
+fn demandWellKnown(site: *Site, ns: InternPool.Index, file: InternPool.Index, name: []const u8, comptime kind: enum { oper, constant }, at: ?lexer.Token) Error!?term.SymId {
     const nid = try common.internStrRt(site, name);
     const loc: u32 = if (at) |t| t.start else 0;
     const st = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = ns, .name = nid }) orelse {
@@ -215,11 +215,11 @@ fn demandWellKnown(site: *Site, ns: InternPool.Index, file: InternPool.Index, na
         },
     };
     const ok = switch (site.ctx.interner.keyOf(ix)) {
-        .func => kind == .func,
+        .oper => kind == .oper,
         .constant => kind == .constant,
         else => false,
     };
-    if (!ok) return site.fail(loc, "polynomial: the theory's '{s}' is not a {s}", .{ name, if (kind == .func) "function" else "constant" });
+    if (!ok) return site.fail(loc, "polynomial: the theory's '{s}' is not a {s}", .{ name, if (kind == .oper) "function" else "constant" });
     return @enumFromInt(@intFromEnum(ix));
 }
 

@@ -1,4 +1,4 @@
-//! IdentKV — the demand table for IDENTIFIERS (sort/const/func/pred/import), filled
+//! IdentKV — the demand table for IDENTIFIERS (sort/const/oper/pred/import), filled
 //! by FetchTask. `(namespace, name) -> State`, where State is `done` (the interned
 //! identifier `Index`) or `in_flight` (the TaskIndex currently fetching it); "absent" = no
 //! entry. The pool holds the identifier's CONTENT (its refinement/sort/signature/body);
@@ -113,7 +113,7 @@ pub fn claimOrLookup(self: *IdentKV, io: std.Io, key: Key, self_task: Engine.Tas
 pub const Mint = union(enum) {
     sort: InternPool.Key.Sort,
     constant: InternPool.Key.Constant,
-    func: InternPool.Key.Callable,
+    oper: InternPool.Key.Callable,
     pred: InternPool.Key.Callable,
     import: InternPool.Key.Import,
     /// a MODEL (interpretation). Unlike the others, a model is DEDUPED by content
@@ -121,7 +121,7 @@ pub const Mint = union(enum) {
     /// maps to that (possibly shared) `.model` Index.
     model: InternPool.Key.Model,
     /// ALIAS-COLLAPSE (Foundation C): bind this name to an ALREADY-EXISTING pool `Index` —
-    /// mint NOTHING. `sort A = B` / `const X = Y` / `func f = g` / `pred p = q` bind the
+    /// mint NOTHING. `sort A = B` / `const X = Y` / `oper f = g` / `pred p = q` bind the
     /// local name to the target's origin Index, so kernel terms + lookups coincide
     /// (identity by origin, transitive to the defining entity). The fetcher resolves the
     /// target (demanding it + walking a chain of aliases) and publishes its Index here.
@@ -191,7 +191,7 @@ fn mintUnderLock(self: *IdentKV, mint: Mint) std.mem.Allocator.Error!InternPool.
     return switch (mint) {
         .sort => |s| self.pool.mintSort(s),
         .constant => |c| self.pool.mintConstant(c),
-        .func => |c| self.pool.mintFunc(c),
+        .oper => |c| self.pool.mintOper(c),
         .pred => |c| self.pool.mintPred(c),
         .import => |m| self.pool.mintImport(m),
         .model => |m| self.pool.intern(.{ .model = m }), // deduped by content (parent+overlay)

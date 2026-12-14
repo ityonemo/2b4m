@@ -589,7 +589,7 @@ fn demandCitedStatements(self: *Prove, w: *const Walk, tactic: Tactic, c: ast.St
 
 /// The read pass for a TRUSTED `using` step: make the AST that `process` will SHAPE-CHECK
 /// available WITHOUT demanding any fact's PROOF. It resolves only IDENT-domain refs (sorts,
-/// funcs, preds, and the model/import NAME — cheap FetchTask/ModelTask, no proof cascade) and
+/// opers, preds, and the model/import NAME — cheap FetchTask/ModelTask, no proof cascade) and
 /// `demandParse`s the source file(s) whose decl AST the α-match reads. It NEVER racks a
 /// ProveTask, registers a synthetic schema, or touches FactKV. Returns a blocker to suspend on.
 fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Error!?Engine.TaskIndex {
@@ -758,7 +758,7 @@ fn trustedCiteName(self: *Prove, c: ast.Step.Claim) ?StrId {
         .model, .import => blk: {
             if (c.refs.len != 1) break :blk null;
             // `definition(N)` cites a definition CLAUSE, published under the mangled name
-            // `definition{f}{N}` — the bare symbol names a pred/func, whose decl states no
+            // `definition{f}{N}` — the bare symbol names a pred/oper, whose decl states no
             // formula. Mangled here AND in `admitImport`, matching the strict path.
             const arm = c.definition_arm orelse break :blk tokName(c.refs[0]);
             break :blk self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(c.refs[0])), arm) catch null;
@@ -1845,7 +1845,7 @@ fn bindLambdaArg(self: *Prove, e: *Elab, arg_expr: *const ast.Expr, arg_sorts: [
 }
 
 /// Build `sym(fvars…)` for eta-expansion, resolving `sym` in the caller ns and checking it
-/// is a func/pred of the right result sort.
+/// is a oper/pred of the right result sort.
 fn etaApply(self: *Prove, e: *Elab, tok: lexer.Token, fvars: []const TermId, result_sort: SortId) Error!TermId {
     _ = result_sort;
     // reuse the caller Elab's call machinery by synthesizing a call expr is awkward; apply
@@ -1855,7 +1855,7 @@ fn etaApply(self: *Prove, e: *Elab, tok: lexer.Token, fvars: []const TermId, res
         return self.fail(tok.start, "unknown identifier '{s}'", .{self.text(tok)});
     const kind: term.AppKind = switch (self.ctx.interner.keyOf(sym)) {
         .pred => .pred,
-        .func, .constant => .app,
+        .oper, .constant => .app,
         else => return self.fail(tok.start, "'{s}' is not a symbol", .{self.text(tok)}),
     };
     return self.pool.addApp(kind, @enumFromInt(@intFromEnum(sym)), fvars);
@@ -2551,7 +2551,7 @@ fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
     };
     // `definition(N)` cites a definition CLAUSE across the import: the parser published it
     // under the mangled name `definition{f}{N}`, so re-mangle before resolving (the bare
-    // symbol names a pred/func). Deterministic in (symbol, arm), mirroring RefScan's read
+    // symbol names a pred/oper). Deterministic in (symbol, arm), mirroring RefScan's read
     // pass and the `[by definition(N) f]` same-file path.
     var ftok = rtok;
     if (c.definition_arm) |arm| {
@@ -3265,7 +3265,7 @@ fn admitImport(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     const ifile = (try self.importFile(itok)) orelse return self.fail(itok.start, "unknown import '{s}'", .{self.text(itok)});
     // `definition(N)` cites a definition CLAUSE across the import, published under the mangled
     // name `definition{f}{N}` — so re-mangle, exactly as the strict path does. The bare symbol
-    // names a pred/func, whose decl states no formula, so without this an admitted clause
+    // names a pred/oper, whose decl states no formula, so without this an admitted clause
     // citation failed with "'f' has no stated formula" while strict passed.
     const fname = if (c.definition_arm) |arm|
         self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory

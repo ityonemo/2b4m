@@ -450,7 +450,7 @@ pub fn addTests(
     ctx.ok(&.{ "query", "theorem", "std/peano.b4m", "induction", "--sig" }, "axiom induction(prop(Nat)): prop(ZERO) -> (forall k: Nat; prop(k) -> prop(succ(k))) -> forall n: Nat; prop(n)\n");
 
     // `query whereis <file> <ident>`: trace an alias across files to its
-    // origin. Pinned to real std (brittle by design). `sub` is a func
+    // origin. Pinned to real std (brittle by design). `sub` is a oper
     // aliased in parity from subtraction.
     ctx.ok(&.{ "query", "whereis", "std/peano/parity.b4m", "sub" },
         \\sub

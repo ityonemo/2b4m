@@ -5,7 +5,7 @@
 //! file set, the root scan racks a ProveTask per theorem, and Fetch/Prove tasks pull
 //! everything cited on demand (see Engine.zig / Context.zig). The eager Elaborator and
 //! `env` are gone. The Phase-5 rebuilds have landed: schemas, models, accelerants, defines,
-//! holes, guarded funcs, `--fast` admit-trust and `--draft` all work on the demand path;
+//! holes, guarded opers, `--fast` admit-trust and `--draft` all work on the demand path;
 //! the summary reports accelerated/hole buckets again.
 
 const std = @import("std");
@@ -256,64 +256,10 @@ pub const ProjectResult = struct {
     /// `--library`: the root files' axioms NO root theorem rests on — a library must not ship
     /// assumptions nothing uses. Empty unless asked. Same shape as `axioms` (never a hole).
     unused_axioms: []const Axiom,
-    /// `--library`: definition blocks whose `consistency:` list is missing or whose named
-    /// theorems do not exist. A library's definitions must be sound, and their obligations
-    /// are only checked here — in plain `check` an UNUSED definition demands nothing, so
-    /// nothing checks it (user ruling; the `#93` "uncited code isn't checked" policy).
-    /// Empty unless asked.
-    consistency_gaps: []const ConsistencyGap,
-    /// `--library`: recursive definition blocks whose `termination:` theorem does not exist or
-    /// does not state the synthesized obligation. Checked here for the same reason
-    /// `consistency_gaps` is — an unused definition demands nothing in plain `check`.
-    /// Empty unless asked.
-    termination_gaps: []const TerminationGap,
-    /// `--library`: definition blocks whose `totality:` theorem does not exist or does not
-    /// state the synthesized coverage obligation. Checked here for the same reason the other
-    /// two are — an unused definition demands nothing in plain `check`. Empty unless asked.
-    totality_gaps: []const TerminationGap,
     /// the axioms the checked theorem(s) transitively rest on — only computed when the caller
     /// asked (`--axioms`); empty otherwise. A HOLE reached by the proof appears here with
     /// `is_hole` set: it is an axiom to the kernel, and the report says so explicitly.
     axioms: []const Axiom,
-
-    /// One definition block whose consistency declaration is absent or unresolvable.
-    pub const ConsistencyGap = struct {
-        /// the definition block's symbol, as the author wrote it
-        symbol: []const u8,
-        path: []const u8,
-        line: usize,
-        /// how many clause pairs the block has
-        pairs: usize,
-        /// null = no `consistency:` at all; else the named theorem that does not resolve,
-        /// with the clause pair it was declared for
-        missing_name: ?[]const u8 = null,
-        pair_i: usize = 0,
-        pair_j: usize = 0,
-        /// set when the named theorem RESOLVES but states something else: what it says, and
-        /// what the pair's obligation is. Both, because the author never wrote the latter.
-        stated: ?[]const u8 = null,
-        wanted: ?[]const u8 = null,
-    };
-
-    /// One recursive definition block whose termination theorem is absent or states something
-    /// else. Narrower than `ConsistencyGap`: the declaration is REQUIRED at parse time (a
-    /// recursive block without `termination:` is a hard error), so there is no "missing
-    /// declaration" case to report — only a name that does not resolve, or one that does and
-    /// says the wrong thing.
-    pub const TerminationGap = struct {
-        /// the definition block's symbol, as the author wrote it
-        symbol: []const u8,
-        path: []const u8,
-        line: usize,
-        /// the named theorem
-        theorem: []const u8,
-        /// which clause the entry was declared for
-        arm: usize,
-        /// set when the theorem RESOLVES but states something else: what it says, and what the
-        /// obligation is. Both, because the author never wrote the latter.
-        stated: ?[]const u8 = null,
-        wanted: ?[]const u8 = null,
-    };
 
     pub const Axiom = struct {
         name: []const u8,
@@ -321,7 +267,7 @@ pub const ProjectResult = struct {
         line: usize,
         /// this "axiom" is a `hole` — an aspirational placeholder the kernel treats as an axiom
         is_hole: bool,
-        /// this "axiom" is a DEFINITION CLAUSE, emitted by a `pred`/`func` definition block
+        /// this "axiom" is a DEFINITION CLAUSE, emitted by a `pred`/`oper` definition block
         /// rather than written as an assumption. Both are axioms to the kernel, but only one
         /// is something a reader should WEIGH: a definition introduces a symbol (doubting it
         /// is not coherent), an assumption constrains a primitive. Set from the mangled
@@ -548,9 +494,6 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .fact_trace = ctx.fact_trace.items,
         .decoded_instances = ctx.decoded_instances.items,
         .unused_axioms = if (library) try collectUnusedAxioms(arena, ctx) else &.{},
-        .consistency_gaps = if (library) try collectConsistencyGaps(arena, ctx) else &.{},
-        .termination_gaps = if (library) try collectTerminationGaps(arena, ctx) else &.{},
-        .totality_gaps = if (library) try collectTotalityGaps(arena, ctx) else &.{},
     };
 }
 
@@ -628,7 +571,7 @@ fn usedAxioms(arena: std.mem.Allocator, ctx: *Context) !std.AutoHashMapUnmanaged
         const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(ctx.files.get(root_idx).path));
         for (ctx.parsed.get(root_idx).decls) |decl| {
             const det = switch (decl) {
-                .func => |f| switch (f) {
+                .oper => |f| switch (f) {
                     .local => |l| l.determinacy,
                     else => null,
                 },
@@ -651,7 +594,7 @@ fn usedAxioms(arena: std.mem.Allocator, ctx: *Context) !std.AutoHashMapUnmanaged
         const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(ctx.files.get(root_idx).path));
         for (ctx.parsed.get(root_idx).decls) |decl| {
             const declared = switch (decl) {
-                .func => |f| switch (f) {
+                .oper => |f| switch (f) {
                     .local => |l| l.termination,
                     else => null,
                 },
@@ -672,254 +615,6 @@ fn usedAxioms(arena: std.mem.Allocator, ctx: *Context) !std.AutoHashMapUnmanaged
 /// An axiom never even demanded has no fact entry; one only elaborated as a root statement has
 /// an entry but is in nobody's closure. Both are unused. Holes are not axioms here (they are
 /// reported on their own terms).
-/// `--library`: every multi-clause definition block must DECLARE which theorem proves each
-/// clause pair, and every named theorem must resolve.
-///
-/// Only checked under `--library` (user ruling 2026-11-19): in plain `check` an UNUSED
-/// definition demands nothing, so nothing checks it — the demand-driven policy that also
-/// removed the decl-time schema check (#93). A library is different: its whole surface must be
-/// sound, and a definition is as much of that surface as an axiom. The two rules compose —
-/// `--library` already rejects an unused definition, so the consistency check only ever
-/// applies to definitions something uses.
-///
-/// A `_` entry needs no resolution: `definition_consistency` discharges it, and whether it
-/// SUCCEEDS is settled when the obligation is proved, not here.
-fn collectConsistencyGaps(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.ConsistencyGap {
-    var out: std.ArrayList(ProjectResult.ConsistencyGap) = .empty;
-    for (ctx.root_files.items) |rf| {
-        const root_idx = @intFromEnum(rf);
-        const f = ctx.files.get(root_idx);
-        const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(f.path));
-        for (ctx.parsed.get(root_idx).decls) |decl| {
-            const info: struct { name: lexer.Token, cons: ?ast.Consistency } = switch (decl) {
-                .func => |fu| switch (fu) {
-                    .local => |l| .{ .name = l.name, .cons = l.consistency },
-                    .alias => continue,
-                },
-                .pred => |pr| switch (pr) {
-                    .local => |l| .{ .name = l.name, .cons = l.consistency },
-                    .alias => continue,
-                },
-                else => continue,
-            };
-            // A MISSING declaration is not reported yet. The obligations cannot be paid
-            // until the synthesizer lands (plan step 4) and `_` covers both triviality
-            // routes, and enforcing early would fail `std --library` on all 72 multi-clause
-            // blocks at once — the state the build order exists to avoid. Flipping this on
-            // is step 5; the arm count comes from probing the mangled clause names
-            // (`definitionClauseName(symbol, n)`) until one is absent, as ModelTask does.
-            //
-            // What IS enforced now: a declaration that names a theorem which does not exist.
-            // Zero violations today, so it gates against new ones for free.
-            const cons = info.cons orelse continue;
-            // every NAMED entry must resolve to a fact in this file's namespace AND state
-            // that pair's obligation — a theorem proving something else settles nothing.
-            for (cons.entries, 0..) |entry, p| {
-                const tok = entry orelse continue;
-                const pair = cons.pairAt(p);
-                // A name the file DECLARES but the run never PROVED — a `hole`, chiefly — is
-                // absent from the facts table, which holds proven facts only. Reporting that as
-                // "names no fact" is wrong twice over: the declaration is right there, and its
-                // stated formula is comparable whether or not anything proved it. So resolve
-                // through the AST (`statementMatches` does, via `declOf`/`factOf`) and reserve
-                // the undeclared report for a name that really is absent.
-                const state = ctx.facts.lookup(ctx.io, .{ .namespace = rns, .name = tok.name });
-                if (state != null and state.? == .in_flight) continue; // mid-proof: not this check's business
-                if (state == null and ctx.declOf(rf, tok.name) == null) {
-                    try out.append(arena, .{
-                        .symbol = ctx.interner.stringBytes(info.name.name),
-                        .path = f.path,
-                        .line = std.zig.findLineColumn(f.source, tok.start).line + 1,
-                        .pairs = cons.entries.len,
-                        .missing_name = ctx.interner.stringBytes(tok.name),
-                        .pair_i = pair.i,
-                        .pair_j = pair.j,
-                    });
-                    continue;
-                }
-                if (p >= cons.obligations.len) continue; // defensive: parser keeps them aligned
-                const cmp = try statementMatches(arena, ctx, rf, rns, tok.name, cons.obligations[p]);
-                if (cmp == null) continue; // matched, or not comparable (diagnosed elsewhere)
-                try out.append(arena, .{
-                    .symbol = ctx.interner.stringBytes(info.name.name),
-                    .path = f.path,
-                    .line = std.zig.findLineColumn(f.source, tok.start).line + 1,
-                    .pairs = cons.entries.len,
-                    .missing_name = ctx.interner.stringBytes(tok.name),
-                    .pair_i = pair.i,
-                    .pair_j = pair.j,
-                    .stated = cmp.?.stated,
-                    .wanted = cmp.?.wanted,
-                });
-            }
-        }
-    }
-    return out.items;
-}
-
-/// `--library`: a definition block's `totality:` theorem must exist and must state the
-/// synthesized coverage obligation — the arms' conditions disjoined.
-///
-/// Only reached by a block the parser already decided owes one: its arms do not cover
-/// propositionally, so autodetection declined and a named theorem is required. Reuses
-/// `TerminationGap`'s shape, the fields meaning the same things.
-fn collectTotalityGaps(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.TerminationGap {
-    var out: std.ArrayList(ProjectResult.TerminationGap) = .empty;
-    for (ctx.root_files.items) |rf| {
-        const root_idx = @intFromEnum(rf);
-        const f = ctx.files.get(root_idx);
-        const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(f.path));
-        for (ctx.parsed.get(root_idx).decls) |decl| {
-            const info: struct { name: lexer.Token, tot: ?ast.Totality } = switch (decl) {
-                .func => |fu| switch (fu) {
-                    .local => |l| .{ .name = l.name, .tot = l.totality },
-                    .alias => continue,
-                },
-                .pred => |pr| switch (pr) {
-                    .local => |l| .{ .name = l.name, .tot = l.totality },
-                    .alias => continue,
-                },
-                else => continue,
-            };
-            const tot = info.tot orelse continue;
-            const line = std.zig.findLineColumn(f.source, tot.theorem.start).line + 1;
-            const state = ctx.facts.lookup(ctx.io, .{ .namespace = rns, .name = tot.theorem.name });
-            if (state != null and state.? == .in_flight) continue; // mid-proof: not this check's business
-            if (state == null and ctx.declOf(rf, tot.theorem.name) == null) {
-                try out.append(arena, .{
-                    .symbol = ctx.interner.stringBytes(info.name.name),
-                    .path = f.path,
-                    .line = line,
-                    .theorem = ctx.interner.stringBytes(tot.theorem.name),
-                    .arm = 0,
-                });
-                continue;
-            }
-            const want = tot.obligation orelse continue;
-            const cmp = try statementMatches(arena, ctx, rf, rns, tot.theorem.name, want);
-            if (cmp == null) continue; // matched, or not comparable (diagnosed elsewhere)
-            try out.append(arena, .{
-                .symbol = ctx.interner.stringBytes(info.name.name),
-                .path = f.path,
-                .line = line,
-                .theorem = ctx.interner.stringBytes(tot.theorem.name),
-                .arm = 0,
-                .stated = cmp.?.stated,
-                .wanted = cmp.?.wanted,
-            });
-        }
-    }
-    return out.items;
-}
-
-/// `--library`: a recursive definition block's `termination:` theorem must exist and must
-/// state the synthesized obligation.
-///
-/// Only checked under `--library`, for the same reason `collectConsistencyGaps` is: in plain
-/// `check` an unused definition demands nothing, so nothing checks it. The parser already
-/// enforces that a recursive block DECLARES `termination:` and that each entry matches its
-/// arm — those are syntactic, so they belong there. What is left is whether the named theorem
-/// says what the definition needs, which takes elaboration.
-fn collectTerminationGaps(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.TerminationGap {
-    var out: std.ArrayList(ProjectResult.TerminationGap) = .empty;
-    for (ctx.root_files.items) |rf| {
-        const root_idx = @intFromEnum(rf);
-        const f = ctx.files.get(root_idx);
-        const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(f.path));
-        for (ctx.parsed.get(root_idx).decls) |decl| {
-            const local = switch (decl) {
-                .func => |fu| switch (fu) {
-                    .local => |l| l,
-                    .alias => continue,
-                },
-                else => continue,
-            };
-            const declared = local.termination orelse continue;
-            for (declared.entries, 0..) |entry, arm| {
-                const pair = entry orelse continue;
-                const line = std.zig.findLineColumn(f.source, pair.theorem.start).line + 1;
-                // A name the file DECLARES but the run never PROVED — a `hole`, chiefly — is
-                // absent from the facts table, which holds proven facts only. Reporting that as
-                // "names no fact" is wrong twice over: the declaration is right there, and its
-                // stated formula is comparable whether or not anything proved it. So resolve
-                // through the AST (`statementMatches` does, via `declOf`/`factOf`) and reserve
-                // the undeclared report for a name that really is absent.
-                const state = ctx.facts.lookup(ctx.io, .{ .namespace = rns, .name = pair.theorem.name });
-                if (state != null and state.? == .in_flight) continue; // mid-proof: not this check's business
-                if (state == null and ctx.declOf(rf, pair.theorem.name) == null) {
-                    try out.append(arena, .{
-                        .symbol = ctx.interner.stringBytes(local.name.name),
-                        .path = f.path,
-                        .line = line,
-                        .theorem = ctx.interner.stringBytes(pair.theorem.name),
-                        .arm = arm,
-                    });
-                    continue;
-                }
-                if (arm >= declared.obligations.len) continue; // defensive: parser keeps them aligned
-                const want = declared.obligations[arm] orelse continue;
-                const cmp = try statementMatches(arena, ctx, rf, rns, pair.theorem.name, want);
-                if (cmp == null) continue; // matched, or not comparable (diagnosed elsewhere)
-                try out.append(arena, .{
-                    .symbol = ctx.interner.stringBytes(local.name.name),
-                    .path = f.path,
-                    .line = line,
-                    .theorem = ctx.interner.stringBytes(pair.theorem.name),
-                    .arm = arm,
-                    .stated = cmp.?.stated,
-                    .wanted = cmp.?.wanted,
-                });
-            }
-        }
-    }
-    return out.items;
-}
-
-/// Does the named theorem STATE the obligation? Elaborates BOTH sides into one scratch pool —
-/// the theorem's own stated AST and the synthesized obligation — and compares up to
-/// alpha-equivalence, the same test the kernel's claim-match uses.
-///
-/// Both sides come from AST, not from a stored term: a statement lives on its decl as an
-/// `ast.Expr`, so one elaborator settles both and there is no reify/unreify asymmetry.
-///
-/// Returns null when they agree, or when either side cannot be elaborated — that is somebody
-/// else's diagnostic, and reporting it twice would be noise. Otherwise BOTH rendered
-/// statements, because the author never wrote the obligation and one side alone is useless.
-fn statementMatches(
-    arena: std.mem.Allocator,
-    ctx: *Context,
-    fid: Context.FileId,
-    ns: InternPool.Index,
-    name: InternPool.StrId,
-    obligation: *const ast.Expr,
-) !?struct { stated: []const u8, wanted: []const u8 } {
-    const decl = ctx.declOf(fid, name) orelse return null;
-    const fact = ast.factOf(decl) orelse return null; // an alias states nothing of its own
-    if (fact.params != null) return null; // a schema's statement is not a ground formula
-
-    const file = ctx.files.get(@intFromEnum(fid));
-    const source = file.source;
-    var scratch: term.Pool = .init(arena, ctx.gpa);
-    var walk: Walk = Walk.init(arena, ctx.interner, source, ctx.sink);
-    var fresh: u32 = 0;
-    var e = Elab.init(arena, ctx.io, ctx, ctx.interner, &ctx.idents, &scratch, ctx.sink, source, &walk, ns, &fresh);
-
-    // EXPAND FIRST. Elab never meets a `define` — the expansion pre-pass is the only reader of
-    // the define registry — so a statement mentioning one (`less_or_equal(a, b)` on an order
-    // theory) would otherwise die here as an `unknown identifier`.
-    const fidx = try ctx.fileIndex(file.path);
-    const stated_ast = (try Expand.expandStatedFormula(ctx, fidx, fact.formula, .{})) orelse return null;
-    const wanted_ast = (try Expand.expandStatedFormula(ctx, fidx, obligation, .{})) orelse return null;
-
-    const stated = e.elaborateExpr(stated_ast) catch return null;
-    const wanted = e.elaborateExpr(wanted_ast) catch return null;
-    if (scratch.alphaEq(stated.id, wanted.id)) return null;
-    return .{
-        .stated = print.render(arena, &scratch, ctx.interner, stated.id) catch return null,
-        .wanted = print.render(arena, &scratch, ctx.interner, wanted.id) catch return null,
-    };
-}
-
 fn collectUnusedAxioms(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.Axiom {
     var used = try usedAxioms(arena, ctx);
     defer used.deinit(arena);

@@ -21,10 +21,10 @@ pub const Binder = struct { name: Token, sort: Token, guard: ?Token = null, infe
 ///
 ///     x: Nat                      VALUE   — `:` follows the name
 ///     prop(Nat)   prop()          PRED    — `(` follows, nothing after `)`
-///     f(Item) => Item             FUNC    — `(` follows, `=>` after `)`
+///     f(Item) => Item             OPER    — `(` follows, `=>` after `)`
 ///
 /// A PRED carries no result sort because it cannot have one: a predicate always yields a
-/// proposition, structurally — `ast.Pred.local` has no result field (unlike `Func.local`), the
+/// proposition, structurally — `ast.Pred.local` has no result field (unlike `Oper.local`), the
 /// parser's `pred` arm has no `fat_arrow`, and `FetchTask.assembleSig` stores `Index.none` for
 /// it. Writing `=> Prop` would state what the shape already implies.
 ///
@@ -38,7 +38,7 @@ pub const SchemaParam = struct {
     pub const Kind = union(enum) {
         value: Token, // the sort
         pred: []const Token, // argument sorts; result is Prop, implicitly
-        func: struct { args: []const Token, result: Token },
+        oper: struct { args: []const Token, result: Token },
     };
 
     /// The parameter's argument sorts — empty for a value param. (A value param is the only
@@ -48,7 +48,7 @@ pub const SchemaParam = struct {
         return switch (self.kind) {
             .value => &.{},
             .pred => |a| a,
-            .func => |f| f.args,
+            .oper => |f| f.args,
         };
     }
 
@@ -58,7 +58,7 @@ pub const SchemaParam = struct {
         return switch (self.kind) {
             .value => |t| t,
             .pred => null,
-            .func => |f| f.result,
+            .oper => |f| f.result,
         };
     }
 };
@@ -182,7 +182,7 @@ pub const Constant = union(enum) {
     alias: Alias,
 };
 
-pub const Func = union(enum) {
+pub const Oper = union(enum) {
     local: struct {
         name: Token,
         params: []const Binder,
@@ -372,7 +372,7 @@ pub const Decl = union(enum) {
     /// args arrive already elaborated and are substituted by name, so the body's own
     /// elaboration types everything; a declared sort would be a second, redundant source.
     define: struct { name: Token, params: []const Token, value: *const Expr },
-    func: Func,
+    oper: Oper,
     pred: Pred,
     /// `fact NAME = ns.target` — RE-EXPORT of a named fact, whatever its origin kind.
     /// ALIAS-ONLY: there is no `fact X: <formula>` local form, because a local claim always
@@ -451,7 +451,7 @@ pub fn constantName(c: Constant) Token {
         .alias => |a| a.name,
     };
 }
-pub fn funcName(f: Func) Token {
+pub fn operName(f: Oper) Token {
     return switch (f) {
         .local => |l| l.name,
         .alias => |a| a.name,
@@ -493,13 +493,13 @@ pub fn factOf(decl: *const Decl) ?Fact {
     };
 }
 
-/// The re-export `Alias` if `decl` is ANY alias (sort/const/func/pred/axiom/theorem),
+/// The re-export `Alias` if `decl` is ANY alias (sort/const/oper/pred/axiom/theorem),
 /// else null. For consumers that FOLLOW an alias to its target (query whereis/theorem).
 pub fn aliasOf(decl: *const Decl) ?Alias {
     return switch (decl.*) {
         .sort => |s| if (s == .alias) s.alias else null,
         .constant => |c| if (c == .alias) c.alias else null,
-        .func => |f| if (f == .alias) f.alias else null,
+        .oper => |f| if (f == .alias) f.alias else null,
         .pred => |p| if (p == .alias) p.alias else null,
         .fact => |a| a,
         .axiom => |a| if (a == .alias) a.alias else null,
@@ -520,7 +520,7 @@ pub fn declName(decl: *const Decl) Token {
         .sort => |s| sortName(s),
         .constant => |c| constantName(c),
         .define => |d| d.name,
-        .func => |f| funcName(f),
+        .oper => |f| operName(f),
         .pred => |p| predName(p),
         .fact => |a| a.name,
         .axiom => |a| axiomName(a),

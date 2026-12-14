@@ -233,7 +233,7 @@ const Renderer = struct {
                 try self.w.print("{s}", .{self.text(prm.name)});
                 switch (prm.kind) {
                     .value => |t| try self.w.print(": {s}", .{self.text(t)}),
-                    .pred, .func => {
+                    .pred, .oper => {
                         try self.w.writeAll("(");
                         for (prm.argSorts(), 0..) |a, j| {
                             if (j > 0) try self.w.writeAll(", ");

@@ -344,7 +344,7 @@ pub const Kernel = struct {
         const root_sort: SortId = switch (self.pool.get(id)) {
             .fvar => |v| v.sort,
             // AT THE CARRIER. Kernel terms are carrier-level by invariant — fvars mint at
-            // carriers and signatures check carriers — but a func/const may DECLARE a refined
+            // carriers and signatures check carriers — but a oper/const may DECLARE a refined
             // result (`mk(nat): pos` for `pos = nat where d`, the subgroup-closure pattern).
             // Reading that raw made this the one place the invariant did not hold, so a binder
             // over the carrier could not be eliminated at such a term even though its values
@@ -787,7 +787,7 @@ const Rig = struct {
     d: term.SymId, // pred d(nat)
     p: term.SymId, // pred p
     pos: SortId, // sort pos = nat where d — a REFINED sort over nat
-    mk: term.SymId, // func mk(nat): pos — a refined RESULT sort
+    mk: term.SymId, // oper mk(nat): pos — a refined RESULT sort
 
     fn kernel(self: *Rig, arena: Allocator) Kernel {
         return .{
@@ -831,7 +831,7 @@ fn buildRig(arena: Allocator) !Rig {
         .name = try interner.internString("p"),
         .loc = 0,
     });
-    // a REFINED sort over nat, and a func whose declared RESULT is that refined sort.
+    // a REFINED sort over nat, and a oper whose declared RESULT is that refined sort.
     const pos_quals = try arena.dupe(InternPool.Index, &.{d_ix});
     const pos_ix = try interner.mintSort(.{
         .name = try interner.internString("pos"),
@@ -839,7 +839,7 @@ fn buildRig(arena: Allocator) !Rig {
         .refinement = .{ .parent = nat_ix, .qualifiers = pos_quals },
     });
     const mk_sig = try interner.intern(.{ .sig = .{ .result = pos_ix, .result_refined = .none, .args = &nat_args } });
-    const mk_ix = try interner.mintFunc(.{
+    const mk_ix = try interner.mintOper(.{
         .sig = mk_sig,
         .guard = InternPool.no_term,
         .param_names = &.{},
@@ -870,7 +870,7 @@ fn expectRejected(rig: *Rig, arena: Allocator, proof: Proof, goal: TermId, msg_p
 test "apply_at: a REFINED-result witness eliminates a CARRIER binder" {
     // `mk(x): pos` where `pos = nat where d`. Kernel terms are carrier-level (fvars mint at
     // carriers, sigs check carriers), so a `forall y: nat` may be eliminated at `mk(x)` — the
-    // values of `pos` ARE values of `nat`. `sortOfTerm` returned a func's declared result sort
+    // values of `pos` ARE values of `nat`. `sortOfTerm` returned a oper's declared result sort
     // RAW, which is the one place that did not honour that invariant, so the elimination was
     // rejected "expected sort 'nat', got 'pos'".
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
