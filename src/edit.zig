@@ -356,6 +356,15 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
             refs += 1;
             continue;
         }
+        if (qualified and citedThroughImport(source, tok, old)) {
+            // `[using import(ns) Old]` spells the imported fact bare, so it is a use of
+            // `ns.Old` that no qualified token shows.
+            w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
+            w.writeAll(new[std.mem.indexOfScalar(u8, new, '.').? + 1 ..]) catch return error.OutOfMemory;
+            cursor = tok.end;
+            refs += 1;
+            continue;
+        }
         if (!spelled(source, tok, old)) continue;
         w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
         w.writeAll(new) catch return error.OutOfMemory;
@@ -373,6 +382,23 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
         rw.writeAll("  (backtick a mention to have it renamed with the identifier)\n") catch return error.OutOfMemory;
     }
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// Is `tok` the bare fact of an `import(ns) X` citation, where `qualified_name` is `ns.X`?
+fn citedThroughImport(source: []const u8, tok: Token, qualified_name: []const u8) bool {
+    const dot = std.mem.indexOfScalar(u8, qualified_name, '.') orelse return false;
+    if (!std.mem.eql(u8, source[tok.start..tok.end], qualified_name[dot + 1 ..])) return false;
+    const before = std.mem.trimEnd(u8, source[0..tok.start], " \t\r\n");
+    var tail = before;
+    if (!std.mem.endsWith(u8, tail, ")")) return false;
+    tail = std.mem.trimEnd(u8, tail[0 .. tail.len - 1], " \t");
+    if (!std.mem.endsWith(u8, tail, qualified_name[0..dot])) return false;
+    tail = std.mem.trimEnd(u8, tail[0 .. tail.len - dot], " \t");
+    if (!std.mem.endsWith(u8, tail, "(")) return false;
+    tail = std.mem.trimEnd(u8, tail[0 .. tail.len - 1], " \t");
+    if (!std.mem.endsWith(u8, tail, "import")) return false;
+    const head = tail.len - "import".len;
+    return head == 0 or !isNameByte(tail[head - 1]);
 }
 
 /// Is `tok` a qualified name whose head segment is `namespace` (`namespace.X…`)?
@@ -2203,6 +2229,21 @@ test "a qualified rename rewrites exactly that qualified name" {
     const got = r.source.?;
     try std_testing.expect(std.mem.indexOf(u8, got, "oper f(p: poly.RatPoly) => poly.QPolyish") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "`poly.RatPoly`") != null);
+
+    // `import(ns) X` spells the imported fact bare; it is renamed with `ns.X`, and a
+    // bare `X` cited through ANOTHER import is not.
+    const cites =
+        \\theory poly <<< "a.b4m"
+        \\theory other <<< "b.b4m"
+        \\// [using import(poly) qEvalZero] [using import(other) qEvalZero]
+        \\theorem t: P proof @conclusion | P [using import(poly) qEvalZero] qed
+        \\theorem u: P proof @conclusion | P [using import(other) qEvalZero] qed
+        \\
+    ;
+    const c = try rename(arena, cites, "poly.qEvalZero", "poly.ratEvalZero");
+    try std_testing.expect(c.ok);
+    try std_testing.expect(std.mem.indexOf(u8, c.source.?, "[using import(poly) ratEvalZero] qed") != null);
+    try std_testing.expect(std.mem.indexOf(u8, c.source.?, "[using import(other) qEvalZero] qed") != null);
 
     // the namespace must be an import of this file, and must not change
     try std_testing.expect(!(try rename(arena, source, "other.QPoly", "other.RatPoly")).ok);
