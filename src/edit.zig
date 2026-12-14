@@ -276,12 +276,34 @@ const Span = struct { start: u32, end: u32 };
 /// When `old` names a `theory` import, it is a NAMESPACE, and its uses are the
 /// qualifiers `old.X`: those are rewritten to `new.X` too. Only the head segment
 /// moves — `X` belongs to the imported file.
+///
+/// A QUALIFIED `old` (`ns.Old` -> `ns.New`) is the importer's half of renaming a
+/// declaration in another file: it rewrites the tokens spelled exactly `ns.Old`.
 pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []const u8) Allocator.Error!Result {
     if (old.len == 0 or new.len == 0) return err(arena, "rename takes a nonempty old and new name\n", .{});
     if (std.mem.eql(u8, old, new)) return err(arena, "'{s}' and '{s}' are the same name\n", .{ old, new });
 
     const toks = try tokenize(arena, source);
     const decls = try declarations(arena, source, toks);
+
+    // A QUALIFIED rename `ns.Old` -> `ns.New` follows a declaration renamed in the
+    // imported file: it rewrites this file's uses of it and nothing else. The
+    // namespace must be one of this file's imports and must stay the same; the
+    // check afterwards is what confirms `ns.New` exists.
+    if (std.mem.indexOfScalar(u8, old, '.')) |dot| {
+        const namespace = old[0..dot];
+        if (!(new.len > dot + 1 and std.mem.startsWith(u8, new, namespace) and new[dot] == '.')) {
+            return err(arena, "a qualified rename keeps its namespace: '{s}' -> '{s}.<name>'\n", .{ old, namespace });
+        }
+        var imported = false;
+        for (decls) |d| {
+            if (d.kind == .theory and std.mem.eql(u8, d.name, namespace)) imported = true;
+        }
+        if (!imported) return err(arena, "'{s}' is not a theory this file imports\n", .{namespace});
+    } else if (std.mem.indexOfScalar(u8, new, '.') != null) {
+        return err(arena, "'{s}' is qualified but '{s}' is not — a rename cannot move a name between namespaces\n", .{ new, old });
+    }
+    const qualified = std.mem.indexOfScalar(u8, old, '.') != null;
 
     var declares_old = false;
     var is_namespace = false;
@@ -292,11 +314,11 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
         }
         // `intheory` is a forward entry for a theorem declared below, not an
         // independent claim on the name, so it does not count as a collision.
-        if (std.mem.eql(u8, d.name, new) and d.kind != .intheory) {
+        if (!qualified and std.mem.eql(u8, d.name, new) and d.kind != .intheory) {
             return err(arena, "'{s}' is already declared in this file (line {d}) — pick another name\n", .{ new, line(source, d.name_start) });
         }
     }
-    if (!declares_old) {
+    if (!declares_old and !qualified) {
         return err(arena, "'{s}' is not declared in this file — rename only renames a declaration it owns (a qualified name belongs to its source theory)\n", .{old});
     }
 
@@ -2162,6 +2184,30 @@ test "rename of a theory import rewrites its qualifiers" {
     try std_testing.expect(std.mem.indexOf(u8, got, "f(p) = rat_poly.qaddP(p, qpolyish.ZERO)") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "`rat_poly.qaddP`") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "qpoly.") == null);
+}
+
+test "a qualified rename rewrites exactly that qualified name" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const source =
+        \\theory poly <<< "std/rational/polynomial.b4m"
+        \\// a `poly.QPoly` is a polynomial
+        \\oper f(p: poly.QPoly) => poly.QPolyish
+        \\
+    ;
+    const r = try rename(arena, source, "poly.QPoly", "poly.RatPoly");
+    try std_testing.expect(r.ok);
+    const got = r.source.?;
+    try std_testing.expect(std.mem.indexOf(u8, got, "oper f(p: poly.RatPoly) => poly.QPolyish") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "`poly.RatPoly`") != null);
+
+    // the namespace must be an import of this file, and must not change
+    try std_testing.expect(!(try rename(arena, source, "other.QPoly", "other.RatPoly")).ok);
+    try std_testing.expect(!(try rename(arena, source, "poly.QPoly", "other.RatPoly")).ok);
+    try std_testing.expect(!(try rename(arena, source, "QPoly", "poly.RatPoly")).ok);
 }
 
 test "rename reports a mention it left, even in a comment it rewrote" {
