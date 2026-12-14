@@ -168,12 +168,23 @@ prohibited-forms list.
   a hard duplicate-declaration error, plus confusing follow-on errors at each
   *use*). Then alias a name used more than once, qualify inline
   (`peano.mulSuccLeft`) for a single use. Prefer `by arithmetic(<module>)` in
-  files layered above the primitives.
+  files layered above the primitives. The polynomial files are the one fixed
+  exception: they import as `int_poly`, `rat_poly`, `real_poly`, `cplx_poly`,
+  `field_poly`, `ring_poly`, `mod_n_poly`.
+- **The number carriers are `Nat`, `Int`, `Rat`, `Real`, `Complex`** — words,
+  never `N`/`Z`/`Q`/`R`/`C`. A sort or symbol specialized to one of them takes
+  the carrier's word, not its letter: `RatPoly`, `RealStar`, `ComplexPoly`,
+  never `QPoly`/`RStar`/`CPoly`. A one-letter SORT is reserved for several
+  abstract structures side by side — the two sides of a homomorphism or
+  isomorphism (`G`, `H`, `K`; `R` → `S`). A file about ONE structure names its
+  sort after the structure (`Ring`, `Field`, `Grp`) and keeps the name it
+  inherits rather than renaming it to a letter.
 - **Aliasing a name two theories both use** (`less_than`, `add`, `ZERO`): the
   file's OWN SUBJECT takes the primary (bare) name and the visitor gets the
   prefix — `std/real/units.b4m` is about ℝ, so `add` is ℝ's and Peano's is
-  `nat_add`. Spell that prefix `nat_`/`NAT_` (`nat_add`, `nat_less_than`,
-  `NAT_ZERO`), never a bare letter: the corpus drifted into `NZERO`, `nadd`,
+  `nat_add`. Spell that prefix with the carrier's short word — `nat_`, `int_`,
+  `rat_`, `real_`, `cplx_` (`NAT_`, `INT_`, … for consts): `nat_add`,
+  `nat_less_than`, `NAT_ZERO`, `rat_mul` — never a bare letter: the corpus drifted into `NZERO`, `nadd`,
   `nmul` AND `nat_less_than` for the one idea, and a one-letter prefix breaks
   the full-word naming rule above. But never prefix a name NOTHING competes
   for — `nat_less_than` in a permutation file guarded against a `less_than`
