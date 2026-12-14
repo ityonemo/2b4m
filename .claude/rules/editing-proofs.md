@@ -36,6 +36,7 @@ transformation that broke the file.
 | instead of | use |
 |---|---|
 | a sed/python identifier substitution | `2b4m edit rename <file> <old> <new>` |
+| a sed/python rename of a bound variable | `2b4m edit rename-binder <file> <declaration> <old> <new>` |
 | `s.replace(old, new)` | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
 | splicing a flat step at a computed line | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |
 | hand-balancing a new nested block | `… \| 2b4m edit insert-block <file> <theorem> <before-label>` |

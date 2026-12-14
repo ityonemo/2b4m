@@ -20,7 +20,7 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** the audit surfaces (e)-(g), then (h) the diff lint,
+**ORDER:** the naming normalization (b) — variables, then fact names — then (k); the audit surfaces (e)-(g), then (h) the diff lint,
 then (i) LAST — it is the one piece that touches an accelerant's generated certificate, so it
 wants a quiet tree. (j) is independent and small.
 
@@ -162,6 +162,12 @@ before any parsing starts. The engine's `Loader` already does these reads asynch
 depends on nothing but its own bytes, and the citation index is built from tables complete
 before any lookup — so this is a reads-only change: feed parses from the Loader, keep the pass
 sequential. Not the task engine; nothing in a query ever waits on another task's result.
+
+### 1(k). Ban raw fact citations
+
+**Status: USER DIRECTION, not started. Do it AFTER the variable and fact-name normalization
+(1(b)).** The user's words: "ban raw fact citations". The exact surface to ban is not yet
+specified; settle it with the user before building.
 
 ## 2. Carathéodory / the chain rule
 

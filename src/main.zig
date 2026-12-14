@@ -109,6 +109,7 @@ fn indexCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
 
 const edit_usage =
     "usage: 2b4m edit rename <file> <old> <new>\n" ++
+    "       2b4m edit rename-binder <file> <declaration> <old> <new>  # a bound variable, in one declaration\n" ++
     "       2b4m edit prune <file>\n" ++
     "       2b4m edit replace <file>                              # `<old>\\n@@@\\n<new>` on stdin\n" ++
     "       2b4m edit insert-step <file> <theorem> <before-label> # step body on stdin\n" ++
@@ -135,7 +136,7 @@ const edit_usage =
 fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
     if (rest.len == 0) return fail("{s}", .{edit_usage});
 
-    const Op = enum { rename, prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"delete-lemma", @"export", local, exercise, move };
+    const Op = enum { rename, @"rename-binder", prune, replace, @"insert-step", @"insert-block", @"new-fact", @"delete-step", @"delete-lemma", @"export", local, exercise, move };
     const op = std.meta.stringToEnum(Op, rest[0]) orelse
         return fail("error: unknown edit operation '{s}'\n{s}", .{ rest[0], edit_usage });
 
@@ -151,7 +152,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     // depended on the thing you changed IS the answer, so reverting discards it.
     // `export`/`local` run NO CHECK at all (see `checks_result` below).
     var revert = switch (op) {
-        .rename, .prune, .replace => true,
+        .rename, .@"rename-binder", .prune, .replace => true,
         .@"insert-step", .@"insert-block", .@"new-fact", .@"delete-step", .@"delete-lemma" => false,
         .@"export", .local, .exercise => false,
         // `move` runs its own two-file path below and reverts BOTH on failure
@@ -197,6 +198,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
 
     const want: usize = switch (op) {
         .rename => 3,
+        .@"rename-binder" => 4,
         .prune, .replace => 1,
         .@"insert-step", .@"insert-block", .@"delete-step" => 3,
         .@"new-fact" => 1,
@@ -279,6 +281,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
 
     const result = switch (op) {
         .rename => try b4m.edit.rename(arena, source, positional.items[1], positional.items[2]),
+        .@"rename-binder" => try b4m.edit.renameBinder(arena, source, positional.items[1], positional.items[2], positional.items[3]),
         .prune => try b4m.edit.prune(arena, source),
         .replace => try b4m.edit.replace(arena, source, stdin),
         .@"insert-step" => try b4m.edit.insertStep(arena, source, positional.items[1], positional.items[2], stdin),

@@ -110,6 +110,7 @@ request and then CHECKS the result, which is the property a script does not have
 | want | command |
 |---|---|
 | rename an identifier | `2b4m edit rename <file> <old> <new>` |
+| rename a bound variable in one declaration | `2b4m edit rename-binder <file> <declaration> <old> <new>` |
 | drop uncited aliases | `2b4m edit prune <file>` |
 | replace exact text | `printf '<old>\n@@@\n<new>\n' \| 2b4m edit replace <file>` |
 | add a step | `… \| 2b4m edit insert-step <file> <theorem> <before-label>` |

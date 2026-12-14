@@ -26,6 +26,9 @@
 //!   `` `old(x)` `` and `` `f(old(x)) = y` `` all move while `` `older(x)` ``
 //!   does not — and REPORTS an unbackticked prose mention without touching it,
 //!   since prose may be using the word in its ordinary sense.
+//! - `rename-binder` renames a bound variable inside ONE declaration and refuses a `new`
+//!   already spelled there (it would merge two variables), an `old` or `new` that is a
+//!   declaration of the file, and a step label spelled like either.
 //! - `replace` refuses both a missing match and an AMBIGUOUS one. This is the
 //!   property hand-written slicing lacks and the reason a wrong-proof splice is
 //!   possible at all.
@@ -518,6 +521,157 @@ fn line(source: []const u8, offset: u32) u32 {
         n += 1;
     };
     return n;
+}
+
+// -- rename-binder ------------------------------------------------------------
+
+/// `2b4m edit rename-binder <file> <declaration> <old> <new>` — rename a BOUND
+/// VARIABLE inside one declaration: its statement, its proof, and the comment lines
+/// directly above it.
+///
+/// A bound name has no identity outside its declaration (a statement is compared up to
+/// alpha-equivalence, so no citer anywhere depends on the spelling), which is why the
+/// scope is one declaration and nothing else in the file or the corpus moves. Inside
+/// it, every identifier token spelled exactly `old` is the variable: a step label is
+/// the one other thing an unqualified identifier can name, so a label spelled `old`
+/// or `new` is refused rather than guessed about.
+///
+/// The stock structural labels move with the variable — `@generalize-<old>` and
+/// `@discharge-<old>`, definitions and references — since they spell its name by
+/// convention. Any other label carrying `old` as a hyphen segment is REPORTED, not
+/// rewritten: `a` in `@is-a-group` is an article.
+///
+/// Refused: an unknown declaration, an `old` that does not occur in it, an `old` that is
+/// a top-level declaration of the file (that is a symbol, and `rename` owns it), and a
+/// `new` already spelled in the declaration or declared in the file — either would
+/// merge two names into one.
+pub fn renameBinder(arena: Allocator, source: []const u8, decl_name: []const u8, old: []const u8, new: []const u8) Allocator.Error!Result {
+    if (!isBinderName(old) or !isBinderName(new)) {
+        return err(arena, "rename-binder takes plain variable names (letters, digits, `_`), not '{s}' -> '{s}'\n", .{ old, new });
+    }
+    if (std.mem.eql(u8, old, new)) return err(arena, "'{s}' and '{s}' are the same name\n", .{ old, new });
+
+    const toks = try tokenize(arena, source);
+    const decls = try declarations(arena, source, toks);
+    const decl = findNamed(decls, decl_name) orelse
+        return err(arena, "no declaration named '{s}' in this file\n", .{decl_name});
+    for (decls) |d| {
+        if (d.kind == .intheory) continue;
+        if (std.mem.eql(u8, d.name, old)) {
+            return err(arena, "'{s}' is a {s} declared at line {d}, not a bound variable — use `rename`\n", .{ old, d.kind.spelling(), line(source, d.name_start) });
+        }
+        if (std.mem.eql(u8, d.name, new)) {
+            return err(arena, "'{s}' is a {s} declared at line {d} — a bound variable cannot take its name\n", .{ new, d.kind.spelling(), line(source, d.name_start) });
+        }
+    }
+
+    // the declaration plus the comment lines directly above it (its strategy comment)
+    const span = lineSpan(source, decl.start, decl.end);
+
+    const gen_old = try std.fmt.allocPrint(arena, "generalize-{s}", .{old});
+    const dis_old = try std.fmt.allocPrint(arena, "discharge-{s}", .{old});
+    const kebab_new = try kebabOf(arena, new);
+    const gen_new = try std.fmt.allocPrint(arena, "generalize-{s}", .{kebab_new});
+    const dis_new = try std.fmt.allocPrint(arena, "discharge-{s}", .{kebab_new});
+
+    // First pass: what does the declaration already spell?
+    var occurs = false;
+    for (toks) |tok| {
+        if (tok.start < span.start or tok.end > span.end) continue;
+        switch (tok.tag) {
+            .at_label => {
+                const label = source[tok.start + 1 .. tok.end];
+                if (std.mem.eql(u8, label, old) or std.mem.eql(u8, label, new)) {
+                    return err(arena, "step label '@{s}' at line {d} is spelled like a variable here — rename the label first\n", .{ label, line(source, tok.start) });
+                }
+            },
+            .identifier => {
+                if (spelled(source, tok, new)) {
+                    return err(arena, "'{s}' already occurs in '{s}' (line {d}) — renaming '{s}' to it would merge two names\n", .{ new, decl_name, line(source, tok.start), old });
+                }
+                if (spelled(source, tok, old)) occurs = true;
+            },
+            else => {},
+        }
+    }
+    if (!occurs) return err(arena, "'{s}' does not occur in '{s}'\n", .{ old, decl_name });
+
+    var out: std.Io.Writer.Allocating = .init(arena);
+    const w = &out.writer;
+    var cursor: u32 = 0;
+    var refs: usize = 0;
+    var labels: usize = 0;
+    var other_labels: std.ArrayList(u32) = .empty;
+
+    for (toks) |tok| {
+        if (tok.start < span.start or tok.end > span.end) continue;
+        switch (tok.tag) {
+            .comment => {
+                const rewritten = try renameInComment(arena, source[tok.start..tok.end], old, new, &refs);
+                if (rewritten) |r| {
+                    w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
+                    w.writeAll(r) catch return error.OutOfMemory;
+                    cursor = tok.end;
+                }
+            },
+            .identifier => if (spelled(source, tok, old)) {
+                w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
+                w.writeAll(new) catch return error.OutOfMemory;
+                cursor = tok.end;
+                refs += 1;
+            },
+            .at_label, .kebab_identifier => {
+                const at: u32 = if (tok.tag == .at_label) 1 else 0;
+                const label = source[tok.start + at .. tok.end];
+                const replacement: ?[]const u8 = if (std.mem.eql(u8, label, gen_old))
+                    gen_new
+                else if (std.mem.eql(u8, label, dis_old))
+                    dis_new
+                else
+                    null;
+                if (replacement) |r| {
+                    w.writeAll(source[cursor .. tok.start + at]) catch return error.OutOfMemory;
+                    w.writeAll(r) catch return error.OutOfMemory;
+                    cursor = tok.end;
+                    labels += 1;
+                } else if (tok.tag == .at_label and hasSegment(label, old)) {
+                    try other_labels.append(arena, line(source, tok.start));
+                }
+            },
+            else => {},
+        }
+    }
+    w.writeAll(source[cursor..]) catch return error.OutOfMemory;
+
+    var report: std.Io.Writer.Allocating = .init(arena);
+    const rw = &report.writer;
+    rw.print("renamed bound '{s}' -> '{s}' in '{s}': {d} reference(s), {d} label(s)\n", .{ old, new, decl_name, refs, labels }) catch return error.OutOfMemory;
+    if (other_labels.items.len > 0) {
+        rw.print("NOT rewritten — {d} label(s) with '{s}' as a word, which may not mean the variable:\n", .{ other_labels.items.len, old }) catch return error.OutOfMemory;
+        for (other_labels.items) |l| rw.print("  line {d}\n", .{l}) catch return error.OutOfMemory;
+    }
+    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// A plain variable name: letters, digits and `_`, starting with a letter.
+fn isBinderName(name: []const u8) bool {
+    if (name.len == 0 or !std.ascii.isAlphabetic(name[0])) return false;
+    for (name) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_')) return false;
+    return true;
+}
+
+/// A variable's spelling inside a kebab-case label: lowercase, `_` written `-`.
+fn kebabOf(arena: Allocator, name: []const u8) Allocator.Error![]const u8 {
+    const out = try arena.alloc(u8, name.len);
+    for (name, 0..) |c, k| out[k] = if (c == '_') '-' else std.ascii.toLower(c);
+    return out;
+}
+
+/// Is `word` one of the hyphen-separated segments of `label`?
+fn hasSegment(label: []const u8, word: []const u8) bool {
+    var it = std.mem.splitScalar(u8, label, '-');
+    while (it.next()) |seg| if (std.mem.eql(u8, seg, word)) return true;
+    return false;
 }
 
 // -- replace ------------------------------------------------------------------
@@ -2293,6 +2447,97 @@ test "rename treats a termination predicate as the file's own declaration" {
     try std_testing.expect(r.ok);
     try std_testing.expect(std.mem.indexOf(u8, r.source.?, "{qpowerIsGrounded, ratPowerGrounded}") != null);
     try std_testing.expect(std.mem.indexOf(u8, r.source.?, "qpowerGrounded") == null);
+}
+
+test "rename-binder renames one declaration's variable, its stock labels, and its comment" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // `z` is bound in BOTH theorems; only the named one moves. Its strategy comment's
+    // backticked mention moves with it, `@generalize-z`/`@discharge-z` follow the
+    // variable, and `@z-is-a-point` is reported rather than rewritten.
+    const source =
+        \\sort Point
+        \\pred near(a: Point, b: Point)
+        \\axiom nearRefl: forall p: Point; near(p, p)
+        \\intheory first
+        \\intheory second
+        \\// Strategy: specialize at `z`.
+        \\theorem first: forall z: Point; near(z, z)
+        \\proof
+        \\  @generalize-z |
+        \\    fix z: Point {
+        \\      @z-is-a-point |
+        \\        near(z, z)
+        \\        [by apply_at(z) refl]
+        \\      @refl |
+        \\        forall p: Point; near(p, p)
+        \\        [by cite nearRefl]
+        \\    }
+        \\  @conclusion |
+        \\    forall z: Point; near(z, z)
+        \\    [by generalize generalize-z]
+        \\qed
+        \\theorem second: forall z: Point; near(z, z)
+        \\proof
+        \\  @conclusion |
+        \\    forall z: Point; near(z, z)
+        \\    [by cite nearRefl]
+        \\qed
+        \\
+    ;
+    const r = try renameBinder(arena, source, "first", "z", "x");
+    try std_testing.expect(r.ok);
+    const got = r.source.?;
+
+    try std_testing.expect(std.mem.indexOf(u8, got, "// Strategy: specialize at `x`.") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "theorem first: forall x: Point; near(x, x)") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "@generalize-x |") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "[by generalize generalize-x]") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "fix x: Point {") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "[by apply_at(x) refl]") != null);
+    // the other theorem keeps its own `z`
+    try std_testing.expect(std.mem.indexOf(u8, got, "theorem second: forall z: Point; near(z, z)") != null);
+    // a label using the letter as a word is reported, not rewritten
+    try std_testing.expect(std.mem.indexOf(u8, got, "@z-is-a-point |") != null);
+    try std_testing.expect(std.mem.indexOf(u8, r.text, "NOT rewritten") != null);
+}
+
+test "rename-binder refuses what would merge or misread names" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const source =
+        \\sort Point
+        \\pred near(a: Point, b: Point)
+        \\intheory t
+        \\theorem t: forall a, b: Point; near(a, b) -> near(a, b)
+        \\proof
+        \\  @b |
+        \\    near(a, b) -> near(a, b)
+        \\    [using tautology]
+        \\  @conclusion |
+        \\    forall a, b: Point; near(a, b) -> near(a, b)
+        \\    [by generalize b]
+        \\qed
+        \\
+    ;
+    // `new` already bound in the declaration: two variables would become one
+    try std_testing.expect(!(try renameBinder(arena, source, "t", "a", "b")).ok);
+    // a step label shares the variable's spelling
+    try std_testing.expect(!(try renameBinder(arena, source, "t", "b", "c")).ok);
+    // `old` is a symbol of the file, which `rename` owns
+    try std_testing.expect(!(try renameBinder(arena, source, "t", "near", "close")).ok);
+    // `new` is a symbol of the file
+    try std_testing.expect(!(try renameBinder(arena, source, "t", "a", "near")).ok);
+    // absent variable, unknown declaration, and a non-variable spelling
+    try std_testing.expect(!(try renameBinder(arena, source, "t", "q", "r")).ok);
+    try std_testing.expect(!(try renameBinder(arena, source, "missing", "a", "x")).ok);
+    try std_testing.expect(!(try renameBinder(arena, source, "t", "a", "x.y")).ok);
 }
 
 test "rename reports a mention it left, even in a comment it rewrote" {
