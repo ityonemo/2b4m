@@ -9,10 +9,10 @@
 | operations, predicates | camelCase | `lessThan`, `isPrime` |
 | axioms, theorems, lemmas, exercises, facts | camelCase | `addIsCommutative` |
 | proof labels | kebab-case | `@induction-step` |
-| variables | snake_case | `high_word` |
+| variables | snake_case; sets capitalized | `high_word`, `A` |
 | theory imports | snake_case | `heine_borel`, `rat_poly` |
 
-Only variables and theory imports are snake_case.
+Only variables and theory imports are snake_case, and set variables are capitalized.
 
 Every constant is SCREAMING_CASE. The exceptions are `pi`, `e` and `i`.
 
@@ -72,3 +72,54 @@ The polynomial files are fixed at `int_poly`, `rat_poly`, `real_poly`, `cplx_pol
 
 A second spelling of an existing symbol takes that symbol's name: what was `at_most` is
 `lessOrEqual`.
+
+## Variables
+
+Variables are snake_case, except sets (below).
+
+A variable with a role is named for the role: `pivot`, `delta`, `epsilon`.
+
+Single letters are reserved by what the variable is:
+
+| letters | what they may denote |
+|---|---|
+| `n`, `m` | naturals and integers |
+| `a`, `b`, `c`, `d`, `e` | integers in number theory: gcd(a, b), a divisor `d`, an exponent `e` |
+| `i`, `j`, `k` | naturals used for indexing (`k` also the induction variable) |
+| `N` | a threshold, as in "for all n ≥ N" |
+| `x`, `y`, `z` | reals and rationals |
+| `a`, `b` | the endpoints of an interval, [a, b] |
+| `t` | a time-like real, such as the parameter of a curve (`x(t)`, `y(t)`) |
+| `r` | a radius |
+| `z`, `w` | complex numbers |
+| `s` | the complex variable of an L-function or Dirichlet series |
+| `x`, `y` | the argument of a function, f(x), whatever its sort |
+| `x`, `y`, `z`, `p` | points of a metric space |
+| `p`, `q`, `r` | polynomials |
+| `p`, `q` | primes, or a quotient's integer numerator and denominator |
+| `f`, `g`, `h` | functions |
+| `g`, `h` | group elements |
+| `a`, `b`, `c` | set elements; elements of an abstract structure (group, ring, field), of ℤ_n, or of a quotient |
+| `s`, `t` | sequences and listings |
+| `v`, `w`, `u` | vectors |
+| `A`, `B`, `X`, `Y` | sets |
+
+Where a letter has several readings, context decides.
+
+The list is closed: anything else takes a descriptive word, and when in doubt the longer
+name wins.
+
+**Sets are capitalized**, so a set reads like the sort it carves out. A generic set is `A`,
+`B`, `X` or `Y`; a set with a role takes a PascalCase name (`UpperBounds`).
+
+**Greek letters are spelled out, and only for very well-known uses**: `epsilon` and `delta`
+for tolerances, `sigma` and `tau` for permutations, `phi` and `psi` for homomorphisms, `chi`
+for characters, `theta` for angles, `lambda` for scalars. Outside such a use, take a word.
+
+A truly generic list of variables, none of which has a role, may take the first allowed
+letter with an index: `x1`, `x2`, `x3`, `x4`; `a1` … `a4`; `z1` … `z4`. Never use an indexed
+name for a variable that has a role.
+
+- A `fix` reuses the statement's own binder name.
+- No shadowing.
+- A conceptual variable fixed again in a disjoint subproof takes an index (`a`, `a2`).
