@@ -470,16 +470,20 @@ fn renameInComment(arena: Allocator, text: []const u8, old: []const u8, new: []c
 /// Replace every whole-word `old` in `span` with `new`; null when there is none.
 fn renameWholeWords(arena: Allocator, span: []const u8, old: []const u8, new: []const u8, refs: *usize) Allocator.Error!?[]const u8 {
     var out: std.Io.Writer.Allocating = .init(arena);
+    // `at` is where the SEARCH resumes, `written` how far the span has been copied: a match
+    // inside a longer word advances the one and not the other.
     var at: usize = 0;
+    var written: usize = 0;
     var hit = false;
     while (std.mem.indexOfPos(u8, span, at, old)) |found| {
         const before_ok = found == 0 or !isNameByte(span[found - 1]);
         const after = found + old.len;
         const after_ok = after >= span.len or !isNameByte(span[after]);
         if (before_ok and after_ok) {
-            out.writer.writeAll(span[at..found]) catch return error.OutOfMemory;
+            out.writer.writeAll(span[written..found]) catch return error.OutOfMemory;
             out.writer.writeAll(new) catch return error.OutOfMemory;
             at = after;
+            written = after;
             hit = true;
             refs.* += 1;
         } else {
@@ -487,7 +491,7 @@ fn renameWholeWords(arena: Allocator, span: []const u8, old: []const u8, new: []
         }
     }
     if (!hit) return null;
-    out.writer.writeAll(span[at..]) catch return error.OutOfMemory;
+    out.writer.writeAll(span[written..]) catch return error.OutOfMemory;
     return try out.toOwnedSlice();
 }
 
@@ -536,10 +540,8 @@ fn line(source: []const u8, offset: u32) u32 {
 /// the one other thing an unqualified identifier can name, so a label spelled `old`
 /// or `new` is refused rather than guessed about.
 ///
-/// The stock structural labels move with the variable — `@generalize-<old>` and
-/// `@discharge-<old>`, definitions and references — since they spell its name by
-/// convention. Any other label carrying `old` as a hyphen segment is REPORTED, not
-/// rewritten: `a` in `@is-a-group` is an article.
+/// NO LABEL IS REWRITTEN. A label is prose the author chose, so every label carrying
+/// `old` as a word is LISTED, with its line, for renaming by hand.
 ///
 /// Refused: an unknown declaration, an `old` that does not occur in it, an `old` that is
 /// a top-level declaration of the file (that is a symbol, and `rename` owns it), and a
@@ -568,11 +570,8 @@ pub fn renameBinder(arena: Allocator, source: []const u8, decl_name: []const u8,
     // the declaration plus the comment lines directly above it (its strategy comment)
     const span = lineSpan(source, decl.start, decl.end);
 
-    const gen_old = try std.fmt.allocPrint(arena, "generalize-{s}", .{old});
-    const dis_old = try std.fmt.allocPrint(arena, "discharge-{s}", .{old});
-    const kebab_new = try kebabOf(arena, new);
-    const gen_new = try std.fmt.allocPrint(arena, "generalize-{s}", .{kebab_new});
-    const dis_new = try std.fmt.allocPrint(arena, "discharge-{s}", .{kebab_new});
+    // `limit_point` is spelled `limit-point` inside a label
+    const old_word = try kebabOf(arena, old);
 
     // First pass: what does the declaration already spell?
     var occurs = false;
@@ -600,8 +599,7 @@ pub fn renameBinder(arena: Allocator, source: []const u8, decl_name: []const u8,
     const w = &out.writer;
     var cursor: u32 = 0;
     var refs: usize = 0;
-    var labels: usize = 0;
-    var other_labels: std.ArrayList(u32) = .empty;
+    var labels: std.ArrayList(Token) = .empty;
 
     for (toks) |tok| {
         if (tok.start < span.start or tok.end > span.end) continue;
@@ -620,23 +618,8 @@ pub fn renameBinder(arena: Allocator, source: []const u8, decl_name: []const u8,
                 cursor = tok.end;
                 refs += 1;
             },
-            .at_label, .kebab_identifier => {
-                const at: u32 = if (tok.tag == .at_label) 1 else 0;
-                const label = source[tok.start + at .. tok.end];
-                const replacement: ?[]const u8 = if (std.mem.eql(u8, label, gen_old))
-                    gen_new
-                else if (std.mem.eql(u8, label, dis_old))
-                    dis_new
-                else
-                    null;
-                if (replacement) |r| {
-                    w.writeAll(source[cursor .. tok.start + at]) catch return error.OutOfMemory;
-                    w.writeAll(r) catch return error.OutOfMemory;
-                    cursor = tok.end;
-                    labels += 1;
-                } else if (tok.tag == .at_label and hasSegment(label, old)) {
-                    try other_labels.append(arena, line(source, tok.start));
-                }
+            .at_label => if (hasWord(source[tok.start + 1 .. tok.end], old_word)) {
+                try labels.append(arena, tok);
             },
             else => {},
         }
@@ -645,10 +628,10 @@ pub fn renameBinder(arena: Allocator, source: []const u8, decl_name: []const u8,
 
     var report: std.Io.Writer.Allocating = .init(arena);
     const rw = &report.writer;
-    rw.print("renamed bound '{s}' -> '{s}' in '{s}': {d} reference(s), {d} label(s)\n", .{ old, new, decl_name, refs, labels }) catch return error.OutOfMemory;
-    if (other_labels.items.len > 0) {
-        rw.print("NOT rewritten — {d} label(s) with '{s}' as a word, which may not mean the variable:\n", .{ other_labels.items.len, old }) catch return error.OutOfMemory;
-        for (other_labels.items) |l| rw.print("  line {d}\n", .{l}) catch return error.OutOfMemory;
+    rw.print("renamed bound '{s}' -> '{s}' in '{s}': {d} reference(s)\n", .{ old, new, decl_name, refs }) catch return error.OutOfMemory;
+    if (labels.items.len > 0) {
+        rw.print("{d} label(s) spell '{s}' and were NOT changed:\n", .{ labels.items.len, old }) catch return error.OutOfMemory;
+        for (labels.items) |tok| rw.print("  line {d}: {s}\n", .{ line(source, tok.start), source[tok.start..tok.end] }) catch return error.OutOfMemory;
     }
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
 }
@@ -667,10 +650,13 @@ fn kebabOf(arena: Allocator, name: []const u8) Allocator.Error![]const u8 {
     return out;
 }
 
-/// Is `word` one of the hyphen-separated segments of `label`?
-fn hasSegment(label: []const u8, word: []const u8) bool {
-    var it = std.mem.splitScalar(u8, label, '-');
-    while (it.next()) |seg| if (std.mem.eql(u8, seg, word)) return true;
+/// Does `label` contain `word` as a run of whole hyphen-separated segments?
+fn hasWord(label: []const u8, word: []const u8) bool {
+    var at: usize = 0;
+    while (std.mem.indexOfPos(u8, label, at, word)) |found| : (at = found + 1) {
+        const after = found + word.len;
+        if ((found == 0 or label[found - 1] == '-') and (after == label.len or label[after] == '-')) return true;
+    }
     return false;
 }
 
@@ -2449,15 +2435,14 @@ test "rename treats a termination predicate as the file's own declaration" {
     try std_testing.expect(std.mem.indexOf(u8, r.source.?, "qpowerGrounded") == null);
 }
 
-test "rename-binder renames one declaration's variable, its stock labels, and its comment" {
+test "rename-binder renames one declaration's variable and comment, and lists its labels" {
     const std_testing = std.testing;
     var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
     // `z` is bound in BOTH theorems; only the named one moves. Its strategy comment's
-    // backticked mention moves with it, `@generalize-z`/`@discharge-z` follow the
-    // variable, and `@z-is-a-point` is reported rather than rewritten.
+    // backticked mention moves with it. Every label spelling `z` is listed and left.
     const source =
         \\sort Point
         \\pred near(a: Point, b: Point)
@@ -2494,15 +2479,17 @@ test "rename-binder renames one declaration's variable, its stock labels, and it
 
     try std_testing.expect(std.mem.indexOf(u8, got, "// Strategy: specialize at `x`.") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "theorem first: forall x: Point; near(x, x)") != null);
-    try std_testing.expect(std.mem.indexOf(u8, got, "@generalize-x |") != null);
-    try std_testing.expect(std.mem.indexOf(u8, got, "[by generalize generalize-x]") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "@generalize-z |") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "[by generalize generalize-z]") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "fix x: Point {") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "[by apply_at(x) refl]") != null);
     // the other theorem keeps its own `z`
     try std_testing.expect(std.mem.indexOf(u8, got, "theorem second: forall z: Point; near(z, z)") != null);
-    // a label using the letter as a word is reported, not rewritten
+    // labels spelling the old name are listed, not rewritten
+    try std_testing.expect(std.mem.indexOf(u8, r.text, "@generalize-z") != null);
+    try std_testing.expect(std.mem.indexOf(u8, r.text, "@z-is-a-point") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "@z-is-a-point |") != null);
-    try std_testing.expect(std.mem.indexOf(u8, r.text, "NOT rewritten") != null);
+    try std_testing.expect(std.mem.indexOf(u8, r.text, "NOT changed") != null);
 }
 
 test "rename-binder refuses what would merge or misread names" {
@@ -2538,6 +2525,18 @@ test "rename-binder refuses what would merge or misread names" {
     try std_testing.expect(!(try renameBinder(arena, source, "t", "q", "r")).ok);
     try std_testing.expect(!(try renameBinder(arena, source, "missing", "a", "x")).ok);
     try std_testing.expect(!(try renameBinder(arena, source, "t", "a", "x.y")).ok);
+}
+
+test "a match inside a longer word keeps the text before it" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var refs: usize = 0;
+    const got = (try renameWholeWords(arena, "0 < dist(z, a) < d", "d", "delta", &refs)).?;
+    try std_testing.expectEqualStrings("0 < dist(z, a) < delta", got);
+    try std_testing.expectEqual(@as(usize, 1), refs);
 }
 
 test "rename reports a mention it left, even in a comment it rewrote" {
