@@ -190,7 +190,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                     } else if (blocker) |b| return h.suspendOn(b);
                 },
                 // a SCHEMA obligation is discharged by a schema (a matching predicate parameter).
-                .axiom => if (mapping.projection == null) if (ast.factOf(sd.decl)) |sf| if (sf.params != null) {
+                .axiom => if (ast.factOf(sd.decl)) |sf| if (sf.params != null) {
                     if (try mappingDecl(self, h, task.file, mapping.target, &blocker)) |td| {
                         const tf = ast.factOf(td.decl);
                         if (tf == null or tf.?.params == null)
@@ -204,21 +204,6 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         // A definition symbol has no fact of its OWN name, so resolving one would rack a doomed
         // ProveTask — skip it; the per-arm resolution below supplies the sources instead.
         const src = if (src_arms != 0) null else try resolveEntity(self, h, task.file, source, mapping.source, .fact, &blocker);
-        if (mapping.projection) |proj| {
-            if (src_arms != 0)
-                return diagAt(self, task, mapping.source.start, "'{s}' is a definition, which is discharged by another definition (`{s} <- <local definition>`), not by a projected theorem", .{ try tokText(self, mapping.source), try tokText(self, mapping.source) });
-            // `srcAxiom <- NamedModel@proj.thm` — discharge srcAxiom by transferring the theorem
-            // `proj.thm` THROUGH the model `NamedModel` (the inverted-dependency composition, e.g.
-            // group axioms on a subgroup routed through the subgroup model). The discharging fact
-            // is the TRANSFERRED `(NamedModel, proj-file).thm`.
-            const tgt = try resolveProjection(self, h, task.file, source, mapping.target, proj, &blocker);
-            if (src) |s| if (tgt) |t| {
-                // a transferred fact has no spelling of its own: composition falls back to the Index
-                try lexical.append(self.arena, mappingEntry(self, src_ns, mapping.source.name, s, t, .{}, .fact));
-                try self.recordModelDischarged(t);
-            };
-            continue;
-        }
         // DEFINITIONAL DISCHARGE — `base.f <- tgt.f`, both sides a definition block's SYMBOL.
         // A definition's clauses are nameless to the author (published mangled), so the symbol
         // names the whole obligation set and the discharge pairs them ARM FOR ARM: clause 0
@@ -537,65 +522,6 @@ fn resolveEntity(self: *Context, h: *Engine.Handle, file: InternPool.Index, sour
             };
         },
     }
-}
-
-/// Resolve a `<- NamedModel@proj` projected obligation to its discharging fact Index: the
-/// theorem `proj` TRANSFERRED through the model `mtok` names. Resolves `mtok` (must be a
-/// `.model`), finds `proj`'s source file (its qualifier's import, or this file if unqualified),
-/// and demands the transferred fact `proj.name` in namespace `(model, proj_file)` — racking a
-/// transferred ProveTask (`.model = model`) on a miss, exactly as an inline `[using model] cite`
-/// does. Returns the fact Index if proven, else sets `blocker` and returns null.
-fn resolveProjection(self: *Context, h: *Engine.Handle, file: InternPool.Index, source: []const u8, mtok: @import("../lexer.zig").Token, proj: @import("../lexer.zig").Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?InternPool.Index {
-    _ = source;
-    // the model the projection routes through. A model name lives in IdentKV but is PRODUCED by
-    // a ModelTask (not a FetchTask), so demand it that way — rack a ModelTask on a miss.
-    const self_ns = try self.interner.namespace(.universe, file);
-    const mstate = self.idents.lookup(self.io, .{ .namespace = self_ns, .name = mtok.name }) orelse {
-        blocker.* = try h.rackIndexed(try ModelTask.new(self.arena, .{ .file = file, .name = mtok.name, .loc = mtok.start, .loc_file = file }));
-        return null;
-    };
-    const model_ix = switch (mstate) {
-        .done => |d| d.index,
-        .in_flight => |owner| {
-            if (owner != h.self_index) blocker.* = owner;
-            return null;
-        },
-    };
-    if (self.interner.keyOf(model_ix) != .model) return null; // diagnosed by the transferred fact's absence
-
-    // the projected theorem's file: its qualifier's import (or this file if unqualified).
-    var proj_file = file;
-    if (proj.qualifier != InternPool.Index.none) {
-        const st = self.idents.lookup(self.io, .{ .namespace = self_ns, .name = proj.qualifier }) orelse {
-            blocker.* = try h.rackIndexed(try FetchTask.new(self.arena, .{ .file = file, .name = proj.qualifier, .loc = proj.start, .loc_file = file }));
-            return null;
-        };
-        switch (st) {
-            .in_flight => |owner| {
-                if (owner != h.self_index) blocker.* = owner;
-                return null;
-            },
-            .done => |d| switch (self.interner.keyOf(d.index)) {
-                .import => |imp| proj_file = self.interner.keyOf(imp.namespace).namespace.file,
-                else => return null,
-            },
-        }
-    }
-
-    // demand the TRANSFERRED fact `(model, proj_file).name`.
-    const tns = try self.interner.namespace(model_ix, proj_file);
-    if (self.facts.lookup(self.io, .{ .namespace = tns, .name = proj.name })) |st| switch (st) {
-        .proven => |ix| return ix,
-        .in_flight => |owner| {
-            if (owner != h.self_index) blocker.* = owner;
-            return null;
-        },
-        // `pending` has NO owner to block on — nothing is proving it — so suspending here
-        // would wedge. Fall through to the demand below, which claims it.
-        .pending => {},
-    };
-    blocker.* = try h.rackIndexed(try ProveTask.new(self.arena, .{ .file = proj_file, .name = proj.name, .loc = proj.start, .loc_file = file, .model = model_ix }));
-    return null;
 }
 
 fn demandDiag(self: *Context, task: ModelTask, comptime fmt: []const u8, args: anytype) std.mem.Allocator.Error!void {

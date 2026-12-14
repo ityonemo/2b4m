@@ -22,7 +22,7 @@ different, much larger effort that is NOT this entry.
 
 **ORDER:** the naming convention (b), then the audit surfaces (e)-(g), then (h) the diff lint,
 then (i) LAST — it is the one piece that touches an accelerant's generated certificate, so it
-wants a quiet tree. (j) and (k) are independent and small.
+wants a quiet tree. (j) is independent and small.
 
 The audit surfaces:
 
@@ -235,29 +235,6 @@ before any parsing starts. The engine's `Loader` already does these reads asynch
 depends on nothing but its own bytes, and the citation index is built from tables complete
 before any lookup — so this is a reads-only change: feed parses from the Loader, keep the pass
 sequential. Not the task engine; nothing in a query ever waits on another task's result.
-
-### 1(k). Delete the `<- Model@thm` projection form
-
-**Blocked by: nothing. Moderate.** A model obligation may be discharged as
-`src.ax <- OtherModel@src.thm`, transferring `src.thm` through `OtherModel` inline. Nothing in
-`std/` uses it. The house pattern is to forward the theorem by hand, with a one-line shim
-`theorem t: <stmt> [using model(OtherModel) src.thm]` and `src.ax <- t`. That keeps the transfer
-visible, citable and greppable rather than hidden inside the model block. User ruling: delete
-the feature.
-
-What it touches:
-- the parser's `@`-tail on `<-` and its `:`-map rejection (`parser.zig` ~2064-2130);
-- the lexer's `@` projection tail (`lexer.zig` ~296);
-- `ast.Mapping.projection`;
-- `ModelTask.resolveProjection` and its call;
-- the projection arms in `query/cites.zig` and `debug/model.zig`;
-- comments in `Context.zig` and `InternPool.zig`;
-- the fixture `tests/cases/model/model_subgroup_transfer.b4m` and its tests, rewritten to the
-  shim form if what they cover is still worth covering;
-- GUIDE.md (lines ~142, ~1130, ~1199) and the cheatsheet's "`@`-projection is `<-`-only".
-
-The `Model@theorem` prefix in transferred-step LABELS is a different thing (a synthetic name in
-diagnostics) and stays.
 
 ## 2. Carathéodory / the chain rule
 

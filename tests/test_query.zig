@@ -518,26 +518,6 @@ pub fn addTests(
     // it (`src.op: F -| fact…`). Both are citations in the same sense `<-` is — the model does
     // not type-check without them — and counting only `<-` called 12 load-bearing std facts
     // uncited, `std/real/affine-group.b4m`'s `starClosed` among them.
-    // A MODEL OBLIGATION DISCHARGED BY @-PROJECTION cites a THIRD fact. `src.ax <- Local
-    // @other.ax` names the source obligation, the model routing it, AND — in the projection —
-    // the obligation in that model's own source. For a fact that exists only to discharge a
-    // nested model that projection is the ONLY citation of it.
-    //
-    // Measured against the real site rather than a synthetic one:
-    // tests/cases/model/model_subgroup_transfer.b4m routes group.opAssoc /
-    // group.opIdentityLeft / group.opInverseLeft through HSubGroup and KSubGroup, and those
-    // three std/subgroup.b4m theorems are reached NO other way. Counting only `<-` called all
-    // three uncited, and a trim that trusted the query deleted them — caught by
-    // `zig build test`, not by `check std --library`.
-    ctx.okContains(
-        &.{ "query", "cites", "std/subgroup.b4m", "tests" },
-        "tests/cases/model/model_subgroup_transfer.b4m:64 model HGroup group.opAssoc",
-    );
-    ctx.okContains(
-        &.{ "query", "cites", "std/subgroup.b4m", "tests" },
-        "tests/cases/model/model_subgroup_transfer.b4m:188 model KGroup group.opIdentityLeft",
-    );
-
     ctx.ok(&.{ "query", "cites", "tests/cases/cli/cites_model_nomination.b4m", "tests/cases/cli" },
         \\combineZedLeftGuarded:
         \\  tests/cases/cli/cites_model_nomination.b4m:47 model Guarded source.opUnitLeft

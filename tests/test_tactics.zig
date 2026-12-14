@@ -385,13 +385,13 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_subgroup.b4m" });
     // THE MODEL STACK end to end over std/group + std/subgroup:
     //  - a subgroup inH of a group; the 8-theorem group corpus transfers onto H
-    //    through HSubGroup→HGroup (each `group.X` discharged via a `@`-projection
-    //    mapping value `HSubGroup@subgroup.X`).
+    //    through HSubGroup→HGroup (each `group.X` discharged by a lemma transferring
+    //    `subgroup.X` through HSubGroup).
     //  - K < H < G: a subgroup inK OF the subgroup H; the same stack (KSubGroup→
     //    KGroup) transfers three group theorems onto the sub-subgroup K. Composes
     //    on existing machinery (flattened single-guard K = Grp where inK, inK ⊆ inH).
     // Exercises the DIRECT-MAPPED-axiom transfer (group.opAssoc, an axiom, discharged
-    // through a `@`-projection → cite the mapped discharge, not materialize a proof).
+    // by a model-transferred lemma → cite the mapped discharge, not materialize a proof).
     ctx.okSilent(&.{ "check", "tests/cases/model/model_subgroup_transfer.b4m" });
     // GUARD-ARITY PROJECTION: the same subgroup theory modeled onto a target whose BASE SORT
     // IS ITSELF REFINED. `Sub = Grp where inSubgroup` has one qualifier and its proofs claim
@@ -402,7 +402,7 @@ pub fn addTests(
     // a source theory could only be modeled onto a universal base. Complements the fixture
     // above, which works precisely BECAUSE its base sort is universal.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_refined_base.b4m" });
-    // THE SUBSUMED-ANTECEDENT ARM of auto-weakening, the converse of the projection above.
+    // THE SUBSUMED-ANTECEDENT ARM of auto-weakening, the converse of the transfer above.
     // `std/permutation/symmetric.b4m` models the normal-subgroup theory onto A_n with the
     // ambient sort `SymPerm = Perm where hasFiniteSupport` over `Perm = Fn where invertible`.
     // Group theory's `opInverseLeft` is UNCONDITIONAL, but its permutation discharger

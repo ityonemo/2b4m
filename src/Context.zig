@@ -232,7 +232,7 @@ fact_trace: std.ArrayList([]const u8) = .empty,
 /// that several instances share, which is itself worth seeing.
 decoded_instances: std.ArrayList([]const u8) = .empty,
 /// MODEL-DISCHARGED facts: every LOCAL fact a `model` names as the thing that discharges a
-/// source obligation (`src <- local`, a `@`-projection, or a guard witness on a `:` map).
+/// source obligation (`src <- local`, or a guard witness on a `:` map).
 /// Such a fact is USED — by the model machinery rather than by a proof's citation closure, so
 /// it never enters `axiom_taint` — and `--library` must not call it unused. Recorded by
 /// ModelTask as each mapping resolves.
@@ -409,8 +409,8 @@ fn modelDefineTargetLocked(self: *const Context, model: InternPool.Index, ns: In
 
 /// COMPOSE two models, `outer ∘ inner`, resolving each inner target under the outer model BY
 /// THE SPELLING IT WAS WRITTEN AT — the same way a name in a proof resolves, alias climb
-/// included — so the composed model agrees with name resolution. A target with no spelling (a
-/// projected transfer) falls back to its root Index. See `InternPool.composeModelWith`.
+/// included — so the composed model agrees with name resolution. A target with no spelling (its
+/// declaration is not in the registry) falls back to its root Index. See `InternPool.composeModelWith`.
 pub fn composeModel(self: *Context, outer: InternPool.Index, inner: InternPool.Index) std.mem.Allocator.Error!InternPool.Index {
     return self.interner.composeModelWith(self.io, outer, inner, ByName{ .ctx = self });
 }

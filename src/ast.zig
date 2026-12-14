@@ -424,15 +424,9 @@ pub const IdentMapping = union(enum) {
 ///                       sort or function/predicate to a local one.
 ///   `src <- localThm` — an AXIOM OBLIGATION discharge (`.obligation`): the local
 ///                       fact `localThm` discharges the source axiom `src`.
-/// `<target>@<projected>` (`group.opAssoc <- HSubGroup@subgroup.opAssoc`) is a
-/// MODEL-PROJECTION value — discharge this obligation by transferring the
-/// `projected` theorem THROUGH the model named `target`. `projection` is the
-/// qualified projected name (the `@`-tail, sans `@`); null for a plain target.
-/// Projection is only meaningful on an `.obligation` line.
 pub const Mapping = struct {
     source: Token,
     target: Token,
-    projection: ?Token = null,
 };
 
 pub const File = struct { decls: []const Decl };

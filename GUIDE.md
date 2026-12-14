@@ -139,8 +139,8 @@ FAILS on any axiom declared in that directory that no theorem in it rests on.
 An axiom no derivation ever touches is one whose binders, guards and direction
 have never been checked, so `std/` carries a `<namespace>/examples.b4m` per
 theory demonstrating exactly those axioms nothing else exercises. A fact a
-`model` names as a discharger (`src <- local`, a `@`-projection, a guard
-witness) counts as used — that is consumption by the model machinery rather
+`model` names as a discharger (`src <- local`, a guard witness) counts as
+used — that is consumption by the model machinery rather
 than by a citation.
 
 **A proof must use every fact it introduces.** `check` rejects a step whose formula no
@@ -1153,8 +1153,9 @@ overloads. Two line forms, distinguished by operator:
 Using `:` on an axiom (or `<-` on a symbol) is a hard error — the two relations
 are distinct (interpretation vs. verification) and the syntax must say which you
 mean. A source *theorem* is not mappable at all (it materializes through the
-mapped axioms). The `@`-projection value (`src.ax <- OtherModel@src.thm`,
-discharging via a theorem transferred through another model) is a `<-` form only.
+mapped axioms). To discharge an obligation with a theorem transferred through ANOTHER
+model, forward it by hand: a one-line `lemma t: <stmt> [using model(Other) src.thm]`,
+then `src.ax <- t`.
 
 **What a mapping names: a SPELLING.** A model maps `(namespace, name)` pairs — the
 spellings its block writes — and nothing else. The spelling you name moves; a name that
@@ -1222,9 +1223,26 @@ model SubgroupIsGroup {
 }
 ```
 
-A `<- OtherModel@src.thm` projection discharges an obligation by transferring a
-theorem THROUGH another model — the composition that layers `subgroup`-is-a-group
-onto `group`-is-a-group (see `tests/cases/model/model_subgroup_transfer.b4m`).
+To discharge an obligation by transferring a theorem THROUGH another model, forward
+it with a one-line lemma and discharge with that:
+
+```2b4m
+lemma hOpAssoc: forall a, b, c: H; op(op(a, b), c) = op(a, op(b, c))
+proof
+  @conclusion |
+    forall a, b, c: H; op(op(a, b), c) = op(a, op(b, c))
+    [using model(HSubGroup) subgroup.opAssoc]
+qed
+
+model HGroup {
+  …
+  group.opAssoc <- hOpAssoc
+}
+```
+
+This is the composition that layers `subgroup`-is-a-group onto `group`-is-a-group (see
+`tests/cases/model/model_subgroup_transfer.b4m`). The transfer stays a citable,
+greppable fact rather than being hidden inside the model block.
 
 A model **may leave some axioms unmapped**. Citing a transferred theorem whose
 proof depends on an unmapped axiom is **rejected**: under the transfer the unmapped

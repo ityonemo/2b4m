@@ -208,11 +208,7 @@ const Query = struct {
             }
             for (m.obligations) |ob| {
                 const tail = self.qualifiedTail(ob.source, ns) orelse continue;
-                if (ob.projection) |pj| {
-                    try self.out.print("    {s} <- {s}@{s}\n", .{ tail, self.text(ob.target), self.text(pj) });
-                } else {
-                    try self.out.print("    {s} <- {s}\n", .{ tail, self.text(ob.target) });
-                }
+                try self.out.print("    {s} <- {s}\n", .{ tail, self.text(ob.target) });
             }
 
             // The checklist: what the theory declares that this model never mentions.

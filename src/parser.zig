@@ -556,7 +556,8 @@ pub const Parser = struct {
 
     /// Stamp `Token.name`/`.qualifier` for the stringy tags (no-op without an
     /// interner): identifier/kebab — the name, split at a `.` into
-    /// qualifier+name; at_label — the same, sans the `@` sigil; string — the
+    /// qualifier+name; at_label — the label sans the `@` sigil (a label has no
+    /// `.`, so it never splits); string — the
     /// contents sans quotes (never split: paths contain dots). Reserved tokens
     /// pass through untouched. A multi-dot name (`a.b.c`) stamps qualifier=`a`,
     /// name=`b.c` verbatim — resolution diagnoses it downstream.
@@ -2178,8 +2179,7 @@ pub const Parser = struct {
     ///   `<source> <- <localThm>`             — an axiom-obligation discharge (→ `obligations`)
     /// A `<-` whose SOURCE is a definition block's symbol discharges its whole clause set
     /// arm-for-arm, and its TARGET must likewise be a definition block (see ModelTask).
-    /// A `<target>@<projected>` model-projection value is only valid on the `<-` form. The
-    /// PARENS/`- |` witness clauses are only valid on the `:` form (a symbol map); which of
+    /// The PARENS/`- |` witness clauses are only valid on the `:` form (a symbol map); which of
     /// them is legal for a given symbol (const vs oper) is checked later, in ModelTask, where
     /// the symbol's KIND is resolved.
     fn parseModelMappings(self: *Parser) ParseError!struct { identifiers: []const ast.IdentMapping, obligations: []const ast.Mapping } {
@@ -2199,19 +2199,13 @@ pub const Parser = struct {
             const target = try self.expect(.identifier);
 
             if (!is_symbol) {
-                // OBLIGATION: `src <- localThm` (+ optional `@projection`).
-                var projection: ?Token = null;
-                if (self.tok.tag == .at_label) {
-                    const at = self.advance();
-                    // stamped ids already exclude the `@` (and split a `ns.` qualifier).
-                    projection = .{ .tag = .identifier, .start = at.start + 1, .end = at.end, .name = at.name, .qualifier = at.qualifier };
-                }
-                try obligations.append(self.arena, .{ .source = source, .target = target, .projection = projection });
+                // OBLIGATION: `src <- localThm`.
+                try obligations.append(self.arena, .{ .source = source, .target = target });
                 continue;
             }
 
             // SYMBOL map: `src : target` optionally with a guard-discharger witness clause.
-            const mapping: ast.Mapping = .{ .source = source, .target = target, .projection = null };
+            const mapping: ast.Mapping = .{ .source = source, .target = target };
             const im: ast.IdentMapping = switch (self.tok.tag) {
                 // CONST → refined sort: `target(f1, f2, …)` — one base fact per target-sort guard.
                 .l_paren => blk: {
@@ -2243,8 +2237,6 @@ pub const Parser = struct {
                     }
                     break :blk .{ .closed_operation = .{ .mapping = mapping, .closure_facts = try closures.toOwnedSlice(self.arena) } };
                 },
-                // `@`-projection is an obligation-only form; reject on a symbol map.
-                .at_label => return self.fail("a '@'-projection value is only valid on a '<-' obligation discharge, not a ':' symbol map", .{}),
                 else => .{ .basic = mapping },
             };
             try identifiers.append(self.arena, im);

@@ -359,7 +359,7 @@ pub const Key = union(enum) {
     /// resolution by name is "what the model does to the entity's own name".
     ///
     /// `tgt_ns`/`tgt_name` is the spelling the TARGET was written at (`.none` when the target
-    /// has no spelling — a projected transfer), so composing this model under an outer one can
+    /// has no spelling — its declaration is not in the registry), so composing this model under an outer one can
     /// ask the outer model about the target BY NAME (`Context.composeModel`).
     pub const Lexical = struct { ns: Index, name: StrId, src: Index, tgt: Index, tgt_ns: Index, tgt_name: StrId, src_root: Rootness };
     pub const Rootness = enum(u32) { alias, root };
