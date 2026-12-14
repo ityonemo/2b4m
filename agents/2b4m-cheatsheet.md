@@ -125,7 +125,8 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
 
 - **`rename` is an IDENTIFIER rename.** It rewrites tokens spelled exactly `old`, so
   `peano.<old>` (one token) is left alone — a qualified name belongs to its source theory and
-  is never yours to respell. In comments it rewrites a **backticked** `` `old` `` and merely
+  is never yours to respell. Renaming a `theory` IMPORT is the exception: it is a
+  namespace, so its `old.X` qualifiers move with it (only the head segment). In comments it rewrites a **backticked** `` `old` `` and merely
   REPORTS bare prose mentions. Refuses an undeclared `old` or a taken `new`.
 - **`replace` refuses an AMBIGUOUS match.** This is the one that prevents the classic
   disaster: in a file holding a lemma and its mirror, `s.index(anchor)` finds the first, the

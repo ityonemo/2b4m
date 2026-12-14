@@ -272,6 +272,10 @@ const Span = struct { start: u32, end: u32 };
 /// substitution. Rewrites every token spelled exactly `old` (so qualified names,
 /// which lex as one `ns.old` token, are untouched) plus backticked `` `old` ``
 /// mentions in comments; reports bare prose mentions without touching them.
+///
+/// When `old` names a `theory` import, it is a NAMESPACE, and its uses are the
+/// qualifiers `old.X`: those are rewritten to `new.X` too. Only the head segment
+/// moves — `X` belongs to the imported file.
 pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []const u8) Allocator.Error!Result {
     if (old.len == 0 or new.len == 0) return err(arena, "rename takes a nonempty old and new name\n", .{});
     if (std.mem.eql(u8, old, new)) return err(arena, "'{s}' and '{s}' are the same name\n", .{ old, new });
@@ -280,8 +284,12 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
     const decls = try declarations(arena, source, toks);
 
     var declares_old = false;
+    var is_namespace = false;
     for (decls) |d| {
-        if (std.mem.eql(u8, d.name, old)) declares_old = true;
+        if (std.mem.eql(u8, d.name, old)) {
+            declares_old = true;
+            if (d.kind == .theory) is_namespace = true;
+        }
         // `intheory` is a forward entry for a theorem declared below, not an
         // independent claim on the name, so it does not count as a collision.
         if (std.mem.eql(u8, d.name, new) and d.kind != .intheory) {
@@ -319,6 +327,13 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
         // `@label` tokens carry the `@` in their span; a label is a proof-local
         // name in its own space, never a declaration, so it is not a reference.
         if (tok.tag != .identifier and tok.tag != .kebab_identifier) continue;
+        if (is_namespace and qualifiedBy(source, tok, old)) {
+            w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
+            w.writeAll(new) catch return error.OutOfMemory;
+            cursor = tok.start + @as(u32, @intCast(old.len));
+            refs += 1;
+            continue;
+        }
         if (!spelled(source, tok, old)) continue;
         w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
         w.writeAll(new) catch return error.OutOfMemory;
@@ -336,6 +351,12 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
         rw.writeAll("  (backtick a mention to have it renamed with the identifier)\n") catch return error.OutOfMemory;
     }
     return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+}
+
+/// Is `tok` a qualified name whose head segment is `namespace` (`namespace.X…`)?
+fn qualifiedBy(source: []const u8, tok: Token, namespace: []const u8) bool {
+    const text = source[tok.start..tok.end];
+    return text.len > namespace.len + 1 and std.mem.startsWith(u8, text, namespace) and text[namespace.len] == '.';
 }
 
 /// Rewrite mentions of `old` inside the BACKTICKED SPANS of one comment. Returns null
@@ -2113,6 +2134,34 @@ test "rename rewrites the identifier anywhere inside a backticked span" {
 
     // a longer word merely containing the name is untouched
     try std_testing.expect(std.mem.indexOf(u8, got, "`widgetry(ZERO)`") != null);
+}
+
+test "rename of a theory import rewrites its qualifiers" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // A namespace is used through its qualifiers, so renaming the import must carry
+    // `qpoly.X` along. A name that merely STARTS with the namespace's spelling
+    // (`qpolyish.X`) is a different namespace and stays.
+    const source =
+        \\theory qpoly <<< "std/rational/polynomial.b4m"
+        \\theory qpolyish <<< "std/rational.b4m"
+        \\sort QPoly = qpoly.QPoly
+        \\// see `qpoly.qaddP`
+        \\oper f(p: QPoly) => QPoly
+        \\axiom fDef: forall p: QPoly; f(p) = qpoly.qaddP(p, qpolyish.ZERO)
+        \\
+    ;
+    const r = try rename(arena, source, "qpoly", "rat_poly");
+    try std_testing.expect(r.ok);
+    const got = r.source.?;
+    try std_testing.expect(std.mem.indexOf(u8, got, "theory rat_poly <<<") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "sort QPoly = rat_poly.QPoly") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "f(p) = rat_poly.qaddP(p, qpolyish.ZERO)") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "`rat_poly.qaddP`") != null);
+    try std_testing.expect(std.mem.indexOf(u8, got, "qpoly.") == null);
 }
 
 test "rename reports a mention it left, even in a comment it rewrote" {
