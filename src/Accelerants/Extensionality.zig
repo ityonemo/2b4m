@@ -2,6 +2,7 @@
 //! `Accelerants.zig` for the three-phase contract it implements.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
 const lexer = @import("../lexer.zig");
@@ -433,8 +434,8 @@ fn emitExtUnfoldMembership(site: *Site, b: *Accelerants.Builder, block: *std.Arr
     // the membership lemma for one `op(args)` and queues its set-typed args. Items are pushed
     // REVERSED so the leftmost/outermost is processed first — preserving the pre-order,
     // left-to-right premise-collection (+ dedup) order of the recursion. Scratch on ctx.gpa.
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     const Work = union(enum) { membership: TermId, op: term.Node.App };
     var stack: std.ArrayList(Work) = .empty;

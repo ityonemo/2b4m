@@ -26,6 +26,7 @@
 
 const std = @import("std");
 const Context = @import("Context.zig");
+const scratch_arenas = @import("scratch.zig");
 const Segmented = @import("segmented.zig").Segmented;
 
 const Engine = @This();
@@ -316,6 +317,7 @@ pub fn runWorkers(self: *Engine, workers: usize) std.mem.Allocator.Error!void {
 /// A spawned worker: the same loop, its error recorded on the engine (a thread cannot
 /// propagate one) for `runWorkers` to re-raise.
 fn workerMain(self: *Engine) void {
+    defer scratch_arenas.releaseThread();
     self.run() catch {}; // `run` already recorded it in `self.failure`
 }
 

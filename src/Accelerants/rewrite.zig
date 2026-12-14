@@ -7,6 +7,7 @@
 //! imports no accelerant.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const Allocator = std.mem.Allocator;
 const InternPool = @import("../InternPool.zig");
 const StrId = InternPool.StrId;
@@ -85,8 +86,8 @@ fn findRewrite(
     rules: []const Rule,
     t: TermId,
 ) Error!?Rewrite {
-    var scratch: std.heap.ArenaAllocator = .init(pool.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const sa = scratch.allocator();
 
     const Frame = struct { t: TermId, sym: term.SymId, args: []const TermId, i: usize };

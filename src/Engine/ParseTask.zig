@@ -27,6 +27,7 @@
 //! and racks the ProveTasks that seed demand.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const parser = @import("../parser.zig");
 const ast = @import("../ast.zig");
 const Engine = @import("../Engine.zig");
@@ -67,8 +68,8 @@ pub const LoadResult = union(enum) { bytes: []const u8, failed: anyerror };
 /// diagnoses on its worker, where `sink`/`origins` belong).
 pub fn readSource(ctx: *Context, path: []const u8) LoadResult {
     if (std.mem.endsWith(u8, path, ".md")) {
-        var scratch: std.heap.ArenaAllocator = .init(ctx.gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const raw = ctx.read_fn(ctx.read_ctx, scratch.allocator(), path) catch |e| return .{ .failed = e };
         // ```2b4m blocks with every other line blanked, so offsets index the document as written
         const source = literate.extract(ctx.arena, raw) catch |e| return .{ .failed = e };
@@ -258,8 +259,8 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
     // into the never-reset main arena. TRAP: `discover` RETAINS the path (stores it in
     // `files[].path`, read later by diagnostics), so on the discover branch we DUPE it onto the
     // main arena; the scratch string stays purely transient otherwise.
-    var path_scratch: std.heap.ArenaAllocator = .init(self.gpa);
-    defer path_scratch.deinit();
+    var path_scratch = scratch_arenas.borrow();
+    defer path_scratch.release();
     const scratch = path_scratch.allocator();
     for (parsed.decls) |decl| {
         if (decl != .import) continue;

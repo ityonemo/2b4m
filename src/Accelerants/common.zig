@@ -3,6 +3,7 @@
 //! A namespace, not a type: every fn takes the tactic's `*Site` as its first argument.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const ast = @import("../ast.zig");
 const lexer = @import("../lexer.zig");
 const InternPool = @import("../InternPool.zig");
@@ -311,8 +312,8 @@ pub const TautAst = struct {
     /// (a block's concluding step, an implication's consequent) a bare citation is not enough
     /// and the formula has to be derivable structurally.
     fn holdsOpt(self: *const TautAst, root_f: TermId, must_emit_root: bool) CertError!bool {
-        var scratch: std.heap.ArenaAllocator = .init(self.pool().gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const sa = scratch.allocator();
         const Frame = struct { f: TermId, expanded: bool, must_emit: bool = false };
         var work: std.ArrayList(Frame) = .empty;
@@ -358,8 +359,8 @@ pub const TautAst = struct {
     /// set/recurse/restore discipline. Scratch stacks on the pool's GPA. The goal-proving
     /// step is the block's last; callers read it from there (no label to return).
     pub fn deriveGoal(self: *TautAst, block: *std.ArrayList(ast.Step)) CertError!void {
-        var scratch: std.heap.ArenaAllocator = .init(self.pool().gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const sa = scratch.allocator();
 
         const Frame = union(enum) {
@@ -485,8 +486,8 @@ pub const TautAst = struct {
     /// `results` and emits the parent step, pushing ITS label. The step vocabulary + emission
     /// order are byte-identical to the recursive version. Scratch stacks on the pool's GPA.
     pub fn deriveStructural(self: *TautAst, root_mode: Mode, root_block: *std.ArrayList(ast.Step), root_f: TermId) CertError!StrId {
-        var scratch: std.heap.ArenaAllocator = .init(self.pool().gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const sa = scratch.allocator();
 
         // A fresh sub-block heap-allocated on the scratch arena so `&ob.body` pointers stay
@@ -1003,8 +1004,8 @@ pub fn impliesChain(site: *Site, consequent: TermId, ants: []const TermId) Error
 fn usedPremiseCites(site: *Site, cites: []const EqCert.RuleCite, steps: []const ast.Step) Error![]bool {
     const used = try site.ctx.arena.alloc(bool, cites.len);
     @memset(used, false);
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const a = scratch.allocator();
     var stack: std.ArrayList([]const ast.Step) = .empty;
     try stack.append(a, steps);

@@ -14,6 +14,7 @@
 //!   `quant_guards`          per-eigen guards a `_quantified` tactic peels and re-closes
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
 const lexer = @import("../lexer.zig");
@@ -385,8 +386,8 @@ pub fn resolveQualifier(self: *const Site, tok: lexer.Token) Error!InternPool.In
 /// `out` stays durable. (Note: this collects fvars regardless of binder depth — a "free var" here
 /// is any `.fvar` node, matching the original; bound vars are `.bvar` and contribute nothing.)
 pub fn collectFreeFvars(self: *const Site, id: TermId, out: *std.ArrayList(term.Node.Fvar)) Error!void {
-    var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const a = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(a, id);

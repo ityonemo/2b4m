@@ -448,7 +448,6 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     // the goal elaborates into the PROOF's scratchpad (st.prove.pool) — the same pool
     // its steps and the kernel check use, and that it reifies back from at publish.
     var e = Elab.init(self.arena, self.io, self, self.interner, &self.idents, st.prove.pool, self.sink, st.source, st.walk, st.prove.ns, &st.prove.fresh_counter);
-    e.stacks = &st.prove.elab_stacks;
     e.schema_args = st.prove.schema_args; // resolve schema params (null in ordinary proofs)
     e.model = st.prove.model; // remap source globals for a model transfer (identity else)
     // a guarded application in the STATEMENT owes its obligation just as one in a step does —
@@ -854,7 +853,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // for the accelerant producers' source twins (see Prove.source_ast).
     const source_ast: ?*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) = if (task.model != .universe and task.model != InternPool.Index.none and d == .theorem)
         switch (try Expand.expandProof(self, h, task.file, raw.theorem.formula, raw.theorem.steps, .{ .out_arena = ta })) {
-            .ready => |src| try Expand.pairSource(self, ta, .{ .formula = d.theorem.formula, .steps = d.theorem.steps }, src),
+            .ready => |src| try Expand.pairSource(ta, .{ .formula = d.theorem.formula, .steps = d.theorem.steps }, src),
             .suspended, .failed => {
                 prove.deinit();
                 return null;
@@ -931,7 +930,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     prove.model = task.model;
     // PROOF TREE: everything this proof demands records THIS fact as its parent.
     prove.self_key = .{ .namespace = ns, .name = task.name };
-    prove.source_ast = if (inst_source_proof) |src| try Expand.pairSource(self, ta, .{ .formula = schema_formula, .steps = schema_steps.? }, src) else null;
+    prove.source_ast = if (inst_source_proof) |src| try Expand.pairSource(ta, .{ .formula = schema_formula, .steps = schema_steps.? }, src) else null;
 
     // rebuild the live SchemaArgs by copying each durable arg into the task's scratchpad.
     const args = try ta.create(Schema.SchemaArgs);
@@ -988,7 +987,6 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
         // a schema-scoped, model-aware Elab to resolve each param's sort token to its image.
         var sort_walk = Walk.init(ta, self.interner, source, self.sink);
         var se = Elab.init(ta, self.io, self, self.interner, &self.idents, prove.pool, self.sink, source, &sort_walk, resolve_ns, &prove.fresh_counter);
-        se.stacks = &prove.elab_stacks;
         se.model = task.model;
         var guards: std.ArrayList(*const ast.Expr) = .empty; // in param order (outermost first)
         // the guarded params: each schema value param at its sort token's image, then the EXTRA

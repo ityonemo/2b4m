@@ -32,6 +32,7 @@
 //! good. The root-cause diagnostic is already in the sink; wedge REPORTING is deferred.
 
 const std = @import("std");
+const scratch_arenas = @import("../../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../../ast.zig");
 const perf = @import("../../perf.zig");
@@ -106,8 +107,6 @@ task_arena: *std.heap.ArenaAllocator,
 /// The allocator this task's code uses: `task_arena`'s, or under `--perf-memory` that same
 /// arena behind a `task` counter. Everything that dies at conclusion goes through this.
 task_alloc: std.mem.Allocator,
-/// `elaborateExpr`'s stacks, reused by every elaboration this task runs (see `Elab.Stacks`).
-elab_stacks: Elab.Stacks,
 /// SYNTHESIS CERTIFICATE CACHE, keyed by the accelerant step's `loc` (the rule-token offset).
 /// This task RE-DRIVES its whole walk on every resume (~29x), re-running each accelerant's
 /// producer — which delaborates the entire synthetic proof into `ast.Expr` nodes (the measured
@@ -217,7 +216,7 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
     const p = try task_alloc.create(Prove);
     const pool = try task_alloc.create(term.Pool);
     pool.* = .init(task_alloc, ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
-    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .elab_stacks = .{ .alloc = task_alloc }, .source = source, .file = file, .ns = ns };
+    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .source = source, .file = file, .ns = ns };
     p.known = .{ .blocks = &p.low_blocks };
     // kernel block 0 = the root proof body; sealed in finish().
     try p.low_blocks.append(task_alloc, .{
@@ -261,7 +260,6 @@ pub fn deinit(self: *Prove) void {
 
 pub fn elab(self: *Prove, w: *const Walk) Elab {
     var e = Elab.init(self.ta(), self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, self.source, w, self.ns, &self.fresh_counter);
-    e.stacks = &self.elab_stacks;
     e.schema_args = self.schema_args; // null in an ordinary proof; set for a schema instance
     e.model = self.model; // .universe (identity) in an ordinary proof; M for a model transfer
     // obligations are checked in the PROCESS pass only (a read-pass elaboration is redone there).
@@ -1010,8 +1008,8 @@ fn emitCaseTree(self: *Prove, parent: kernel.BlockId, loc: u32, disj_ref: kernel
     // the level; the disjunction's LHS (the first N-1 arms) is the next level. Stop at the 2-arm
     // base. UNWIND: build the innermost common_conclusion, then for each recorded level emit `goal` via the
     // inner justification, close the block, and wrap in the outer common_conclusion. Depth = arm count.
-    var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     const Level = struct { block: kernel.BlockId, disj_ref: kernel.SRef, right_arm: kernel.BRef };
     var levels: std.ArrayList(Level) = .empty;
@@ -1267,8 +1265,8 @@ pub fn emitConjunctExtractFrom(self: *Prove, kb: kernel.BlockId, loc: u32, whole
 /// The path snapshots live in a GPA-backed arena, freed on return; the found path is copied into
 /// `path` (on the caller's arena).
 pub fn conjunctPath(self: *Prove, tree: TermId, g: TermId, path: *std.ArrayList(bool)) Error!bool {
-    var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const a = scratch.allocator();
     const Frame = struct { node: TermId, prefix: []const bool };
     var stack: std.ArrayList(Frame) = .empty;
@@ -1463,8 +1461,8 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
 /// A failed sub-goal sets `failed` (like the recursion's `orelse return null`), abandoning the
 /// driver (any steps already emitted are orphaned — exactly as the recursion left them).
 fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?kernel.SRef {
-    var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const a = scratch.allocator();
 
     const Op = union(enum) {

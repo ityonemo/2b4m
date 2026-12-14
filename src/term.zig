@@ -9,6 +9,7 @@
 //! and are beta-reduced away during elaboration.
 
 const std = @import("std");
+const scratch_arenas = @import("scratch.zig");
 const Allocator = std.mem.Allocator;
 const InternPool = @import("InternPool.zig");
 const StrId = InternPool.StrId;
@@ -547,8 +548,8 @@ pub const Pool = struct {
     ///     guard-injection. Only called for nodes `leaf` returned null on.
     /// Scratch (the two stacks + child snapshots) lives in a GPA-backed arena, reclaimed on return.
     fn rebuildWalk(self: *Pool, root: TermId, visitor: anytype) Allocator.Error!TermId {
-        var scratch: std.heap.ArenaAllocator = .init(self.gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const a = scratch.allocator();
 
         const Frame = struct { id: TermId, depth: u16, expanded: bool };
@@ -913,8 +914,8 @@ pub const Pool = struct {
         // Everything here is SCRATCH: `appendExtraRun` copies the finished run into `extra`, so
         // the work stack, the `seen` map, the child buffers and the run itself die on return.
         // On the interner's arena they never did — ~236 MB over `check std --library`.
-        var scratch: std.heap.ArenaAllocator = .init(self.gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         var r: Reifier = .{ .pool = self, .arena = scratch.allocator() };
         _ = try r.go(id);
         var run: std.ArrayList(u32) = .empty;

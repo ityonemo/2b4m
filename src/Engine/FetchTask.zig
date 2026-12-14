@@ -28,6 +28,7 @@
 //! demanding proof correctly never completes).
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const ast = @import("../ast.zig");
 const lexer = @import("../lexer.zig");
 const InternPool = @import("../InternPool.zig");
@@ -458,8 +459,8 @@ fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, sourc
     // on this path), so it gets its own arena freed on exit rather than leaking into the
     // never-reset run arena — one `check` resolves many guard-defines. (`reify` copies the
     // result into `interner`, so `off` outlives the free.)
-    var scratch_arena: std.heap.ArenaAllocator = .init(self.gpa);
-    defer scratch_arena.deinit();
+    var scratch_arena = scratch_arenas.borrow();
+    defer scratch_arena.release();
     const sa = scratch_arena.allocator();
     var scratch: term.Pool = .init(sa, self.gpa);
     var walk: Walk = Walk.init(sa, self.interner, source, self.sink);

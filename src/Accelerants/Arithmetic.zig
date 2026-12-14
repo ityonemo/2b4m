@@ -2,6 +2,7 @@
 //! `Accelerants.zig` for the three-phase contract it implements.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
 const lexer = @import("../lexer.zig");
@@ -147,8 +148,8 @@ fn collectArithNonneg(site: *Site, id: TermId, nat: term.SortId, nn: term.SymId,
     // collect one `nonneg(x)` per distinct nat-sorted fvar. Iterative work-stack; the `seen` dedup
     // makes emission order-independent. NOTE the original emits the fvar's `nonneg` on FIRST sight
     // in traversal order — dedup by name means the SET is identical regardless of stack order.
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(wa, id);
@@ -169,8 +170,8 @@ fn collectArithNonneg(site: *Site, id: TermId, nat: term.SortId, nn: term.SymId,
 fn collectArithSyms(site: *Site, id: TermId, s: *Symbols) Error!void {
     // resolve the arithmetic vocabulary by well-known name over the whole term. Iterative work-
     // stack; field-setting is order-independent (a name maps to one sym).
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(wa, id);
@@ -684,8 +685,8 @@ fn buildArithFallback(site: *Site, w: *const Walk, e: *Elab, b: *Accelerants.Bui
 /// must ALL match (a conjunction — stack order irrelevant; the `binds` re-encounter check is
 /// order-independent). Scratch on ctx.gpa; OOM → no match.
 fn arithMatchPattern(site: *Site, pattern: []const term.Node.Fvar, pat: TermId, target: TermId, binds: *std.AutoHashMapUnmanaged(StrId, TermId)) Error!bool {
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList([2]TermId) = .empty;
     try stack.append(wa, .{ pat, target });
@@ -948,8 +949,8 @@ fn farkasLiteral(site: *Site, symbols: Symbols, t: TermId) usize {
 fn collectFarkasScaleLiterals(site: *Site, symbols: Symbols, t: TermId, out: *std.ArrayList(usize)) Error!void {
     // collect the distinct scale literals k>=2 from `mul(k, _)` subterms. Iterative work-stack; the
     // `out` dedup makes order-independent.
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(wa, t);
@@ -1283,8 +1284,8 @@ const MixedAst = struct {
     /// theory-UNSAT derives a theory contradiction; otherwise split on the first unassigned
     /// atom via excluded-middle + `common_conclusion`.
     pub fn deriveGoal(self: *MixedAst, block: *std.ArrayList(ast.Step)) Error!bool {
-        var scratch: std.heap.ArenaAllocator = .init(self.pool().gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const sa = scratch.allocator();
 
         const Frame = union(enum) {
@@ -1440,8 +1441,8 @@ const MixedAst = struct {
     /// theory-leaf discharge can FAIL: on failure a leaf sets `failed`, the loop drains without
     /// emitting, and the entry returns null. Otherwise byte-identical step vocabulary + order.
     pub fn deriveStructural(self: *MixedAst, root_mode: Mode, root_block: *std.ArrayList(ast.Step), root_f: TermId) Error!?StrId {
-        var scratch: std.heap.ArenaAllocator = .init(self.pool().gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const sa = scratch.allocator();
 
         const Frame = union(enum) {
@@ -1800,8 +1801,8 @@ fn arithEmitInductionCases(site: *Site, cert: *ArithCert, block: *std.ArrayList(
     const root = site.pool.get(disj);
     if (root != .bin or root.bin.op != .or_op) return null;
 
-    var scratch: std.heap.ArenaAllocator = .init(site.pool.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const sa = scratch.allocator();
 
     const Level = struct {
@@ -2084,8 +2085,8 @@ fn arithBodyEqCert(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step
     const zero = symbols.zero orelse return false;
     const zero_t = try site.pool.addApp(.app, zero, &.{});
 
-    var scratch: std.heap.ArenaAllocator = .init(site.pool.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const sa = scratch.allocator();
 
     const Frame = struct {

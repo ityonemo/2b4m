@@ -46,6 +46,7 @@ pub const debug = @import("debug.zig");
 pub const ReadFileFn = Context.ReadFileFn;
 pub const perf = @import("perf.zig");
 pub const perfmem = @import("perfmem.zig");
+pub const scratch_arenas = @import("scratch.zig");
 
 
 const builtin = @import("builtin");
@@ -78,6 +79,7 @@ fn newContext(
     // are unmapped and a stale read faults (see `Verify.audit_task_arenas`).
     const task_source = if (verify.audit_task_arenas) std.heap.page_allocator else gpa();
     const task_backing = if (perfmem.on) try perfmem.wrap(arena_in, task_source, .task_chunks) else task_source;
+    scratch_arenas.backing = if (perfmem.on) try perfmem.wrap(arena_in, gpa(), .scratch) else gpa();
     const sink = try arena.create(diagnostics.Sink);
     sink.* = .init(arena);
     const interner = try arena.create(InternPool);

@@ -10,6 +10,7 @@
 //! (`ac.zig`) and the rewrite engine (`rewrite.zig`); nothing above it is imported.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const term = @import("../term.zig");
 const TermId = term.TermId;
 const StrId = @import("../InternPool.zig").StrId;
@@ -756,8 +757,8 @@ pub fn vocabName(site: *Site, ix: InternPool.Index) []const u8 {
 pub fn collectPolyOps(site: *Site, id: TermId, ops: *Ops, have_add: *bool, have_mul: *bool) Error!void {
     // iterative single-tree collector (was native recursion). Records the polynomial vocabulary
     // ops by well-known name; field-setting is order-independent so a plain work-stack suffices.
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(wa, id);

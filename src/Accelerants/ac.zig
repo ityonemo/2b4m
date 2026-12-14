@@ -5,6 +5,7 @@
 //! only on the rewrite engine, the vocabulary table and the certificate writer.
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const Allocator = std.mem.Allocator;
 const InternPool = @import("../InternPool.zig");
 const StrId = InternPool.StrId;
@@ -105,8 +106,8 @@ pub fn flattenSum(site: *Site, op_sym: term.SymId, id: TermId, out: *std.ArrayLi
     // flatten a nested `op(op(a,b),c)` sum into `out` in LEFT-TO-RIGHT leaf order. Iterative work-
     // stack (was native recursion); order-sensitive → push the two args REVERSED (a1 then a0) so a0
     // pops + is emitted first, matching the recursion's lhs-before-rhs.
-    var scratch: std.heap.ArenaAllocator = .init(site.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(wa, id);

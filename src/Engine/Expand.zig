@@ -38,6 +38,7 @@
 //! earlier demand then hits `done`). ITERATIVE throughout (explicit frames; no recursion).
 
 const std = @import("std");
+const scratch_arenas = @import("../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
 const perf = @import("../perf.zig");
@@ -444,8 +445,8 @@ const Expander = struct {
 
     /// Expand `root_e` in the root env. Returns the (possibly shared) expanded tree.
     fn expandExprFresh(self: *Expander, root_e: *const ast.Expr, root_env: *const Env) Allocator.Error!*const ast.Expr {
-        var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const a = scratch.allocator();
         var work: std.ArrayList(Frame) = .empty;
         var results: std.ArrayList(*const ast.Expr) = .empty;
@@ -757,8 +758,8 @@ const Expander = struct {
     };
 
     fn expandSteps(self: *Expander, steps: []const ast.Step, env: *const Env) Allocator.Error![]const ast.Step {
-        var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-        defer scratch.deinit();
+        var scratch = scratch_arenas.borrow();
+        defer scratch.release();
         const a = scratch.allocator();
         var blocks: std.ArrayList(BlockFrame) = .empty;
         var cases: std.ArrayList(CaseFrame) = .empty;
@@ -945,12 +946,12 @@ pub fn expandProof(ctx: *Context, h: *Engine.Handle, file: Index, formula: *cons
 /// STEP structure is identical; only expression subtrees differ (and an unchanged subtree is
 /// the same pointer in both — those need no entry). ITERATIVE lockstep over the blocks.
 /// The map is read only by the task that owns the proof, so `out` is that task's arena.
-pub fn pairSource(ctx: *Context, out: Allocator, model_proof: Proof, source_proof: Proof) Allocator.Error!*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) {
+pub fn pairSource(out: Allocator, model_proof: Proof, source_proof: Proof) Allocator.Error!*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) {
     const map = try out.create(std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr));
     map.* = .empty;
     if (model_proof.formula != source_proof.formula) try map.put(out, model_proof.formula, source_proof.formula);
-    var scratch: std.heap.ArenaAllocator = .init(ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const a = scratch.allocator();
     const Pair = struct { m: []const ast.Step, s: []const ast.Step };
     var work: std.ArrayList(Pair) = .empty;

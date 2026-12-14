@@ -29,9 +29,11 @@ pub const Kind = enum {
     task,
     /// the chunks every task arena takes from its backing (the raw gpa).
     task_chunks,
+    /// the chunks the per-thread scratch arenas take (src/scratch.zig), retained ones included.
+    scratch,
 
     fn tracksLive(self: Kind) bool {
-        return self == .gpa or self == .task_chunks;
+        return self == .gpa or self == .task_chunks or self == .scratch;
     }
 };
 const n_kinds = @typeInfo(Kind).@"enum".fields.len;

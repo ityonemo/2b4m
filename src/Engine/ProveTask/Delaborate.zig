@@ -34,6 +34,7 @@
 //! into schema params).
 
 const std = @import("std");
+const scratch_arenas = @import("../../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../../ast.zig");
 const lexer = @import("../../lexer.zig");
@@ -131,8 +132,8 @@ fn displayId(self: *Delaborate, name: StrId) Allocator.Error!StrId {
 /// name onto `self.bound`, so the body's bvars resolve) and, after its body, a `pop_bound`. Scratch
 /// stacks on the pool's GPA, freed on return; the built AST is on `self.arena` (durable).
 fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
-    var scratch: std.heap.ArenaAllocator = .init(self.pool.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const a = scratch.allocator();
     const Frame = union(enum) {
         expand: TermId,

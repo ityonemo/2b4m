@@ -41,6 +41,9 @@ pub const Counter = enum {
     // engine
     tasks_racked,
     tasks_suspended,
+    // scratch
+    scratch_borrows,
+    scratch_overflows,
 
     pub fn describe(self: Counter) []const u8 {
         return switch (self) {
@@ -66,6 +69,8 @@ pub const Counter = enum {
             .facts_published => "facts committed as proven (schemas included)",
             .tasks_racked => "tasks placed on the run queue",
             .tasks_suspended => "tasks parked waiting on another",
+            .scratch_borrows => "scratch arenas borrowed (src/scratch.zig)",
+            .scratch_overflows => "scratch borrows nested past max_depth (own arena each)",
         };
     }
 };

@@ -27,6 +27,7 @@
 //! — schemas are unsupported wholesale).
 
 const std = @import("std");
+const scratch_arenas = @import("../../scratch.zig");
 const Allocator = std.mem.Allocator;
 const ast = @import("../../ast.zig");
 const lexer = @import("../../lexer.zig");
@@ -150,9 +151,6 @@ source_space: bool = false,
 /// elaboration sits in. Null `known` = obligations not checked (a source-space pass, a throwaway
 /// sort-resolution Elab, the read pass — the process pass re-elaborates and checks).
 known: ?*Known = null,
-/// The owning task's reusable elaboration stacks (see `Stacks`), or null for an `Elab` with
-/// no task behind it, which then builds a throwaway arena per `elaborateExpr` call.
-stacks: ?*Stacks = null,
 known_block: kernel.BlockId = @enumFromInt(0),
 /// FORMULA-LOCAL knowledge: an antecedent `P -> …` teaches its consequent, `P and …` its right
 /// conjunct. Pushed when the scope opens, popped when it closes — no relativization of anything.
@@ -215,27 +213,15 @@ pub fn init(
 /// args too would drag the whole intricate name/define/schema resolution into the stack; the
 /// task explicitly permits leaving `elaborateCall` recursive on args.
 pub fn elaborateExpr(self: *Elab, root: *const ast.Expr) Error!Typed {
-    // the task's stacks when there is one; otherwise a throwaway arena for this call.
-    var own_arena: std.heap.ArenaAllocator = undefined;
-    var own: Stacks = undefined;
-    const sc: *Stacks = self.stacks orelse blk: {
-        own_arena = .init(self.ctx.gpa);
-        own = .{ .alloc = own_arena.allocator() };
-        break :blk &own;
-    };
-    defer if (self.stacks == null) own_arena.deinit();
-    const frame_base = sc.frames.items.len;
-    const result_base = sc.results.items.len;
-    defer {
-        sc.frames.shrinkRetainingCapacity(frame_base);
-        sc.results.shrinkRetainingCapacity(result_base);
-    }
-    const wa = sc.alloc;
-    const frames = &sc.frames;
-    const results = &sc.results;
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
+    const wa = scratch.allocator();
+
+    var frames: std.ArrayList(Frame) = .empty;
+    var results: std.ArrayList(Typed) = .empty;
     try frames.append(wa, .{ .elaborate = root });
 
-    while (if (frames.items.len > frame_base) frames.pop() else null) |frame| switch (frame) {
+    while (frames.pop()) |frame| switch (frame) {
         .elaborate => |e| switch (e.*) {
             // leaf forms — resolve directly onto the results stack.
             .name => |tok| try results.append(wa, try self.elaborateName(tok)),
@@ -421,23 +407,13 @@ pub fn elaborateExpr(self: *Elab, root: *const ast.Expr) Error!Typed {
         },
     };
 
-    std.debug.assert(results.items.len == result_base + 1);
-    return results.items[result_base];
+    std.debug.assert(results.items.len == 1);
+    return results.items[0];
 }
 
 /// A work-stack continuation for `elaborateExpr` (de-recursified spine, task #92). Popped LIFO:
 /// an `.elaborate` frame decomposes an expr, pushing its finisher THEN its children so children
 /// are processed first and their `Typed` results sit on the results stack when the finisher runs.
-/// `elaborateExpr`'s work and result stacks, owned by a task and reused by every elaboration it
-/// runs. A call pushes above the depth it found and pops back to it on the way out (an error
-/// included), so the nested calls a call argument makes share the stacks too. The capacity
-/// stays, so after the first few elaborations a task allocates nothing here.
-pub const Stacks = struct {
-    alloc: std.mem.Allocator,
-    frames: std.ArrayList(Frame) = .empty,
-    results: std.ArrayList(Typed) = .empty,
-};
-
 const Frame = union(enum) {
     /// decompose an expression (leaf → result; compound → push finisher + children).
     elaborate: *const ast.Expr,
@@ -647,8 +623,8 @@ pub fn guardProposition(self: *Elab, guard: InternPool.TermOff, args: []const Te
 /// the reading half of `requireKnown`, for a producer that must STATE its synthetic's
 /// preconditions (`Prove.wrapObligations`).
 pub fn collectObligations(self: *Elab, root: TermId, out: *std.ArrayList(TermId), respect_local: bool) Error!void {
-    var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     // each frame carries the FORMULA-LOCAL knowledge on its path (the same rule `requireKnown`
     // applies while elaborating: an antecedent `P -> …` teaches its consequent, `P and …` its
@@ -757,8 +733,8 @@ fn emitArgObligations(self: *Elab, param_sort: InternPool.Index, arg: TermId, lo
 /// The members of `root`'s `and`-tree, root included (iterative). A hypothesis makes every
 /// conjunct known — and-elimination is structural, not a search.
 pub fn conjuncts(self: *Elab, root: TermId, out: *std.ArrayList(TermId)) Allocator.Error!void {
-    var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
-    defer scratch.deinit();
+    var scratch = scratch_arenas.borrow();
+    defer scratch.release();
     const wa = scratch.allocator();
     var stack: std.ArrayList(TermId) = .empty;
     try stack.append(wa, root);
