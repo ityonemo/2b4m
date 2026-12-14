@@ -45,17 +45,17 @@ about `R[x]` parameterized over its coefficients, so the directory records WHICH
 coefficients, not the subject).
 
 In `std/<theory>/*` or `std/<theory>.b4m`, that theory owns the unmodified names. A
-**visiting** theory takes a full-word prefix — `nat_`/`NAT_`, `int_`/`INT_`, `real_`/`REAL_`
-— never a bare letter:
+**visiting** theory's symbol takes its sort as a SUBSCRIPT SUFFIX (the subscript rule,
+below) — never a bare letter:
 
 ```2b4m
 // in std/integer/embedding.b4m — ℤ is the theory, ℕ is visiting
 const ZERO      = integer.ZERO        oper add     = integer.add
-const NAT_ZERO  = peano.ZERO          oper nat_add = peano.add
+const ZERO_NAT  = peano.ZERO          oper addNat  = peano.add
 ```
 
-**Never prefix a name nothing competes for.** `nat_less_than` in a permutation file guards
-against a `less_than` that does not exist and reads as a collision where there is none. If
+**Never qualify a name nothing competes for.** `lessThanNat` in a permutation file guards
+against a `lessThan` that does not exist and reads as a collision where there is none. If
 no local declaration claims the bare name, take it.
 
 **2. No totalizing functions** — unless the standard mathematical convention *is* total
@@ -91,8 +91,8 @@ theorem below it is correct.
 | Category | Style | Example |
 |---|---|---|
 | Sorts, models | PascalCase | `Nat`, `RatPoly`, `Word32`, `HSubGroup` |
-| Constants | SCREAMING_CASE | `ZERO`, `NAT_ONE`, `RAT_ZERO_POLY`, `E` (identity) |
-| Functions / predicates | camelCase | `succ`, `add`, `lessThan`, `intAddPoly` |
+| Constants | SCREAMING_CASE | `ZERO`, `ONE_NAT`, `ZERO_RAT_POLY`, `E` (identity) |
+| Functions / predicates | camelCase | `succ`, `add`, `lessThan`, `addIntPoly` |
 | Axioms / theorems / lemmas / exercises / facts | camelCase | `addZeroLeft`, `induction` |
 | Labels | kebab-case | `induction-step`, `given-inductive-hypothesis` |
 | Variables | snake_case | `a`, `k`, `high_word` |
@@ -102,10 +102,19 @@ Only variables and theory imports are snake_case; every other name is camel-, Pa
 SCREAMING-case by kind.
 
 - **The number carriers are `Nat`, `Int`, `Rat`, `Real`, `Complex`** — words, never
-  `N`/`Z`/`Q`/`R`/`C`. A name specialized to one of them leads with the carrier's short word
-  — `nat`, `int`, `rat`, `real`, `cplx` — never its letter: `natAdd`, `ratCoeff`,
-  `cplxDegreeAtMost`, `NAT_ZERO`, `RAT_ZERO_POLY`, `RatPoly`, `RealStar`. ℤ_n's is `zn`
-  (`znAddPoly`, `ZN_ONE`).
+  `N`/`Z`/`Q`/`R`/`C`.
+- **THE SUBSCRIPT RULE — a symbol specialized to a structure is its head word followed by
+  the structure's SORT**, the way notation writes 0_R, 1_ℤ, +_ℕ, <_ℝ, e_G. The suffix is the
+  sort's own name, SCREAMING on a constant and Pascal-joined on a camelCase symbol, so there
+  is nothing to choose: `ZERO_NAT`, `ONE_RING`, `ZERO_A`, `E_PAIR`, `ZERO_RAT_POLY`;
+  `addNat`, `lessThanReal`, `addIntPoly`, `coeffRatPoly`, `powerRat`, `degreeComplexPoly`.
+  An operation's sort is the one it is defined over — its principal argument (`coeff(p:
+  RatPoly, i)` → `coeffRatPoly`). The suffix is dropped when the file owns the sort, so
+  `ring.b4m` writes bare `ZERO`. A FACT name is a sentence about a symbol, so it inherits the
+  symbol's spelling: `addRatPolyIsAssociative`, `powerRatSucc`.
+- **Sorts that build on a carrier read as a noun phrase**, carrier first: `RatPoly`,
+  `RealStar`, `ComplexPoly`, `ZnPair`. ℤ_n and ℝⁿ keep their conventional `Zn` and `Rn`, never
+  `IntN`/`RealN`, so their subscript is `Zn`/`ZN` (`addZnPoly`, `ONE_ZN`).
 - **A one-letter sort is reserved for several abstract structures side by side** — the two
   sides of a homomorphism or isomorphism (`G`, `H`, `K`; `R` → `S`). A file about one
   structure names its sort after the structure (`Ring`, `Field`, `Grp`).

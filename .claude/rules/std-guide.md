@@ -129,19 +129,18 @@ built that way precisely because a gcd fold would need a total `gcd`.
 ## How names are picked
 
 **The rule.** In `std/<theory>/*` or `std/<theory>.b4m`, THAT theory owns the unmodified
-const and operator names. A visiting theory takes a **full-word prefix** — never a bare
-letter:
+const and operator names. A visiting theory's symbol takes its SORT as a **subscript
+suffix** (`design/conventions.md`, "the subscript rule") — never a bare letter:
 
 ```2b4m
 // in std/integer/embedding.b4m — ℤ is the theory, ℕ is visiting
 const ZERO      = integer.ZERO        oper add     = integer.add
-const NAT_ZERO  = peano.ZERO          oper natAdd  = peano.add
+const ZERO_NAT  = peano.ZERO          oper addNat  = peano.add
 ```
 
-Spell the prefix `nat`/`NAT_`, `int`/`INT_`, `rat`/`RAT_`, `real`/`REAL_`, `cplx`/`CPLX_`,
-and for ℤ_n the file's own `zn`/`ZN_` — camelCase on an operation or predicate (`natAdd`,
-`realLessThan`), SCREAMING_CASE on a constant. (`cplx`, not `complex`: the prefix sits in
-front of every name it qualifies, so it is the one place brevity beats spelling it out.)
+The suffix is the sort's own name — `Nat`, `Int`, `Rat`, `Real`, `Complex`, `Zn` —
+Pascal-joined on an operation or predicate (`addNat`, `lessThanReal`) and SCREAMING on a
+constant (`ZERO_NAT`, `ONE_COMPLEX`).
 
 The corpus drifted into `NZERO`, `nadd`, `imul`, `rless_than` and more — about 4770 uses,
 cleared over eight commits ending `1009499`, plus ~1300 more in the words that sweep missed
