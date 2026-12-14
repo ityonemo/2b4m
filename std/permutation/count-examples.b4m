@@ -1,10 +1,11 @@
 // Worked examples for `std/permutation/count.b4m` and `listing.b4m`: the symmetric group on n
-// letters has n! elements, and the listing facts the counting rests on.
+// letters has n! elements, the block construction that builds the listing of S_(n+1) from one of
+// S_n, and the listing facts the counting rests on.
 //
 // Why this file exists: the count of S_n is the theory's headline result (AATA §5.1), and the
-// transposition, splitting and equal-length facts about listings are what AATA's parity and
-// subgroup arguments cite; none is consumed inside `std/`. Each exercise restates one and
-// closes with an `import` citation.
+// transposition, splitting, cancellation, matching and equal-length facts about listings are
+// what AATA's parity and subgroup arguments cite; none is consumed inside `std/`. Each
+// exercise restates one or a related group of them and closes with `import` citations.
 theory permutation_count <<< "std/permutation/count.b4m"
 theory permutation_sequence <<< "std/permutation/sequence.b4m"
 theory peano <<< "std/peano.b4m"
@@ -18,10 +19,16 @@ oper factorial = peano_factorial.factorial
 sort Seq = permutation_sequence.Seq
 define enumerates(w, n, m) = permutation_count.enumerates(w, n, m)
 define permutesTheSegment(t, n) = permutation_count.permutesTheSegment(t, n)
+define enumeratesTheBlocksBelow(u, len, n, k) = permutation_count.enumeratesTheBlocksBelow(u, len, n, k)
+define matchSpec(s, v, p, v2, q, y, z) = permutation_listing.matchSpec(s, v, p, v2, q, y, z)
 oper add = peano.add
+oper succ = peano.succ
+oper mul = peano.mul
 pred less_than = peano.less_than
 oper at = permutation_sequence.at
 sort Fn = function.Fn
+sort Element = permutation_listing.Element
+oper inverse = permutation_listing.inverse
 const identityFn = function.identityFn
 oper compose = function.compose
 pred invertible = function.invertible
@@ -91,4 +98,84 @@ proof
       (forall j: Nat; less_than(j, q) -> exists i: Nat; less_than(i, p) and at(v2, j) = compose(s, at(v, i))) ->
       p = q
     [using import(permutation_listing) listingsInBijectionHaveEqualLengths]
+qed
+
+// The count's block construction: from a listing of the permutations of n letters, the first k
+// blocks can be enumerated for every k up to n + 1, and all n + 1 blocks together enumerate the
+// permutations of n + 1 letters.
+exercise theBlocksBuildTheNextListing:
+  (forall n: Nat; forall m: Nat; forall w: Seq; enumerates(w, n, m) -> forall k: Nat;
+  less_than(k, succ(succ(n))) -> exists u: Seq; enumeratesTheBlocksBelow(u, mul(k, m), n, k)) and
+  (forall n: Nat; forall len: Nat; forall u: Seq; enumeratesTheBlocksBelow(u, len, n, succ(n)) ->
+  enumerates(u, succ(n), len))
+proof
+  @the-blocks-accumulate-up-to-n-plus-one |
+    forall n: Nat; forall m: Nat; forall w: Seq; enumerates(w, n, m) -> forall k: Nat;
+      less_than(k, succ(succ(n))) -> exists u: Seq; enumeratesTheBlocksBelow(u, mul(k, m), n, k)
+    [using import(permutation_count) theBlocksAccumulate]
+  @all-the-blocks-enumerate-the-next-symmetric-group |
+    forall n: Nat; forall len: Nat; forall u: Seq; enumeratesTheBlocksBelow(u, len, n, succ(n)) ->
+      enumerates(u, succ(n), len)
+    [using import(permutation_count) allTheBlocksEnumerate]
+  @conclusion |
+    (forall n: Nat; forall m: Nat; forall w: Seq; enumerates(w, n, m) -> forall k: Nat;
+      less_than(k, succ(succ(n))) -> exists u: Seq; enumeratesTheBlocksBelow(u, mul(k, m), n, k)) and
+      (forall n: Nat; forall len: Nat; forall u: Seq; enumeratesTheBlocksBelow(u, len, n, succ(n)) ->
+      enumerates(u, succ(n), len))
+    [by both the-blocks-accumulate-up-to-n-plus-one all-the-blocks-enumerate-the-next-symmetric-group]
+qed
+
+// A transposition undoes itself: applying swap(u, v) twice in front of f leaves f.
+exercise swappingTwiceRestoresTheFunction:
+  forall u: Element; forall v: Element; forall f: Fn; compose(swap(u, v), compose(swap(u, v), f)) = f
+proof
+  @conclusion |
+    forall u: Element; forall v: Element; forall f: Fn; compose(swap(u, v), compose(swap(u, v), f)) = f
+    [using import(permutation_count) undoingTheSwap]
+qed
+
+// A permutation cancels from the left of a composite: s⁻¹(s f) = f.
+exercise aPermutationCancelsFromTheLeft:
+  forall s: Fn; invertible(s) -> forall f: Fn; compose(inverse(s), compose(s, f)) = f
+proof
+  @conclusion |
+    forall s: Fn; invertible(s) -> forall f: Fn; compose(inverse(s), compose(s, f)) = f
+    [using import(permutation_listing) cancellingOnTheLeft]
+qed
+
+// The matching relation that carries one listing onto another along s: when every s∘v(i) appears
+// once in v2 it is total and single-valued, and at a letter i below p it picks the position j in
+// v2 where s∘v(i) sits.
+exercise theMatchingRelationIsAFunction:
+  (forall s: Fn; forall v: Seq; forall p: Nat; forall v2: Seq; forall q: Nat; (forall i: Nat;
+  forall j: Nat; less_than(i, q) -> less_than(j, q) -> at(v2, i) = at(v2, j) -> i = j) ->
+  (forall i: Nat; less_than(i, p) -> exists j: Nat; less_than(j, q) and at(v2, j) = compose(s,
+  at(v, i))) -> forall y: Element; exists z: Element; matchSpec(s, v, p, v2, q, y, z) and
+  (forall z2: Element; matchSpec(s, v, p, v2, q, y, z2) -> z = z2)) and
+  (forall s: Fn; forall v: Seq; forall p: Nat; forall v2: Seq; forall q: Nat; forall i: Nat;
+  less_than(i, p) -> forall z: Element; matchSpec(s, v, p, v2, q, numeral(i), z) -> exists j: Nat;
+  less_than(j, q) and z = numeral(j) and at(v2, j) = compose(s, at(v, i)))
+proof
+  @the-matching-is-total-and-single-valued |
+    forall s: Fn; forall v: Seq; forall p: Nat; forall v2: Seq; forall q: Nat; (forall i: Nat;
+      forall j: Nat; less_than(i, q) -> less_than(j, q) -> at(v2, i) = at(v2, j) -> i = j) ->
+      (forall i: Nat; less_than(i, p) -> exists j: Nat; less_than(j, q) and at(v2, j) = compose(s,
+      at(v, i))) -> forall y: Element; exists z: Element; matchSpec(s, v, p, v2, q, y, z) and
+      (forall z2: Element; matchSpec(s, v, p, v2, q, y, z2) -> z = z2)
+    [using import(permutation_listing) matchSpecIsTotalAndSingleValued]
+  @the-matching-at-a-letter-finds-its-image |
+    forall s: Fn; forall v: Seq; forall p: Nat; forall v2: Seq; forall q: Nat; forall i: Nat;
+      less_than(i, p) -> forall z: Element; matchSpec(s, v, p, v2, q, numeral(i), z) -> exists j: Nat;
+      less_than(j, q) and z = numeral(j) and at(v2, j) = compose(s, at(v, i))
+    [using import(permutation_listing) matchSpecAtALetter]
+  @conclusion |
+    (forall s: Fn; forall v: Seq; forall p: Nat; forall v2: Seq; forall q: Nat; (forall i: Nat;
+      forall j: Nat; less_than(i, q) -> less_than(j, q) -> at(v2, i) = at(v2, j) -> i = j) ->
+      (forall i: Nat; less_than(i, p) -> exists j: Nat; less_than(j, q) and at(v2, j) = compose(s,
+      at(v, i))) -> forall y: Element; exists z: Element; matchSpec(s, v, p, v2, q, y, z) and
+      (forall z2: Element; matchSpec(s, v, p, v2, q, y, z2) -> z = z2)) and
+      (forall s: Fn; forall v: Seq; forall p: Nat; forall v2: Seq; forall q: Nat; forall i: Nat;
+      less_than(i, p) -> forall z: Element; matchSpec(s, v, p, v2, q, numeral(i), z) -> exists j: Nat;
+      less_than(j, q) and z = numeral(j) and at(v2, j) = compose(s, at(v, i)))
+    [by both the-matching-is-total-and-single-valued the-matching-at-a-letter-finds-its-image]
 qed
