@@ -203,7 +203,12 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
                 },
                 else => {},
             }
-            if (depth == 0) end = toks[j].end;
+            // A comment never extends a declaration: the comment lines between a
+            // vocabulary declaration and the next keyword belong to what FOLLOWS.
+            // Counting them pruned the next declaration's strategy comment along with
+            // the dead alias above it. A same-line trailing comment still goes with
+            // its declaration, because `lineSpan` takes whole lines.
+            if (depth == 0 and toks[j].tag != .comment) end = toks[j].end;
         }
         try list.append(arena, .{
             .kind = kind,
@@ -220,7 +225,7 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
 /// Extend a declaration's span to swallow the whole LINES it occupies, plus any
 /// comment lines immediately above it (a declaration's strategy comment belongs
 /// to it, so pruning or moving the declaration takes its comment along).
-fn lineSpan(source: []const u8, start: u32, end: u32) struct { start: u32, end: u32 } {
+fn lineSpan(source: []const u8, start: u32, end: u32) Span {
     var s = start;
     while (s > 0 and source[s - 1] != '\n') s -= 1;
     // walk back over contiguous comment lines
@@ -236,6 +241,30 @@ fn lineSpan(source: []const u8, start: u32, end: u32) struct { start: u32, end: 
     if (e < source.len) e += 1; // include the newline
     return .{ .start = s, .end = e };
 }
+
+/// Remove `spans` (sorted, non-overlapping, each from `lineSpan`) from `source`. At each cut,
+/// if the text kept so far ends in a blank line and the text after the cut begins with one,
+/// one of the two is dropped, so deleting a declaration that sat between blank-line separators
+/// leaves one separator rather than two.
+fn excise(arena: Allocator, source: []const u8, spans: []const Span) Allocator.Error![]const u8 {
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var cursor: u32 = 0;
+    for (spans) |span| {
+        out.writer.writeAll(source[cursor..span.start]) catch return error.OutOfMemory;
+        cursor = span.end;
+        const kept = out.written();
+        const ends_blank = kept.len == 0 or std.mem.endsWith(u8, kept, "\n\n");
+        if (ends_blank) {
+            var e = cursor;
+            while (e < source.len and (source[e] == ' ' or source[e] == '\t' or source[e] == '\r')) e += 1;
+            if (e < source.len and source[e] == '\n') cursor = e + 1;
+        }
+    }
+    out.writer.writeAll(source[cursor..]) catch return error.OutOfMemory;
+    return out.toOwnedSlice();
+}
+
+const Span = struct { start: u32, end: u32 };
 
 // -- rename -------------------------------------------------------------------
 
@@ -474,22 +503,16 @@ pub fn prune(arena: Allocator, source: []const u8) Allocator.Error!Result {
         return .{ .source = null, .text = "nothing to prune: every declaration is cited\n", .ok = true };
     }
 
-    // excise back to front so earlier offsets stay valid
-    var out: std.Io.Writer.Allocating = .init(arena);
-    var cursor: u32 = 0;
-    for (dead.items) |d| {
-        const span = lineSpan(source, d.start, d.end);
-        out.writer.writeAll(source[cursor..span.start]) catch return error.OutOfMemory;
-        cursor = span.end;
-    }
-    out.writer.writeAll(source[cursor..]) catch return error.OutOfMemory;
+    var spans: std.ArrayList(Span) = .empty;
+    for (dead.items) |d| try spans.append(arena, lineSpan(source, d.start, d.end));
+    const pruned = try excise(arena, source, spans.items);
 
     var report: std.Io.Writer.Allocating = .init(arena);
     report.writer.print("pruned {d} uncited declaration(s):\n", .{dead.items.len}) catch return error.OutOfMemory;
     for (dead.items) |d| {
         report.writer.print("  line {d}: {s} {s}\n", .{ line(source, d.name_start), d.kind.spelling(), d.name }) catch return error.OutOfMemory;
     }
-    return .{ .source = try out.toOwnedSlice(), .text = try report.toOwnedSlice(), .ok = true };
+    return .{ .source = pruned, .text = try report.toOwnedSlice(), .ok = true };
 }
 
 // -- step/block insertion -----------------------------------------------------
@@ -1425,11 +1448,8 @@ pub fn deleteLemma(arena: Allocator, source: []const u8, name: []const u8) Alloc
     }
 
     const span = lineSpan(source, fact.start, fact.end);
-    var out: std.Io.Writer.Allocating = .init(arena);
-    out.writer.writeAll(source[0..span.start]) catch return error.OutOfMemory;
-    out.writer.writeAll(source[span.end..]) catch return error.OutOfMemory;
     return .{
-        .source = try out.toOwnedSlice(),
+        .source = try excise(arena, source, &.{span}),
         .text = try std.fmt.allocPrint(
             arena,
             "deleted lemma `{s}` ({d} line(s), its comment included); nothing cited it\n",
@@ -2097,4 +2117,98 @@ test "rename reports a mention it left, even in a comment it rewrote" {
 
     // and BOTH lines are reported
     try std_testing.expect(std.mem.indexOf(u8, r.text, "2 bare prose mention") != null);
+}
+
+test "prune takes a declaration's own comment and leaves the next declaration's" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    // A vocabulary declaration has no `qed` or brace to end it, so its span runs to the next
+    // declaration keyword. The comment lines in between belong to what FOLLOWS, and pruning
+    // the dead alias must leave them — and must not leave a doubled blank line behind.
+    const source =
+        \\theory peano <<< "std/peano.b4m"
+        \\sort Nat = peano.Nat
+        \\
+        \\// The dead alias's own comment.
+        \\define dead(x) = x
+        \\
+        \\// The live alias's comment, which must survive.
+        \\define live(n) = peano.succ(n)
+        \\axiom liveIsCited: forall n: Nat; live(n) = live(n)
+        \\
+    ;
+    const r = try prune(arena, source);
+    try std_testing.expect(r.ok);
+    try std_testing.expectEqualStrings(
+        \\theory peano <<< "std/peano.b4m"
+        \\sort Nat = peano.Nat
+        \\
+        \\// The live alias's comment, which must survive.
+        \\define live(n) = peano.succ(n)
+        \\axiom liveIsCited: forall n: Nat; live(n) = live(n)
+        \\
+    , r.source.?);
+}
+
+test "delete-lemma leaves one blank line between its neighbours, not two" {
+    const std_testing = std.testing;
+    var arena_state = std.heap.ArenaAllocator.init(std_testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    const source =
+        \\sort Nat
+        \\const Z: Nat
+        \\
+        \\// The first.
+        \\lemma first: Z = Z
+        \\proof
+        \\  @conclusion |
+        \\    Z = Z
+        \\    [by reflexivity]
+        \\qed
+        \\
+        \\// The dead one.
+        \\lemma dead: Z = Z
+        \\proof
+        \\  @conclusion |
+        \\    Z = Z
+        \\    [by reflexivity]
+        \\qed
+        \\
+        \\// The last.
+        \\lemma last: Z = Z
+        \\proof
+        \\  @conclusion |
+        \\    Z = Z
+        \\    [by reflexivity]
+        \\qed
+        \\
+    ;
+    const r = try deleteLemma(arena, source, "dead");
+    try std_testing.expect(r.ok);
+    try std_testing.expectEqualStrings(
+        \\sort Nat
+        \\const Z: Nat
+        \\
+        \\// The first.
+        \\lemma first: Z = Z
+        \\proof
+        \\  @conclusion |
+        \\    Z = Z
+        \\    [by reflexivity]
+        \\qed
+        \\
+        \\// The last.
+        \\lemma last: Z = Z
+        \\proof
+        \\  @conclusion |
+        \\    Z = Z
+        \\    [by reflexivity]
+        \\qed
+        \\
+    , r.source.?);
 }

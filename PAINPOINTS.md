@@ -2397,16 +2397,3 @@ the fixes above; re-measure first).
 
 Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
 and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
-
-## 57. `2b4m edit` leaves debris after a deletion
-
-**`edit prune` can delete the NEXT declaration's leading comment.** Pruning
-`define dist(x, y) = …` in `std/real/sequence/series/convergence.b4m` also removed the comment
-block above the following `define twoTo(n)`, separated from it by one blank line. The check
-passes, since a comment is not checked, so the loss is silent. Review `git diff` for removed
-`//` lines after every prune.
-
-**`edit delete-lemma` leaves the deleted declaration's surrounding blank lines**, so several
-deletions in one region produce a run of blank lines that `fmt --check` then rejects. `2b4m fmt`
-on the file collapses them; confirm first that the pre-edit file was `fmt`-clean, so the pass
-changes nothing else.
