@@ -162,7 +162,7 @@ one derived from a path.
   `std/ring/polynomial.b4m` is the definition; `integer/polynomial.b4m`,
   `field/polynomial.b4m`, `rational/polynomial.b4m` are instances. The directory records
   WHICH COEFFICIENTS, not the subject, so the bare names go to the degree/index arithmetic —
-  the ring's own zero is the zero POLYNOMIAL (`INT_ZERO_POLY`), and the coefficient zero is
+  the ring's own zero is the zero POLYNOMIAL (`ZERO_INT_POLY`), and the coefficient zero is
   `INT_ZERO`.
 
 **Never prefix a name nothing competes for.** `nat_less_than` in a permutation file guards

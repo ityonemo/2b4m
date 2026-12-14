@@ -479,11 +479,11 @@ where two clauses' conditions both hold, their right-hand sides are equal.
 
 ```2b4m
 theorem cpowerClausesAgree: forall a: Complex; forall k, n: Nat;
-  (k = ZERO and k = succ(n)) -> ONE = mul(a, cplxPower(a, n))
+  (k = ZERO and k = succ(n)) -> ONE = mul(a, powerComplex(a, n))
 proof
   @conclusion |
     forall a: Complex; forall k, n: Nat;
-      (k = ZERO and k = succ(n)) -> ONE = mul(a, cplxPower(a, n))
+      (k = ZERO and k = succ(n)) -> ONE = mul(a, powerComplex(a, n))
     [using definition_consistency(peano)]
 qed
 ```

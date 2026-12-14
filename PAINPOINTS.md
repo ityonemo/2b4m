@@ -69,7 +69,7 @@ no home. Measurement in `drafts/algebra-layering/README.md` (54 axioms below the
 layer) and entry 17d.
 
 **What would have saved the time on the ℚ[x] instance:** a `--library` check that a declared
-`oper` with no axiom mentioning it is flagged. `ratMulPoly` was mapped but LAWLESS, and nothing
+`oper` with no axiom mentioning it is flagged. `mulRatPoly` was mapped but LAWLESS, and nothing
 said so — the probe was `fieldpoly.convolution` rejecting a `QPoly`.
 
 ## 4. A theorem-SCHEMA crosses a model ONLY WITH EXPLICIT ARGS — and the diagnostic hides that
@@ -277,7 +277,7 @@ concrete instance to drive the chain. Not a bug by the current design — worth 
 ## 13. `polynomial` cannot see inside a term with a Nat subterm
 
 `[using polynomial(rational)]` fails `expected sort 'Q', got 'Nat'` when the goal holds a
-power whose exponent is a `Nat` — i.e. any `ratPower(s, k)`.
+power whose exponent is a `Nat` — i.e. any `powerRat(s, k)`.
 
 **Workaround (re-probed, still needed):** state the law over ABSTRACT ℚ variables and
 `specialize` at the compound term, so the tactic never descends into the exponent.
@@ -506,11 +506,11 @@ A first draft of this entry claimed no corpus file exploits the gap. **That was 
 scan for clauses whose LHS is not an application of the defined symbol finds **30 in `std/`**,
 concentrated in the polynomial layers:
 
-    oper realAddPoly(p: RPoly, q: RPoly) => RPoly:
-      realCoeff(realAddPoly(p, q), i) = real.add(realCoeff(p, i), realCoeff(q, i)).
+    oper addRealPoly(p: RPoly, q: RPoly) => RPoly:
+      coeffRealPoly(addRealPoly(p, q), i) = real.add(coeffRealPoly(p, i), coeffRealPoly(q, i)).
 
-That is a textbook implicit definition: `realAddPoly(p,q)` is characterized by what its coefficients
-are, not given by a rewrite. The polynomial is defined THROUGH `realCoeff`.
+That is a textbook implicit definition: `addRealPoly(p,q)` is characterized by what its coefficients
+are, not given by a rewrite. The polynomial is defined THROUGH `coeffRealPoly`.
 
 **They are mathematically sound, and the reason is instructive.** Each needs a polynomial to be
 determined by its coefficient sequence — which is exactly the uniqueness obligation — and the
@@ -561,7 +561,7 @@ inside:
 
 Probed by generating these for every implicit block and diffing against the hand-written axiom:
 **23 of 25 symbols synthesize the hand-written statement exactly**, including the multi-arm
-`rmonomial` (`exists v; (realCoeff(v,k) = a) and forall i; i != k -> realCoeff(v,i) = ZERO`).
+`rmonomial` (`exists v; (coeffRealPoly(v,k) = a) and forall i; i != k -> coeffRealPoly(v,i) = ZERO`).
 
 TWO SYNTHESIS BUGS remain, both found by that diff and both outside the obligation design:
 
@@ -580,7 +580,7 @@ makes each condition an antecedent ON ITS ARM (`(x = u -> apply(f,x) = v) and �
 shared clause variable quantified ONCE outside the conjunction.
 
 **And uniqueness is not the shape the corpus names.** Every site cites sort EXTENSIONALITY
-(`(forall i; intCoeff(p,i) = intCoeff(q,i)) -> p = q`), which is clause-independent and serves every
+(`(forall i; coeffIntPoly(p,i) = coeffIntPoly(q,i)) -> p = q`), which is clause-independent and serves every
 operation on the sort. It IMPLIES the synthesized per-clause shape — proved as a probe, the
 derivation is mechanical (specialize both specs, flip one, chain, generalize, apply
 extensionality) — so a checker can accept it, but by bridging rather than by matching
@@ -685,7 +685,7 @@ better message.
 ## 17d. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
 
 `check --axioms <file> <theorem>` is the right tool for "is this proof generic?" — what a proof
-CITES settles it, where the statement's vocabulary does not. A statement over `ratCoeff` and
+CITES settles it, where the statement's vocabulary does not. A statement over `coeffRatPoly` and
 `rational.mul` looks ℚ-specific and may rest on nothing but ring axioms. That much works.
 
 **But it cannot tell a MODEL TRANSFER from a local proof.** A transfer still rests on the
@@ -1468,7 +1468,7 @@ by the FULL corpus check catching a break the sweep's own per-file discipline co
    `> NB: This theorem exists in std in 'path:line:name'` cross-reference from an `aata/*.md`
    literate translation — it caught the majority of restorations (6+ of the confirmed cases).
    But it is not the ONLY shape: `std/rational/integer-product.b4m` cited
-   `std/rational/polynomial.b4m`'s `ratAddPolyCoeff` via `[using import(qpoly) ratAddPolyCoeff]`,
+   `std/rational/polynomial.b4m`'s `addRatPolyCoeff` via `[using import(qpoly) addRatPolyCoeff]`,
    invisible to any check scoped to the declaring file alone — only the full `check std
    --library` sweep surfaced it, as `reference not found`.
 
@@ -1478,7 +1478,7 @@ twice (declaration + manifest line) and still be dead, or appear exactly twice a
 those two be a REAL citation inside a sibling theorem's proof. The only trustworthy test is
 reading what surrounds each occurrence, or — cheaper and in the end what actually caught both
 misses in this session — running the real `check`, which fails precisely and immediately
-(`reference not found: 'ratEvalZero'`) when a citer survives a deletion that should not have
+(`reference not found: 'evalRatPolyZero'`) when a citer survives a deletion that should not have
 happened. **Treat `./2b4m check` as the adjudicator, not a confirmation step** run once at the
 end: run it after EVERY file's batch of deletions, not after the whole sweep.
 

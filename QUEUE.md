@@ -138,7 +138,7 @@ new name separately (`RingC`? `Third`?).
 - **No contradiction to undo in the existing rule text — checked.**
   `.claude/rules/std-guide.md:163` ("A POLYNOMIAL file is a root concept parameterized over its
   coefficients … the bare names go to the degree/index arithmetic") is about CONST and OPERATOR
-  prefixing; its examples are `INT_ZERO_POLY` and `INT_ZERO`. It says nothing about sort names. So the
+  prefixing; its examples are `ZERO_INT_POLY` and `INT_ZERO`. It says nothing about sort names. So the
   sweep needs a NEW line stating the sort rule, not a rewrite of an opposing one.
 - **The visitor-prefix rule is already written and already swept once** (`nat_`/`INT_`/`real_`,
   ~4770 uses cleared over eight commits ending `1009499`, plus ~1300 more in a second pass).

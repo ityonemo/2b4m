@@ -114,7 +114,9 @@ SCREAMING-case by kind.
   symbol's spelling: `addRatPolyIsAssociative`, `powerRatSucc`.
 - **Sorts that build on a carrier read as a noun phrase**, carrier first: `RatPoly`,
   `RealStar`, `ComplexPoly`, `ZnPair`. ℤ_n and ℝⁿ keep their conventional `Zn` and `Rn`, never
-  `IntN`/`RealN`, so their subscript is `Zn`/`ZN` (`addZnPoly`, `ONE_ZN`).
+  `IntN`/`RealN`, so their subscript is `Zn`/`ZN` (`addZnPoly`, `ONE_ZN`). ℤⁿ, if it
+  arrives, is also `ZN`; the clash with ℤ_n is settled when it happens (`Z_SUB_N` for
+  ℤ_n is the likely split).
 - **A one-letter sort is reserved for several abstract structures side by side** — the two
   sides of a homomorphism or isomorphism (`G`, `H`, `K`; `R` → `S`). A file about one
   structure names its sort after the structure (`Ring`, `Field`, `Grp`).
