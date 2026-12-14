@@ -28,7 +28,6 @@ oper abs = real_abs.abs
 oper sub = real.sub
 pred nat_less_than = peano.less_than
 const NAT_ZERO = peano.ZERO
-oper nat_add = peano.add
 
 sort Seq = sequence.Seq
 oper at = sequence.at
@@ -43,10 +42,6 @@ oper sumUpTo = series.sumUpTo
 define less_or_equal(a, b) = real.less_or_equal(a, b)
 define nat_less_or_equal(a, b) = peano_order.less_or_equal(a, b)
 pred less_than = real.less_than
-
-// ℝ's distance, the same `define` as `std/real/sequence/limit.b4m`'s: derived from `abs` and
-// `sub`, so it unfolds on contact rather than carrying axioms of its own.
-define dist(x, y) = abs(sub(x, y))
 
 // `2^n` on ℕ, spelled once. Cauchy condensation indexes by it throughout, and
 // `power(succ(succ(ZERO)), n)` written out at every occurrence makes the proofs unreadable.
@@ -81,29 +76,22 @@ fact aMagnitudePartialSumAppendsTheNextTerm = absolute.aMagnitudePartialSumAppen
 
 // What this file proves (verified manifest):
 intheory aNonnegativeSeriesWithBoundedPartialSumsIsSummable
-intheory everyIndexPastAThresholdIsTheThresholdPlusAGap
 intheory termwiseBoundsBoundThePartialSums
 intheory thePartialSumsOfANonnegativeSeriesAreAtMostItsTotal
 intheory theComparisonTest
 intheory aSeriesWhoseTermsVanishSumsToItsFinitePart
 intheory absoluteConvergenceImpliesConvergence
-intheory theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum
-intheory aLaterPartialSumIsWithinTheMagnitudeGap
-intheory cauchyMagnitudeSumsGiveATotal
 intheory theMagnitudeFoldIsTheCompanionsPartialSum
 intheory aSummableSeriesHasSmallLateGaps
-intheory theMagnitudeFoldIsNondecreasing
 intheory aDominatedSeriesHasTheSmallerTotal
 intheory aScaledSeriesHasScaledPartialSums
 intheory aScaledSeriesSumsToTheScaledTotal
-intheory aStepwiseNonincreasingSeriesIsNonincreasing
 intheory theCondensationTest
 intheory aCondensedSeriesExists
 intheory theSuccessorOfABlockStartIsThePowerOfTwo
 intheory aSummableSeriesHasASmallLatePartialSumSpread
 intheory aBlockIndexedCondensationExists
 
-intheory theDistanceIsTheMagnitudeOfTheDifference
 intheory aPointwiseSumOfSummableSeriesSumsToTheSum
 intheory aPointwiseNegationOfASummableSeriesSumsToTheNegation
 
@@ -1768,123 +1756,6 @@ proof
     [by generalize generalize-a]
 qed
 
-// -- domination from an index onward -----------------------------------------------------------
-
-// AN INDEX AT OR PAST `n` IS `n` PLUS A GAP, and conversely every such sum is at or past `n`.
-// Both directions are wanted: the forward one turns a `nat_less_or_equal(n, i)` hypothesis into
-// a gap an induction can run on, the backward one supplies that hypothesis at `nat_add(n, g)`
-// so the domination can be applied there.
-theorem everyIndexPastAThresholdIsTheThresholdPlusAGap: forall n: Nat;
-  (forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i))
-  and (forall d: Nat; nat_less_or_equal(n, nat_add(n, d)))
-proof
-  @the-gap-characterization |
-    forall x, y: Nat;
-      nat_less_or_equal(x, y) iff (exists d: Nat; nat_add(x, d) = y)
-    [using import(peano_order) lessOrEqualIsGapExistential]
-  @zero-is-least |
-    forall x: Nat; nat_less_or_equal(NAT_ZERO, x)
-    [using import(peano_order) zeroIsAtMostAnything]
-  @addition-preserves |
-    forall x, y, c: Nat;
-      nat_less_or_equal(x, y) -> nat_less_or_equal(nat_add(c, x), nat_add(c, y))
-    [using import(peano_order) additionPreservesAtMost]
-  @adding-zero |
-    forall x: Nat; nat_add(x, NAT_ZERO) = x
-    [using import(peano) addZeroRight]
-  @generalize-n |
-    fix n: Nat {
-      // forward: a bound gives a gap
-      @the-forward-half |
-        forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i)
-        [by generalize forward-at-i]
-      @forward-at-i |
-        fix i: Nat {
-          @the-characterization-at-i |
-            nat_less_or_equal(n, i) iff (exists d: Nat; nat_add(n, d) = i)
-            [using specialize the-gap-characterization(n, i)]
-          @conclusion-forward |
-            nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i)
-            [using tautology the-characterization-at-i]
-        }
-      // backward: n + d is at or past n, since 0 <= d and addition is monotone
-      @the-backward-half |
-        forall d: Nat; nat_less_or_equal(n, nat_add(n, d))
-        [by generalize backward-at-d]
-      @backward-at-d |
-        fix d: Nat {
-          @zero-at-most-d |
-            nat_less_or_equal(NAT_ZERO, d)
-            [using specialize zero-is-least(d)]
-          @monotone-at-n |
-            nat_less_or_equal(nat_add(n, NAT_ZERO), nat_add(n, d))
-            [using specialize addition-preserves(NAT_ZERO, d, n) zero-at-most-d]
-          @the-left-collapses |
-            nat_add(n, NAT_ZERO) = n
-            [using specialize adding-zero(n)]
-          @conclusion-backward |
-            nat_less_or_equal(n, nat_add(n, d))
-            [by rewrite the-left-collapses monotone-at-n]
-        }
-      @conclusion-both |
-        (forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i))
-          and (forall d: Nat; nat_less_or_equal(n, nat_add(n, d)))
-        [by both the-forward-half the-backward-half]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall i: Nat; nat_less_or_equal(n, i) -> (exists d: Nat; nat_add(n, d) = i))
-      and (forall d: Nat; nat_less_or_equal(n, nat_add(n, d)))
-    [by generalize generalize-n]
-qed
-
-// THE FINITE TRIANGLE INEQUALITY, inherited: |S_k| <= T_k where T is the magnitude fold.
-theorem theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum: forall s: Series; forall k: Nat;
-  less_or_equal(abs(sumUpTo(s, k)), magSumUpTo(s, k))
-proof
-  @conclusion |
-    forall s: Series; forall k: Nat;
-      less_or_equal(abs(sumUpTo(s, k)), magSumUpTo(s, k))
-    [using import(absolute) theMagnitudeOfAPartialSumIsAtMostTheMagnitudeSum]
-qed
-
-// THE TAIL BOUND, inherited: the distance between two partial sums is covered by the gap in the
-// magnitude sums. This is what turns "the magnitude sums are Cauchy" into "the partial sums are
-// Cauchy", and it is what a tail estimate consumes.
-theorem aLaterPartialSumIsWithinTheMagnitudeGap: forall s: Series; forall i, g: Nat;
-  less_or_equal(add(dist(sumUpTo(s, i), sumUpTo(s, peano.add(i, g))),
-  magSumUpTo(s, i)), magSumUpTo(s, peano.add(i, g)))
-proof
-  @conclusion |
-    forall s: Series; forall i, g: Nat;
-      less_or_equal(add(dist(sumUpTo(s, i), sumUpTo(s, peano.add(i, g))),
-      magSumUpTo(s, i)), magSumUpTo(s, peano.add(i, g)))
-    [using import(absolute) aLaterPartialSumIsWithinTheMagnitudeGap]
-qed
-
-// CAUCHY MAGNITUDE SUMS GIVE A TOTAL, inherited. The hypothesis is the ε–N Cauchy condition on
-// `magSumUpTo` directly, which is a different interface from
-// `absoluteConvergenceImpliesConvergence` above: that one takes a COMPANION SERIES whose terms
-// are the magnitudes and asks for its `summable`. Both are wanted — the companion form is what a
-// caller holding a magnitude series has, this one is what a caller holding an ε–N estimate has,
-// and neither unfolds to the other without the partial-sum bridge.
-theorem cauchyMagnitudeSumsGiveATotal: forall a: Series;
-  (forall ep: Real; less_than(ZERO, ep) ->
-  exists n: Nat; forall x, y: Nat;
-  nat_less_than(n, x) -> nat_less_than(n, y) ->
-  less_than(magSumUpTo(a, y), add(magSumUpTo(a, x), ep))) ->
-  exists total: Real; summableTo(a, total)
-proof
-  @conclusion |
-    forall a: Series;
-      (forall ep: Real; less_than(ZERO, ep) ->
-      exists n: Nat; forall x, y: Nat;
-      nat_less_than(n, x) -> nat_less_than(n, y) ->
-      less_than(magSumUpTo(a, y), add(magSumUpTo(a, x), ep))) ->
-      exists total: Real; summableTo(a, total)
-    [using import(absolute) absoluteConvergenceImpliesConvergence]
-qed
-
 // THE TWO SPELLINGS OF A MAGNITUDE SUM AGREE: `magSumUpTo(a, k)` is the fold over `|a_i|`, and
 // `sumUpTo(m, k)` is the ordinary partial sum of a COMPANION SERIES whose terms are those
 // magnitudes. This file states absolute convergence the companion way and the normed layer
@@ -2205,155 +2076,6 @@ proof
     [by generalize generalize-s]
 qed
 
-// THE MAGNITUDE FOLD IS NONDECREASING: each step adds `|a_k|`, which is never negative, so the
-// gap `T_{i+g} − T_i` is nonnegative. Needed wherever a magnitude gap stands in for its own
-// absolute value.
-theorem theMagnitudeFoldIsNondecreasing: forall a: Series; forall i, g: Nat;
-  less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
-proof
-  @the-fold-steps |
-    forall s: Series; forall k: Nat;
-      magSumUpTo(s, peano.succ(k)) = add(magSumUpTo(s, k), abs(term(s, k)))
-    [by cite aMagnitudePartialSumAppendsTheNextTerm]
-  @a-magnitude-is-never-below-zero |
-    forall x: Real; not less_than(abs(x), ZERO)
-    [using import(real_abs) absIsNonnegative]
-  @not-below-gives-at-least |
-    forall x, y: Real; (not less_than(x, y)) -> less_or_equal(y, x)
-    [using import(real) notLessThanImpliesLessOrEqual]
-  @the-sum-grows-by-the-gap |
-    forall x, g2: Nat; peano.add(x, peano.succ(g2)) = peano.succ(peano.add(x, g2))
-    [using import(peano) addSuccRight]
-  @adding-nothing-changes-nothing |
-    forall x: Nat; peano.add(x, NAT_ZERO) = x
-    [using import(peano) addZeroRight]
-  // 0 <= d  and  0 <= t  give  0 <= (d + t), with the gap written through `sub`
-  @at-most-is-reflexive |
-    forall x: Real; less_or_equal(x, x)
-    [using import(real) lessOrEqualRefl]
-  @a-gap-grows-by-a-nonnegative |
-    forall d, t: Real;
-      less_or_equal(ZERO, d) -> less_or_equal(ZERO, t) -> less_or_equal(ZERO, add(d, t))
-    [using import(real) addNonneg]
-  // (X + t) − Y = (X − Y) + t, over plain variables where nothing is opaque to `polynomial`.
-  @a-term-moves-out-of-a-difference |
-    forall x, t, y: Real; sub(add(x, t), y) = add(sub(x, y), t)
-    [by generalize generalize-move-x]
-  @generalize-move-x |
-    fix x: Real {
-      @generalize-move-t |
-        fix t: Real {
-          @generalize-move-y |
-            fix y: Real {
-              @conclusion-move |
-                sub(add(x, t), y) = add(sub(x, y), t)
-                [using polynomial(real)]
-            }
-          @discharge-move-y |
-            forall y: Real; sub(add(x, t), y) = add(sub(x, y), t)
-            [by generalize generalize-move-y]
-        }
-      @discharge-move-t |
-        forall t, y: Real; sub(add(x, t), y) = add(sub(x, y), t)
-        [by generalize generalize-move-t]
-    }
-  @generalize-a |
-    fix a: Series {
-      @generalize-i |
-        fix i: Nat {
-          // base: the gap at zero length is zero.
-          @the-empty-gap |
-            peano.add(i, NAT_ZERO) = i
-            [using specialize adding-nothing-changes-nothing(i)]
-          @a-self-difference-vanishes |
-            sub(magSumUpTo(a, i), magSumUpTo(a, i)) = ZERO
-            [using polynomial(real)]
-          @zero-is-at-least-zero |
-            less_or_equal(ZERO, ZERO)
-            [using specialize at-most-is-reflexive(ZERO)]
-          @the-empty-gap-is-nonnegative |
-            less_or_equal(ZERO, sub(magSumUpTo(a, i), magSumUpTo(a, i)))
-            [by rewrite a-self-difference-vanishes zero-is-at-least-zero]
-          @base-case |
-            less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, NAT_ZERO)),
-              magSumUpTo(a, i)))
-            [by rewrite the-empty-gap the-empty-gap-is-nonnegative]
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
-                  magSumUpTo(a, i))) {
-                  @inductive-hypothesis |
-                    less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
-                      magSumUpTo(a, i)))
-                    [by hypothesis given-inductive-hypothesis]
-                  @the-raised-gap |
-                    peano.add(i, peano.succ(k)) = peano.succ(peano.add(i, k))
-                    [using specialize the-sum-grows-by-the-gap(i, k)]
-                  @the-fold-grows |
-                    magSumUpTo(a, peano.succ(peano.add(i, k)))
-                      = add(magSumUpTo(a, peano.add(i, k)), abs(term(a, peano.add(i, k))))
-                    [using specialize the-fold-steps(a, peano.add(i, k))]
-                  @the-new-term-is-never-negative |
-                    not less_than(abs(term(a, peano.add(i, k))), ZERO)
-                    [using specialize a-magnitude-is-never-below-zero(term(a, peano.add(i, k)))]
-                  @the-new-term-is-nonnegative |
-                    less_or_equal(ZERO, abs(term(a, peano.add(i, k))))
-                    [using specialize not-below-gives-at-least(abs(term(a, peano.add(i, k))), ZERO) the-new-term-is-never-negative]
-                  // the raised gap is the old gap plus the new term
-                  @the-raised-gap-splits |
-                    sub(add(magSumUpTo(a, peano.add(i, k)),
-                      abs(term(a, peano.add(i, k)))), magSumUpTo(a, i))
-                      = add(sub(magSumUpTo(a, peano.add(i, k)), magSumUpTo(a, i)),
-                      abs(term(a, peano.add(i, k))))
-                    [using specialize a-term-moves-out-of-a-difference(magSumUpTo(a, peano.add(i, k)), abs(term(a, peano.add(i, k))), magSumUpTo(a, i))]
-                  @the-split-gap-is-nonnegative |
-                    less_or_equal(ZERO,
-                      add(sub(magSumUpTo(a, peano.add(i, k)), magSumUpTo(a, i)),
-                      abs(term(a, peano.add(i, k)))))
-                    [using specialize a-gap-grows-by-a-nonnegative(sub(magSumUpTo(a, peano.add(i, k)), magSumUpTo(a, i)), abs(term(a, peano.add(i, k)))) inductive-hypothesis the-new-term-is-nonnegative]
-                  @the-unsplit-gap-is-nonnegative |
-                    less_or_equal(ZERO, sub(add(magSumUpTo(a, peano.add(i, k)),
-                      abs(term(a, peano.add(i, k)))), magSumUpTo(a, i)))
-                    [by rewrite the-raised-gap-splits the-split-gap-is-nonnegative]
-                  @the-folded-gap-is-nonnegative |
-                    less_or_equal(ZERO,
-                      sub(magSumUpTo(a, peano.succ(peano.add(i, k))), magSumUpTo(a, i)))
-                    [by rewrite the-fold-grows the-unsplit-gap-is-nonnegative]
-                  @conclusion-at-the-raised-gap |
-                    less_or_equal(ZERO,
-                      sub(magSumUpTo(a, peano.add(i, peano.succ(k))), magSumUpTo(a, i)))
-                    [by rewrite the-raised-gap the-folded-gap-is-nonnegative]
-                }
-              @induction-step-at-k |
-                less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
-                  magSumUpTo(a, i))) ->
-                  less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, peano.succ(k))),
-                  magSumUpTo(a, i)))
-                [by discharge given-inductive-hypothesis]
-            }
-          @induction-step-for-all-k |
-            forall k: Nat;
-              less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, k)),
-              magSumUpTo(a, i))) ->
-              less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, peano.succ(k))),
-              magSumUpTo(a, i)))
-            [by generalize induction-step]
-          @discharge-g |
-            forall g: Nat;
-              less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
-            [using instantiation peano.induction((fun g: Nat => less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i))))) base-case induction-step-for-all-k]
-        }
-      @discharge-i |
-        forall i, g: Nat;
-          less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
-        [by generalize generalize-i]
-    }
-  @conclusion |
-    forall a: Series; forall i, g: Nat;
-      less_or_equal(ZERO, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))
-    [by generalize generalize-a]
-qed
 
 // -- FINITE-SUPPORT SERIES ---------------------------------------------------------------------
 
@@ -3105,120 +2827,6 @@ proof
     [by generalize generalize-d]
 qed
 
-// A STEPWISE-NONINCREASING SERIES IS NONINCREASING: if each term is at most its predecessor,
-// then `i <= j` gives `term(s, j) <= term(s, i)`.
-//
-// The sequence layer proves this (`aStepwiseNonincreasingSequenceIsNonincreasing`) and the
-// SeriesIsASequence model cannot carry it — that model`s source is `std/real/sequence.b4m`,
-// which has the sort and its builders but no order facts. So the transport goes through
-// `asSequence` instead, whose terms ARE the series` terms by axiom.
-//
-// Cauchy condensation needs exactly this: the block at `j` is bounded by its FIRST term, and
-// `2^j <= i` is the general form rather than a chain of single steps.
-theorem aStepwiseNonincreasingSeriesIsNonincreasing: forall s: Series;
-  (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
-  (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
-proof
-  @the-sequence-version |
-    forall q: Seq;
-      (forall k: Nat; less_or_equal(at(q, peano.succ(k)), at(q, k))) ->
-      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(at(q, j), at(q, i)))
-    [using import(limit) aStepwiseNonincreasingSequenceIsNonincreasing]
-  @the-terms-agree |
-    forall e: Series; forall i: Nat; at(series.asSequence(e), i) = term(e, i)
-    [using import(series) theSequenceOfASeriesHasItsTerms]
-  @generalize-series |
-    fix s: Series {
-      @given-stepwise |
-        assume forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k)) {
-          @stepwise |
-            forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))
-            [by hypothesis given-stepwise]
-          // the companion sequence is stepwise-nonincreasing, term for term
-          @generalize-step-index |
-            fix k: Nat {
-              @the-step-at-k |
-                less_or_equal(term(s, peano.succ(k)), term(s, k))
-                [using specialize stepwise(k)]
-              @the-sequence-at-succ-k |
-                at(series.asSequence(s), peano.succ(k)) = term(s, peano.succ(k))
-                [using specialize the-terms-agree(s, peano.succ(k))]
-              @the-sequence-at-k |
-                at(series.asSequence(s), k) = term(s, k)
-                [using specialize the-terms-agree(s, k)]
-              @the-sequence-at-succ-k-flipped |
-                term(s, peano.succ(k)) = at(series.asSequence(s), peano.succ(k))
-                [by symmetry the-sequence-at-succ-k]
-              @the-sequence-at-k-flipped |
-                term(s, k) = at(series.asSequence(s), k)
-                [by symmetry the-sequence-at-k]
-              @the-step-in-the-sequence-left |
-                less_or_equal(at(series.asSequence(s), peano.succ(k)), term(s, k))
-                [by rewrite the-sequence-at-succ-k-flipped the-step-at-k]
-              @discharge-step-index |
-                less_or_equal(at(series.asSequence(s), peano.succ(k)),
-                  at(series.asSequence(s), k))
-                [by rewrite the-sequence-at-k-flipped the-step-in-the-sequence-left]
-            }
-          @the-sequence-is-stepwise |
-            forall k: Nat;
-              less_or_equal(at(series.asSequence(s), peano.succ(k)),
-              at(series.asSequence(s), k))
-            [by generalize generalize-step-index]
-          @the-sequence-is-nonincreasing |
-            forall i, j: Nat;
-              nat_less_or_equal(i, j) ->
-              less_or_equal(at(series.asSequence(s), j), at(series.asSequence(s), i))
-            [using specialize the-sequence-version(series.asSequence(s)) the-sequence-is-stepwise]
-          // and back to the series
-          @generalize-low |
-            fix i: Nat {
-              @generalize-high |
-                fix j: Nat {
-                  @given-ordered |
-                    assume nat_less_or_equal(i, j) {
-                      @ordered |
-                        nat_less_or_equal(i, j)
-                        [by hypothesis given-ordered]
-                      @the-sequence-bound |
-                        less_or_equal(at(series.asSequence(s), j), at(series.asSequence(s), i))
-                        [using specialize the-sequence-is-nonincreasing(i, j) ordered]
-                      @the-sequence-at-j |
-                        at(series.asSequence(s), j) = term(s, j)
-                        [using specialize the-terms-agree(s, j)]
-                      @the-sequence-at-i |
-                        at(series.asSequence(s), i) = term(s, i)
-                        [using specialize the-terms-agree(s, i)]
-                      @the-bound-at-j |
-                        less_or_equal(term(s, j), at(series.asSequence(s), i))
-                        [by rewrite the-sequence-at-j the-sequence-bound]
-                      @conclusion-ordered |
-                        less_or_equal(term(s, j), term(s, i))
-                        [by rewrite the-sequence-at-i the-bound-at-j]
-                    }
-                  @discharge-high |
-                    nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
-                    [by discharge given-ordered]
-                }
-              @all-highs |
-                forall j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
-                [by generalize generalize-high]
-            }
-          @conclusion-stepwise |
-            forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i))
-            [by generalize generalize-low]
-        }
-      @discharge-series |
-        (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
-          (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
-        [by discharge given-stepwise]
-    }
-  @conclusion |
-    forall s: Series;
-      (forall k: Nat; less_or_equal(term(s, peano.succ(k)), term(s, k))) ->
-      (forall i, j: Nat; nat_less_or_equal(i, j) -> less_or_equal(term(s, j), term(s, i)))
-    [by generalize generalize-series]
-qed
 
 // A BLOCK OF A NONINCREASING SERIES IS UNDER ITS FIRST TERM, SCALED:
 // `sumUpTo(s, i+g) <= sumUpTo(s, i) + g * term(s, i)`.
@@ -4400,24 +4008,3 @@ proof
     [by generalize generalize-series-blocked]
 qed
 
-// The distance IS the magnitude of the difference. `dist` is a `define` here, so this is
-// reflexivity once the macro unfolds — stated so the abstract normed layer's obligation of the
-// same shape has a fact to discharge against.
-theorem theDistanceIsTheMagnitudeOfTheDifference: forall a, b: Real; dist(a, b) = abs(sub(a, b))
-proof
-  @generalize-a |
-    fix a: Real {
-      @generalize-b |
-        fix b: Real {
-          @conclusion-at-b |
-            dist(a, b) = abs(sub(a, b))
-            [by reflexivity]
-        }
-      @discharge-b |
-        forall b: Real; dist(a, b) = abs(sub(a, b))
-        [by generalize generalize-b]
-    }
-  @conclusion |
-    forall a, b: Real; dist(a, b) = abs(sub(a, b))
-    [by generalize generalize-a]
-qed
