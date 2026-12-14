@@ -3648,7 +3648,9 @@ fn transferLabel(self: *Prove) []const u8 {
 pub fn finish(self: *Prove, goal: TermId, goal_loc: u32) Allocator.Error!bool {
     self.low_blocks.items[0].last_step = @intCast(self.low_steps.items.len);
     var k: kernel.Kernel = .{
-        .arena = self.ctx.arena,
+        // The kernel's working memory is this task's: its result is a bool, and a rejection is
+        // copied into the sink's own storage. On `ctx.arena` its scratch was never reclaimed.
+        .arena = self.taskArena(),
         .pool = self.pool,
         .interner = self.ctx.interner,
         .sink = self.ctx.sink,

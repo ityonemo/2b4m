@@ -422,7 +422,8 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     const formula = switch (st.decl) {
         inline else => |d| d.formula,
     };
-    var scanner = RefScan.init(self.arena, self.interner, st.source, st.walk);
+    // The scan's references are consumed by `resolveRefs` here and never kept: task scratch.
+    var scanner = RefScan.init(st.prove.taskArena(), self.interner, st.source, st.walk);
     scanner.schema_params = st.prove.schema_params;
     scanner.ctx = self;
     scanner.file = task.file;
