@@ -941,6 +941,121 @@ pub const Parser = struct {
         try self.stageDefinitionAxiom(pred_name, pred_params, defining, 0);
     }
 
+    /// The SHARED grounded predicate of a block with TWO OR MORE recursive arms. One predicate
+    /// serves every arm, because a call from one recursive arm may land in another:
+    /// `multiple(n) = neg(multiple(neg(n)))` for negative `n` recurses into the positive arm,
+    /// and a per-arm predicate following only its own arm's calls is circular there
+    /// (`g(-1)` needs `g(1)` needs `g(-1)`) although the recursion terminates.
+    ///
+    /// Each recursive arm contributes one conjunct, guarded by that arm's own condition:
+    ///
+    ///     G(x) iff (cond_1(x) -> <arm 1's calls grounded>) and (cond_2(x) -> <arm 2's …>)
+    ///
+    /// with every call site transcribed as in `stageGroundedPredicate` (the call grounded, or
+    /// its argument hitting a terminating arm's pattern). An arm with no `when` guard applies
+    /// everywhere, so its conjunct is unconditional. Everything is restated over the
+    /// DECLARATION'S PARAMETERS, since the arms may spell their variables differently and one
+    /// predicate has one set of parameters; its slots are the union of the arms' controlling
+    /// slots.
+    ///
+    /// Positivity still holds — `G` stands only where the symbol stood, and an arm's condition
+    /// is an antecedent, not a context `G` sits under — so the least fixpoint, the arguments
+    /// where the recursion terminates, satisfies the definition, and proving `G(x)` proves the
+    /// recursion reaches a base from `x`.
+    fn stageSharedGroundedPredicate(
+        self: *Parser,
+        name: Token,
+        params: []const ast.Binder,
+        clauses: []const Clause,
+        recs: []const usize,
+        slots: []const usize,
+        pred_name: Token,
+    ) ParseError!void {
+        var kept_params: std.ArrayList(ast.Binder) = .empty;
+        var head_args: std.ArrayList(*const ast.Expr) = .empty;
+        for (slots) |pos| {
+            if (pos >= params.len) continue;
+            try kept_params.append(self.arena, params[pos]);
+            const node = try ast.createExpr(self.arena, .parser);
+            node.* = .{ .name = params[pos].name };
+            try head_args.append(self.arena, node);
+        }
+        const head = try self.groundedCall(pred_name, head_args.items);
+
+        var body: ?*const ast.Expr = null;
+        for (recs) |rec| {
+            const clause = clauses[rec];
+            const rhs = clauseRhs(clause.body) orelse continue;
+            var calls: std.ArrayList(ast.Expr.Call) = .empty;
+            try collectRecursiveCalls(self.arena, rhs, name, &calls);
+            var arm: ?*const ast.Expr = null;
+            for (calls.items) |c| {
+                var conjunct = try self.groundedCall(pred_name, try self.pickSlots(c.args, slots));
+                for (c.args, 0..) |arg, pos| {
+                    var kept = false;
+                    for (slots) |k| if (k == pos) {
+                        kept = true;
+                        break;
+                    };
+                    if (!kept) continue;
+                    for (clauses, 0..) |other, other_i| {
+                        if (!other.explicit) continue;
+                        // only a TERMINATING arm contributes a base branch
+                        var recursive = false;
+                        for (recs) |r| if (r == other_i) {
+                            recursive = true;
+                            break;
+                        };
+                        if (recursive) continue;
+                        const oapp = findApplication(other.body, name) orelse continue;
+                        if (pos >= oapp.args.len) continue;
+                        const base = oapp.args[pos];
+                        if (base.* == .name) {
+                            var is_param = false;
+                            for (params) |p| if (p.name.name == base.name.name) {
+                                is_param = true;
+                                break;
+                            };
+                            if (is_param) continue;
+                        }
+                        conjunct = try self.binary(.or_op, pred_name, conjunct, try self.binary(.equal, pred_name, arg, base));
+                    }
+                }
+                arm = if (arm) |a| try self.binary(.and_op, pred_name, a, conjunct) else conjunct;
+            }
+            var guarded = arm orelse continue;
+            if (clause.guard) |g| guarded = try self.binary(.implies, pred_name, g, guarded);
+            // restate the arm over the declaration's parameters
+            guarded = try self.substituteArmVarsForParams(guarded, name, clause, params);
+            body = if (body) |b| try self.binary(.and_op, pred_name, b, guarded) else guarded;
+        }
+
+        const defining = try self.binary(.iff, pred_name, head, body orelse return);
+        try self.pending.append(self.arena, .{ .pred = .{ .local = .{
+            .name = pred_name,
+            .params = kept_params.items,
+            .consistency = null,
+        } } });
+        try self.stageDefinitionAxiom(pred_name, kept_params.items, defining, 0);
+    }
+
+    /// The union, in slot order, of the controlling slots of every recursive arm: the
+    /// parameters a SHARED grounded predicate is stated over.
+    fn sharedControllingSlots(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, recs: []const usize) ParseError![]const usize {
+        var seen = try self.arena.alloc(bool, params.len);
+        @memset(seen, false);
+        for (recs) |rec| {
+            const app = findApplication(clauses[rec].body, name);
+            const arity = if (app) |a| a.args.len else params.len;
+            for (try self.controllingSlots(clauses[rec], params, arity)) |pos| {
+                if (pos < seen.len) seen[pos] = true;
+            }
+        }
+        var out: std.ArrayList(usize) = .empty;
+        for (seen, 0..) |s, pos| if (s) try out.append(self.arena, pos);
+        return out.items;
+    }
+
     /// The TERMINATION obligation: `forall <params>; <base conditions negated> -> <f>Grounded(<params>)`.
     ///
     /// Stated over the DECLARATION'S PARAMETERS, not over any arm's variables. For `fib(n: Nat)`:
@@ -983,12 +1098,14 @@ pub const Parser = struct {
         clauses: []const Clause,
         rec: usize,
         pred_name: Token,
+        shared_slots: ?[]const usize,
     ) ParseError!?*const ast.Expr {
         // The conclusion, at the parameters — but only at the CONTROLLING ones, since that is
-        // the arity `stageGroundedPredicate` declares the predicate with. The two must agree.
+        // the arity the predicate is declared with. The two must agree: a SHARED predicate
+        // (two or more recursive arms) is stated over the union of the arms' slots.
         const rec_app_for_arity = findApplication(clauses[rec].body, name);
         const arity = if (rec_app_for_arity) |a| a.args.len else params.len;
-        const slots = try self.controllingSlots(clauses[rec], params, arity);
+        const slots = shared_slots orelse try self.controllingSlots(clauses[rec], params, arity);
         var args: std.ArrayList(*const ast.Expr) = .empty;
         for (slots) |pos| {
             if (pos >= params.len) continue;
@@ -2389,6 +2506,7 @@ pub const Parser = struct {
         // unchecked and the obligation stated about a terminating one.
         var term_obligations: std.ArrayList(?*const ast.Expr) = .empty;
         if (saw_termination and self.interner != null) {
+            var recs: std.ArrayList(usize) = .empty;
             for (term_entries.items, clauses, 0..) |entry, c, i| {
                 const rhs = clauseRhs(c.body);
                 var calls: std.ArrayList(ast.Expr.Call) = .empty;
@@ -2400,12 +2518,33 @@ pub const Parser = struct {
                 if (!recurses and entry != null) {
                     return self.fail("`termination:` entry {d} names a theorem, but clause {d} of '{s}' does not recurse — a terminating arm takes `_`", .{ i + 1, i, self.text(name) });
                 }
+                if (entry) |pair| {
+                    // TWO OR MORE recursive arms share ONE grounded predicate, since a call
+                    // from one may land in another
+                    if (recs.items.len != 0) {
+                        const first = term_entries.items[recs.items[0]].?;
+                        if (first.predicate.name != pair.predicate.name) {
+                            return self.fail("`termination:` entries {d} and {d} name different predicates, but '{s}' has several recursive arms, which share ONE grounded predicate (a call from one arm may land in another) — name the same predicate in every entry", .{ recs.items[0] + 1, i + 1, self.text(name) });
+                        }
+                    }
+                    try recs.append(self.arena, i);
+                }
+            }
+            const shared_slots: ?[]const usize = if (recs.items.len >= 2)
+                try self.sharedControllingSlots(name, params, clauses, recs.items)
+            else
+                null;
+            if (shared_slots) |slots| {
+                const pred = term_entries.items[recs.items[0]].?.predicate;
+                try self.stageSharedGroundedPredicate(name, params, clauses, recs.items, slots, pred);
+            }
+            for (term_entries.items, 0..) |entry, i| {
                 const pair = entry orelse {
                     try term_obligations.append(self.arena, null);
                     continue;
                 };
-                try self.stageGroundedPredicate(name, params, clauses, i, pair.predicate);
-                const ob = try self.terminationObligation(name, params, clauses, i, pair.predicate);
+                if (shared_slots == null) try self.stageGroundedPredicate(name, params, clauses, i, pair.predicate);
+                const ob = try self.terminationObligation(name, params, clauses, i, pair.predicate, shared_slots);
                 try term_obligations.append(self.arena, ob);
                 const which = try std.fmt.allocPrint(self.arena, "termination{{{d}}}", .{i});
                 if (ob) |o| try self.stageObligationCitation(name, which, o, pair.theorem);

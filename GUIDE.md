@@ -592,6 +592,32 @@ a transcription of that arm's call sites, one conjunct per call, each a disjunct
 grounded with its argument hitting a terminating arm's pattern. It is a DEFINITION, so it is
 eliminable and citable with `by definition`, never an axiom.
 
+**Several recursive arms share ONE predicate**, and every entry names it, since a call from
+one arm may land in another. A negative arm reflecting into a positive one is the usual case:
+
+```2b4m
+oper twice(n: Int) => Int:
+  twice(ZERO) = ZERO;
+  twice(n) = succ(succ(twice(prev(n)))) when less_than(ZERO, n);
+  twice(n) = neg(twice(neg(n))) when less_than(n, ZERO).
+  totality(integer): twiceCovers
+  termination(integer): _, {twiceIsGroundedAbove, twiceGrounded},
+  {twiceIsGroundedBelow, twiceGrounded}
+```
+
+The shared predicate carries each arm's calls under that arm's own condition, stated over the
+declared parameters:
+
+```
+twiceGrounded(n) iff (less_than(ZERO, n) -> (twiceGrounded(prev(n)) or prev(n) = ZERO))
+                 and (less_than(n, ZERO) -> (twiceGrounded(neg(n)) or neg(n) = ZERO))
+```
+
+So each arm's obligation can lean on another's: at a negative `n` the first conjunct is
+vacuous and `neg(n)` is positive, grounded by the positive arm's theorem. A predicate per arm
+could not express this, being circular across the arms (`-1` needs `1` needs `-1`).
+`tests/cases/definition/termination/cross-arm.b4m` is the worked case.
+
 The obligation is the recursive arm's own guard:
 
 ```

@@ -486,11 +486,13 @@ Any order — they are independent obligations and the parser imposes no sequenc
 reorders them into the table's order.
 
 - **The checker SYNTHESIZES each obligation's statement** — never write it. A named theorem
-  stating something else fails with both sides printed; read `wanted:` to learn the shape.
+  stating something else fails at its entry with both sides printed (`step claims <obligation>
+  but the theorem derives <yours>`); read the claimed side to learn the shape.
 - `consistency:` — one entry per unordered clause PAIR, order `(0,1)`, `(0,2)`, … `(1,2)`.
   `_` discharges with `definition_consistency`; a name points at your theorem.
 - `termination:` — one entry per CLAUSE: `_` for a terminating arm, `{theorem, predicate}`
-  for a recursive one. The predicate is GENERATED and citable with `by definition`. The
+  for a recursive one. The predicate is GENERATED and citable with `by definition`; several
+  recursive arms SHARE one predicate (a call may cross arms), so every entry names it. The
   obligation is the arm's own guard; it names no induction principle, so the proof is yours.
 - `totality:` — usually AUTODETECTED (complementary conditions, a `p(x)`/`not p(x)` split, or
   a three-way partition owe nothing, and declaring one is rejected as unowed). A `ZERO`/`succ(k)`

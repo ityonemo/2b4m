@@ -73,6 +73,21 @@ grounded calls, had a step and no base, and was unprovable.
 **The obligation names no ordering and no induction principle.** How to prove it is the
 author's choice, which is the design's one load-bearing insight.
 
+**Several recursive arms share ONE predicate.** A call from one recursive arm may land in
+another (a negative arm reflecting through `neg` into the positive one), and a predicate per
+arm, following only its own arm's calls, is circular there: `g(-1)` needs `g(1)` needs `g(-1)`,
+although the recursion terminates. The shared predicate is the Bove–Capretta domain
+predicate: one conjunct per recursive arm, guarded by that arm's condition and stated over the
+declared parameters, at the union of the arms' controlling slots —
+
+    G(x) iff (cond_1(x) -> <arm 1's calls grounded>) and (cond_2(x) -> <arm 2's calls grounded>)
+
+— and each arm still owes `cond_i -> G(params)`. `G` stands only where the symbol stood, never
+under a negation, so the least fixpoint (the arguments where the recursion terminates)
+satisfies the definition and anything proved from it holds there. A block with one recursive
+arm keeps the unguarded single-arm form, which is the same predicate with the one guard
+dropped.
+
 **Only the CONTROLLING slots are transcribed** — those the arm's guard names. A riding slot
 carrying a guarded operation made the predicate uninstantiable where that guard fails: 
 `segmentGrounded(j, c, n)` with `prev(j)` on a riding exponent needed `ZERO != ZERO` at `j = 0`.

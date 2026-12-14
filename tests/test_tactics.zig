@@ -232,6 +232,13 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/definition/termination/arm-mismatch.b4m" }, "tests/cases/definition/termination/arm-mismatch.b4m:17:1: error: `termination:` entry 3 is `_`, but clause 2 of 'fib' RECURSES — a recursive arm needs `{theorem, predicate}`\n");
     ctx.fail(&.{ "check", "tests/cases/definition/termination/not-recursive.b4m" }, "tests/cases/definition/termination/not-recursive.b4m:15:1: error: `termination:` entry 2 names a theorem, but clause 1 of 'twice' does not recurse — a terminating arm takes `_`\n");
 
+    // CROSS-ARM recursion: a call from one recursive arm landing in another. The recursive
+    // arms share ONE generated predicate, each arm's calls guarded by its own condition, so
+    // the negative arm's obligation follows from the positive arm's. Naming two predicates
+    // is refused, since a per-arm predicate is circular across the arms.
+    ctx.okSilent(&.{ "check", "tests/cases/definition/termination/cross-arm.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/termination/two-predicates-bad.b4m" }, "tests/cases/definition/termination/two-predicates-bad.b4m:19:1: error: `termination:` entries 2 and 3 name different predicates, but 'twice' has several recursive arms, which share ONE grounded predicate (a call from one arm may land in another) — name the same predicate in every entry\n");
+
     // A HOLE named as the obligation is cited like any fact, so one stating the WRONG
     // obligation is reported with both sides, located at the `termination:` entry.
     ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "tests/cases/definition/library-termination-hole/wrong.b4m:20:3: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall n: N; gGrounded(n)'\n");
