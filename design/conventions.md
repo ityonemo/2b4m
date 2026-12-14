@@ -90,12 +90,25 @@ theorem below it is correct.
 
 | Category | Style | Example |
 |---|---|---|
-| Sorts | ProudCamelCase | `Nat`, `Prop`, `Word32` |
-| Constants | ALLCAPS | `ZERO`, `ONE`, `E` (identity) |
-| Functions / predicates | snake_case word | `succ`, `add`, `even` |
-| Axioms / theorems | camelCase | `addZeroLeft`, `induction` |
+| Sorts, models | PascalCase | `Nat`, `RatPoly`, `Word32`, `HSubGroup` |
+| Constants | SCREAMING_CASE | `ZERO`, `NAT_ONE`, `RAT_ZERO_POLY`, `E` (identity) |
+| Functions / predicates | camelCase | `succ`, `add`, `lessThan`, `intAddPoly` |
+| Axioms / theorems / lemmas / exercises / facts | camelCase | `addZeroLeft`, `induction` |
 | Labels | kebab-case | `induction-step`, `given-inductive-hypothesis` |
 | Variables | snake_case | `a`, `k`, `high_word` |
+| Theory imports | snake_case | `peano`, `rat_poly`, `function_invertible` |
+
+Only variables and theory imports are snake_case; every other name is camel-, Pascal- or
+SCREAMING-case by kind.
+
+- **The number carriers are `Nat`, `Int`, `Rat`, `Real`, `Complex`** — words, never
+  `N`/`Z`/`Q`/`R`/`C`. A name specialized to one of them leads with the carrier's short word
+  — `nat`, `int`, `rat`, `real`, `cplx` — never its letter: `natAdd`, `ratCoeff`,
+  `cplxDegreeAtMost`, `NAT_ZERO`, `RAT_ZERO_POLY`, `RatPoly`, `RealStar`. ℤ_n's is `zn`
+  (`znAddPoly`, `ZN_ONE`).
+- **A one-letter sort is reserved for several abstract structures side by side** — the two
+  sides of a homomorphism or isomorphism (`G`, `H`, `K`; `R` → `S`). A file about one
+  structure names its sort after the structure (`Ring`, `Field`, `Grp`).
 
 - Functions and predicates are never **one letter**: `succ`, not `S`. Same for schema
   parameters (`prop(Nat)`, not `P`) — they are function-shaped.

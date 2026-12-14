@@ -135,14 +135,13 @@ letter:
 ```2b4m
 // in std/integer/embedding.b4m — ℤ is the theory, ℕ is visiting
 const ZERO      = integer.ZERO        oper add     = integer.add
-const NAT_ZERO  = peano.ZERO          oper nat_add = peano.add
+const NAT_ZERO  = peano.ZERO          oper natAdd  = peano.add
 ```
 
-Spell the prefix `nat_`/`NAT_`, `int_`/`INT_`, `real_`/`REAL_`, `cplx_`/`CPLX_`, and for
-ℤ_n the file's own `zn_`/`ZN_`. (`cplx_`, not `complex_`: the prefix sits in front of every
-name it qualifies, so it is the one place brevity beats spelling it out — and `complex_` is
-also the IMPORT name for `std/complex/*`, which the symbol prefix should not be confused
-with.)
+Spell the prefix `nat`/`NAT_`, `int`/`INT_`, `rat`/`RAT_`, `real`/`REAL_`, `cplx`/`CPLX_`,
+and for ℤ_n the file's own `zn`/`ZN_` — camelCase on an operation or predicate (`natAdd`,
+`realLessThan`), SCREAMING_CASE on a constant. (`cplx`, not `complex`: the prefix sits in
+front of every name it qualifies, so it is the one place brevity beats spelling it out.)
 
 The corpus drifted into `NZERO`, `nadd`, `imul`, `rless_than` and more — about 4770 uses,
 cleared over eight commits ending `1009499`, plus ~1300 more in the words that sweep missed

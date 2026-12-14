@@ -108,12 +108,13 @@ prohibited-forms list.
   **Phase comments** inside proofs mark structure (`// base case:`,
   `// inductive step:`). Comments say *why*; steps say *what* — don't paraphrase
   a step in its comment.
-- **Naming**: Sorts `ProudCamelCase`; consts `ALLCAPS` — EXCEPT the named
+- **Naming** — ONLY VARIABLES AND THEORY IMPORTS ARE snake_case. Sorts and models
+  `PascalCase`; consts `SCREAMING_CASE` (`NAT_ZERO`) — EXCEPT the named
   mathematical constants `pi`, `e`, `i` (circle constant, Euler's number,
   imaginary unit), written **lowercase** because their conventional notation is
   lowercase (`i*i = neg(one)`); the abstract group-identity `E` is a different
-  constant and stays uppercase; opers/preds `snake_case`
-  words never one letter (`succ` not `S`); axioms/theorems `camelCase` spelled
+  constant and stays uppercase; opers/preds `camelCase` (`lessThan`,
+  `intAddPoly`), never one letter (`succ` not `S`); axioms/theorems `camelCase` spelled
   out (`addZeroLeft`, not `addZ`; `addIsCommutative`, not `addComm`);
   equation-shaped names encode the argument position (`addZeroLeft` =
   `add(ZERO,b)=b`, `addZeroRight` = `add(n,ZERO)=n`); variables `snake_case`,
@@ -172,26 +173,27 @@ prohibited-forms list.
   exception: they import as `int_poly`, `rat_poly`, `real_poly`, `cplx_poly`,
   `field_poly`, `ring_poly`, `mod_n_poly`.
 - **The number carriers are `Nat`, `Int`, `Rat`, `Real`, `Complex`** — words,
-  never `N`/`Z`/`Q`/`R`/`C`. A sort or symbol specialized to one of them takes
-  the carrier's word, not its letter: `RatPoly`, `RealStar`, `ComplexPoly`,
-  never `QPoly`/`RStar`/`CPoly`. A one-letter SORT is reserved for several
+  never `N`/`Z`/`Q`/`R`/`C`. A name specialized to one of them leads with the
+  carrier's short word — `nat`, `int`, `rat`, `real`, `cplx` (ℤ_n: `zn`) —
+  never its letter: `RatPoly`, `ratCoeff`, `intAddPoly`, `RAT_ZERO_POLY`, never
+  `QPoly`/`qcoeff`/`iaddP`/`QZEROP`. A one-letter SORT is reserved for several
   abstract structures side by side — the two sides of a homomorphism or
   isomorphism (`G`, `H`, `K`; `R` → `S`). A file about ONE structure names its
   sort after the structure (`Ring`, `Field`, `Grp`) and keeps the name it
   inherits rather than renaming it to a letter.
-- **Aliasing a name two theories both use** (`less_than`, `add`, `ZERO`): the
+- **Aliasing a name two theories both use** (`lessThan`, `add`, `ZERO`): the
   file's OWN SUBJECT takes the primary (bare) name and the visitor gets the
   prefix — `std/real/units.b4m` is about ℝ, so `add` is ℝ's and Peano's is
-  `nat_add`. Spell that prefix with the carrier's short word — `nat_`, `int_`,
-  `rat_`, `real_`, `cplx_` (`NAT_`, `INT_`, … for consts): `nat_add`,
-  `nat_less_than`, `NAT_ZERO`, `rat_mul` — never a bare letter: the corpus drifted into `NZERO`, `nadd`,
-  `nmul` AND `nat_less_than` for the one idea, and a one-letter prefix breaks
+  `natAdd`. Spell that prefix with the carrier's short word — `nat`, `int`,
+  `rat`, `real`, `cplx` (`NAT_`, `INT_`, … for consts): `natAdd`,
+  `natLessThan`, `NAT_ZERO`, `ratMul` — never a bare letter: the corpus drifted into `NZERO`, `nadd`,
+  `nmul` AND `natLessThan` for the one idea, and a one-letter prefix breaks
   the full-word naming rule above. But never prefix a name NOTHING competes
-  for — `nat_less_than` in a permutation file guarded against a `less_than`
+  for — `natLessThan` in a permutation file guarded against a `lessThan`
   that does not exist (permutations have no order), reading as a collision
   where there is none. Check first: if no local declaration claims the bare
   name, take it. A file whose aliases disagree about their own subject (`ZERO`
-  and `add` from mod-n beside a bare Peano `less_than`) is the real smell.
+  and `add` from mod-n beside a bare Peano `lessThan`) is the real smell.
 - **Layout**: three lines per step — `@label |`, then the formula, then
   `[by …]`, formula/justification indented two spaces under the label; two-space
   indent per block depth; blank line between phases; `2b4m fmt` normalizes
