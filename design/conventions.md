@@ -112,6 +112,12 @@ SCREAMING-case by kind.
   RatPoly, i)` → `coeffRatPoly`). The suffix is dropped when the file owns the sort, so
   `ring.b4m` writes bare `ZERO`. A FACT name is a sentence about a symbol, so it inherits the
   symbol's spelling: `addRatPolyIsAssociative`, `powerRatSucc`.
+- **Bare names belong to the file's subject.** A file under a domain writes that domain's
+  operations bare (`add` in `real/bolzano`); a file that creates a new sort gives the new sort
+  the bare name and suffixes the domain's (`addReal` in `real/polynomial`).
+- **An import is named after its file's basename** (`series`, `heine_borel`); on a collision
+  with a symbol or another import, prefix the parent directory. The polynomial files are fixed
+  at `int_poly`, `rat_poly`, `real_poly`, `cplx_poly`, `field_poly`, `ring_poly`, `mod_n_poly`.
 - **Sorts that build on a carrier read as a noun phrase**, carrier first: `RatPoly`,
   `RealStar`, `ComplexPoly`, `ZnPair`. ℤ_n and ℝⁿ keep their conventional `Zn` and `Rn`, never
   `IntN`/`RealN`, so their subscript is `Zn`/`ZN` (`addZnPoly`, `ONE_ZN`). ℤⁿ, if it

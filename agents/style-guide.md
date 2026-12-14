@@ -162,16 +162,20 @@ prohibited-forms list.
   form when the axiom genuinely IS an assumption about a primitive — `add` in a
   ring is constrained by its axioms, not defined by them. Use `define` only for
   an abbreviation you never need to cite, model-map, or name.
-- **Imports**: name an import after its PATH with `/` written `_`
-  (`std/function/invertible.b4m` → `function_invertible`) — a namespace shares a
-  declaration space with every symbol, so naming a theory after its subject
-  collides with the subject (`theory invertible` beside `pred invertible = …` is
-  a hard duplicate-declaration error, plus confusing follow-on errors at each
-  *use*). Then alias a name used more than once, qualify inline
-  (`peano.mulSuccLeft`) for a single use. Prefer `by arithmetic(<module>)` in
-  files layered above the primitives. The polynomial files are the one fixed
-  exception: they import as `int_poly`, `rat_poly`, `real_poly`, `cplx_poly`,
-  `field_poly`, `ring_poly`, `mod_n_poly`.
+- **Imports**: name an import after its file's BASENAME, `-` written `_`
+  (`std/real/sequence/series.b4m` → `series`, `std/real/heine-borel.b4m` →
+  `heine_borel`). A namespace shares a declaration space with every symbol, so
+  where the basename collides with a symbol or another import, prefix the parent
+  directory (`function_invertible`), and only then more of the path. Alias a name
+  used more than once, qualify inline (`peano.mulSuccLeft`) for a single use.
+  Prefer `by arithmetic(<module>)` in files layered above the primitives. The
+  polynomial files are the one fixed exception: they import as `int_poly`,
+  `rat_poly`, `real_poly`, `cplx_poly`, `field_poly`, `ring_poly`, `mod_n_poly`.
+- **Bare names in a subsidiary file.** A file under a domain (`real/bolzano`,
+  `real/exp/…`) writes that domain's operations bare: `add`, not `addReal`. A
+  file that CREATES a new sort gives the new sort the bare name and suffixes the
+  domain's — `real/polynomial` defines `add` on polynomials, so `Real`'s is
+  `addReal`.
 - **The number carriers are `Nat`, `Int`, `Rat`, `Real`, `Complex`** — words,
   never `N`/`Z`/`Q`/`R`/`C`.
 - **THE SUBSCRIPT RULE: a symbol specialized to a structure is its head word,
