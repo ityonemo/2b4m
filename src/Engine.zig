@@ -81,12 +81,18 @@ tasks: Segmented(Task) = .empty,
 /// diagnostic: `reportWedge` only reports cycles, and a chain into a completed task is
 /// deliberately silent because that is what a legitimately failed dependency looks like.
 ///
-/// Why a COUNTER and not a per-task "did B finish?" flag: B may have finished long before
-/// this task ever ran, in which case suspending on it is a permanent wait that the task will
-/// re-enter identically every time — requeueing on "B is finished" livelocks. What makes a
-/// requeue safe is specifically that a completion happened DURING this run, i.e. the wake we
-/// might have missed is one that could still have been for us. Comparing the counter to the
-/// pre-run snapshot asks exactly that question.
+/// Why not a per-task "did B finish?" flag: B may have finished long before this task ever
+/// ran, in which case suspending on it is a permanent wait that the task will re-enter
+/// identically every time — requeueing on "B is finished" livelocks. What makes a requeue safe
+/// is specifically that B's wake was issued DURING this run, i.e. it is the one wake we could
+/// have missed. So each task records the value this counter took when its wake was issued
+/// (`Task.woke_at`), and the park path asks `blocker.woke_at > snapshot`.
+///
+/// Why that misses nothing: `woke_at` is written in the same critical section that bumps this
+/// counter, and the park path decides under the same mutex. Either the blocker's section ran
+/// first — then `woke_at` exceeds the snapshot taken before this run, and the parker requeues —
+/// or the parker's did, and it is in `parked` when the blocker's wake sweeps. A completion of
+/// some OTHER task is not a reason to requeue: its wake was never for us.
 completions: usize = 0,
 run_queue: std.ArrayList(TaskIndex) = .empty,
 /// `--trace-facts` lifecycle tracing. Held HERE (not read off `ctx`) because the pure
@@ -155,6 +161,10 @@ pub const Task = struct {
     /// payload and the hook casts it. A ProveTask uses this to free its scratch-pool arena
     /// at conclusion — the engine stays ignorant of why. null ⇒ nothing to release.
     on_done: ?*const fn (payload: *anyopaque) void = null,
+    /// The value `completions` took when a wake for THIS task was last issued (0: never).
+    /// Written under `mutex`. A task suspending on this one requeues instead of parking only
+    /// if that wake came during its own run (see `completions`).
+    woke_at: usize = 0,
 };
 
 /// The scheduling handle handed to a running task: the ONLY way to rack more work. Keeps
@@ -350,7 +360,7 @@ pub fn run(self: *Engine) std.mem.Allocator.Error!void {
             // `finished` in, so the two cannot both miss (see the field).
             self.lock();
             self.in_flight -= 1; // resolved: parked or requeued, not running
-            if (self.completions != completions_before) {
+            if (self.tasks.at(@intFromEnum(blocker)).woke_at > completions_before) {
                 // Something completed while we ran, so a wake meant for us may already have
                 // swept `parked` before we got here. Requeue rather than park: re-running is
                 // cheap and idempotent, and it cannot livelock, because a requeue needs a
@@ -372,6 +382,7 @@ pub fn run(self: *Engine) std.mem.Allocator.Error!void {
             self.in_flight -= 1; // resolved: completed
             self.completed += 1;
             self.completions += 1; // a park racing this run must requeue (see `completions`)
+            self.tasks.at(@intFromEnum(index)).woke_at = self.completions;
             self.noteMaybeOverLocked();
             self.unlock();
             try self.wake(index);
@@ -435,6 +446,7 @@ pub fn externalEnd(self: *Engine, blocker: TaskIndex) void {
     defer self.unlock();
     self.external -= 1;
     self.completions += 1;
+    self.tasks.at(@intFromEnum(blocker)).woke_at = self.completions;
     self.wakeLocked(blocker) catch |err| {
         // The wake itself failed to allocate. Swallowing this would strand the parked task
         // forever AND drop `external` to zero, so the engine would terminate and wedge.
