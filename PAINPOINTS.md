@@ -2355,10 +2355,8 @@ across every file in a directory sweep. On `check std --library -j1` that reache
 source-formula pointer, and a delaborate memo that keeps the interned term DAG shared instead
 of flattening it to a tree.
 
-**`zig build test` approached 25 GB before the fixes below** and OOM-killed the machine. It has
-not been re-measured since, so keep running it capped until it has been:
-
-    systemd-run --user --scope -p MemoryMax=20G -- zig build test
+`zig build test` approached 25 GB before the fixes below and OOM-killed the machine; it no
+longer needs a memory cap.
 
 **THE SHAPE TO WATCH FOR:** anything deterministic per (task, step) that lands on the run arena
 is multiplied by the re-drive count — a ProveTask's walk re-drives every step on each resume.
