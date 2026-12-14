@@ -185,7 +185,7 @@ synthetic_at: std.AutoHashMapUnmanaged(SyntheticKey, DeclKey) = .empty,
 /// `{hash}` no source identifier can spell, so a name alone settles it. Guarded by `ast_lock`.
 synthetic_names: std.AutoHashMapUnmanaged(InternPool.StrId, void) = .empty,
 /// DEFINE-EXPANSION CACHE (keyed by SOURCE FORMULA — see `ExpandKey`): a decl's body is
-/// `expandProof`'d by every instance/importer task, identically (expansion substitutes
+/// expanded by every instance/importer task, identically (expansion substitutes
 /// `define`s and shadows param NAMES, independent of a schema instance's args). Measured ~2.6x
 /// re-expansion. The output is pure `ast` on `ctx.arena` (no pool-local refs), so it is safe to
 /// share cross-task. Boxed opaque (the `Expand.Proof` type lives in the engine layer). Only a

@@ -33,9 +33,12 @@
 //!
 //! DEMANDS: a qualified name needs its import resolved (IdentKV) and the target file PARSED;
 //! a body global needs its identifier FETCHED. Each miss racks the task and records a blocker;
-//! the walk continues (the unresolved name is left as written) and `finish` suspends on the
-//! last blocker — the caller returns and re-runs the whole pass on resume (idempotent: every
-//! earlier demand then hits `done`). ITERATIVE throughout (explicit frames; no recursion).
+//! the walk continues (the unresolved name is left as written), so one pass racks every demand
+//! it can see and they are served in parallel; `finish` suspends on the last blocker. A single
+//! formula (`expandFormula`) is simply expanded again on resume (idempotent: every earlier
+//! demand then hits `done`). A PROOF (`expandProofResumable`) keeps its output across the
+//! suspension and re-expands only the root expressions that met an unserved demand — see
+//! `Resumable`. ITERATIVE throughout (explicit frames; no recursion).
 
 const std = @import("std");
 const scratch_arenas = @import("../scratch.zig");
@@ -115,14 +118,17 @@ const Expander = struct {
     failed: bool = false,
     /// a demand arose with no handle to rack it on (reporting pass) — report `suspended`
     stalled: bool = false,
-    /// PER-RUN memo of root expansions, set only by `expandProof`. A proof's steps often share
+    /// PER-WALK memo of root expansions, set only by `expandProofResumable`'s first pass. A proof's steps often share
     /// one `*ast.Expr` many times over — a synthetic certificate's AST is a DAG, since
     /// delaboration memoizes per kernel term — and expanding each occurrence afresh flattened
     /// that DAG back into a tree (~29x on the affected proofs). Valid only while `locals` is
     /// unchanged: an expansion reads the proof-local `fix`/`unpack` names, so the memo is
     /// CLEARED at every push and pop of them. That dependence is exactly why a memo that
-    /// outlives the run is unsound.
+    /// outlives the walk is unsound.
     memo: ?*std.AutoHashMapUnmanaged(MemoKey, *const ast.Expr) = null,
+    /// Set by a RESUMABLE proof expansion (see `Resumable`): a root expression whose expansion
+    /// met an unserved demand is recorded here instead of dooming the whole pass.
+    dirty: ?*std.ArrayList(Dirty) = null,
 
     fn root(self: *const Expander) Env {
         return .{ .file = self.file, .fid = self.fid, .params = &.{}, .def = null, .parent = null, .symbolize = self.opts.symbolize_root, .loc = null };
@@ -422,21 +428,38 @@ const Expander = struct {
         pop_scope: usize,
     };
 
-    /// `expandExprFresh` behind the per-run memo (see `memo`). A result is recorded only when
-    /// the call raised no demand: a blocked expansion is partial, and its run is redone anyway.
+    /// Expand a ROOT expression: resumably inside a proof (see `expandExprResumable`), else
+    /// outright.
     fn expandExpr(self: *Expander, root_e: *const ast.Expr, root_env: *const Env) Allocator.Error!*const ast.Expr {
         perf.bump(.expand_calls);
-        const m = self.memo orelse return self.expandExprFresh(root_e, root_env);
-        if (self.scope.items.len != 0) return self.expandExprFresh(root_e, root_env);
+        if (self.dirty) |dirty| return self.expandExprResumable(dirty, root_e, root_env);
+        return self.expandExprFresh(root_e, root_env);
+    }
+
+    /// `expandExpr` for a resumable pass. An expansion that met no unserved demand is FINAL (and
+    /// memoized — see `memo`). One that did is DIRTY: its result goes into a placeholder node that
+    /// the retry overwrites, so every holder of the pointer sees the finished expansion. The
+    /// placeholder is memoized too — a repeat of the same expression shares it.
+    fn expandExprResumable(self: *Expander, dirty: *std.ArrayList(Dirty), root_e: *const ast.Expr, root_env: *const Env) Allocator.Error!*const ast.Expr {
+        std.debug.assert(self.scope.items.len == 0); // only root expressions come through here
         const key: MemoKey = .{ .e = @intFromPtr(root_e), .env = @intFromPtr(root_env) };
-        if (m.get(key)) |hit| {
+        if (self.memo) |m| if (m.get(key)) |hit| {
             perf.bump(.expand_memo_hits);
             return hit;
-        }
-        const clean_before = self.blocker == null and !self.stalled and !self.failed;
+        };
+        const blocker_before = self.blocker;
+        self.blocker = null;
         const out = try self.expandExprFresh(root_e, root_env);
-        if (clean_before and self.blocker == null and !self.stalled and !self.failed) try m.put(self.ctx.gpa, key, out);
-        return out;
+        if (self.blocker == null) {
+            self.blocker = blocker_before;
+            if (self.memo) |m| if (!self.failed) try m.put(self.ctx.gpa, key, out);
+            return out;
+        }
+        const slot = try ast.createExpr(self.arena, .expand);
+        slot.* = out.*;
+        try dirty.append(self.arena, .{ .slot = slot, .src = root_e, .locals = try self.arena.dupe(StrId, self.locals.items) });
+        if (self.memo) |m| try m.put(self.ctx.gpa, key, slot);
+        return slot;
     }
 
     fn forgetMemo(self: *Expander) void {
@@ -511,7 +534,7 @@ const Expander = struct {
                             // a binder GUARD naming a define is desugared away above; one that
                             // survives here is an opaque predicate, so symbolize it — unless its
                             // resolution is still PENDING, in which case leave the name as
-                            // written (the pass re-runs) rather than demanding a define as an
+                            // written (the expression is redone) rather than demanding a define as an
                             // identifier. `guardTok` makes that distinction.
                             .guard = if (b.guard) |g| try self.guardTok(x.env, g) else null,
                         };
@@ -880,6 +903,83 @@ const Expander = struct {
 
 const Verdict = enum { ready, suspended, failed };
 
+/// A root expression of a resumable pass whose expansion met an unserved demand.
+const Dirty = struct {
+    /// the placeholder standing in the output; the retry writes the finished node over it
+    slot: *ast.Expr,
+    src: *const ast.Expr,
+    /// the proof-local `fix`/`unpack` names in scope where `src` stands (expansion reads them)
+    locals: []const StrId,
+};
+
+/// A proof expansion that survives its task's suspension. The first call walks the whole proof,
+/// racking every demand it meets (so they are served in parallel), and keeps the output; a root
+/// expression that met an unserved demand is DIRTY. Each later call re-expands only the dirty
+/// expressions, until none is left. Everything lives on the expansion's output arena, which
+/// must therefore outlive the suspension.
+pub const Resumable = struct {
+    x: Expander,
+    env: Env,
+    dirty: std.ArrayList(Dirty) = .empty,
+    proof: Proof,
+    done: ?Verdict = null,
+
+    fn outcome(self: *Resumable) Outcome(Proof) {
+        const v = self.done orelse blk: {
+            const v = self.x.finish();
+            if (v != .suspended) self.done = v;
+            break :blk v;
+        };
+        return switch (v) {
+            .ready => .{ .ready = self.proof },
+            .suspended => .suspended,
+            .failed => .failed,
+        };
+    }
+
+    fn retry(self: *Resumable, h: *Engine.Handle) Allocator.Error!Outcome(Proof) {
+        if (self.done != null) return self.outcome();
+        const x = &self.x;
+        x.h = h;
+        x.blocker = null;
+        var i: usize = 0;
+        while (i < self.dirty.items.len) {
+            const d = self.dirty.items[i];
+            x.locals.clearRetainingCapacity();
+            try x.locals.appendSlice(x.arena, d.locals);
+            const blocker_before = x.blocker;
+            x.blocker = null;
+            const out = try x.expandExprFresh(d.src, &self.env);
+            if (x.blocker == null) {
+                x.blocker = blocker_before;
+                d.slot.* = out.*;
+                _ = self.dirty.swapRemove(i);
+            } else i += 1;
+        }
+        return self.outcome();
+    }
+};
+
+/// `expandProof`, resumable: `slot` is the caller's durable handle on the expansion (null before
+/// the first call). Call again with the same `slot` after each suspension.
+pub fn expandProofResumable(slot: *?*Resumable, ctx: *Context, h: *Engine.Handle, file: Index, formula: *const ast.Expr, steps: []const ast.Step, opts: Options) Allocator.Error!Outcome(Proof) {
+    if (slot.*) |r| return r.retry(h);
+    perf.bump(.expand_proofs);
+    const x0 = (try init(ctx, h, file, opts)) orelse return .{ .ready = .{ .formula = formula, .steps = steps } };
+    const r = try x0.arena.create(Resumable);
+    r.* = .{ .x = x0, .env = x0.root(), .proof = undefined };
+    slot.* = r;
+    r.x.dirty = &r.dirty;
+    var memo: std.AutoHashMapUnmanaged(MemoKey, *const ast.Expr) = .empty;
+    defer memo.deinit(ctx.gpa);
+    r.x.memo = &memo;
+    defer r.x.memo = null;
+    const f = try r.x.expandExpr(formula, &r.env);
+    const s = try r.x.expandSteps(steps, &r.env);
+    r.proof = .{ .formula = f, .steps = s };
+    return r.outcome();
+}
+
 /// A pass's result: `ready` (the define-free AST), `suspended` (a demand was racked and
 /// `h.suspendOn` set — return; the consumer re-runs on resume), or `failed` (a misuse was
 /// diagnosed — no publish).
@@ -922,23 +1022,6 @@ pub fn expandStatedFormula(ctx: *Context, file: Index, e: *const ast.Expr, opts:
 }
 
 pub const Proof = struct { formula: *const ast.Expr, steps: []const ast.Step };
-
-/// Expand a proof-carrying decl (stated formula + steps) in `file`'s context.
-pub fn expandProof(ctx: *Context, h: *Engine.Handle, file: Index, formula: *const ast.Expr, steps: []const ast.Step, opts: Options) Allocator.Error!Outcome(Proof) {
-    perf.bump(.expand_proofs);
-    var x = (try init(ctx, h, file, opts)) orelse return .{ .ready = .{ .formula = formula, .steps = steps } };
-    const env = x.root();
-    var memo: std.AutoHashMapUnmanaged(MemoKey, *const ast.Expr) = .empty;
-    defer memo.deinit(ctx.gpa);
-    x.memo = &memo;
-    const f = try x.expandExpr(formula, &env);
-    const s = try x.expandSteps(steps, &env);
-    return switch (x.finish()) {
-        .ready => .{ .ready = .{ .formula = f, .steps = s } },
-        .suspended => .suspended,
-        .failed => .failed,
-    };
-}
 
 /// The SOURCE-AST map for a model transfer: pairs each step formula / claim arg / assume
 /// formula / case goal / arm assumption of `model_proof` (expanded WITH the model) with the

@@ -87,6 +87,11 @@ parent: ?FactKV.Key = null,
 instance: ?Instance = null,
 /// resumable production state; created on the first owning entry.
 st: ?*State = null,
+/// Proof expansions in progress across a suspension (`Expand.Resumable`): [0] the proof as
+/// checked, [1] a transfer's source-space twin.
+expansions: [2]?*Expand.Resumable = .{ null, null },
+/// `locate`'s Prove, kept while its expansion is suspended (the expansion lives on its arena).
+parked_prove: ?*Prove = null,
 /// Is this task checking an accelerant's generated proof (an instance of a synthetic schema)?
 /// Decided on the first entry and cached; `--perf` counts the task's work as synthetic.
 synthetic: ?bool = null,
@@ -705,12 +710,12 @@ fn demandFactTarget(self: *Context, task: *ProveTask, h: *Engine.Handle, tok: le
     return null;
 }
 
-/// `Expand.expandProof`, memoized by the SOURCE FORMULA pointer + `(file, model)`. A decl's
+/// A proof expansion, memoized by the SOURCE FORMULA pointer + `(file, model)`. A decl's
 /// body is expanded by every instance/importer that proves it, identically (expansion is
 /// independent of a schema instance's args), so the same body was re-expanded ~2.6x. The
 /// expanded `Proof` is pure `ast` on `ctx.arena` with no pool-local references, so sharing it
-/// across tasks is safe. Only a `.ready` result is cached (a `.suspended` run racked a demand
-/// and retries). The `formula` pointer is the stable identity of the source decl.
+/// across tasks is safe. Only a `.ready` result is cached; a `.suspended` one continues through
+/// `slot` on the task's next run. The `formula` pointer is the stable identity of the source decl.
 fn expandProofCached(
     self: *Context,
     h: *Engine.Handle,
@@ -719,13 +724,14 @@ fn expandProofCached(
     formula: *const ast.Expr,
     steps: []const ast.Step,
     opts: Expand.Options,
+    slot: *?*Expand.Resumable,
 ) std.mem.Allocator.Error!Expand.Outcome(Expand.Proof) {
     const key = @intFromPtr(formula);
     if (self.expandCached(file, key, model)) |boxed| {
         const p: *const Expand.Proof = @ptrCast(@alignCast(boxed));
         return .{ .ready = p.* };
     }
-    const out = try Expand.expandProof(self, h, file, formula, steps, opts);
+    const out = try Expand.expandProofResumable(slot, self, h, file, formula, steps, opts);
     if (out == .ready) {
         const box = self.arena.create(Expand.Proof) catch return error.OutOfMemory;
         box.* = out.ready;
@@ -820,11 +826,17 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // `applyModel(prove.model)` redirects for a transfer. (The fact's IDENTITY ns `(model, file)`
     // = `ns`, used only for the FactKV key/publish.)
     const resolve_ns = try self.interner.namespace(.universe, task.file);
-    const prove = try Prove.init(self, h, source, task.file, resolve_ns);
+    const prove = if (task.parked_prove) |parked| blk: {
+        task.parked_prove = null;
+        parked.h = h;
+        break :blk parked;
+    } else try Prove.init(self, h, source, task.file, resolve_ns);
     const ta = prove.taskArena();
     // DEFINE EXPANSION (the lifecycle's first step — see Engine/Expand): the decl's AST is made
     // define-free BEFORE its read pass or elaboration ever sees it. Expanded onto the task arena.
-    // A suspend returns null with `task.st` unset, so the resume re-locates and re-expands.
+    // A suspended PROOF expansion parks `prove` on the task (the partial expansion lives on its
+    // arena) and the resume re-locates and continues it; an axiom's or hole's single formula is
+    // expanded again.
     const d: State.Decl = switch (raw) {
         .axiom => |a| switch (try Expand.expandFormula(self, h, task.file, a.formula, .{ .model = task.model, .out_arena = ta })) {
             .ready => |f| .{ .axiom = .{ .formula = f } },
@@ -840,9 +852,14 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
                 return null;
             },
         },
-        .theorem => |t| switch (try Expand.expandProof(self, h, task.file, t.formula, t.steps, .{ .model = task.model, .out_arena = ta })) {
+        .theorem => |t| switch (try Expand.expandProofResumable(&task.expansions[0], self, h, task.file, t.formula, t.steps, .{ .model = task.model, .out_arena = ta })) {
             .ready => |pr| .{ .theorem = .{ .formula = pr.formula, .steps = pr.steps } },
-            .suspended, .failed => {
+            .suspended => {
+                task.parked_prove = prove; // the partial expansion lives on its arena
+                return null;
+            },
+            .failed => {
+                task.expansions = .{ null, null };
                 prove.deinit();
                 return null;
             },
@@ -852,9 +869,14 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // a TRANSFER also keeps the SOURCE-space AST (expanded with the model off) paired per step,
     // for the accelerant producers' source twins (see Prove.source_ast).
     const source_ast: ?*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) = if (task.model != .universe and task.model != InternPool.Index.none and d == .theorem)
-        switch (try Expand.expandProof(self, h, task.file, raw.theorem.formula, raw.theorem.steps, .{ .out_arena = ta })) {
+        switch (try Expand.expandProofResumable(&task.expansions[1], self, h, task.file, raw.theorem.formula, raw.theorem.steps, .{ .out_arena = ta })) {
             .ready => |src| try Expand.pairSource(ta, .{ .formula = d.theorem.formula, .steps = d.theorem.steps }, src),
-            .suspended, .failed => {
+            .suspended => {
+                task.parked_prove = prove;
+                return null;
+            },
+            .failed => {
+                task.expansions = .{ null, null };
                 prove.deinit();
                 return null;
             },
@@ -900,7 +922,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     const schema_fact = ast.factOf(schema_decl).?;
     // DEFINE EXPANSION of the schema's body + steps in the SCHEMA's file (its params shadow).
     const schema_formula: *const ast.Expr, const schema_steps: ?[]const ast.Step = if (schema_decl.* == .theorem)
-        switch (try expandProofCached(self, h, task.file, task.model, schema_fact.formula, schema_decl.theorem.local.steps, .{ .scope = inst.params, .model = task.model })) {
+        switch (try expandProofCached(self, h, task.file, task.model, schema_fact.formula, schema_decl.theorem.local.steps, .{ .scope = inst.params, .model = task.model }, &task.expansions[0])) {
             .ready => |pr| .{ pr.formula, pr.steps },
             .suspended, .failed => return null,
         }
@@ -912,7 +934,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     };
     // a proof-carrying schema under a TRANSFER keeps its source-space AST twin (Prove.source_ast).
     const inst_source_proof: ?Expand.Proof = if (task.model != .universe and task.model != InternPool.Index.none and schema_steps != null)
-        switch (try expandProofCached(self, h, task.file, .universe, schema_fact.formula, schema_decl.theorem.local.steps, .{ .scope = inst.params })) {
+        switch (try expandProofCached(self, h, task.file, .universe, schema_fact.formula, schema_decl.theorem.local.steps, .{ .scope = inst.params }, &task.expansions[1])) {
             .ready => |src| src,
             .suspended, .failed => return null,
         }
