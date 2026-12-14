@@ -75,6 +75,13 @@ category and is now (d) below, scheduled last of the mechanism parts.
 **Blocked by: nothing.** The examples files are converted to `exercise` (`d2c2d56b`), so they
 no longer appear in the report at all — an exercise is not an askable node.
 
+**THE UNCITED SIDE IS DONE.** Every uncited `std/` theorem is now exercised, deleted as a
+restatement or scaffolding, or sits in one of the three PAINPOINTS 55 exerciser files
+(`complex/polynomial`, `real/polynomial`, `ring/isomorphism`). Rulings that governed it: an AATA
+citer means keep AND exercise; no AATA citer is NOT grounds for deletion — judge headline status
+on its merits. **What remains is the OVER-EXPORT side** — facts cited only from their own file,
+which want `lemma` — still to do. The figures below are the pre-sweep measurement.
+
 **THE TOOL FOR THIS IS BUILT:** `2b4m query cites` (rebuilt `10093843` on a parse-once citation
 index) reports, per fact, every citer at its step — so headline-vs-scaffolding is a read rather
 than a grep. `query cites <file>` is the per-file working view; a name whose citers are all its
