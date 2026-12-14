@@ -179,6 +179,7 @@ pub fn commit(self: *FactKV, io: std.Io, key: Key, fact: InternPool.Index) std.m
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
     try self.map.put(self.pool.arena, key, .{ .proven = fact });
+    @import("perf.zig").bump(.facts_published);
 }
 
 /// A SCHEMA (a fact WITH params) resolves through the fact table like any axiom/theorem, but
@@ -192,6 +193,7 @@ pub fn publishSchema(self: *FactKV, io: std.Io, key: Key, s: InternPool.Key.Sche
     defer self.lock.unlock(io);
     const index = try self.pool.mintSchema(s);
     try self.map.put(self.pool.arena, key, .{ .proven = index });
+    @import("perf.zig").bump(.facts_published);
     return index;
 }
 

@@ -46,6 +46,7 @@ const Schema = @import("ProveTask/Schema.zig");
 const Accelerants = @import("../Accelerants.zig");
 const Demand = @import("ProveTask/Demand.zig");
 const Expand = @import("Expand.zig");
+const perf = @import("../perf.zig");
 const Delaborate = @import("ProveTask/Delaborate.zig");
 
 const ProveTask = @This();
@@ -86,6 +87,9 @@ parent: ?FactKV.Key = null,
 instance: ?Instance = null,
 /// resumable production state; created on the first owning entry.
 st: ?*State = null,
+/// Is this task checking an accelerant's generated proof (an instance of a synthetic schema)?
+/// Decided on the first entry and cached; `--perf` counts the task's work as synthetic.
+synthetic: ?bool = null,
 
 /// A schema-instance production request. `args` are DURABLE (reify'd by the citer into
 /// `extra`) so they survive the payload and cross into the instance's own scratchpad.
@@ -272,7 +276,14 @@ fn runErased(self: *Context, payload: *anyopaque, h: *Engine.Handle) std.mem.All
 }
 
 pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocator.Error!void {
-    @import("../memtrack.zig").bump(&@import("../memtrack.zig").n_run_entries);
+    perf.bump(.prove_runs);
+    const synthetic = task.synthetic orelse blk: {
+        const is = if (task.instance) |inst| self.isSyntheticName(inst.schema_name) else false;
+        task.synthetic = is;
+        break :blk is;
+    };
+    if (synthetic) perf.beginSynthetic();
+    defer if (synthetic) perf.endSynthetic();
     // the fact's identity namespace is `(model, file)` — `.universe` for an ordinary proof,
     // model M for a transfer (so `(M,file) src.thm` is a distinct fact from the source).
     const ns = try self.interner.namespace(task.model, task.file);
@@ -724,7 +735,6 @@ fn expandProofCached(
 }
 
 fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.Index) std.mem.Allocator.Error!?*State {
-    @import("../memtrack.zig").cur_name = self.interner.stringBytes(task.name);
     const fid = self.fileOf(task.file) orelse {
         try demandDiag(self, task, "internal: prove into an undiscovered file", .{});
         return null;
@@ -815,7 +825,6 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // DEFINE EXPANSION (the lifecycle's first step — see Engine/Expand): the decl's AST is made
     // define-free BEFORE its read pass or elaboration ever sees it. Expanded onto the task arena.
     // A suspend returns null with `task.st` unset, so the resume re-locates and re-expands.
-    @import("../memtrack.zig").tag = 4;
     const d: State.Decl = switch (raw) {
         .axiom => |a| switch (try Expand.expandFormula(self, h, task.file, a.formula, .{ .model = task.model, .out_arena = ta })) {
             .ready => |f| .{ .axiom = .{ .formula = f } },
@@ -880,9 +889,6 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
 /// `ns` is the schema namespace and the body/steps resolve there. Never diagnoses (the
 /// citer validated arity/binding); returns the ready State.
 fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.Index, inst: Instance) std.mem.Allocator.Error!?*State {
-    @import("../memtrack.zig").cur_name = self.interner.stringBytes(inst.schema_name);
-    @import("../memtrack.zig").cur_instance = true;
-    defer @import("../memtrack.zig").cur_instance = false;
     // `ns` (the identity ns (model, file)) is stored as st.ns for the FactKV publish key;
     // resolution uses the schema file's universe ns + prove.model (below).
     const fid = self.fileOf(task.file).?; // demandParse ensured it's parsed
@@ -899,7 +905,6 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
             .suspended, .failed => return null,
         }
     else switch (blk: {
-        @import("../memtrack.zig").tag = 4;
         break :blk try Expand.expandFormula(self, h, task.file, schema_fact.formula, .{ .scope = inst.params, .model = task.model });
     }) {
         .ready => |f| .{ f, null },
@@ -1023,7 +1028,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
                 else => {
                     const arg1 = try ta.alloc(*const ast.Expr, 1);
                     arg1[0] = try b.nameExpr(gp.name);
-                    const call = try ta.create(ast.Expr);
+                    const call = try ast.createExpr(ta, .prove);
                     call.* = .{ .call = .{ .callee = b.symTok(q), .args = arg1 } };
                     try guards.append(ta, call);
                 },

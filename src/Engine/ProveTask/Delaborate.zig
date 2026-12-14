@@ -98,9 +98,7 @@ fn symTok(self: *Delaborate, sym: InternPool.Index) Token {
 }
 
 fn box(self: *Delaborate, e: ast.Expr) Allocator.Error!*const ast.Expr {
-    const mt = @import("../../memtrack.zig");
-    mt.noteNode(&mt.n_nodes_delaborate, &mt.bytes_delaborate, @sizeOf(ast.Expr));
-    const p = try self.arena.create(ast.Expr);
+    const p = try ast.createExpr(self.arena, .delaborate);
     p.* = e;
     return p;
 }
@@ -152,9 +150,6 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
     // so its AST is NOT context-free and must not be shared. Depth 0 catches the big wins (the
     // closed lemma-statement subterms repeated across a synthetic's steps).
     var memo: std.AutoHashMapUnmanaged(TermId, *const ast.Expr) = .empty;
-    // MEMSTATS: visits vs distinct TermIds in THIS go call (measures sharing delaborate loses).
-    var visits: usize = 0;
-    var distinct: std.AutoHashMapUnmanaged(TermId, void) = .empty;
     try work.append(a, .{ .expand = root });
     while (work.pop()) |frame| switch (frame) {
         .pop_bound => _ = self.bound.pop(),
@@ -164,8 +159,6 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
             if (self.shared_memo) |sm| sm.put(self.shared_memo_arena, id, built_ast) catch {};
         },
         .expand => |id| {
-            visits += 1;
-            _ = distinct.getOrPut(a, id) catch {};
             // DAG dedup hit (depth 0 only — see `memo`). Check the persistent cross-`go` memo
             // first (shared across this synthetic's delaborations), then the per-`go` memo.
             if (self.bound.items.len == 0) {
@@ -292,16 +285,6 @@ fn go(self: *Delaborate, root: TermId) Allocator.Error!*const ast.Expr {
             .bvar, .fvar => unreachable, // leaves never rebuild
         },
     };
-    {
-        const mt = @import("../../memtrack.zig");
-        const dcount = distinct.count();
-        mt.delab_visits += visits;
-        mt.delab_distinct += dcount;
-        if (visits > mt.delab_max_visits) {
-            mt.delab_max_visits = visits;
-            mt.delab_max_distinct = dcount;
-        }
-    }
     return results.items[0];
 }
 

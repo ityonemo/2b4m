@@ -184,6 +184,7 @@ pub const Handle = struct {
     /// when `t` completes it is moved back to the run queue and its `run` re-enters (it
     /// resumes from its own saved state — held in the Context / its payload).
     pub fn suspendOn(self: *Handle, t: TaskIndex) void {
+        @import("perf.zig").bump(.tasks_suspended);
         self.blocked_on = t;
     }
 };
@@ -224,6 +225,7 @@ pub fn rack(self: *Engine, task: Task) std.mem.Allocator.Error!TaskIndex {
     const index: TaskIndex = @enumFromInt(self.tasks.len);
     _ = try self.tasks.append(self.arena, task);
     self.racked += 1;
+    @import("perf.zig").bump(.tasks_racked);
     try self.run_queue.append(self.arena, index);
     self.idle.signal(self.io); // one runnable task: one sleeping worker
     return index;

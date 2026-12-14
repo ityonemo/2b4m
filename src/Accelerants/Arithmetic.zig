@@ -1869,7 +1869,7 @@ fn arithInductionLambda(site: *Site, b: *Accelerants.Builder, p_closed: TermId, 
     const bname = try common.displayName(site, x.name);
     const binders = try site.ctx.arena.alloc(ast.Binder, 1);
     binders[0] = .{ .name = b.tok(bname), .sort = b.sortTok(nat) };
-    const e = try site.ctx.arena.create(ast.Expr);
+    const e = try ast.createExpr(site.ctx.arena, .accelerant);
     e.* = .{ .lambda = .{ .tok = b.tok(InternPool.Index.none), .binders = binders, .body = body } };
     return e;
 }

@@ -143,6 +143,7 @@ pub const Kernel = struct {
     }
 
     fn checkInner(self: *Kernel, proof: Proof, goal: TermId, goal_loc: u32) Fail!void {
+        @import("perf.zig").add(.kernel_steps, proof.steps.len);
         for (proof.steps, 0..) |*step, i| {
             try self.checkStep(proof, step, @intCast(i));
         }

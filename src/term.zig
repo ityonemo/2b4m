@@ -97,6 +97,7 @@ pub const Pool = struct {
         if (gop.found_existing) return gop.key_ptr.*;
         const id: TermId = @enumFromInt(self.nodes.items.len);
         try self.nodes.append(self.arena, node);
+        @import("perf.zig").termNode();
         gop.key_ptr.* = id;
         return id;
     }
@@ -117,6 +118,7 @@ pub const Pool = struct {
             .app => .{ .app = app },
             .pred => .{ .pred = app },
         });
+        @import("perf.zig").termNode();
         gop.key_ptr.* = id;
         return id;
     }

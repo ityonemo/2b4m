@@ -40,6 +40,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
+const perf = @import("../perf.zig");
 const lexer = @import("../lexer.zig");
 const Token = lexer.Token;
 const InternPool = @import("../InternPool.zig");
@@ -407,9 +408,7 @@ const Expander = struct {
     }
 
     fn box(self: *Expander, e: ast.Expr) Allocator.Error!*const ast.Expr {
-        const mt = @import("../memtrack.zig");
-        mt.noteNode(&mt.n_nodes_expand, &mt.bytes_expand, @sizeOf(ast.Expr));
-        const p = try self.arena.create(ast.Expr);
+        const p = try ast.createExpr(self.arena, .expand);
         p.* = e;
         return p;
     }
@@ -425,11 +424,14 @@ const Expander = struct {
     /// `expandExprFresh` behind the per-run memo (see `memo`). A result is recorded only when
     /// the call raised no demand: a blocked expansion is partial, and its run is redone anyway.
     fn expandExpr(self: *Expander, root_e: *const ast.Expr, root_env: *const Env) Allocator.Error!*const ast.Expr {
-        @import("../memtrack.zig").noteTagFormula(@intFromPtr(root_e));
+        perf.bump(.expand_calls);
         const m = self.memo orelse return self.expandExprFresh(root_e, root_env);
         if (self.scope.items.len != 0) return self.expandExprFresh(root_e, root_env);
         const key: MemoKey = .{ .e = @intFromPtr(root_e), .env = @intFromPtr(root_env) };
-        if (m.get(key)) |hit| return hit;
+        if (m.get(key)) |hit| {
+            perf.bump(.expand_memo_hits);
+            return hit;
+        }
         const clean_before = self.blocker == null and !self.stalled and !self.failed;
         const out = try self.expandExprFresh(root_e, root_env);
         if (clean_before and self.blocker == null and !self.stalled and !self.failed) try m.put(self.ctx.gpa, key, out);
@@ -442,7 +444,6 @@ const Expander = struct {
 
     /// Expand `root_e` in the root env. Returns the (possibly shared) expanded tree.
     fn expandExprFresh(self: *Expander, root_e: *const ast.Expr, root_env: *const Env) Allocator.Error!*const ast.Expr {
-        @import("../memtrack.zig").bump(&@import("../memtrack.zig").n_expand_expr);
         var scratch: std.heap.ArenaAllocator = .init(self.ctx.gpa);
         defer scratch.deinit();
         const a = scratch.allocator();
@@ -892,17 +893,12 @@ fn init(ctx: *Context, h: ?*Engine.Handle, file: Index, opts: Options) Allocator
 
 /// Expand one expression (a stated formula, a `requires` precondition) in `file`'s context.
 pub fn expandFormula(ctx: *Context, h: *Engine.Handle, file: Index, e: *const ast.Expr, opts: Options) Allocator.Error!Outcome(*const ast.Expr) {
-    const mt = @import("../memtrack.zig");
-    mt.tag_calls[mt.tag] += 1;
     var x = (try init(ctx, h, file, opts)) orelse return .{ .ready = e }; // undiscovered file — the caller diagnoses
     const env = x.root();
     const out = try x.expandExpr(e, &env);
     return switch (x.finish()) {
         .ready => .{ .ready = out },
-        .suspended => blk: {
-            mt.tag_suspended[mt.tag] += 1;
-            break :blk .suspended;
-        },
+        .suspended => .suspended,
         .failed => .failed,
     };
 }
@@ -915,8 +911,6 @@ pub fn expandFormula(ctx: *Context, h: *Engine.Handle, file: Index, e: *const as
 /// Without this a `define` in the statement reaches the elaborator unexpanded and dies as an
 /// `unknown identifier` — the define registry is read HERE, never by Elab.
 pub fn expandStatedFormula(ctx: *Context, file: Index, e: *const ast.Expr, opts: Options) Allocator.Error!?*const ast.Expr {
-    @import("../memtrack.zig").tag = 6;
-    @import("../memtrack.zig").tag_calls[6] += 1;
     var x = (try init(ctx, null, file, opts)) orelse return e;
     const env = x.root();
     const out = try x.expandExpr(e, &env);
@@ -930,34 +924,17 @@ pub const Proof = struct { formula: *const ast.Expr, steps: []const ast.Step };
 
 /// Expand a proof-carrying decl (stated formula + steps) in `file`'s context.
 pub fn expandProof(ctx: *Context, h: *Engine.Handle, file: Index, formula: *const ast.Expr, steps: []const ast.Step, opts: Options) Allocator.Error!Outcome(Proof) {
-    @import("../memtrack.zig").bump(&@import("../memtrack.zig").n_expand_proof);
-    @import("../memtrack.zig").tag = 5;
-    @import("../memtrack.zig").tag_calls[5] += 1;
-    // discriminate a decl by its home file + the source formula pointer (stable per source decl).
-    @import("../memtrack.zig").noteExpandKey(@intCast(@intFromEnum(file) & 0xffffffff), @truncate(@intFromPtr(formula) >> 4));
+    perf.bump(.expand_proofs);
     var x = (try init(ctx, h, file, opts)) orelse return .{ .ready = .{ .formula = formula, .steps = steps } };
     const env = x.root();
     var memo: std.AutoHashMapUnmanaged(MemoKey, *const ast.Expr) = .empty;
     defer memo.deinit(ctx.gpa);
     x.memo = &memo;
-    const mt_before = @import("../memtrack.zig").n_expand_expr;
-    @import("../memtrack.zig").runBegin();
-    defer @import("../memtrack.zig").runEnd();
     const f = try x.expandExpr(formula, &env);
     const s = try x.expandSteps(steps, &env);
-    const mt_spent = @import("../memtrack.zig").n_expand_expr - mt_before;
-    const mt_key = (@as(u64, @intFromPtr(formula)) << 20) ^ (@as(u64, @intFromEnum(opts.model)) << 4) ^ @as(u64, @intFromBool(opts.out_arena != null));
     return switch (x.finish()) {
-        .ready => blk: {
-            @import("../memtrack.zig").noteProofRun(mt_key, mt_spent, false);
-            @import("../memtrack.zig").noteModelRun(@intFromEnum(opts.model), @intFromPtr(formula), mt_spent, opts.model == .universe);
-            break :blk .{ .ready = .{ .formula = f, .steps = s } };
-        },
-        .suspended => blk: {
-            @import("../memtrack.zig").tag_suspended[5] += 1;
-            @import("../memtrack.zig").noteProofRun(mt_key, mt_spent, true);
-            break :blk .suspended;
-        },
+        .ready => .{ .ready = .{ .formula = f, .steps = s } },
+        .suspended => .suspended,
         .failed => .failed,
     };
 }

@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const Token = @import("lexer.zig").Token;
+const perf = @import("perf.zig");
 
 /// A binder `x: S` or an INLINE-REFINED binder `x: S where inH` — the optional
 /// `guard` predicate-NAME mints an anonymous refined sort (`S` narrowed by inH,
@@ -61,6 +62,13 @@ pub const SchemaParam = struct {
         };
     }
 };
+
+/// Create a syntax node. Every `ast.Expr` is made here, so `--perf` counts each one, by the code
+/// that made it (`source`) and by what it is for (synthetic or natural; see `perf.zig`).
+pub fn createExpr(arena: std.mem.Allocator, comptime source: perf.Source) std.mem.Allocator.Error!*Expr {
+    perf.syntaxNode(source);
+    return arena.create(Expr);
+}
 
 pub const Expr = union(enum) {
     name: Token,

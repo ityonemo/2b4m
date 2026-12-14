@@ -186,6 +186,10 @@ ast_index: std.AutoHashMapUnmanaged(DeclKey, *const ast.Decl) = .empty,
 /// `registerDecl`, keep-first). The debug reprint (`2b4m debug accelerant`) locates a step's
 /// synthetic through this; the engine itself resolves synthetics by NAME via `ast_index`.
 synthetic_at: std.AutoHashMapUnmanaged(SyntheticKey, DeclKey) = .empty,
+/// The NAMES of every synthetic decl (`registerSynthetic`), so a task can ask "am I checking
+/// generated proof?" — `--perf` counts such work as synthetic. A synthetic name carries a
+/// `{hash}` no source identifier can spell, so a name alone settles it. Guarded by `ast_lock`.
+synthetic_names: std.AutoHashMapUnmanaged(InternPool.StrId, void) = .empty,
 /// DEFINE-EXPANSION CACHE (keyed by SOURCE FORMULA — see `ExpandKey`): a decl's body is
 /// `expandProof`'d by every instance/importer task, identically (expansion substitutes
 /// `define`s and shadows param NAMES, independent of a schema instance's args). Measured ~2.6x
@@ -475,7 +479,19 @@ pub fn registerSynthetic(self: *Context, file: FileId, loc: u32, model: InternPo
     self.ast_lock.lock();
     defer self.ast_lock.unlock();
     const gop = try self.synthetic_at.getOrPut(self.arena, .{ .file = file, .loc = loc, .model = model });
-    if (!gop.found_existing) gop.value_ptr.* = .{ .file = file, .name = name };
+    if (!gop.found_existing) {
+        gop.value_ptr.* = .{ .file = file, .name = name };
+        @import("perf.zig").bump(.synthetics_registered);
+    }
+    try self.synthetic_names.put(self.arena, name, {});
+}
+
+/// Is `name` a synthetic decl (one an accelerant generated)? See `synthetic_names`.
+pub fn isSyntheticName(self: *const Context, name: InternPool.StrId) bool {
+    const lock = @constCast(&self.ast_lock);
+    lock.lock();
+    defer lock.unlock();
+    return self.synthetic_names.contains(name);
 }
 
 /// The cached expansion for a decl (keyed by its source formula pointer), or null. Opaque:

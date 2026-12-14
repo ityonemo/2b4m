@@ -44,6 +44,7 @@ pub const query = @import("query.zig");
 pub const debug = @import("debug.zig");
 
 pub const ReadFileFn = Context.ReadFileFn;
+pub const perf = @import("perf.zig");
 
 /// MEMSTATS (TEMPORARY): print the top ctx.arena allocation sites. See memtrack.zig.
 pub fn memtrackReport() void {

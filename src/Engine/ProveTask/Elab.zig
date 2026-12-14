@@ -1795,19 +1795,19 @@ test "elab: pathologically deep spine does not overflow the C stack (task #92)" 
     // innermost: `le(a, a)` — a prop leaf.
     const a_tok = lexer.Token{ .tag = .identifier, .start = 0, .end = 0, .name = try w.interner.internString("a") };
     const le_tok = lexer.Token{ .tag = .identifier, .start = 0, .end = 0, .name = try w.interner.internString("le") };
-    const a_expr = try arena.create(ast.Expr);
+    const a_expr = try ast.createExpr(arena, .elaborate);
     a_expr.* = .{ .name = a_tok };
     const args = try arena.alloc(*const ast.Expr, 2);
     args[0] = a_expr;
     args[1] = a_expr;
-    const leaf = try arena.create(ast.Expr);
+    const leaf = try ast.createExpr(arena, .elaborate);
     leaf.* = .{ .call = .{ .callee = le_tok, .args = args } };
 
     const not_tok = lexer.Token{ .tag = .keyword_not, .start = 0, .end = 0 };
     var cur: *const ast.Expr = leaf;
     var d: usize = 0;
     while (d < depth) : (d += 1) {
-        const nxt = try arena.create(ast.Expr);
+        const nxt = try ast.createExpr(arena, .elaborate);
         nxt.* = .{ .not = .{ .tok = not_tok, .operand = cur } };
         cur = nxt;
     }

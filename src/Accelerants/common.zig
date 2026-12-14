@@ -248,6 +248,7 @@ pub const TautAst = struct {
         for (refs, toks) |r, *out| out.* = self.b.tok(r);
         const label = try self.p.freshNamed("taut");
         try block.append(self.p.ctx.arena, try self.b.claimStep(label, try self.b.termExpr(formula), .by, try internStrRt(self.p, rule), &.{}, toks));
+        @import("../perf.zig").bump(.tautology_steps);
         return label;
     }
 
@@ -261,6 +262,7 @@ pub const TautAst = struct {
     /// Wrap a filled OpenBlock as `assume formula { body } @label` in `parent`.
     pub fn finishBlock(self: *TautAst, parent: *std.ArrayList(ast.Step), blk: *OpenBlock, formula: TermId) CertError!void {
         try parent.append(self.p.ctx.arena, try self.b.assumeTerm(blk.label, formula, blk.body.items));
+        @import("../perf.zig").bump(.tautology_steps);
     }
 
     /// Restate an assume block's hypothesis `formula` as `[by hypothesis <blk>]`.

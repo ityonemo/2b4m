@@ -140,7 +140,7 @@ pub const Builder = struct {
     }
     /// A `name` expr referencing `name`.
     pub fn nameExpr(self: *Builder, name: StrId) Allocator.Error!*const ast.Expr {
-        const e = try self.arena.create(ast.Expr);
+        const e = try ast.createExpr(self.arena, .accelerant);
         e.* = .{ .name = self.tok(name) };
         return e;
     }
@@ -148,14 +148,14 @@ pub const Builder = struct {
     /// Delaborate a kernel term into a fresh AST sub-tree (via `Delaborate`), its symbols
     /// stamped FINAL — a term's symbols are already interpreted (see `symTok`).
     pub fn termExpr(self: *Builder, id: TermId) Allocator.Error!*const ast.Expr {
-        @import("memtrack.zig").bump(&@import("memtrack.zig").n_term_expr);
+        @import("perf.zig").bump(.term_expr_calls);
         try self.seen.append(self.arena, id);
         return Delaborate.runExactMemo(self.arena, self.pool, self.interner, id, self.loc, &self.delab_memo, self.arena);
     }
 
     /// `lhs -> rhs`.
     pub fn implies(self: *Builder, lhs: *const ast.Expr, rhs: *const ast.Expr) Allocator.Error!*const ast.Expr {
-        const e = try self.arena.create(ast.Expr);
+        const e = try ast.createExpr(self.arena, .accelerant);
         e.* = .{ .binary = .{ .op = .implies, .tok = self.tok(.none), .lhs = lhs, .rhs = rhs } };
         return e;
     }

@@ -34,6 +34,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../../ast.zig");
+const perf = @import("../../perf.zig");
 const lexer = @import("../../lexer.zig");
 const InternPool = @import("../../InternPool.zig");
 const StrId = InternPool.StrId;
@@ -512,9 +513,11 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
             // vocabulary). Which tactic is the union's business, not a word test here.
             if (self.tacticOf(c)) |tactic| {
                 var st = self.site();
+                perf.beginSynthetic();
                 const extra: Allocator.Error!?Engine.TaskIndex = switch (tactic) {
                     inline else => |a| a.read(&st, w, c),
                 };
+                perf.endSynthetic();
                 if (try extra) |blocker| return blocker;
             }
             var e = self.elab(w);
@@ -645,9 +648,11 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     if (self.tacticOf(c)) |tactic| {
         if (try self.demandCitedStatements(w, tactic, c)) |blocker| return blocker;
         var st = self.site();
+        perf.beginSynthetic();
         const extra: Allocator.Error!?Engine.TaskIndex = switch (tactic) {
             inline else => |a| a.read(&st, w, c),
         };
+        perf.endSynthetic();
         if (try extra) |blocker| return blocker;
     }
 
@@ -2730,9 +2735,6 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
         self.ctx.registerSynthetic(fid, c.rule.start, self.model, syn_name) catch return error.OutOfMemory; // by step AND space, for the debug reprint
         const schema_key = FactKV.Key{ .namespace = self.ns, .name = syn_name };
         if (self.ctx.facts.lookup(self.ctx.io, schema_key) == null) {
-            const mt = @import("../../memtrack.zig");
-            mt.n_synth_published += 1;
-            mt.noteSynthName(@truncate(@intFromEnum(syn_name)));
             _ = self.ctx.facts.publishSchema(self.ctx.io, schema_key, .{
                 .name = syn_name,
                 .file = self.file,
@@ -2884,6 +2886,8 @@ fn withGuardPremises(self: *Prove, kb: kernel.BlockId, loc: u32, instance: TermI
 fn produceAccelerant(self: *Prove, st: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim) Error!?Accelerants.Synthetic {
     const tactic = self.tacticOf(c) orelse
         return self.fail(c.rule.start, "unsupported by the demand prover: '{s}'", .{self.text(c.rule)});
+    perf.beginSynthetic();
+    defer perf.endSynthetic();
     return switch (tactic) {
         inline else => |a| a.certify(st, w, e, goal, c),
     };
@@ -3196,9 +3200,11 @@ fn admit(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim
         else => {
             const tactic = Tactic.of(word).?; // every non-engine word is a variant
             var st = self.site();
+            perf.beginSynthetic();
             const decided: Error!void = switch (tactic) {
                 inline else => |a| a.decide(&st, w, e, goal, c),
             };
+            perf.endSynthetic();
             decided catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Recover => {

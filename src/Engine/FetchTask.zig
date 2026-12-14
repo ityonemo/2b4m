@@ -413,14 +413,13 @@ fn resolveSortDemand(self: *Context, h: *Engine.Handle, file: InternPool.Index, 
 /// Elab.qualifierApp). Suspends (Unresolved) while the pass has demands outstanding.
 fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, source: []const u8, tok: lexer.Token, parent: InternPool.Index) ResolveError!InternPool.Index {
     const g0 = try guardParamName(self, 0);
-    const arg = try self.arena.create(ast.Expr);
+    const arg = try ast.createExpr(self.arena, .fetch);
     arg.* = .{ .name = .{ .tag = .identifier, .start = tok.start, .end = tok.start, .name = g0 } };
     const args = try self.arena.alloc(*const ast.Expr, 1);
     args[0] = arg;
-    const call = try self.arena.create(ast.Expr);
+    const call = try ast.createExpr(self.arena, .fetch);
     call.* = .{ .call = .{ .callee = tok, .args = args } };
     const scope_names = [_]InternPool.StrId{g0};
-    @import("../memtrack.zig").tag = 2;
     const expanded = switch (try Expand.expandFormula(self, h, file, call, .{ .scope = &scope_names, .symbolize_root = true })) {
         .ready => |x| x,
         .suspended, .failed => return error.Unresolved,
@@ -572,7 +571,6 @@ fn reifyGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, source:
     _ = name;
     const pnames = try self.arena.alloc(InternPool.StrId, params.len);
     for (params, pnames) |b, *o| o.* = b.name.name;
-    @import("../memtrack.zig").tag = 3;
     const body = switch (try Expand.expandFormula(self, h, file, requires, .{ .scope = pnames, .symbolize_root = true })) {
         .ready => |x| x,
         .suspended, .failed => return error.Unresolved,

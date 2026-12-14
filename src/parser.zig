@@ -275,7 +275,7 @@ fn collectAtoms(arena: std.mem.Allocator, e: *const ast.Expr, out: *std.ArrayLis
             },
             // `x != t` contributes the atom `x = t`; polarity is `evalUnder`'s business.
             .not_equal => {
-                const positive = try arena.create(ast.Expr);
+                const positive = try ast.createExpr(arena, .parser);
                 positive.* = .{ .binary = .{ .op = .equal, .tok = b.tok, .lhs = b.lhs, .rhs = b.rhs } };
                 for (out.items) |have| if (exprsEqual(have, positive)) return;
                 try out.append(arena, positive);
@@ -983,7 +983,7 @@ pub const Parser = struct {
         var args: std.ArrayList(*const ast.Expr) = .empty;
         for (slots) |pos| {
             if (pos >= params.len) continue;
-            const node = try self.arena.create(ast.Expr);
+            const node = try ast.createExpr(self.arena, .parser);
             node.* = .{ .name = params[pos].name };
             try args.append(self.arena, node);
         }
@@ -1009,7 +1009,7 @@ pub const Parser = struct {
                 q -= 1;
                 const one = try self.arena.alloc(ast.Binder, 1);
                 one[0] = params[q];
-                const node = try self.arena.create(ast.Expr);
+                const node = try ast.createExpr(self.arena, .parser);
                 node.* = .{ .quant = .{ .q = .forall, .tok = pred_name, .binders = one, .body = body } };
                 body = node;
             }
@@ -1028,7 +1028,7 @@ pub const Parser = struct {
             if (i == rec) continue;
             const c = clauses[i];
             if (c.guard orelse antecedentOf(c.body)) |g| {
-                const neg = try self.arena.create(ast.Expr);
+                const neg = try ast.createExpr(self.arena, .parser);
                 neg.* = .{ .not = .{ .tok = pred_name, .operand = g } };
                 body = try self.binary(.implies, pred_name, neg, body);
                 continue;
@@ -1041,7 +1041,7 @@ pub const Parser = struct {
                 pos -= 1;
                 if (pos >= params.len) continue;
                 if (!narrowsSlot(app.args[pos], params[pos])) continue;
-                const slot = try self.arena.create(ast.Expr);
+                const slot = try ast.createExpr(self.arena, .parser);
                 slot.* = .{ .name = params[pos].name };
                 const ne = try self.binary(.not_equal, pred_name, slot, app.args[pos]);
                 body = try self.binary(.implies, pred_name, ne, body);
@@ -1054,7 +1054,7 @@ pub const Parser = struct {
             k -= 1;
             const one = try self.arena.alloc(ast.Binder, 1);
             one[0] = params[k];
-            const node = try self.arena.create(ast.Expr);
+            const node = try ast.createExpr(self.arena, .parser);
             node.* = .{ .quant = .{ .q = .forall, .tok = pred_name, .binders = one, .body = body } };
             body = node;
         }
@@ -1116,7 +1116,7 @@ pub const Parser = struct {
 
     /// `<f>Grounded(args…)` — one application of the generated predicate.
     fn groundedCall(self: *Parser, pred_name: Token, args: []const *const ast.Expr) ParseError!*const ast.Expr {
-        const node = try self.arena.create(ast.Expr);
+        const node = try ast.createExpr(self.arena, .parser);
         node.* = .{ .call = .{ .callee = pred_name, .args = try self.arena.dupe(*const ast.Expr, args) } };
         return node;
     }
@@ -1187,7 +1187,7 @@ pub const Parser = struct {
             k -= 1;
             const one = try self.arena.alloc(ast.Binder, 1);
             one[0] = binders.items[k];
-            const node = try self.arena.create(ast.Expr);
+            const node = try ast.createExpr(self.arena, .parser);
             node.* = .{ .quant = .{ .q = .forall, .tok = name, .binders = one, .body = body } };
             body = node;
         }
@@ -1232,7 +1232,7 @@ pub const Parser = struct {
             if (arg.* == .name and arg.name.name == params[pos].name.name) continue; // bare param: no condition
             const slot = try self.positionalBinder(name, pos);
             try addBinder(self.arena, binders, slot);
-            const slot_ref = try self.arena.create(ast.Expr);
+            const slot_ref = try ast.createExpr(self.arena, .parser);
             slot_ref.* = .{ .name = slot.name };
             try conds.append(self.arena, try self.binary(.equal, name, slot_ref, arg));
         }
@@ -1254,7 +1254,7 @@ pub const Parser = struct {
         for (app.args, 0..) |arg, pos| {
             if (pos >= params.len) break;
             if (arg.* == .name and arg.name.name == params[pos].name.name) continue; // bare param narrows nothing
-            const slot = try self.arena.create(ast.Expr);
+            const slot = try ast.createExpr(self.arena, .parser);
             slot.* = .{ .name = params[pos].name };
             // A PATTERN BINDS ITS OWN VARIABLES, distinct from the parameters even when
             // spelled the same: `f(i, j, succ(k))` against the declaration `f(i, j, k)` means
@@ -1310,7 +1310,7 @@ pub const Parser = struct {
                 fb -= 1;
                 const one = try self.arena.alloc(ast.Binder, 1);
                 one[0] = fresh_binders.items[fb];
-                const node = try self.arena.create(ast.Expr);
+                const node = try ast.createExpr(self.arena, .parser);
                 node.* = .{ .quant = .{ .q = .exists, .tok = name, .binders = one, .body = eq } };
                 eq = node;
             }
@@ -1335,7 +1335,7 @@ pub const Parser = struct {
             i -= 1;
             const one = try self.arena.alloc(ast.Binder, 1);
             one[0] = params[i];
-            const node = try self.arena.create(ast.Expr);
+            const node = try ast.createExpr(self.arena, .parser);
             node.* = .{ .quant = .{ .q = .forall, .tok = name, .binders = one, .body = body } };
             body = node;
         }
@@ -1411,13 +1411,13 @@ pub const Parser = struct {
         // existence: exists v; <arms at v>
         const one_v = try self.arena.alloc(ast.Binder, 1);
         one_v[0] = witness;
-        const ex_node = try self.arena.create(ast.Expr);
+        const ex_node = try ast.createExpr(self.arena, .parser);
         ex_node.* = .{ .quant = .{ .q = .exists, .tok = name, .binders = one_v, .body = ex_inner } };
 
         // uniqueness: forall v w; <at v> -> <at w> -> v = w
-        const v_ref = try self.arena.create(ast.Expr);
+        const v_ref = try ast.createExpr(self.arena, .parser);
         v_ref.* = .{ .name = witness.name };
-        const w_ref = try self.arena.create(ast.Expr);
+        const w_ref = try ast.createExpr(self.arena, .parser);
         w_ref.* = .{ .name = other.name };
         const same = try self.binary(.equal, name, v_ref, w_ref);
         const un_body = try self.binary(.implies, name, at_v, try self.binary(.implies, name, at_w, same));
@@ -1533,7 +1533,7 @@ pub const Parser = struct {
     /// Matches on the CALLEE name only — every application of `f` in a single clause is the
     /// same value, since the clause is stated at the declaration's parameters.
     fn replaceApplication(self: *Parser, e: *const ast.Expr, symbol: InternPool.StrId, to: Token) ParseError!*const ast.Expr {
-        const node = try self.arena.create(ast.Expr);
+        const node = try ast.createExpr(self.arena, .parser);
         switch (e.*) {
             .call => |c| {
                 if (c.callee.name == symbol and c.callee.qualifier == InternPool.StrId.none) {
@@ -1578,7 +1578,7 @@ pub const Parser = struct {
             i -= 1;
             const one = try self.arena.alloc(ast.Binder, 1);
             one[0] = binders[i];
-            const node = try self.arena.create(ast.Expr);
+            const node = try ast.createExpr(self.arena, .parser);
             node.* = .{ .quant = .{ .q = q, .tok = tok, .binders = one, .body = body } };
             body = node;
         }
@@ -1624,7 +1624,7 @@ pub const Parser = struct {
     /// `out` with every free `.name` leaf spelled `from` respelled as `to`. Structural, no
     /// capture analysis — a definition clause's guard has no binders of its own.
     fn renameFreeName(self: *Parser, e: *const ast.Expr, from: InternPool.StrId, to: Token) ParseError!*const ast.Expr {
-        const node = try self.arena.create(ast.Expr);
+        const node = try ast.createExpr(self.arena, .parser);
         switch (e.*) {
             .name => |n| {
                 if (n.name != from) return e;
@@ -1665,7 +1665,7 @@ pub const Parser = struct {
     }
 
     fn binary(self: *Parser, op: ast.Expr.BinOp, tok: Token, lhs: *const ast.Expr, rhs: *const ast.Expr) ParseError!*const ast.Expr {
-        const node = try self.arena.create(ast.Expr);
+        const node = try ast.createExpr(self.arena, .parser);
         node.* = .{ .binary = .{ .op = op, .tok = tok, .lhs = lhs, .rhs = rhs } };
         return node;
     }
@@ -2182,7 +2182,7 @@ pub const Parser = struct {
                 const when_tok = self.tok;
                 _ = self.advance();
                 guard = try self.parseExpr();
-                const node = try self.arena.create(ast.Expr);
+                const node = try ast.createExpr(self.arena, .parser);
                 node.* = .{ .binary = .{ .op = .implies, .tok = when_tok, .lhs = guard.?, .rhs = clause } };
                 formula = node;
             }
@@ -2650,7 +2650,7 @@ pub const Parser = struct {
             i -= 1;
             const one = try self.arena.alloc(ast.Binder, 1);
             one[0] = binders.items[i];
-            const node = try self.arena.create(ast.Expr);
+            const node = try ast.createExpr(self.arena, .parser);
             node.* = .{ .quant = .{ .q = .forall, .tok = name, .binders = one, .body = formula } };
             formula = node;
         }
@@ -3077,7 +3077,7 @@ pub const Parser = struct {
     // --- expressions ---
 
     fn newExpr(self: *Parser, e: ast.Expr) ParseError!*const ast.Expr {
-        const p = try self.arena.create(ast.Expr);
+        const p = try ast.createExpr(self.arena, .parser);
         p.* = e;
         return p;
     }
@@ -3463,16 +3463,16 @@ test "conditionsCoverPropositionally recognizes the covering shapes, and only th
     const one_tok: Token = .{ .tag = .identifier, .start = 0, .end = 1, .name = @enumFromInt(3), .qualifier = .none };
     const lt_tok: Token = .{ .tag = .identifier, .start = 0, .end = 1, .name = @enumFromInt(4), .qualifier = .none };
 
-    const n = try arena.create(ast.Expr);
+    const n = try ast.createExpr(arena, .parser);
     n.* = .{ .name = n_tok };
-    const z = try arena.create(ast.Expr);
+    const z = try ast.createExpr(arena, .parser);
     z.* = .{ .name = z_tok };
-    const one = try arena.create(ast.Expr);
+    const one = try ast.createExpr(arena, .parser);
     one.* = .{ .name = one_tok };
 
-    const n_eq_z = try arena.create(ast.Expr);
+    const n_eq_z = try ast.createExpr(arena, .parser);
     n_eq_z.* = .{ .binary = .{ .op = .equal, .tok = n_tok, .lhs = n, .rhs = z } };
-    const n_ne_z = try arena.create(ast.Expr);
+    const n_ne_z = try ast.createExpr(arena, .parser);
     n_ne_z.* = .{ .binary = .{ .op = .not_equal, .tok = n_tok, .lhs = n, .rhs = z } };
 
     // 1. two-way complementarity — the dominant corpus shape
@@ -3481,18 +3481,18 @@ test "conditionsCoverPropositionally recognizes the covering shapes, and only th
     // 2. a PREDICATE split: p(n) against not p(n)
     const p_args = try arena.alloc(*const ast.Expr, 1);
     p_args[0] = n;
-    const p_of_n = try arena.create(ast.Expr);
+    const p_of_n = try ast.createExpr(arena, .parser);
     p_of_n.* = .{ .call = .{ .callee = lt_tok, .args = p_args } };
-    const not_p = try arena.create(ast.Expr);
+    const not_p = try ast.createExpr(arena, .parser);
     not_p.* = .{ .not = .{ .tok = n_tok, .operand = p_of_n } };
     try testing.expect(conditionsCoverPropositionally(arena, &.{ p_of_n, not_p }));
 
     // 3. `swap`'s THREE-WAY split: x = A, x = B, (x != A and x != B)
-    const n_eq_one = try arena.create(ast.Expr);
+    const n_eq_one = try ast.createExpr(arena, .parser);
     n_eq_one.* = .{ .binary = .{ .op = .equal, .tok = n_tok, .lhs = n, .rhs = one } };
-    const n_ne_one = try arena.create(ast.Expr);
+    const n_ne_one = try ast.createExpr(arena, .parser);
     n_ne_one.* = .{ .binary = .{ .op = .not_equal, .tok = n_tok, .lhs = n, .rhs = one } };
-    const neither = try arena.create(ast.Expr);
+    const neither = try ast.createExpr(arena, .parser);
     neither.* = .{ .binary = .{ .op = .and_op, .tok = n_tok, .lhs = n_ne_z, .rhs = n_ne_one } };
     try testing.expect(conditionsCoverPropositionally(arena, &.{ n_eq_z, n_eq_one, neither }));
 
@@ -3501,7 +3501,7 @@ test "conditionsCoverPropositionally recognizes the covering shapes, and only th
     const lt_args = try arena.alloc(*const ast.Expr, 2);
     lt_args[0] = one;
     lt_args[1] = n;
-    const one_lt_n = try arena.create(ast.Expr);
+    const one_lt_n = try ast.createExpr(arena, .parser);
     one_lt_n.* = .{ .call = .{ .callee = lt_tok, .args = lt_args } };
     try testing.expect(!conditionsCoverPropositionally(arena, &.{ n_eq_z, one_lt_n }));
 

@@ -293,7 +293,6 @@ pub fn elaborateFactStatement(
     }
     // DEFINE EXPANSION first (see Engine/Expand): the statement is made define-free before its
     // read pass or elaboration sees it.
-    @import("../../memtrack.zig").tag = 1;
     const formula = switch (try Expand.expandFormula(self, h, file, fact.formula, .{ .model = model })) {
         .ready => |f| f,
         .suspended => return .suspended,

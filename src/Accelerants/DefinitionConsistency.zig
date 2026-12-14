@@ -313,7 +313,7 @@ fn predicateLambda(site: *Site, b: *Accelerants.Builder, p: Peeled) Error!*const
     const binders = try site.ctx.arena.alloc(ast.Binder, 2);
     binders[0] = .{ .name = b.tok(try common.displayName(site, p.k.name)), .sort = b.sortTok(p.k.sort) };
     binders[1] = .{ .name = b.tok(try common.displayName(site, p.n.name)), .sort = b.sortTok(p.n.sort) };
-    const e = try site.ctx.arena.create(ast.Expr);
+    const e = try ast.createExpr(site.ctx.arena, .accelerant);
     e.* = .{ .lambda = .{ .tok = b.tok(InternPool.Index.none), .binders = binders, .body = try b.termExpr(p.consequent) } };
     return e;
 }
