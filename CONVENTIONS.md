@@ -9,10 +9,10 @@
 | operations, predicates | camelCase | `lessThan`, `isPrime` |
 | axioms, theorems, lemmas, exercises, facts | camelCase | `addIsCommutative` |
 | proof labels | kebab-case | `@induction-step` |
-| variables | snake_case; sets capitalized | `high_word`, `A` |
+| variables | snake_case; sets and the threshold `N` capitalized | `high_word`, `A`, `N` |
 | theory imports | snake_case | `heine_borel`, `rat_poly` |
 
-Only variables and theory imports are snake_case, and set variables are capitalized.
+Only variables and theory imports are snake_case; set variables and the threshold `N` are capitalized.
 
 Every constant is SCREAMING_CASE. The exceptions are `pi`, `e` and `i`.
 
@@ -75,7 +75,7 @@ A second spelling of an existing symbol takes that symbol's name: what was `at_m
 
 ## Variables
 
-Variables are snake_case, except sets (below).
+Variables are snake_case, except sets (below) and the threshold `N`, which are capitalized.
 
 A variable with a role is named for the role: `pivot`, `delta`, `epsilon`.
 
