@@ -162,7 +162,7 @@ fn clauseIsExplicit(e: *const ast.Expr, name: lexer.Token) bool {
         else => return false,
     };
     return switch (eq.lhs.*) {
-        .call => |c| c.callee.name == name.name,
+        .call => |c| c.callee.name == name.name and c.callee.qualifier == InternPool.StrId.none,
         .name => |n| n.name == name.name,
         else => false,
     };
@@ -187,7 +187,7 @@ fn collectRecursiveCalls(
 ) std.mem.Allocator.Error!void {
     switch (e.*) {
         .call => |c| {
-            if (c.callee.name == name.name) try out.append(arena, c);
+            if (c.callee.name == name.name and c.callee.qualifier == InternPool.StrId.none) try out.append(arena, c);
             for (c.args) |a| try collectRecursiveCalls(arena, a, name, out);
         },
         .binary => |b| {
@@ -387,7 +387,7 @@ fn clauseRhs(e: *const ast.Expr) ?*const ast.Expr {
 fn findApplication(e: *const ast.Expr, name: lexer.Token) ?ast.Expr.Call {
     switch (e.*) {
         .call => |c| {
-            if (c.callee.name == name.name) return c;
+            if (c.callee.name == name.name and c.callee.qualifier == InternPool.StrId.none) return c;
             for (c.args) |a| if (findApplication(a, name)) |f| return f;
             return null;
         },
@@ -4253,6 +4253,32 @@ test "collectRecursiveCalls finds every self-call on the RHS, in order" {
     try collectRecursiveCalls(arena, rhs, nm, &calls);
     // TWO calls, and neither is the LHS's own `fib(k)` — the RHS only
     try testing.expectEqual(@as(usize, 2), calls.items.len);
+}
+
+test "a QUALIFIED call of the same name is not a self-call" {
+    // `rational.add` inside the block defining `add` is the imported operation, not a
+    // recursion, so the block owes no `termination:`.
+    const source =
+        \\theory rational <<< "std/rational.b4m"
+        \\sort Nat
+        \\sort Rat = rational.Rat
+        \\sort RatPoly
+        \\oper coeff(p: RatPoly, i: Nat) => Rat
+        \\oper add(p: RatPoly, q: RatPoly) => RatPoly:
+        \\  coeff(add(p, q), i) = rational.add(coeff(p, i), coeff(q, i)).
+        \\  existence: addExists,
+        \\  uniqueness: addIsDetermined
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var ip: InternPool = try .init(arena);
+    var sink: Diagnostics.Sink = .init(arena);
+    var p: Parser = .initInterning(arena, source, &sink, &ip);
+    _ = try p.parseFile();
+    for (sink.list.items) |d| std.debug.print("  @{d}: {s}\n", .{ d.offset, d.message });
+    try testing.expectEqual(0, sink.list.items.len);
 }
 
 test "an ARROW-guarded clause states its condition like `when` does" {

@@ -79,9 +79,6 @@ a ruling:
   their files already declare.
 - **`design/conventions.md`** still names an import after its full path; reconcile it with
   `CONVENTIONS.md`.
-- **Engine:** a definition clause that calls `other.add` inside a block defining `add` is
-  rejected as recursive, because the check compares spellings. Calls go through a suffixed
-  alias (`addRat`).
 
 ### 1(h). A DIFF-AUDITING SCRIPT for commit time
 
