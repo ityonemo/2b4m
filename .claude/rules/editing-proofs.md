@@ -11,7 +11,7 @@ A `.b4m` proof is a 3-space-indented block structure, often several hundred line
 commonly holds two or more NEAR-IDENTICAL proofs (a forward lemma and its mirror; a theorem and
 its variant at another sort). That combination defeats text-level editing in a specific, repeatable
 way. These rules exist because working proofs have been destroyed by it — twice in one session,
-each time a proof that had already printed `facts proven`.
+each time a proof that had already printed `facts proved`.
 
 ## COMMIT A GREEN PROOF BEFORE TOUCHING IT AGAIN
 

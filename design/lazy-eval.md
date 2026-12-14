@@ -61,7 +61,7 @@ transitive reference closure of what it needs is demanded FIRST.
 
 **An incorrect proof that is never evaluated is never caught.** If nothing demands a
 theorem, its proof is not checked. A file whose only content is a schema reports
-`0 facts proven` and exits 0, because a schema body is checked at its INSTANTIATIONS —
+`0 facts proved` and exits 0, because a schema body is checked at its INSTANTIATIONS —
 so an uninstantiated schema is as unverified as a hole while looking green, and silent
 about it.
 

@@ -87,7 +87,7 @@ them in order; every failure is reported as `file:line:col: error:
 <message>` on stderr, and success prints one summary line:
 
 ```
-OK: 18 declarations, 6 facts proven
+OK: 18 declarations, 6 facts proved
 ```
 
 **One theorem.** `2b4m check <file> <theorem>` proves only that theorem and
@@ -95,14 +95,14 @@ whatever it cites — the file's other proofs never run. That is the iteration
 loop for a long file (pair it with `--fast`). A name that is not there is
 `reference not found`; a SCHEMA is reported as checked at its instantiations
 (it has no proof of its own to run); an axiom is a legitimate target — its
-statement is elaborated, and the run says `0 facts proven`.
+statement is elaborated, and the run says `0 facts proved`.
 
 **A directory.** `2b4m check <dir>` checks every `.b4m` and `.md` under it,
 recursively, in ONE engine pass — so a fact two files cite is proved once, not
 once per file — and prints one aggregate line:
 
 ```
-OK: 47 files, 1862 declarations, 468 facts proven
+OK: 47 files, 1862 declarations, 468 facts proved
 ```
 
 A `.md` with no ```` ```2b4m ```` block parses to nothing and costs nothing. A
@@ -117,7 +117,7 @@ uses` cannot:
 
 ```
 $ 2b4m check examples/gauss.b4m gaussSum --axioms
-OK: 72 declarations, 1 facts proven
+OK: 72 declarations, 1 facts proved
   — rests on 7 axiom(s):
       sumToZero  (examples/gauss.b4m:44)
       sumToSucc  (examples/gauss.b4m:45)
@@ -2028,7 +2028,7 @@ trust policy, **certificate first, accelerated fallback**:
    By default this is a **hard error** — the goal must certify. Only under
    `--fast` is the accelerated verdict accepted (without a derivation); its name
    then **marks** the theorem accelerated, transitively through citations, and the
-   summary discloses it: `6 facts proven (1 accelerated:
+   summary discloses it: `6 facts proved (1 accelerated:
    arithmetic)` under a loud not-fully-verified banner.
 
 A failed tactic never marks anything accelerated: wrong goals produce located errors
