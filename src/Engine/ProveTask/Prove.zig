@@ -106,6 +106,8 @@ task_arena: *std.heap.ArenaAllocator,
 /// The allocator this task's code uses: `task_arena`'s, or under `--perf-memory` that same
 /// arena behind a `task` counter. Everything that dies at conclusion goes through this.
 task_alloc: std.mem.Allocator,
+/// `elaborateExpr`'s stacks, reused by every elaboration this task runs (see `Elab.Stacks`).
+elab_stacks: Elab.Stacks,
 /// SYNTHESIS CERTIFICATE CACHE, keyed by the accelerant step's `loc` (the rule-token offset).
 /// This task RE-DRIVES its whole walk on every resume (~29x), re-running each accelerant's
 /// producer — which delaborates the entire synthetic proof into `ast.Expr` nodes (the measured
@@ -215,7 +217,7 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
     const p = try task_alloc.create(Prove);
     const pool = try task_alloc.create(term.Pool);
     pool.* = .init(task_alloc, ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
-    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .source = source, .file = file, .ns = ns };
+    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .elab_stacks = .{ .alloc = task_alloc }, .source = source, .file = file, .ns = ns };
     p.known = .{ .blocks = &p.low_blocks };
     // kernel block 0 = the root proof body; sealed in finish().
     try p.low_blocks.append(task_alloc, .{
@@ -259,6 +261,7 @@ pub fn deinit(self: *Prove) void {
 
 pub fn elab(self: *Prove, w: *const Walk) Elab {
     var e = Elab.init(self.ta(), self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, self.source, w, self.ns, &self.fresh_counter);
+    e.stacks = &self.elab_stacks;
     e.schema_args = self.schema_args; // null in an ordinary proof; set for a schema instance
     e.model = self.model; // .universe (identity) in an ordinary proof; M for a model transfer
     // obligations are checked in the PROCESS pass only (a read-pass elaboration is redone there).

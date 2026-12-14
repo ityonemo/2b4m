@@ -448,6 +448,7 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     // the goal elaborates into the PROOF's scratchpad (st.prove.pool) — the same pool
     // its steps and the kernel check use, and that it reifies back from at publish.
     var e = Elab.init(self.arena, self.io, self, self.interner, &self.idents, st.prove.pool, self.sink, st.source, st.walk, st.prove.ns, &st.prove.fresh_counter);
+    e.stacks = &st.prove.elab_stacks;
     e.schema_args = st.prove.schema_args; // resolve schema params (null in ordinary proofs)
     e.model = st.prove.model; // remap source globals for a model transfer (identity else)
     // a guarded application in the STATEMENT owes its obligation just as one in a step does —
@@ -987,6 +988,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
         // a schema-scoped, model-aware Elab to resolve each param's sort token to its image.
         var sort_walk = Walk.init(ta, self.interner, source, self.sink);
         var se = Elab.init(ta, self.io, self, self.interner, &self.idents, prove.pool, self.sink, source, &sort_walk, resolve_ns, &prove.fresh_counter);
+        se.stacks = &prove.elab_stacks;
         se.model = task.model;
         var guards: std.ArrayList(*const ast.Expr) = .empty; // in param order (outermost first)
         // the guarded params: each schema value param at its sort token's image, then the EXTRA
