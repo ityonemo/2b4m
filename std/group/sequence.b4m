@@ -58,37 +58,30 @@ axiom productUpToSucc:
 //
 // `Seq` above is a fresh abstract sort, so the "a sequence with these entries EXISTS"
 // clauses of std/function/sequence.b4m are not inherited — they are postulates about a sequence
-// sort, and this file must state its own. They are stated in the SAME shape, so the model
-// below can nominate each as the discharger of its std/function/sequence.b4m twin, which is what
-// lets a caller reach them through `SeqIsASequence`.
-//
-// Why they cannot simply be transferred: a model transfers THEOREMS, and discharges the
-// source's AXIOMS — an axiom is what the model must establish, not what it may inherit.
-// These are the model's obligations, met here.
+// sort, and this file must state its own. They speak of ENTRIES: what the product of a built
+// sequence comes to is proved below (`seqSingleton`, `seqConcat`). That is the shape
+// std/peano/indexed.b4m asks of a list, so a model onto it discharges axioms with axioms, and
+// such a model still composes with another one.
 
-// The SINGLETON [a]: its first entry is a, and its length-one product is a.
-axiom seqSingleton:
-  forall a: Group; exists s: Seq; at(s, ZERO) = a and productUpTo(s, succ(ZERO)) = a
+// The SINGLETON [a]: its first entry is a.
+axiom singletonExists: forall a: Group; exists s: Seq; at(s, ZERO) = a
 
 // The PREPEND a :: s: head a, tail s shifted up by one.
 axiom seqPrepend:
   forall a: Group; forall s: Seq; exists prepended: Seq;
     at(prepended, ZERO) = a and (forall i: Nat; at(prepended, succ(i)) = at(s, i))
 
-// CONCATENATION: the first j entries of s followed by the first k of t — the product over
-// the join is the product of the two pieces. This is what "σ = σ₁⋯σ_m and σ = τ₁⋯τ_n, so
-// 1 = τ₁⋯τ_n·σ_m⁻¹⋯σ₁⁻¹" needs.
-axiom seqConcat:
+// CONCATENATION: the first j entries of s followed by the first k of t.
+axiom concatenationExists:
   forall s: Seq; forall t: Seq; forall j: Nat; forall k: Nat; exists concatenation: Seq;
     (forall i: Nat; lessThan(i, j) -> at(concatenation, i) = at(s, i)) and
-    (forall i: Nat; lessThan(i, k) -> at(concatenation, add(j, i)) = at(t, i)) and
-    productUpTo(concatenation, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+    (forall i: Nat; lessThan(i, k) -> at(concatenation, add(j, i)) = at(t, i))
 
 // REVERSAL: the INVERSES of the first n entries of s, in reverse order. Its product is the
 // reversed product of inverses (`reversedProductUpTo`, below), and the entry clause lets a
 // per-entry hypothesis that inverses keep (e.g. "every entry is a transposition") carry over.
-// That clause is what makes this more than `reversedProductUpTo`: the value alone cannot be concatenated with
-// another sequence, and an even/odd parity argument needs exactly that.
+// That clause is what makes this more than `reversedProductUpTo`: the value alone cannot be
+// concatenated with another sequence, and an even/odd parity argument needs exactly that.
 axiom seqReverse:
   forall s: Seq; forall n: Nat; exists reversed: Seq;
     (forall i: Nat; lessThan(i, n) -> at(reversed, i) = inverse(at(s, sub(n, succ(i))))) and
@@ -115,6 +108,10 @@ axiom reversedProductSucc:
 intheory inverseIdentity
 intheory inverseOfProduct
 intheory translatedSequenceExists
+intheory aPrefixProductDependsOnItsEntries
+intheory aProductSplitsAtAnIndex
+intheory seqSingleton
+intheory seqConcat
 
 // -- the identity is its own inverse ----------------------------------------
 model SeqIsASequence {
@@ -442,4 +439,406 @@ proof
     forall g: Group; forall s: Seq; forall m: Nat; exists translated: Seq; forall j: Nat;
       lessThan(j, m) -> at(translated, j) = op(g, at(s, j))
     [by generalize generalize-g]
+qed
+
+// -- the products of the built sequences ----------------------------------------------------
+
+// Two sequences with the same first n entries have the same length-n product. Induction on n: both
+// products unfold to the same shorter product times the same last entry.
+theorem aPrefixProductDependsOnItsEntries:
+  forall s: Seq; forall t: Seq; forall n: Nat;
+    (forall i: Nat; lessThan(i, n) -> at(s, i) = at(t, i)) -> productUpTo(s, n) = productUpTo(t, n)
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @s-at-zero |
+            productUpTo(s, ZERO) = E
+            [using specialize productUpToZero(s)]
+          @t-at-zero |
+            productUpTo(t, ZERO) = E
+            [using specialize productUpToZero(t)]
+          @products-agree-at-zero |
+            productUpTo(s, ZERO) = productUpTo(t, ZERO)
+            [using simplify s-at-zero t-at-zero]
+          @base-case |
+            (forall i: Nat; lessThan(i, ZERO) -> at(s, i) = at(t, i)) ->
+            productUpTo(s, ZERO) = productUpTo(t, ZERO)
+            [using tautology products-agree-at-zero]
+          @induction-step |
+            fix k: Nat {
+              @given-inductive-hypothesis |
+                assume (forall i: Nat; lessThan(i, k) -> at(s, i) = at(t, i)) ->
+                  productUpTo(s, k) = productUpTo(t, k) {
+                  @inductive-hypothesis |
+                    (forall i: Nat; lessThan(i, k) -> at(s, i) = at(t, i)) ->
+                    productUpTo(s, k) = productUpTo(t, k)
+                    [by hypothesis given-inductive-hypothesis]
+                  @given-entries-agree |
+                    assume forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = at(t, i) {
+                      @entries-agree |
+                        forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = at(t, i)
+                        [by hypothesis given-entries-agree]
+                      @generalize-i |
+                        fix i: Nat {
+                          @given-i-below-k |
+                            assume lessThan(i, k) {
+                              @i-below-k |
+                                lessThan(i, k)
+                                [by hypothesis given-i-below-k]
+                              @i-below-succ-k |
+                                lessThan(i, succ(k))
+                                [using specialize peano.lessThanSuccRight(i, k) i-below-k]
+                              @conclusion-entries-agree-at-i |
+                                at(s, i) = at(t, i)
+                                [using specialize entries-agree(i) i-below-succ-k]
+                            }
+                          @i-below-k-implies-entries-agree-at-i |
+                            lessThan(i, k) -> at(s, i) = at(t, i)
+                            [by discharge given-i-below-k]
+                        }
+                      @entries-agree-below-k |
+                        forall i: Nat; lessThan(i, k) -> at(s, i) = at(t, i)
+                        [by generalize generalize-i]
+                      @products-agree-at-k |
+                        productUpTo(s, k) = productUpTo(t, k)
+                        [by modus_ponens inductive-hypothesis entries-agree-below-k]
+                      @k-below-succ-k |
+                        lessThan(k, succ(k))
+                        [using specialize peano.lessThanSelf(k)]
+                      @last-entries-agree |
+                        at(s, k) = at(t, k)
+                        [using specialize entries-agree(k) k-below-succ-k]
+                      @s-unfolds |
+                        productUpTo(s, succ(k)) = op(productUpTo(s, k), at(s, k))
+                        [using specialize productUpToSucc(s, k)]
+                      @t-unfolds |
+                        productUpTo(t, succ(k)) = op(productUpTo(t, k), at(t, k))
+                        [using specialize productUpToSucc(t, k)]
+                      @conclusion-products-agree-at-succ-k |
+                        productUpTo(s, succ(k)) = productUpTo(t, succ(k))
+                        [using simplify s-unfolds t-unfolds products-agree-at-k last-entries-agree]
+                    }
+                  @entries-agree-implies-products-agree |
+                    (forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = at(t, i)) ->
+                    productUpTo(s, succ(k)) = productUpTo(t, succ(k))
+                    [by discharge given-entries-agree]
+                }
+              @induction-step-at-k |
+                ((forall i: Nat; lessThan(i, k) -> at(s, i) = at(t, i)) ->
+                 productUpTo(s, k) = productUpTo(t, k)) ->
+                (forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = at(t, i)) ->
+                productUpTo(s, succ(k)) = productUpTo(t, succ(k))
+                [by discharge given-inductive-hypothesis]
+            }
+          @induction-step-for-all-k |
+            forall k: Nat;
+              ((forall i: Nat; lessThan(i, k) -> at(s, i) = at(t, i)) ->
+               productUpTo(s, k) = productUpTo(t, k)) ->
+              (forall i: Nat; lessThan(i, succ(k)) -> at(s, i) = at(t, i)) ->
+              productUpTo(s, succ(k)) = productUpTo(t, succ(k))
+            [by generalize induction-step]
+          @conclusion-for-all-n |
+            forall n: Nat;
+              (forall i: Nat; lessThan(i, n) -> at(s, i) = at(t, i)) ->
+              productUpTo(s, n) = productUpTo(t, n)
+            [using instantiation induction(
+              (fun n: Nat =>
+                 (forall i: Nat; lessThan(i, n) -> at(s, i) = at(t, i)) ->
+                 productUpTo(s, n) = productUpTo(t, n))) base-case induction-step-for-all-k]
+        }
+      @discharge-t |
+        forall t: Seq; forall n: Nat;
+          (forall i: Nat; lessThan(i, n) -> at(s, i) = at(t, i)) ->
+          productUpTo(s, n) = productUpTo(t, n)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s: Seq; forall t: Seq; forall n: Nat;
+      (forall i: Nat; lessThan(i, n) -> at(s, i) = at(t, i)) ->
+      productUpTo(s, n) = productUpTo(t, n)
+    [by generalize generalize-s]
+qed
+
+// A sequence whose entries from index j on are t's has the product of its first j entries times
+// t's. Induction on the number of entries taken from t; the step is associativity.
+theorem aProductSplitsAtAnIndex:
+  forall s: Seq; forall t: Seq; forall j: Nat; forall k: Nat;
+    (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+    productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-j |
+            fix j: Nat {
+              @given-entries-below-zero |
+                assume forall i: Nat; lessThan(i, ZERO) -> at(s, add(j, i)) = at(t, i) {
+                  @length-is-j |
+                    add(j, ZERO) = j
+                    [using specialize peano.addZeroRight(j)]
+                  @t-at-zero |
+                    productUpTo(t, ZERO) = E
+                    [using specialize productUpToZero(t)]
+                  @identity-on-the-right |
+                    op(productUpTo(s, j), E) = productUpTo(s, j)
+                    [using specialize group.opIdentityRight(productUpTo(s, j))]
+                  @conclusion-splits-at-zero |
+                    productUpTo(s, add(j, ZERO)) = op(productUpTo(s, j), productUpTo(t, ZERO))
+                    [using simplify length-is-j t-at-zero identity-on-the-right]
+                }
+              @base-case |
+                (forall i: Nat; lessThan(i, ZERO) -> at(s, add(j, i)) = at(t, i)) ->
+                productUpTo(s, add(j, ZERO)) = op(productUpTo(s, j), productUpTo(t, ZERO))
+                [by discharge given-entries-below-zero]
+              @induction-step |
+                fix k: Nat {
+                  @given-inductive-hypothesis |
+                    assume (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+                      productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k)) {
+                      @inductive-hypothesis |
+                        (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+                        productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                        [by hypothesis given-inductive-hypothesis]
+                      @given-entries-agree |
+                        assume forall i: Nat; lessThan(i, succ(k)) -> at(s, add(j, i)) = at(t, i) {
+                          @entries-agree |
+                            forall i: Nat; lessThan(i, succ(k)) -> at(s, add(j, i)) = at(t, i)
+                            [by hypothesis given-entries-agree]
+                          @generalize-i |
+                            fix i: Nat {
+                              @given-i-below-k |
+                                assume lessThan(i, k) {
+                                  @i-below-k |
+                                    lessThan(i, k)
+                                    [by hypothesis given-i-below-k]
+                                  @i-below-succ-k |
+                                    lessThan(i, succ(k))
+                                    [using specialize peano.lessThanSuccRight(i, k) i-below-k]
+                                  @conclusion-entries-agree-at-i |
+                                    at(s, add(j, i)) = at(t, i)
+                                    [using specialize entries-agree(i) i-below-succ-k]
+                                }
+                              @i-below-k-implies-entries-agree-at-i |
+                                lessThan(i, k) -> at(s, add(j, i)) = at(t, i)
+                                [by discharge given-i-below-k]
+                            }
+                          @entries-agree-below-k |
+                            forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)
+                            [by generalize generalize-i]
+                          @splits-at-k |
+                            productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                            [by modus_ponens inductive-hypothesis entries-agree-below-k]
+                          @k-below-succ-k |
+                            lessThan(k, succ(k))
+                            [using specialize peano.lessThanSelf(k)]
+                          @last-entries-agree |
+                            at(s, add(j, k)) = at(t, k)
+                            [using specialize entries-agree(k) k-below-succ-k]
+                          @length-unfolds |
+                            add(j, succ(k)) = succ(add(j, k))
+                            [using specialize peano.addSuccRight(j, k)]
+                          @s-unfolds |
+                            productUpTo(s, succ(add(j, k))) =
+                              op(productUpTo(s, add(j, k)), at(s, add(j, k)))
+                            [using specialize productUpToSucc(s, add(j, k))]
+                          @t-unfolds |
+                            productUpTo(t, succ(k)) = op(productUpTo(t, k), at(t, k))
+                            [using specialize productUpToSucc(t, k)]
+                          @regrouped |
+                            op(op(productUpTo(s, j), productUpTo(t, k)), at(t, k)) =
+                              op(productUpTo(s, j), op(productUpTo(t, k), at(t, k)))
+                            [using specialize group.opIsAssociative(productUpTo(s, j),
+                              productUpTo(t, k), at(t, k))]
+                          @conclusion-splits-at-succ-k |
+                            productUpTo(s, add(j, succ(k))) =
+                              op(productUpTo(s, j), productUpTo(t, succ(k)))
+                            [using simplify length-unfolds s-unfolds t-unfolds splits-at-k
+                              last-entries-agree regrouped]
+                        }
+                      @entries-agree-implies-the-product-splits |
+                        (forall i: Nat; lessThan(i, succ(k)) -> at(s, add(j, i)) = at(t, i)) ->
+                        productUpTo(s, add(j, succ(k))) =
+                          op(productUpTo(s, j), productUpTo(t, succ(k)))
+                        [by discharge given-entries-agree]
+                    }
+                  @induction-step-at-k |
+                    ((forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+                     productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))) ->
+                    (forall i: Nat; lessThan(i, succ(k)) -> at(s, add(j, i)) = at(t, i)) ->
+                    productUpTo(s, add(j, succ(k))) = op(productUpTo(s, j), productUpTo(t, succ(k)))
+                    [by discharge given-inductive-hypothesis]
+                }
+              @induction-step-for-all-k |
+                forall k: Nat;
+                  ((forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+                   productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))) ->
+                  (forall i: Nat; lessThan(i, succ(k)) -> at(s, add(j, i)) = at(t, i)) ->
+                  productUpTo(s, add(j, succ(k))) = op(productUpTo(s, j), productUpTo(t, succ(k)))
+                [by generalize induction-step]
+              @conclusion-for-all-k |
+                forall k: Nat;
+                  (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+                  productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                [using instantiation induction(
+                  (fun k: Nat =>
+                     (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+                     productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))))
+                  base-case induction-step-for-all-k]
+            }
+          @discharge-j |
+            forall j: Nat; forall k: Nat;
+              (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+              productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+            [by generalize generalize-j]
+        }
+      @discharge-t |
+        forall t: Seq; forall j: Nat; forall k: Nat;
+          (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+          productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s: Seq; forall t: Seq; forall j: Nat; forall k: Nat;
+      (forall i: Nat; lessThan(i, k) -> at(s, add(j, i)) = at(t, i)) ->
+      productUpTo(s, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+    [by generalize generalize-s]
+qed
+
+// The singleton [a], with its length-one product: a. Unfold the product once; the empty product
+// in front of a is E, which the left identity law removes.
+theorem seqSingleton:
+  forall a: Group; exists s: Seq; at(s, ZERO) = a and productUpTo(s, succ(ZERO)) = a
+proof
+  @generalize-a |
+    fix a: Group {
+      @singleton |
+        exists s: Seq; at(s, ZERO) = a
+        [using specialize singletonExists(a)]
+      @with-singleton-s |
+        unpack s: Seq from singleton {
+          @head-is-a |
+            at(s, ZERO) = a
+            [by hypothesis with-singleton-s]
+          @empty-product |
+            productUpTo(s, ZERO) = E
+            [using specialize productUpToZero(s)]
+          @product-unfolds |
+            productUpTo(s, succ(ZERO)) = op(productUpTo(s, ZERO), at(s, ZERO))
+            [using specialize productUpToSucc(s, ZERO)]
+          @identity-on-the-left |
+            op(E, a) = a
+            [using specialize opIdentityLeft(a)]
+          @product-is-a |
+            productUpTo(s, succ(ZERO)) = a
+            [using simplify product-unfolds empty-product head-is-a identity-on-the-left]
+          @head-and-product |
+            at(s, ZERO) = a and productUpTo(s, succ(ZERO)) = a
+            [by both head-is-a product-is-a]
+          @conclusion-witness |
+            exists s2: Seq; at(s2, ZERO) = a and productUpTo(s2, succ(ZERO)) = a
+            [by witness(s) head-and-product]
+        }
+      @conclusion-singleton-of-a |
+        exists s: Seq; at(s, ZERO) = a and productUpTo(s, succ(ZERO)) = a
+        [by unpacked with-singleton-s]
+    }
+  @conclusion |
+    forall a: Group; exists s: Seq; at(s, ZERO) = a and productUpTo(s, succ(ZERO)) = a
+    [by generalize generalize-a]
+qed
+
+// The concatenation, with its product: the product of the two pieces. This is what "σ = σ₁⋯σ_m
+// and σ = τ₁⋯τ_n, so 1 = τ₁⋯τ_n·σ_m⁻¹⋯σ₁⁻¹" needs. Split the product at j; its first part is s's,
+// since the first j entries are.
+theorem seqConcat:
+  forall s: Seq; forall t: Seq; forall j: Nat; forall k: Nat; exists concatenation: Seq;
+    (forall i: Nat; lessThan(i, j) -> at(concatenation, i) = at(s, i)) and
+    (forall i: Nat; lessThan(i, k) -> at(concatenation, add(j, i)) = at(t, i)) and
+    productUpTo(concatenation, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+proof
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-j |
+            fix j: Nat {
+              @generalize-k |
+                fix k: Nat {
+                  @joined-entries |
+                    exists joined: Seq;
+                      (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+                      (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i))
+                    [using specialize concatenationExists(s, t, j, k)]
+                  @with-concatenation-joined |
+                    unpack joined: Seq from joined-entries {
+                      @both-halves |
+                        (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+                        (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i))
+                        [by hypothesis with-concatenation-joined]
+                      @first-half |
+                        forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)
+                        [by and_lhs both-halves]
+                      @second-half |
+                        forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)
+                        [by and_rhs both-halves]
+                      @first-product |
+                        productUpTo(joined, j) = productUpTo(s, j)
+                        [using specialize aPrefixProductDependsOnItsEntries(joined, s, j)
+                          first-half]
+                      @product-splits |
+                        productUpTo(joined, add(j, k)) =
+                          op(productUpTo(joined, j), productUpTo(t, k))
+                        [using specialize aProductSplitsAtAnIndex(joined, t, j, k) second-half]
+                      @product-of-the-pieces |
+                        productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                        [by rewrite first-product product-splits]
+                      @entries-and-product |
+                        (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+                        (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)) and
+                        productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                        [by both both-halves product-of-the-pieces]
+                      @conclusion-witness |
+                        exists joined2: Seq;
+                          (forall i: Nat; lessThan(i, j) -> at(joined2, i) = at(s, i)) and
+                          (forall i: Nat; lessThan(i, k) -> at(joined2, add(j, i)) = at(t, i)) and
+                          productUpTo(joined2, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                        [by witness(joined) entries-and-product]
+                    }
+                  @conclusion-concatenation-of-s-and-t |
+                    exists joined: Seq;
+                      (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+                      (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)) and
+                      productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                    [by unpacked with-concatenation-joined]
+                }
+              @discharge-k |
+                forall k: Nat; exists joined: Seq;
+                  (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+                  (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)) and
+                  productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+                [by generalize generalize-k]
+            }
+          @discharge-j |
+            forall j: Nat; forall k: Nat; exists joined: Seq;
+              (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+              (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)) and
+              productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+            [by generalize generalize-j]
+        }
+      @discharge-t |
+        forall t: Seq; forall j: Nat; forall k: Nat; exists joined: Seq;
+          (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+          (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)) and
+          productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s: Seq; forall t: Seq; forall j: Nat; forall k: Nat; exists joined: Seq;
+      (forall i: Nat; lessThan(i, j) -> at(joined, i) = at(s, i)) and
+      (forall i: Nat; lessThan(i, k) -> at(joined, add(j, i)) = at(t, i)) and
+      productUpTo(joined, add(j, k)) = op(productUpTo(s, j), productUpTo(t, k))
+    [by generalize generalize-s]
 qed

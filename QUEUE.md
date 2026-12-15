@@ -68,6 +68,9 @@ The pattern, done for homomorphisms: `std/group/isomorphism.b4m` and
 `std/ring/isomorphism.b4m` extend the homomorphism theories, and both first isomorphism
 theorems model them, taking `eta`'s injectivity from the trivial-kernel criterion.
 
+Known candidate: `std/permutation/cycle.b4m`'s `Points` and `std/set/subsets.b4m`'s `SetSeq` restate the
+building axioms of `std/peano/indexed.b4m` without modelling it.
+
 Known candidate: `std/peano/indexed.b4m` has the signature of `std/accessed.b4m` (a sort read by
 `at`), with `Index` fixed to ℕ. `accessed` assumes extensionality and builds nothing; `indexed`
 assumes the building operations and no extensionality. `indexed` could take its sort and `at`
@@ -83,8 +86,11 @@ preservation, cancellation, one-sided laws, injectivity from a kernel).
   the monoid's right unit law with `mulOneRight`, a theorem. Under a model of the ring the engine
   leaves that theorem in the ring's own sorts, and the source proof fails with "cites a fact the
   model does not discharge"; mapping the theorem is refused as "model maps only axioms". The way
-  through in use is a `fact` alias at each layer, which the outer model may map. Decide whether the
-  engine should materialize the theorem instead (`Context.composeModel`, `ByName.image`).
+  through in use is a `fact` alias at each layer, which the outer model may map. Where the
+  fact can be an AXIOM of the carrier instead, that is the better fix: the sequence carriers assume
+  only the entries of a built sequence and prove its product, so `std/peano/indexed.b4m` is modelled
+  axiom for axiom and composes. See whether `mulOneRight` has such a form before touching the engine
+  (`Context.composeModel`, `ByName.image`).
 - **`peano.aDescentByOneIsGrounded` can replace most hand-written grounding proofs.** Every
   `power` uses it; the other recursions on `prev` (std has 100 `termination(peano)` blocks in all)
   still carry their own induction.
