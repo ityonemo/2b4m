@@ -15,9 +15,10 @@ B depends on A.
 
 **`--fast` does strictly less work.** When a `using` step is trusted, no proof is generated
 and nothing is kernel-checked: the word ADMITS the step (an accelerant runs its own cheap
-acceptance; `model`/`import` α-match the already-proven cited statement against the claim).
-The step is disclosed as accelerated. In a demand engine "do less" means *rack fewer
-tasks*, which is why the saving is real rather than a constant factor.
+acceptance; `model`/`import` α-match the cited statement against the claim, without
+demanding the proof behind it). The step is disclosed as accelerated. In a demand engine
+"do less" means *rack fewer tasks*, which is why the saving is real rather than a constant
+factor.
 
 **Nothing is cached.** A trusted admit stores no verdict, so a later strict demand redoes
 the full check. Trust is per-run, never persisted.
@@ -70,21 +71,24 @@ contradictory axiom set stays green until something happens to derive from it. `
 shows what a theorem RESTS on; nothing shows what is inconsistent. Check an axiom against
 the degenerate instances of every `define` it quantifies over.
 
-**An undemanded `fact` is never resolved**, so a dangling re-export only surfaces in a
-whole-library run. A file can pass alone and fail the library sweep for this reason.
+**An undemanded `fact` is never resolved**, so a dangling re-export surfaces only when some
+proof cites it. A re-export its own file never cites passes there; a directory sweep fails
+it as soon as another file in the directory cites it. One that nothing cites is never
+reported, by any mode.
 
 ## `--library` — the whole-corpus complement
 
 `--library` over a directory additionally FAILS on any axiom declared in the directory that
-no theorem in it rests on: **a library ships no unused assumptions.** It is the mode that
-sees the whole root set, which is why it catches what per-file laziness cannot — including
-the dangling-`fact` case above.
+no theorem in it rests on: **a library ships no unused assumptions.** A directory check
+already demands every file's theorems, so it reaches whatever any of them cites; `--library`
+adds the converse question — what was declared and never reached — for axioms.
 
 It rides on per-theorem axiom taint (the facts a proof rests on). Note what that does NOT
 cover: sorts, consts, opers and preds are used by appearing in STATEMENTS AND TERMS rather
 than in a citation closure, and no symbol-usage graph exists — so the unused-SYMBOL half of
-the same idea is not available. Note also that a rewrite named in a `simplify` set does not
-appear in taint, so `--axioms` will not show it.
+the same idea is not available. Note also that taint is recorded from what a proof
+actually cites, so an ADMITTED step contributes none: under `--fast`, a fact cited only by
+a trusted step (a `simplify` rule, say) is missing from `--axioms`.
 
 ## See also
 

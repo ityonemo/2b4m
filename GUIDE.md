@@ -507,7 +507,8 @@ oper swap(x: Element, u: Element, v: Element) => Element:
 One entry per unordered clause PAIR, in canonical order — `(0,1)`, `(0,2)`, … `(1,2)`,
 … A NAME points that pair at a theorem you wrote; `_` discharges it with the tactic.
 Every position is written out even when automatic, so a reader sees how many pairs
-exist and a miscount is an error rather than a silent default. A single-clause block
+exist and a miscount is an error rather than a silent default. Two `_` entries in one list
+currently share a certificate and the second fails (PAINPOINTS 60). A single-clause block
 has no pairs and declares nothing.
 
 **Name the sort's theory when a `_` entry needs its vacuity schema**, written
@@ -636,7 +637,8 @@ forall n: Nat; lessThan(ONE, n) -> fibGrounded(n)
 That is deliberate: some legitimate recursions INCREASE (a ladder operator maps level `n` to
 `n+1`), so termination cannot be "something decreases".
 
-Two rules a recursive block must follow, both enforced:
+Two rules a recursive block must follow. The first is enforced; the l-value rule is not, so the
+parser accepts a destructuring l-value and only the termination obligation stands in its way:
 
 - **Every arm must be EXPLICIT.** An implicit clause makes the symbol non-eliminable, so no
   arm's recursion can be grounded and there are no call sites to transcribe.
@@ -692,8 +694,10 @@ the block's other parameters.
 
 An `oper` block that satisfies all four cannot be unsound: its clause is an EQUATION, with no
 propositional structure to negate. A `pred` block is different —
-`pred q(n): q(n) iff (not q(n)).` is accepted and proves `q(c) and not q(c)`. That is NEGATIVE
-SELF-REFERENCE, orthogonal to all four, and a live hazard for hand-written predicates.
+`pred q(n): q(n) iff (not q(n)).` is recursive, so it owes `termination:`, whose generated
+predicate is unprovable; but discharged by an assumed fact (a cited `hole`), it proves
+`q(c) and not q(c)`, and `--axioms` lists only the definition (PAINPOINTS 16g). That is NEGATIVE
+SELF-REFERENCE, orthogonal to all four obligations.
 
 And a bare `oper` plus a separately-named axiom owes NOTHING — you are asserting on your own
 authority, which is the `axiom`-vs-`hole` discipline rather than a well-formedness question.

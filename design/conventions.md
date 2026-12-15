@@ -17,7 +17,7 @@ axioms → theorems. Blank lines between the groups; in larger files, section co
 **A theory and its sub-theories.** A theory that grows past one file becomes a ROOT
 `std/X.b4m` beside a directory `std/X/` holding its sub-theories (`std/integer.b4m` +
 `std/integer/ordering.b4m`, `std/integer/divides.b4m`, …). The root forwards its
-sub-theories' results with `fact` exports (`fact gcdGreatest = divides_theory.gcdGreatest`),
+sub-theories' results with `fact` exports (`fact gcdGreatest = integer_divides.gcdGreatest`),
 so a consumer writes `theory integer` and reaches the order, the division algorithm and gcd
 without knowing which file proved which. Forward the **takeaway results** — what someone
 reasoning about the theory reaches for; a `lemma` is not exported, so it is never forwarded.
@@ -27,9 +27,9 @@ outside it and between its own sub-theories:
 
 - **From outside a domain, import its root:** `std/peano.b4m`, not `std/peano/ordering.b4m`.
 - **Exception — a PARALLEL sub-theory.** A sub-theory may import the same-named sub-theory
-  of another domain directly: `std/real/ordering.b4m` imports `std/peano/ordering.b4m`.
+  of another domain directly: `std/real/power.b4m` imports `std/peano/power.b4m`.
 - **Within a domain, cross between sub-theories through the root.** If
-  `std/real/polynomial.b4m` needs the division rule from `std/real/divides.b4m`, it imports
+  `std/real/polynomial.b4m` needs a result from `std/real/units.b4m`, it imports
   `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
   files may import each other cyclically; only proofs may not cycle.)
 - **If the root does not forward what you need, add the export to the root** rather than
@@ -93,7 +93,7 @@ theorem below it is correct.
 **A `neg` fact's ORIENTATION is fixed: `neg(...)` on the LEFT, pushed inward on the RIGHT.**
 Every one of them has this shape — `neg(add(a, b)) = add(neg(a), neg(b))`,
 `neg(neg(a)) = a`, `neg(sub(a, b)) = sub(b, a)`, `neg(succ(n)) = prev(neg(n))`,
-`neg(prev(n)) = succ(neg(n))`, `neg(ZERO) = ZERO`, `neg(cls(a)) = cls(int_neg(a))`. The
+`neg(prev(n)) = succ(neg(n))`, `neg(ZERO) = ZERO`, `neg(cls(a)) = cls(negInt(a))`. The
 left-hand side is a `neg` applied to a compound term; the right-hand side is that negation
 distributed to the parts.
 
@@ -102,8 +102,7 @@ their subject is the product, so `mul(…)` leads and the `neg` factors sit insi
 (`mul(neg(a), b) = neg(mul(a, b))`).
 
 This is also the orientation `polynomial`'s generated proofs expect, so a `neg*` fact stated
-backwards makes `polynomial(<theory>)` fail with "step claims … but the theorem derives …" —
-which is how `std/ring.b4m`'s `negAdd` was found stating the reverse of its five siblings.
+backwards makes `polynomial(<theory>)` fail with "step claims … but the theorem derives …".
 Where a proof needs the other direction, add a `symmetry` step at the site; do NOT add a
 second theorem for it.
 
@@ -126,11 +125,9 @@ For a recursive `oper` this means the recursion equations are left-recursive: `Z
 `mul(succ(a), b) = add(mul(a, b), b)` adds the *second* factor, where the right mirror adds
 the first.)
 
-**Exception — genuinely independent sides stay axioms.** `function.b4m`'s
-`inverseLeft`/`inverseRight` (a map can have one one-sided inverse without the other) and
-`peano/subtraction.b4m`'s `subZeroLeft`/`subZeroRight` (`sub(ZERO, a) = ZERO` vs
-`sub(a, ZERO) = a` — not mirror images, since truncated subtraction is not commutative) are
-correctly two-axiom pairs. Don't collapse a pair you cannot derive.
+**Exception — genuinely independent sides stay axioms.** `std/function/homogeneous.b4m`'s
+`inverseLeft`/`inverseRight` (a map can have one one-sided inverse without the other) are
+correctly a two-axiom pair. Don't collapse a pair you cannot derive.
 
 ## Proof variables
 

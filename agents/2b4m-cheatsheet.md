@@ -56,9 +56,8 @@ operator that does not obey its namesake's laws, a local alias colliding with a 
 theory's — and `--fast` cannot notice, because noticing is the certificate's job.
 
 **Where the boundary falls for each word is catalogued in `design/acceleration.md`** — "Where the
-`--fast` trust boundary falls, per word" (kept vs dropped, per `using` word). Two residuals worth carrying in head: `specialize` is
-the one word where `--fast` admits what strict REFUTES (its claim-vs-instance match happens
-only after the instance is proven), and `model` keeps the statement α-match but drops the
+`--fast` trust boundary falls, per word" (kept vs dropped, per `using` word). Two residuals worth carrying in head: `import` under `--fast` never demands the cited
+proof, so a broken imported proof passes `--fast`; and `model` keeps the statement α-match but drops the
 per-axiom obligation-coverage check, so a partial model passes `--fast` and fails strict.
 
 Measured instances of (2), both from lifting proofs across several `std` theories:
@@ -502,9 +501,10 @@ reorders them into the table's order.
   a three-way partition owe nothing, and declaring one is rejected as unowed). A `ZERO`/`succ(k)`
   split is NOT propositionally exhaustive and owes one, via `peano.zeroOrSucc`.
 
-**A recursive block** additionally needs every arm EXPLICIT, every l-value argument a bare
-parameter or a closed term (`f(succ(n))` hides the descent on the left — write
-`f(n) = … f(prev(n)) … when n != ZERO`), and no clause renaming a declared parameter.
+**A recursive block** additionally needs every arm EXPLICIT, a `termination:` list, and no
+clause renaming a declared parameter. Write the descent on the RIGHT (`f(n) = … f(prev(n)) …
+when n != ZERO`), not as `f(succ(n))` on the left: the parser accepts the latter, but it hides
+the descent from the termination check.
 
 - **Every clause states its own condition IN FULL** — clauses are unordered, no
   first-match-wins, and axioms have no precedence.

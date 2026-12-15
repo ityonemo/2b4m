@@ -19,22 +19,23 @@ The trust is disclosed, never silent:
       OK: 9 declarations, 5 facts proved
         — NOT FULLY VERIFIED: 3 theorem(s) accelerated (admitted, not proved): tautology
 
-- by default `2b4m check` **rejects every accelerated step with a located
-  error** — the goal must be kernel-checked. The accelerated verdict is accepted only
-  under `--fast` (which then discloses it under a loud accelerated banner).
+- by default `2b4m check` **accepts no accelerated verdict**: every accelerated step must
+  produce a certificate the kernel checks, and one that cannot is a located error. The
+  verdict alone is accepted only under `--fast` (which then discloses it under a loud
+  accelerated banner).
 
 A cross-file `import` citation is itself a `using` word: under `--fast` (or
 `--fast-only import`) the citation is *admitted* by matching the cited
-statement, disclosed alongside any accelerant admissions. This trusts the
-citation shape only — a demanded imported theorem is still re-checked in its
-own file.
+statement, disclosed alongside any accelerant admissions. This trusts the cited
+STATEMENT: the citation does not demand the proof behind it, so a broken proof in the
+imported file passes until a strict run, or that file's own check, demands it.
 
 Tactics are **certificate-first**: an invocation that can emit ordinary kernel steps does
-so and stays kernel-checked. Certificates come from an ordered **certifier chain**
-(equation/order/exists → mixed-skeleton → Farkas → Cooper), walked first-success-wins;
-each link either emits kernel steps or **declines with a reason**. When every link
-declines, the default is a hard error listing each reason, so a valid goal on a thin
-theory names the missing symbol or lemma to add:
+so and stays kernel-checked. `arithmetic`'s certificates come from an ordered
+**certifier chain** (equation/order/exists → Farkas → Cooper-replay → mixed-skeleton),
+walked first-success-wins; each link either emits kernel steps or **declines with a
+reason**. When every link declines, the default is a hard error listing each reason, so a
+valid goal on a thin theory names the missing symbol or lemma to add:
 
     error: 'arithmetic' is valid but no certifier could prove it here:
       - equation/order/exists: form not in certification scope
@@ -42,9 +43,6 @@ theory names the missing symbol or lemma to add:
       - farkas: theory lacks symbol 'lessThan'
       - cooper: form not in certification scope
     use --fast to accept the accelerated verdict
-
-Certificate stages grow over time, monotonically shrinking what needs `--fast` with no
-surface change.
 
 A tactic is acceleration-shaped precisely when it depends on a well-known stdlib
 function and presumes its behavior — the acceleration discloses that
@@ -81,7 +79,7 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 
 | word | KEPT under `--fast` | DROPPED |
 |---|---|---|
-| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment); the Presburger/mixed **decision** — admits only on `.valid`, fails on a countermodel or an undecidable shape | the certifier chain and its kernel certificate; `fallback(thm)` is never consulted |
+| `arithmetic` (+`_q`) | premise resolution; well-known symbol binding (incl. `nonneg`, which picks the ℕ-vs-ℤ fragment); the Presburger/mixed **decision** — admits on `.valid`, or on an ABSTENTION (a countermodel resting on an abstracted opaque subterm, above); fails on a genuine countermodel or an over-limit shape (atom cap, work budget, overflow) | the certifier chain and its kernel certificate; `fallback(thm)` is never consulted |
 | `simplify` (+`_q`) | cited rule STATEMENTS (via `elaborateFactStatement`, no ProveTask); rule orientation; **both sides normalized to a shared normal form** | the `EqCert` join certificate |
 | `polynomial` (+`_q`) | goal has add/mul structure; ring vocabulary completion (`completePolyOps`, demanded in the read pass); **both sides canonicalized to one form** | `finishReorder`'s certificate |
 | `assoc` (+`_q`) | the lemma ARGUMENT's statement and its `f(f(a,b),c) = f(a,f(b,c))` shape; **both sides right-nested to one normal form** | `finishReorder`'s certificate |
@@ -90,29 +88,31 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 | `quantifier_negation` | premise step resolution; **the whole check — the premise is one of the four De Morgan shapes AND the goal is the dual that shape licenses** (a term-id comparison, so alpha) | emitting the move's skeleton. The decision is TOTAL, so nothing a strict run would reject is admitted here: both modes refuse with the same diagnostic |
 | `chain` | goal is an equation; ≥1 cited equation; each equation's statement and eq-shape; **the BFS connects the goal's two sides** | the path's rewrite-step certificate |
 | `extensionality` (+`_q`) | the ext lemma and every unfold lemma resolve; **`emitExtSetResidue`'s `smt.tautology` closes the pointwise obligation** — reached by running the emitter and discarding its steps, since the decision lives inside it | packaging the emitted steps as the synthetic schema |
-| `model` | the model name resolves and is a model; exactly one cited theorem; **the transferred statement α-matches the claim** | the per-axiom OBLIGATION COVERAGE check (below) |
-| `import` | the import resolves; exactly one cited theorem; **the imported statement α-matches the claim** | nothing further — citing a proven fact IS the justification, so there is no certificate to emit |
+| `model` | the model name resolves and is a model; exactly one cited fact; **the transferred statement α-matches the claim** | re-proving the source theorem under the mapping, and with it the per-axiom OBLIGATION COVERAGE check (below) |
+| `import` | the import resolves; exactly one cited fact; **the imported statement α-matches the claim** | demanding the cited fact's proof — strict proves it (in its own file's namespace) before the citation stands |
 | `specialize` | the head resolves; its args elaborate in the caller's scope; **the instance's conclusion α-matches the claim** — one ∀ opened per arg at the elaborated argument, then some suffix of the `->` chain equals the goal (the antecedents before it are the refs' discharges plus refined-binder guards) | proving the instance, and discharging those guards from the caller's context (`withGuardPremises`) |
 | `definition_consistency` | the theory selector resolves; the clause pair's overlap is vacuous | nothing of substance: the certificate is a kernel `instantiation` of the sort's shared vacuity schema and is always producible, so trusting the word buys only the emission |
 | `instantiation` | — | **nothing. Never trustable at all**: an instantiation's content IS the body's proof at the args, which is the only soundness gate |
 
 ## `model` — unchecked obligation coverage
 
-Strict rejects a partial model whose cited theorem needs an unmapped axiom (the guard at
-`Prove.zig:403`: "giving an axiom a free transferred leaf would let an unmapped axiom
-through"). `--fast` does not reach that check, so a consumer can be handed, say, an
-equivalence relation whose transitivity nothing supplied.
+Strict rejects a partial model whose cited theorem needs an unmapped axiom (the read-pass
+guard in `Engine/ProveTask/Demand.zig`: only a THEOREM gets a transferred re-proof, since
+"giving an axiom a free transferred leaf would let an unmapped axiom through"). `--fast`
+does not reach that check, so a consumer can be handed, say, an equivalence relation whose
+transitivity nothing supplied.
 
 ## The three phases, and the tactic union
 
 Every tactic is one file under `src/Accelerants/` — a struct that is one variant of
-`Accelerants.Tactic`, a `union(enum)` with a variant per trustable word (the `_quantified`
-variants share a file and carry a `quantified` field). A tactic never sees the proof driver
+`Accelerants.Tactic`, a `union(enum)` with a variant per trustable word (a `_quantified`
+variant shares its base tactic's file; most carry a `quantified` field, while `arithmetic`
+lets the goal's shape drive the ∀-peel). A tactic never sees the proof driver
 (`Engine/ProveTask/Prove.zig`): each hook is handed a `*Site` (`Accelerants/Site.zig`) — the
 proof's pool, context, namespace, model, and a small result channel (`producer_blocker`,
-`admit_mode`/`admit_ok`, `quant_guards`) the driver reads back after the hook returns. The
-driver builds the Site as a view over its own state per hook and dispatches once per phase
-with `switch (tactic) { inline else => |a| a.<phase>(…) }`:
+`admit_mode`/`admit_ok`, `producer_premise_refs`, `quant_guards`) the driver reads back
+after the hook returns. The driver builds the Site as a view over its own state per hook
+and dispatches once per phase with `switch (tactic) { inline else => |a| a.<phase>(…) }`:
 
 | phase | hook | may park? | who runs it |
 |---|---|---|---|
@@ -120,13 +120,15 @@ with `switch (tactic) { inline else => |a| a.<phase>(…) }`:
 | DECIDE — accept or reject from what phase 1 fetched | `decide` | no | both; `--fast` admits on accept and stops |
 | CERTIFY — build the synthetic schema the kernel checks | `certify` | no | strict only |
 
-The directory also holds the lowercase ENGINE modules the tactics share, layered so that no
-engine imports a tactic and no two engines import each other: `symbols.zig` (the arithmetic
-vocabulary table) and `rewrite.zig` (matching + innermost rewriting) are leaves;
-`presburger.zig` (the ℤ decision) and `farkas.zig` (refutation search) sit on `symbols`;
-`ac.zig` (the AC / succ-tower substrate) sits on `rewrite` + `symbols`; `polycanon.zig` (the
-ring canonicalizer) sits on `ac`; `common.zig` is the tactic-side toolbox (goal abstraction,
-premise bookkeeping, the fused decide) and `testrig.zig` the unit-test rig.
+The directory also holds the ENGINE modules the tactics share, layered so that no
+engine imports a tactic: `symbols.zig` (the arithmetic vocabulary table), `rewrite.zig`
+(matching + innermost rewriting) and `farkas.zig` (refutation search) are leaves;
+`presburger.zig` (the ℤ decision) sits on `symbols`, and `smt.zig` (the propositional decision
+and the mixed DPLL skeleton) on `presburger` + `symbols`; `EqCert.zig` (the equational join
+certificate) sits on `rewrite`; `ac.zig` (the AC / succ-tower substrate) on `rewrite` +
+`symbols` + `EqCert`; `polycanon.zig` (the ring canonicalizer) on `ac`. `common.zig` is the
+tactic-side toolbox (goal abstraction, premise bookkeeping, the fused decide) and
+`testrig.zig` the unit-test rig.
 
 Phase 1's standard citations — the head, lemma args, refs — are not written per tactic: the
 scaffolding derives them from three consts each tactic declares (`schema_slot`,
@@ -140,17 +142,19 @@ no rule-name comparison, no word list, no `switch (word)` arm naming a tactic. A
 that must vary per tactic becomes a const or a phase hook on the tactic. The converse holds
 too: a tactic file holds no scaffolding.
 
-Most tactics' `decide` is still FUSED with `certify` — `common.decideFused` runs the producer
-in admit mode and reads whether it reached its accept point. The contract is honoured at the
-scaffolding; unfusing a producer is that tactic's own work. `specialize` is unfused: its
+Every tactic but `specialize` has its `decide` FUSED with `certify` — `common.decideFused`
+runs the producer in admit mode and reads whether it reached its accept point; the
+three-phase contract is honoured at the scaffolding. `specialize` is unfused: its
 decide needs something certify never computes (the α-match against the elaborated instance).
 
 ## Building a tactic's decide
 
 A decision admits on exactly ONE outcome: **the goal is TRUE.** A refutation fails, and a
-shape the procedure cannot handle also fails — "I can't decide this" is not a verdict. Each
-word has a regression fixture named `*_false_fast.b4m` beside it, asserting a false goal is
-still refused.
+shape the procedure cannot handle also fails — "I can't decide this" is not a verdict.
+(`arithmetic`'s ABSTENTION, above, is not a refutation: a countermodel resting on an
+abstracted subterm adjudicated nothing.) The decision tactics carry a regression fixture
+named `*_false_fast.b4m` beside them (`specialize_claim_mismatch_fast.b4m` for
+`specialize`), asserting a false goal is still refused.
 
 Four rules, for a fused producer:
 
@@ -172,9 +176,7 @@ Some decisions hide INSIDE the emitter — `extensionality`'s pointwise obligati
 by an `smt.tautology` call inside `emitExtSetResidue`. There, admit means running the
 emitter and discarding its steps.
 
-**The cost objection does not survive measurement.** `--fast` over `std` is 16.8s against
-strict's 233.7s. The decision is far cheaper than the certificate it replaces, which is why
-the certify-first ordering exists at all.
+The decision is far cheaper than the certificate it replaces, which is what `--fast` buys.
 
 ## Naming couplings — hardcoded defaults are fine, but MUST be overridable
 
@@ -190,8 +192,8 @@ it keeps the common case terse. The invariant is not "no hardcoded strings"; it 
 The override mechanism is **the language's own remapping**, not a bespoke argument on each
 tactic:
 
-- **`alias`** overrides a single name. Your theory proves set-equality as `setEq`?
-  `theorem addZeroLeft = mytheory.zeroPlus` and `arithmetic` finds it. (This is exactly what
+- **an alias** overrides a single name. Your theory proves `add(ZERO, n) = n` as `zeroPlus`?
+  `fact addZeroLeft = mytheory.zeroPlus` and `arithmetic` finds it. (This is exactly what
   the `aata/*.md` files do — aliasing the book's notation onto the std names.)
 - **`model`** overrides a whole signature at once — the industrial-strength version of the
   same idea (see `model-design.md`). Aliasing remaps one name; a `model` remaps an entire
@@ -262,7 +264,7 @@ only strict notices.
 
 | word | module | default (kernel-checked) path | what `--fast` presumes |
 |---|---|---|---|
-| `tautology` | `Accelerants/Tautology.zig` (decision in `smt.zig`) | replay as kernel steps — an inline excluded middle plus `common_conclusion` per split atom, structural derivation at the leaves | nothing but the step budget: past the 16-atom cap the certificate is skipped and the verdict admitted |
+| `tautology` | `Accelerants/Tautology.zig` (decision in `smt.zig`) | replay as kernel steps — an inline excluded middle plus `common_conclusion` per split atom, structural derivation at the leaves | nothing: the decision runs in both modes, and past the 16-atom cap it is a hard error in both. `--fast` skips only emitting the replay |
 | `arithmetic` | `Accelerants/Arithmetic.zig` (decision in `Accelerants/presburger.zig`, refutation search in `Accelerants/farkas.zig`) | the certifier chain below | the peano lemmas it would otherwise cite |
 | `polynomial` | `Accelerants/Polynomial.zig` | distribute, right-nest and bubble-sort each monomial, sort the outer sum, fold identities — emitting rewrites that cite the theory's ring lemmas | the vocabulary's ring algebra, structurally |
 | `extensionality` | `Accelerants/Extensionality.zig` | reduce to a pointwise residue, closed by `smt.tautology` inside `emitExtSetResidue` | packaging only — the decision still runs |
@@ -285,8 +287,8 @@ over the mixed skeleton, with Presburger as the theory solver). Opaque atoms are
 instantiated: a goal needing one's internals reports a countermodel naming it.
 
 **`nonneg` is opt-in.** Declaring a well-known `nonneg(x)` predicate is a theory's request
-to constrain its variables: the engine then reads `nonneg(x)` hypotheses as `x >= 0`, and
-the elaborator injects one per bound variable. **Absent, the fragment is pure ℤ** — no
+to constrain its variables: the decision then reads `nonneg(x)` hypotheses as `x >= 0`, and
+injects one per variable of the theory's ℕ sort. **Absent, the fragment is pure ℤ** — no
 nonnegativity is assumed anywhere. This is what picks the ℕ-vs-ℤ reading of one goal.
 
 **Decision**: Cooper's quantifier elimination, complete for Presburger arithmetic.
@@ -324,14 +326,12 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   substitution — each order premise is `lessThanHasAGap`-unpacked and its flipped witness
   equation becomes a ground rewrite rule — so difference-logic chains including transitivity
   certify.
-- **premise-combination** (`premiseCombinationCert`) — when an equation goal follows by
-  CANCELLING an equality premise whose sides do not occur literally in the goal
-  (`sub(a, r) = mul(b, q)` from `add(mul(b,q), r) = a`): prove the pure identity
+  Its last resort is **premise combination** (`arithPremiseCombination`): when an equation
+  goal follows by CANCELLING an equality premise whose sides do not occur literally in the
+  goal (`sub(a, r) = mul(b, q)` from `add(mul(b,q), r) = a`), prove the pure identity
   `add(P_l, G_l) = add(P_r, G_r)` by the ordinary join, rewrite `P_l→P_r` with the premise,
-  and close with `addCancelLeft`. Needs
-  `addIsCommutative`/`addLeftSwap`/`addCancelLeft` in scope.
-- **mixed-skeleton** — tautology-style case splits whose boolean dead ends close by deriving
-  the conflicting arithmetic literal from the branch's assumptions, then `ex_falso`.
+  and close with `addCancelLeft`. Needs `addIsCommutative`/`addLeftSwap`/`addCancelLeft` in
+  scope.
 - **Farkas** — combines SEVERAL hypotheses, which the single-atom order cert cannot: an
   infeasible cycle `x < … < x` (folded with `lessThanTransitive`), order composition,
   coefficient scaling (`mul`-by-literal bounds via `multiplicationPreservesOrder`), and sums
@@ -341,26 +341,21 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   under `either_lhs`/`either_rhs`; for a period-D trace (the parity
   `forall x; exists y; x=2y ∨ x=2y+1`), a SYNTHESIZED induction on the fixed variable.
   Multi-variable and nested (`∀∃∀`) alternation decline, and fall to `--fast`.
+- **mixed-skeleton** — tautology-style case splits whose boolean dead ends close by deriving
+  the conflicting arithmetic literal from the branch's assumptions, then `ex_falso`.
 
 ### `polynomial` — honest limits
 
 Identities only (`=`), not inequalities. Whole-number coefficients. **No cancellation** —
-`x·a = x·b ⊢ a = b` is not an identity; that stays with `arithmetic`/`mulCancel`. A
-subtraction- or division-like shape is out of fragment and gives a located error rather than
-a false countermodel. **`succ` is kept opaque**, a deliberate non-privileging decision.
+`x·a = x·b ⊢ a = b` is not an identity; that stays with `arithmetic`/`mulCancel`. In a ring
+theory (`neg`/`sub` in its vocabulary) `sub` expands through `neg` and an inverse pair
+cancels to `ZERO`; a division-like shape is out of fragment and gives a located error rather
+than a false countermodel. **`succ` is kept opaque**, a deliberate non-privileging decision,
+except as a `mul` factor, where it expands through `add` to fold a numeral coefficient
+(`mul(succ(a), b)`).
 
 It is a **scalar-layer** tactic: it binds `add`/`mul`/`ZERO`/`succ` by well-known name, so
 over a carrier whose operations are `addP`/`mulP` it reports "the goal has no add/mul
 structure". Polynomial-ring identities are therefore written by hand — budget for stating
 distributivity, identity, associativity and negation lemmas yourself.
 
-## Deliberately out of scope
-
-- **Nonlinear inequalities** (SOS / Positivstellensatz): incomplete, so it would be a
-  *disclosed* accelerant rather than certificate-first. A real but separate, later decision.
-- **Gröbner-basis equality entailment** — proving an equation *from* other nonlinear
-  equations rather than as an identity. Medium effort, certificate-producing (the reduction
-  chain), worth it once a concrete need appears.
-- **Full nonlinear decision**: impossible. Nonlinear integer arithmetic is undecidable
-  (Hilbert's 10th / MRDP), so the goal is useful incomplete fragments, disclosed honestly
-  where they fall back.

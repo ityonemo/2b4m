@@ -2,8 +2,8 @@
 
 A `model` declaration says *this concrete thing satisfies that abstract theory*, and in
 exchange the theory's whole derived corpus becomes citable at the concrete thing. It is
-how `std/integer.b4m` gets the ring corpus without re-deriving it, and how one proof
-over an abstract `Grp` serves ℚ-under-addition, ℚ∖{0}-under-multiplication, and every
+how `std/rational.b4m` gets the field corpus without re-deriving it, and how one proof
+over an abstract `Group` serves ℚ-under-addition, ℚ∖{0}-under-multiplication, and every
 subgroup.
 
 ## How `model` works, in general
@@ -15,12 +15,12 @@ universe, and which local facts pay off the source theory's axioms:
 
 ```2b4m
 // std/integer/mod-n.b4m — ℤ_n is a group
-model ZnGroup {
-  group.Grp: Zn                           // `:`  interprets a sort
+model ZnIsAGroup {
+  group.Group: Zn                         // `:`  interprets a sort
   group.E: ZERO                           // `:`  interprets a const
   group.op: add                           // `:`  interprets an oper
   group.inverse: neg
-  group.opAssoc <- addAssoc               // `<-` discharges an axiom obligation
+  group.opIsAssociative <- addIsAssociative   // `<-` discharges an axiom obligation
   group.opIdentityLeft <- addIdentityLeft
   group.opInverseLeft <- addInverseLeft
 }
@@ -36,13 +36,19 @@ and are told apart only by it.
 | arrow | left side | right side | reads as |
 |---|---|---|---|
 | `:` | a sort, const, oper or pred | the symbol it means here | "is interpreted as" |
-| `<-` | an axiom of the source theory | a fact that establishes it | "is discharged by" |
+| `<-` | an axiom of the source theory (also a definition block's symbol, below, or a schema) | a fact that establishes it | "is discharged by" |
 
 An axiom obligation names a *fact* — an existing axiom or theorem whose formula already
 has the remapped shape — never a proof block. Using the wrong arrow is a hard error in
 both directions, each with its own gate: `:` on an axiom
-(`tests/cases/model/model_axiom_colon_bad.b4m`) and `<-` on a symbol
-(`tests/cases/model/model_symbol_arrow_bad.b4m`). Keeping them distinct means the block
+(`tests/cases/model/model_axiom_colon_bad.b4m`) and `<-` on a symbol with no definition
+clauses (`tests/cases/model/model_symbol_arrow_bad.b4m`). A source THEOREM is not mappable
+where it is declared — it materializes through the mapped axioms
+(`tests/cases/model/model_maps_theorem_bad.b4m`). Two exceptions: a theorem SCHEMA, which a
+carrier discharges with `<-` by a schema of its own, since an instantiation is a
+per-instance proof with nothing to materialize from; and a `fact` ALIAS of a theorem, where
+`<-` discharges that spelling (below), so a laws file that re-exports what its carriers
+supply lets each carrier's model pay it directly. Keeping them distinct means the block
 says which lines are *definitions of meaning* and which are *debts being paid*.
 
 ### `definition` — a definition block discharges a definition block, arm for arm
@@ -55,39 +61,48 @@ discharges clause 0, clause 1 clause 1:
 ```2b4m
 oper madd(a: M, b: M) => M:
   madd(MZ, b) = b;
-  madd(msucc(k), b) = msucc(madd(k, b))
+  madd(a, b) = msucc(madd(mprev(a), b)) when a != MZ.
+  termination(peano): _, {maddIsGrounded, maddGrounded}
 
 model Mod {
   base.N: M
   base.NZ: MZ
   base.nsucc: msucc
-  base.nadd: madd        // `:`  interprets the symbol
-  base.nadd <- madd      // `<-` discharges its definitional obligations, arm for arm
+  base.nprev: mprev
+  base.nadd <- madd      // interprets `nadd` AND discharges its clauses, arm for arm
 }
 ```
 
-The symbol appears on **both** arrows, and that is not redundant: one line says what
-`nadd` means here, the other says this definition pays off that definition's clauses.
+The `<-` line carries the interpretation with it: the clause bodies mention the symbol, so
+pairing the clauses without mapping the symbol would be incoherent, and `base.nadd <- madd`
+records `base.nadd := madd` as well. A separate `base.nadd: madd` line is accepted but adds
+nothing. The converse does not hold: `:` alone interprets a source definition by a target
+with no clauses to pair (a bare `oper`), and pays off nothing.
 
-Two rules make the pairing meaningful:
+Three rules make the pairing meaningful:
 
 - **A definitional axiom is overloadable ONLY by another definition.** You cannot discharge
-  a definition's clause with an unrelated theorem that happens to match.
-- **The pairing is NOT shape-checked at the model.** A mismatched pair is caught at the
-  first citation, where the diagnostic can show both formulas
+  a definition's clause with an unrelated theorem that happens to match
   (`tests/cases/model/definition/model_definition_bad.b4m`).
+- **The clause COUNTS must agree**, checked at the model
+  (`tests/cases/model/definition/model_definition_arity_bad.b4m`).
+- **The pairing is NOT shape-checked at the model.** A mismatched pair is caught at the
+  first citation that rests on it, where the diagnostic can show both formulas ("step claims
+  X but the axiom derives Y").
 
 To cite one clause of a transferred definition, index it — zero-based:
 
 ```2b4m
 [using model(Mod) definition(0) base.nadd]     // the madd(MZ, b) = b arm
-[using model(Mod) definition(1) base.nadd]     // the successor arm
+[using model(Mod) definition(1) base.nadd]     // the descending arm
 ```
 
 Outside a model the same form cites a definition's clause directly — `[by definition(N) f]`
-for an operation clause (165 uses in the corpus), `[by definition p]` with no index for a
-single-clause predicate. A definition clause is a **ground fact**, so `definition` is a
-`by` rule, never `[using …]`.
+for an operation clause, `[by definition p]` with no index for a single-clause predicate.
+A definition clause is a **ground fact**, so `definition` is a `by` rule; it appears under
+`using` only behind the engine word that carries it across a universe or a file —
+`[using model(M) definition(N) src.f]`, or `[using import(I) definition(N) f]` for a clause
+declared in another file (a qualified `[by definition(N) I.f]` is rejected).
 
 ### A model's universe is referable from anywhere
 
@@ -98,22 +113,31 @@ is not:
 ```2b4m
 theory rational <<< "std/rational.b4m"
 …
-[using model(rational.RationalOrderedField) field_order.zeroLessThanOne]
+[using model(rational.RatIsAnOrderedField) ordering.zeroLessThanOne]
 ```
 
 That is `std/rational/integer-ordering.b4m` citing a universe declared in
-`std/rational.b4m`. The corpus does this 36 times across six models;
-`rational.RationalOrderedField` alone is cited 25 times from four other files. So a theory
+`std/rational.b4m`; four files under `std/rational/` cite that one universe. So a theory
 can establish *once* that its carrier satisfies some abstract theory, and every file
 downstream cites that universe rather than re-declaring an identical model of its own.
 
 ### The overlay chain, and the universe fixpoint
 
-Mechanically a model is an **overlay with a parent**, and resolving a name in a model
-namespace means: resolve it to its source `Index` in the source file's universe namespace,
-then walk the chain (`InternPool.applyModel`) for a mapping. **An un-overloaded entity
-returns UNCHANGED** — the universe fixpoint, and the load-bearing line: it is what makes
-citing an undischarged abstract axiom fail (see below).
+Mechanically a model is an **overlay with a parent**. Each line of its block is recorded
+against the SPELLING it was written at — the `(namespace, name)` pair on its left — and
+resolving a name in a model namespace asks the chain for an image of that spelling
+(`InternPool.lexicalImageOf`), walking from the model to its parents. **An un-overloaded
+entity returns UNCHANGED** — the universe fixpoint, and the load-bearing line: it is what
+makes citing an undischarged abstract axiom fail (see below).
+
+**The mapping is lexical: a model maps exactly the spellings its block writes.** A name that
+ALIASES a mapped name climbs to its immediate target and asks again, so a line at the ROOT
+declaration reaches every alias of it. A line at an alias moves that spelling alone: the
+root, and any sibling alias of it, stay where they are. That is what lets one source serve
+two roles — the root has two images, and each alias takes its own
+(`tests/cases/model/alias/model_alias_two_roles*.b4m`). A site that holds an elaborated term
+rather than a name (a binder's sort, a delaborated symbol) has no spelling to ask about, and
+reads the mapping written at the entity's root (`InternPool.applyModel`).
 
 `.universe` is the empty overlay, hence the identity, which is why an ordinary proof and a
 transferred proof run the same code path with `model = .universe` in the ordinary case.
@@ -121,11 +145,11 @@ transferred proof run the same code path with `model = .universe` in the ordinar
 ### Citing a transferred theorem
 
 ```2b4m
-theorem unitsCancelLeft: forall a, b, c: QStar; mul(a, b) = mul(a, c) -> b = c
+theorem unitsCancelLeft: forall x, y, z: QStar; mul(x, y) = mul(x, z) -> y = z
 proof
   @conclusion |
-    forall a, b, c: QStar; mul(a, b) = mul(a, c) -> b = c
-    [using model(RationalUnitsGroup) group.cancelLeft]
+    forall x, y, z: QStar; mul(x, y) = mul(x, z) -> y = z
+    [using model(QStarIsAGroup) group.cancelLeft]
 qed
 ```
 
@@ -164,22 +188,22 @@ relativized by that sort's qualifier: every source binder over the mapped sort p
 ```2b4m
 // std/rational/units.b4m — ℚ∖{0} is a group under multiplication
 sort QStar = Rat where nonzero
-model RationalUnitsGroup {
-  group.Grp: QStar                                  // predicated ⇒ relativized by `nonzero`
+model QStarIsAGroup {
+  group.Group: QStar                                // predicated ⇒ relativized by `nonzero`
   group.E: ONE(oneIsNonzero)                        // a const names its BASE fact
   group.op: mul -| productOfNonzeroIsNonzero        // an oper names its CLOSURE fact
   group.inverse: recip -| recipOfNonzeroIsNonzero
-  group.opAssoc <- unitsAssoc                       // already guarded by nonzero
+  group.opIsAssociative <- unitsAreAssociative      // already guarded by nonzero
   group.opIdentityLeft <- unitsIdentityLeft
   group.opInverseLeft <- unitsInverseLeft
 }
 ```
 
 Applied uniformly in both directions. OUT: `group.cancelLeft`'s
-`forall a,b,c: Grp; op(a,b)=op(a,c) -> b=c` comes back relativized over the carrier, with
+`forall a,b,c: Group; op(a,b)=op(a,c) -> b=c` comes back relativized over the carrier, with
 a `nonzero(_)` antecedent per binder. IN: the discharging fact must ALREADY carry the
-guards — the checker does not synthesize or strip them, which is why `unitsAssoc` is a
-`QStar` theorem rather than a bare `Rat` one.
+guards — the checker does not synthesize or strip them, which is why `unitsAreAssociative` is
+stated over `QStar` rather than over bare `Rat`.
 
 So a guarded model nominates **guard dischargers** right on the `:` lines — a const's base
 fact in parens, an oper's closure fact after `-|` — because a refined target makes every
@@ -194,7 +218,7 @@ This is the soundness question the mechanism turns on.
 
 | the cited fact | what happens |
 |---|---|
-| overloaded by the model | cite the target it maps to, kind-matched (an obligation discharged by a *theorem* becomes a theorem ref; by an *axiom*, an axiom ref) |
+| overloaded by the model | cite the fact that discharges it |
 | not overloaded, and **unaffected** by the interpretation | cite as-is. The remap is the identity on it, so it is a genuinely shared fact |
 | not overloaded, affected, a THEOREM | re-prove it under the model too |
 | not overloaded, affected, an AXIOM | **must fail.** Its meaning shifts under the interpretation and nothing discharges it |
@@ -210,19 +234,17 @@ entity maps to *itself*. So a transfer reaching an undischarged abstract axiom r
 that axiom's SOURCE-space statement while the step's goal is in TARGET space, and the two
 do not match. The citation fails **by statement mismatch**.
 
-**The error now names the cause, by a sort test rather than by bookkeeping.** The mismatch
+**The error names the cause, by a sort test rather than by bookkeeping.** The mismatch
 is recognisable by shape: the proof is a transfer, and the model maps the sort the citation
 WANTED onto the sort the proof GOT. Only the overlay relates a pair that way, so the
 mismatch IS the undischarged citation, and the diagnostic says so — "this step cites a fact
-the model does not discharge … add that fact's `<-` obligation". No obligation ledger is
-kept; the test is local to the failing step, which is what keeps the mechanism free of the
+the model does not discharge … Add that fact's `<-` obligation to the model block".
+No obligation ledger is kept; the test is local to the failing step, which is what keeps the mechanism free of the
 enumeration it deliberately avoids.
 
 It still surfaces at the SOURCE theory's own line (that is where the citation lives), and a
 failure that is not an argument sort-check — a composed model whose middle layer is
-incomplete — can still report as a bare mismatch: see
-`../PAINPOINTS.md`, where an unmapped F-level algebra fact reports
-itself as a sort error inside the source theory's proof.
+incomplete — can still report as a bare mismatch inside the source theory's proof.
 
 **A model is a FULL OVERLAY, not a filter scoped to its source theory.** Citing
 `[using model(M) other.thm]` where `M` says nothing about `other` is legal and sound: the
@@ -242,12 +264,12 @@ model maps:
 | `unrelated_theory_ok` | ring → T | `peano.addZeroRight` (ℕ, untouched) | OK — identity on it |
 | `overlay_applies_ok` | peano → T | `peano.addZeroRight` (mapped) | OK — statement about T |
 
-The first pair differs by ONE discharge line, which is what makes it evidence rather than
+The first pair differs by ONE discharge line (and the axiom it names), which is what makes it evidence rather than
 assertion. `omits_axiom_bad` also passes `--fast`, per the section below.
 
 **The corollary for authors:** a fixed const/pred + axioms section IS a model source, and
 is indistinguishable from dead code — or from a restriction — until some fixture
-demonstrates the model. `std/group/order.b4m`'s `A`/`N` section and `coset.b4m`'s
+demonstrates the model. `std/group/order.b4m`'s `A`/`N` section and `std/group/subgroup.b4m`'s
 `inSubgroup` are both of this shape: each looks like one fixed subject and transfers to
 any.
 
@@ -292,5 +314,5 @@ chains resolved by search, and coherence machinery to reconcile two paths to one
 
 - `acceleration.md` — the trust boundary per word, and where `model` sits among the
   accelerated tactics.
-- `namespaces.md` — the `{model, theory}` namespace concept built on this.
+- `namespaces.md` — the `{model, file}` namespace concept built on this.
 - `../GUIDE.md` — the language reference.
