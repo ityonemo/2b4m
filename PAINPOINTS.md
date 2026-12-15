@@ -277,7 +277,7 @@ concrete instance to drive the chain. Not a bug by the current design — worth 
 ## 13. `polynomial` cannot see inside a term with a Nat subterm
 
 `[using polynomial(rational)]` fails `expected sort 'Q', got 'Nat'` when the goal holds a
-power whose exponent is a `Nat` — i.e. any `powerRat(s, k)`.
+power whose exponent is a `Nat` — i.e. any `power(s, k)`.
 
 **Workaround (re-probed, still needed):** state the law over ABSTRACT ℚ variables and
 `specialize` at the compound term, so the tactic never descends into the exponent.

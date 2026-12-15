@@ -107,11 +107,11 @@ SCREAMING-case by kind.
   the structure's SORT**, the way notation writes 0_R, 1_ℤ, +_ℕ, <_ℝ, e_G. The suffix is the
   sort's own name, SCREAMING on a constant and Pascal-joined on a camelCase symbol, so there
   is nothing to choose: `ZERO_NAT`, `ONE_RING`, `ZERO_A`, `E_PAIR`, `ZERO_RAT_POLY`;
-  `addNat`, `lessThanReal`, `addIntPoly`, `coeffRatPoly`, `powerRat`, `degreeComplexPoly`.
+  `addNat`, `lessThanReal`, `addIntPoly`, `coeffRatPoly`, `powerReal`, `degreeComplexPoly`.
   An operation's sort is the one it is defined over — its principal argument (`coeff(p:
   RatPoly, i)` → `coeffRatPoly`). The suffix is dropped when the file owns the sort, so
   `ring.b4m` writes bare `ZERO`. A FACT name is a sentence about a symbol, so it inherits the
-  symbol's spelling: `addRatPolyIsAssociative`, `powerRatSucc`.
+  symbol's spelling: `addRatPolyIsAssociative`, `powerRealSucc`.
 - **Bare names belong to the file's subject.** A file under a domain writes that domain's
   operations bare (`add` in `real/bolzano`); a file that creates a new sort gives the new sort
   the bare name and suffixes the domain's (`addReal` in `real/polynomial`).

@@ -41,7 +41,6 @@ fact positiveProduct = rational.positiveProduct
 
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
-oper succNat = peano.succ
 pred lessThanNat = peano.lessThan
 
 // -- the nonzero cut and natural powers, in ℚ's own symbols --------------------------------
@@ -53,17 +52,201 @@ pred nonzero = rational.nonzero
 fact nonzeroCharacterization = rational.definitionOfNonzero
 sort QStar = Rat where nonzero
 
-oper power(x: Rat, n: Nat) => Rat
-axiom powerZero: forall x: Rat; power(x, ZERO_NAT) = ONE
-axiom powerSucc: forall x: Rat; forall n: Nat; power(x, succNat(n)) = mul(power(x, n), x)
+// The definition block lets a model pair this with `field_poly.power` arm for arm, so the
+// polynomial layer's evaluation is built on this same `power`. The recursion descends by
+// `peano.prev`, guarded by the arm's own condition.
+oper power(x: Rat, n: Nat) => Rat:
+  power(x, ZERO_NAT) = ONE;
+  power(x, n) = mul(power(x, peano.prev(n)), x) when n != ZERO_NAT.
+  termination(peano): _, {powerIsGrounded, powerGrounded}
 
 // What this file proves (verified manifest):
+intheory powerZero
+intheory powerSucc
 intheory oneIsNonzero
 intheory productOfNonzeroIsNonzero
 intheory recipOfNonzeroIsNonzero
 intheory unitsCancelLeft
 intheory recipIsUnique
 intheory finiteOrderIsPlusOrMinusOne
+
+theorem powerZero:
+  forall x: Rat; power(x, ZERO_NAT) = ONE
+proof
+  @conclusion |
+    forall x: Rat; power(x, ZERO_NAT) = ONE
+    [by definition(0) power]
+qed
+
+// The definition descends by `prev`; this restates its step at a successor, where `prevOfSucc`
+// collapses the `prev`.
+theorem powerSucc:
+  forall x: Rat; forall n: Nat;
+  power(x, peano.succ(n)) = mul(power(x, n), x)
+proof
+  @the-recursive-clause |
+    forall x2: Rat; forall n2: Nat;
+      n2 != ZERO_NAT -> power(x2, n2) = mul(power(x2, peano.prev(n2)), x2)
+    [by definition(1) power]
+  @prev-undoes-succ |
+    forall n: Nat; peano.prev(peano.succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall n: Nat; peano.succ(n) != ZERO_NAT
+    [using import(peano) succNotZero]
+  @generalize-x |
+    fix x: Rat {
+      @generalize-n |
+        fix n: Nat {
+          @succ-n-is-nonzero |
+            peano.succ(n) != ZERO_NAT
+            [using specialize a-successor-is-never-zero(n)]
+          @clause-at-the-successor |
+            power(x, peano.succ(n)) = mul(power(x, peano.prev(peano.succ(n))), x)
+            [using specialize the-recursive-clause(x, peano.succ(n)) succ-n-is-nonzero]
+          @prev-of-succ-n |
+            peano.prev(peano.succ(n)) = n
+            [using specialize prev-undoes-succ(n)]
+          @conclusion-step-at-x-n |
+            power(x, peano.succ(n)) = mul(power(x, n), x)
+            [by rewrite prev-of-succ-n clause-at-the-successor]
+        }
+      @discharge-n |
+        forall n: Nat; power(x, peano.succ(n)) = mul(power(x, n), x)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall x: Rat; forall n: Nat;
+      power(x, peano.succ(n)) = mul(power(x, n), x)
+    [by generalize generalize-x]
+qed
+
+// -- the TERMINATION obligation for `power` ---------------------------------------------
+//
+// `termination(peano):` names `powerIsGrounded`, and the checker SYNTHESIZES the statement it must
+// have — the recursive arm's own guard implying the generated predicate:
+//
+//     forall x: Rat; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+//
+// `powerGrounded` is GENERATED from the arm's one call site, a disjunction of that call grounded
+// with its argument hitting the terminating arm's pattern:
+//
+//     powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+//
+// The base disjunct is what lets the recursion bottom out: at n = 1 the predecessor IS zero.
+
+// Strategy: the step of an induction on the exponent. At `peano.succ(k)` the predecessor is `k`,
+// so either `k` is zero and the base disjunct fires outright, or the inductive hypothesis
+// applies at `k`. `tautology` picks whichever holds.
+lemma powerReachesABaseFromAPredecessor: forall k: Nat;
+  (forall x2: Rat; k != ZERO_NAT -> powerGrounded(k))
+  -> (forall x: Rat; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+proof
+  @the-generated-clause |
+    forall n3: Nat; powerGrounded(n3) iff (powerGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
+    [by definition powerGrounded]
+  @prev-undoes-succ |
+    forall n: Nat; peano.prev(peano.succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall n: Nat; peano.succ(n) != ZERO_NAT
+    [using import(peano) succNotZero]
+  @generalize-k |
+    fix k: Nat {
+      @given-the-inductive-hypothesis |
+        assume forall x2: Rat; k != ZERO_NAT -> powerGrounded(k) {
+          @inductive-hypothesis |
+            forall x2: Rat; k != ZERO_NAT -> powerGrounded(k)
+            [by hypothesis given-the-inductive-hypothesis]
+          // `prev` is guarded, so this must precede every term writing `peano.prev(peano.succ(k))`.
+          @succ-k-is-nonzero |
+            peano.succ(k) != ZERO_NAT
+            [using specialize a-successor-is-never-zero(k)]
+          @prev-of-succ-k-is-k |
+            peano.prev(peano.succ(k)) = k
+            [using specialize prev-undoes-succ(k)]
+          @generalize-x |
+            fix x: Rat {
+              @given-succ-k-nonzero |
+                assume peano.succ(k) != ZERO_NAT {
+                  @clause-at-x-and-succ-k |
+                    powerGrounded(peano.succ(k)) iff
+                      (powerGrounded(peano.prev(peano.succ(k))) or peano.prev(peano.succ(k)) = ZERO_NAT)
+                    [using specialize the-generated-clause(peano.succ(k))]
+                  @clause-with-the-predecessor-collapsed |
+                    powerGrounded(peano.succ(k)) iff (powerGrounded(k) or k = ZERO_NAT)
+                    [by rewrite prev-of-succ-k-is-k clause-at-x-and-succ-k]
+                  @the-inductive-hypothesis-at-x |
+                    k != ZERO_NAT -> powerGrounded(k)
+                    [using specialize inductive-hypothesis(x)]
+                  @conclusion-grounded-at-succ-k |
+                    powerGrounded(peano.succ(k))
+                    [using tautology clause-with-the-predecessor-collapsed
+                      the-inductive-hypothesis-at-x]
+                }
+              @nonzero-implies-grounded-at-succ-k |
+                peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k))
+                [by discharge given-succ-k-nonzero]
+            }
+          @conclusion-for-all-x |
+            forall x: Rat; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k))
+            [by generalize generalize-x]
+        }
+      @the-hypothesis-implies-the-step |
+        (forall x2: Rat; k != ZERO_NAT -> powerGrounded(k))
+          -> (forall x: Rat; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+        [by discharge given-the-inductive-hypothesis]
+    }
+  @conclusion |
+    forall k: Nat;
+      (forall x2: Rat; k != ZERO_NAT -> powerGrounded(k))
+      -> (forall x: Rat; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+    [by generalize generalize-k]
+qed
+
+// Strategy: `peano.induction` on the exponent. The base is VACUOUS — at n = zero the
+// antecedent demands `peano.ZERO_RAT != peano.ZERO_RAT` — so every bit of content is in the step above.
+lemma powerIsGrounded: forall x: Rat; forall n: Nat;
+  n != ZERO_NAT -> powerGrounded(n)
+proof
+  @zero-is-itself |
+    ZERO_NAT = ZERO_NAT
+    [by reflexivity]
+  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
+  // vacuous antecedent can be refuted inside it.
+  @base-case-proof |
+    fix x: Rat {
+      @conclusion-vacuously-grounded-at-zero |
+        ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
+        [using tautology zero-is-itself]
+    }
+  @base-case |
+    forall x: Rat; ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
+    [by generalize base-case-proof]
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall x2: Rat; k != ZERO_NAT -> powerGrounded(k))
+      -> (forall x: Rat; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+    [by cite powerReachesABaseFromAPredecessor]
+  @grounded-for-every-exponent |
+    forall n: Nat; forall x: Rat; n != ZERO_NAT -> powerGrounded(n)
+    [using instantiation peano.induction((fun n: Nat => (forall x: Rat; n != ZERO_NAT -> powerGrounded(n)))) base-case induction-step-for-all-k]
+  @generalize-x |
+    fix x: Rat {
+      @generalize-n |
+        fix n: Nat {
+          @grounded-at-n-and-x |
+            n != ZERO_NAT -> powerGrounded(n)
+            [using specialize grounded-for-every-exponent(n, x)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall x: Rat; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+    [by generalize generalize-x]
+qed
 
 // -- ℚ models the ordered field together with its multiplicative theory ------------------
 model RatHasPowers {

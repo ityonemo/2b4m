@@ -24,6 +24,7 @@
 theory accessed <<< "std/accessed.b4m"
 theory field_poly <<< "std/field/polynomial.b4m"
 theory rational <<< "std/rational.b4m"
+theory units <<< "std/rational/units.b4m"
 theory peano <<< "std/peano.b4m"
 theory ring <<< "std/ring.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
@@ -174,8 +175,6 @@ intheory monomialCoeffAtItsIndex
 intheory monomialCoeffElsewhere
 intheory convolutionZero
 intheory convolutionSucc
-intheory powerRatZero
-intheory powerRatSucc
 intheory clearedSumZero
 intheory clearedSumSucc
 intheory evalZero
@@ -223,7 +222,7 @@ model RatPolyIsAFieldPoly {
   field_poly.degreeBoundsTheCoefficients <- degreeBoundsTheCoefficients
   field_poly.convolution <- convolution
   field_poly.mul <- mul
-  field_poly.power <- powerRat
+  field_poly.power <- power
   field_poly.evalUpTo <- evalUpTo
   field_poly.definitionOfIsZeroOf <- definitionOfIsZeroOf
   field_poly.mulFieldIsAssociative <- rational.mulIsAssociative
@@ -717,14 +716,11 @@ qed
 // The Rational Root Theorem is about a ZERO of a polynomial, so ℚ[x] needs evaluation. F[x]
 // has the whole layer; these are its symbols at ℚ, declared here so the `RatPolyIsAFieldPoly`
 // model can map them and F[x]'s evaluation corpus can travel.
-// The recursion descends by `peano.prev` rather than matching `peano.succ` on the left: the
-// l-value rule requires a recursive definition to keep patterns off its left side, so the
-// descent is readable on the RIGHT where the termination check can see it. `prev` is
-// guarded (`requires n != ZERO_RAT`), and the arm's own condition discharges it.
-oper powerRat(x: Rat, n: peano.Nat) => Rat:
-  powerRat(x, peano.ZERO) = rational.ONE;
-  powerRat(x, n) = rational.mul(powerRat(x, peano.prev(n)), x) when n != peano.ZERO.
-  termination(peano): _, {powerRatIsGrounded, powerRatGrounded}
+// The coefficient field's own `power`: its definition block pairs with `field_poly.power` in
+// the model.
+oper power = units.power
+fact powerZero = units.powerZero
+fact powerSucc = units.powerSucc
 
 // Horner-free evaluation: the first `k` terms, each `coeff(p, i) * x^i`. The recursion
 // descends by `peano.prev` rather than matching `peano.succ` on the left, which the l-value rule
@@ -735,7 +731,7 @@ oper evalUpTo(p: RatPoly, x: Rat, k: peano.Nat) => Rat:
   evalUpTo(p, x, peano.ZERO) = ZERO_RAT;
   evalUpTo(p, x, k) =
   rational.add(evalUpTo(p, x, peano.prev(k)),
-  rational.mul(coeff(p, peano.prev(k)), powerRat(x, peano.prev(k)))) when k != peano.ZERO.
+  rational.mul(coeff(p, peano.prev(k)), power(x, peano.prev(k)))) when k != peano.ZERO.
   termination(peano): _, {evalUpToIsGrounded, evalUpToRatPolyGrounded}
 
 // p(x): the sum over every index up to AND INCLUDING the degree, which is what the `succ`
@@ -789,13 +785,13 @@ qed
 // `succ(k)`.
 oper clearedSum(p: RatPoly, numerator: Rat, denominator: Rat, k: peano.Nat) => Rat:
   clearedSum(p, numerator, denominator, peano.ZERO) = ZERO_RAT;
-  clearedSum(p, numerator, denominator, k) = rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, peano.prev(k)), rational.mul(coeff(p, peano.prev(k)), powerRat(numerator, peano.prev(k))))) when k != peano.ZERO.
+  clearedSum(p, numerator, denominator, k) = rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, peano.prev(k)), rational.mul(coeff(p, peano.prev(k)), power(numerator, peano.prev(k))))) when k != peano.ZERO.
   termination(peano): _, {clearedSumIsGrounded, clearedSumRatPolyGrounded}
 
 // A product's power splits, by induction on the exponent.
 lemma aProductsPowerSplits: forall x, y: Rat; forall k: peano.Nat;
-  powerRat(rational.mul(x, y), k) =
-  rational.mul(powerRat(x, k), powerRat(y, k))
+  power(rational.mul(x, y), k) =
+  rational.mul(power(x, k), power(y, k))
 proof
   @generalize-x |
     fix x: Rat {
@@ -803,109 +799,109 @@ proof
         fix y: Rat {
           // base: all three powers are ONE
           @the-zero-power-of-the-product |
-            powerRat(rational.mul(x, y), peano.ZERO) = rational.ONE
-            [using specialize powerRatZero(rational.mul(x, y))]
+            power(rational.mul(x, y), peano.ZERO) = rational.ONE
+            [using specialize powerZero(rational.mul(x, y))]
           @the-zero-power-of-x |
-            powerRat(x, peano.ZERO) = rational.ONE
-            [using specialize powerRatZero(x)]
+            power(x, peano.ZERO) = rational.ONE
+            [using specialize powerZero(x)]
           @the-zero-power-of-y |
-            powerRat(y, peano.ZERO) = rational.ONE
-            [using specialize powerRatZero(y)]
+            power(y, peano.ZERO) = rational.ONE
+            [using specialize powerZero(y)]
           @one-times-one |
             rational.mul(rational.ONE, rational.ONE) = rational.ONE
             [using specialize rational.mulOneLeft(rational.ONE)]
           @the-base-right-side |
-            rational.mul(powerRat(x, peano.ZERO),
-              powerRat(y, peano.ZERO)) = rational.ONE
+            rational.mul(power(x, peano.ZERO),
+              power(y, peano.ZERO)) = rational.ONE
             [using simplify the-zero-power-of-x the-zero-power-of-y one-times-one]
           @base-case |
-            powerRat(rational.mul(x, y), peano.ZERO) =
-              rational.mul(powerRat(x, peano.ZERO),
-              powerRat(y, peano.ZERO))
+            power(rational.mul(x, y), peano.ZERO) =
+              rational.mul(power(x, peano.ZERO),
+              power(y, peano.ZERO))
             [using simplify the-zero-power-of-the-product the-base-right-side]
 
           @induction-step |
             fix k: peano.Nat {
               @given-inductive-hypothesis |
-                assume powerRat(rational.mul(x, y), k) =
-                  rational.mul(powerRat(x, k), powerRat(y, k)) {
+                assume power(rational.mul(x, y), k) =
+                  rational.mul(power(x, k), power(y, k)) {
                   @inductive-hypothesis |
-                    powerRat(rational.mul(x, y), k) =
-                      rational.mul(powerRat(x, k), powerRat(y, k))
+                    power(rational.mul(x, y), k) =
+                      rational.mul(power(x, k), power(y, k))
                     [by hypothesis given-inductive-hypothesis]
                   @the-next-power-of-the-product |
-                    powerRat(rational.mul(x, y), peano.succ(k)) =
-                      rational.mul(powerRat(rational.mul(x, y), k),
+                    power(rational.mul(x, y), peano.succ(k)) =
+                      rational.mul(power(rational.mul(x, y), k),
                       rational.mul(x, y))
-                    [using specialize powerRatSucc(rational.mul(x, y), k)]
+                    [using specialize powerSucc(rational.mul(x, y), k)]
                   @the-next-power-with-the-hypothesis |
-                    powerRat(rational.mul(x, y), peano.succ(k)) =
-                      rational.mul(rational.mul(powerRat(x, k), powerRat(y, k)),
+                    power(rational.mul(x, y), peano.succ(k)) =
+                      rational.mul(rational.mul(power(x, k), power(y, k)),
                       rational.mul(x, y))
                     [by rewrite inductive-hypothesis the-next-power-of-the-product]
                   @the-next-power-of-x |
-                    powerRat(x, peano.succ(k)) =
-                      rational.mul(powerRat(x, k), x)
-                    [using specialize powerRatSucc(x, k)]
+                    power(x, peano.succ(k)) =
+                      rational.mul(power(x, k), x)
+                    [using specialize powerSucc(x, k)]
                   @the-next-power-of-y |
-                    powerRat(y, peano.succ(k)) =
-                      rational.mul(powerRat(y, k), y)
-                    [using specialize powerRatSucc(y, k)]
+                    power(y, peano.succ(k)) =
+                      rational.mul(power(y, k), y)
+                    [using specialize powerSucc(y, k)]
                   @the-right-side-expanded |
-                    rational.mul(powerRat(x, peano.succ(k)),
-                      powerRat(y, peano.succ(k))) =
-                      rational.mul(rational.mul(powerRat(x, k), x),
-                      rational.mul(powerRat(y, k), y))
+                    rational.mul(power(x, peano.succ(k)),
+                      power(y, peano.succ(k))) =
+                      rational.mul(rational.mul(power(x, k), x),
+                      rational.mul(power(y, k), y))
                     [using simplify the-next-power-of-x the-next-power-of-y]
                   @the-two-groupings-agree |
-                    rational.mul(rational.mul(powerRat(x, k), powerRat(y, k)),
+                    rational.mul(rational.mul(power(x, k), power(y, k)),
                       rational.mul(x, y)) =
-                      rational.mul(rational.mul(powerRat(x, k), x),
-                      rational.mul(powerRat(y, k), y))
+                      rational.mul(rational.mul(power(x, k), x),
+                      rational.mul(power(y, k), y))
                     [using polynomial(rational)]
                   @the-next-power-regrouped |
-                    powerRat(rational.mul(x, y), peano.succ(k)) =
-                      rational.mul(rational.mul(powerRat(x, k), x),
-                      rational.mul(powerRat(y, k), y))
+                    power(rational.mul(x, y), peano.succ(k)) =
+                      rational.mul(rational.mul(power(x, k), x),
+                      rational.mul(power(y, k), y))
                     [by rewrite the-two-groupings-agree the-next-power-with-the-hypothesis]
                   @conclusion-the-step |
-                    powerRat(rational.mul(x, y), peano.succ(k)) =
-                      rational.mul(powerRat(x, peano.succ(k)),
-                      powerRat(y, peano.succ(k)))
+                    power(rational.mul(x, y), peano.succ(k)) =
+                      rational.mul(power(x, peano.succ(k)),
+                      power(y, peano.succ(k)))
                     [by rewrite the-right-side-expanded the-next-power-regrouped]
                 }
               @induction-step-at-k |
-                (powerRat(rational.mul(x, y), k) =
-                  rational.mul(powerRat(x, k), powerRat(y, k))) ->
-                  (powerRat(rational.mul(x, y), peano.succ(k)) =
-                  rational.mul(powerRat(x, peano.succ(k)),
-                  powerRat(y, peano.succ(k))))
+                (power(rational.mul(x, y), k) =
+                  rational.mul(power(x, k), power(y, k))) ->
+                  (power(rational.mul(x, y), peano.succ(k)) =
+                  rational.mul(power(x, peano.succ(k)),
+                  power(y, peano.succ(k))))
                 [by discharge given-inductive-hypothesis]
             }
           @induction-step-for-all-k |
             forall k: peano.Nat;
-              (powerRat(rational.mul(x, y), k) =
-              rational.mul(powerRat(x, k), powerRat(y, k))) ->
-              (powerRat(rational.mul(x, y), peano.succ(k)) =
-              rational.mul(powerRat(x, peano.succ(k)),
-              powerRat(y, peano.succ(k))))
+              (power(rational.mul(x, y), k) =
+              rational.mul(power(x, k), power(y, k))) ->
+              (power(rational.mul(x, y), peano.succ(k)) =
+              rational.mul(power(x, peano.succ(k)),
+              power(y, peano.succ(k))))
             [by generalize induction-step]
           @all-exponents |
             forall k: peano.Nat;
-              powerRat(rational.mul(x, y), k) =
-              rational.mul(powerRat(x, k), powerRat(y, k))
-            [using instantiation peano.induction((fun n: peano.Nat => (powerRat(rational.mul(x, y), n) = rational.mul(powerRat(x, n), powerRat(y, n))))) base-case induction-step-for-all-k]
+              power(rational.mul(x, y), k) =
+              rational.mul(power(x, k), power(y, k))
+            [using instantiation peano.induction((fun n: peano.Nat => (power(rational.mul(x, y), n) = rational.mul(power(x, n), power(y, n))))) base-case induction-step-for-all-k]
         }
       @discharge-y |
         forall y2: Rat; forall k: peano.Nat;
-          powerRat(rational.mul(x, y2), k) =
-          rational.mul(powerRat(x, k), powerRat(y2, k))
+          power(rational.mul(x, y2), k) =
+          rational.mul(power(x, k), power(y2, k))
         [by generalize generalize-y]
     }
   @conclusion |
     forall x, y: Rat; forall k: peano.Nat;
-      powerRat(rational.mul(x, y), k) =
-      rational.mul(powerRat(x, k), powerRat(y, k))
+      power(rational.mul(x, y), k) =
+      rational.mul(power(x, k), power(y, k))
     [by generalize generalize-x]
 qed
 
@@ -922,14 +918,14 @@ qed
 theorem evalSucc:
   forall p: RatPoly; forall x: Rat; forall k: peano.Nat;
   evalUpTo(p, x, peano.succ(k)) =
-  rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), powerRat(x, k)))
+  rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), power(x, k)))
 proof
   @the-recursive-clause |
     forall p2: RatPoly; forall x2: Rat; forall k2: peano.Nat;
       k2 != peano.ZERO ->
       evalUpTo(p2, x2, k2) =
       rational.add(evalUpTo(p2, x2, peano.prev(k2)),
-      rational.mul(coeff(p2, peano.prev(k2)), powerRat(x2, peano.prev(k2))))
+      rational.mul(coeff(p2, peano.prev(k2)), power(x2, peano.prev(k2))))
     [by definition(1) evalUpTo]
   @prev-undoes-successor |
     forall n: peano.Nat; peano.prev(peano.succ(n)) = n
@@ -949,39 +945,39 @@ proof
               @clause-at-the-successor |
                 evalUpTo(p, x, peano.succ(k)) =
                   rational.add(evalUpTo(p, x, peano.prev(peano.succ(k))),
-                  rational.mul(coeff(p, peano.prev(peano.succ(k))), powerRat(x, peano.prev(peano.succ(k)))))
+                  rational.mul(coeff(p, peano.prev(peano.succ(k))), power(x, peano.prev(peano.succ(k)))))
                 [using specialize the-recursive-clause(p, x, peano.succ(k)) succ-k-is-nonzero]
               @prev-of-succ-k |
                 peano.prev(peano.succ(k)) = k
                 [using specialize prev-undoes-successor(k)]
               @conclusion-step-at-p-x-k |
                 evalUpTo(p, x, peano.succ(k)) =
-                  rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), powerRat(x, k)))
+                  rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), power(x, k)))
                 [by rewrite prev-of-succ-k clause-at-the-successor]
             }
           @discharge-k |
             forall k: peano.Nat;
               evalUpTo(p, x, peano.succ(k)) =
-              rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), powerRat(x, k)))
+              rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), power(x, k)))
             [by generalize generalize-k]
         }
       @discharge-x |
         forall x: Rat; forall k: peano.Nat;
           evalUpTo(p, x, peano.succ(k)) =
-          rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), powerRat(x, k)))
+          rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), power(x, k)))
         [by generalize generalize-x]
     }
   @conclusion |
     forall p: RatPoly; forall x: Rat; forall k: peano.Nat;
       evalUpTo(p, x, peano.succ(k)) =
-      rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), powerRat(x, k)))
+      rational.add(evalUpTo(p, x, k), rational.mul(coeff(p, k), power(x, k)))
     [by generalize generalize-p]
 qed
 
 // A power and its reciprocal's power cancel. The one auxiliary the clearing identity needs.
 lemma aPowerCancelsTheReciprocalsPower: forall denominator: Rat; forall k: peano.Nat;
   rational.nonzero(denominator) ->
-  rational.mul(powerRat(denominator, k), powerRat(rational.recip(denominator), k)) = rational.ONE
+  rational.mul(power(denominator, k), power(rational.recip(denominator), k)) = rational.ONE
 proof
   @generalize-denominator |
     fix denominator: Rat {
@@ -995,104 +991,104 @@ proof
             [using specialize rational.fieldInverse(denominator) denominator-nonzero]
           // base: both powers are ONE
           @the-zero-power |
-            powerRat(denominator, peano.ZERO) = rational.ONE
-            [using specialize powerRatZero(denominator)]
+            power(denominator, peano.ZERO) = rational.ONE
+            [using specialize powerZero(denominator)]
           @the-zero-reciprocal-power |
-            powerRat(rational.recip(denominator), peano.ZERO) = rational.ONE
-            [using specialize powerRatZero(rational.recip(denominator))]
+            power(rational.recip(denominator), peano.ZERO) = rational.ONE
+            [using specialize powerZero(rational.recip(denominator))]
           @one-times-one |
             rational.mul(rational.ONE, rational.ONE) = rational.ONE
             [using specialize rational.mulOneLeft(rational.ONE)]
           @the-base-product |
-            rational.mul(powerRat(denominator, peano.ZERO),
-              powerRat(rational.recip(denominator), peano.ZERO)) =
+            rational.mul(power(denominator, peano.ZERO),
+              power(rational.recip(denominator), peano.ZERO)) =
               rational.mul(rational.ONE, rational.ONE)
             [using simplify the-zero-power the-zero-reciprocal-power]
           @base-case |
-            rational.mul(powerRat(denominator, peano.ZERO),
-              powerRat(rational.recip(denominator), peano.ZERO)) = rational.ONE
+            rational.mul(power(denominator, peano.ZERO),
+              power(rational.recip(denominator), peano.ZERO)) = rational.ONE
             [using simplify the-base-product one-times-one]
 
           @induction-step |
             fix k: peano.Nat {
               @given-inductive-hypothesis |
-                assume rational.mul(powerRat(denominator, k),
-                  powerRat(rational.recip(denominator), k)) = rational.ONE {
+                assume rational.mul(power(denominator, k),
+                  power(rational.recip(denominator), k)) = rational.ONE {
                   @inductive-hypothesis |
-                    rational.mul(powerRat(denominator, k),
-                      powerRat(rational.recip(denominator), k)) = rational.ONE
+                    rational.mul(power(denominator, k),
+                      power(rational.recip(denominator), k)) = rational.ONE
                     [by hypothesis given-inductive-hypothesis]
                   @the-next-power |
-                    powerRat(denominator, peano.succ(k)) =
-                      rational.mul(powerRat(denominator, k), denominator)
-                    [using specialize powerRatSucc(denominator, k)]
+                    power(denominator, peano.succ(k)) =
+                      rational.mul(power(denominator, k), denominator)
+                    [using specialize powerSucc(denominator, k)]
                   @the-next-reciprocal-power |
-                    powerRat(rational.recip(denominator), peano.succ(k)) =
-                      rational.mul(powerRat(rational.recip(denominator), k),
+                    power(rational.recip(denominator), peano.succ(k)) =
+                      rational.mul(power(rational.recip(denominator), k),
                       rational.recip(denominator))
-                    [using specialize powerRatSucc(rational.recip(denominator), k)]
+                    [using specialize powerSucc(rational.recip(denominator), k)]
                   @the-product-expanded |
-                    rational.mul(powerRat(denominator, peano.succ(k)),
-                      powerRat(rational.recip(denominator), peano.succ(k))) =
-                      rational.mul(rational.mul(powerRat(denominator, k), denominator),
-                      rational.mul(powerRat(rational.recip(denominator), k),
+                    rational.mul(power(denominator, peano.succ(k)),
+                      power(rational.recip(denominator), peano.succ(k))) =
+                      rational.mul(rational.mul(power(denominator, k), denominator),
+                      rational.mul(power(rational.recip(denominator), k),
                       rational.recip(denominator)))
                     [using simplify the-next-power the-next-reciprocal-power]
                   // regroup as (denominator·recip denominator)·(denominator^k·recip(denominator)^k)
                   @the-regrouping |
-                    rational.mul(rational.mul(powerRat(denominator, k), denominator),
-                      rational.mul(powerRat(rational.recip(denominator), k),
+                    rational.mul(rational.mul(power(denominator, k), denominator),
+                      rational.mul(power(rational.recip(denominator), k),
                       rational.recip(denominator))) =
                       rational.mul(rational.mul(denominator,
                       rational.recip(denominator)),
-                      rational.mul(powerRat(denominator, k),
-                      powerRat(rational.recip(denominator), k)))
+                      rational.mul(power(denominator, k),
+                      power(rational.recip(denominator), k)))
                     [using polynomial(rational)]
                   @the-product-regrouped |
-                    rational.mul(powerRat(denominator, peano.succ(k)),
-                      powerRat(rational.recip(denominator), peano.succ(k))) =
+                    rational.mul(power(denominator, peano.succ(k)),
+                      power(rational.recip(denominator), peano.succ(k))) =
                       rational.mul(rational.mul(denominator,
                       rational.recip(denominator)),
-                      rational.mul(powerRat(denominator, k),
-                      powerRat(rational.recip(denominator), k)))
+                      rational.mul(power(denominator, k),
+                      power(rational.recip(denominator), k)))
                     [by rewrite the-regrouping the-product-expanded]
                   @both-halves-are-one |
-                    rational.mul(powerRat(denominator, peano.succ(k)),
-                      powerRat(rational.recip(denominator), peano.succ(k))) =
+                    rational.mul(power(denominator, peano.succ(k)),
+                      power(rational.recip(denominator), peano.succ(k))) =
                       rational.mul(rational.ONE, rational.ONE)
                     [using simplify the-product-regrouped denominator-inverts inductive-hypothesis]
                   @conclusion-the-step |
-                    rational.mul(powerRat(denominator, peano.succ(k)),
-                      powerRat(rational.recip(denominator), peano.succ(k))) =
+                    rational.mul(power(denominator, peano.succ(k)),
+                      power(rational.recip(denominator), peano.succ(k))) =
                       rational.ONE
                     [using simplify both-halves-are-one one-times-one]
                 }
               @induction-step-at-k |
-                (rational.mul(powerRat(denominator, k),
-                  powerRat(rational.recip(denominator), k)) = rational.ONE) ->
-                  (rational.mul(powerRat(denominator, peano.succ(k)),
-                  powerRat(rational.recip(denominator), peano.succ(k))) =
+                (rational.mul(power(denominator, k),
+                  power(rational.recip(denominator), k)) = rational.ONE) ->
+                  (rational.mul(power(denominator, peano.succ(k)),
+                  power(rational.recip(denominator), peano.succ(k))) =
                   rational.ONE)
                 [by discharge given-inductive-hypothesis]
             }
           @induction-step-for-all-k |
             forall k: peano.Nat;
-              (rational.mul(powerRat(denominator, k),
-              powerRat(rational.recip(denominator), k)) = rational.ONE) ->
-              (rational.mul(powerRat(denominator, peano.succ(k)),
-              powerRat(rational.recip(denominator), peano.succ(k))) = rational.ONE)
+              (rational.mul(power(denominator, k),
+              power(rational.recip(denominator), k)) = rational.ONE) ->
+              (rational.mul(power(denominator, peano.succ(k)),
+              power(rational.recip(denominator), peano.succ(k))) = rational.ONE)
             [by generalize induction-step]
           @all-exponents |
             forall k: peano.Nat;
-              rational.mul(powerRat(denominator, k),
-              powerRat(rational.recip(denominator), k)) = rational.ONE
-            [using instantiation peano.induction((fun n: peano.Nat => (rational.mul(powerRat(denominator, n), powerRat(rational.recip(denominator), n)) = rational.ONE))) base-case induction-step-for-all-k]
+              rational.mul(power(denominator, k),
+              power(rational.recip(denominator), k)) = rational.ONE
+            [using instantiation peano.induction((fun n: peano.Nat => (rational.mul(power(denominator, n), power(rational.recip(denominator), n)) = rational.ONE))) base-case induction-step-for-all-k]
         }
       @nonzero-implies |
         rational.nonzero(denominator) ->
           (forall k: peano.Nat;
-          rational.mul(powerRat(denominator, k),
-          powerRat(rational.recip(denominator), k)) = rational.ONE)
+          rational.mul(power(denominator, k),
+          power(rational.recip(denominator), k)) = rational.ONE)
         [by discharge given-denominator-nonzero]
       // move the bound binder outside the implication: fix k, re-assume, and
       // specialize the universal the implication delivers
@@ -1105,31 +1101,31 @@ proof
                 [by hypothesis given-denominator-nonzero-again]
               @all-exponents-here |
                 forall k2: peano.Nat;
-                  rational.mul(powerRat(denominator, k2),
-                  powerRat(rational.recip(denominator), k2)) = rational.ONE
+                  rational.mul(power(denominator, k2),
+                  power(rational.recip(denominator), k2)) = rational.ONE
                 [by modus_ponens nonzero-implies s-nonzero-again]
               @conclusion-at-k |
-                rational.mul(powerRat(denominator, k),
-                  powerRat(rational.recip(denominator), k)) = rational.ONE
+                rational.mul(power(denominator, k),
+                  power(rational.recip(denominator), k)) = rational.ONE
                 [using specialize all-exponents-here(k)]
             }
           @nonzero-implies-at-k |
             rational.nonzero(denominator) ->
-              rational.mul(powerRat(denominator, k),
-              powerRat(rational.recip(denominator), k)) = rational.ONE
+              rational.mul(power(denominator, k),
+              power(rational.recip(denominator), k)) = rational.ONE
             [by discharge given-denominator-nonzero-again]
         }
       @discharge-denominator |
         forall k: peano.Nat;
           rational.nonzero(denominator) ->
-          rational.mul(powerRat(denominator, k),
-          powerRat(rational.recip(denominator), k)) = rational.ONE
+          rational.mul(power(denominator, k),
+          power(rational.recip(denominator), k)) = rational.ONE
         [by generalize each-exponent]
     }
   @conclusion |
     forall denominator: Rat; forall k: peano.Nat;
       rational.nonzero(denominator) ->
-      rational.mul(powerRat(denominator, k), powerRat(rational.recip(denominator), k)) =
+      rational.mul(power(denominator, k), power(rational.recip(denominator), k)) =
       rational.ONE
     [by generalize generalize-denominator]
 qed
@@ -1139,7 +1135,7 @@ qed
 theorem clearingTheDenominatorGivesTheClearedSum: forall p: RatPoly;
   forall numerator, denominator: Rat; forall k: peano.Nat;
   rational.nonzero(denominator) ->
-  rational.mul(powerRat(denominator, k),
+  rational.mul(power(denominator, k),
   evalUpTo(p, rational.mul(numerator, rational.recip(denominator)), k)) =
   clearedSum(p, numerator, denominator, k)
 proof
@@ -1156,8 +1152,8 @@ proof
                     [by hypothesis given-denominator-nonzero]
                   // base: denominator^0 · 0 = 0
                   @the-zero-power |
-                    powerRat(denominator, peano.ZERO) = rational.ONE
-                    [using specialize powerRatZero(denominator)]
+                    power(denominator, peano.ZERO) = rational.ONE
+                    [using specialize powerZero(denominator)]
                   @the-empty-evaluation |
                     evalUpTo(p, rational.mul(numerator, rational.recip(denominator)),
                       peano.ZERO) = ZERO_RAT
@@ -1169,18 +1165,18 @@ proof
                     rational.mul(rational.ONE, ZERO_RAT) = ZERO_RAT
                     [using specialize rational.mulOneLeft(ZERO_RAT)]
                   @the-base-product |
-                    rational.mul(powerRat(denominator, peano.ZERO),
+                    rational.mul(power(denominator, peano.ZERO),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), peano.ZERO)) =
                       rational.mul(rational.ONE, ZERO_RAT)
                     [using simplify the-zero-power the-empty-evaluation]
                   @the-base-is-zero |
-                    rational.mul(powerRat(denominator, peano.ZERO),
+                    rational.mul(power(denominator, peano.ZERO),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), peano.ZERO)) = ZERO_RAT
                     [using simplify the-base-product one-times-zero]
                   @base-case |
-                    rational.mul(powerRat(denominator, peano.ZERO),
+                    rational.mul(power(denominator, peano.ZERO),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), peano.ZERO)) =
                       clearedSum(p, numerator, denominator, peano.ZERO)
@@ -1189,12 +1185,12 @@ proof
                   @induction-step |
                     fix k: peano.Nat {
                       @given-inductive-hypothesis |
-                        assume rational.mul(powerRat(denominator, k),
+                        assume rational.mul(power(denominator, k),
                           evalUpTo(p, rational.mul(numerator,
                           rational.recip(denominator)), k)) =
                           clearedSum(p, numerator, denominator, k) {
                           @inductive-hypothesis |
-                            rational.mul(powerRat(denominator, k),
+                            rational.mul(power(denominator, k),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), k)) =
                               clearedSum(p, numerator, denominator, k)
@@ -1206,124 +1202,124 @@ proof
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), k),
                               rational.mul(coeff(p, k),
-                              powerRat(rational.mul(numerator,
+                              power(rational.mul(numerator,
                               rational.recip(denominator)), k)))
                             [using specialize evalSucc(p, rational.mul(numerator, rational.recip(denominator)), k)]
                           @the-next-power |
-                            powerRat(denominator, peano.succ(k)) =
-                              rational.mul(powerRat(denominator, k), denominator)
-                            [using specialize powerRatSucc(denominator, k)]
+                            power(denominator, peano.succ(k)) =
+                              rational.mul(power(denominator, k), denominator)
+                            [using specialize powerSucc(denominator, k)]
                           // the quotient'denominator power splits
                           @the-quotients-power-splits |
-                            powerRat(rational.mul(numerator,
+                            power(rational.mul(numerator,
                               rational.recip(denominator)), k) =
-                              rational.mul(powerRat(numerator, k),
-                              powerRat(rational.recip(denominator), k))
+                              rational.mul(power(numerator, k),
+                              power(rational.recip(denominator), k))
                             [using specialize aProductsPowerSplits(numerator, rational.recip(denominator), k)]
                           @the-powers-cancel |
-                            rational.mul(powerRat(denominator, k),
-                              powerRat(rational.recip(denominator), k)) =
+                            rational.mul(power(denominator, k),
+                              power(rational.recip(denominator), k)) =
                               rational.ONE
                             [using specialize aPowerCancelsTheReciprocalsPower(denominator, k) s-nonzero]
                           // denominator^(k+1) · eval(k+1)
                           //   = denominator·(denominator^k·eval k) + denominator·(denominator^k·recip(denominator)^k)·a_k·numerator^k
                           @the-product-expanded |
-                            rational.mul(powerRat(denominator, peano.succ(k)),
+                            rational.mul(power(denominator, peano.succ(k)),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), peano.succ(k))) =
                               rational.mul(
-                              rational.mul(powerRat(denominator, k), denominator),
+                              rational.mul(power(denominator, k), denominator),
                               rational.add(
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), k),
                               rational.mul(coeff(p, k),
-                              rational.mul(powerRat(numerator, k),
-                              powerRat(rational.recip(denominator), k)))))
+                              rational.mul(power(numerator, k),
+                              power(rational.recip(denominator), k)))))
                             [using simplify the-next-power the-next-evaluation the-quotients-power-splits]
                           @the-regrouping |
                             rational.mul(
-                              rational.mul(powerRat(denominator, k), denominator),
+                              rational.mul(power(denominator, k), denominator),
                               rational.add(
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), k),
                               rational.mul(coeff(p, k),
-                              rational.mul(powerRat(numerator, k),
-                              powerRat(rational.recip(denominator), k))))) =
+                              rational.mul(power(numerator, k),
+                              power(rational.recip(denominator), k))))) =
                               rational.mul(denominator, rational.add(
-                              rational.mul(powerRat(denominator, k),
+                              rational.mul(power(denominator, k),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), k)),
                               rational.mul(
-                              rational.mul(powerRat(denominator, k),
-                              powerRat(rational.recip(denominator), k)),
+                              rational.mul(power(denominator, k),
+                              power(rational.recip(denominator), k)),
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k)))))
+                              power(numerator, k)))))
                             [using polynomial(rational)]
                           @the-product-regrouped |
-                            rational.mul(powerRat(denominator, peano.succ(k)),
+                            rational.mul(power(denominator, peano.succ(k)),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), peano.succ(k))) =
                               rational.mul(denominator, rational.add(
-                              rational.mul(powerRat(denominator, k),
+                              rational.mul(power(denominator, k),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), k)),
                               rational.mul(
-                              rational.mul(powerRat(denominator, k),
-                              powerRat(rational.recip(denominator), k)),
+                              rational.mul(power(denominator, k),
+                              power(rational.recip(denominator), k)),
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k)))))
+                              power(numerator, k)))))
                             [by rewrite the-regrouping the-product-expanded]
                           // substitute the hypothesis and the cancellation
                           @the-product-with-the-hypothesis |
-                            rational.mul(powerRat(denominator, peano.succ(k)),
+                            rational.mul(power(denominator, peano.succ(k)),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), peano.succ(k))) =
                               rational.mul(denominator, rational.add(
                               clearedSum(p, numerator, denominator, k),
                               rational.mul(rational.ONE,
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k)))))
+                              power(numerator, k)))))
                             [using simplify the-product-regrouped inductive-hypothesis the-powers-cancel]
                           @the-unit-drops |
                             rational.mul(denominator, rational.add(
                               clearedSum(p, numerator, denominator, k),
                               rational.mul(rational.ONE,
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k))))) =
+                              power(numerator, k))))) =
                               rational.mul(denominator, rational.add(
                               clearedSum(p, numerator, denominator, k),
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k))))
+                              power(numerator, k))))
                             [using polynomial(rational)]
                           @the-product-cleaned |
-                            rational.mul(powerRat(denominator, peano.succ(k)),
+                            rational.mul(power(denominator, peano.succ(k)),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), peano.succ(k))) =
                               rational.mul(denominator, rational.add(
                               clearedSum(p, numerator, denominator, k),
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k))))
+                              power(numerator, k))))
                             [by rewrite the-unit-drops the-product-with-the-hypothesis]
                           @the-next-cleared-sum |
                             clearedSum(p, numerator, denominator, peano.succ(k)) =
                               rational.mul(denominator, rational.add(
                               clearedSum(p, numerator, denominator, k),
                               rational.mul(coeff(p, k),
-                              powerRat(numerator, k))))
+                              power(numerator, k))))
                             [using specialize clearedSumSucc(p, numerator, denominator, k)]
                           @conclusion-the-step |
-                            rational.mul(powerRat(denominator, peano.succ(k)),
+                            rational.mul(power(denominator, peano.succ(k)),
                               evalUpTo(p, rational.mul(numerator,
                               rational.recip(denominator)), peano.succ(k))) =
                               clearedSum(p, numerator, denominator, peano.succ(k))
                             [by rewrite the-next-cleared-sum the-product-cleaned]
                         }
                       @induction-step-at-k |
-                        (rational.mul(powerRat(denominator, k),
+                        (rational.mul(power(denominator, k),
                           evalUpTo(p, rational.mul(numerator,
                           rational.recip(denominator)), k)) =
                           clearedSum(p, numerator, denominator, k)) ->
-                          (rational.mul(powerRat(denominator, peano.succ(k)),
+                          (rational.mul(power(denominator, peano.succ(k)),
                           evalUpTo(p, rational.mul(numerator,
                           rational.recip(denominator)), peano.succ(k))) =
                           clearedSum(p, numerator, denominator, peano.succ(k)))
@@ -1331,27 +1327,27 @@ proof
                     }
                   @induction-step-for-all-k |
                     forall k: peano.Nat;
-                      (rational.mul(powerRat(denominator, k),
+                      (rational.mul(power(denominator, k),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), k)) =
                       clearedSum(p, numerator, denominator, k)) ->
-                      (rational.mul(powerRat(denominator, peano.succ(k)),
+                      (rational.mul(power(denominator, peano.succ(k)),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), peano.succ(k))) =
                       clearedSum(p, numerator, denominator, peano.succ(k)))
                     [by generalize induction-step]
                   @all-bounds |
                     forall k: peano.Nat;
-                      rational.mul(powerRat(denominator, k),
+                      rational.mul(power(denominator, k),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), k)) =
                       clearedSum(p, numerator, denominator, k)
-                    [using instantiation peano.induction((fun n: peano.Nat => (rational.mul(powerRat(denominator, n), evalUpTo(p, rational.mul(numerator, rational.recip(denominator)), n)) = clearedSum(p, numerator, denominator, n)))) base-case induction-step-for-all-k]
+                    [using instantiation peano.induction((fun n: peano.Nat => (rational.mul(power(denominator, n), evalUpTo(p, rational.mul(numerator, rational.recip(denominator)), n)) = clearedSum(p, numerator, denominator, n)))) base-case induction-step-for-all-k]
                 }
               @nonzero-implies |
                 rational.nonzero(denominator) ->
                   (forall k: peano.Nat;
-                  rational.mul(powerRat(denominator, k),
+                  rational.mul(power(denominator, k),
                   evalUpTo(p, rational.mul(numerator,
                   rational.recip(denominator)), k)) =
                   clearedSum(p, numerator, denominator, k))
@@ -1365,13 +1361,13 @@ proof
                         [by hypothesis given-denominator-nonzero-again]
                       @all-bounds-here |
                         forall k2: peano.Nat;
-                          rational.mul(powerRat(denominator, k2),
+                          rational.mul(power(denominator, k2),
                           evalUpTo(p, rational.mul(numerator,
                           rational.recip(denominator)), k2)) =
                           clearedSum(p, numerator, denominator, k2)
                         [by modus_ponens nonzero-implies s-nonzero-again]
                       @conclusion-at-k |
-                        rational.mul(powerRat(denominator, k),
+                        rational.mul(power(denominator, k),
                           evalUpTo(p, rational.mul(numerator,
                           rational.recip(denominator)), k)) =
                           clearedSum(p, numerator, denominator, k)
@@ -1379,7 +1375,7 @@ proof
                     }
                   @nonzero-implies-at-k |
                     rational.nonzero(denominator) ->
-                      rational.mul(powerRat(denominator, k),
+                      rational.mul(power(denominator, k),
                       evalUpTo(p, rational.mul(numerator,
                       rational.recip(denominator)), k)) =
                       clearedSum(p, numerator, denominator, k)
@@ -1388,7 +1384,7 @@ proof
               @discharge-denominator |
                 forall k: peano.Nat;
                   rational.nonzero(denominator) ->
-                  rational.mul(powerRat(denominator, k),
+                  rational.mul(power(denominator, k),
                   evalUpTo(p, rational.mul(numerator,
                   rational.recip(denominator)), k)) =
                   clearedSum(p, numerator, denominator, k)
@@ -1397,7 +1393,7 @@ proof
           @discharge-numerator |
             forall denominator3: Rat; forall k: peano.Nat;
               rational.nonzero(denominator3) ->
-              rational.mul(powerRat(denominator3, k),
+              rational.mul(power(denominator3, k),
               evalUpTo(p, rational.mul(numerator, rational.recip(denominator3)), k)) =
               clearedSum(p, numerator, denominator3, k)
             [by generalize generalize-denominator]
@@ -1405,7 +1401,7 @@ proof
       @discharge-p |
         forall numerator3, denominator3: Rat; forall k: peano.Nat;
           rational.nonzero(denominator3) ->
-          rational.mul(powerRat(denominator3, k),
+          rational.mul(power(denominator3, k),
           evalUpTo(p, rational.mul(numerator3, rational.recip(denominator3)), k)) =
           clearedSum(p, numerator3, denominator3, k)
         [by generalize generalize-numerator]
@@ -1413,7 +1409,7 @@ proof
   @conclusion |
     forall p: RatPoly; forall numerator, denominator: Rat; forall k: peano.Nat;
       rational.nonzero(denominator) ->
-      rational.mul(powerRat(denominator, k),
+      rational.mul(power(denominator, k),
       evalUpTo(p, rational.mul(numerator, rational.recip(denominator)), k)) =
       clearedSum(p, numerator, denominator, k)
     [by generalize generalize-p]
@@ -1423,7 +1419,7 @@ qed
 // each step and `oneIsAnInteger` at the base.
 theorem everyPowerOfAnIntegerIsAnInteger: forall x: Rat;
   rational.isInteger(x) ->
-  (forall k: peano.Nat; rational.isInteger(powerRat(x, k)))
+  (forall k: peano.Nat; rational.isInteger(power(x, k)))
 proof
   @generalize-x |
     fix x: Rat {
@@ -1438,56 +1434,56 @@ proof
               rational.isInteger(rational.mul(y, z))
             [using import(rational) isIntegerMul]
           @the-zero-power |
-            powerRat(x, peano.ZERO) = rational.ONE
-            [using specialize powerRatZero(x)]
+            power(x, peano.ZERO) = rational.ONE
+            [using specialize powerZero(x)]
           @one-is-an-integer |
             rational.isInteger(rational.ONE)
             [using import(rational) oneIsAnInteger]
           @base-case |
-            rational.isInteger(powerRat(x, peano.ZERO))
+            rational.isInteger(power(x, peano.ZERO))
             [by rewrite the-zero-power one-is-an-integer]
 
           @induction-step |
             fix k: peano.Nat {
               @given-inductive-hypothesis |
-                assume rational.isInteger(powerRat(x, k)) {
+                assume rational.isInteger(power(x, k)) {
                   @inductive-hypothesis |
-                    rational.isInteger(powerRat(x, k))
+                    rational.isInteger(power(x, k))
                     [by hypothesis given-inductive-hypothesis]
                   @the-next-power |
-                    powerRat(x, peano.succ(k)) =
-                      rational.mul(powerRat(x, k), x)
-                    [using specialize powerRatSucc(x, k)]
+                    power(x, peano.succ(k)) =
+                      rational.mul(power(x, k), x)
+                    [using specialize powerSucc(x, k)]
                   @the-product-is-an-integer |
-                    rational.isInteger(rational.mul(powerRat(x, k), x))
-                    [using specialize the-integer-products(powerRat(x, k), x) inductive-hypothesis x-is-an-integer]
+                    rational.isInteger(rational.mul(power(x, k), x))
+                    [using specialize the-integer-products(power(x, k), x) inductive-hypothesis x-is-an-integer]
                   @conclusion-the-step |
-                    rational.isInteger(powerRat(x, peano.succ(k)))
+                    rational.isInteger(power(x, peano.succ(k)))
                     [by rewrite the-next-power the-product-is-an-integer]
                 }
               @induction-step-at-k |
-                rational.isInteger(powerRat(x, k)) ->
-                  rational.isInteger(powerRat(x, peano.succ(k)))
+                rational.isInteger(power(x, k)) ->
+                  rational.isInteger(power(x, peano.succ(k)))
                 [by discharge given-inductive-hypothesis]
             }
           @induction-step-for-all-k |
             forall k: peano.Nat;
-              rational.isInteger(powerRat(x, k)) ->
-              rational.isInteger(powerRat(x, peano.succ(k)))
+              rational.isInteger(power(x, k)) ->
+              rational.isInteger(power(x, peano.succ(k)))
             [by generalize induction-step]
           @all-exponents |
-            forall k: peano.Nat; rational.isInteger(powerRat(x, k))
-            [using instantiation peano.induction((fun n: peano.Nat => (rational.isInteger(powerRat(x, n))))) base-case induction-step-for-all-k]
+            forall k: peano.Nat; rational.isInteger(power(x, k))
+            [using instantiation peano.induction((fun n: peano.Nat => (rational.isInteger(power(x, n))))) base-case induction-step-for-all-k]
         }
       @integer-implies |
         rational.isInteger(x) ->
-          (forall k: peano.Nat; rational.isInteger(powerRat(x, k)))
+          (forall k: peano.Nat; rational.isInteger(power(x, k)))
         [by discharge given-x-is-an-integer]
     }
   @conclusion |
     forall x: Rat;
       rational.isInteger(x) ->
-      (forall k: peano.Nat; rational.isInteger(powerRat(x, k)))
+      (forall k: peano.Nat; rational.isInteger(power(x, k)))
     [by generalize generalize-x]
 qed
 
@@ -1505,7 +1501,7 @@ theorem theClearedSumSplitsOffTheConstantTerm: forall p: RatPoly;
   (forall i: peano.Nat; rational.isInteger(coeff(p, i))) ->
   (exists cofactor: Rat; rational.isInteger(cofactor) and
   clearedSum(p, numerator, denominator, peano.succ(k)) =
-  rational.add(rational.mul(powerRat(denominator, peano.succ(k)), coeff(p, peano.ZERO)),
+  rational.add(rational.mul(power(denominator, peano.succ(k)), coeff(p, peano.ZERO)),
   rational.mul(numerator, cofactor)))
 proof
   @generalize-p |
@@ -1553,11 +1549,11 @@ proof
                       rational.mul(denominator, rational.add(
                       clearedSum(p, numerator, denominator, peano.ZERO),
                       rational.mul(coeff(p, peano.ZERO),
-                      powerRat(numerator, peano.ZERO))))
+                      power(numerator, peano.ZERO))))
                     [using specialize clearedSumSucc(p, numerator, denominator, peano.ZERO)]
                   @the-zero-power-of-numerator |
-                    powerRat(numerator, peano.ZERO) = rational.ONE
-                    [using specialize powerRatZero(numerator)]
+                    power(numerator, peano.ZERO) = rational.ONE
+                    [using specialize powerZero(numerator)]
                   @the-first-cleared-sum-expanded |
                     clearedSum(p, numerator, denominator, peano.succ(peano.ZERO)) =
                       rational.mul(denominator, rational.add(ZERO_RAT,
@@ -1565,23 +1561,23 @@ proof
                       rational.ONE)))
                     [using simplify the-first-cleared-sum the-empty-cleared-sum the-zero-power-of-numerator]
                   @the-first-power-of-denominator |
-                    powerRat(denominator, peano.succ(peano.ZERO)) =
-                      rational.mul(powerRat(denominator, peano.ZERO), denominator)
-                    [using specialize powerRatSucc(denominator, peano.ZERO)]
+                    power(denominator, peano.succ(peano.ZERO)) =
+                      rational.mul(power(denominator, peano.ZERO), denominator)
+                    [using specialize powerSucc(denominator, peano.ZERO)]
                   @the-zero-power-of-denominator |
-                    powerRat(denominator, peano.ZERO) = rational.ONE
-                    [using specialize powerRatZero(denominator)]
-                  // `powerRatSucc` now puts the new factor on the RIGHT, so this reads
+                    power(denominator, peano.ZERO) = rational.ONE
+                    [using specialize powerZero(denominator)]
+                  // `powerSucc` now puts the new factor on the RIGHT, so this reads
                   // `1 · denominator`; collapse it to `denominator · 1` so the consumer below is unchanged.
                   @the-first-power-is-one-times-denominator |
-                    powerRat(denominator, peano.succ(peano.ZERO)) =
+                    power(denominator, peano.succ(peano.ZERO)) =
                       rational.mul(rational.ONE, denominator)
                     [using simplify the-first-power-of-denominator the-zero-power-of-denominator]
                   @the-one-products-agree |
                     rational.mul(rational.ONE, denominator) = rational.mul(denominator, rational.ONE)
                     [using polynomial(rational)]
                   @the-first-power-of-denominator-expanded |
-                    powerRat(denominator, peano.succ(peano.ZERO)) =
+                    power(denominator, peano.succ(peano.ZERO)) =
                       rational.mul(denominator, rational.ONE)
                     [using chain the-first-power-is-one-times-denominator the-one-products-agree]
                   // numerator·0 = 0, so the remainder slot takes the witness 0
@@ -1640,7 +1636,7 @@ proof
                   @the-base-equation-in-the-power |
                     clearedSum(p, numerator, denominator, peano.succ(peano.ZERO)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(peano.ZERO)),
+                      power(denominator, peano.succ(peano.ZERO)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, ZERO_RAT))
                     [by rewrite the-first-power-of-denominator-expanded the-base-equation]
@@ -1651,7 +1647,7 @@ proof
                     rational.isInteger(ZERO_RAT) and
                       clearedSum(p, numerator, denominator, peano.succ(peano.ZERO)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(peano.ZERO)),
+                      power(denominator, peano.succ(peano.ZERO)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, ZERO_RAT))
                     [by both zero-is-an-integer the-base-equation-in-the-power]
@@ -1659,7 +1655,7 @@ proof
                     exists cofactor: Rat; rational.isInteger(cofactor) and
                       clearedSum(p, numerator, denominator, peano.succ(peano.ZERO)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(peano.ZERO)),
+                      power(denominator, peano.succ(peano.ZERO)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, cofactor))
                     [by witness(ZERO_RAT) the-base-witness-works]
@@ -1672,14 +1668,14 @@ proof
                         assume exists cofactor: Rat; rational.isInteger(cofactor) and
                           clearedSum(p, numerator, denominator, peano.succ(k)) =
                           rational.add(rational.mul(
-                          powerRat(denominator, peano.succ(k)),
+                          power(denominator, peano.succ(k)),
                           coeff(p, peano.ZERO)),
                           rational.mul(numerator, cofactor)) {
                           @inductive-hypothesis |
                             exists cofactor: Rat; rational.isInteger(cofactor) and
                               clearedSum(p, numerator, denominator, peano.succ(k)) =
                               rational.add(rational.mul(
-                              powerRat(denominator, peano.succ(k)),
+                              power(denominator, peano.succ(k)),
                               coeff(p, peano.ZERO)),
                               rational.mul(numerator, cofactor))
                             [by hypothesis given-inductive-hypothesis]
@@ -1689,7 +1685,7 @@ proof
                                 rational.isInteger(cofactor) and
                                   clearedSum(p, numerator, denominator, peano.succ(k)) =
                                   rational.add(rational.mul(
-                                  powerRat(denominator, peano.succ(k)),
+                                  power(denominator, peano.succ(k)),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator, cofactor))
                                 [by hypothesis conclusion-the-step]
@@ -1699,7 +1695,7 @@ proof
                               @the-sum-at-k |
                                 clearedSum(p, numerator, denominator, peano.succ(k)) =
                                   rational.add(rational.mul(
-                                  powerRat(denominator, peano.succ(k)),
+                                  power(denominator, peano.succ(k)),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator, cofactor))
                                 [by and_rhs the-split-at-k]
@@ -1710,105 +1706,105 @@ proof
                                   clearedSum(p, numerator, denominator, peano.succ(k)),
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, peano.succ(k)))))
+                                  power(numerator, peano.succ(k)))))
                                 [using specialize clearedSumSucc(p, numerator, denominator, peano.succ(k))]
                               @the-next-sum-expanded |
                                 clearedSum(p, numerator, denominator,
                                   peano.succ(peano.succ(k))) =
                                   rational.mul(denominator, rational.add(
                                   rational.add(rational.mul(
-                                  powerRat(denominator, peano.succ(k)),
+                                  power(denominator, peano.succ(k)),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator, cofactor)),
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, peano.succ(k)))))
+                                  power(numerator, peano.succ(k)))))
                                 [by rewrite the-sum-at-k the-next-sum]
                               // numerator^{k+1} = numerator·numerator^k, so the last term carries numerator
                               @the-next-power-of-numerator |
-                                powerRat(numerator, peano.succ(k)) =
-                                  rational.mul(powerRat(numerator, k), numerator)
-                                [using specialize powerRatSucc(numerator, k)]
+                                power(numerator, peano.succ(k)) =
+                                  rational.mul(power(numerator, k), numerator)
+                                [using specialize powerSucc(numerator, k)]
                               @the-next-sum-with-numerator-pulled |
                                 clearedSum(p, numerator, denominator,
                                   peano.succ(peano.succ(k))) =
                                   rational.mul(denominator, rational.add(
                                   rational.add(rational.mul(
-                                  powerRat(denominator, peano.succ(k)),
+                                  power(denominator, peano.succ(k)),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator, cofactor)),
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  rational.mul(powerRat(numerator, k), numerator))))
+                                  rational.mul(power(numerator, k), numerator))))
                                 [by rewrite the-next-power-of-numerator the-next-sum-expanded]
                               // regroup: denominator^{k+2}·a_0 + numerator·(denominator·(cofactor + a_{k+1}·numerator^k))
                               @the-next-power-of-denominator-right |
-                                powerRat(denominator, peano.succ(peano.succ(k))) =
+                                power(denominator, peano.succ(peano.succ(k))) =
                                   rational.mul(
-                                  powerRat(denominator, peano.succ(k)), denominator)
-                                [using specialize powerRatSucc(denominator, peano.succ(k))]
+                                  power(denominator, peano.succ(k)), denominator)
+                                [using specialize powerSucc(denominator, peano.succ(k))]
                               // the regrouping below is generated at `denominator · denominator^(k+1)`, so commute
                               @the-denominator-factors-commute |
-                                rational.mul(powerRat(denominator, peano.succ(k)), denominator) =
-                                  rational.mul(denominator, powerRat(denominator, peano.succ(k)))
+                                rational.mul(power(denominator, peano.succ(k)), denominator) =
+                                  rational.mul(denominator, power(denominator, peano.succ(k)))
                                 [using polynomial(rational)]
                               @the-next-power-of-denominator |
-                                powerRat(denominator, peano.succ(peano.succ(k))) =
+                                power(denominator, peano.succ(peano.succ(k))) =
                                   rational.mul(denominator,
-                                  powerRat(denominator, peano.succ(k)))
+                                  power(denominator, peano.succ(k)))
                                 [using chain the-next-power-of-denominator-right the-denominator-factors-commute]
                               @the-regrouping |
                                 rational.mul(denominator, rational.add(
                                   rational.add(rational.mul(
-                                  powerRat(denominator, peano.succ(k)),
+                                  power(denominator, peano.succ(k)),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator, cofactor)),
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  rational.mul(powerRat(numerator, k), numerator)))) =
+                                  rational.mul(power(numerator, k), numerator)))) =
                                   rational.add(rational.mul(
                                   rational.mul(denominator,
-                                  powerRat(denominator, peano.succ(k))),
+                                  power(denominator, peano.succ(k))),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator,
                                   rational.mul(denominator, rational.add(cofactor,
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k))))))
+                                  power(numerator, k))))))
                                 [using polynomial(rational)]
                               @the-next-sum-regrouped |
                                 clearedSum(p, numerator, denominator,
                                   peano.succ(peano.succ(k))) =
                                   rational.add(rational.mul(
                                   rational.mul(denominator,
-                                  powerRat(denominator, peano.succ(k))),
+                                  power(denominator, peano.succ(k))),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator,
                                   rational.mul(denominator, rational.add(cofactor,
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k))))))
+                                  power(numerator, k))))))
                                 [by rewrite the-regrouping the-next-sum-with-numerator-pulled]
                               @the-next-sum-in-the-power |
                                 clearedSum(p, numerator, denominator,
                                   peano.succ(peano.succ(k))) =
                                   rational.add(rational.mul(
-                                  powerRat(denominator,
+                                  power(denominator,
                                   peano.succ(peano.succ(k))),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator,
                                   rational.mul(denominator, rational.add(cofactor,
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k))))))
+                                  power(numerator, k))))))
                                 [by rewrite the-next-power-of-denominator the-next-sum-regrouped]
                               // the new witness is an integer
                               @the-powers-of-numerator-are-integers |
                                 forall j: peano.Nat;
-                                  rational.isInteger(powerRat(numerator, j))
+                                  rational.isInteger(power(numerator, j))
                                 [using specialize everyPowerOfAnIntegerIsAnInteger(numerator) r-is-an-integer]
                               @the-k-th-power-is-an-integer |
-                                rational.isInteger(powerRat(numerator, k))
+                                rational.isInteger(power(numerator, k))
                                 [using specialize the-powers-of-numerator-are-integers(k)]
                               @the-next-coefficient-is-an-integer |
                                 rational.isInteger(
@@ -1817,54 +1813,54 @@ proof
                               @the-new-term-is-an-integer |
                                 rational.isInteger(rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k)))
-                                [using specialize the-integer-products(coeff(p, peano.succ(k)), powerRat(numerator, k)) the-next-coefficient-is-an-integer the-k-th-power-is-an-integer]
+                                  power(numerator, k)))
+                                [using specialize the-integer-products(coeff(p, peano.succ(k)), power(numerator, k)) the-next-coefficient-is-an-integer the-k-th-power-is-an-integer]
                               @the-new-sum-is-an-integer |
                                 rational.isInteger(rational.add(cofactor,
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k))))
-                                [using specialize the-integer-sums(cofactor, rational.mul(coeff(p, peano.succ(k)), powerRat(numerator, k))) t-is-an-integer the-new-term-is-an-integer]
+                                  power(numerator, k))))
+                                [using specialize the-integer-sums(cofactor, rational.mul(coeff(p, peano.succ(k)), power(numerator, k))) t-is-an-integer the-new-term-is-an-integer]
                               @the-new-witness-is-an-integer |
                                 rational.isInteger(rational.mul(denominator,
                                   rational.add(cofactor, rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k)))))
-                                [using specialize the-integer-products(denominator, rational.add(cofactor, rational.mul(coeff(p, peano.succ(k)), powerRat(numerator, k)))) s-is-an-integer the-new-sum-is-an-integer]
+                                  power(numerator, k)))))
+                                [using specialize the-integer-products(denominator, rational.add(cofactor, rational.mul(coeff(p, peano.succ(k)), power(numerator, k)))) s-is-an-integer the-new-sum-is-an-integer]
                               @the-new-witness-works |
                                 rational.isInteger(rational.mul(denominator,
                                   rational.add(cofactor, rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k))))) and
+                                  power(numerator, k))))) and
                                   clearedSum(p, numerator, denominator,
                                   peano.succ(peano.succ(k))) =
                                   rational.add(rational.mul(
-                                  powerRat(denominator,
+                                  power(denominator,
                                   peano.succ(peano.succ(k))),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator,
                                   rational.mul(denominator, rational.add(cofactor,
                                   rational.mul(
                                   coeff(p, peano.succ(k)),
-                                  powerRat(numerator, k))))))
+                                  power(numerator, k))))))
                                 [by both the-new-witness-is-an-integer the-next-sum-in-the-power]
                               @conclusion-extended |
                                 exists cofactor2: Rat; rational.isInteger(cofactor2) and
                                   clearedSum(p, numerator, denominator,
                                   peano.succ(peano.succ(k))) =
                                   rational.add(rational.mul(
-                                  powerRat(denominator,
+                                  power(denominator,
                                   peano.succ(peano.succ(k))),
                                   coeff(p, peano.ZERO)),
                                   rational.mul(numerator, cofactor2))
-                                [by witness(rational.mul(denominator, rational.add(cofactor, rational.mul(coeff(p, peano.succ(k)), powerRat(numerator, k))))) the-new-witness-works]
+                                [by witness(rational.mul(denominator, rational.add(cofactor, rational.mul(coeff(p, peano.succ(k)), power(numerator, k))))) the-new-witness-works]
                             }
                           @the-step-exported |
                             exists cofactor2: Rat; rational.isInteger(cofactor2) and
                               clearedSum(p, numerator, denominator,
                               peano.succ(peano.succ(k))) =
                               rational.add(rational.mul(
-                              powerRat(denominator, peano.succ(peano.succ(k))),
+                              power(denominator, peano.succ(peano.succ(k))),
                               coeff(p, peano.ZERO)),
                               rational.mul(numerator, cofactor2))
                             [by unpacked conclusion-the-step]
@@ -1873,14 +1869,14 @@ proof
                         (exists cofactor: Rat; rational.isInteger(cofactor) and
                           clearedSum(p, numerator, denominator, peano.succ(k)) =
                           rational.add(rational.mul(
-                          powerRat(denominator, peano.succ(k)),
+                          power(denominator, peano.succ(k)),
                           coeff(p, peano.ZERO)),
                           rational.mul(numerator, cofactor))) ->
                           (exists cofactor2: Rat; rational.isInteger(cofactor2) and
                           clearedSum(p, numerator, denominator,
                           peano.succ(peano.succ(k))) =
                           rational.add(rational.mul(
-                          powerRat(denominator, peano.succ(peano.succ(k))),
+                          power(denominator, peano.succ(peano.succ(k))),
                           coeff(p, peano.ZERO)),
                           rational.mul(numerator, cofactor2)))
                         [by discharge given-inductive-hypothesis]
@@ -1890,14 +1886,14 @@ proof
                       (exists cofactor: Rat; rational.isInteger(cofactor) and
                       clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(k)),
+                      power(denominator, peano.succ(k)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, cofactor))) ->
                       (exists cofactor2: Rat; rational.isInteger(cofactor2) and
                       clearedSum(p, numerator, denominator,
                       peano.succ(peano.succ(k))) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(peano.succ(k))),
+                      power(denominator, peano.succ(peano.succ(k))),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, cofactor2)))
                     [by generalize induction-step]
@@ -1906,10 +1902,10 @@ proof
                       exists cofactor: Rat; rational.isInteger(cofactor) and
                       clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(k)),
+                      power(denominator, peano.succ(k)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, cofactor))
-                    [using instantiation peano.induction((fun n: peano.Nat => (exists cofactor: Rat; rational.isInteger(cofactor) and clearedSum(p, numerator, denominator, peano.succ(n)) = rational.add(rational.mul(powerRat(denominator, peano.succ(n)), coeff(p, peano.ZERO)), rational.mul(numerator, cofactor))))) base-case induction-step-for-all-k]
+                    [using instantiation peano.induction((fun n: peano.Nat => (exists cofactor: Rat; rational.isInteger(cofactor) and clearedSum(p, numerator, denominator, peano.succ(n)) = rational.add(rational.mul(power(denominator, peano.succ(n)), coeff(p, peano.ZERO)), rational.mul(numerator, cofactor))))) base-case induction-step-for-all-k]
                 }
               @the-integrality-implies |
                 (rational.isInteger(numerator) and rational.isInteger(denominator) and
@@ -1919,7 +1915,7 @@ proof
                   exists cofactor: Rat; rational.isInteger(cofactor) and
                   clearedSum(p, numerator, denominator, peano.succ(k)) =
                   rational.add(rational.mul(
-                  powerRat(denominator, peano.succ(k)),
+                  power(denominator, peano.succ(k)),
                   coeff(p, peano.ZERO)),
                   rational.mul(numerator, cofactor)))
                 [by discharge given-the-integrality]
@@ -1942,7 +1938,7 @@ proof
                           exists cofactor: Rat; rational.isInteger(cofactor) and
                           clearedSum(p, numerator, denominator, peano.succ(k2)) =
                           rational.add(rational.mul(
-                          powerRat(denominator, peano.succ(k2)),
+                          power(denominator, peano.succ(k2)),
                           coeff(p, peano.ZERO)),
                           rational.mul(numerator, cofactor))
                         [by modus_ponens the-integrality-implies the-integrality-again]
@@ -1950,7 +1946,7 @@ proof
                         exists cofactor: Rat; rational.isInteger(cofactor) and
                           clearedSum(p, numerator, denominator, peano.succ(k)) =
                           rational.add(rational.mul(
-                          powerRat(denominator, peano.succ(k)),
+                          power(denominator, peano.succ(k)),
                           coeff(p, peano.ZERO)),
                           rational.mul(numerator, cofactor))
                         [using specialize all-bounds-here(k)]
@@ -1962,7 +1958,7 @@ proof
                       (exists cofactor: Rat; rational.isInteger(cofactor) and
                       clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(k)),
+                      power(denominator, peano.succ(k)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, cofactor)))
                     [by discharge given-the-integrality-again]
@@ -1973,7 +1969,7 @@ proof
                       (exists cofactor: Rat; rational.isInteger(cofactor) and
                       clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.add(rational.mul(
-                      powerRat(denominator, peano.succ(k)),
+                      power(denominator, peano.succ(k)),
                       coeff(p, peano.ZERO)),
                       rational.mul(numerator, cofactor)))
                     [using tautology the-implication-at-k]
@@ -1986,7 +1982,7 @@ proof
                   (exists cofactor: Rat; rational.isInteger(cofactor) and
                   clearedSum(p, numerator, denominator, peano.succ(k)) =
                   rational.add(rational.mul(
-                  powerRat(denominator, peano.succ(k)),
+                  power(denominator, peano.succ(k)),
                   coeff(p, peano.ZERO)),
                   rational.mul(numerator, cofactor)))
                 [by generalize each-bound]
@@ -1999,7 +1995,7 @@ proof
               (exists cofactor: Rat; rational.isInteger(cofactor) and
               clearedSum(p, numerator, denominator3, peano.succ(k)) =
               rational.add(rational.mul(
-              powerRat(denominator3, peano.succ(k)),
+              power(denominator3, peano.succ(k)),
               coeff(p, peano.ZERO)),
               rational.mul(numerator, cofactor)))
             [by generalize generalize-denominator]
@@ -2011,7 +2007,7 @@ proof
           (exists cofactor: Rat; rational.isInteger(cofactor) and
           clearedSum(p, numerator3, denominator3, peano.succ(k)) =
           rational.add(rational.mul(
-          powerRat(denominator3, peano.succ(k)),
+          power(denominator3, peano.succ(k)),
           coeff(p, peano.ZERO)),
           rational.mul(numerator3, cofactor)))
         [by generalize generalize-numerator]
@@ -2022,7 +2018,7 @@ proof
       (forall i: peano.Nat; rational.isInteger(coeff(p, i))) ->
       (exists cofactor: Rat; rational.isInteger(cofactor) and
       clearedSum(p, numerator, denominator, peano.succ(k)) =
-      rational.add(rational.mul(powerRat(denominator, peano.succ(k)),
+      rational.add(rational.mul(power(denominator, peano.succ(k)),
       coeff(p, peano.ZERO)),
       rational.mul(numerator, cofactor)))
     [by generalize generalize-p]
@@ -2034,7 +2030,7 @@ theorem theClearedSumSplitsOffTheLeadingTerm: forall p: RatPoly;
   (exists cofactor: Rat;
   clearedSum(p, numerator, denominator, peano.succ(k)) =
   rational.add(rational.mul(denominator, cofactor),
-  rational.mul(denominator, rational.mul(coeff(p, k), powerRat(numerator, k)))))
+  rational.mul(denominator, rational.mul(coeff(p, k), power(numerator, k)))))
 proof
   @generalize-p |
     fix p: RatPoly {
@@ -2048,30 +2044,30 @@ proof
                     clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.mul(denominator, rational.add(
                       clearedSum(p, numerator, denominator, k),
-                      rational.mul(coeff(p, k), powerRat(numerator, k))))
+                      rational.mul(coeff(p, k), power(numerator, k))))
                     [using specialize clearedSumSucc(p, numerator, denominator, k)]
                   @the-distribution |
                     rational.mul(denominator, rational.add(
                       clearedSum(p, numerator, denominator, k),
-                      rational.mul(coeff(p, k), powerRat(numerator, k)))) =
+                      rational.mul(coeff(p, k), power(numerator, k)))) =
                       rational.add(rational.mul(denominator,
                       clearedSum(p, numerator, denominator, k)),
                       rational.mul(denominator, rational.mul(coeff(p, k),
-                      powerRat(numerator, k))))
+                      power(numerator, k))))
                     [using polynomial(rational)]
                   @the-split |
                     clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.add(rational.mul(denominator,
                       clearedSum(p, numerator, denominator, k)),
                       rational.mul(denominator, rational.mul(coeff(p, k),
-                      powerRat(numerator, k))))
+                      power(numerator, k))))
                     [by rewrite the-distribution the-defining-clause]
                   @conclusion-at-k |
                     exists cofactor: Rat;
                       clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.add(rational.mul(denominator, cofactor),
                       rational.mul(denominator, rational.mul(coeff(p, k),
-                      powerRat(numerator, k))))
+                      power(numerator, k))))
                     [by witness(clearedSum(p, numerator, denominator, k)) the-split]
                 }
               @discharge-k |
@@ -2080,7 +2076,7 @@ proof
                   clearedSum(p, numerator, denominator, peano.succ(k)) =
                   rational.add(rational.mul(denominator, cofactor),
                   rational.mul(denominator, rational.mul(coeff(p, k),
-                  powerRat(numerator, k)))))
+                  power(numerator, k)))))
                 [by generalize generalize-k]
             }
           @discharge-denominator |
@@ -2089,7 +2085,7 @@ proof
               clearedSum(p, numerator, denominator3, peano.succ(k)) =
               rational.add(rational.mul(denominator3, cofactor),
               rational.mul(denominator3, rational.mul(coeff(p, k),
-              powerRat(numerator, k)))))
+              power(numerator, k)))))
             [by generalize generalize-denominator]
         }
       @discharge-numerator |
@@ -2098,7 +2094,7 @@ proof
           clearedSum(p, numerator3, denominator3, peano.succ(k)) =
           rational.add(rational.mul(denominator3, cofactor),
           rational.mul(denominator3, rational.mul(coeff(p, k),
-          powerRat(numerator3, k)))))
+          power(numerator3, k)))))
         [by generalize generalize-numerator]
     }
   @conclusion |
@@ -2106,7 +2102,7 @@ proof
       (exists cofactor: Rat;
       clearedSum(p, numerator, denominator, peano.succ(k)) =
       rational.add(rational.mul(denominator, cofactor),
-      rational.mul(denominator, rational.mul(coeff(p, k), powerRat(numerator, k)))))
+      rational.mul(denominator, rational.mul(coeff(p, k), power(numerator, k)))))
     [by generalize generalize-p]
 qed
 
@@ -2943,186 +2939,6 @@ proof
     [by generalize generalize-q]
 qed
 
-theorem powerRatZero:
-  forall x: Rat; powerRat(x, peano.ZERO) = rational.ONE
-proof
-  @conclusion |
-    forall x: Rat; powerRat(x, peano.ZERO) = rational.ONE
-    [by definition(0) powerRat]
-qed
-
-// The successor step, now DERIVED rather than transcribed: the definition descends by `prev`,
-// so this restates it at a successor, where `prevOfSucc` collapses the `prev`. The STATEMENT is
-// unchanged, which keeps the migration confined — every call site cites this theorem rather
-// than the clause, so the clause's guard never reaches them.
-theorem powerRatSucc:
-  forall x: Rat; forall n: peano.Nat;
-  powerRat(x, peano.succ(n)) = rational.mul(powerRat(x, n), x)
-proof
-  @the-recursive-clause |
-    forall x2: Rat; forall n2: peano.Nat;
-      n2 != peano.ZERO -> powerRat(x2, n2) = rational.mul(powerRat(x2, peano.prev(n2)), x2)
-    [by definition(1) powerRat]
-  @prev-undoes-succ |
-    forall n: peano.Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: peano.Nat; peano.succ(n) != peano.ZERO
-    [using import(peano) succNotZero]
-  @generalize-x |
-    fix x: Rat {
-      @generalize-n |
-        fix n: peano.Nat {
-          @succ-n-is-nonzero |
-            peano.succ(n) != peano.ZERO
-            [using specialize a-successor-is-never-zero(n)]
-          @clause-at-the-successor |
-            powerRat(x, peano.succ(n)) = rational.mul(powerRat(x, peano.prev(peano.succ(n))), x)
-            [using specialize the-recursive-clause(x, peano.succ(n)) succ-n-is-nonzero]
-          @prev-of-succ-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @conclusion-step-at-x-n |
-            powerRat(x, peano.succ(n)) = rational.mul(powerRat(x, n), x)
-            [by rewrite prev-of-succ-n clause-at-the-successor]
-        }
-      @discharge-n |
-        forall n: peano.Nat; powerRat(x, peano.succ(n)) = rational.mul(powerRat(x, n), x)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall x: Rat; forall n: peano.Nat;
-      powerRat(x, peano.succ(n)) = rational.mul(powerRat(x, n), x)
-    [by generalize generalize-x]
-qed
-
-// -- the TERMINATION obligation for `powerRat` ---------------------------------------------
-//
-// `termination(peano):` names `powerRatIsGrounded`, and the checker SYNTHESIZES the statement it must
-// have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall x: Rat; forall n: peano.Nat; n != peano.ZERO -> powerRatGrounded(n)
-//
-// `powerRatGrounded` is GENERATED from the arm's one call site, a disjunction of that call grounded
-// with its argument hitting the terminating arm's pattern:
-//
-//     powerRatGrounded(n) iff (powerRatGrounded(peano.prev(n)) or peano.prev(n) = peano.ZERO)
-//
-// The base disjunct is what lets the recursion bottom out: at n = 1 the predecessor IS zero.
-
-// Strategy: the step of an induction on the exponent. At `peano.succ(k)` the predecessor is `k`,
-// so either `k` is zero and the base disjunct fires outright, or the inductive hypothesis
-// applies at `k`. `tautology` picks whichever holds.
-lemma powerRatReachesABaseFromAPredecessor: forall k: peano.Nat;
-  (forall x2: Rat; k != peano.ZERO -> powerRatGrounded(k))
-  -> (forall x: Rat; peano.succ(k) != peano.ZERO -> powerRatGrounded(peano.succ(k)))
-proof
-  @the-generated-clause |
-    forall n3: peano.Nat; powerRatGrounded(n3) iff (powerRatGrounded(peano.prev(n3)) or peano.prev(n3) = peano.ZERO)
-    [by definition powerRatGrounded]
-  @prev-undoes-succ |
-    forall n: peano.Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: peano.Nat; peano.succ(n) != peano.ZERO
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: peano.Nat {
-      @given-the-inductive-hypothesis |
-        assume forall x2: Rat; k != peano.ZERO -> powerRatGrounded(k) {
-          @inductive-hypothesis |
-            forall x2: Rat; k != peano.ZERO -> powerRatGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so this must precede every term writing `peano.prev(peano.succ(k))`.
-          @succ-k-is-nonzero |
-            peano.succ(k) != peano.ZERO
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-x |
-            fix x: Rat {
-              @given-succ-k-nonzero |
-                assume peano.succ(k) != peano.ZERO {
-                  @clause-at-x-and-succ-k |
-                    powerRatGrounded(peano.succ(k)) iff
-                      (powerRatGrounded(peano.prev(peano.succ(k))) or peano.prev(peano.succ(k)) = peano.ZERO)
-                    [using specialize the-generated-clause(peano.succ(k))]
-                  @clause-with-the-predecessor-collapsed |
-                    powerRatGrounded(peano.succ(k)) iff (powerRatGrounded(k) or k = peano.ZERO)
-                    [by rewrite prev-of-succ-k-is-k clause-at-x-and-succ-k]
-                  @the-inductive-hypothesis-at-x |
-                    k != peano.ZERO -> powerRatGrounded(k)
-                    [using specialize inductive-hypothesis(x)]
-                  @conclusion-grounded-at-succ-k |
-                    powerRatGrounded(peano.succ(k))
-                    [using tautology clause-with-the-predecessor-collapsed
-                      the-inductive-hypothesis-at-x]
-                }
-              @nonzero-implies-grounded-at-succ-k |
-                peano.succ(k) != peano.ZERO -> powerRatGrounded(peano.succ(k))
-                [by discharge given-succ-k-nonzero]
-            }
-          @conclusion-for-all-x |
-            forall x: Rat; peano.succ(k) != peano.ZERO -> powerRatGrounded(peano.succ(k))
-            [by generalize generalize-x]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall x2: Rat; k != peano.ZERO -> powerRatGrounded(k))
-          -> (forall x: Rat; peano.succ(k) != peano.ZERO -> powerRatGrounded(peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: peano.Nat;
-      (forall x2: Rat; k != peano.ZERO -> powerRatGrounded(k))
-      -> (forall x: Rat; peano.succ(k) != peano.ZERO -> powerRatGrounded(peano.succ(k)))
-    [by generalize generalize-k]
-qed
-
-// Strategy: `peano.induction` on the exponent. The base is VACUOUS — at n = zero the
-// antecedent demands `peano.ZERO_RAT != peano.ZERO_RAT` — so every bit of content is in the step above.
-lemma powerRatIsGrounded: forall x: Rat; forall n: peano.Nat;
-  n != peano.ZERO -> powerRatGrounded(n)
-proof
-  @zero-is-itself |
-    peano.ZERO = peano.ZERO
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
-  // vacuous antecedent can be refuted inside it.
-  @base-case-proof |
-    fix x: Rat {
-      @conclusion-vacuously-grounded-at-zero |
-        peano.ZERO != peano.ZERO -> powerRatGrounded(peano.ZERO)
-        [using tautology zero-is-itself]
-    }
-  @base-case |
-    forall x: Rat; peano.ZERO != peano.ZERO -> powerRatGrounded(peano.ZERO)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: peano.Nat;
-      (forall x2: Rat; k != peano.ZERO -> powerRatGrounded(k))
-      -> (forall x: Rat; peano.succ(k) != peano.ZERO -> powerRatGrounded(peano.succ(k)))
-    [by cite powerRatReachesABaseFromAPredecessor]
-  @grounded-for-every-exponent |
-    forall n: peano.Nat; forall x: Rat; n != peano.ZERO -> powerRatGrounded(n)
-    [using instantiation peano.induction((fun n: peano.Nat => (forall x: Rat; n != peano.ZERO -> powerRatGrounded(n)))) base-case induction-step-for-all-k]
-  @generalize-x |
-    fix x: Rat {
-      @generalize-n |
-        fix n: peano.Nat {
-          @grounded-at-n-and-x |
-            n != peano.ZERO -> powerRatGrounded(n)
-            [using specialize grounded-for-every-exponent(n, x)]
-        }
-      @discharge-n |
-        forall n: peano.Nat; n != peano.ZERO -> powerRatGrounded(n)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall x: Rat; forall n: peano.Nat; n != peano.ZERO -> powerRatGrounded(n)
-    [by generalize generalize-x]
-qed
-
 // The successor step, now DERIVED rather than transcribed: the definition descends by
 // `peano.prev`, so this restates it at a successor, where `prevOfSucc` collapses all three
 // `peano.prev`s at once — one rewrite, since they are the same term. The STATEMENT is
@@ -3302,13 +3118,13 @@ theorem clearedSumSucc:
   forall p: RatPoly; forall numerator, denominator: Rat; forall k: peano.Nat;
   clearedSum(p, numerator, denominator, peano.succ(k)) =
   rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, k),
-  rational.mul(coeff(p, k), powerRat(numerator, k))))
+  rational.mul(coeff(p, k), power(numerator, k))))
 proof
   @the-recursive-clause |
     forall p2: RatPoly; forall numerator2, denominator2: Rat; forall k2: peano.Nat;
       k2 != ZERO_NAT -> clearedSum(p2, numerator2, denominator2, k2) =
       rational.mul(denominator2, rational.add(clearedSum(p2, numerator2, denominator2, peano.prev(k2)),
-      rational.mul(coeff(p2, peano.prev(k2)), powerRat(numerator2, peano.prev(k2)))))
+      rational.mul(coeff(p2, peano.prev(k2)), power(numerator2, peano.prev(k2)))))
     [by definition(1) clearedSum]
   @prev-undoes-succ |
     forall n: peano.Nat; peano.prev(peano.succ(n)) = n
@@ -3331,7 +3147,7 @@ proof
                   @clause-at-the-successor |
                     clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, peano.prev(peano.succ(k))),
-                      rational.mul(coeff(p, peano.prev(peano.succ(k))), powerRat(numerator, peano.prev(peano.succ(k))))))
+                      rational.mul(coeff(p, peano.prev(peano.succ(k))), power(numerator, peano.prev(peano.succ(k))))))
                     [using specialize the-recursive-clause(p, numerator, denominator, peano.succ(k)) succ-k-is-nonzero]
                   @prev-of-succ-k-is-k |
                     peano.prev(peano.succ(k)) = k
@@ -3339,35 +3155,35 @@ proof
                   @conclusion-peel-at-k |
                     clearedSum(p, numerator, denominator, peano.succ(k)) =
                       rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, k),
-                      rational.mul(coeff(p, k), powerRat(numerator, k))))
+                      rational.mul(coeff(p, k), power(numerator, k))))
                     [by rewrite prev-of-succ-k-is-k clause-at-the-successor]
                 }
               @discharge-k |
                 forall k: peano.Nat;
                   clearedSum(p, numerator, denominator, peano.succ(k)) =
                   rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, k),
-                  rational.mul(coeff(p, k), powerRat(numerator, k))))
+                  rational.mul(coeff(p, k), power(numerator, k))))
                 [by generalize generalize-k]
             }
           @discharge-denominator |
             forall denominator: Rat; forall k: peano.Nat;
               clearedSum(p, numerator, denominator, peano.succ(k)) =
               rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, k),
-              rational.mul(coeff(p, k), powerRat(numerator, k))))
+              rational.mul(coeff(p, k), power(numerator, k))))
             [by generalize generalize-denominator]
         }
       @discharge-numerator |
         forall numerator, denominator: Rat; forall k: peano.Nat;
           clearedSum(p, numerator, denominator, peano.succ(k)) =
           rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, k),
-          rational.mul(coeff(p, k), powerRat(numerator, k))))
+          rational.mul(coeff(p, k), power(numerator, k))))
         [by generalize generalize-numerator]
     }
   @conclusion |
     forall p: RatPoly; forall numerator, denominator: Rat; forall k: peano.Nat;
       clearedSum(p, numerator, denominator, peano.succ(k)) =
       rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, k),
-      rational.mul(coeff(p, k), powerRat(numerator, k))))
+      rational.mul(coeff(p, k), power(numerator, k))))
     [by generalize generalize-p]
 qed
 
