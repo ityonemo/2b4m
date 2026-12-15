@@ -180,13 +180,13 @@ pub fn addTests(
     // variant runs the same accelerated core).
     ctx.ok(&.{ "debug", "taint", "tests/cases/tactics/assoc/assoc.b4m" },
         \\theorem reassoc1
-        \\  tests/cases/tactics/assoc/assoc.b4m:24:12: assoc_quantified
+        \\  tests/cases/tactics/assoc/assoc.b4m:28:12: assoc_quantified
         \\
         \\theorem reassoc2
-        \\  tests/cases/tactics/assoc/assoc.b4m:33:12: assoc_quantified
+        \\  tests/cases/tactics/assoc/assoc.b4m:36:12: assoc_quantified
         \\
         \\theorem reassoc3
-        \\  tests/cases/tactics/assoc/assoc.b4m:50:28: assoc
+        \\  tests/cases/tactics/assoc/assoc.b4m:52:28: assoc
         \\
     );
 
@@ -202,7 +202,6 @@ pub fn addTests(
         \\  @base-case |
         \\    add(ZERO, ZERO) = ZERO
         \\    [using simplify addZeroLeft]
-        \\
         \\  // inductive step: unfold add on succ(k), then rewrite with the IH
         \\  @induction-step |
         \\    fix k: Nat {
@@ -222,10 +221,10 @@ pub fn addTests(
         \\  @induction-step-for-all-k |
         \\    forall k: Nat; add(k, ZERO) = k -> add(succ(k), ZERO) = succ(k)
         \\    [by generalize induction-step]
-        \\
         \\  @conclusion |
         \\    forall n: Nat; add(n, ZERO) = n
-        \\    [using instantiation induction((fun k: Nat => add(k, ZERO) = k)) base-case induction-step-for-all-k]
+        \\    [using instantiation induction((fun k: Nat => add(k, ZERO) = k)) base-case
+        \\      induction-step-for-all-k]
         \\qed
         \\
     ;
@@ -347,7 +346,7 @@ pub fn addTests(
     // Same step, same line, two different reprints: the universe space is in the SOURCE
     // vocabulary (`plus`/`Z`), the model space in the TARGET's (`tplus`/`TZ`). Before the
     // registry was keyed by space, only whichever was scheduled first was reachable.
-    ctx.ok(&.{ "debug", "accelerant", "tests/cases/model/accel/model_accel_simplify.b4m", "29" },
+    ctx.ok(&.{ "debug", "accelerant", "tests/cases/model/accel/model_accel_simplify.b4m", "35" },
         \\theorem simplify: plus(Z, Z) = Z
         \\proof
         \\  @simplify-3 |
@@ -365,7 +364,7 @@ pub fn addTests(
         \\qed
         \\
     );
-    ctx.ok(&.{ "debug", "accelerant", "tests/cases/model/accel/model_accel_simplify.b4m", "29", "--model", "SrcIsGood" },
+    ctx.ok(&.{ "debug", "accelerant", "tests/cases/model/accel/model_accel_simplify.b4m", "35", "--model", "SrcIsGood" },
         \\theorem simplify: tplus(TZ, TZ) = TZ
         \\proof
         \\  @simplify-3 |
@@ -387,7 +386,7 @@ pub fn addTests(
     // the GUARDED half: a transfer onto a refined sort RELATIVIZES, so the model-space
     // synthetic carries a guard premise per binder (`good(p1) ->`). An inspection that
     // printed the unrelativized statement would misreport what was checked.
-    ctx.okSilent(&.{ "debug", "accelerant", "tests/cases/model/accel/model_accel_simplify.b4m", "41", "--model", "SrcIsGood" });
+    ctx.okSilent(&.{ "debug", "accelerant", "tests/cases/model/accel/model_accel_simplify.b4m", "47", "--model", "SrcIsGood" });
 
     // asking for a space the step did not produce LISTS the ones it did — a reader who gets
     // the tower wrong cannot otherwise discover the right one.
@@ -436,7 +435,7 @@ pub fn addTests(
     // `debug accelerant` on a file whose check FAILS passes the check's own located
     // diagnostic through (root path as given on the command line), rather than reprinting
     // anything — here a redundant `fallback(...)` the certifier didn't need.
-    ctx.fail(&.{ "debug", "accelerant", "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m", "twoTimesTwoRedundant", "conclusion" }, "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m:35:32: error: 'arithmetic' certifies this goal on its own — the fallback 'twoTimesTwoManual' is unnecessary; drop `fallback(twoTimesTwoManual)`\n");
+    ctx.fail(&.{ "debug", "accelerant", "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m", "twoTimesTwoRedundant", "conclusion" }, "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m:44:32: error: 'arithmetic' certifies this goal on its own — the fallback 'twoTimesTwoManual' is unnecessary; drop `fallback(twoTimesTwoManual)`\n");
 
     // an ALIAS (`theorem addZeroRight = peano.addZeroRight` in subtraction)
     // resolves across files to the real proof — identical output.
@@ -465,9 +464,9 @@ pub fn addTests(
     // aliased in parity from subtraction.
     ctx.ok(&.{ "query", "whereis", "std/peano/parity.b4m", "sub" },
         \\sub
-        \\  std/peano/parity.b4m:16:  oper sub = peano.sub
-        \\  std/peano.b4m:1334:  oper sub = subtraction.sub
-        \\  std/peano/subtraction.b4m:50:  oper sub(n: Nat, m: Nat) => Nat requires peano.lessOrEqual(m, n)  [origin]
+        \\  std/peano/parity.b4m:18:  oper sub = peano.sub
+        \\  std/peano.b4m:1369:  oper sub = subtraction.sub
+        \\  std/peano/subtraction.b4m:58:  oper sub(n: Nat, m: Nat) => Nat requires peano.lessOrEqual(m, n)  [origin]
         \\
     );
 
@@ -489,8 +488,8 @@ pub fn addTests(
     // `query search <file> <query>`: fuzzy match over theorem/axiom names +
     // statements. Both "cancel"-named decls match; ranked, one-line sigs.
     ctx.ok(&.{ "query", "search", "tests/cases/cli/search_target.b4m", "cancel" },
-        \\tests/cases/cli/search_target.b4m:13:  axiom cancelAxiom: forall c, a, b: Nat; add(c, a) = add(c, b) -> a = b
-        \\tests/cases/cli/search_target.b4m:19:  theorem addCancelLeft: forall c, a, b: Nat; add(c, a) = add(c, b) -> a = b
+        \\tests/cases/cli/search_target.b4m:17:  axiom cancelAxiom: forall c, a, b: Nat; add(c, a) = add(c, b) -> a = b
+        \\tests/cases/cli/search_target.b4m:24:  theorem addCancelLeft: forall c, a, b: Nat; add(c, a) = add(c, b) -> a = b
         \\
     );
 
@@ -504,9 +503,9 @@ pub fn addTests(
     // advertises "every `.b4m` under it — corpus discovery", so that scope was the one
     // scope that could not see the corpus.
     ctx.ok(&.{ "query", "search", "tests/cases/cli/directory-mode/ok", "even" },
-        \\tests/cases/cli/directory-mode/ok/base.b4m:5:  axiom zeroEven: even(ZERO)
-        \\tests/cases/cli/directory-mode/ok/base.b4m:10:  theorem zeroIsEven: even(ZERO)
-        \\tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:10:  theorem stillEven: even(ZERO)
+        \\tests/cases/cli/directory-mode/ok/base.b4m:9:  axiom zeroEven: even(ZERO)
+        \\tests/cases/cli/directory-mode/ok/base.b4m:15:  theorem zeroIsEven: even(ZERO)
+        \\tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:14:  theorem stillEven: even(ZERO)
         \\
     );
 
@@ -565,10 +564,10 @@ pub fn addTests(
     ctx.ok(
         &.{ "query", "cites", "tests/cases/cli/directory-mode/ok/base.b4m", "tests/cases/cli/directory-mode/ok" },
         \\zeroEven:
-        \\  tests/cases/cli/directory-mode/ok/base.b4m:14 theorem zeroIsEven:@conclusion
+        \\  tests/cases/cli/directory-mode/ok/base.b4m:19 theorem zeroIsEven:@conclusion
         \\
         \\zeroIsEven:
-        \\  tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:14 theorem stillEven:@conclusion
+        \\  tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:18 theorem stillEven:@conclusion
         \\
     );
 

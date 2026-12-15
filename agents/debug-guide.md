@@ -16,13 +16,13 @@ resolved in, the site the fact was declared at, its kind and statement, and whic
 path produced it.
 
 ```
-std/ring.b4m:212:22: cite additiveInverseUnique
-    -> resolved in ns=universe, declared at std/ring.b4m:176:9
+std/ring.b4m:226:22: cite additiveInverseUnique
+    -> resolved in ns=universe, declared at std/ring.b4m:190:9
        theorem additiveInverseUnique
        forall x: Ring; forall y: Ring; add(x, y) = ZERO -> y = neg(x)
        via direct lookup
-std/ring.b4m:212:22: cite additiveInverseUnique
-    -> resolved in ns=model#10371, declared at std/ring.b4m:176:9
+std/ring.b4m:226:22: cite additiveInverseUnique
+    -> resolved in ns=model#10371, declared at std/ring.b4m:190:9
        theorem additiveInverseUnique
        forall x: Ring; forall y: Ring; add(x, y) = ZERO -> y = neg(x)
        via overlay (applyModel) under the citing task's model

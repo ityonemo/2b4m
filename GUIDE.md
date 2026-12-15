@@ -120,11 +120,11 @@ uses` cannot:
 $ 2b4m check examples/gauss.b4m gaussSum --axioms
 OK: 286 declarations, 1 facts proved
   — rests on 7 axiom(s):
-      sumToZero  (examples/gauss.b4m:44)
-      sumToSucc  (examples/gauss.b4m:45)
-      addZeroLeft  (std/peano.b4m:73)
+      sumToZero  (examples/gauss.b4m:50)
+      sumToSucc  (examples/gauss.b4m:52)
+      addZeroLeft  (std/peano.b4m:80)
       …
-      induction  (std/peano.b4m:118)
+      induction  (std/peano.b4m:132)
 ```
 
 (`2b4m query uses` shows `gaussSum` citing five facts by name; the other two —
@@ -176,9 +176,14 @@ its own cheap check / statement match) rather than kernel-checked:
 - `--draft` — allow `hole`s (aspirational placeholders); orthogonal to the
   above. Default mode rejects any file with holes and lists them.
 
-Re-run plain `2b4m check` to fully verify before finalizing. `2b4m fmt`
-normalizes whitespace and indentation (`--check` reports instead of
-rewriting).
+Re-run plain `2b4m check` to fully verify before finalizing.
+
+`2b4m fmt <file>` rewrites a file in canonical layout (`--check` reports instead of
+rewriting). It parses the file and prints the tree back, so the spacing and line breaks you
+typed do not matter, with one exception: a blank line between two comments keeps them separate
+blocks. Comments are kept, names are never changed, and in a literate `.md` only the code
+blocks are touched. A file whose proofs are wrong still formats; one that does not parse is
+refused with the parser's error. The layout itself is in `design/conventions.md`.
 
 **What `--fast` promises, exactly: a STRUCTURAL check up to a TRUST BOUNDARY.** It tells
 you the proof's shape is sound — the steps compose, the rules take the arity they take, the
@@ -2468,8 +2473,8 @@ can't do cleanly.
 ```
 $ 2b4m query whereis std/peano/parity.b4m addZeroRight
 addZeroRight
-  std/peano/parity.b4m:27:  fact addZeroRight = peano.addZeroRight
-  std/peano.b4m:125:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
+  std/peano/parity.b4m:30:  fact addZeroRight = peano.addZeroRight
+  std/peano.b4m:139:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
 ```
 
 ## Edit (structural edits, each gated by a check)
@@ -2627,16 +2632,11 @@ block's brace aligned with its header.
 **Scoped to the declaration, never the file.** The unit is what you named on the
 command line: `insert-step`/`insert-block`/`delete-step` format their `<theorem>`,
 `new-fact` and `move` format the declaration they placed. Everything else is left
-byte-identical, which matters because a file is not always wholly `fmt`-clean —
-one under `std/` was five lines off in three places, and a whole-file format would
-have rewritten all five on an unrelated one-step insert. The rest of the file is
-not the edit's business.
+byte-identical: the rest of the file is not the edit's business.
 
-This is safe because `fmt` is token-based and computes indentation from brace depth
-rather than from surrounding context, so formatting a declaration's slice is
-byte-identical to formatting it inside the whole file. A slice whose braces do not
-balance (the expected state of a generative edit that does not check yet) is left
-alone rather than mangled.
+This is safe because a declaration's layout does not depend on what surrounds it, so
+formatting its slice is byte-identical to formatting it inside the whole file. A slice
+that does not parse is left alone.
 
 `2b4m fmt <file>` is still there for the whole-file pass when you want it.
 

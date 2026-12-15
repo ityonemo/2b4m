@@ -273,7 +273,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_field.b4m" });
     // a wrong coefficient (q+q claimed = 3·q) is still rejected: q+q expands to
     // add(q, q), 3·q to add(q, add(q, q)) — real repeated-addition arithmetic.
-    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_coeff_bad.b4m" }, "tests/cases/tactics/polynomial/polynomial_coeff_bad.b4m:18:12: error: polynomial: sides expand differently: 'add(q, q)' vs 'add(q, add(q, q))'\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_coeff_bad.b4m" }, "tests/cases/tactics/polynomial/polynomial_coeff_bad.b4m:21:12: error: polynomial: sides expand differently: 'add(q, q)' vs 'add(q, add(q, q))'\n");
 
     // `ext(theory)`: the extensionality tactic, one tactic over two models —
     // reduce an equation to its pointwise obligation via the theory's
@@ -591,22 +591,22 @@ pub fn addTests(
     // RED: the transferring schema claims MORE than the discharging schema's instance gives
     // (the unguarded conclusion) — rejected as a claim/instance mismatch at the transfer step.
     ctx.fail(&.{ "check", "tests/cases/model/schema/model_schema_claim_bad.b4m" },
-        \\tests/cases/model/schema/model_schema_claim_bad.b4m:46:12: error: the claim does not match the instance's conclusion:
+        \\tests/cases/model/schema/model_schema_claim_bad.b4m:49:12: error: the claim does not match the instance's conclusion:
         \\  claim:      good(ZED) -> (forall k: Number; good(k) -> good(k) -> good(next(k))) -> forall n: Number; good(n)
         \\  instance:   good(ZED) -> (forall k: Number; good(k) -> good(k) -> good(next(k))) -> forall n: Number; good(n) -> good(n)
         \\
     );
     // RED: a schema source must be discharged by a SCHEMA (matching predicate
     // parameter); a plain axiom cannot, and the model decl rejects it.
-    ctx.fail(&.{ "check", "tests/cases/model/schema/model_schema_bad.b4m" }, "tests/cases/model/schema/model_schema_bad.b4m:20:27: error: 'notASchema' discharges a schema, so it must itself be a schema (with a matching predicate parameter)\n");
+    ctx.fail(&.{ "check", "tests/cases/model/schema/model_schema_bad.b4m" }, "tests/cases/model/schema/model_schema_bad.b4m:24:27: error: 'notASchema' discharges a schema, so it must itself be a schema (with a matching predicate parameter)\n");
 
     // MODEL SYNTAX: `:` interprets a sort/symbol, `<-` discharges an axiom
     // obligation. The happy path uses both; the two rejection paths are hard errors.
     ctx.okSilent(&.{ "check", "tests/cases/model/model_obligation_arrow.b4m" });
     // `:` on an axiom obligation → error, directing to `<-`.
-    ctx.fail(&.{ "check", "tests/cases/model/model_axiom_colon_bad.b4m" }, "tests/cases/model/model_axiom_colon_bad.b4m:21:3: error: 'source.opUnitLeft' is an axiom obligation, not a sort/symbol — discharge it with `<-` (`source.opUnitLeft <- <local fact>`), not `:`\n");
+    ctx.fail(&.{ "check", "tests/cases/model/model_axiom_colon_bad.b4m" }, "tests/cases/model/model_axiom_colon_bad.b4m:24:3: error: 'source.opUnitLeft' is an axiom obligation, not a sort/symbol — discharge it with `<-` (`source.opUnitLeft <- <local fact>`), not `:`\n");
     // `<-` on a sort/symbol → error, directing to `:`.
-    ctx.fail(&.{ "check", "tests/cases/model/model_symbol_arrow_bad.b4m" }, "tests/cases/model/model_symbol_arrow_bad.b4m:19:3: error: 'source.op' is a symbol with no definition clauses, so there is nothing to discharge — map it with `:` (`source.op: <target>`), not `<-`\n");
+    ctx.fail(&.{ "check", "tests/cases/model/model_symbol_arrow_bad.b4m" }, "tests/cases/model/model_symbol_arrow_bad.b4m:22:3: error: 'source.op' is a symbol with no definition clauses, so there is nothing to discharge — map it with `:` (`source.op: <target>`), not `<-`\n");
 
     // DEFINITIONAL DISCHARGE: a definition block's clauses have no user-facing name, so a
     // `<-` whose SOURCE is a definition symbol discharges the whole clause set arm for arm
@@ -617,9 +617,9 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/definition/model_definition_discharge.b4m" });
     // A definitional axiom is overloadable ONLY by a definition: a bare `oper` plus a named
     // axiom has no arms to pair.
-    ctx.fail(&.{ "check", "tests/cases/model/definition/model_definition_bad.b4m" }, "tests/cases/model/definition/model_definition_bad.b4m:19:16: error: 'madd' discharges the definition 'base.nadd', so it must itself be a definition block (a definitional axiom is overloadable only by a definition)\n");
+    ctx.fail(&.{ "check", "tests/cases/model/definition/model_definition_bad.b4m" }, "tests/cases/model/definition/model_definition_bad.b4m:23:16: error: 'madd' discharges the definition 'base.nadd', so it must itself be a definition block (a definitional axiom is overloadable only by a definition)\n");
     // ...and the two clause sets must be the same size, since the pairing is positional.
-    ctx.fail(&.{ "check", "tests/cases/model/definition/model_definition_arity_bad.b4m" }, "tests/cases/model/definition/model_definition_arity_bad.b4m:18:16: error: 'madd' has 1 definition clause(s) but 'base.nadd' has 2 — a definitional discharge pairs them arm for arm\n");
+    ctx.fail(&.{ "check", "tests/cases/model/definition/model_definition_arity_bad.b4m" }, "tests/cases/model/definition/model_definition_arity_bad.b4m:20:16: error: 'madd' has 1 definition clause(s) but 'base.nadd' has 2 — a definitional discharge pairs them arm for arm\n");
     // The CITATION direction: `[using model(M) definition(N) src.f]` cites one clause of a
     // source definition, for a target that does NOT overload it (an opaque local oper). The
     // clause is then an assumption this file inherits, and `--axioms` says so.
@@ -824,7 +824,7 @@ pub fn addTests(
     // the polynomial tactic on a thin theory (no ring lemmas): it EMITS the certificate citing
     // the well-known lemmas by name (no produce-time lookup); the generated schema's ProveTask
     // then can't resolve them, failing "reference not found" at the `polynomial` step.
-    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:25:12: error: the generated proof of this step cites 'mulDistributesOverAddRight', which is not in scope here; alias it from the theory that states it (`fact mulDistributesOverAddRight = <module>.mulDistributesOverAddRight`)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:28:12: error: the generated proof of this step cites 'mulDistributesOverAddRight', which is not in scope here; alias it from the theory that states it (`fact mulDistributesOverAddRight = <module>.mulDistributesOverAddRight`)\n");
 
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" },
         \\OK: 7 declarations, 1 facts proved
@@ -851,13 +851,13 @@ pub fn addTests(
 
     // no partials: 1 or 2 args is an error (either bare or exactly three). (Column 12: the
     // rule word sits after `[using `.)
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m" }, "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m:15:12: error: assoc_commut takes either no arguments (well-known add/mul) or exactly three (assoc, comm, swap); got 2\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m" }, "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m:20:12: error: assoc_commut takes either no arguments (well-known add/mul) or exactly three (assoc, comm, swap); got 2\n");
 
     // the bare assoc_commut form on a thin theory (no AC lemmas): it EMITS the certificate
     // citing the well-known AC triple by name (no produce-time lookup); the generated schema's
     // ProveTask can't resolve them, failing "reference not found" at the `assoc_commut` step.
     // (--fast is SUSPENDED during the demand rebuild — strict-only, so it errors identically.)
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_oracle.b4m" }, "tests/cases/tactics/assoc/assoc_commut_oracle.b4m:19:12: error: the generated proof of this step cites 'addIsAssociative', which is not in scope here; alias it from the theory that states it (`fact addIsAssociative = <module>.addIsAssociative`)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_oracle.b4m" }, "tests/cases/tactics/assoc/assoc_commut_oracle.b4m:22:12: error: the generated proof of this step cites 'addIsAssociative', which is not in scope here; alias it from the theory that states it (`fact addIsAssociative = <module>.addIsAssociative`)\n");
     // `--fast-only assoc_commut_all` ADMITS the step: `assoc_commut` accepts it on its own fast
     // check and never RESOLVES the cited lemma, so the strict-only "reference not found" is not
     // raised. Trusting the accelerant means accepting its steps unproved — the missing lemma
@@ -873,10 +873,10 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/assoc/assoc.b4m" });
 
     // sides differ by more than associativity (operands permuted) → error
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_bad.b4m" }, "tests/cases/tactics/assoc/assoc_bad.b4m:14:12: error: assoc: sides differ by more than associativity: 'op(a, b)' vs 'op(b, a)'\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_bad.b4m" }, "tests/cases/tactics/assoc/assoc_bad.b4m:18:12: error: assoc: sides differ by more than associativity: 'op(a, b)' vs 'op(b, a)'\n");
 
     // the required-arg contract: bare `assoc` is an error
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_missing_arg.b4m" }, "tests/cases/tactics/assoc/assoc_missing_arg.b4m:13:12: error: assoc requires an associativity lemma: assoc(<assocLemma>); got 0 argument(s)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_missing_arg.b4m" }, "tests/cases/tactics/assoc/assoc_missing_arg.b4m:17:12: error: assoc requires an associativity lemma: assoc(<assocLemma>); got 0 argument(s)\n");
 
     // the assoc tactic certifies by default. (The --fast accelerated verdict is SUSPENDED —
     // strict-only during the rebuild — so --fast just re-certifies, no acceleration banner.)
@@ -1151,7 +1151,7 @@ pub fn addTests(
     // Case D: a `fallback(<thm>)` on a goal the arithmetic CERTIFIER CHAIN can
     // discharge itself is REDUNDANT — strict `check` rejects it. (Distinct from
     // cooper_gap, where the certifier DECLINES so the fallback is legitimate.)
-    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m:35:32: error: 'arithmetic' certifies this goal on its own — the fallback 'twoTimesTwoManual' is unnecessary; drop `fallback(twoTimesTwoManual)`\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m:44:32: error: 'arithmetic' certifies this goal on its own — the fallback 'twoTimesTwoManual' is unnecessary; drop `fallback(twoTimesTwoManual)`\n");
     // `--fast` suppresses it structurally (the certifier chain never runs).
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_fallback_redundant_bad.b4m" });
     // `--draft` suppresses it (WIP: don't nag about redundant fallbacks yet).
@@ -1279,7 +1279,7 @@ pub fn addTests(
     // declaration-time wellformedness self-check (instantiate at opaque params,
     // run the proof) exercises arithmeticJustification, so a redundant `fallback`
     // in a schema's proof is rejected. `--fast`/`--draft` suppress it as usual.
-    ctx.fail(&.{ "check", "tests/cases/schema/schema_arithmetic_fallback_bad.b4m" }, "tests/cases/schema/schema_arithmetic_fallback_bad.b4m:35:32: error: 'arithmetic' certifies this goal on its own — the fallback 'twoTwo' is unnecessary; drop `fallback(twoTwo)`\n");
+    ctx.fail(&.{ "check", "tests/cases/schema/schema_arithmetic_fallback_bad.b4m" }, "tests/cases/schema/schema_arithmetic_fallback_bad.b4m:44:32: error: 'arithmetic' certifies this goal on its own — the fallback 'twoTwo' is unnecessary; drop `fallback(twoTwo)`\n");
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/schema/schema_arithmetic_fallback_bad.b4m" });
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/schema/schema_arithmetic_fallback_bad.b4m" });
 

@@ -93,7 +93,7 @@ onto the abstract source plus an args-carrying citation. Not probed at those sit
 
 ## 5. ℤ_n's modulus is a single `const N`, so there is no FAMILY of cyclic groups
 
-Re-probed: `std/integer/mod-n.b4m:49` still `const N: Int`. Theorem 9.21 compares ℤ_m × ℤ_n
+Re-probed: `std/integer/mod-n.b4m:52` still `const N: Int`. Theorem 9.21 compares ℤ_m × ℤ_n
 with ℤ_mn for VARYING m and n — three members of a family indexed by the modulus.
 
 This is deliberate: memory `zn-via-models-spike` settled that indexed sorts are NOT the
@@ -1581,23 +1581,16 @@ So a rename can leave stale names in an uncited model that no gate reports, and 
 expects `check --fast: OK` for a newly added model says nothing about the model's names. An
 uncited `fact X = ns.y` is likewise never resolved.
 
-## 58. `fmt` reflows tokens; refactor it to render the parsed AST
+## 58. Two printers of 2b4m source can disagree
 
-`src/fmt.zig` imports only the lexer. It never parses: it reflows the token stream (line
-breaks, indentation, spacing) and formats whatever lexes. The one AST-to-source printer is the
-`Renderer` in `src/debug/accelerant.zig`, which reprints a generated certificate. So the repo
-has two printers that can disagree about canonical layout, and the one users run cannot see
-structure, only tokens.
+`2b4m fmt` prints a parsed file through the AST's `render` methods (`src/ast.zig`), which read
+the tree as written, comments included. `debug accelerant` prints a GENERATED certificate through
+its own `Renderer` (`src/debug/accelerant.zig`), because a synthetic declaration's tokens have no
+source text: their names live in the interner, and no parentheses are recorded, so it has to work
+out where they are needed. The same construct can therefore come out in two layouts.
 
-Refactor `fmt` to parse the file and render the AST. What the token approach gives today and an
-AST renderer must keep:
-
-- **comments**, standalone and trailing — the AST carries none;
-- **the author's line breaks inside a statement**, which `fmt` preserves on purpose;
-- **files that do not parse** — `fmt` formats them now; an AST renderer would need a
-  fallback or a parse error.
-
-The certificate `Renderer` would then share the AST printer.
+Giving `Canvas` a way to spell a token that has no source, and the `render` methods a way to add
+the parentheses a generated tree needs, would let the certificate printer go.
 
 ## 59. A multi-arm definition block owes NO `consistency:` obligation, so its arms may disagree
 
@@ -1643,7 +1636,7 @@ statement. One `_` works.
 
 ## 61. `consistency:` on an IMPLICIT block loses the sort of a binder
 
-An implicit block (`existence:`/`uniqueness:`, e.g. the `swap` at `std/set/finite.b4m:135`)
+An implicit block (`existence:`/`uniqueness:`, e.g. the `swap` at `std/set/finite.b4m:157`)
 given a `consistency:` list reports `cannot infer the sort of 'x': it fills no argument of a
 declared symbol` on its clauses; the same block without `consistency:` checks. The synthesized
 pair obligation appears to drop the left-hand side, the only place `x` fills an argument.

@@ -45,7 +45,7 @@ canonicalize over an abstract normed-ring sort.
 
 ## 4. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
 
-The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
+The ABSTRACT theory is already right — `std/real/metric.b4m:54` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
 the two instances abbreviate: `define dist(x, y) = abs(sub(x, y))`.
 

@@ -113,13 +113,13 @@ pub fn addTests(
     ctx.ok(&.{ "check", "tests/cases/define/definition_blocks.b4m", "--axioms" },
         \\OK: 29 declarations, 5 facts proved
         \\  — rests on 7 axiom(s):
-        \\      pOfS  (tests/cases/define/definition_blocks.b4m:13)
-        \\      sNotZero  (tests/cases/define/definition_blocks.b4m:14)
-        \\      tInduction  (tests/cases/define/definition_blocks.b4m:15)
-        \\      isZero (clause 0)  (tests/cases/define/definition_blocks.b4m:19)  — DEFINITION
-        \\      add (clause 0)  (tests/cases/define/definition_blocks.b4m:28)  — DEFINITION
-        \\      add (clause 1)  (tests/cases/define/definition_blocks.b4m:28)  — DEFINITION
-        \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:31)  — DEFINITION
+        \\      pOfS  (tests/cases/define/definition_blocks.b4m:17)
+        \\      sNotZero  (tests/cases/define/definition_blocks.b4m:19)
+        \\      tInduction  (tests/cases/define/definition_blocks.b4m:21)
+        \\      isZero (clause 0)  (tests/cases/define/definition_blocks.b4m:25)  — DEFINITION
+        \\      add (clause 0)  (tests/cases/define/definition_blocks.b4m:35)  — DEFINITION
+        \\      add (clause 1)  (tests/cases/define/definition_blocks.b4m:35)  — DEFINITION
+        \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:38)  — DEFINITION
         \\
     );
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
@@ -131,7 +131,7 @@ pub fn addTests(
     // citing an axiom where a proof STEP is required: the diagnostic must
     // point at the fix (materialize it as a step first), not report a bare
     // "unknown reference".
-    ctx.fail(&.{ "check", "tests/cases/syntax/axiom_as_step_bad.b4m" }, "tests/cases/syntax/axiom_as_step_bad.b4m:17:21: error: 'pall' is a fact, not a proof step; introduce it as a step first with `[by cite pall]`, then reference that step\n");
+    ctx.fail(&.{ "check", "tests/cases/syntax/axiom_as_step_bad.b4m" }, "tests/cases/syntax/axiom_as_step_bad.b4m:21:21: error: 'pall' is a fact, not a proof step; introduce it as a step first with `[by cite pall]`, then reference that step\n");
 
     ctx.fail(&.{ "check", "tests/cases/syntax/fix_shadow_bad.b4m" }, "tests/cases/syntax/fix_shadow_bad.b4m:14:13: error: 'a' shadows an enclosing variable; choose a fresh name\n");
 
@@ -206,8 +206,8 @@ pub fn addTests(
     // skip every name that did not resolve to a local step. A ref naming neither a local step
     // nor a global fact is a typo, so skipping it let `--fast` pass a proof strict rejects.
     // Both modes must reject; the wording differs, so assert each.
-    ctx.fail(&.{ "check", "tests/cases/fast/fast_unknown_ref_bad.b4m" }, "tests/cases/fast/fast_unknown_ref_bad.b4m:47:27: error: reference not found: 'p-holds-everywhere'\n");
-    ctx.fail(&.{ "check", "--fast", "tests/cases/fast/fast_unknown_ref_bad.b4m" }, "tests/cases/fast/fast_unknown_ref_bad.b4m:47:27: error: unknown reference 'p-holds-everywhere'\n");
+    ctx.fail(&.{ "check", "tests/cases/fast/fast_unknown_ref_bad.b4m" }, "tests/cases/fast/fast_unknown_ref_bad.b4m:52:27: error: reference not found: 'p-holds-everywhere'\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/fast/fast_unknown_ref_bad.b4m" }, "tests/cases/fast/fast_unknown_ref_bad.b4m:52:27: error: unknown reference 'p-holds-everywhere'\n");
 
     // the QUALIFIED twin of the above, and a second escape on the same walk: a `ns.`-qualified
     // name is never a local step, so `seedAndCheckLocalRoot` returned on sight of a qualifier
@@ -353,7 +353,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/specialize/specialize_local.b4m" });
     // …but a local head whose formula is NOT universally quantified is rejected
     // with the same "not universally quantified" diagnostic (now via a step head).
-    ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_local_bad.b4m" }, "tests/cases/tactics/specialize/specialize_local_bad.b4m:22:16: error: specialize: head is not universally quantified enough for 1 argument(s)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/specialize/specialize_local_bad.b4m" }, "tests/cases/tactics/specialize/specialize_local_bad.b4m:26:16: error: specialize: head is not universally quantified enough for 1 argument(s)\n");
 
     // `chain`: prove A = Z from cited equations used in any direction +
     // congruence (union-find + BFS, emits a rewrite/symmetry certificate).
@@ -508,8 +508,8 @@ pub fn addTests(
     // the theorem follows the file, after any trust words. The entry racks the ParseTask and
     // ONE ProveTask for the name, so a wrong name is that task's own diagnostic.
     ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "good" }, "OK: 7 declarations, 1 facts proved\n");
-    ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "broken" }, "tests/cases/cli/single_theorem.b4m:20:4: error: step claims 'q()' but the axiom derives 'p()'\n");
-    ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m" }, "tests/cases/cli/single_theorem.b4m:20:4: error: step claims 'q()' but the axiom derives 'p()'\n");
+    ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "broken" }, "tests/cases/cli/single_theorem.b4m:23:4: error: step claims 'q()' but the axiom derives 'p()'\n");
+    ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m" }, "tests/cases/cli/single_theorem.b4m:23:4: error: step claims 'q()' but the axiom derives 'p()'\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "nosuch" }, "tests/cases/cli/single_theorem.b4m:1:1: error: reference not found: 'nosuch'\n");
     // naming an AXIOM racks its (statement-elaborating) task: nothing is proved, nothing fails.
     ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "pq" }, "OK: 7 declarations, 0 facts proved\n");
@@ -534,14 +534,14 @@ pub fn addTests(
     ctx.ok(&.{ "check", "tests/cases/cli/axioms_report.b4m", "direct", "--axioms" },
         \\OK: 11 declarations, 1 facts proved
         \\  — rests on 1 axiom(s):
-        \\      pZero  (tests/cases/cli/axioms_report.b4m:10)
+        \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
         \\
     );
     ctx.ok(&.{ "check", "tests/cases/cli/axioms_report.b4m", "viaLemma", "--axioms" },
         \\OK: 11 declarations, 1 facts proved
         \\  — rests on 2 axiom(s):
-        \\      pZero  (tests/cases/cli/axioms_report.b4m:10)
-        \\      pImpliesQ  (tests/cases/cli/axioms_report.b4m:11)
+        \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
+        \\      pImpliesQ  (tests/cases/cli/axioms_report.b4m:16)
         \\
     );
     ctx.fail(&.{ "check", "tests/cases/namespaces/hole.b4m", "restsOnHole", "--axioms" },
@@ -563,11 +563,11 @@ pub fn addTests(
     ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--axioms" },
         \\OK: 4 files, 15 declarations, 3 facts proved
         \\  — rests on 2 axiom(s):
-        \\      zeroEven  (tests/cases/cli/directory-mode/ok/base.b4m:5)
-        \\      pHolds  (tests/cases/cli/directory-mode/ok/literate.md:7)
+        \\      zeroEven  (tests/cases/cli/directory-mode/ok/base.b4m:9)
+        \\      pHolds  (tests/cases/cli/directory-mode/ok/literate.md:8)
         \\
     );
-    ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/broken" }, "tests/cases/cli/directory-mode/broken/broken.b4m:11:4: error: step claims 'q()' but the axiom derives 'p()'\n");
+    ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/broken" }, "tests/cases/cli/directory-mode/broken/broken.b4m:14:4: error: step claims 'q()' but the axiom derives 'p()'\n");
     ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/ok", "zeroIsEven" }, "error: a theorem selects within one file; 'tests/cases/cli/directory-mode/ok' is a directory\n");
     // `--library` (a directory): an axiom declared in the directory that no theorem in it
     // rests on FAILS the check; a directory whose every axiom is reached passes; a file is
@@ -575,7 +575,7 @@ pub fn addTests(
     ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--library" }, "OK: 4 files, 15 declarations, 3 facts proved\n");
     ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/unused-axiom", "--library" },
         \\error: 1 unused axiom(s) — no theorem in the library rests on them:
-        \\  - spare  (tests/cases/cli/directory-mode/unused-axiom/spare.b4m:6)
+        \\  - spare  (tests/cases/cli/directory-mode/unused-axiom/spare.b4m:9)
         \\
     );
     // An import whose ONLY use is inside a `model` block counts as USED. Six corpus imports
@@ -617,7 +617,7 @@ pub fn addTests(
     ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint/user.b4m", "--axioms" },
         \\OK: 9 declarations, 1 facts proved
         \\  — rests on 1 axiom(s):
-        \\      pZero  (tests/cases/namespaces/import_axiom_taint/lib.b4m:8)
+        \\      pZero  (tests/cases/namespaces/import_axiom_taint/lib.b4m:12)
         \\
     );
     ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint", "--library" }, "OK: 2 files, 9 declarations, 1 facts proved\n");

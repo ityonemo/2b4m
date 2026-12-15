@@ -84,8 +84,8 @@ namespaces. Each hop shows `file:line` + the source line; origin marked.
 ```
 $ 2b4m query whereis std/peano/parity.b4m addZeroRight
 addZeroRight
-  std/peano/parity.b4m:27:  fact addZeroRight = peano.addZeroRight
-  std/peano.b4m:125:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
+  std/peano/parity.b4m:30:  fact addZeroRight = peano.addZeroRight
+  std/peano.b4m:139:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
 ```
 
 ### `2b4m query search <path> <query>`
@@ -100,8 +100,8 @@ and deterministic (no ML — semantic search is a future, caching-era upgrade).
 
 ```
 $ 2b4m query search std cancel
-std/complex/power.b4m:467:  theorem powerAtNaturalCancelsThePowerOfTheReciprocal: forall a: Complex; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
-std/complex/units.b4m:271:  theorem unitsCancelLeft: forall z1, z2, z3: CStar; mul(z1, z2) = mul(z1, z3) -> z2 = z3
+std/complex/power.b4m:537:  theorem powerAtNaturalCancelsThePowerOfTheReciprocal: forall a: Complex; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
+std/complex/units.b4m:274:  theorem unitsCancelLeft: forall z1, z2, z3: CStar; mul(z1, z2) = mul(z1, z3) -> z2 = z3
 ...
 ```
 
@@ -135,9 +135,9 @@ as uncited; `check --trace-facts` is the authority there.
 ```
 $ 2b4m query cites std/peano/parity.b4m:evenOrOdd std
 evenOrOdd:
-  std/peano.b4m:1365 fact evenOrOdd
-  std/peano/parity.b4m:364 theorem evenSquareEven:@parity
-  std/real/trig.b4m:45 fact evenOrOdd
+  std/peano.b4m:1401 fact evenOrOdd
+  std/peano/parity.b4m:371 theorem evenSquareEven:@parity
+  std/real/trig.b4m:48 fact evenOrOdd
 ```
 
 ### `2b4m query instance <file> <hash> [theorem]`
@@ -158,7 +158,7 @@ companion "what did this accelerated step actually prove".)
 ```
 $ 2b4m debug taint examples/peano.b4m
 theorem twoPlusTwo
-  examples/peano.b4m:197:12: arithmetic
+  examples/peano.b4m:205:12: arithmetic
 ...
 $ 2b4m debug taint std/peano/factorial.b4m
 no accelerated tactics — every step is kernel-checked

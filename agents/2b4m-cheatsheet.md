@@ -62,9 +62,9 @@ per-axiom obligation-coverage check, so a partial model passes `--fast` and fail
 
 Measured instances of (2), both from lifting proofs across several `std` theories:
 
-- `std/group/correspondence.b4m:59` `axiom hHasIdentity: inHsub(E_G)` versus
-  `std/group/subgroup.b4m:44` `axiom subgroupHasIdentity: inSubgroup(E)`, re-exported by
-  `std/group/subgroup/product.b4m:33` as `hHasIdentity`. **Structurally identical** — a
+- `std/group/correspondence.b4m:63` `axiom hHasIdentity: inHsub(E_G)` versus
+  `std/group/subgroup.b4m:49` `axiom subgroupHasIdentity: inSubgroup(E)`, re-exported by
+  `std/group/subgroup/product.b4m:37` as `hHasIdentity`. **Structurally identical** — a
   predicate applied to a group identity — but a different predicate over a different
   sort. A chapter aliasing the wrong one passed `--fast` and failed strict with
   `step claims 'inHsub(E_G)' but the axiom derives 'inSubgroup(E)'`.
@@ -144,9 +144,8 @@ Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--noreve
   **The edit normalizes it for you** — `insert-step`, `insert-block`, `delete-step`,
   `new-fact` and `move` run `fmt` over the ONE declaration they touched, so there is no
   second step and nothing to hand-align. Scoped to that declaration, never the file: the
-  rest stays byte-identical, which matters because a file is not always wholly `fmt`-clean
-  (one under `std/` was five lines off in three places). `2b4m fmt <file>` is still there
-  for a whole-file pass.
+  rest stays byte-identical. `2b4m fmt <file>` is the whole-file pass. Either way the layout
+  is canonical: your line breaks are not kept, and a long formula is broken for you.
 - **THE TWO INSERTS PARTITION ON THE BRACE.** `insert-step` takes FLAT steps only and refuses
   a body containing a block; `insert-block` takes a block opening and refuses one with no
   brace. Each names the other in its refusal. (Tested on lexed tokens, so a brace in a comment

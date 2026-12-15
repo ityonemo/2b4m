@@ -33,34 +33,49 @@ theory peano <<< "std/peano.b4m"
 theory integer <<< "std/integer.b4m"
 
 // ℤ_n owns the bare names: this file's subject is the multiplicative structure on its units.
+
 sort Zn = mod_n.Zn
 sort ZnUnits = mod_n.ZnUnits
+
 const ONE = mod_n.ONE
+
 oper mul = mod_n.mul
 oper inverseZnUnits = mod_n.inverseZnUnits
+
 pred isUnit = mod_n.isUnit
 
 sort Nat = peano.Nat
+
 const ZERO_NAT = peano.ZERO
+
 oper succ = peano.succ
+
 pred lessThan = peano.lessThan
 
 sort Int = integer.Int
+
 const ZERO_INT = integer.ZERO
+
 oper succInt = integer.succ
 oper prevInt = integer.prev
+
 pred lessThanInt = mod_n.lessThan
 
 // -- the multiplicative power on the units ----------------------------------------------------
 //
 // a^e for e ∈ ℤ: a^0 = 1, a^(e+1) = a^e · a, a^(e−1) = a^e · a⁻¹. Guarded by `isUnit`,
 // because a non-unit has no inverse to step down by.
+
 oper powerZnUnits(a: Zn, e: Int) => Zn requires isUnit(a)
+
 axiom powerZnUnitsZero: forall a: ZnUnits; powerZnUnits(a, ZERO_INT) = ONE
-axiom powerZnUnitsSucc: forall a: ZnUnits; forall e: Int;
-  powerZnUnits(a, succInt(e)) = mul(powerZnUnits(a, e), a)
-axiom powerZnUnitsPrev: forall a: ZnUnits; forall e: Int;
-  powerZnUnits(a, prevInt(e)) = mul(powerZnUnits(a, e), inverseZnUnits(a))
+
+axiom powerZnUnitsSucc:
+  forall a: ZnUnits; forall e: Int; powerZnUnits(a, succInt(e)) = mul(powerZnUnits(a, e), a)
+
+axiom powerZnUnitsPrev:
+  forall a: ZnUnits; forall e: Int;
+    powerZnUnits(a, prevInt(e)) = mul(powerZnUnits(a, e), inverseZnUnits(a))
 
 // A power of a unit is a unit: the powers live in the group, which is what lets `powerZnUnits`
 // be iterated and what the guarded model needs as its codomain closure.
@@ -71,55 +86,70 @@ axiom powerZnUnitsIsUnit: forall a: Zn; forall e: Int; isUnit(a) -> isUnit(power
 // A fresh sequence sort over the units, with the multiplicative fold. The five postulates are
 // `std/group/sequence.b4m`'s, restated at this carrier so the model below can nominate each as
 // its twin's discharger.
+
 sort UnitSeq
+
 oper atUnitSeq(s: UnitSeq, i: Nat) => Zn
 oper productUpToUnitSeq(s: UnitSeq, k: Nat) => Zn
 
 // Every entry of a list of units is a unit, and so is every partial product.
 axiom atUnitSeqIsUnit: forall s: UnitSeq; forall i: Nat; isUnit(atUnitSeq(s, i))
+
 axiom productUpToUnitSeqIsUnit: forall s: UnitSeq; forall k: Nat; isUnit(productUpToUnitSeq(s, k))
 
 axiom productUpToUnitSeqZero: forall s: UnitSeq; productUpToUnitSeq(s, ZERO_NAT) = ONE
-axiom productUpToUnitSeqSucc: forall s: UnitSeq; forall k: Nat;
-  productUpToUnitSeq(s, succ(k)) = mul(productUpToUnitSeq(s, k), atUnitSeq(s, k))
 
-axiom unitSeqSingleton: forall a: ZnUnits;
-  exists s: UnitSeq; atUnitSeq(s, ZERO_NAT) = a and productUpToUnitSeq(s, succ(ZERO_NAT)) = a
+axiom productUpToUnitSeqSucc:
+  forall s: UnitSeq; forall k: Nat;
+    productUpToUnitSeq(s, succ(k)) = mul(productUpToUnitSeq(s, k), atUnitSeq(s, k))
 
-axiom unitSeqConcat: forall s: UnitSeq; forall t: UnitSeq; forall j: Nat; forall k: Nat;
-  exists joined: UnitSeq;
-  (forall i: Nat; lessThan(i, j) -> atUnitSeq(joined, i) = atUnitSeq(s, i))
-  and (forall i: Nat; lessThan(i, k) -> atUnitSeq(joined, peano.add(j, i)) = atUnitSeq(t, i))
-  and productUpToUnitSeq(joined, peano.add(j, k)) = mul(productUpToUnitSeq(s, j), productUpToUnitSeq(t, k))
+axiom unitSeqSingleton:
+  forall a: ZnUnits; exists s: UnitSeq;
+    atUnitSeq(s, ZERO_NAT) = a and productUpToUnitSeq(s, succ(ZERO_NAT)) = a
+
+axiom unitSeqConcat:
+  forall s: UnitSeq; forall t: UnitSeq; forall j: Nat; forall k: Nat; exists joined: UnitSeq;
+    (forall i: Nat; lessThan(i, j) -> atUnitSeq(joined, i) = atUnitSeq(s, i)) and
+    (forall i: Nat; lessThan(i, k) -> atUnitSeq(joined, peano.add(j, i)) = atUnitSeq(t, i)) and
+    productUpToUnitSeq(joined, peano.add(j, k)) =
+      mul(productUpToUnitSeq(s, j), productUpToUnitSeq(t, k))
 
 // A ℤ_n-list whose entries are all units is read by a list of units. `mod-n-listing.b4m`
 // produces the units listing as a `ZnSeq` (`znSplitsAtUnits`), and the abstract pigeonhole
 // above runs over `UnitSeq`; this is the one postulate that joins them. It asserts no new
 // mathematics — the two sorts are both "a function from indices to classes", and this says
 // that restricting the codomain to the units is possible when the entries already lie there.
-axiom aListOfUnitsReadsAsAUnitSeq: forall s: mod_n_listing.ZnSeq; forall n: Nat;
-  (forall i: Nat; lessThan(i, n) -> isUnit(mod_n_listing.atZnSeq(s, i))) ->
-  exists t: UnitSeq; forall i: Nat; lessThan(i, n) -> atUnitSeq(t, i) = mod_n_listing.atZnSeq(s, i)
+axiom aListOfUnitsReadsAsAUnitSeq:
+  forall s: mod_n_listing.ZnSeq; forall n: Nat;
+    (forall i: Nat; lessThan(i, n) -> isUnit(mod_n_listing.atZnSeq(s, i))) ->
+    exists t: UnitSeq; forall i: Nat;
+      lessThan(i, n) -> atUnitSeq(t, i) = mod_n_listing.atZnSeq(s, i)
 
-axiom unitSeqRemove: forall s: UnitSeq; forall k: Nat; forall m: Nat;
-  lessThan(m, succ(k)) ->
-  exists t: UnitSeq;
-  mul(productUpToUnitSeq(t, k), atUnitSeq(s, m)) = productUpToUnitSeq(s, succ(k))
-  and (forall i: Nat; lessThan(i, m) -> atUnitSeq(t, i) = atUnitSeq(s, i))
-  and (forall i: Nat; peano.lessOrEqual(m, i) -> lessThan(i, k) -> atUnitSeq(t, i) = atUnitSeq(s, succ(i)))
+axiom unitSeqRemove:
+  forall s: UnitSeq; forall k: Nat; forall m: Nat;
+    lessThan(m, succ(k)) ->
+    exists t: UnitSeq;
+      mul(productUpToUnitSeq(t, k), atUnitSeq(s, m)) = productUpToUnitSeq(s, succ(k)) and
+      (forall i: Nat; lessThan(i, m) -> atUnitSeq(t, i) = atUnitSeq(s, i)) and
+      (forall i: Nat;
+         peano.lessOrEqual(m, i) -> lessThan(i, k) -> atUnitSeq(t, i) = atUnitSeq(s, succ(i)))
 
 // What this file proves:
+
 intheory everyUnitHasFiniteMultiplicativeOrder
 
 // Away from zero a power is one factor on from the power a step closer to zero, from the step laws.
-lemma powerStepsAboveZero: forall a: ZnUnits; forall n: Int; integer.lessThan(ZERO_INT, n) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
+lemma powerStepsAboveZero:
+  forall a: ZnUnits; forall n: Int;
+    integer.lessThan(ZERO_INT, n) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
 proof
   @generalize-base |
     fix a: ZnUnits {
       @generalize-n |
         fix n: Int {
           @steps |
-            powerZnUnits(a, integer.succ(integer.prev(n))) = mul(powerZnUnits(a, integer.prev(n)), a)
+            powerZnUnits(a, integer.succ(integer.prev(n))) =
+              mul(powerZnUnits(a, integer.prev(n)), a)
             [using specialize powerZnUnitsSucc(a, integer.prev(n))]
           @back |
             integer.succ(integer.prev(n)) = n
@@ -128,26 +158,34 @@ proof
             powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
             [by rewrite back steps]
           @conclusion-at-n |
-            integer.lessThan(ZERO_INT, n) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
+            integer.lessThan(ZERO_INT, n) ->
+            powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
             [using tautology the-clause]
         }
       @conclusion-for-every-n |
-        forall n: Int; integer.lessThan(ZERO_INT, n) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
+        forall n: Int;
+          integer.lessThan(ZERO_INT, n) ->
+          powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
         [by generalize generalize-n]
     }
   @conclusion |
-    forall a: ZnUnits; forall n: Int; integer.lessThan(ZERO_INT, n) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
+    forall a: ZnUnits; forall n: Int;
+      integer.lessThan(ZERO_INT, n) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.prev(n)), a)
     [by generalize generalize-base]
 qed
 
-lemma powerStepsBelowZero: forall a: ZnUnits; forall n: Int; integer.lessThan(n, ZERO_INT) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
+lemma powerStepsBelowZero:
+  forall a: ZnUnits; forall n: Int;
+    integer.lessThan(n, ZERO_INT) ->
+    powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
 proof
   @generalize-base |
     fix a: ZnUnits {
       @generalize-n |
         fix n: Int {
           @steps |
-            powerZnUnits(a, integer.prev(integer.succ(n))) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
+            powerZnUnits(a, integer.prev(integer.succ(n))) =
+              mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
             [using specialize powerZnUnitsPrev(a, integer.succ(n))]
           @back |
             integer.prev(integer.succ(n)) = n
@@ -156,15 +194,20 @@ proof
             powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
             [by rewrite back steps]
           @conclusion-at-n |
-            integer.lessThan(n, ZERO_INT) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
+            integer.lessThan(n, ZERO_INT) ->
+            powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
             [using tautology the-clause]
         }
       @conclusion-for-every-n |
-        forall n: Int; integer.lessThan(n, ZERO_INT) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
+        forall n: Int;
+          integer.lessThan(n, ZERO_INT) ->
+          powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
         [by generalize generalize-n]
     }
   @conclusion |
-    forall a: ZnUnits; forall n: Int; integer.lessThan(n, ZERO_INT) -> powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
+    forall a: ZnUnits; forall n: Int;
+      integer.lessThan(n, ZERO_INT) ->
+      powerZnUnits(a, n) = mul(powerZnUnits(a, integer.succ(n)), inverseZnUnits(a))
     [by generalize generalize-base]
 qed
 
@@ -197,14 +240,17 @@ model ZnUnitsAreCounted {
 
 // A unit drawn from a listing of the units has finite multiplicative order: pigeonhole on its
 // powers, transferred.
-lemma aListedUnitHasFiniteMultiplicativeOrder: forall n: Nat; forall s: UnitSeq;
-  (forall i: Nat; forall j: Nat; lessThan(i, n) -> lessThan(j, n) -> atUnitSeq(s, i) = atUnitSeq(s, j) -> i = j) ->
-  (forall a: ZnUnits; exists i: Nat; lessThan(i, n) and atUnitSeq(s, i) = a) ->
-  forall b: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(b, e) = ONE
+lemma aListedUnitHasFiniteMultiplicativeOrder:
+  forall n: Nat; forall s: UnitSeq;
+    (forall i: Nat; forall j: Nat;
+       lessThan(i, n) -> lessThan(j, n) -> atUnitSeq(s, i) = atUnitSeq(s, j) -> i = j) ->
+    (forall a: ZnUnits; exists i: Nat; lessThan(i, n) and atUnitSeq(s, i) = a) ->
+    forall b: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(b, e) = ONE
 proof
   @conclusion |
     forall n: Nat; forall s: UnitSeq;
-      (forall i: Nat; forall j: Nat; lessThan(i, n) -> lessThan(j, n) -> atUnitSeq(s, i) = atUnitSeq(s, j) -> i = j) ->
+      (forall i: Nat; forall j: Nat;
+         lessThan(i, n) -> lessThan(j, n) -> atUnitSeq(s, i) = atUnitSeq(s, j) -> i = j) ->
       (forall a: ZnUnits; exists i: Nat; lessThan(i, n) and atUnitSeq(s, i) = a) ->
       forall b: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(b, e) = ONE
     [using model(ZnUnitsAreCounted) counting.anElementOfAListedGroupHasFiniteOrder]
@@ -213,59 +259,296 @@ qed
 // EVERY unit of ℤ_n has finite multiplicative order — no listing hypothesis left standing.
 // `mod-n-listing.b4m` lists ℤ_n by its representatives and splits that listing at `isUnit`;
 // the unit half is read as a `UnitSeq` and handed to the pigeonhole above.
-theorem everyUnitHasFiniteMultiplicativeOrder: forall a: ZnUnits;
-  exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
+theorem everyUnitHasFiniteMultiplicativeOrder:
+  forall a: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
 proof
   @zn-is-listed |
-    exists m: Nat; exists s: mod_n_listing.ZnSeq; mod_n_listing.toInt(m) = mod_n.N and (forall i: Nat; forall j: Nat; lessThan(i, m) -> lessThan(j, m) -> mod_n_listing.atZnSeq(s, i) = mod_n_listing.atZnSeq(s, j) -> i = j) and (forall g: Zn; exists i: Nat; lessThan(i, m) and mod_n_listing.atZnSeq(s, i) = g)
+    exists m: Nat; exists s: mod_n_listing.ZnSeq;
+      mod_n_listing.toInt(m) = mod_n.N and
+      (forall i: Nat; forall j: Nat;
+         lessThan(i, m) ->
+         lessThan(j, m) ->
+         mod_n_listing.atZnSeq(s, i) = mod_n_listing.atZnSeq(s, j) ->
+         i = j) and
+      (forall g: Zn; exists i: Nat; lessThan(i, m) and mod_n_listing.atZnSeq(s, i) = g)
     [using import(mod_n_listing) znIsListedByItsRepresentatives]
   @with-zn-listing-length |
     unpack listing_length: Nat from zn-is-listed {
       @zn-listing-exists |
-        exists s: mod_n_listing.ZnSeq; mod_n_listing.toInt(listing_length) = mod_n.N and (forall i: Nat; forall j: Nat; lessThan(i, listing_length) -> lessThan(j, listing_length) -> mod_n_listing.atZnSeq(s, i) = mod_n_listing.atZnSeq(s, j) -> i = j) and (forall g: Zn; exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(s, i) = g)
+        exists s: mod_n_listing.ZnSeq;
+          mod_n_listing.toInt(listing_length) = mod_n.N and
+          (forall i: Nat; forall j: Nat;
+             lessThan(i, listing_length) ->
+             lessThan(j, listing_length) ->
+             mod_n_listing.atZnSeq(s, i) = mod_n_listing.atZnSeq(s, j) ->
+             i = j) and
+          (forall g: Zn; exists i: Nat;
+             lessThan(i, listing_length) and mod_n_listing.atZnSeq(s, i) = g)
         [by hypothesis with-zn-listing-length]
       @with-zn-listing |
         unpack zn_listing: mod_n_listing.ZnSeq from zn-listing-exists {
           @zn-listing-properties |
-            mod_n_listing.toInt(listing_length) = mod_n.N and (forall i: Nat; forall j: Nat; lessThan(i, listing_length) -> lessThan(j, listing_length) -> mod_n_listing.atZnSeq(zn_listing, i) = mod_n_listing.atZnSeq(zn_listing, j) -> i = j) and (forall g: Zn; exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(zn_listing, i) = g)
+            mod_n_listing.toInt(listing_length) = mod_n.N and
+            (forall i: Nat; forall j: Nat;
+               lessThan(i, listing_length) ->
+               lessThan(j, listing_length) ->
+               mod_n_listing.atZnSeq(zn_listing, i) = mod_n_listing.atZnSeq(zn_listing, j) ->
+               i = j) and
+            (forall g: Zn; exists i: Nat;
+               lessThan(i, listing_length) and mod_n_listing.atZnSeq(zn_listing, i) = g)
             [by hypothesis with-zn-listing]
           @zn-listing-is-injective |
-            forall i: Nat; forall j: Nat; lessThan(i, listing_length) -> lessThan(j, listing_length) -> mod_n_listing.atZnSeq(zn_listing, i) = mod_n_listing.atZnSeq(zn_listing, j) -> i = j
+            forall i: Nat; forall j: Nat;
+              lessThan(i, listing_length) ->
+              lessThan(j, listing_length) ->
+              mod_n_listing.atZnSeq(zn_listing, i) = mod_n_listing.atZnSeq(zn_listing, j) ->
+              i = j
             [using tautology zn-listing-properties]
           @zn-listing-covers |
-            forall g: Zn; exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(zn_listing, i) = g
+            forall g: Zn; exists i: Nat;
+              lessThan(i, listing_length) and mod_n_listing.atZnSeq(zn_listing, i) = g
             [using tautology zn-listing-properties]
           @the-listing-splits |
-            exists t: mod_n_listing.ZnSeq; exists total: Nat; exists t2: mod_n_listing.ZnSeq; exists rest_count: Nat; peano.add(total, rest_count) = listing_length and ((forall j: Nat; lessThan(j, total) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(t, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and (forall i: Nat; forall j: Nat; lessThan(i, total) -> lessThan(j, total) -> mod_n_listing.atZnSeq(t, i) = mod_n_listing.atZnSeq(t, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> isUnit(mod_n_listing.atZnSeq(zn_listing, i)) -> exists j: Nat; lessThan(j, total) and mod_n_listing.atZnSeq(t, j) = mod_n_listing.atZnSeq(zn_listing, i))) and ((forall j: Nat; lessThan(j, rest_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i) and (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and (forall i: Nat; forall j: Nat; lessThan(i, rest_count) -> lessThan(j, rest_count) -> mod_n_listing.atZnSeq(t2, i) = mod_n_listing.atZnSeq(t2, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) -> exists j: Nat; lessThan(j, rest_count) and mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i)))
-            [using specialize mod_n_listing.znSplitsAtUnits(listing_length, zn_listing) zn-listing-is-injective]
+            exists t: mod_n_listing.ZnSeq; exists total: Nat; exists t2: mod_n_listing.ZnSeq;
+            exists rest_count: Nat;
+              peano.add(total, rest_count) = listing_length and
+              ((forall j: Nat;
+                  lessThan(j, total) ->
+                  exists i: Nat;
+                    lessThan(i, listing_length) and
+                    mod_n_listing.atZnSeq(t, j) = mod_n_listing.atZnSeq(zn_listing, i) and
+                    isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and
+               (forall i: Nat; forall j: Nat;
+                  lessThan(i, total) ->
+                  lessThan(j, total) ->
+                  mod_n_listing.atZnSeq(t, i) = mod_n_listing.atZnSeq(t, j) ->
+                  i = j) and
+               (forall i: Nat;
+                  lessThan(i, listing_length) ->
+                  isUnit(mod_n_listing.atZnSeq(zn_listing, i)) ->
+                  exists j: Nat;
+                    lessThan(j, total) and
+                    mod_n_listing.atZnSeq(t, j) = mod_n_listing.atZnSeq(zn_listing, i))) and
+              ((forall j: Nat;
+                  lessThan(j, rest_count) ->
+                  exists i: Nat;
+                    lessThan(i, listing_length) and
+                    mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i) and
+                    (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and
+               (forall i: Nat; forall j: Nat;
+                  lessThan(i, rest_count) ->
+                  lessThan(j, rest_count) ->
+                  mod_n_listing.atZnSeq(t2, i) = mod_n_listing.atZnSeq(t2, j) ->
+                  i = j) and
+               (forall i: Nat;
+                  lessThan(i, listing_length) ->
+                  (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) ->
+                  exists j: Nat;
+                    lessThan(j, rest_count) and
+                    mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i)))
+            [using specialize mod_n_listing.znSplitsAtUnits(listing_length, zn_listing)
+              zn-listing-is-injective]
           @with-unit-half |
             unpack unit_half: mod_n_listing.ZnSeq from the-listing-splits {
               @after-unit-half |
-                exists total: Nat; exists t2: mod_n_listing.ZnSeq; exists rest_count: Nat; peano.add(total, rest_count) = listing_length and ((forall j: Nat; lessThan(j, total) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and (forall i: Nat; forall j: Nat; lessThan(i, total) -> lessThan(j, total) -> mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> isUnit(mod_n_listing.atZnSeq(zn_listing, i)) -> exists j: Nat; lessThan(j, total) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i))) and ((forall j: Nat; lessThan(j, rest_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i) and (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and (forall i: Nat; forall j: Nat; lessThan(i, rest_count) -> lessThan(j, rest_count) -> mod_n_listing.atZnSeq(t2, i) = mod_n_listing.atZnSeq(t2, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) -> exists j: Nat; lessThan(j, rest_count) and mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i)))
+                exists total: Nat; exists t2: mod_n_listing.ZnSeq; exists rest_count: Nat;
+                  peano.add(total, rest_count) = listing_length and
+                  ((forall j: Nat;
+                      lessThan(j, total) ->
+                      exists i: Nat;
+                        lessThan(i, listing_length) and
+                        mod_n_listing.atZnSeq(unit_half, j) =
+                          mod_n_listing.atZnSeq(zn_listing, i) and
+                        isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and
+                   (forall i: Nat; forall j: Nat;
+                      lessThan(i, total) ->
+                      lessThan(j, total) ->
+                      mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j) ->
+                      i = j) and
+                   (forall i: Nat;
+                      lessThan(i, listing_length) ->
+                      isUnit(mod_n_listing.atZnSeq(zn_listing, i)) ->
+                      exists j: Nat;
+                        lessThan(j, total) and
+                        mod_n_listing.atZnSeq(unit_half, j) =
+                          mod_n_listing.atZnSeq(zn_listing, i))) and
+                  ((forall j: Nat;
+                      lessThan(j, rest_count) ->
+                      exists i: Nat;
+                        lessThan(i, listing_length) and
+                        mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i) and
+                        (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and
+                   (forall i: Nat; forall j: Nat;
+                      lessThan(i, rest_count) ->
+                      lessThan(j, rest_count) ->
+                      mod_n_listing.atZnSeq(t2, i) = mod_n_listing.atZnSeq(t2, j) ->
+                      i = j) and
+                   (forall i: Nat;
+                      lessThan(i, listing_length) ->
+                      (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) ->
+                      exists j: Nat;
+                        lessThan(j, rest_count) and
+                        mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i)))
                 [by hypothesis with-unit-half]
               @with-unit-count |
                 unpack unit_count: Nat from after-unit-half {
                   @after-unit-count |
-                    exists t2: mod_n_listing.ZnSeq; exists rest_count: Nat; peano.add(unit_count, rest_count) = listing_length and ((forall j: Nat; lessThan(j, unit_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and (forall i: Nat; forall j: Nat; lessThan(i, unit_count) -> lessThan(j, unit_count) -> mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> isUnit(mod_n_listing.atZnSeq(zn_listing, i)) -> exists j: Nat; lessThan(j, unit_count) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i))) and ((forall j: Nat; lessThan(j, rest_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i) and (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and (forall i: Nat; forall j: Nat; lessThan(i, rest_count) -> lessThan(j, rest_count) -> mod_n_listing.atZnSeq(t2, i) = mod_n_listing.atZnSeq(t2, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) -> exists j: Nat; lessThan(j, rest_count) and mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i)))
+                    exists t2: mod_n_listing.ZnSeq; exists rest_count: Nat;
+                      peano.add(unit_count, rest_count) = listing_length and
+                      ((forall j: Nat;
+                          lessThan(j, unit_count) ->
+                          exists i: Nat;
+                            lessThan(i, listing_length) and
+                            mod_n_listing.atZnSeq(unit_half, j) =
+                              mod_n_listing.atZnSeq(zn_listing, i) and
+                            isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and
+                       (forall i: Nat; forall j: Nat;
+                          lessThan(i, unit_count) ->
+                          lessThan(j, unit_count) ->
+                          mod_n_listing.atZnSeq(unit_half, i) =
+                            mod_n_listing.atZnSeq(unit_half, j) ->
+                          i = j) and
+                       (forall i: Nat;
+                          lessThan(i, listing_length) ->
+                          isUnit(mod_n_listing.atZnSeq(zn_listing, i)) ->
+                          exists j: Nat;
+                            lessThan(j, unit_count) and
+                            mod_n_listing.atZnSeq(unit_half, j) =
+                              mod_n_listing.atZnSeq(zn_listing, i))) and
+                      ((forall j: Nat;
+                          lessThan(j, rest_count) ->
+                          exists i: Nat;
+                            lessThan(i, listing_length) and
+                            mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i) and
+                            (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and
+                       (forall i: Nat; forall j: Nat;
+                          lessThan(i, rest_count) ->
+                          lessThan(j, rest_count) ->
+                          mod_n_listing.atZnSeq(t2, i) = mod_n_listing.atZnSeq(t2, j) ->
+                          i = j) and
+                       (forall i: Nat;
+                          lessThan(i, listing_length) ->
+                          (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) ->
+                          exists j: Nat;
+                            lessThan(j, rest_count) and
+                            mod_n_listing.atZnSeq(t2, j) = mod_n_listing.atZnSeq(zn_listing, i)))
                     [by hypothesis with-unit-count]
                   @with-nonunit-half |
                     unpack nonunit_half: mod_n_listing.ZnSeq from after-unit-count {
                       @after-nonunit-half |
-                        exists rest_count: Nat; peano.add(unit_count, rest_count) = listing_length and ((forall j: Nat; lessThan(j, unit_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and (forall i: Nat; forall j: Nat; lessThan(i, unit_count) -> lessThan(j, unit_count) -> mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> isUnit(mod_n_listing.atZnSeq(zn_listing, i)) -> exists j: Nat; lessThan(j, unit_count) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i))) and ((forall j: Nat; lessThan(j, rest_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(nonunit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and (forall i: Nat; forall j: Nat; lessThan(i, rest_count) -> lessThan(j, rest_count) -> mod_n_listing.atZnSeq(nonunit_half, i) = mod_n_listing.atZnSeq(nonunit_half, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) -> exists j: Nat; lessThan(j, rest_count) and mod_n_listing.atZnSeq(nonunit_half, j) = mod_n_listing.atZnSeq(zn_listing, i)))
+                        exists rest_count: Nat;
+                          peano.add(unit_count, rest_count) = listing_length and
+                          ((forall j: Nat;
+                              lessThan(j, unit_count) ->
+                              exists i: Nat;
+                                lessThan(i, listing_length) and
+                                mod_n_listing.atZnSeq(unit_half, j) =
+                                  mod_n_listing.atZnSeq(zn_listing, i) and
+                                isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and
+                           (forall i: Nat; forall j: Nat;
+                              lessThan(i, unit_count) ->
+                              lessThan(j, unit_count) ->
+                              mod_n_listing.atZnSeq(unit_half, i) =
+                                mod_n_listing.atZnSeq(unit_half, j) ->
+                              i = j) and
+                           (forall i: Nat;
+                              lessThan(i, listing_length) ->
+                              isUnit(mod_n_listing.atZnSeq(zn_listing, i)) ->
+                              exists j: Nat;
+                                lessThan(j, unit_count) and
+                                mod_n_listing.atZnSeq(unit_half, j) =
+                                  mod_n_listing.atZnSeq(zn_listing, i))) and
+                          ((forall j: Nat;
+                              lessThan(j, rest_count) ->
+                              exists i: Nat;
+                                lessThan(i, listing_length) and
+                                mod_n_listing.atZnSeq(nonunit_half, j) =
+                                  mod_n_listing.atZnSeq(zn_listing, i) and
+                                (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and
+                           (forall i: Nat; forall j: Nat;
+                              lessThan(i, rest_count) ->
+                              lessThan(j, rest_count) ->
+                              mod_n_listing.atZnSeq(nonunit_half, i) =
+                                mod_n_listing.atZnSeq(nonunit_half, j) ->
+                              i = j) and
+                           (forall i: Nat;
+                              lessThan(i, listing_length) ->
+                              (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) ->
+                              exists j: Nat;
+                                lessThan(j, rest_count) and
+                                mod_n_listing.atZnSeq(nonunit_half, j) =
+                                  mod_n_listing.atZnSeq(zn_listing, i)))
                         [by hypothesis with-nonunit-half]
                       @with-nonunit-count |
                         unpack nonunit_count: Nat from after-nonunit-half {
                           @the-split-properties |
-                            peano.add(unit_count, nonunit_count) = listing_length and ((forall j: Nat; lessThan(j, unit_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and (forall i: Nat; forall j: Nat; lessThan(i, unit_count) -> lessThan(j, unit_count) -> mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> isUnit(mod_n_listing.atZnSeq(zn_listing, i)) -> exists j: Nat; lessThan(j, unit_count) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i))) and ((forall j: Nat; lessThan(j, nonunit_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(nonunit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and (forall i: Nat; forall j: Nat; lessThan(i, nonunit_count) -> lessThan(j, nonunit_count) -> mod_n_listing.atZnSeq(nonunit_half, i) = mod_n_listing.atZnSeq(nonunit_half, j) -> i = j) and (forall i: Nat; lessThan(i, listing_length) -> (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) -> exists j: Nat; lessThan(j, nonunit_count) and mod_n_listing.atZnSeq(nonunit_half, j) = mod_n_listing.atZnSeq(zn_listing, i)))
+                            peano.add(unit_count, nonunit_count) = listing_length and
+                            ((forall j: Nat;
+                                lessThan(j, unit_count) ->
+                                exists i: Nat;
+                                  lessThan(i, listing_length) and
+                                  mod_n_listing.atZnSeq(unit_half, j) =
+                                    mod_n_listing.atZnSeq(zn_listing, i) and
+                                  isUnit(mod_n_listing.atZnSeq(zn_listing, i))) and
+                             (forall i: Nat; forall j: Nat;
+                                lessThan(i, unit_count) ->
+                                lessThan(j, unit_count) ->
+                                mod_n_listing.atZnSeq(unit_half, i) =
+                                  mod_n_listing.atZnSeq(unit_half, j) ->
+                                i = j) and
+                             (forall i: Nat;
+                                lessThan(i, listing_length) ->
+                                isUnit(mod_n_listing.atZnSeq(zn_listing, i)) ->
+                                exists j: Nat;
+                                  lessThan(j, unit_count) and
+                                  mod_n_listing.atZnSeq(unit_half, j) =
+                                    mod_n_listing.atZnSeq(zn_listing, i))) and
+                            ((forall j: Nat;
+                                lessThan(j, nonunit_count) ->
+                                exists i: Nat;
+                                  lessThan(i, listing_length) and
+                                  mod_n_listing.atZnSeq(nonunit_half, j) =
+                                    mod_n_listing.atZnSeq(zn_listing, i) and
+                                  (not isUnit(mod_n_listing.atZnSeq(zn_listing, i)))) and
+                             (forall i: Nat; forall j: Nat;
+                                lessThan(i, nonunit_count) ->
+                                lessThan(j, nonunit_count) ->
+                                mod_n_listing.atZnSeq(nonunit_half, i) =
+                                  mod_n_listing.atZnSeq(nonunit_half, j) ->
+                                i = j) and
+                             (forall i: Nat;
+                                lessThan(i, listing_length) ->
+                                (not isUnit(mod_n_listing.atZnSeq(zn_listing, i))) ->
+                                exists j: Nat;
+                                  lessThan(j, nonunit_count) and
+                                  mod_n_listing.atZnSeq(nonunit_half, j) =
+                                    mod_n_listing.atZnSeq(zn_listing, i)))
                             [by hypothesis with-nonunit-count]
                           @unit-half-entries-are-units |
-                            forall j: Nat; lessThan(j, unit_count) -> exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))
+                            forall j: Nat;
+                              lessThan(j, unit_count) ->
+                              exists i: Nat;
+                                lessThan(i, listing_length) and
+                                mod_n_listing.atZnSeq(unit_half, j) =
+                                  mod_n_listing.atZnSeq(zn_listing, i) and
+                                isUnit(mod_n_listing.atZnSeq(zn_listing, i))
                             [using tautology the-split-properties]
                           @unit-half-is-injective |
-                            forall i: Nat; forall j: Nat; lessThan(i, unit_count) -> lessThan(j, unit_count) -> mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j) -> i = j
+                            forall i: Nat; forall j: Nat;
+                              lessThan(i, unit_count) ->
+                              lessThan(j, unit_count) ->
+                              mod_n_listing.atZnSeq(unit_half, i) =
+                                mod_n_listing.atZnSeq(unit_half, j) ->
+                              i = j
                             [using tautology the-split-properties]
                           @unit-half-covers-the-units |
-                            forall i: Nat; lessThan(i, listing_length) -> isUnit(mod_n_listing.atZnSeq(zn_listing, i)) -> exists j: Nat; lessThan(j, unit_count) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i)
+                            forall i: Nat;
+                              lessThan(i, listing_length) ->
+                              isUnit(mod_n_listing.atZnSeq(zn_listing, i)) ->
+                              exists j: Nat;
+                                lessThan(j, unit_count) and
+                                mod_n_listing.atZnSeq(unit_half, j) =
+                                  mod_n_listing.atZnSeq(zn_listing, i)
                             [using tautology the-split-properties]
                           @every-unit-half-entry-is-a-unit |
                             fix j: Nat {
@@ -275,41 +558,57 @@ proof
                                     lessThan(j, unit_count)
                                     [by hypothesis given-j-in-the-unit-half]
                                   @the-entry-comes-from-the-listing |
-                                    exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, i) and isUnit(mod_n_listing.atZnSeq(zn_listing, i))
+                                    exists i: Nat;
+                                      lessThan(i, listing_length) and
+                                      mod_n_listing.atZnSeq(unit_half, j) =
+                                        mod_n_listing.atZnSeq(zn_listing, i) and
+                                      isUnit(mod_n_listing.atZnSeq(zn_listing, i))
                                     [using specialize unit-half-entries-are-units(j) j-below]
                                   @with-source-index |
                                     unpack source_index: Nat from the-entry-comes-from-the-listing {
                                       @source-facts |
-                                        lessThan(source_index, listing_length) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, source_index) and isUnit(mod_n_listing.atZnSeq(zn_listing, source_index))
+                                        lessThan(source_index, listing_length) and
+                                        mod_n_listing.atZnSeq(unit_half, j) =
+                                          mod_n_listing.atZnSeq(zn_listing, source_index) and
+                                        isUnit(mod_n_listing.atZnSeq(zn_listing, source_index))
                                         [by hypothesis with-source-index]
                                       @the-entry-equals-the-source |
-                                        mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, source_index)
+                                        mod_n_listing.atZnSeq(unit_half, j) =
+                                          mod_n_listing.atZnSeq(zn_listing, source_index)
                                         [using tautology source-facts]
                                       @the-source-is-a-unit |
                                         isUnit(mod_n_listing.atZnSeq(zn_listing, source_index))
                                         [using tautology source-facts]
                                       @conclusion-the-entry-is-a-unit |
                                         isUnit(mod_n_listing.atZnSeq(unit_half, j))
-                                        [by rewrite the-entry-equals-the-source the-source-is-a-unit]
+                                        [by rewrite the-entry-equals-the-source
+                                          the-source-is-a-unit]
                                     }
                                   @conclusion-entry-is-a-unit |
                                     isUnit(mod_n_listing.atZnSeq(unit_half, j))
                                     [by unpacked with-source-index]
                                 }
                               @conclusion-j-entry-is-a-unit |
-                                lessThan(j, unit_count) -> isUnit(mod_n_listing.atZnSeq(unit_half, j))
+                                lessThan(j, unit_count) ->
+                                isUnit(mod_n_listing.atZnSeq(unit_half, j))
                                 [by discharge given-j-in-the-unit-half]
                             }
                           @the-unit-half-is-all-units |
-                            forall i: Nat; lessThan(i, unit_count) -> isUnit(mod_n_listing.atZnSeq(unit_half, i))
+                            forall i: Nat;
+                              lessThan(i, unit_count) -> isUnit(mod_n_listing.atZnSeq(unit_half, i))
                             [by generalize every-unit-half-entry-is-a-unit]
                           @a-unit-seq-exists |
-                            exists unit_list: UnitSeq; forall i: Nat; lessThan(i, unit_count) -> atUnitSeq(unit_list, i) = mod_n_listing.atZnSeq(unit_half, i)
-                            [using specialize aListOfUnitsReadsAsAUnitSeq(unit_half, unit_count) the-unit-half-is-all-units]
+                            exists unit_list: UnitSeq; forall i: Nat;
+                              lessThan(i, unit_count) ->
+                              atUnitSeq(unit_list, i) = mod_n_listing.atZnSeq(unit_half, i)
+                            [using specialize aListOfUnitsReadsAsAUnitSeq(unit_half, unit_count)
+                              the-unit-half-is-all-units]
                           @with-unit-seq |
                             unpack unit_seq: UnitSeq from a-unit-seq-exists {
                               @unit-seq-matches |
-                                forall i: Nat; lessThan(i, unit_count) -> atUnitSeq(unit_seq, i) = mod_n_listing.atZnSeq(unit_half, i)
+                                forall i: Nat;
+                                  lessThan(i, unit_count) ->
+                                  atUnitSeq(unit_seq, i) = mod_n_listing.atZnSeq(unit_half, i)
                                 [by hypothesis with-unit-seq]
                               @unit-seq-is-injective-proof |
                                 fix i: Nat {
@@ -340,30 +639,46 @@ proof
                                                     mod_n_listing.atZnSeq(unit_half, i) = atUnitSeq(unit_seq, j)
                                                     [using chain first-matches entries-agree]
                                                   @half-entries-agree |
-                                                    mod_n_listing.atZnSeq(unit_half, i) = mod_n_listing.atZnSeq(unit_half, j)
-                                                    [using chain first-half-entry-is-the-second-seq-entry second-matches]
+                                                    mod_n_listing.atZnSeq(unit_half, i) =
+                                                      mod_n_listing.atZnSeq(unit_half, j)
+                                                    [using chain first-half-entry-is-the-second-seq-entry
+                                                      second-matches]
                                                   @conclusion-indices-agree |
                                                     i = j
-                                                    [using specialize unit-half-is-injective(i, j) i-below j-below half-entries-agree]
+                                                    [using specialize unit-half-is-injective(i, j) i-below
+                                                      j-below half-entries-agree]
                                                 }
                                               @conclusion-entries-agree-implies |
                                                 atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) -> i = j
                                                 [by discharge given-entries-agree]
                                             }
                                           @conclusion-j-below-implies |
-                                            lessThan(j, unit_count) -> atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) -> i = j
+                                            lessThan(j, unit_count) ->
+                                            atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) ->
+                                            i = j
                                             [by discharge given-j-below]
                                         }
                                       @conclusion-i-below-implies |
-                                        lessThan(i, unit_count) -> lessThan(j, unit_count) -> atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) -> i = j
+                                        lessThan(i, unit_count) ->
+                                        lessThan(j, unit_count) ->
+                                        atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) ->
+                                        i = j
                                         [by discharge given-i-below]
                                     }
                                   @discharge-partner |
-                                    forall j: Nat; lessThan(i, unit_count) -> lessThan(j, unit_count) -> atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) -> i = j
+                                    forall j: Nat;
+                                      lessThan(i, unit_count) ->
+                                      lessThan(j, unit_count) ->
+                                      atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) ->
+                                      i = j
                                     [by generalize generalize-partner]
                                 }
                               @unit-seq-is-injective |
-                                forall i: Nat; forall j: Nat; lessThan(i, unit_count) -> lessThan(j, unit_count) -> atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) -> i = j
+                                forall i: Nat; forall j: Nat;
+                                  lessThan(i, unit_count) ->
+                                  lessThan(j, unit_count) ->
+                                  atUnitSeq(unit_seq, i) = atUnitSeq(unit_seq, j) ->
+                                  i = j
                                 [by generalize unit-seq-is-injective-proof]
                               @unit-seq-covers-proof |
                                 fix b: ZnUnits {
@@ -371,12 +686,15 @@ proof
                                     isUnit(b)
                                     [by predicate unit-seq-covers-proof]
                                   @b-is-in-the-listing |
-                                    exists i: Nat; lessThan(i, listing_length) and mod_n_listing.atZnSeq(zn_listing, i) = b
+                                    exists i: Nat;
+                                      lessThan(i, listing_length) and
+                                      mod_n_listing.atZnSeq(zn_listing, i) = b
                                     [using specialize zn-listing-covers(b)]
                                   @with-listing-index |
                                     unpack listing_index: Nat from b-is-in-the-listing {
                                       @listing-index-facts |
-                                        lessThan(listing_index, listing_length) and mod_n_listing.atZnSeq(zn_listing, listing_index) = b
+                                        lessThan(listing_index, listing_length) and
+                                        mod_n_listing.atZnSeq(zn_listing, listing_index) = b
                                         [by hypothesis with-listing-index]
                                       @listing-index-below |
                                         lessThan(listing_index, listing_length)
@@ -388,64 +706,85 @@ proof
                                         isUnit(mod_n_listing.atZnSeq(zn_listing, listing_index))
                                         [by rewrite listing-entry-is-b b-is-a-unit]
                                       @b-is-in-the-unit-half |
-                                        exists j: Nat; lessThan(j, unit_count) and mod_n_listing.atZnSeq(unit_half, j) = mod_n_listing.atZnSeq(zn_listing, listing_index)
-                                        [using specialize unit-half-covers-the-units(listing_index) listing-index-below the-listing-entry-is-a-unit]
+                                        exists j: Nat;
+                                          lessThan(j, unit_count) and
+                                          mod_n_listing.atZnSeq(unit_half, j) =
+                                            mod_n_listing.atZnSeq(zn_listing, listing_index)
+                                        [using specialize unit-half-covers-the-units(listing_index)
+                                          listing-index-below the-listing-entry-is-a-unit]
                                       @with-unit-half-index |
                                         unpack half_index: Nat from b-is-in-the-unit-half {
                                           @half-index-facts |
-                                            lessThan(half_index, unit_count) and mod_n_listing.atZnSeq(unit_half, half_index) = mod_n_listing.atZnSeq(zn_listing, listing_index)
+                                            lessThan(half_index, unit_count) and
+                                            mod_n_listing.atZnSeq(unit_half, half_index) =
+                                              mod_n_listing.atZnSeq(zn_listing, listing_index)
                                             [by hypothesis with-unit-half-index]
                                           @half-index-below |
                                             lessThan(half_index, unit_count)
                                             [by and_lhs half-index-facts]
                                           @half-entry-is-the-listing-entry |
-                                            mod_n_listing.atZnSeq(unit_half, half_index) = mod_n_listing.atZnSeq(zn_listing, listing_index)
+                                            mod_n_listing.atZnSeq(unit_half, half_index) =
+                                              mod_n_listing.atZnSeq(zn_listing, listing_index)
                                             [by and_rhs half-index-facts]
                                           @half-entry-is-b |
                                             mod_n_listing.atZnSeq(unit_half, half_index) = b
-                                            [using chain half-entry-is-the-listing-entry listing-entry-is-b]
+                                            [using chain half-entry-is-the-listing-entry
+                                              listing-entry-is-b]
                                           @seq-entry-is-the-half-entry |
-                                            atUnitSeq(unit_seq, half_index) = mod_n_listing.atZnSeq(unit_half, half_index)
-                                            [using specialize unit-seq-matches(half_index) half-index-below]
+                                            atUnitSeq(unit_seq, half_index) =
+                                              mod_n_listing.atZnSeq(unit_half, half_index)
+                                            [using specialize unit-seq-matches(half_index)
+                                              half-index-below]
                                           @seq-entry-is-b |
                                             atUnitSeq(unit_seq, half_index) = b
                                             [using chain seq-entry-is-the-half-entry half-entry-is-b]
                                           @both-coverage-halves |
-                                            lessThan(half_index, unit_count) and atUnitSeq(unit_seq, half_index) = b
+                                            lessThan(half_index, unit_count) and
+                                            atUnitSeq(unit_seq, half_index) = b
                                             [by both half-index-below seq-entry-is-b]
                                           @conclusion-b-is-covered |
-                                            exists i: Nat; lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
+                                            exists i: Nat;
+                                              lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
                                             [by witness(half_index) both-coverage-halves]
                                         }
                                       @conclusion-covered-via-the-half |
-                                        exists i: Nat; lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
+                                        exists i: Nat;
+                                          lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
                                         [by unpacked with-unit-half-index]
                                     }
                                   @conclusion-covered |
-                                    exists i: Nat; lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
+                                    exists i: Nat;
+                                      lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
                                     [by unpacked with-listing-index]
                                 }
                               @unit-seq-covers |
-                                forall b: ZnUnits; exists i: Nat; lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
+                                forall b: ZnUnits; exists i: Nat;
+                                  lessThan(i, unit_count) and atUnitSeq(unit_seq, i) = b
                                 [by generalize unit-seq-covers-proof]
                               @conclusion-with-the-unit-seq |
-                                forall a: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
-                                [using specialize aListedUnitHasFiniteMultiplicativeOrder(unit_count, unit_seq) unit-seq-is-injective unit-seq-covers]
+                                forall a: ZnUnits; exists e: Int;
+                                  lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
+                                [using specialize aListedUnitHasFiniteMultiplicativeOrder(
+                                  unit_count, unit_seq) unit-seq-is-injective unit-seq-covers]
                             }
                           @conclusion-with-the-split |
-                            forall a: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
+                            forall a: ZnUnits; exists e: Int;
+                              lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
                             [by unpacked with-unit-seq]
                         }
                       @conclusion-after-the-nonunit-count |
-                        forall a: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
+                        forall a: ZnUnits; exists e: Int;
+                          lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
                         [by unpacked with-nonunit-count]
                     }
                   @conclusion-with-the-unit-half |
-                    forall a: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
+                    forall a: ZnUnits; exists e: Int;
+                      lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
                     [by unpacked with-nonunit-half]
                 }
               @conclusion-after-the-count |
-                forall a: ZnUnits; exists e: Int; lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
+                forall a: ZnUnits; exists e: Int;
+                  lessThanInt(ZERO_INT, e) and powerZnUnits(a, e) = ONE
                 [by unpacked with-unit-count]
             }
           @conclusion-from-the-listing |

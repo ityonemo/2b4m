@@ -6,6 +6,7 @@
 //
 // THIS IS WHAT A CONTOUR INTEGRAL RESTS ON. `∫_γ f(z) dz` is `∫₀¹ f(γ(t))·γ'(t) dt`, a real
 // integral of a complex-valued integrand, so the machinery here is the whole of its substrate.
+
 theory element <<< "std/element.b4m"
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
@@ -17,14 +18,19 @@ theory vector <<< "std/real/vector.b4m"
 
 sort Nat = peano.Nat
 sort Real = real.Real
+
 const ZERO_REAL = real.ZERO
+
 pred lessThanReal = real.lessThan
 pred lessOrEqualReal = real.lessOrEqual
+
 oper mulReal = real.mul
 oper subReal = real.sub
 
 sort Complex = complex.Complex
+
 const ZERO = complex.ZERO
+
 oper add = complex.add
 oper sub = complex.sub
 oper mul = complex.mul
@@ -32,71 +38,99 @@ oper fromReal = complex.fromReal
 oper abs = complex.abs
 
 sort RealSeq = sequence.Seq
+
 oper at = sequence.at
 
 // SCALING a complex number by a real: through the embedding.
+
 define scale(lambda, z) = mul(fromReal(lambda), z)
 
 // the distance, as ℂ's limit layer spells it
+
 define dist(z, w) = abs(sub(z, w))
 
 // -- the integrand and the integral over ℂ ------------------------------------------------------
 
 sort Integrand
+
 oper valueAt(f: Integrand, t: Real) => Complex
 
 // AN INTEGRAND IS ITS VALUES, and one exists for every single-valued spec — the builder a
 // contour integral needs to form `t |-> f(gamma(t)) * gamma'(t)`.
-axiom integrandExtensionality: forall f, g: Integrand;
-  (forall t: Real; valueAt(f, t) = valueAt(g, t)) -> f = g
+axiom integrandExtensionality:
+  forall f, g: Integrand; (forall t: Real; valueAt(f, t) = valueAt(g, t)) -> f = g
 
 axiom integrandFromSpec(spec(Real, Complex)):
   (forall t: Real; exists w1: Complex;
-  spec(t, w1) and (forall w2: Complex; spec(t, w2) -> w1 = w2))
-  -> (exists f: Integrand; forall t: Real; spec(t, valueAt(f, t)))
+     spec(t, w1) and (forall w2: Complex; spec(t, w2) -> w1 = w2)) ->
+  (exists f: Integrand; forall t: Real; spec(t, valueAt(f, t)))
 
 pred isPartitionOf(partition: RealSeq, n: Nat, a: Real, b: Real)
-axiom definitionOfIsPartitionOf: forall partition: RealSeq; forall n: Nat; forall a, b: Real;
-  isPartitionOf(partition, n, a, b) iff
-  (at(partition, peano.ZERO) = a and at(partition, n) = b
-  and (forall i: Nat; peano.lessThan(i, n) -> lessThanReal(at(partition, i), at(partition, peano.succ(i)))))
+
+axiom definitionOfIsPartitionOf:
+  forall partition: RealSeq; forall n: Nat; forall a, b: Real;
+    isPartitionOf(partition, n, a, b) iff
+    (at(partition, peano.ZERO) = a and
+     at(partition, n) = b and
+     (forall i: Nat;
+        peano.lessThan(i, n) -> lessThanReal(at(partition, i), at(partition, peano.succ(i)))))
 
 pred hasMeshBelow(partition: RealSeq, n: Nat, mesh_bound: Real)
-axiom definitionOfHasMeshBelow: forall partition: RealSeq; forall n: Nat; forall mesh_bound: Real;
-  hasMeshBelow(partition, n, mesh_bound) iff
-  (forall i: Nat; peano.lessThan(i, n) ->
-  lessThanReal(subReal(at(partition, peano.succ(i)), at(partition, i)), mesh_bound))
 
-axiom thePartitionsAtAnyMeshExist: forall a, b: Real; forall mesh_bound: Real;
-  lessThanReal(a, b) -> lessThanReal(ZERO_REAL, mesh_bound) ->
-  exists partition: RealSeq; exists n: Nat; isPartitionOf(partition, n, a, b) and hasMeshBelow(partition, n, mesh_bound)
+axiom definitionOfHasMeshBelow:
+  forall partition: RealSeq; forall n: Nat; forall mesh_bound: Real;
+    hasMeshBelow(partition, n, mesh_bound) iff
+    (forall i: Nat;
+       peano.lessThan(i, n) ->
+       lessThanReal(subReal(at(partition, peano.succ(i)), at(partition, i)), mesh_bound))
+
+axiom thePartitionsAtAnyMeshExist:
+  forall a, b: Real; forall mesh_bound: Real;
+    lessThanReal(a, b) ->
+    lessThanReal(ZERO_REAL, mesh_bound) ->
+    exists partition: RealSeq; exists n: Nat;
+      isPartitionOf(partition, n, a, b) and hasMeshBelow(partition, n, mesh_bound)
 
 oper riemannSum(f: Integrand, partition: RealSeq, k: Nat) => Complex
-axiom theEmptyRiemannSumIsZero: forall f: Integrand; forall partition: RealSeq;
-  riemannSum(f, partition, peano.ZERO) = ZERO
-axiom aRiemannSumAppendsTheNextCell: forall f: Integrand; forall partition: RealSeq; forall k: Nat;
-  riemannSum(f, partition, peano.succ(k)) =
-  add(riemannSum(f, partition, k),
-  scale(subReal(at(partition, peano.succ(k)), at(partition, k)), valueAt(f, at(partition, k))))
+
+axiom theEmptyRiemannSumIsZero:
+  forall f: Integrand; forall partition: RealSeq; riemannSum(f, partition, peano.ZERO) = ZERO
+
+axiom aRiemannSumAppendsTheNextCell:
+  forall f: Integrand; forall partition: RealSeq; forall k: Nat;
+    riemannSum(f, partition, peano.succ(k)) =
+      add(riemannSum(f, partition, k),
+        scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+          valueAt(f, at(partition, k))))
 
 pred integratesTo(f: Integrand, a: Real, b: Real, value: Complex)
-axiom definitionOfIntegratesTo: forall f: Integrand; forall a, b: Real; forall value: Complex;
-  integratesTo(f, a, b, value) iff
-  (forall epsilon: Real; lessThanReal(ZERO_REAL, epsilon) ->
-  exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
-  (forall partition: RealSeq; forall n: Nat;
-  isPartitionOf(partition, n, a, b) -> hasMeshBelow(partition, n, mesh_bound) ->
-  lessThanReal(abs(sub(riemannSum(f, partition, n), value)), epsilon)))
+
+axiom definitionOfIntegratesTo:
+  forall f: Integrand; forall a, b: Real; forall value: Complex;
+    integratesTo(f, a, b, value) iff
+    (forall epsilon: Real;
+       lessThanReal(ZERO_REAL, epsilon) ->
+       exists mesh_bound: Real;
+         lessThanReal(ZERO_REAL, mesh_bound) and
+         (forall partition: RealSeq; forall n: Nat;
+            isPartitionOf(partition, n, a, b) ->
+            hasMeshBelow(partition, n, mesh_bound) ->
+            lessThanReal(abs(sub(riemannSum(f, partition, n), value)), epsilon)))
 
 pred isIntegrableOn(f: Integrand, a: Real, b: Real)
-axiom definitionOfIsIntegrableOn: forall f: Integrand; forall a, b: Real;
-  isIntegrableOn(f, a, b) iff (exists value: Complex; integratesTo(f, a, b, value))
+
+axiom definitionOfIsIntegrableOn:
+  forall f: Integrand; forall a, b: Real;
+    isIntegrableOn(f, a, b) iff (exists value: Complex; integratesTo(f, a, b, value))
 
 oper integral(f: Integrand, a: Real, b: Real) => Complex requires isIntegrableOn(f, a, b)
-axiom definitionOfIntegral: forall f: Integrand; forall a, b: Real;
-  isIntegrableOn(f, a, b) -> integratesTo(f, a, b, integral(f, a, b))
+
+axiom definitionOfIntegral:
+  forall f: Integrand; forall a, b: Real;
+    isIntegrableOn(f, a, b) -> integratesTo(f, a, b, integral(f, a, b))
 
 // What this file proves:
+
 intheory anIntegrandIsItsValues
 intheory aPointwiseProductIntegrandExists
 intheory aNonzeroComplexDifferenceHasPositiveModulus
@@ -115,8 +149,8 @@ intheory aConstantMultipleIntegratesToTheMultiple
 
 // DISTINCT COMPLEX NUMBERS HAVE A POSITIVE DIFFERENCE IN MODULUS — the metric layer's
 // `theDistanceBetweenDistinctPointsIsPositive` at ℂ, which the ε/2 argument opens with.
-theorem aNonzeroComplexDifferenceHasPositiveModulus: forall z, w: Complex;
-  z != w -> lessThanReal(ZERO_REAL, abs(sub(z, w)))
+theorem aNonzeroComplexDifferenceHasPositiveModulus:
+  forall z, w: Complex; z != w -> lessThanReal(ZERO_REAL, abs(sub(z, w)))
 proof
   @vanishing-means-equal |
     forall z1, z2: Complex; dist(z1, z2) = ZERO_REAL iff z1 = z2
@@ -147,7 +181,8 @@ proof
                 [using tautology the-criterion they-differ]
               @zero-is-not-the-distance |
                 not (ZERO_REAL = dist(z, w))
-                [by contradiction assuming-zero-is-the-distance the-distance-vanishes the-distance-does-not-vanish]
+                [by contradiction assuming-zero-is-the-distance the-distance-vanishes
+                  the-distance-does-not-vanish]
               @assuming-zero-is-the-distance |
                 assume ZERO_REAL = dist(z, w) {
                   @zero-is-it |
@@ -159,7 +194,8 @@ proof
                 }
               @conclusion-positive |
                 lessThanReal(ZERO_REAL, abs(sub(z, w)))
-                [using specialize at-most-and-unequal(ZERO_REAL, dist(z, w)) the-distance-is-nonnegative zero-is-not-the-distance]
+                [using specialize at-most-and-unequal(ZERO_REAL, dist(z, w))
+                  the-distance-is-nonnegative zero-is-not-the-distance]
             }
           @conclusion-at-z-w |
             z != w -> lessThanReal(ZERO_REAL, abs(sub(z, w)))
@@ -175,7 +211,6 @@ proof
 qed
 
 // -- the model ----------------------------------------------------------------------------------
-
 model ComplexIsIntegrable {
   element.Element: Complex
   vector.ZERO: ZERO
@@ -216,29 +251,41 @@ model ComplexIsIntegrable {
 }
 
 // -- what the model buys ------------------------------------------------------------------------
-
-theorem theComplexIntegralIsUnique: forall f: Integrand; forall a, b: Real; forall value1, value2: Complex;
-  lessThanReal(a, b) -> integratesTo(f, a, b, value1) -> integratesTo(f, a, b, value2) -> value1 = value2
+theorem theComplexIntegralIsUnique:
+  forall f: Integrand; forall a, b: Real; forall value1, value2: Complex;
+    lessThanReal(a, b) ->
+    integratesTo(f, a, b, value1) ->
+    integratesTo(f, a, b, value2) ->
+    value1 = value2
 proof
   @conclusion |
     forall f: Integrand; forall a, b: Real; forall value1, value2: Complex;
-      lessThanReal(a, b) -> integratesTo(f, a, b, value1) -> integratesTo(f, a, b, value2) -> value1 = value2
+      lessThanReal(a, b) ->
+      integratesTo(f, a, b, value1) ->
+      integratesTo(f, a, b, value2) ->
+      value1 = value2
     [using model(ComplexIsIntegrable) vector.theIntegralIsUnique]
 qed
 
-theorem theComplexIntegralIsTheValueIntegratedTo: forall f: Integrand; forall a, b: Real; forall value: Complex;
-  lessThanReal(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, value) ->
-  integral(f, a, b) = value
+theorem theComplexIntegralIsTheValueIntegratedTo:
+  forall f: Integrand; forall a, b: Real; forall value: Complex;
+    lessThanReal(a, b) ->
+    isIntegrableOn(f, a, b) ->
+    integratesTo(f, a, b, value) ->
+    integral(f, a, b) = value
 proof
   @conclusion |
     forall f: Integrand; forall a, b: Real; forall value: Complex;
-      lessThanReal(a, b) -> isIntegrableOn(f, a, b) -> integratesTo(f, a, b, value) ->
+      lessThanReal(a, b) ->
+      isIntegrableOn(f, a, b) ->
+      integratesTo(f, a, b, value) ->
       integral(f, a, b) = value
     [using model(ComplexIsIntegrable) vector.theIntegralIsTheValueIntegratedTo]
 qed
 
-theorem aComplexFunctionWithAnIntegralIsIntegrable: forall f: Integrand; forall a, b: Real; forall value: Complex;
-  integratesTo(f, a, b, value) -> isIntegrableOn(f, a, b)
+theorem aComplexFunctionWithAnIntegralIsIntegrable:
+  forall f: Integrand; forall a, b: Real; forall value: Complex;
+    integratesTo(f, a, b, value) -> isIntegrableOn(f, a, b)
 proof
   @conclusion |
     forall f: Integrand; forall a, b: Real; forall value: Complex;
@@ -247,9 +294,8 @@ proof
 qed
 
 // -- building integrands ------------------------------------------------------------------------
-
-theorem anIntegrandIsItsValues: forall f, g: Integrand;
-  (forall t: Real; valueAt(f, t) = valueAt(g, t)) iff f = g
+theorem anIntegrandIsItsValues:
+  forall f, g: Integrand; (forall t: Real; valueAt(f, t) = valueAt(g, t)) iff f = g
 proof
   @extensional |
     forall f2, g2: Integrand; (forall t: Real; valueAt(f2, t) = valueAt(g2, t)) -> f2 = g2
@@ -306,8 +352,9 @@ qed
 
 // THE POINTWISE PRODUCT of two integrands — what `f(gamma(t)) * gamma'(t)` is, once both
 // factors are integrands.
-theorem aPointwiseProductIntegrandExists: forall f, g: Integrand;
-  exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+theorem aPointwiseProductIntegrandExists:
+  forall f, g: Integrand; exists h: Integrand; forall t: Real;
+    valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
 proof
   @generalize-f |
     fix f: Integrand {
@@ -330,41 +377,47 @@ proof
                         [by symmetry it-matches]
                     }
                   @conclusion-at-value2 |
-                    value2 = mul(valueAt(f, t), valueAt(g, t)) -> mul(valueAt(f, t), valueAt(g, t)) = value2
+                    value2 = mul(valueAt(f, t), valueAt(g, t)) ->
+                    mul(valueAt(f, t), valueAt(g, t)) = value2
                     [by discharge given-it-matches]
                 }
               @only-one-value |
                 forall value2: Complex;
-                  value2 = mul(valueAt(f, t), valueAt(g, t)) -> mul(valueAt(f, t), valueAt(g, t)) = value2
+                  value2 = mul(valueAt(f, t), valueAt(g, t)) ->
+                  mul(valueAt(f, t), valueAt(g, t)) = value2
                 [by generalize generalize-value2]
               @both-halves |
-                mul(valueAt(f, t), valueAt(g, t)) = mul(valueAt(f, t), valueAt(g, t))
-                  and (forall value2: Complex;
-                  value2 = mul(valueAt(f, t), valueAt(g, t)) -> mul(valueAt(f, t), valueAt(g, t)) = value2)
+                mul(valueAt(f, t), valueAt(g, t)) = mul(valueAt(f, t), valueAt(g, t)) and
+                (forall value2: Complex;
+                   value2 = mul(valueAt(f, t), valueAt(g, t)) ->
+                   mul(valueAt(f, t), valueAt(g, t)) = value2)
                 [by both the-value-is-itself only-one-value]
               @conclusion-a-witness-at-t |
                 exists value: Complex;
-                  value = mul(valueAt(f, t), valueAt(g, t))
-                  and (forall value2: Complex; value2 = mul(valueAt(f, t), valueAt(g, t)) -> value = value2)
+                  value = mul(valueAt(f, t), valueAt(g, t)) and
+                  (forall value2: Complex;
+                     value2 = mul(valueAt(f, t), valueAt(g, t)) -> value = value2)
                 [by witness(mul(valueAt(f, t), valueAt(g, t))) both-halves]
             }
           @the-spec-is-single-valued |
             forall t: Real; exists value: Complex;
-              value = mul(valueAt(f, t), valueAt(g, t))
-              and (forall value2: Complex; value2 = mul(valueAt(f, t), valueAt(g, t)) -> value = value2)
+              value = mul(valueAt(f, t), valueAt(g, t)) and
+              (forall value2: Complex; value2 = mul(valueAt(f, t), valueAt(g, t)) -> value = value2)
             [by generalize generalize-t]
           @conclusion-the-product-exists |
             exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
-            [using instantiation integrandFromSpec((fun t: Real, value: Complex => value = mul(valueAt(f, t), valueAt(g, t)))) the-spec-is-single-valued]
+            [using instantiation integrandFromSpec(
+              (fun t: Real, value: Complex => value = mul(valueAt(f, t), valueAt(g, t))))
+              the-spec-is-single-valued]
         }
       @discharge-g |
-        forall g: Integrand;
-          exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+        forall g: Integrand; exists h: Integrand; forall t: Real;
+          valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
         [by generalize generalize-g]
     }
   @conclusion |
-    forall f, g: Integrand;
-      exists h: Integrand; forall t: Real; valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
+    forall f, g: Integrand; exists h: Integrand; forall t: Real;
+      valueAt(h, t) = mul(valueAt(f, t), valueAt(g, t))
     [by generalize generalize-f]
 qed
 
@@ -396,8 +449,9 @@ qed
 
 // A NONNEGATIVE REAL SCALING MULTIPLIES THE MODULUS — `absMul` through the embedding, where the
 // embedded factor's modulus is the factor itself because it is nonnegative.
-theorem aNonnegativeComplexScalingMultipliesTheModulus: forall lambda: Real; forall z: Complex;
-  lessOrEqualReal(ZERO_REAL, lambda) -> abs(scale(lambda, z)) = mulReal(lambda, abs(z))
+theorem aNonnegativeComplexScalingMultipliesTheModulus:
+  forall lambda: Real; forall z: Complex;
+    lessOrEqualReal(ZERO_REAL, lambda) -> abs(scale(lambda, z)) = mulReal(lambda, abs(z))
 proof
   @the-modulus-is-multiplicative |
     forall w, w2: Complex; abs(mul(w, w2)) = mulReal(abs(w), abs(w2))
@@ -440,12 +494,12 @@ proof
 qed
 
 // THE ML BOUND OVER ℂ, transferred.
-theorem theComplexIntegralIsBoundedByTheBoundTimesTheWidth: forall f: Integrand;
-  forall a, b: Real; forall bound: Real;
-  lessThanReal(a, b) ->
-  (forall t: Real; lessOrEqualReal(abs(valueAt(f, t)), bound)) ->
-  isIntegrableOn(f, a, b) ->
-  lessOrEqualReal(abs(integral(f, a, b)), mulReal(bound, subReal(b, a)))
+theorem theComplexIntegralIsBoundedByTheBoundTimesTheWidth:
+  forall f: Integrand; forall a, b: Real; forall bound: Real;
+    lessThanReal(a, b) ->
+    (forall t: Real; lessOrEqualReal(abs(valueAt(f, t)), bound)) ->
+    isIntegrableOn(f, a, b) ->
+    lessOrEqualReal(abs(integral(f, a, b)), mulReal(bound, subReal(b, a)))
 proof
   @conclusion |
     forall f: Integrand; forall a, b: Real; forall bound: Real;
@@ -459,8 +513,9 @@ qed
 // -- what linearity asks of ℂ -------------------------------------------------------------------
 
 // A REAL SCALING DISTRIBUTES OVER A COMPLEX SUM — the embedding's product distributing.
-theorem aComplexScalingDistributesOverASum: forall lambda: Real; forall z, w: Complex;
-  scale(lambda, add(z, w)) = add(scale(lambda, z), scale(lambda, w))
+theorem aComplexScalingDistributesOverASum:
+  forall lambda: Real; forall z, w: Complex;
+    scale(lambda, add(z, w)) = add(scale(lambda, z), scale(lambda, w))
 proof
   @conclusion |
     forall lambda: Real; forall z, w: Complex;
@@ -469,26 +524,27 @@ proof
 qed
 
 // A DIFFERENCE OF SUMS SPLITS — a ring identity on ℂ.
-theorem aComplexDifferenceOfSumsSplits: forall z1, z2, w1, w2: Complex;
-  sub(add(z1, z2), add(w1, w2)) = add(sub(z1, w1), sub(z2, w2))
+theorem aComplexDifferenceOfSumsSplits:
+  forall z1, z2, w1, w2: Complex; sub(add(z1, z2), add(w1, w2)) = add(sub(z1, w1), sub(z2, w2))
 proof
   @conclusion |
-    forall z1, z2, w1, w2: Complex;
-      sub(add(z1, z2), add(w1, w2)) = add(sub(z1, w1), sub(z2, w2))
+    forall z1, z2, w1, w2: Complex; sub(add(z1, z2), add(w1, w2)) = add(sub(z1, w1), sub(z2, w2))
     [using polynomial_quantified(complex)]
 qed
 
 // LINEARITY OVER ℂ, transferred.
-theorem aPointwiseComplexSumIntegratesToTheSum: forall f, g, h: Integrand; forall a, b: Real;
-  forall value1, value2: Complex;
-  (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
-  integratesTo(f, a, b, value1) -> integratesTo(g, a, b, value2) ->
-  integratesTo(h, a, b, add(value1, value2))
+theorem aPointwiseComplexSumIntegratesToTheSum:
+  forall f, g, h: Integrand; forall a, b: Real; forall value1, value2: Complex;
+    (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
+    integratesTo(f, a, b, value1) ->
+    integratesTo(g, a, b, value2) ->
+    integratesTo(h, a, b, add(value1, value2))
 proof
   @conclusion |
     forall f, g, h: Integrand; forall a, b: Real; forall value1, value2: Complex;
       (forall t: Real; valueAt(h, t) = add(valueAt(f, t), valueAt(g, t))) ->
-      integratesTo(f, a, b, value1) -> integratesTo(g, a, b, value2) ->
+      integratesTo(f, a, b, value1) ->
+      integratesTo(g, a, b, value2) ->
       integratesTo(h, a, b, add(value1, value2))
     [using model(ComplexIsIntegrable) vector.aPointwiseSumIntegratesToTheSum]
 qed
@@ -500,24 +556,24 @@ qed
 
 // A CONSTANT FACTORS OUT OF A CELL: it commutes out past both a real scaling and the running
 // sum. A ring identity on ℂ, since `scale` IS multiplication by the embedded width.
-lemma aConstantFactorsOutOfACell: forall constant, running, value: Complex; forall width: Real;
-  add(mul(constant, running), scale(width, mul(constant, value))) =
-  mul(constant, add(running, scale(width, value)))
+lemma aConstantFactorsOutOfACell:
+  forall constant, running, value: Complex; forall width: Real;
+    add(mul(constant, running), scale(width, mul(constant, value))) =
+      mul(constant, add(running, scale(width, value)))
 proof
   @conclusion |
     forall constant, running, value: Complex; forall width: Real;
       add(mul(constant, running), scale(width, mul(constant, value))) =
-      mul(constant, add(running, scale(width, value)))
+        mul(constant, add(running, scale(width, value)))
     [using polynomial_quantified(complex)]
 qed
 
 // A RIEMANN SUM OF A CONSTANT MULTIPLE SCALES, by induction on the cell count: the appended
 // cell's value carries the constant out past both the width and the sum.
-lemma aRiemannSumOfAConstantMultipleScales: forall f, h: Integrand; forall partition: RealSeq;
-  forall constant: Complex;
-  (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-  forall k: Nat;
-  riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+lemma aRiemannSumOfAConstantMultipleScales:
+  forall f, h: Integrand; forall partition: RealSeq; forall constant: Complex;
+    (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
+    forall k: Nat; riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
 proof
   @anEmptySum |
     forall g: Integrand; forall partition2: RealSeq; riemannSum(g, partition2, peano.ZERO) = ZERO
@@ -525,14 +581,15 @@ proof
   @anAppendedCell |
     forall g: Integrand; forall partition2: RealSeq; forall j: Nat;
       riemannSum(g, partition2, peano.succ(j)) =
-      add(riemannSum(g, partition2, j),
-      scale(subReal(at(partition2, peano.succ(j)), at(partition2, j)), valueAt(g, at(partition2, j))))
+        add(riemannSum(g, partition2, j),
+          scale(subReal(at(partition2, peano.succ(j)), at(partition2, j)),
+            valueAt(g, at(partition2, j))))
     [by cite aRiemannSumAppendsTheNextCell]
   // THE CELL REARRANGEMENT: the constant commutes out past a real scaling and the running sum.
   @theCellRearrangement |
     forall constant2, running, value: Complex; forall width: Real;
       add(mul(constant2, running), scale(width, mul(constant2, value))) =
-      mul(constant2, add(running, scale(width, value)))
+        mul(constant2, add(running, scale(width, value)))
     [by cite aConstantFactorsOutOfACell]
   @generalize-f |
     fix f: Integrand {
@@ -547,7 +604,6 @@ proof
                       @it-is-the-multiple |
                         forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))
                         [by hypothesis given-the-multiple]
-
                       // base case: both empty sums are ZERO, and the constant times ZERO is ZERO
                       @the-empty-sum-of-h |
                         riemannSum(h, partition, peano.ZERO) = ZERO
@@ -572,53 +628,64 @@ proof
                         ZERO = mul(constant, riemannSum(f, partition, peano.ZERO))
                         [by symmetry the-scaled-empty-sum-is-zero]
                       @base-case |
-                        riemannSum(h, partition, peano.ZERO) = mul(constant, riemannSum(f, partition, peano.ZERO))
+                        riemannSum(h, partition, peano.ZERO) =
+                          mul(constant, riemannSum(f, partition, peano.ZERO))
                         [using chain the-empty-sum-of-h the-scaled-empty-sum-flipped]
-
                       // inductive step
                       @induction-step |
                         fix k: Nat {
                           @given-inductive-hypothesis |
-                            assume riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k)) {
+                            assume riemannSum(h, partition, k) =
+                                mul(constant, riemannSum(f, partition, k)) {
                               @inductive-hypothesis |
-                                riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+                                riemannSum(h, partition, k) =
+                                  mul(constant, riemannSum(f, partition, k))
                                 [by hypothesis given-inductive-hypothesis]
                               @h-appends |
                                 riemannSum(h, partition, peano.succ(k)) =
                                   add(riemannSum(h, partition, k),
-                                  scale(subReal(at(partition, peano.succ(k)), at(partition, k)), valueAt(h, at(partition, k))))
+                                    scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+                                      valueAt(h, at(partition, k))))
                                 [using specialize anAppendedCell(h, partition, k)]
                               @the-value-here-is-the-multiple |
-                                valueAt(h, at(partition, k)) = mul(constant, valueAt(f, at(partition, k)))
+                                valueAt(h, at(partition, k)) =
+                                  mul(constant, valueAt(f, at(partition, k)))
                                 [using specialize it-is-the-multiple(at(partition, k))]
                               @h-appends-the-multiple |
                                 riemannSum(h, partition, peano.succ(k)) =
                                   add(riemannSum(h, partition, k),
-                                  scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
-                                  mul(constant, valueAt(f, at(partition, k)))))
+                                    scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+                                      mul(constant, valueAt(f, at(partition, k)))))
                                 [by rewrite the-value-here-is-the-multiple h-appends]
                               @h-appends-with-the-hypothesis |
                                 riemannSum(h, partition, peano.succ(k)) =
                                   add(mul(constant, riemannSum(f, partition, k)),
-                                  scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
-                                  mul(constant, valueAt(f, at(partition, k)))))
+                                    scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+                                      mul(constant, valueAt(f, at(partition, k)))))
                                 [by rewrite inductive-hypothesis h-appends-the-multiple]
                               @the-constant-comes-out |
                                 add(mul(constant, riemannSum(f, partition, k)),
                                   scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
-                                  mul(constant, valueAt(f, at(partition, k))))) =
-                                  mul(constant, add(riemannSum(f, partition, k),
-                                  scale(subReal(at(partition, peano.succ(k)), at(partition, k)), valueAt(f, at(partition, k)))))
-                                [using specialize theCellRearrangement(constant, riemannSum(f, partition, k), valueAt(f, at(partition, k)), subReal(at(partition, peano.succ(k)), at(partition, k)))]
+                                    mul(constant, valueAt(f, at(partition, k))))) =
+                                  mul(constant,
+                                    add(riemannSum(f, partition, k),
+                                      scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+                                        valueAt(f, at(partition, k)))))
+                                [using specialize theCellRearrangement(constant,
+                                  riemannSum(f, partition, k), valueAt(f, at(partition, k)),
+                                  subReal(at(partition, peano.succ(k)), at(partition, k)))]
                               @h-appends-factored |
                                 riemannSum(h, partition, peano.succ(k)) =
-                                  mul(constant, add(riemannSum(f, partition, k),
-                                  scale(subReal(at(partition, peano.succ(k)), at(partition, k)), valueAt(f, at(partition, k)))))
+                                  mul(constant,
+                                    add(riemannSum(f, partition, k),
+                                      scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+                                        valueAt(f, at(partition, k)))))
                                 [using chain h-appends-with-the-hypothesis the-constant-comes-out]
                               @f-appends |
                                 riemannSum(f, partition, peano.succ(k)) =
                                   add(riemannSum(f, partition, k),
-                                  scale(subReal(at(partition, peano.succ(k)), at(partition, k)), valueAt(f, at(partition, k))))
+                                    scale(subReal(at(partition, peano.succ(k)), at(partition, k)),
+                                      valueAt(f, at(partition, k))))
                                 [using specialize anAppendedCell(f, partition, k)]
                               @conclusion-the-step |
                                 riemannSum(h, partition, peano.succ(k)) =
@@ -626,37 +693,46 @@ proof
                                 [by rewrite f-appends h-appends-factored]
                             }
                           @conclusion-step-at-k |
-                            (riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))) ->
-                              (riemannSum(h, partition, peano.succ(k)) =
-                              mul(constant, riemannSum(f, partition, peano.succ(k))))
+                            (riemannSum(h, partition, k) =
+                               mul(constant, riemannSum(f, partition, k))) ->
+                            (riemannSum(h, partition, peano.succ(k)) =
+                               mul(constant, riemannSum(f, partition, peano.succ(k))))
                             [by discharge given-inductive-hypothesis]
                         }
                       @induction-step-for-all-k |
                         forall k: Nat;
-                          (riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))) ->
+                          (riemannSum(h, partition, k) =
+                             mul(constant, riemannSum(f, partition, k))) ->
                           (riemannSum(h, partition, peano.succ(k)) =
-                          mul(constant, riemannSum(f, partition, peano.succ(k))))
+                             mul(constant, riemannSum(f, partition, peano.succ(k))))
                         [by generalize induction-step]
                       @conclusion-the-sums-scale |
                         forall k: Nat;
                           riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
-                        [using instantiation peano.induction((fun k: Nat => riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k)))) base-case induction-step-for-all-k]
+                        [using instantiation peano.induction(
+                          (fun k: Nat =>
+                             riemannSum(h, partition, k) =
+                               mul(constant, riemannSum(f, partition, k)))) base-case
+                          induction-step-for-all-k]
                     }
                   @conclusion-at-constant |
                     (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                      forall k: Nat; riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+                    forall k: Nat;
+                      riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
                     [by discharge given-the-multiple]
                 }
               @discharge-constant |
                 forall constant: Complex;
                   (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                  forall k: Nat; riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+                  forall k: Nat;
+                    riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
                 [by generalize generalize-constant]
             }
           @discharge-partition |
             forall partition: RealSeq; forall constant: Complex;
               (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-              forall k: Nat; riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+              forall k: Nat;
+                riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
             [by generalize generalize-partition]
         }
       @discharge-h |
@@ -673,8 +749,8 @@ proof
 qed
 
 // A NONZERO COMPLEX HAS A POSITIVE MODULUS — what lets an ε argument divide by it.
-lemma aNonzeroModulusIsPositive: forall z: Complex;
-  complex.nonzero(z) -> lessThanReal(ZERO_REAL, abs(z))
+lemma aNonzeroModulusIsPositive:
+  forall z: Complex; complex.nonzero(z) -> lessThanReal(ZERO_REAL, abs(z))
 proof
   @a-vanishing-modulus-means-zero |
     forall w: Complex; abs(w) = ZERO_REAL -> w = complex.ZERO
@@ -731,7 +807,8 @@ proof
             [using tautology vanishing-is-contradictory]
           @conclusion-the-modulus-is-positive |
             lessThanReal(ZERO_REAL, abs(z))
-            [using specialize unequal-and-at-most-is-below(ZERO_REAL, abs(z)) its-modulus-is-nonnegative the-modulus-is-not-zero]
+            [using specialize unequal-and-at-most-is-below(ZERO_REAL, abs(z))
+              its-modulus-is-nonnegative the-modulus-is-not-zero]
         }
       @conclusion-at-z |
         complex.nonzero(z) -> lessThanReal(ZERO_REAL, abs(z))
@@ -744,8 +821,10 @@ qed
 
 // THE ERROR SCALES WITH THE CONSTANT: `|constant*riemann_sum - constant*value| = |constant| * |riemann_sum - value|`, which is how a mesh fine
 // for `f` at `ε/|constant|` serves `constant*f` at `ε`.
-lemma theErrorScalesWithTheConstant: forall constant, riemann_sum, value: Complex;
-  abs(sub(mul(constant, riemann_sum), mul(constant, value))) = mulReal(abs(constant), abs(sub(riemann_sum, value)))
+lemma theErrorScalesWithTheConstant:
+  forall constant, riemann_sum, value: Complex;
+    abs(sub(mul(constant, riemann_sum), mul(constant, value))) =
+      mulReal(abs(constant), abs(sub(riemann_sum, value)))
 proof
   @the-modulus-is-multiplicative |
     forall z, w: Complex; abs(mul(z, w)) = mulReal(abs(z), abs(w))
@@ -757,28 +836,34 @@ proof
           @generalize-value |
             fix value: Complex {
               @the-difference-factors |
-                sub(mul(constant, riemann_sum), mul(constant, value)) = mul(constant, sub(riemann_sum, value))
+                sub(mul(constant, riemann_sum), mul(constant, value)) =
+                  mul(constant, sub(riemann_sum, value))
                 [using polynomial(complex)]
               @the-factored-modulus |
-                abs(mul(constant, sub(riemann_sum, value))) = mulReal(abs(constant), abs(sub(riemann_sum, value)))
+                abs(mul(constant, sub(riemann_sum, value))) =
+                  mulReal(abs(constant), abs(sub(riemann_sum, value)))
                 [using specialize the-modulus-is-multiplicative(constant, sub(riemann_sum, value))]
               @conclusion-the-error-scales |
-                abs(sub(mul(constant, riemann_sum), mul(constant, value))) = mulReal(abs(constant), abs(sub(riemann_sum, value)))
+                abs(sub(mul(constant, riemann_sum), mul(constant, value))) =
+                  mulReal(abs(constant), abs(sub(riemann_sum, value)))
                 [by rewrite the-difference-factors the-factored-modulus]
             }
           @discharge-value |
             forall value: Complex;
-              abs(sub(mul(constant, riemann_sum), mul(constant, value))) = mulReal(abs(constant), abs(sub(riemann_sum, value)))
+              abs(sub(mul(constant, riemann_sum), mul(constant, value))) =
+                mulReal(abs(constant), abs(sub(riemann_sum, value)))
             [by generalize generalize-value]
         }
       @discharge-riemann-sum |
         forall riemann_sum, value: Complex;
-          abs(sub(mul(constant, riemann_sum), mul(constant, value))) = mulReal(abs(constant), abs(sub(riemann_sum, value)))
+          abs(sub(mul(constant, riemann_sum), mul(constant, value))) =
+            mulReal(abs(constant), abs(sub(riemann_sum, value)))
         [by generalize generalize-riemann-sum]
     }
   @conclusion |
     forall constant, riemann_sum, value: Complex;
-      abs(sub(mul(constant, riemann_sum), mul(constant, value))) = mulReal(abs(constant), abs(sub(riemann_sum, value)))
+      abs(sub(mul(constant, riemann_sum), mul(constant, value))) =
+        mulReal(abs(constant), abs(sub(riemann_sum, value)))
     [by generalize generalize-constant]
 qed
 
@@ -786,21 +871,24 @@ qed
 // the ε argument divides by its modulus — a mesh fine for `f` at `ε/|constant|` makes `constant*f`'s error
 // `|constant|` times smaller than `ε/|constant|`, hence under `ε`. For `constant = 0` both sides are the zero
 // integrand's integral, so the two branches are genuinely different arguments.
-theorem aConstantMultipleIntegratesToTheMultiple: forall f, h: Integrand; forall a, b: Real;
-  forall constant, value: Complex;
-  complex.nonzero(constant) ->
-  (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-  integratesTo(f, a, b, value) ->
-  integratesTo(h, a, b, mul(constant, value))
+theorem aConstantMultipleIntegratesToTheMultiple:
+  forall f, h: Integrand; forall a, b: Real; forall constant, value: Complex;
+    complex.nonzero(constant) ->
+    (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
+    integratesTo(f, a, b, value) ->
+    integratesTo(h, a, b, mul(constant, value))
 proof
   @what-integrating-to-means |
     forall g: Integrand; forall x, y: Real; forall w: Complex;
       integratesTo(g, x, y, w) iff
-      (forall epsilon: Real; lessThanReal(ZERO_REAL, epsilon) ->
-      exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
-      (forall partition: RealSeq; forall k: Nat;
-      isPartitionOf(partition, k, x, y) -> hasMeshBelow(partition, k, mesh_bound) ->
-      lessThanReal(abs(sub(riemannSum(g, partition, k), w)), epsilon)))
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists mesh_bound: Real;
+           lessThanReal(ZERO_REAL, mesh_bound) and
+           (forall partition: RealSeq; forall k: Nat;
+              isPartitionOf(partition, k, x, y) ->
+              hasMeshBelow(partition, k, mesh_bound) ->
+              lessThanReal(abs(sub(riemannSum(g, partition, k), w)), epsilon)))
     [by cite definitionOfIntegratesTo]
   @the-sums-scale |
     forall g1, g2: Integrand; forall partition: RealSeq; forall constant2: Complex;
@@ -809,14 +897,17 @@ proof
     [by cite aRiemannSumOfAConstantMultipleScales]
   @the-error-scales |
     forall constant2, riemann_sum2, value2: Complex;
-      abs(sub(mul(constant2, riemann_sum2), mul(constant2, value2))) = mulReal(abs(constant2), abs(sub(riemann_sum2, value2)))
+      abs(sub(mul(constant2, riemann_sum2), mul(constant2, value2))) =
+        mulReal(abs(constant2), abs(sub(riemann_sum2, value2)))
     [by cite theErrorScalesWithTheConstant]
   @a-nonzero-modulus-is-positive |
     forall z: Complex; complex.nonzero(z) -> lessThanReal(ZERO_REAL, abs(z))
     [by cite aNonzeroModulusIsPositive]
   @a-quotient-of-positives-is-positive |
     forall x, y: Real;
-      lessThanReal(ZERO_REAL, x) -> lessThanReal(ZERO_REAL, y) -> real.nonzero(y) ->
+      lessThanReal(ZERO_REAL, x) ->
+      lessThanReal(ZERO_REAL, y) ->
+      real.nonzero(y) ->
       lessThanReal(ZERO_REAL, real.div(x, y))
     [using import(approximation) aQuotientOfPositivesIsPositive]
   @a-positive-is-nonzero |
@@ -824,8 +915,7 @@ proof
     [using import(real) aPositiveIsNonzero]
   @multiplying-by-a-positive-preserves |
     forall x, y, z: Real;
-      lessThanReal(x, y) -> lessThanReal(ZERO_REAL, z) ->
-      lessThanReal(mulReal(x, z), mulReal(y, z))
+      lessThanReal(x, y) -> lessThanReal(ZERO_REAL, z) -> lessThanReal(mulReal(x, z), mulReal(y, z))
     [using import(real) lessThanMulPositiveRight]
   @a-quotient-times-its-divisor |
     forall x, y: Real; real.nonzero(y) -> mulReal(real.div(x, y), y) = x
@@ -848,7 +938,8 @@ proof
                           @given-nonzero |
                             assume complex.nonzero(constant) {
                               @given-the-multiple |
-                                assume forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t)) {
+                                assume forall t: Real;
+                                    valueAt(h, t) = mul(constant, valueAt(f, t)) {
                                   @given-f-integrates |
                                     assume integratesTo(f, a, b, value) {
                                       @constant-is-nonzero |
@@ -862,50 +953,74 @@ proof
                                         [by hypothesis given-f-integrates]
                                       @the-modulus-is-positive |
                                         lessThanReal(ZERO_REAL, abs(constant))
-                                        [using specialize a-nonzero-modulus-is-positive(constant) constant-is-nonzero]
+                                        [using specialize a-nonzero-modulus-is-positive(constant)
+                                          constant-is-nonzero]
                                       @the-modulus-is-nonzero |
                                         real.nonzero(abs(constant))
-                                        [using specialize a-positive-is-nonzero(abs(constant)) the-modulus-is-positive]
+                                        [using specialize a-positive-is-nonzero(abs(constant))
+                                          the-modulus-is-positive]
                                       @these-sums-scale |
                                         forall partition: RealSeq; forall k: Nat;
-                                          riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+                                          riemannSum(h, partition, k) =
+                                            mul(constant, riemannSum(f, partition, k))
                                         [by generalize scaling-over-every-partition]
                                       @scaling-over-every-partition |
                                         fix partition: RealSeq {
                                           @conclusion-these-scale |
                                             forall k: Nat;
-                                              riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
-                                            [using specialize the-sums-scale(f, h, partition, constant) it-is-the-multiple]
+                                              riemannSum(h, partition, k) =
+                                                mul(constant, riemannSum(f, partition, k))
+                                            [using specialize the-sums-scale(f, h, partition, constant)
+                                              it-is-the-multiple]
                                         }
                                       @f-criterion |
                                         integratesTo(f, a, b, value) iff
-                                          (forall epsilon: Real; lessThanReal(ZERO_REAL, epsilon) ->
-                                          exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
-                                          (forall partition: RealSeq; forall k: Nat;
-                                          isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                          lessThanReal(abs(sub(riemannSum(f, partition, k), value)), epsilon)))
+                                        (forall epsilon: Real;
+                                           lessThanReal(ZERO_REAL, epsilon) ->
+                                           exists mesh_bound: Real;
+                                             lessThanReal(ZERO_REAL, mesh_bound) and
+                                             (forall partition: RealSeq; forall k: Nat;
+                                                isPartitionOf(partition, k, a, b) ->
+                                                hasMeshBelow(partition, k, mesh_bound) ->
+                                                lessThanReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                  epsilon)))
                                         [using specialize what-integrating-to-means(f, a, b, value)]
                                       @h-criterion |
                                         integratesTo(h, a, b, mul(constant, value)) iff
-                                          (forall epsilon: Real; lessThanReal(ZERO_REAL, epsilon) ->
-                                          exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
-                                          (forall partition: RealSeq; forall k: Nat;
-                                          isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                          lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon)))
-                                        [using specialize what-integrating-to-means(h, a, b, mul(constant, value))]
+                                        (forall epsilon: Real;
+                                           lessThanReal(ZERO_REAL, epsilon) ->
+                                           exists mesh_bound: Real;
+                                             lessThanReal(ZERO_REAL, mesh_bound) and
+                                             (forall partition: RealSeq; forall k: Nat;
+                                                isPartitionOf(partition, k, a, b) ->
+                                                hasMeshBelow(partition, k, mesh_bound) ->
+                                                lessThanReal(
+                                                  abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                  epsilon)))
+                                        [using specialize what-integrating-to-means(h, a, b,
+                                          mul(constant, value))]
                                       @f-epsilon-condition |
-                                        forall epsilon: Real; lessThanReal(ZERO_REAL, epsilon) ->
-                                          exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
-                                          (forall partition: RealSeq; forall k: Nat;
-                                          isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                          lessThanReal(abs(sub(riemannSum(f, partition, k), value)), epsilon))
+                                        forall epsilon: Real;
+                                          lessThanReal(ZERO_REAL, epsilon) ->
+                                          exists mesh_bound: Real;
+                                            lessThanReal(ZERO_REAL, mesh_bound) and
+                                            (forall partition: RealSeq; forall k: Nat;
+                                               isPartitionOf(partition, k, a, b) ->
+                                               hasMeshBelow(partition, k, mesh_bound) ->
+                                               lessThanReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                 epsilon))
                                         [using tautology f-criterion f-integrates]
                                       @h-meets-every-epsilon |
-                                        forall epsilon: Real; lessThanReal(ZERO_REAL, epsilon) ->
-                                          exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
-                                          (forall partition: RealSeq; forall k: Nat;
-                                          isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                          lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon))
+                                        forall epsilon: Real;
+                                          lessThanReal(ZERO_REAL, epsilon) ->
+                                          exists mesh_bound: Real;
+                                            lessThanReal(ZERO_REAL, mesh_bound) and
+                                            (forall partition: RealSeq; forall k: Nat;
+                                               isPartitionOf(partition, k, a, b) ->
+                                               hasMeshBelow(partition, k, mesh_bound) ->
+                                               lessThanReal(
+                                                 abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                 epsilon))
                                         [by generalize at-every-epsilon]
                                       @at-every-epsilon |
                                         fix epsilon: Real {
@@ -916,39 +1031,57 @@ proof
                                                 [by hypothesis given-epsilon-positive]
                                               @the-shrunken-epsilon-is-positive |
                                                 lessThanReal(ZERO_REAL, real.div(epsilon, abs(constant)))
-                                                [using specialize a-quotient-of-positives-is-positive(epsilon, abs(constant)) epsilon-positive the-modulus-is-positive the-modulus-is-nonzero]
+                                                [using specialize a-quotient-of-positives-is-positive(
+                                                  epsilon, abs(constant)) epsilon-positive
+                                                  the-modulus-is-positive the-modulus-is-nonzero]
                                               @f-has-a-mesh |
-                                                exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
+                                                exists mesh_bound: Real;
+                                                  lessThanReal(ZERO_REAL, mesh_bound) and
                                                   (forall partition: RealSeq; forall k: Nat;
-                                                  isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                                  lessThanReal(abs(sub(riemannSum(f, partition, k), value)), real.div(epsilon, abs(constant))))
-                                                [using specialize f-epsilon-condition(real.div(epsilon, abs(constant))) the-shrunken-epsilon-is-positive]
+                                                     isPartitionOf(partition, k, a, b) ->
+                                                     hasMeshBelow(partition, k, mesh_bound) ->
+                                                     lessThanReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                       real.div(epsilon, abs(constant))))
+                                                [using specialize f-epsilon-condition(
+                                                  real.div(epsilon, abs(constant)))
+                                                  the-shrunken-epsilon-is-positive]
                                               @conclusion-a-mesh-exists |
-                                                exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
+                                                exists mesh_bound: Real;
+                                                  lessThanReal(ZERO_REAL, mesh_bound) and
                                                   (forall partition: RealSeq; forall k: Nat;
-                                                  isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                                  lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon))
+                                                     isPartitionOf(partition, k, a, b) ->
+                                                     hasMeshBelow(partition, k, mesh_bound) ->
+                                                     lessThanReal(
+                                                       abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                       epsilon))
                                                 [by unpacked with-the-mesh]
                                               @with-the-mesh |
                                                 unpack mesh: Real from f-has-a-mesh {
                                                   @the-mesh-facts |
                                                     lessThanReal(ZERO_REAL, mesh) and
-                                                      (forall partition: RealSeq; forall k: Nat;
-                                                      isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh) ->
-                                                      lessThanReal(abs(sub(riemannSum(f, partition, k), value)), real.div(epsilon, abs(constant))))
+                                                    (forall partition: RealSeq; forall k: Nat;
+                                                       isPartitionOf(partition, k, a, b) ->
+                                                       hasMeshBelow(partition, k, mesh) ->
+                                                       lessThanReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                         real.div(epsilon, abs(constant))))
                                                     [by hypothesis with-the-mesh]
                                                   @the-mesh-is-positive |
                                                     lessThanReal(ZERO_REAL, mesh)
                                                     [by and_lhs the-mesh-facts]
                                                   @the-mesh-works-for-f |
                                                     forall partition: RealSeq; forall k: Nat;
-                                                      isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh) ->
-                                                      lessThanReal(abs(sub(riemannSum(f, partition, k), value)), real.div(epsilon, abs(constant)))
+                                                      isPartitionOf(partition, k, a, b) ->
+                                                      hasMeshBelow(partition, k, mesh) ->
+                                                      lessThanReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                        real.div(epsilon, abs(constant)))
                                                     [by and_rhs the-mesh-facts]
                                                   @the-mesh-works-for-h |
                                                     forall partition: RealSeq; forall k: Nat;
-                                                      isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh) ->
-                                                      lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon)
+                                                      isPartitionOf(partition, k, a, b) ->
+                                                      hasMeshBelow(partition, k, mesh) ->
+                                                      lessThanReal(
+                                                        abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                        epsilon)
                                                     [by generalize over-every-partition]
                                                   @over-every-partition |
                                                     fix partition: RealSeq {
@@ -965,80 +1098,127 @@ proof
                                                                     hasMeshBelow(partition, k, mesh)
                                                                     [by hypothesis given-fine-enough]
                                                                   @f-error-is-under-the-shrunken-epsilon |
-                                                                    lessThanReal(abs(sub(riemannSum(f, partition, k), value)), real.div(epsilon, abs(constant)))
-                                                                    [using specialize the-mesh-works-for-f(partition, k) it-is-a-partition it-is-fine-enough]
-
+                                                                    lessThanReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                                      real.div(epsilon, abs(constant)))
+                                                                    [using specialize the-mesh-works-for-f(partition, k)
+                                                                      it-is-a-partition it-is-fine-enough]
                                                                   // the scaled error, bounded
                                                                   @this-sum-scales |
-                                                                    riemannSum(h, partition, k) = mul(constant, riemannSum(f, partition, k))
+                                                                    riemannSum(h, partition, k) =
+                                                                      mul(constant, riemannSum(f, partition, k))
                                                                     [using specialize these-sums-scale(partition, k)]
                                                                   @the-scaled-error |
-                                                                    abs(sub(mul(constant, riemannSum(f, partition, k)), mul(constant, value))) =
-                                                                      mulReal(abs(constant), abs(sub(riemannSum(f, partition, k), value)))
-                                                                    [using specialize the-error-scales(constant, riemannSum(f, partition, k), value)]
+                                                                    abs(
+                                                                      sub(mul(constant, riemannSum(f, partition, k)),
+                                                                        mul(constant, value))) =
+                                                                      mulReal(abs(constant),
+                                                                        abs(sub(riemannSum(f, partition, k), value)))
+                                                                    [using specialize the-error-scales(constant,
+                                                                      riemannSum(f, partition, k), value)]
                                                                   @the-error-is-the-scaled-one |
-                                                                    abs(sub(riemannSum(h, partition, k), mul(constant, value))) =
-                                                                      mulReal(abs(constant), abs(sub(riemannSum(f, partition, k), value)))
+                                                                    abs(
+                                                                      sub(riemannSum(h, partition, k), mul(constant, value))) =
+                                                                      mulReal(abs(constant),
+                                                                        abs(sub(riemannSum(f, partition, k), value)))
                                                                     [by rewrite this-sum-scales the-scaled-error]
-
                                                                   // ε/|c| times |c| is ε
                                                                   @the-shrunken-error-times-the-modulus |
-                                                                    lessThanReal(mulReal(abs(sub(riemannSum(f, partition, k), value)), abs(constant)),
+                                                                    lessThanReal(
+                                                                      mulReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                                        abs(constant)),
                                                                       mulReal(real.div(epsilon, abs(constant)), abs(constant)))
-                                                                    [using specialize multiplying-by-a-positive-preserves(abs(sub(riemannSum(f, partition, k), value)), real.div(epsilon, abs(constant)), abs(constant)) f-error-is-under-the-shrunken-epsilon the-modulus-is-positive]
+                                                                    [using specialize multiplying-by-a-positive-preserves(
+                                                                      abs(sub(riemannSum(f, partition, k), value)),
+                                                                      real.div(epsilon, abs(constant)), abs(constant))
+                                                                      f-error-is-under-the-shrunken-epsilon
+                                                                      the-modulus-is-positive]
                                                                   @the-quotient-rejoins |
-                                                                    mulReal(real.div(epsilon, abs(constant)), abs(constant)) = epsilon
-                                                                    [using specialize a-quotient-times-its-divisor(epsilon, abs(constant)) the-modulus-is-nonzero]
+                                                                    mulReal(real.div(epsilon, abs(constant)), abs(constant)) =
+                                                                      epsilon
+                                                                    [using specialize a-quotient-times-its-divisor(epsilon,
+                                                                      abs(constant)) the-modulus-is-nonzero]
                                                                   @the-flipped-product-is-under-epsilon |
-                                                                    lessThanReal(mulReal(abs(sub(riemannSum(f, partition, k), value)), abs(constant)), epsilon)
-                                                                    [by rewrite the-quotient-rejoins the-shrunken-error-times-the-modulus]
+                                                                    lessThanReal(
+                                                                      mulReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                                        abs(constant)), epsilon)
+                                                                    [by rewrite the-quotient-rejoins
+                                                                      the-shrunken-error-times-the-modulus]
                                                                   @the-product-commutes |
-                                                                    mulReal(abs(sub(riemannSum(f, partition, k), value)), abs(constant)) =
-                                                                      mulReal(abs(constant), abs(sub(riemannSum(f, partition, k), value)))
-                                                                    [using specialize multiplication-commutes(abs(sub(riemannSum(f, partition, k), value)), abs(constant))]
+                                                                    mulReal(abs(sub(riemannSum(f, partition, k), value)),
+                                                                      abs(constant)) =
+                                                                      mulReal(abs(constant),
+                                                                        abs(sub(riemannSum(f, partition, k), value)))
+                                                                    [using specialize multiplication-commutes(
+                                                                      abs(sub(riemannSum(f, partition, k), value)),
+                                                                      abs(constant))]
                                                                   @the-product-is-under-epsilon |
-                                                                    lessThanReal(mulReal(abs(constant), abs(sub(riemannSum(f, partition, k), value))), epsilon)
-                                                                    [by rewrite the-product-commutes the-flipped-product-is-under-epsilon]
+                                                                    lessThanReal(
+                                                                      mulReal(abs(constant),
+                                                                        abs(sub(riemannSum(f, partition, k), value))), epsilon)
+                                                                    [by rewrite the-product-commutes
+                                                                      the-flipped-product-is-under-epsilon]
                                                                   @conclusion-the-error-is-under-epsilon |
-                                                                    lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon)
-                                                                    [by rewrite the-error-is-the-scaled-one the-product-is-under-epsilon]
+                                                                    lessThanReal(
+                                                                      abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                                      epsilon)
+                                                                    [by rewrite the-error-is-the-scaled-one
+                                                                      the-product-is-under-epsilon]
                                                                 }
                                                               @conclusion-given-fine |
                                                                 hasMeshBelow(partition, k, mesh) ->
-                                                                  lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon)
+                                                                lessThanReal(
+                                                                  abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                                  epsilon)
                                                                 [by discharge given-fine-enough]
                                                             }
                                                           @conclusion-at-count |
-                                                            isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh) ->
-                                                              lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon)
+                                                            isPartitionOf(partition, k, a, b) ->
+                                                            hasMeshBelow(partition, k, mesh) ->
+                                                            lessThanReal(
+                                                              abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                              epsilon)
                                                             [by discharge given-a-partition]
                                                         }
                                                       @discharge-count |
                                                         forall k: Nat;
-                                                          isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh) ->
-                                                          lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon)
+                                                          isPartitionOf(partition, k, a, b) ->
+                                                          hasMeshBelow(partition, k, mesh) ->
+                                                          lessThanReal(
+                                                            abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                            epsilon)
                                                         [by generalize over-every-count]
                                                     }
                                                   @both-halves |
                                                     lessThanReal(ZERO_REAL, mesh) and
-                                                      (forall partition: RealSeq; forall k: Nat;
-                                                      isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh) ->
-                                                      lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon))
+                                                    (forall partition: RealSeq; forall k: Nat;
+                                                       isPartitionOf(partition, k, a, b) ->
+                                                       hasMeshBelow(partition, k, mesh) ->
+                                                       lessThanReal(
+                                                         abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                         epsilon))
                                                     [by both the-mesh-is-positive the-mesh-works-for-h]
                                                   @conclusion-with-the-mesh |
-                                                    exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
+                                                    exists mesh_bound: Real;
+                                                      lessThanReal(ZERO_REAL, mesh_bound) and
                                                       (forall partition: RealSeq; forall k: Nat;
-                                                      isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                                      lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon))
+                                                         isPartitionOf(partition, k, a, b) ->
+                                                         hasMeshBelow(partition, k, mesh_bound) ->
+                                                         lessThanReal(
+                                                           abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                           epsilon))
                                                     [by witness(mesh) both-halves]
                                                 }
                                             }
                                           @conclusion-at-epsilon |
                                             lessThanReal(ZERO_REAL, epsilon) ->
-                                              exists mesh_bound: Real; lessThanReal(ZERO_REAL, mesh_bound) and
+                                            exists mesh_bound: Real;
+                                              lessThanReal(ZERO_REAL, mesh_bound) and
                                               (forall partition: RealSeq; forall k: Nat;
-                                              isPartitionOf(partition, k, a, b) -> hasMeshBelow(partition, k, mesh_bound) ->
-                                              lessThanReal(abs(sub(riemannSum(h, partition, k), mul(constant, value))), epsilon))
+                                                 isPartitionOf(partition, k, a, b) ->
+                                                 hasMeshBelow(partition, k, mesh_bound) ->
+                                                 lessThanReal(
+                                                   abs(sub(riemannSum(h, partition, k), mul(constant, value))),
+                                                   epsilon))
                                             [by discharge given-epsilon-positive]
                                         }
                                       @conclusion-the-multiple-integrates |
@@ -1046,59 +1226,68 @@ proof
                                         [using tautology h-criterion h-meets-every-epsilon]
                                     }
                                   @conclusion-given-f |
-                                    integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+                                    integratesTo(f, a, b, value) ->
+                                    integratesTo(h, a, b, mul(constant, value))
                                     [by discharge given-f-integrates]
                                 }
                               @conclusion-given-multiple |
                                 (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                                  integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+                                integratesTo(f, a, b, value) ->
+                                integratesTo(h, a, b, mul(constant, value))
                                 [by discharge given-the-multiple]
                             }
                           @conclusion-at-value |
                             complex.nonzero(constant) ->
-                              (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                              integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+                            (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
+                            integratesTo(f, a, b, value) ->
+                            integratesTo(h, a, b, mul(constant, value))
                             [by discharge given-nonzero]
                         }
                       @discharge-value |
                         forall value: Complex;
                           complex.nonzero(constant) ->
                           (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                          integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+                          integratesTo(f, a, b, value) ->
+                          integratesTo(h, a, b, mul(constant, value))
                         [by generalize generalize-value]
                     }
                   @discharge-constant |
                     forall constant, value: Complex;
                       complex.nonzero(constant) ->
                       (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                      integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+                      integratesTo(f, a, b, value) ->
+                      integratesTo(h, a, b, mul(constant, value))
                     [by generalize generalize-constant]
                 }
               @discharge-b |
                 forall b: Real; forall constant, value: Complex;
                   complex.nonzero(constant) ->
                   (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-                  integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+                  integratesTo(f, a, b, value) ->
+                  integratesTo(h, a, b, mul(constant, value))
                 [by generalize generalize-b]
             }
           @discharge-a |
             forall a, b: Real; forall constant, value: Complex;
               complex.nonzero(constant) ->
               (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-              integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+              integratesTo(f, a, b, value) ->
+              integratesTo(h, a, b, mul(constant, value))
             [by generalize generalize-a]
         }
       @discharge-h |
         forall h: Integrand; forall a, b: Real; forall constant, value: Complex;
           complex.nonzero(constant) ->
           (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-          integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+          integratesTo(f, a, b, value) ->
+          integratesTo(h, a, b, mul(constant, value))
         [by generalize generalize-h]
     }
   @conclusion |
     forall f, h: Integrand; forall a, b: Real; forall constant, value: Complex;
       complex.nonzero(constant) ->
       (forall t: Real; valueAt(h, t) = mul(constant, valueAt(f, t))) ->
-      integratesTo(f, a, b, value) -> integratesTo(h, a, b, mul(constant, value))
+      integratesTo(f, a, b, value) ->
+      integratesTo(h, a, b, mul(constant, value))
     [by generalize generalize-f]
 qed

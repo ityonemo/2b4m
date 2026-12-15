@@ -39,9 +39,9 @@ pub fn addTests(
     // the incorrect-proof showcase: three classic mistakes, three exact
     // diagnostics (this file is documentation; its output is the contract)
     ctx.fail(&.{ "check", "examples/incorrect.b4m" },
-        \\examples/incorrect.b4m:44:41: error: modus_ponens: expected antecedent 'raining()', got 'wet()'
-        \\examples/incorrect.b4m:66:4: error: step claims 'forall n: Nat; isZero(n)' but generalize derives 'forall n: Nat; isZero(ZERO)'
-        \\examples/incorrect.b4m:82:5: error: unproved obligation: 'ZERO != ZERO'
+        \\examples/incorrect.b4m:49:41: error: modus_ponens: expected antecedent 'raining()', got 'wet()'
+        \\examples/incorrect.b4m:71:4: error: step claims 'forall n: Nat; isZero(n)' but generalize derives 'forall n: Nat; isZero(ZERO)'
+        \\examples/incorrect.b4m:87:5: error: unproved obligation: 'ZERO != ZERO'
         \\
     );
 

@@ -80,10 +80,10 @@ pub fn addTests(
     const holes_report =
         \\OK: 16 declarations, 4 facts proved
         \\  — rests on 4 axiom(s):
-        \\      holeAlpha  (tests/cases/namespaces/holes_many.b4m:18)  — HOLE
-        \\      holeBravo  (tests/cases/namespaces/holes_many.b4m:19)  — HOLE
-        \\      holeCharlie  (tests/cases/namespaces/holes_many.b4m:20)  — HOLE
-        \\      holeDelta  (tests/cases/namespaces/holes_many.b4m:21)  — HOLE
+        \\      holeAlpha  (tests/cases/namespaces/holes_many.b4m:19)  — HOLE
+        \\      holeBravo  (tests/cases/namespaces/holes_many.b4m:21)  — HOLE
+        \\      holeCharlie  (tests/cases/namespaces/holes_many.b4m:23)  — HOLE
+        \\      holeDelta  (tests/cases/namespaces/holes_many.b4m:25)  — HOLE
         \\  — DRAFT — 4 hole(s) unfilled (aspirational; the result is conditional on them): holeAlpha holeBravo holeCharlie holeDelta; re-run `2b4m check` (no --draft) once filled.
         \\
     ;
@@ -120,14 +120,14 @@ pub fn addTests(
     // parked both proofs, drained its queue and returned as if quiescent — `OK: 0 theorems
     // proven`, exit 0 — so a theorem that could never be proved read as success.
     ctx.fail(&.{ "check", "tests/cases/kernel/cycle_two.b4m" },
-        \\tests/cases/kernel/cycle_two.b4m:17:9: error: 'first' is part of a citation cycle (first, second) — each proof waits on the next, so none can be proved
-        \\tests/cases/kernel/cycle_two.b4m:24:9: error: 'second' is part of a citation cycle (first, second) — each proof waits on the next, so none can be proved
+        \\tests/cases/kernel/cycle_two.b4m:19:9: error: 'first' is part of a citation cycle (first, second) — each proof waits on the next, so none can be proved
+        \\tests/cases/kernel/cycle_two.b4m:26:9: error: 'second' is part of a citation cycle (first, second) — each proof waits on the next, so none can be proved
         \\
     );
     ctx.fail(&.{ "check", "tests/cases/kernel/cycle_three.b4m" },
-        \\tests/cases/kernel/cycle_three.b4m:12:9: error: 'one' is part of a citation cycle (one, two, three) — each proof waits on the next, so none can be proved
-        \\tests/cases/kernel/cycle_three.b4m:19:9: error: 'two' is part of a citation cycle (one, two, three) — each proof waits on the next, so none can be proved
-        \\tests/cases/kernel/cycle_three.b4m:26:9: error: 'three' is part of a citation cycle (one, two, three) — each proof waits on the next, so none can be proved
+        \\tests/cases/kernel/cycle_three.b4m:14:9: error: 'one' is part of a citation cycle (one, two, three) — each proof waits on the next, so none can be proved
+        \\tests/cases/kernel/cycle_three.b4m:21:9: error: 'two' is part of a citation cycle (one, two, three) — each proof waits on the next, so none can be proved
+        \\tests/cases/kernel/cycle_three.b4m:28:9: error: 'three' is part of a citation cycle (one, two, three) — each proof waits on the next, so none can be proved
         \\
     );
     // ...but cyclic FILE IMPORTS stay legal — only the PROOF graph must be acyclic.
