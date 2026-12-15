@@ -41,6 +41,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `JUSTIFICATION: by` | instruct the kernel to use one of the below RULEs |
 | `JUSTIFICATION: using` | kernel should use one of the below accelerated TACTICs |
 | `RULE: cite` | cite an axiom, theorem, or hole verbatim (kind-agnostic) |
+| `RULE: definition` | cite a clause of a definition block (`by definition(N) f`) |
 | `RULE: hypothesis` | restate an enclosing block's assumption/witness |
 | `RULE: predicate` | surface a predicated `fix h: H` binder's guard |
 | `RULE: modus_ponens` | from `P -> Q` and `P`, conclude `Q` |
@@ -117,13 +118,13 @@ uses` cannot:
 
 ```
 $ 2b4m check examples/gauss.b4m gaussSum --axioms
-OK: 72 declarations, 1 facts proved
+OK: 286 declarations, 1 facts proved
   — rests on 7 axiom(s):
       sumToZero  (examples/gauss.b4m:44)
       sumToSucc  (examples/gauss.b4m:45)
-      addZeroLeft  (std/peano.b4m:39)
+      addZeroLeft  (std/peano.b4m:73)
       …
-      induction  (std/peano.b4m:81)
+      induction  (std/peano.b4m:118)
 ```
 
 (`2b4m query uses` shows `gaussSum` citing five facts by name; the other two —
@@ -205,12 +206,12 @@ falls, and two failures live beyond it:
 2. **A reference bound to the WRONG declaration of the RIGHT SHAPE.** This is not a
    `--fast` defect — a shape-only check cannot distinguish two declarations of the same
    form. Sibling theories reuse names for the same *idea* at different sorts, so the risk
-   scales with how many theories a proof cites across. Measured: `correspondence.b4m`'s
-   `axiom hHasIdentity: inHsub(EG)` versus `subgroup.b4m`'s
+   scales with how many theories a proof cites across. For example, `correspondence.b4m`'s
+   `axiom hHasIdentity: inHsub(E_G)` versus `subgroup.b4m`'s
    `axiom subgroupHasIdentity: inSubgroup(E)` (re-exported as `hHasIdentity`) are
    structurally identical and bind differently; and `complex/polar.b4m` carries both
-   `deMoivre` (cis form, 2 args) and `deMoivrePolar` (3 args), so a file that renames the
-   latter to `deMoivre` silently rebinds citations of the former. Strict reports these as
+   `deMoivresTheorem` (cis form, 2 args) and `deMoivrePolar` (3 args), so a file that aliases the
+   latter as `deMoivresTheorem` silently rebinds citations of the former. Strict reports these as
    `step claims X but the axiom derives Y` or a sort mismatch.
 
 Both escape the boundary the same way: by **what a name denotes**. Name things strangely —
@@ -358,8 +359,7 @@ work to rediscover, so they are stated as rules with their failure mode.
 
 **1. A STATEMENT owes nothing.** A fact's stated formula is a CLAIM, not a use: `theorem t:
 forall z: Real; z != a -> apply(q, z) = div(n, sub(z, a))` declares fine with no guard in
-sight. Only proof steps carry guards (user ruling 2026-09-13, "only the proof steps carry
-the guards"). The same goes for an `axiom` — which is why `definitionOfIsDerivativeAt` can
+sight. Only proof steps carry guards. The same goes for an `axiom` — which is why `definitionOfIsDerivativeAt` can
 write an unguarded `div` in its body.
 
 **2. A guard mentioning a STILL-OPEN BINDER is not owed.** While the body of `forall z: …`
@@ -429,17 +429,21 @@ about how it desugars.
 pred isZero(n: Nat):
   isZero(n) iff n = ZERO.
 
-oper double(n: Nat) => Nat:
-  double(n) = add(n, n).
-
 oper add(a: Nat, b: Nat) => Nat:
   add(ZERO, b) = b;
-  add(succ(k), b) = succ(add(k, b)).
+  add(a, b) = succ(add(prev(a), b)) when a != ZERO.
+  termination(peano): _, {addIsGrounded, addGrounded}
+
+oper double(n: Nat) => Nat:
+  double(n) = add(n, n).
 ```
+
+(`add` recurses, so it declares `termination:` — see THE FOUR WELL-FORMEDNESS OBLIGATIONS
+below.)
 
 **The clause list ends with `.`** — it separates the clauses from the block's
 WELL-FORMEDNESS declarations, which follow it. Clauses are `;`-separated, so a
-dropped separator reports as "expected `;` before the next clause or `.` to end
+dropped separator reports as "expected ';' before the next clause or '.' to end
 the definition" rather than as a puzzling error on the next line.
 
 A predicate has one clause and writes its own connective (`iff` for a
@@ -449,7 +453,7 @@ case, and neither clause alone is the definition.
 **What a clause quantifies.** The declaration's params that the clause MENTIONS,
 at their declared sorts (a param it does not mention is not quantified: the base
 clause above becomes `forall b: Nat; add(ZERO, b) = b`, exactly as you would write
-it by hand), then the clause's own free variables (`k` in `add(succ(k), b)`), in
+it by hand), then the clause's own free variables (`k` in `predOr(a, succ(k)) = k`, below), in
 first-appearance order. A clause variable's sort is inferred from its USE — the
 parameter sort at the argument position it fills (`k` is a `Nat` because `succ`
 takes one; `x` in `member(x, union(a, b)) iff …` is an `Element` because `member`'s
@@ -464,16 +468,16 @@ not declare is a variable, so a mistyped symbol becomes one too.
 clause may carry a guard, `when` after the head:
 
 ```2b4m
-oper gcd(a: Nat, b: Nat) => Nat:
-  gcd(a, b) = a                  when b = ZERO;
-  gcd(a, b) = gcd(b, mod(a, b))  when b != ZERO.
+oper abs(x: Int) => Int:
+  abs(x) = x       when not lessThan(x, ZERO);
+  abs(x) = neg(x)  when lessThan(x, ZERO).
 ```
 
 **Every clause states its own condition in full.** Unlike a pattern-matching
 language, clauses here are NOT ordered and there is no first-match-wins: each
 becomes a standalone axiom, and axioms have no precedence. Two clauses that
-overlap and disagree are simply inconsistent — the checker does not (yet) catch
-that, exactly as it does not for hand-written axiom pairs.
+overlap and disagree are simply inconsistent — as with hand-written axiom pairs, nothing
+catches that unless the block declares the `consistency:` obligation below.
 
 **Proving the clauses agree** is what a clause-pair CONSISTENCY obligation states:
 where two clauses' conditions both hold, their right-hand sides are equal.
@@ -489,13 +493,14 @@ proof
 qed
 ```
 
-A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`:
+A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`
+(the section is optional — a block without it is accepted with its overlaps unchecked):
 
 ```2b4m
-oper swap(u: Element, v: Element) => Fn:
-  apply(swap(u, v), x) = v when x = u;
-  apply(swap(u, v), x) = u when x = v;
-  apply(swap(u, v), x) = x when x != u and x != v.
+oper swap(x: Element, u: Element, v: Element) => Element:
+  swap(x, u, v) = v when x = u;
+  swap(x, u, v) = u when x = v;
+  swap(x, u, v) = x when x != u and x != v.
   consistency: swapOverlapAgrees, _, _
 ```
 
@@ -509,10 +514,11 @@ has no pairs and declares nothing.
 `consistency(<theory>):`:
 
 ```2b4m
-oper nrep(a: Nat, n: Nat) => Nat:
-  nrep(a, ZERO) = a;
-  nrep(a, succ(n)) = succ(nrep(a, n)).
+oper predOr(a: Nat, n: Nat) => Nat:
+  predOr(a, ZERO) = a;
+  predOr(a, succ(k)) = k.
   consistency(peano): _
+  totality(peano): predOrCovers
 ```
 
 The selector is OPTIONAL and means "look here for the vacuity schema". Omit it when the
@@ -679,7 +685,8 @@ reasons could be wrong — so a refusal means you name a theorem, which is where
 look.
 
 A `ZERO`/`succ(k)` split is total on ℕ but NOT propositionally (the two conditions are
-unrelated atoms), so it owes the declaration above, discharged by `peano.zeroOrSucc`.
+unrelated atoms), so it owes the declaration above — a restatement of `peano.zeroOrSucc` under
+the block's other parameters.
 
 #### What the obligations do NOT cover
 
@@ -820,7 +827,7 @@ exercise theProductRuleHolds: forall f, h, g: Fn; forall a, df, dh: Real;
 proof
   @conclusion |
     …
-    [using import(differentiable) theProductsDerivativeIsTheProductRule]
+    [using import(arithmetic) theProductsDerivativeIsTheProductRule]
 qed
 ```
 
@@ -868,9 +875,8 @@ a kind — `axiom` for this theory's own primitive, `theorem` for a proved resul
 error that names those three.
 
 Why one keyword rather than restating the target's kind: that kind is the
-**target's** property. The alias cannot know it, nothing checked it, and it went
-stale in practice (before this keyword, 10 of `std/`'s 2345 aliases disagreed
-with their origin). `2b4m check --axioms` resolves every fact to its ORIGIN and
+**target's** property. The alias cannot know it and nothing would check it, so a
+restated kind could silently disagree with its origin. `2b4m check --axioms` resolves every fact to its ORIGIN and
 reports the true kind there, so nothing is lost. `axiom X = …` and
 `theorem X = …` are hard errors naming `fact`.
 
@@ -901,7 +907,7 @@ hole, turn it into a `theorem`.
 `theorem`, every missing piece as a `hole`, and write the goal's proof first; then
 discharge the holes leaf-first. The payoff is that the CONSUMER fixes each interface
 instead of you guessing it, which is where inventing a signature bottom-up goes wrong.
-Practical notes, from proving Judson's parity lemma this way (2026-09-29):
+Practical notes:
 
 - **The checker is your worklist.** Each `check --draft` reports the next unresolved
   reference by name; stub it as a hole and continue. You do not have to foresee the
@@ -975,12 +981,6 @@ fun i: Nat, v: Q => …            // spec(Nat, Q)
 fun a, b: Nat, v: Q => …         // spec(Nat, Nat, Q) — (a,b : Nat) then (v : Q)
 ```
 
-Before this, one sort governed the whole binder list, so a schema whose spec relates two
-DIFFERENT sorts had no lambda form at all — it could only be instantiated at a bare predicate
-name, which forces a caller to pin any varying argument as a file-scope nullary oper. (A
-quantifier never hit this because it chains mixed sorts with `;` —
-`forall i: Nat; forall v: Q; …` — while a lambda has only its single `=>`.)
-
 ```2b4m
 axiom induction(prop(Nat)):
   prop(ZERO) -> (forall k: Nat; prop(k) -> prop(succ(k))) -> forall n: Nat; prop(n)
@@ -996,7 +996,7 @@ A theorem schema's proof body is verified **once per instantiation site**: at
 each `[using instantiation NAME(args) …]`, the body is elaborated at the real
 arguments and kernel-checked. That per-instance proof is the *only* soundness
 gate, and it always runs — `instantiation` is never `--fast`-trustable (admitting
-it shape-only would skip exactly this proof; see #93).
+it shape-only would skip exactly this proof).
 
 A schema need **not** be a true universal. A narrow schema whose body only holds
 for some arguments is bad form, not an error — it simply declares fine and fails
@@ -1277,8 +1277,8 @@ Mapping `group.Group` onto the predicated `NonzeroRat` (= `Rat where nonzero`) m
 the model guarded: every transferred theorem picks up a `nonzero(...)` guard on each
 of its bound variables (a `forall a: Group; P(a)` becomes `forall a: Rat; nonzero(a)
 -> P(a)`), and the local facts discharging the axioms must carry the same guards.
-The guard is a **single unary predicate** over the mapped sort; for a compound
-condition, `pred`-declare it (and, once where-reification lands, a `define` too).
+The guard is a unary predicate over the mapped sort (or the conjunction of several, `where
+inH and inK`); for a compound condition, `pred`-declare it or `define` it.
 
 **Using a transferred theorem** — cite it through the model with the `model`
 justification rule (see *Justification rules* / *Automation*):
@@ -1306,22 +1306,23 @@ sort — so nothing is trusted that wasn't derived.
 
 **Transferring a SCHEMA.** A model can also transfer a source theory's *schema*
 (an induction/recursion family like `peano.induction`, parameterized by a
-predicate). Add an ordinary mapping line whose source is the schema and whose
+predicate). Discharge it with a `<-` line whose source is the schema and whose
 target is a **locally-declared schema** of the same shape — an axiom *or* a
-theorem:
+theorem (a schema is discharged with `<-` whether the source is an axiom or a proven
+schema):
 
 ```2b4m
 model NonNegIntsAreNat {
-  peano.Nat: NonNegInts         // NonNegInts = Int where non_neg  (guards the transfer)
+  peano.Nat: NonNegInts         // NonNegInts = Int where nonneg  (guards the transfer)
   peano.succ: succ
   // ... axiom obligations ...
-  peano.induction: nonnegInduction
+  peano.induction <- nonnegInduction
 }
 ```
 
 The discharge target (`nonnegInduction`) must itself be a schema; its statement
 must be the **guard-relativized remap** of the source's body (every `∀` over the
-sort gains `non_neg(x) ->`). That match is verified once, at the model declaration
+sort gains `nonneg(x) ->`). That match is verified once, at the model declaration
 (even if the schema is never cited). Then `[using model(NonNegIntsAreNat) peano.induction]`
 inside a schema body instantiates the discharge at the caller's predicate
 parameter — kernel-checked, untainted. (A schema transfer is only cited *inside a
@@ -1374,16 +1375,15 @@ subobjects with nothing restated. A consumer's theorems are then one line each:
 
 **The LISTING encoding is the legacy route for PROOFS, and a peer for STATEMENTS.**
 `std/group/lagrange.b4m` and `std/group/coset.b4m` encode `|G| = n` as `listsTheGroup(v, n)`
-— a sequence of n distinct entries covering the group — because before `sized.b4m` there was
-no way to count `group.Group`. Those proofs stand; do not rewrite them, and prefer `size`
+— a sequence of n distinct entries covering the group. Those proofs stand; do not rewrite them, and prefer `size`
 vocabulary for new results.
 
 **When a result must hold in BOTH worlds, state it against `std/counted.b4m`.** That is the
-abstract counting interface: a `Domain` sort, `counts(d, n)`, `within(d, e)`, and two axioms —
+abstract counting interface: a `Sort`, `hasCount(A, n)`, `within(A, B)`, and two axioms —
 a count is unique, and counting is monotone under inclusion. Both representations model it:
-`std/set/counted.b4m` (Domain := `Set`, counts := `hasSize`, within := `subset`) and
-`std/group/counted-listings.b4m` (Domain := a reified `Listing` sort with `theSeq`/`theLength`
-projections, within := `drawnFrom`). A theorem proved once in `counted.b4m` transfers to both
+`std/set/counted.b4m` (Sort := `Set`, hasCount := `hasSize`, within := `subset`) and
+`std/group/counted-listings.b4m` (Sort := a reified `Listing` sort with `theSeq`/`theLength`
+projections, within := `listingWithin`). A theorem proved once in `counted.b4m` transfers to both
 as a one-line `[using model(M) counted.<thm>]`.
 
 Two things to know before reusing that pattern. **A pair must be reified**: `counted.Sort`
@@ -1401,19 +1401,19 @@ carrier by injection (use it when you want pigeonhole, disjoint unions, bijectio
 must not care how the thing is counted).
 
 **Two things `model` ALREADY does — do not build a mechanism for them.** Both come up
-as "we need parameterized sorts"; neither needs one (settled 2026-10-21).
+as "we need parameterized sorts"; neither needs one.
 
 - **A sort parameterized over a SORT** (`Set(X)` — sets of sets, sets of permutations):
   declare the instance's symbols, restate the theory's axioms over the new sort, and
   `model` the theory onto them; its whole corpus transfers. `std/collection.b4m` is the
-  precedent: `set.Element: Set`, `set.Set: Collection`, six restated membership axioms,
+  precedent: `element.Element: Set`, `set.Set: Collection`, six restated membership axioms,
   and the entire set algebra holds of collections one line each. The restating IS the
   instantiation — comptime generics, in this language's shape.
 - **A sort parameterized over a VALUE** (the elements of `H`, residues mod `N`): a `const`
   for the parameter, a predicate that reads it, and `where` — `const H: Set`,
   `pred inH(x): inH(x) iff member(x, H)`, `sort HSort = Element where inH`. A guarded
-  model onto `HSort` then runs any theory inside it (`std/group/size.b4m`'s
-  `HGroup` runs group theory inside a subgroup given as a set). The bridge BACK — from a
+  model onto `HSort` then runs any theory inside it (`std/group/size/examples.b4m`'s
+  `HElementsAreAGroup` runs group theory inside a subgroup given as a set). The bridge BACK — from a
   refined sort to a `Set` value, so it can be quantified over, sized, compared — is
   `std/set.b4m`'s `setFromPredicate` comprehension schema; `std/set/examples.b4m` shows
   both moves. What this does NOT reach: a parameter that is a *bound* variable (no
@@ -1451,10 +1451,10 @@ parens against a connective: `x = y and p` is `(x = y) and p`.)
 ```2b4m
 forall a, b: Nat; add(a, b) = add(b, a)
 exists w: Nat; add(x, succ(w)) = y
-(not (p or q)) -> ((not p) and (not q))
+(not (p() or q())) -> ((not p()) and (not q()))
 ```
 
-`fun (k: Nat) => ...` lambdas appear only as schema arguments; they are
+`fun k: Nat => ...` lambdas appear only as schema arguments; they are
 beta-reduced away during instantiation.
 
 ## Proofs
@@ -1465,10 +1465,10 @@ justification:
 
 ```2b4m
 @have-imp |
-  p -> q
+  p() -> q()
   [by cite pImpliesQ]
 @conclusion |
-  q
+  q()
   [by modus_ponens have-imp have-p]
 ```
 
@@ -1523,7 +1523,7 @@ established existential; `unpacked` exports any witness-free conclusion.
   [by unpacked use-witness]
 ```
 
-**`case ... on`** states a goal, then proves it by splitting a previously
+**`case`** states a goal, then proves it by splitting a previously
 established disjunction into one arm per disjunct — sugar for a (possibly
 nested) `common_conclusion`. Each arm is an `assume`-block over one disjunct that must
 conclude the goal. A left-nested `(A or B) or C` fans out automatically; you
@@ -1602,7 +1602,7 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
 
 **The complete partition** (every rule word is on exactly one side):
 
-- **`by`** (kernel primitives): `cite`, `hypothesis`, `predicate`, `modus_ponens`,
+- **`by`** (kernel primitives): `cite`, `definition`, `hypothesis`, `predicate`, `modus_ponens`,
   `discharge`, `generalize`, `apply_at`, `witness`, `unpacked`,
   `both`, `and_lhs`, `and_rhs`, `make_equivalence`, `equiv_forward`,
   `equiv_converse`, `either_lhs`, `either_rhs`, `common_conclusion`, `contradiction`,
@@ -1612,11 +1612,12 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
   `assoc_commut_quantified`, `assoc`, `assoc_quantified`, `polynomial`,
   `polynomial_quantified`, `tautology`, `arithmetic`, `arithmetic_quantified`,
   `specialize`, `chain`, `extensionality`, `extensionality_quantified`,
-  `quantifier_negation`.
+  `quantifier_negation`, `definition_consistency`.
 
 | Rule | Meaning |
 |---|---|
 | `cite NAME` | cite a fact (axiom OR theorem) verbatim — kind-agnostic; the kernel picks its arm by the resolved fact's kind |
+| `definition NAME` / `definition(N) NAME` | cite a definition block's clause axiom — bare for a predicate, `(N)` (zero-indexed) for a function's clause N |
 | `hypothesis BLOCK` | restate an enclosing block's assumption (or unpacked witness fact) |
 | `predicate FIXBLOCK` | surface the guard of a predicated `fix h: H` binder — the fact `inH(h)` its refined sort provides |
 | `modus_ponens IMP ANT` | from `P -> Q` and `P`, conclude `Q` |
@@ -1661,10 +1662,19 @@ the simple rules get a one-line leaf too, so every rule name is greppable.
 `[by cite NAME]` — cite a fact (an `axiom`, a proven `theorem`, or a `hole`)
 verbatim; no refs. The goal must be the cited fact's formula exactly (up to
 α-equivalence). KIND-AGNOSTIC: you don't name axiom-vs-theorem — the kernel picks
-its arm by the resolved fact's kind. (`by axiom NAME` / `by theorem NAME` were the
-old forms; they are no longer rule words — use `cite`.) `cite` names a fact in THIS file; a
+its arm by the resolved fact's kind. (`axiom` and `theorem` are not
+rule words — use `cite`.) `cite` names a fact in THIS file; a
 qualified `[by cite I.name]` is an error, and a fact from another file is cited with
 `[using import(I) name]`.
+
+### RULE: definition
+
+`[by definition NAME]` / `[by definition(N) NAME]` — cite the clause axiom a definition
+block emitted; no refs. A predicate has one clause and cites bare; `(N)` selects a
+function's clause, zero-indexed. `NAME` is unqualified: a block in this file, or a local alias
+of an imported symbol (`pred isZero = lib.isZero`), which carries its origin's clauses. A
+qualified `definition(N) lib.f` is an error; without an alias, write
+`[using import(lib) definition(N) f]`. See `DEFINITION BLOCKS`.
 
 ### RULE: hypothesis
 
@@ -1692,7 +1702,7 @@ the fact `inH(h)` that the refined sort `H = G where inH` provides. One ref: the
 
 ```2b4m
 @q |
-  q
+  q()
   [by modus_ponens have-imp have-p]
 ```
 
@@ -1795,18 +1805,29 @@ right disjunct `Q`. (`either_rhs` proves `Q` to conclude `P or Q`.)
 of which must conclude the same goal**. That shared conclusion is the result.
 
 ```2b4m
+@left |
+  assume A {
+    …
+    @out |
+      R
+      [by …]
+  }
+@right |
+  assume B {
+    …
+    @out |
+      R
+      [by …]
+  }
 @goal-from-cases |
   R
-  common_conclusion disj {
-    @left  | assume A { … @out | R | [by …] }
-    @right | assume B { … @out | R | [by …] }
-  }
+  [by common_conclusion disj left right]
 ```
 
 Footgun: `common_conclusion` is **not N-ary**. A three-way split `(A or B) or C` needs either a
 hand-nested `common_conclusion` (elim the outer, then elim `A or B` inside the left arm) or —
 far better — the `case` sugar, which fans out a left-nested disjunction into N
-arms automatically (see `case ... on` under Subproof keywords).
+arms automatically (see `case` under Subproof keywords).
 
 ### RULE: contradiction
 
@@ -1891,8 +1912,8 @@ expensive instance? Realize it into a named theorem and cite that instead.
 
 ```2b4m
 @applied |
-  (not q) -> (not p)
-  [using instantiation contrapositive(fun => p, fun => q) have-p-imp-q]
+  (not q()) -> (not p())
+  [using instantiation contrapositive(p(), q()) have-p-imp-q]
 ```
 
 ### TACTIC: specialize
@@ -1915,7 +1936,7 @@ throwaway `-rule`/`-at-args` labels.
 ```2b4m
 // forall a, d; d>0 -> exists q,r; a = dq+r ∧ 0≤r<d, applied at (a, d):
 @decomposed |
-  exists q: Int; exists r: Int; a = add(mul(d, q), r) and (is_nonneg(r) and lessThan(r, d))
+  exists q: Int; exists r: Int; a = add(mul(d, q), r) and isNonneg(r) and lessThan(r, d)
   [using specialize divisionAlgorithmExists(a, d) d-is-positive]
 ```
 
@@ -1957,7 +1978,7 @@ step — the args `(k, s, t)` and the hyps thread through the interleaved binder
 antecedents automatically:
 
 ```2b4m
-// forall k; is_nonneg(k) -> forall s,t,l; is_nonneg(l) -> … -> k = l
+// forall k; isNonneg(k) -> forall s,t,l; isNonneg(l) -> … -> k = l
 @k-equals-l |
   k = l
   [using specialize factorizationLengthUnique(k, s, t, l) k-nonneg l-nonneg s-primes t-primes eq]
@@ -2034,7 +2055,7 @@ keep it that way.
 
 ## Automation
 
-Three tactic rules discharge goals in one step. All three follow the same
+The tactic rules discharge goals in one step. Those with an accelerated path follow the same
 trust policy, **certificate first, accelerated fallback**:
 
 1. The tactic first tries to emit a *certificate*: ordinary kernel steps
@@ -2046,8 +2067,8 @@ trust policy, **certificate first, accelerated fallback**:
    By default this is a **hard error** — the goal must certify. Only under
    `--fast` is the accelerated verdict accepted (without a derivation); its name
    then **marks** the theorem accelerated, transitively through citations, and the
-   summary discloses it: `6 facts proved (1 accelerated:
-   arithmetic)` under a loud not-fully-verified banner.
+   summary discloses it under a loud banner:
+   `— NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): arithmetic`.
 
 A failed tactic never marks anything accelerated: wrong goals produce located errors
 with copy-pasteable detail (unjoinable normal forms, propositional
@@ -2177,12 +2198,12 @@ certifies in one step (distribute, then AC-sort the resulting sum of products):
 ```
 
 **The `--fast` accelerated path** (bare form only): a theory that declares an operator
-but doesn't *prove* its AC laws can't certify — the default declines ("needs
-`addIsAssociative` in scope"). Under `--fast`, `assoc_commut` **decides** the
+but doesn't *prove* its AC laws can't certify — the default declines ("the generated proof of this
+step cites 'addIsAssociative', which is not in scope here"). Under `--fast`, `assoc_commut` **decides** the
 reordering by comparing sorted multisets structurally, WITHOUT resolving any
 lemma — **trusting** that the operator is associative-commutative. That
 presumption about a symbol whose laws are never checked is why the result is
-**accelerated** (`accelerated: assoc_commut`). The explicit-triple form always
+**accelerated** (`assoc_commut` is listed in the NOT FULLY VERIFIED banner). The explicit-triple form always
 certifies (the triple is checkable), so it has no accelerated path.
 
 ### TACTIC: assoc
@@ -2214,7 +2235,7 @@ than associativity`. **Under a `forall` prefix**, use `assoc_quantified`.
 **The `--fast` accelerated path**: under `--fast`, `assoc` skips *emitting* the rewrite
 certificate — it structurally right-nests both sides and compares, presuming the
 operator is associative without kernel-checking the rearrangement — and is marked accelerated
-(`accelerated: assoc`). By default it certifies (the rewrite chain is checked).
+(listed in the NOT FULLY VERIFIED banner). By default it certifies (the rewrite chain is checked).
 
 ### TACTIC: polynomial
 
@@ -2262,12 +2283,12 @@ stays an opaque atom (the coefficient model is unsigned), so `x + neg(x)` cancel
 but `polynomial` does not reason about the *sign* of an isolated `neg` variable.
 
 **The `--fast` accelerated path**: on a theory too thin to certify (`add`/`mul` declared
-but the ring lemmas absent), the default declines ("needs `mulDistributesOverAddLeft`
-in scope"). Under `--fast`, `polynomial` **decides** the identity by comparing
+but the ring lemmas absent), the default declines ("the generated proof of this step cites
+'mulDistributesOverAddLeft', which is not in scope here"). Under `--fast`, `polynomial` **decides** the identity by comparing
 pure syntactic semiring normal forms — no lemmas consulted — **trusting** that
 `add`/`mul` form a commutative semiring. That presumption about symbols whose
-laws are never checked is why the result is **accelerated** (`accelerated:
-polynomial`). A false identity is still rejected (the accelerated tactic *decides*); the
+laws are never checked is why the result is **accelerated** (`polynomial` is listed in the NOT
+FULLY VERIFIED banner). A false identity is still rejected (the accelerated tactic *decides*); the
 acceleration is for the unproven ring-structure assumption, not for the comparison.
 
 ### TACTIC: extensionality
@@ -2290,11 +2311,11 @@ lemmas you cite. Under a `forall` prefix, use `extensionality_quantified`.
 
 @compose-associates |
   forall h, g, f: Fn; compose(compose(h, g), f) = compose(h, compose(g, f))
-  [using extensionality_quantified(funcExtensionality) composeApply]
+  [using extensionality_quantified(functionExtensionality) composeApply]
 ```
 
 The parenthesized argument is the theory's extensionality lemma (`set.extensionality`,
-`function.funcExtensionality`, or a local alias of either); the element sort is read
+`function.functionExtensionality`, or a local alias of either); the element sort is read
 off that lemma's pointwise binder, so nothing is looked up by name. The remaining
 refs are the unfold lemmas for the operators the equation mentions (`unionMember`,
 `differenceMember`, `composeApply`, `identityApply`, …) — cite exactly the ones the
@@ -2443,8 +2464,8 @@ can't do cleanly.
 ```
 $ 2b4m query whereis std/peano/parity.b4m addZeroRight
 addZeroRight
-  std/peano/parity.b4m:30:  theorem addZeroRight = peano.addZeroRight
-  std/peano.b4m:79:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
+  std/peano/parity.b4m:27:  fact addZeroRight = peano.addZeroRight
+  std/peano.b4m:125:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
 ```
 
 ## Edit (structural edits, each gated by a check)
@@ -2466,6 +2487,13 @@ guessing — the refusal is the feature.
 | `2b4m edit replace <file>` | a textual replacement that refuses a MISSING or **AMBIGUOUS** match. Reads `<old>\n@@@\n<new>` on stdin. The refusal is the whole difference from `s.replace`. |
 | `2b4m edit insert-step <file> <theorem> <before-label>` | insert one or more FLAT steps read VERBATIM from stdin, re-indented from their own margin to the anchor's depth, immediately before `<before-label>`. A body containing a block is REFUSED and sent to `insert-block`. The anchor is located WITHIN the named theorem, so two proofs sharing a label spelling cannot be confused. |
 | `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed** — exactly ONE brace left open. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
+| `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `exercise`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
+| `2b4m edit delete-step <file> <theorem> <label>` | remove a step, REFUSING when any later step or the conclusion cites the label (and naming the citers). Mechanizes the engine's own `unused fact: step 'X' is never used`. The step's extent is COMPUTED, not assumed: a step is usually three lines but may be one (inline) or several (a wrapped formula). A block step is refused by the same citation check, since the step discharging a block always cites it. |
+| `2b4m edit delete-lemma <file> <name>` | remove a top-level `lemma`, taking its strategy comment with it, REFUSING when any declaration cites it (and naming them). **LEMMAS ONLY, and that is the soundness argument rather than caution**: a `lemma` is file-local by language rule — a cross-file cite, a `fact` re-export and a `model` mapping of one are each rejected — so "nothing in this file cites it" IS "nothing cites it", and a single-file search is COMPLETE. No such search exists for a `theorem`, which is reachable by qualified name, `using import`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's generated proof — that last spelled by no source token anywhere. A theorem is therefore refused outright, with `edit local` named as the first step. The citation search reads the **AST's citation slots** (`refs`, `rule`, `schema`, `fallback`, a `case`'s disjunction, an `unpack`'s source), not token spellings: a step label or `fix` binder spelled like the lemma is not a citation, and counting it would refuse a safe deletion. |
+| `2b4m edit export <file> <name>` | make a fact a `theorem` and ensure its `intheory` entry. IDEMPOTENT — a `lemma` gets both changes, a `theorem` missing its entry gets the entry, one that has both is a reported no-op. Its ONLY failure is a name that is not declared. Runs no check. |
+| `2b4m edit local <file> <name>` | the reverse: make a fact a `lemma` and drop its `intheory` entry. Same single failure mode, same no-op behaviour, also runs no check. |
+| `2b4m edit exercise <file> <name>` | make a fact an `exercise` and drop its `intheory` entry. Same single failure mode and no-op behaviour as `local`; runs no check. |
+| `2b4m edit move <from> <name> <to>` | relocate a declaration (with its leading comment and its `intheory` entry) from one file to another, REWRITING the citations whose resolution changes: `[using import(D) f]` where `D` is the destination becomes `[by cite f]`, because the fact is local on arrival. REFUSES when something staying behind cites the mover — that would need a new import, and which alias to introduce is your call. The only operation that writes TWO files, so it checks both and reverts BOTH on failure; `--into` is refused and `--dry-run` prints both results. |
 
 **The two insert commands PARTITION on the brace**, and each refuses the other's
 input by name: braces → `insert-block`, no braces → `insert-step`. The test is on
@@ -2475,12 +2503,6 @@ Nothing technical forces the split — a balanced block splices fine through
 `insert-step`. The reason is that writing one there means hand-writing the closing
 brace and the discharge step, which is exactly the bookkeeping `insert-block`
 exists to supply, at the depth where it is easiest to get wrong.
-| `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `exercise`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
-| `2b4m edit delete-step <file> <theorem> <label>` | remove a step, REFUSING when any later step or the conclusion cites the label (and naming the citers). Mechanizes the engine's own `unused fact: step 'X' is never used`. The step's extent is COMPUTED, not assumed: a step is usually three lines but may be one (inline) or several (a wrapped formula). A block step is refused by the same citation check, since the step discharging a block always cites it. |
-| `2b4m edit delete-lemma <file> <name>` | remove a top-level `lemma`, taking its strategy comment with it, REFUSING when any declaration cites it (and naming them). **LEMMAS ONLY, and that is the soundness argument rather than caution**: a `lemma` is file-local by language rule — a cross-file cite, a `fact` re-export and a `model` mapping of one are each rejected — so "nothing in this file cites it" IS "nothing cites it", and a single-file search is COMPLETE. No such search exists for a `theorem`, which is reachable by qualified name, `using import`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's generated proof — that last spelled by no source token anywhere. A theorem is therefore refused outright, with `edit local` named as the first step. The citation search reads the **AST's citation slots** (`refs`, `rule`, `schema`, `fallback`, a `case`'s disjunction, an `unpack`'s source), not token spellings: a step label or `fix` binder spelled like the lemma is not a citation, and counting it would refuse a safe deletion. |
-| `2b4m edit export <file> <name>` | make a fact a `theorem` and ensure its `intheory` entry. IDEMPOTENT — a `lemma` gets both changes, a `theorem` missing its entry gets the entry, one that has both is a reported no-op. Its ONLY failure is a name that is not declared. Runs no check. |
-| `2b4m edit local <file> <name>` | the reverse: make a fact a `lemma` and drop its `intheory` entry. Same single failure mode, same no-op behaviour, also runs no check. |
-| `2b4m edit move <from> <name> <to>` | relocate a declaration (with its leading comment and its `intheory` entry) from one file to another, REWRITING the citations whose resolution changes: `[using import(D) f]` where `D` is the destination becomes `[by cite f]`, because the fact is local on arrival. REFUSES when something staying behind cites the mover — that would need a new import, and which alias to introduce is your call. The only operation that writes TWO files, so it checks both and reverts BOTH on failure; `--into` is refused and `--dry-run` prints both results. |
 
 **Flags.** `--dry-run` prints the result and writes nothing. `--into <path>`
 writes the result elsewhere, leaving the subject alone. `--revert` / `--norevert`
@@ -2492,7 +2514,7 @@ every edit, so it has to be cheap enough not to get skipped, and what it buys is
 exactly the class of damage a structural edit does — the steps compose, the blocks
 discharge, the references resolve. It does **not** drill into certificates, so
 `check --fast: OK` is not a finished proof; plain `2b4m check` remains the finish
-line (see "`--fast` IS A STRUCTURAL CHECK UP TO A TRUST BOUNDARY" above).
+line (see "What `--fast` promises, exactly" under Files and checking).
 
 **`prune` is the exception: its gate is STRICT, within the file.** It removes names, and an
 accelerant's generated proof cites some names (`addIsAssociative`, for one) that no source
@@ -2530,7 +2552,7 @@ silence is not mistaken for a pass.
 
 ### `new-fact`: the keyword picks the kind, the kind picks the placement
 
-One command takes all five top-level facts, because the declaration on stdin
+One command takes all six top-level facts, because the declaration on stdin
 already says which it is. What the command adds is the two consequences an author
 has to remember:
 
@@ -2538,6 +2560,7 @@ has to remember:
 |---|---|---|
 | `theorem` | **yes** | end of file |
 | `lemma` | no — not part of what the file publishes | end of file |
+| `exercise` | no — it exports nothing | end of file |
 | `axiom` | no — an assumption, not a promise | **the header** |
 | `hole` | no | **the header** |
 | `model` | no — structure reuse, proving nothing of its own | **the header** |
@@ -2653,19 +2676,19 @@ conventions in `agents/style-guide.md` (`@discharge-<var>` for a `fix`).
 
 `2b4m debug accelerant <file> <selector>` reprints the **synthetic theorem** an
 accelerated step produced — statement + proof, as valid 2b4m. In strict mode every
-`[by <tactic> …]` wraps its certificate into a kernel-checked, count-suppressed
-theorem (`<tactic>$n`, context-free — it cites nothing from the environment; see
-`design/acceleration.md`); `debug` materializes and prints it. The selector is a **line
+`[using <tactic> …]` wraps its certificate into a kernel-checked, count-suppressed
+theorem (named after its tactic, its free variables lifted to parameters, and any fact
+from another file cited as `[using import(I) …]`; see `design/acceleration.md`); `debug` materializes and prints it. The selector is a **line
 number** or an enclosing **theorem + step-label** pair.
 
 ```
 $ 2b4m debug accelerant tests/cases/tactics/farkas/farkas.b4m belowBothWaysIsAbsurd conclusion
-theorem arithmetic: forall a: Nat; forall b: Nat; lessThan(a, b) -> lessThan(b, a) -> lessThan(a, a)
+theorem arithmetic: forall b1: Nat; forall b2: Nat; lessThan(b1, b2) -> lessThan(b2, b1) -> lessThan(b1, b1)
 proof
   ...
-      @s8 |
-        lessThan(a, a)
-        [by modus_ponens s7 s2]
+          @arith-26 |
+            lessThan(a, a)
+            [by modus_ponens arith-25 order-hyp-17]
   ...
 qed
 ```
@@ -2685,11 +2708,11 @@ kernel-steps → 2b4m-source renderer underneath is also the IR a mechanical
 Lean/Isabelle/Rocq export would consume.
 
 `2b4m debug taint <file> [theorem]` is the companion trust-entry audit: per proof,
-every step whose rule can fall back to an accelerated verdict (`arithmetic`,
-`tautology`, `polynomial`, `assoc_commut`, `assoc`, `extensionality`, and quantified
-variants), at its `file:line:col`. A syntactic upper bound — a flagged step may
-still certify — so a clean report guarantees every step is kernel-checked. Pure
-over the AST (no elaboration), like the `query` commands.
+every step whose rule is a decision tactic (`arithmetic`, `tautology`,
+`polynomial`, `assoc_commut`, `assoc`, `extensionality`, and the `_quantified` forms of the
+last three), at its `file:line:col`. It does not flag `specialize`, `chain`, `simplify`,
+`quantifier_negation`, `model` or `import`, which `--fast` also trusts, so a clean report is
+not a guarantee; plain `check` is. Pure over the AST (no elaboration), like the `query` commands.
 
 `2b4m debug model <file> [Name]` prints a model's **mapping surface** grouped by
 source theory, and the checklist that matters: which of each theory's declarations
@@ -2711,7 +2734,7 @@ model TopIsMid  (tests/cases/model/composed/composed_missing_axiom_bad.b4m:14)
 
 Read it when a transfer fails. An omitted discharge does not report as an omitted
 discharge: it surfaces as a sort mismatch inside the **source** theory's own proof,
-a file you may never have opened (the diagnostics now name the cause at the failure
+a file you may never have opened (the diagnostic names the cause at the failure
 site; this is the up-front half).
 
 **A nonempty list is not an error.** A model need only cover what the theorems it
