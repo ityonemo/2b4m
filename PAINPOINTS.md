@@ -2338,7 +2338,7 @@ consumers of the carrier's own `oper`/`define`/`axiom` declarations.
 
 - `check std --library` catches an orphaned axiom or definition clause
 - `zig build test` catches a broken citer that no std-scoped query sees — `tests/` is outside
-  every `query cites std` scope, and `std/subgroup.b4m`'s `opAssoc`/`opIdentityLeft`/
+  every `query cites std` scope, and `std/group/subgroup.b4m`'s `opAssoc`/`opIdentityLeft`/
   `opInverseLeft` are reached ONLY from `tests/cases/model/model_subgroup_transfer.b4m`
 
 Both near-misses in this class passed one gate and failed the other.

@@ -35,7 +35,7 @@ pub fn addTests(
 
     // AATA §3.3 Subgroups: the literate transliteration of the subgroup definition,
     // the one-step subgroup test (both directions), and the intersection-of-
-    // subgroups exercise. Aliases std/subgroup.b4m to the book's H ≤ G notation;
+    // subgroups exercise. Aliases std/group/subgroup.b4m to the book's H ≤ G notation;
     // concrete example subgroups (ℚ*, SL₂, ℤ₄, ℤ₂×ℤ₂) are summarized, not formalized
     // (Tier-3 carriers). Proven; no accelerated tactic.
     ctx.okSilent(&.{ "check", "aata/3.3-subgroups.md" });

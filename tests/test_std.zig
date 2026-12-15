@@ -162,11 +162,11 @@ pub fn addTests(
     // product and a sum. Two sorts would make this file ill-typed.
     ctx.okSilent(&.{ "check", "tests/cases/cli/integer_seq_both_folds.b4m" });
 
-    // subgroups (std/subgroup.b4m, Judson §3.3): a STANDALONE theory (declares its own
+    // subgroups (std/group/subgroup.b4m, Judson §3.3): a STANDALONE theory (declares its own
     // parent group) — the subgroup criteria, the one-step test (both directions), the
     // intersection, and the five group axioms proven on the subgroup (what a group-
     // model @-projects). Authored to plug into std/group.b4m via a model stack.
-    ctx.okSilent(&.{ "check", "std/subgroup.b4m" });
+    ctx.okSilent(&.{ "check", "std/group/subgroup.b4m" });
     // COSETS (std/group/coset.b4m): the left coset gH as a two-place MEMBERSHIP predicate (the
     // device std/group/generated.b4m uses for a variable generator), so the chapter stays
     // first-order with no sets of group elements. Judson §6.1: the membership criterion

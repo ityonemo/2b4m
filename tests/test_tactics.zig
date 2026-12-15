@@ -383,7 +383,7 @@ pub fn addTests(
     // same-file guarded model + auto-weakening (opIdentityLeft mapped to itself) +
     // inH(E) proved by contradiction from the definitional subgroup axioms.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_subgroup.b4m" });
-    // THE MODEL STACK end to end over std/group + std/subgroup:
+    // THE MODEL STACK end to end over std/group + std/group/subgroup:
     //  - a subgroup inH of a group; the 8-theorem group corpus transfers onto H
     //    through HSubGroup→HGroup (each `group.X` discharged by a lemma transferring
     //    `subgroup.X` through HSubGroup).

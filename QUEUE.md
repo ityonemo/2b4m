@@ -354,7 +354,7 @@ unions as ordinary work rather than a blocker.
   Memory `import-no-transitive-namespace` records a DEFERRED want: importing `X` should expose
   `X.*` only, never `X`'s own imports as bare namespaces, with transitive access spelled
   `X.import.*`. **PROBED 2026-12-10 and it appears ALREADY CLOSED** — a file importing only
-  `std/subgroup.b4m` and writing `group.Grp` or `group.E` fails with
+  `std/group/subgroup.b4m` and writing `group.Grp` or `group.E` fails with
   `reference not found: 'group'`, for both a sort and a const. The memory's premise ("today
   imports ARE transitively visible as bare namespaces") is therefore stale, presumably fixed by
   the namespace refactor.

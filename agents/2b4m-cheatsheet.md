@@ -64,8 +64,8 @@ per-axiom obligation-coverage check, so a partial model passes `--fast` and fail
 Measured instances of (2), both from lifting proofs across several `std` theories:
 
 - `std/group/correspondence.b4m:114` `axiom hHasIdentity: inHsub(EG)` versus
-  `std/subgroup.b4m:52` `axiom subgroupHasIdentity: inSubgroup(E)`, re-exported by
-  `std/subgroup/product.b4m:36` as `hHasIdentity`. **Structurally identical** — a
+  `std/group/subgroup.b4m:52` `axiom subgroupHasIdentity: inSubgroup(E)`, re-exported by
+  `std/group/subgroup/product.b4m:36` as `hHasIdentity`. **Structurally identical** — a
   predicate applied to a group identity — but a different predicate over a different
   sort. A chapter aliasing the wrong one passed `--fast` and failed strict with
   `step claims 'inHsub(EG)' but the axiom derives 'inSubgroup(E)'`.

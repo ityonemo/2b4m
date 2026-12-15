@@ -1170,7 +1170,7 @@ fn bindProofVar(self: *Prove, w: *Walk, b: ast.Binder) Error!BoundVar {
     // binders cannot share a start offset — so distinct binders stay distinct, which is load
     // bearing: an instance keyed on an eigenvar mentions THAT variable in its statement, so two
     // proofs binding different variables genuinely need two instances. See
-    // drafts/schema-hash-decode/, where collapsing them by position broke std/subgroup.b4m.
+    // drafts/schema-hash-decode/, where collapsing them by position broke std/group/subgroup.b4m.
     //
     // Same reasoning as `Schema.hashEntity`, which hashes `(name, loc)` for exactly this reason.
     //
@@ -3381,7 +3381,7 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
             // true, so project: and_elim down the conjunction to the claimed conjunct.
             //
             // Without this a source theory can only be modeled onto a sort whose base is
-            // UNIVERSAL, which is why `std/subgroup.b4m` would not transfer onto `Perm`
+            // UNIVERSAL, which is why `std/group/subgroup.b4m` would not transfer onto `Perm`
             // (= `Fn where invertible`): `Sub = Grp where inSubgroup` has one qualifier,
             // `Perm where inAlternating` has two.
             if (try self.projectBlockGuard(kb, bref, goal)) |j| return j;
@@ -3803,7 +3803,7 @@ test "freshNamedAt: a binder's name is keyed to its SOURCE OFFSET, independent o
 
     // and a DIFFERENT offset is a different binder — load-bearing, not incidental. An instance
     // keyed on an eigenvar names THAT variable in its statement, so two proofs binding
-    // different variables need two instances; collapsing them broke std/subgroup.b4m on the
+    // different variables need two instances; collapsing them broke std/group/subgroup.b4m on the
     // second reverted attempt at this fix.
     const elsewhere = try p.freshNamedAt("a", 1660);
     try testing.expect(before != elsewhere);

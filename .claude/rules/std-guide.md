@@ -259,7 +259,7 @@ for ℕ's own arithmetic, and a caller with no model in sight should reach for t
 (`peano`, `set`, `integer`, `real`, `group`, `function`, `field`, `ring`), a schema's opaque
 parameter (`G`, `H`, `Value`), or a genuinely new sort (the `Seq`/`Poly`/`Quot` families).
 What is NOT legitimate is re-declaring a sort another theory already owns:
-`std/subgroup.b4m` used to declare its own abstract parent group and re-prove seven group
+`std/group/subgroup.b4m` used to declare its own abstract parent group and re-prove seven group
 theorems verbatim, and aliasing `group.Group` instead removed 255 lines.
 
 **Verify a dependency cycle before claiming one.** The subgroup/group "inversion" was
