@@ -17,10 +17,10 @@ reader actually needs.
 ## 1. Cleanup
 
 **Blocked by: nothing. In progress.** The user's "refactor" in this queue means CLEANUP — recorded because
-the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
+the word invites the wrong reading: the engine rebuild (landed; design/lazy-eval.md) was a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** (k), then the audit surfaces (e)-(g), then (i) LAST — it is the one piece that touches an
+**ORDER:** (k), then the audit surfaces (e)-(f), then (i) LAST — it is the one piece that touches an
 accelerant's generated certificate, so it wants a quiet tree. (j) is independent and small.
 
 The audit surfaces:
@@ -45,19 +45,6 @@ fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheats
 `.claude/hooks/` SYMLINK into it, plus three rules of their own (`aata-guide.md`,
 `editing-proofs.md`, `std-guide.md`). That arrangement is deliberate and consistent — verified,
 not duplication. `AGENTS.md` should be the entry point that points AT these, not a copy of them.
-
-**(g) Delete stale memories.** 154 files in
-`~/.claude/projects/-home-ityonemo-code-2b4m/memory/`. Known rot: items recorded as pending that
-have since landed, and anything naming a file or flag that no longer exists — memory is explicit
-that a recalled fact reflects what was true when written. `MEMORY.md` is the loaded index, so
-every deletion needs its pointer line removed too.
-
-Known content debt to fold in, each verified today:
-
-- **The `cexp` spelling collapse** — confirmed, 59 sites, purely cosmetic.
-- **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
-  axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
-  from an ordinary axiom. Leave the definitions alone, add the marker.
 
 **NOT in scope unless chosen deliberately:** `PINNED.md` item 3 (`ring.negAdd` is oriented
 against the corpus) is a real cleanup but a multi-file change with its own blast radius, so it
@@ -316,23 +303,21 @@ unions as ordinary work rather than a blocker.
 
 ### Other, unordered
 
-- **IMPORT HYGIENE: confirm the transitive-namespace leak is gone, then retire the memory.**
-  Memory `import-no-transitive-namespace` records a DEFERRED want: importing `X` should expose
-  `X.*` only, never `X`'s own imports as bare namespaces, with transitive access spelled
-  `X.import.*`. **PROBED 2026-12-10 and it appears ALREADY CLOSED** — a file importing only
-  `std/group/subgroup.b4m` and writing `group.Grp` or `group.E` fails with
-  `reference not found: 'group'`, for both a sort and a const. The memory's premise ("today
-  imports ARE transitively visible as bare namespaces") is therefore stale, presumably fixed by
-  the namespace refactor.
-
-  What remains is narrow: probe the other reachable kinds (`oper`, `pred`, a `fact` citation, a
-  `model` source name) to be sure none leaks, then either retire the memory or record the one
-  surface that still does. Cheap, and it removes a deferred item that is no longer real. Do NOT
-  "implement" the change before checking — the probe says there may be nothing to implement.
+- **IMPORT HYGIENE: confirm no import kind leaks transitively.** design/namespaces.md states
+  the rule — importing `X` exposes `X.*` only, never `X`'s own imports as bare namespaces —
+  and a probe on 2026-12-10 confirmed it for a sort and a const (a file importing only
+  `std/group/subgroup.b4m` and writing `group.E` fails with `reference not found: 'group'`).
+  What remains is narrow: probe the other reachable kinds (`oper`, `pred`, a `fact`
+  citation, a `model` source name), and record any one that still leaks. Do NOT "implement"
+  the change before checking — there may be nothing to implement.
 
 - **A PAINPOINTS renumbering pass**, to run with the docs audit in entry 3 rather than
   piecemeal. Addressed entries are deleted and not renumbered, so the sequence has gaps; the
   numbers are stable ledger identifiers and nothing outside that file should cite them.
+
+- **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
+  axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
+  from an ordinary axiom. Leave the definitions alone, add the marker.
 
 - **`2b4m edit prune` reverts a good edit.** On `std/peano/monus.b4m` (before its aliases were
   trimmed) prune removed 16 uncited aliases, then its own re-check failed with "this step cites
