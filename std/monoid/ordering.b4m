@@ -1,0 +1,180 @@
+// std/monoid/ordering.b4m — the theory of an ORDERED MONOID: a monoid with a strict total order that the
+// operation preserves.
+//
+// What follows from the order alone is std/ordering.b4m's, and is read off from there. What joins the
+// order to the operation is here.
+theory monoid <<< "std/monoid.b4m"
+theory ordering <<< "std/ordering.b4m"
+
+sort Monoid = monoid.Monoid
+const E = monoid.E
+oper op = monoid.op
+
+pred lessThan(a: Monoid, b: Monoid)
+define lessOrEqual(a, b) = lessThan(a, b) or a = b
+
+axiom lessThanTransitive: forall a, b, c: Monoid; lessThan(a, b) -> lessThan(b, c) -> lessThan(a, c)
+axiom lessThanIrreflexive: forall a: Monoid; not lessThan(a, a)
+axiom trichotomy: forall a, b: Monoid; lessThan(a, b) or a = b or lessThan(b, a)
+axiom opPreservesOrder: forall a, b, common: Monoid; lessThan(a, b) -> lessThan(op(common, a), op(common, b))
+
+// -- opt-in: the order is the operation's own ------------------------------------------------------
+// a <= b exactly when a joined with some gap is b. ℕ under addition has it. ℤ does not: there every two
+// elements have a gap.
+axiom lessOrEqualIsGapExistential: forall a, b: Monoid; lessOrEqual(a, b) iff (exists gap: Monoid; op(a, gap) = b)
+
+// What this file proves (verified manifest):
+intheory lessOrEqualTotal
+intheory opCancelLeft
+intheory aGapShowsLessOrEqual
+intheory lessOrEqualHasAGap
+intheory theIdentityIsAtMost
+
+model OrderedMonoidIsOrdered {
+  ordering.Sort: Monoid
+  ordering.lessThan: lessThan
+  ordering.lessThanTransitive <- lessThanTransitive
+  ordering.lessThanIrreflexive <- lessThanIrreflexive
+  ordering.trichotomy <- trichotomy
+}
+
+// Any two elements are comparable.
+theorem lessOrEqualTotal: forall a, b: Monoid; lessOrEqual(a, b) or lessOrEqual(b, a)
+proof
+  @conclusion |
+    forall a, b: Monoid; lessOrEqual(a, b) or lessOrEqual(b, a)
+    [using model(OrderedMonoidIsOrdered) ordering.lessOrEqualTotal]
+qed
+
+// A common left factor cancels: were a and b unequal, one product would be strictly below the other.
+theorem opCancelLeft: forall common, a, b: Monoid; op(common, a) = op(common, b) -> a = b
+proof
+  @generalize-common |
+    fix common: Monoid {
+      @generalize-a |
+        fix a: Monoid {
+          @generalize-b |
+            fix b: Monoid {
+              @given-equal-products |
+                assume op(common, a) = op(common, b) {
+                  @equal-products |
+                    op(common, a) = op(common, b)
+                    [by hypothesis given-equal-products]
+                  @a-below-b-raises |
+                    lessThan(a, b) -> lessThan(op(common, a), op(common, b))
+                    [using specialize opPreservesOrder(a, b, common)]
+                  @a-below-b-is-absurd |
+                    lessThan(a, b) -> lessThan(op(common, b), op(common, b))
+                    [by rewrite equal-products a-below-b-raises]
+                  @b-below-a-raises |
+                    lessThan(b, a) -> lessThan(op(common, b), op(common, a))
+                    [using specialize opPreservesOrder(b, a, common)]
+                  @b-below-a-is-absurd |
+                    lessThan(b, a) -> lessThan(op(common, b), op(common, b))
+                    [by rewrite equal-products b-below-a-raises]
+                  @never-below-itself |
+                    not lessThan(op(common, b), op(common, b))
+                    [using specialize lessThanIrreflexive(op(common, b))]
+                  @one-of-three |
+                    lessThan(a, b) or a = b or lessThan(b, a)
+                    [using specialize trichotomy(a, b)]
+                  @conclusion-equal |
+                    a = b
+                    [using tautology one-of-three a-below-b-is-absurd b-below-a-is-absurd never-below-itself]
+                }
+              @conclusion-at-b |
+                op(common, a) = op(common, b) -> a = b
+                [by discharge given-equal-products]
+            }
+          @conclusion-for-every-b |
+            forall b: Monoid; op(common, a) = op(common, b) -> a = b
+            [by generalize generalize-b]
+        }
+      @conclusion-for-every-a |
+        forall a, b: Monoid; op(common, a) = op(common, b) -> a = b
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall common, a, b: Monoid; op(common, a) = op(common, b) -> a = b
+    [by generalize generalize-common]
+qed
+
+// The gap law, read in each direction.
+theorem aGapShowsLessOrEqual: forall a, gap, b: Monoid; op(a, gap) = b -> lessOrEqual(a, b)
+proof
+  @generalize-a |
+    fix a: Monoid {
+      @generalize-gap |
+        fix gap: Monoid {
+          @generalize-b |
+            fix b: Monoid {
+              @given-the-gap |
+                assume op(a, gap) = b {
+                  @the-gap |
+                    op(a, gap) = b
+                    [by hypothesis given-the-gap]
+                  @some-gap |
+                    exists c: Monoid; op(a, c) = b
+                    [by witness(gap) the-gap]
+                  @the-gap-law |
+                    lessOrEqual(a, b) iff (exists c: Monoid; op(a, c) = b)
+                    [using specialize lessOrEqualIsGapExistential(a, b)]
+                  @conclusion-ordered |
+                    lessOrEqual(a, b)
+                    [using tautology the-gap-law some-gap]
+                }
+              @conclusion-at-b |
+                op(a, gap) = b -> lessOrEqual(a, b)
+                [by discharge given-the-gap]
+            }
+          @conclusion-for-every-b |
+            forall b: Monoid; op(a, gap) = b -> lessOrEqual(a, b)
+            [by generalize generalize-b]
+        }
+      @conclusion-for-every-gap |
+        forall gap, b: Monoid; op(a, gap) = b -> lessOrEqual(a, b)
+        [by generalize generalize-gap]
+    }
+  @conclusion |
+    forall a, gap, b: Monoid; op(a, gap) = b -> lessOrEqual(a, b)
+    [by generalize generalize-a]
+qed
+
+theorem lessOrEqualHasAGap: forall a, b: Monoid; lessOrEqual(a, b) -> (exists gap: Monoid; op(a, gap) = b)
+proof
+  @generalize-a |
+    fix a: Monoid {
+      @generalize-b |
+        fix b: Monoid {
+          @the-gap-law |
+            lessOrEqual(a, b) iff (exists gap: Monoid; op(a, gap) = b)
+            [using specialize lessOrEqualIsGapExistential(a, b)]
+          @conclusion-at-b |
+            lessOrEqual(a, b) -> (exists gap: Monoid; op(a, gap) = b)
+            [using tautology the-gap-law]
+        }
+      @conclusion-for-every-b |
+        forall b: Monoid; lessOrEqual(a, b) -> (exists gap: Monoid; op(a, gap) = b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Monoid; lessOrEqual(a, b) -> (exists gap: Monoid; op(a, gap) = b)
+    [by generalize generalize-a]
+qed
+
+// The identity is at most everything.
+theorem theIdentityIsAtMost: forall a: Monoid; lessOrEqual(E, a)
+proof
+  @generalize-a |
+    fix a: Monoid {
+      @the-identity-drops |
+        op(E, a) = a
+        [using specialize monoid.opIdentityLeft(a)]
+      @conclusion-at-a |
+        lessOrEqual(E, a)
+        [using specialize aGapShowsLessOrEqual(E, a, a) the-identity-drops]
+    }
+  @conclusion |
+    forall a: Monoid; lessOrEqual(E, a)
+    [by generalize generalize-a]
+qed

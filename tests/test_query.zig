@@ -455,7 +455,7 @@ pub fn addTests(
     ctx.ok(&.{ "query", "whereis", "std/peano/parity.b4m", "sub" },
         \\sub
         \\  std/peano/parity.b4m:19:  oper sub = subtraction.sub
-        \\  std/peano/subtraction.b4m:61:  oper sub(n: Nat, m: Nat) => Nat requires ordering.lessOrEqual(m, n)  [origin]
+        \\  std/peano/subtraction.b4m:62:  oper sub(n: Nat, m: Nat) => Nat requires ordering.lessOrEqual(m, n)  [origin]
         \\
     );
 
