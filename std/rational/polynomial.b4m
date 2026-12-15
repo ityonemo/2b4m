@@ -27,9 +27,9 @@ theory accessed <<< "std/accessed.b4m"
 theory field_poly <<< "std/field/polynomial.b4m"
 theory field_power <<< "std/field/power.b4m"
 theory rational <<< "std/rational.b4m"
-theory rational_power <<< "std/rational/power.b4m"
 theory peano <<< "std/peano.b4m"
 theory ring <<< "std/ring/commutative.b4m"
+theory gauss <<< "std/rational/polynomial/gauss.b4m"
 theory ring_poly <<< "std/ring/polynomial.b4m"
 theory ring_mono <<< "std/ring/polynomial/monomial.b4m"
 theory leading <<< "std/ring/polynomial/leading.b4m"
@@ -67,12 +67,11 @@ oper monomial(coefficient: Rat, k: Nat) => RatPoly:
 // bookkeeping, which reads off leading coefficients.
 pred hasDegreeAtMost(p: RatPoly, n: Nat)
 oper degree(p: RatPoly) => Nat
-// the convolution, so multiplication has a COEFFICIENT LAW here. `mul` was declared and
-// mapped into F[x] but its coefficient behaviour never was, so `coeff(mul(p, q), i)` was
-// opaque — nothing could be proved about a product's coefficients. This is the FIFTH
+// the convolution, so multiplication has a COEFFICIENT LAW here. Without it `mul` would be
+// mapped into F[x] with its coefficient behaviour left opaque, and nothing could be proved
+// about a product's coefficients. This is the FIFTH
 // restatement of the same convolution recursion in std (R[x], F[x], ℤ_p[x], ℤ[x], here),
-// which is the duplication a generic polynomial theory removes; see
-// `drafts/algebra-layering/README.md`.
+// which is the duplication a generic polynomial theory removes.
 // Descends by `peano.prev` on the SECOND index rather than matching `succ` on the left:
 // the l-value rule requires a recursive definition's l-value arguments to be parameters
 // or closed terms, so the descent must be readable on the RIGHT. The arm's own
@@ -151,7 +150,7 @@ axiom definitionOfHasIntegerCoefficientsUpTo: forall p: RatPoly; forall n: Nat;
   hasIntegerCoefficientsUpTo(p, n) iff
   (forall i: Nat; peano.lessThan(i, n) -> isInteger(coeff(p, i)))
 
-// What this file proves (verified manifest):
+// What this file proves:
 intheory theZeroPolynomialHasIntegerCoefficients
 intheory subCoeff
 intheory everyCoefficientIsARatioOfIntegers
@@ -721,15 +720,14 @@ qed
 // model can map them and F[x]'s evaluation corpus can travel.
 // The coefficient field's own `power`: its definition block pairs with `field_poly.power` in
 // the model.
-oper power = rational_power.powerAtNatural
-fact powerZero = rational_power.powerAtNaturalZero
-fact powerSucc = rational_power.powerAtNaturalSucc
+oper power = rational.power
+fact powerZero = rational.powerZero
+fact powerSucc = rational.powerSucc
 
 // Horner-free evaluation: the first `k` terms, each `coeff(p, i) * x^i`. The recursion
 // descends by `peano.prev` rather than matching `peano.succ` on the left, which the l-value rule
-// requires of a recursive definition — the descent must be readable on the RIGHT. Every former
-// bare `k` in the payload became `peano.prev(k)`, because the parameter now denotes what the
-// old arm matched as `peano.succ(k)`.
+// requires of a recursive definition — the descent must be readable on the RIGHT. Every use of
+// `k` in the payload is `peano.prev(k)`, because the parameter denotes the matched `peano.succ(k)`.
 oper evalUpTo(p: RatPoly, x: Rat, k: peano.Nat) => Rat:
   evalUpTo(p, x, peano.ZERO) = ZERO_RAT;
   evalUpTo(p, x, k) =
@@ -781,11 +779,10 @@ qed
 // anywhere — `sum_{i<k} a_i numerator^i denominator^(k-i)` grows at the top as
 // `S(k+1) = denominator·(S(k) + a_k·numerator^k)`, since the new term's denominator-exponent is exactly 1.
 //
-// `k` is the bound and the only descent, moved to the RIGHT as `peano.prev(k)`: the l-value
+// `k` is the bound and the only descent, written on the RIGHT as `peano.prev(k)`: the l-value
 // rule keeps patterns off the left of a recursive block, so the termination check can read the
-// descent. All THREE former bare uses of the clause variable become `prev(k)` — the recursive
-// call and both payload factors — since the parameter now denotes what the old arm matched as
-// `succ(k)`.
+// descent. The recursive call and both payload factors use `prev(k)`, since the parameter
+// denotes the matched `succ(k)`.
 oper clearedSum(p: RatPoly, numerator: Rat, denominator: Rat, k: peano.Nat) => Rat:
   clearedSum(p, numerator, denominator, peano.ZERO) = ZERO_RAT;
   clearedSum(p, numerator, denominator, k) = rational.mul(denominator, rational.add(clearedSum(p, numerator, denominator, peano.prev(k)), rational.mul(coeff(p, peano.prev(k)), power(numerator, peano.prev(k))))) when k != peano.ZERO.
@@ -945,10 +942,10 @@ proof
                               rational.recip(denominator)), k) =
                               rational.mul(power(numerator, k),
                               power(rational.recip(denominator), k))
-                            [using specialize rational_power.powerAtNaturalOfProduct(numerator, rational.recip(denominator), k)]
+                            [using specialize rational.powerAtNaturalOfProduct(numerator, rational.recip(denominator), k)]
                           @the-powers-cancel-at-every-exponent |
                             forall n: peano.Nat; rational.mul(power(denominator, n), power(rational.recip(denominator), n)) = rational.ONE
-                            [using specialize rational_power.powerAtNaturalCancelsThePowerOfTheReciprocal(denominator) s-nonzero]
+                            [using specialize rational.powerAtNaturalCancelsThePowerOfTheReciprocal(denominator) s-nonzero]
                           @the-powers-cancel |
                             rational.mul(power(denominator, k),
                               power(rational.recip(denominator), k)) =
@@ -1300,8 +1297,8 @@ proof
                   @the-zero-power-of-denominator |
                     power(denominator, peano.ZERO) = rational.ONE
                     [using specialize powerZero(denominator)]
-                  // `powerSucc` now puts the new factor on the RIGHT, so this reads
-                  // `1 · denominator`; collapse it to `denominator · 1` so the consumer below is unchanged.
+                  // `powerSucc` puts the new factor on the RIGHT, so this reads
+                  // `1 · denominator`; collapse it to `denominator · 1` for the consumer below.
                   @the-first-power-is-one-times-denominator |
                     power(denominator, peano.succ(peano.ZERO)) =
                       rational.mul(rational.ONE, denominator)
@@ -1879,8 +1876,8 @@ oper tripleTerm(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, j: Nat, k: Nat) => R
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which
 // the l-value rule requires of a recursive definition — the descent must be readable on the
-// RIGHT. Both former bare `n`s became `peano.prev(n)`: the parameter now denotes what the old
-// arm matched as `peano.succ(n)`, so the accumulated sum and the added term both step back.
+// RIGHT. The parameter denotes the matched `peano.succ(n)`, so the accumulated sum and the
+// added term both step back to `peano.prev(n)`.
 oper tripleRow(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, j: Nat, n: Nat) => Rat:
   tripleRow(p, q, r, i, j, ZERO_NAT) = ZERO_RAT;
   tripleRow(p, q, r, i, j, n) =
@@ -1888,9 +1885,10 @@ oper tripleRow(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, j: Nat, n: Nat) => Ra
   termination(peano): _, {tripleRowIsGrounded, tripleRowRatPolyGrounded}
 
 // The recursion descends by `peano.prev`, which the l-value rule requires — the descent must
-// be readable on the RIGHT. THREE former bare `n`s became `peano.prev(n)`: the accumulated
-// sum, the term's own index, and the index inside `monus`. The parameter now denotes what the
-// old arm matched as `peano.succ(n)`, so every one of them steps back.
+// be readable on the RIGHT.
+// THREE uses of `n` become `peano.prev(n)`: the accumulated sum, the term's own index, and
+// the index inside `monus`. The parameter denotes the matched `peano.succ(n)`, so every one of
+// them steps back.
 //
 // `monus` is TOTAL (it floors at zero), so `monus(m, peano.prev(n))` owes nothing beyond
 // `peano.prev(n)`'s own `n != ZERO_NAT`, which the arm's guard supplies.
@@ -1903,9 +1901,8 @@ oper tripleDiag(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, m: Nat, n: Nat) => R
 
 // The recursion descends by `peano.prev`, which the l-value rule requires. The payload's two
 // indices move DIFFERENTLY, the subtlety here: the accumulated triangle steps back to
-// `peano.prev(n)`, but the anti-diagonal's LENGTH was `peano.succ(n)` against the old matched
-// argument, and the parameter now IS that `peano.succ(n)` — so it becomes plain `n`, not
-// `peano.succ(peano.prev(n))`.
+// `peano.prev(n)`, but the anti-diagonal's LENGTH is `peano.succ(n)`, which the parameter
+// itself denotes — so it is plain `n`, not `peano.succ(peano.prev(n))`.
 oper tripleTri(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, n: Nat) => Rat:
   tripleTri(p, q, r, i, ZERO_NAT) = ZERO_RAT;
   tripleTri(p, q, r, i, n) =
@@ -1914,7 +1911,7 @@ oper tripleTri(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, n: Nat) => Rat:
 
 // The recursion descends by `peano.prev`, which the l-value rule requires. NOTE the descent is
 // on `m`, the FIFTH of six arguments — `n` rides through AFTER it, so the base arm's pattern
-// sits mid-list and the generated predicate narrows that slot. Three former bare `m`s became
+// sits mid-list and the generated predicate narrows that slot. Three uses of `m` become
 // `peano.prev(m)`: the accumulated rows, the row index, and the index `monus` subtracts from.
 oper tripleRows(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, m: Nat, n: Nat) => Rat:
   tripleRows(p, q, r, i, ZERO_NAT, n) = ZERO_RAT;
@@ -1925,8 +1922,7 @@ oper tripleRows(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, m: Nat, n: Nat) => R
 
 // ℚ[x]'s associativity. TRANSFERRED straight from the ring layer: `ring_poly` proves
 // `polyMulIsAssociative` over the triple-sum families, and `RatPolyIsARingPoly`
-// already maps ℚ[x] onto them — so the bespoke model this once needed (and the separate F[x]
-// associativity file it transferred from) are both retired.
+// already maps ℚ[x] onto them, so ℚ[x] needs no bespoke model.
 theorem mulIsAssociative: forall p, q, r: RatPoly;
   mul(mul(p, q), r) = mul(p, mul(q, r))
 proof
@@ -2181,7 +2177,7 @@ qed
 // The symbols above are DEFINITION BLOCKS, so `--axioms` reports their clauses as
 // definitions rather than as assumptions to weigh. A clause has no user-facing name,
 // though, and a model's `<-` and `specialize` both resolve BY NAME — so each clause keeps a
-// one-line theorem under the name it had as an axiom. These add no assumption: every one is
+// one-line theorem under its own name. These add no assumption: every one is
 // proved `[by definition(N) <symbol>]`.
 
 theorem addCoeff:
@@ -2322,11 +2318,10 @@ proof
     [by generalize generalize-p]
 qed
 
-// The `succ` step, now DERIVED rather than transcribed: the definition descends by `prev`
-// (the l-value rule keeps patterns off the left), so this restates it at a successor, where
-// `prevOfSucc` collapses the `prev`. The STATEMENT is unchanged, which is what confines the
-// migration — every call site cites this theorem, not the clause, so the clause's `j != ZERO_NAT`
-// guard never reaches them.
+// The `succ` step: the definition descends by `prev` (the l-value rule keeps patterns off the
+// left), so this restates it at a successor, where `prevOfSucc` collapses the `prev`. Every
+// call site cites this theorem, not the clause, so the clause's `j != ZERO_NAT` guard never
+// reaches them.
 
 // The step: groundedness below `peano.succ(n)` gives it at `peano.succ(n)`. Either the predecessor `n`
 // is itself the base (the right disjunct fires) or the inductive hypothesis supplies it. The
@@ -2672,11 +2667,10 @@ proof
     [by generalize generalize-q]
 qed
 
-// The successor step, now DERIVED rather than transcribed: the definition descends by
-// `peano.prev`, so this restates it at a successor, where `prevOfSucc` collapses all three
-// `peano.prev`s at once — one rewrite, since they are the same term. The STATEMENT is
-// unchanged, which keeps the migration confined: every call site cites this theorem rather
-// than the clause, so the clause's `k != peano.ZERO_RAT` guard never reaches them.
+// The successor step: the definition descends by `peano.prev`, so this restates it at a
+// successor, where `prevOfSucc` collapses all three `peano.prev`s at once — one rewrite, since
+// they are the same term. Every call site cites this theorem rather than the clause, so the
+// clause's `k != peano.ZERO_RAT` guard never reaches them.
 
 // -- the TERMINATION obligation for `evalUpTo` ------------------------------------------------
 //
@@ -3079,11 +3073,10 @@ proof
     [by generalize generalize-p]
 qed
 
-// The `peano.succ` step, now DERIVED rather than transcribed: the definition descends by `peano.prev`, so
-// this restates it at a successor, where `prevOfSucc` collapses all three `peano.prev(peano.succ(n))` sites
-// in one rewrite. The STATEMENT is unchanged, which is what keeps the migration confined —
-// every call site below cites this theorem, not the clause, so the clause's guard never
-// reaches them.
+// The `peano.succ` step: the definition descends by `peano.prev`, so this restates it at a
+// successor, where `prevOfSucc` collapses all three `peano.prev(peano.succ(n))` sites in one
+// rewrite. Every call site below cites this theorem, not the clause, so the clause's guard
+// never reaches them.
 
 // -- the capped run's TERMINATION obligation ----------------------------------------------
 //
@@ -3249,25 +3242,23 @@ proof
     [by generalize generalize-q]
 qed
 
-// The successor step, now DERIVED rather than transcribed: the definition descends by `prev`,
-// so this restates it at a successor, where `prevOfSucc` collapses both `prev`s in one rewrite
-// (they are the same term). The STATEMENT is unchanged, which keeps the migration confined —
-// every call site cites this theorem rather than the clause, so the clause's `n != ZERO_NAT` guard
+// The successor step: the definition descends by `prev`, so this restates it at a successor,
+// where `prevOfSucc` collapses both `prev`s in one rewrite (they are the same term). Every
+// call site cites this theorem rather than the clause, so the clause's `n != ZERO_NAT` guard
 // never reaches them.
 
-// The successor step, now DERIVED rather than transcribed: the definition descends by `prev`,
-// so this restates it at a successor, where `prevOfSucc` collapses all three `prev`s in one
-// rewrite (they are the same term). The STATEMENT is unchanged, which keeps the migration
-// confined — every call site cites this theorem rather than the clause.
+// The successor step: the definition descends by `prev`, so this restates it at a successor,
+// where `prevOfSucc` collapses all three `prev`s in one rewrite (they are the same term). Every
+// call site cites this theorem rather than the clause.
 
-// The successor step, now DERIVED rather than transcribed. One `rewrite` collapses the single
-// `peano.prev(peano.succ(n))` the clause writes; the anti-diagonal's length argument is already `peano.succ(n)`
-// in both forms and needs nothing. The STATEMENT is unchanged, which keeps the migration
-// confined — every call site cites this theorem rather than the clause.
+// The successor step: one `rewrite` collapses the single `peano.prev(peano.succ(n))` the
+// clause writes; the anti-diagonal's length argument is already `peano.succ(n)` in both forms
+// and needs nothing. Every call site cites this theorem rather than the clause.
 
-// The successor step, now DERIVED rather than transcribed: the definition descends by `prev`
-// on `m`, so this restates it at a successor there, where `prevOfSucc` collapses all three
-// `prev`s in one rewrite. The STATEMENT is unchanged, which keeps the migration confined.
+
+// The successor step: the definition descends by `prev` on `m`, so this restates it at a
+// successor there, where `prevOfSucc` collapses all three `prev`s in one rewrite. Every call
+// site cites this theorem rather than the clause.
 
 // -- the TERMINATION obligation for `monus` ------------------------------------------------
 //
@@ -4842,3 +4833,4 @@ proof
       sum = other_sum
     [by generalize generalize-p]
 qed
+fact gaussLemmaAtDOne = gauss.gaussLemmaAtDOne
