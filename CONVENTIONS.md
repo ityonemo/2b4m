@@ -86,6 +86,7 @@ Single letters are reserved by what the variable is:
 | `n`, `m` (`n1`, `n2`, `n3`) | naturals and integers, in general laws too |
 | `a`, `b`, `c`, `d`, `e` | integers in number theory only: gcd(a, b), a divisor `d`, an exponent `e` |
 | `i`, `j`, `k` | naturals used for indexing (`k` also the induction variable) |
+| `k`, `l` | exponents, integer or real |
 | `N` | a threshold, as in "for all n ≥ N" |
 | `x`, `y`, `z` | reals and rationals |
 | `a`, `b` | the endpoints of an interval, [a, b] |
