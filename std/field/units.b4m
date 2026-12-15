@@ -4,15 +4,16 @@
 // F* = F ∖ {0} is a group under multiplication: `nonzero` cuts the field, ONE is nonzero,
 // products and reciprocals of nonzero elements are nonzero, and the field axioms discharge
 // the group axioms on the cut — a GUARDED model of std/group.b4m (as U(n) in
-// std/integer/mod-n.b4m). Then natural powers a^n, and the ordered-field fact that for
+// std/integer/mod-n.b4m). With the powers of `std/field/power.b4m`, for
 // ℚ* and ℝ* the only elements of finite order are ±1 —
 // a positive a ≠ 1 has a^n on the same side of 1 as a, and a negative a = −b has
 // a^n = (−1)^n b^n, which is 1 only when b^n = 1, i.e. b = 1.
 //
-// ℚ and ℝ get all of this by modeling this file (std/rational/units.b4m, std/real/units.b4m).
+// ℚ and ℝ get all of this by modeling this file and `std/field/power.b4m` (std/rational/units.b4m, std/real/units.b4m).
 
 theory group <<< "std/group.b4m"
 theory ordering <<< "std/field/ordering.b4m"
+theory field_power <<< "std/field/power.b4m"
 theory peano <<< "std/peano.b4m"
 theory peano_ordering <<< "std/peano/ordering.b4m"
 
@@ -25,14 +26,12 @@ oper neg = ordering.neg
 oper recip = ordering.recip
 pred lessThan = ordering.lessThan
 fact mulIsAssociative = ordering.mulIsAssociative
-fact mulIsCommutative = ordering.mulIsCommutative
 fact mulOneLeft = ordering.mulOneLeft
 fact fieldInverse = ordering.fieldInverse
 fact oneNotZero = ordering.oneNotZero
 fact lessThanIrreflexive = ordering.lessThanIrreflexive
 fact lessThanTransitive = ordering.lessThanTransitive
 fact lessThanTrichotomy = ordering.lessThanTrichotomy
-fact positiveProduct = ordering.positiveProduct
 
 fact recipMulLeft = ordering.recipMulLeft
 fact noZeroDivisors = ordering.noZeroDivisors
@@ -40,22 +39,27 @@ fact mulZeroRight = ordering.mulZeroRight
 fact negMulNeg = ordering.negMulNeg
 fact mulNegLeft = ordering.mulNegLeft
 fact negNeg = ordering.negNeg
-fact mulLeftSwap = ordering.mulLeftSwap
 fact zeroLessThanOne = ordering.zeroLessThanOne
 fact negOfNegativeIsPositive = ordering.negOfNegativeIsPositive
-fact negOneLessThanZero = ordering.negOneLessThanZero
-fact productAboveOne = ordering.productAboveOne
-fact productBelowOne = ordering.productBelowOne
 
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
 oper succ = peano.succ
 pred lessThanNat = peano.lessThan
-fact induction = peano.induction
 fact addZeroLeft = peano.addZeroLeft
 fact lessThanNatIntro = peano_ordering.aGapShowsLessThan
 fact notLessThanZero = peano_ordering.notLessThanZero
 fact zeroOrSucc = peano.zeroOrSucc
+
+oper power = field_power.power
+fact powerSucc = field_power.powerSucc
+fact powerPositive = field_power.powerPositive
+fact powerOne = field_power.powerOne
+fact powerAboveOne = field_power.powerAboveOne
+fact powerBelowOne = field_power.powerBelowOne
+fact powerOfNegOneIsPlusOrMinusOne = field_power.powerOfNegOneIsPlusOrMinusOne
+fact powerOfNeg = field_power.powerOfNeg
+fact powerOfZero = field_power.powerOfZero
 
 // -- F* = the nonzero elements ------------------------------------------------------------
 // `nonzero` is NOT declared here any more: it is the one threaded group -> ring -> field ->
@@ -76,9 +80,6 @@ intheory recipOfNonzeroIsNonzero
 intheory unitsCancelLeft
 intheory recipIsUnique
 intheory finiteOrderIsPlusOrMinusOne
-
-axiom powerZero: forall a: Field; power(a, ZERO_NAT) = ONE
-axiom powerSucc: forall a: Field; forall n: Nat; power(a, succ(n)) = mul(power(a, n), a)
 
 theorem oneIsNonzero: nonzero(ONE)
 proof
@@ -298,387 +299,6 @@ proof
   @conclusion |
     forall a, b: FStar; mul(a, b) = ONE -> b = recip(a)
     [using model(FStarIsAGroup) group.inverseUnique]
-qed
-
-// -- natural powers a^n ---------------------------------------------------------------------
-// Named axioms rather than a definition block: the ℚ and ℝ models discharge them by name.
-oper power(a: Field, n: Nat) => Field
-// 0 < a ⟹ 0 < a^n.
-lemma powerPositive: forall a: Field; lessThan(ZERO, a) -> forall n: Nat; lessThan(ZERO, power(a, n))
-proof
-  @generalize-a |
-    fix a: Field {
-      @given-positive |
-        assume lessThan(ZERO, a) {
-          @positive |
-            lessThan(ZERO, a)
-            [by hypothesis given-positive]
-          @zeroth-power |
-            power(a, ZERO_NAT) = ONE
-            [using specialize powerZero(a)]
-          @zero-below-one |
-            lessThan(ZERO, ONE)
-            [by cite zeroLessThanOne]
-          @base-case |
-            lessThan(ZERO, power(a, ZERO_NAT))
-            [by rewrite zeroth-power zero-below-one]
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume lessThan(ZERO, power(a, k)) {
-                  @inductive-hypothesis |
-                    lessThan(ZERO, power(a, k))
-                    [by hypothesis given-inductive-hypothesis]
-                  @next-unfolds |
-                    power(a, succ(k)) = mul(power(a, k), a)
-                    [using specialize powerSucc(a, k)]
-                  @product-positive |
-                    lessThan(ZERO, mul(power(a, k), a))
-                    [using specialize positiveProduct(power(a, k), a) inductive-hypothesis positive]
-                  @conclusion-step |
-                    lessThan(ZERO, power(a, succ(k)))
-                    [by rewrite next-unfolds product-positive]
-                }
-              @induction-step-at-k |
-                lessThan(ZERO, power(a, k)) -> lessThan(ZERO, power(a, succ(k)))
-                [by discharge given-inductive-hypothesis]
-            }
-          @induction-step-for-all-k |
-            forall k: Nat; lessThan(ZERO, power(a, k)) -> lessThan(ZERO, power(a, succ(k)))
-            [by generalize induction-step]
-          @conclusion-all-powers |
-            forall n: Nat; lessThan(ZERO, power(a, n))
-            [using instantiation induction((fun k: Nat => lessThan(ZERO, power(a, k)))) base-case induction-step-for-all-k]
-        }
-      @positive-implies |
-        lessThan(ZERO, a) -> forall n: Nat; lessThan(ZERO, power(a, n))
-        [by discharge given-positive]
-    }
-  @conclusion |
-    forall a: Field; lessThan(ZERO, a) -> forall n: Nat; lessThan(ZERO, power(a, n))
-    [by generalize generalize-a]
-qed
-
-// a^1 = a.
-lemma powerOne: forall a: Field; power(a, succ(ZERO_NAT)) = a
-proof
-  @generalize-a |
-    fix a: Field {
-      @first-unfolds |
-        power(a, succ(ZERO_NAT)) = mul(power(a, ZERO_NAT), a)
-        [using specialize powerSucc(a, ZERO_NAT)]
-      @zeroth-power |
-        power(a, ZERO_NAT) = ONE
-        [using specialize powerZero(a)]
-      @first-is-one-times-a |
-        power(a, succ(ZERO_NAT)) = mul(ONE, a)
-        [by rewrite zeroth-power first-unfolds]
-      @one-times-a |
-        mul(ONE, a) = a
-        [using specialize mulOneLeft(a)]
-      @conclusion-first-power |
-        power(a, succ(ZERO_NAT)) = a
-        [using chain first-is-one-times-a one-times-a]
-    }
-  @conclusion |
-    forall a: Field; power(a, succ(ZERO_NAT)) = a
-    [by generalize generalize-a]
-qed
-
-// 1 < a ⟹ 1 < a^(n+1).
-lemma powerAboveOne: forall a: Field; lessThan(ONE, a) -> forall n: Nat; lessThan(ONE, power(a, succ(n)))
-proof
-  @generalize-a |
-    fix a: Field {
-      @given-above-one |
-        assume lessThan(ONE, a) {
-          @above-one |
-            lessThan(ONE, a)
-            [by hypothesis given-above-one]
-          @first-power |
-            power(a, succ(ZERO_NAT)) = a
-            [using specialize powerOne(a)]
-          @base-case |
-            lessThan(ONE, power(a, succ(ZERO_NAT)))
-            [by rewrite first-power above-one]
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume lessThan(ONE, power(a, succ(k))) {
-                  @inductive-hypothesis |
-                    lessThan(ONE, power(a, succ(k)))
-                    [by hypothesis given-inductive-hypothesis]
-                  @next-unfolds |
-                    power(a, succ(succ(k))) = mul(power(a, succ(k)), a)
-                    [using specialize powerSucc(a, succ(k))]
-                  @product-above-one |
-                    lessThan(ONE, mul(power(a, succ(k)), a))
-                    [using specialize productAboveOne(power(a, succ(k)), a) inductive-hypothesis above-one]
-                  @conclusion-step |
-                    lessThan(ONE, power(a, succ(succ(k))))
-                    [by rewrite next-unfolds product-above-one]
-                }
-              @induction-step-at-k |
-                lessThan(ONE, power(a, succ(k))) -> lessThan(ONE, power(a, succ(succ(k))))
-                [by discharge given-inductive-hypothesis]
-            }
-          @induction-step-for-all-k |
-            forall k: Nat; lessThan(ONE, power(a, succ(k))) -> lessThan(ONE, power(a, succ(succ(k))))
-            [by generalize induction-step]
-          @conclusion-all-powers |
-            forall n: Nat; lessThan(ONE, power(a, succ(n)))
-            [using instantiation induction((fun k: Nat => lessThan(ONE, power(a, succ(k))))) base-case induction-step-for-all-k]
-        }
-      @above-one-implies |
-        lessThan(ONE, a) -> forall n: Nat; lessThan(ONE, power(a, succ(n)))
-        [by discharge given-above-one]
-    }
-  @conclusion |
-    forall a: Field; lessThan(ONE, a) -> forall n: Nat; lessThan(ONE, power(a, succ(n)))
-    [by generalize generalize-a]
-qed
-
-// 0 < a < 1 ⟹ a^(n+1) < 1.
-lemma powerBelowOne: forall a: Field; lessThan(ZERO, a) -> lessThan(a, ONE) -> forall n: Nat; lessThan(power(a, succ(n)), ONE)
-proof
-  @generalize-a |
-    fix a: Field {
-      @given-positive |
-        assume lessThan(ZERO, a) {
-          @given-below-one |
-            assume lessThan(a, ONE) {
-              @positive |
-                lessThan(ZERO, a)
-                [by hypothesis given-positive]
-              @below-one |
-                lessThan(a, ONE)
-                [by hypothesis given-below-one]
-              @first-power |
-                power(a, succ(ZERO_NAT)) = a
-                [using specialize powerOne(a)]
-              @base-case |
-                lessThan(power(a, succ(ZERO_NAT)), ONE)
-                [by rewrite first-power below-one]
-              @induction-step |
-                fix k: Nat {
-                  @given-inductive-hypothesis |
-                    assume lessThan(power(a, succ(k)), ONE) {
-                      @inductive-hypothesis |
-                        lessThan(power(a, succ(k)), ONE)
-                        [by hypothesis given-inductive-hypothesis]
-                      @next-unfolds |
-                        power(a, succ(succ(k))) = mul(power(a, succ(k)), a)
-                        [using specialize powerSucc(a, succ(k))]
-                      @product-below-one |
-                        lessThan(mul(power(a, succ(k)), a), ONE)
-                        [using specialize productBelowOne(power(a, succ(k)), a) inductive-hypothesis positive below-one]
-                      @conclusion-step |
-                        lessThan(power(a, succ(succ(k))), ONE)
-                        [by rewrite next-unfolds product-below-one]
-                    }
-                  @induction-step-at-k |
-                    lessThan(power(a, succ(k)), ONE) -> lessThan(power(a, succ(succ(k))), ONE)
-                    [by discharge given-inductive-hypothesis]
-                }
-              @induction-step-for-all-k |
-                forall k: Nat; lessThan(power(a, succ(k)), ONE) -> lessThan(power(a, succ(succ(k))), ONE)
-                [by generalize induction-step]
-              @conclusion-all-powers |
-                forall n: Nat; lessThan(power(a, succ(n)), ONE)
-                [using instantiation induction((fun k: Nat => lessThan(power(a, succ(k)), ONE))) base-case induction-step-for-all-k]
-            }
-          @below-one-implies |
-            lessThan(a, ONE) -> forall n: Nat; lessThan(power(a, succ(n)), ONE)
-            [by discharge given-below-one]
-        }
-      @positive-implies |
-        lessThan(ZERO, a) -> lessThan(a, ONE) -> forall n: Nat; lessThan(power(a, succ(n)), ONE)
-        [by discharge given-positive]
-    }
-  @conclusion |
-    forall a: Field; lessThan(ZERO, a) -> lessThan(a, ONE) -> forall n: Nat; lessThan(power(a, succ(n)), ONE)
-    [by generalize generalize-a]
-qed
-
-// (−1)^n is 1 or −1.
-lemma powerOfNegOneIsPlusOrMinusOne: forall n: Nat; power(neg(ONE), n) = ONE or power(neg(ONE), n) = neg(ONE)
-proof
-  @zeroth-power |
-    power(neg(ONE), ZERO_NAT) = ONE
-    [using specialize powerZero(neg(ONE))]
-  @base-case |
-    power(neg(ONE), ZERO_NAT) = ONE or power(neg(ONE), ZERO_NAT) = neg(ONE)
-    [using tautology zeroth-power]
-  @one-times-neg-one |
-    mul(ONE, neg(ONE)) = neg(ONE)
-    [using specialize mulOneLeft(neg(ONE))]
-  @neg-one-squared-unsigned |
-    mul(neg(ONE), neg(ONE)) = mul(ONE, ONE)
-    [using specialize negMulNeg(ONE, ONE)]
-  @one-times-one |
-    mul(ONE, ONE) = ONE
-    [using specialize mulOneLeft(ONE)]
-  @neg-one-squared |
-    mul(neg(ONE), neg(ONE)) = ONE
-    [using chain neg-one-squared-unsigned one-times-one]
-  @induction-step |
-    fix k: Nat {
-      @given-inductive-hypothesis |
-        assume power(neg(ONE), k) = ONE or power(neg(ONE), k) = neg(ONE) {
-          @inductive-hypothesis |
-            power(neg(ONE), k) = ONE or power(neg(ONE), k) = neg(ONE)
-            [by hypothesis given-inductive-hypothesis]
-          @next-unfolds |
-            power(neg(ONE), succ(k)) = mul(power(neg(ONE), k), neg(ONE))
-            [using specialize powerSucc(neg(ONE), k)]
-          @conclusion-step |
-            power(neg(ONE), succ(k)) = ONE or power(neg(ONE), succ(k)) = neg(ONE)
-            case inductive-hypothesis {
-              @when-one |
-                assume power(neg(ONE), k) = ONE {
-                  @is-one |
-                    power(neg(ONE), k) = ONE
-                    [by hypothesis when-one]
-                  @next-is-one-times-neg-one |
-                    power(neg(ONE), succ(k)) = mul(ONE, neg(ONE))
-                    [by rewrite is-one next-unfolds]
-                  @next-is-neg-one |
-                    power(neg(ONE), succ(k)) = neg(ONE)
-                    [using chain next-is-one-times-neg-one one-times-neg-one]
-                  @conclusion-when-one |
-                    power(neg(ONE), succ(k)) = ONE or power(neg(ONE), succ(k)) = neg(ONE)
-                    [using tautology next-is-neg-one]
-                }
-              @when-neg-one |
-                assume power(neg(ONE), k) = neg(ONE) {
-                  @is-neg-one |
-                    power(neg(ONE), k) = neg(ONE)
-                    [by hypothesis when-neg-one]
-                  @next-is-neg-one-squared |
-                    power(neg(ONE), succ(k)) = mul(neg(ONE), neg(ONE))
-                    [by rewrite is-neg-one next-unfolds]
-                  @next-is-one |
-                    power(neg(ONE), succ(k)) = ONE
-                    [using chain next-is-neg-one-squared neg-one-squared]
-                  @conclusion-when-neg-one |
-                    power(neg(ONE), succ(k)) = ONE or power(neg(ONE), succ(k)) = neg(ONE)
-                    [using tautology next-is-one]
-                }
-            }
-        }
-      @induction-step-at-k |
-        (power(neg(ONE), k) = ONE or power(neg(ONE), k) = neg(ONE)) -> (power(neg(ONE), succ(k)) = ONE or power(neg(ONE), succ(k)) = neg(ONE))
-        [by discharge given-inductive-hypothesis]
-    }
-  @induction-step-for-all-k |
-    forall k: Nat; (power(neg(ONE), k) = ONE or power(neg(ONE), k) = neg(ONE)) -> (power(neg(ONE), succ(k)) = ONE or power(neg(ONE), succ(k)) = neg(ONE))
-    [by generalize induction-step]
-  @conclusion |
-    forall n: Nat; power(neg(ONE), n) = ONE or power(neg(ONE), n) = neg(ONE)
-    [using instantiation induction((fun k: Nat => power(neg(ONE), k) = ONE or power(neg(ONE), k) = neg(ONE))) base-case induction-step-for-all-k]
-qed
-
-// (−a)^n = (−1)^n · a^n.
-lemma powerOfNeg: forall a: Field; forall n: Nat; power(neg(a), n) = mul(power(neg(ONE), n), power(a, n))
-proof
-  @generalize-a |
-    fix a: Field {
-      @neg-a-zeroth |
-        power(neg(a), ZERO_NAT) = ONE
-        [using specialize powerZero(neg(a))]
-      @neg-one-zeroth |
-        power(neg(ONE), ZERO_NAT) = ONE
-        [using specialize powerZero(neg(ONE))]
-      @a-zeroth |
-        power(a, ZERO_NAT) = ONE
-        [using specialize powerZero(a)]
-      @one-times-one |
-        mul(ONE, ONE) = ONE
-        [using specialize mulOneLeft(ONE)]
-      @base-case |
-        power(neg(a), ZERO_NAT) = mul(power(neg(ONE), ZERO_NAT), power(a, ZERO_NAT))
-        [using simplify neg-a-zeroth neg-one-zeroth a-zeroth one-times-one]
-      @neg-one-times-a-raw |
-        mul(neg(ONE), a) = neg(mul(ONE, a))
-        [using specialize mulNegLeft(ONE, a)]
-      @one-times-a |
-        mul(ONE, a) = a
-        [using specialize mulOneLeft(a)]
-      @neg-one-times-a |
-        mul(neg(ONE), a) = neg(a)
-        [by rewrite one-times-a neg-one-times-a-raw]
-      @neg-a-as-product |
-        neg(a) = mul(neg(ONE), a)
-        [by symmetry neg-one-times-a]
-      @induction-step |
-        fix k: Nat {
-          @given-inductive-hypothesis |
-            assume power(neg(a), k) = mul(power(neg(ONE), k), power(a, k)) {
-              @inductive-hypothesis |
-                power(neg(a), k) = mul(power(neg(ONE), k), power(a, k))
-                [by hypothesis given-inductive-hypothesis]
-              @next-unfolds |
-                power(neg(a), succ(k)) = mul(power(neg(a), k), neg(a))
-                [using specialize powerSucc(neg(a), k)]
-              @neg-one-next-unfolds |
-                power(neg(ONE), succ(k)) = mul(power(neg(ONE), k), neg(ONE))
-                [using specialize powerSucc(neg(ONE), k)]
-              @a-next-unfolds |
-                power(a, succ(k)) = mul(power(a, k), a)
-                [using specialize powerSucc(a, k)]
-              @next-with-hypothesis |
-                power(neg(a), succ(k)) = mul(mul(power(neg(ONE), k), power(a, k)), neg(a))
-                [by rewrite inductive-hypothesis next-unfolds]
-              @next-with-neg-one |
-                power(neg(a), succ(k)) = mul(mul(power(neg(ONE), k), power(a, k)), mul(neg(ONE), a))
-                [by rewrite neg-a-as-product next-with-hypothesis]
-              @regrouped |
-                mul(mul(power(neg(ONE), k), power(a, k)), mul(neg(ONE), a)) = mul(mul(power(neg(ONE), k), neg(ONE)), mul(power(a, k), a))
-                [using assoc_commut(mulIsAssociative, mulIsCommutative, mulLeftSwap)]
-              @next-regrouped |
-                power(neg(a), succ(k)) = mul(mul(power(neg(ONE), k), neg(ONE)), mul(power(a, k), a))
-                [using chain next-with-neg-one regrouped]
-              @next-with-neg-one-power |
-                power(neg(a), succ(k)) = mul(power(neg(ONE), succ(k)), mul(power(a, k), a))
-                [by rewrite neg-one-next-unfolds next-regrouped]
-              @conclusion-step |
-                power(neg(a), succ(k)) = mul(power(neg(ONE), succ(k)), power(a, succ(k)))
-                [by rewrite a-next-unfolds next-with-neg-one-power]
-            }
-          @induction-step-at-k |
-            power(neg(a), k) = mul(power(neg(ONE), k), power(a, k)) -> power(neg(a), succ(k)) = mul(power(neg(ONE), succ(k)), power(a, succ(k)))
-            [by discharge given-inductive-hypothesis]
-        }
-      @induction-step-for-all-k |
-        forall k: Nat; power(neg(a), k) = mul(power(neg(ONE), k), power(a, k)) -> power(neg(a), succ(k)) = mul(power(neg(ONE), succ(k)), power(a, succ(k)))
-        [by generalize induction-step]
-      @conclusion-all-powers |
-        forall n: Nat; power(neg(a), n) = mul(power(neg(ONE), n), power(a, n))
-        [using instantiation induction((fun k: Nat => power(neg(a), k) = mul(power(neg(ONE), k), power(a, k)))) base-case induction-step-for-all-k]
-    }
-  @conclusion |
-    forall a: Field; forall n: Nat; power(neg(a), n) = mul(power(neg(ONE), n), power(a, n))
-    [by generalize generalize-a]
-qed
-
-// 0^(n+1) = 0.
-lemma powerOfZero: forall n: Nat; power(ZERO, succ(n)) = ZERO
-proof
-  @generalize-n |
-    fix n: Nat {
-      @unfolds |
-        power(ZERO, succ(n)) = mul(power(ZERO, n), ZERO)
-        [using specialize powerSucc(ZERO, n)]
-      @times-zero |
-        mul(power(ZERO, n), ZERO) = ZERO
-        [using specialize mulZeroRight(power(ZERO, n))]
-      @conclusion-zero-power |
-        power(ZERO, succ(n)) = ZERO
-        [using chain unfolds times-zero]
-    }
-  @conclusion |
-    forall n: Nat; power(ZERO, succ(n)) = ZERO
-    [by generalize generalize-n]
 qed
 
 // a POSITIVE element with a power equal to 1 is 1: above 1 its powers stay above 1, below 1

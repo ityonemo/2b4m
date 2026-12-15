@@ -276,7 +276,7 @@ pub fn addTests(
     // axioms, unlike the constructed ℤ order) and derives asymmetry etc. ℚ/ℝ model it.
     ctx.okSilent(&.{ "check", "std/field/ordering.b4m" });
     // the multiplicative group F* of an ordered field (std/field/units.b4m): the nonzero cut
-    // as a GUARDED model of std/group.b4m, natural powers, and "the elements of finite order
+    // as a GUARDED model of std/group.b4m, and "the elements of finite order
     // are ±1" (Judson §4.1 exercise 10 for ℚ* and ℝ*) proved once over the ordered field.
     ctx.okSilent(&.{ "check", "std/field/units.b4m" });
 
@@ -298,9 +298,9 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/real.b4m" });
     // ℝ* (std/real/units.b4m): the same for ℝ.
     ctx.okSilent(&.{ "check", "std/real/units.b4m" });
-    // INTEGER POWERS on ℝ* (std/real/units-power.b4m): x^k for k ∈ ℤ, making ℝ* a model of
+    // INTEGER POWERS on ℝ* (std/real/integer-power.b4m): x^k for k ∈ ℤ, making ℝ* a model of
     // the group-power theory so the exponent laws and cyclic subgroups transfer.
-    ctx.okSilent(&.{ "check", "std/real/units-power.b4m" });
+    ctx.okSilent(&.{ "check", "std/real/integer-power.b4m" });
     // ℝ∖{−1} UNDER a∗b = a + b + ab (std/real/affine-group.b4m): multiplication in disguise
     // ((1+a)(1+b) = 1 + a∗b), as a guarded model of std/group.b4m — AATA §3.2 Ex 7.
     ctx.okSilent(&.{ "check", "std/real/affine-group.b4m" });
