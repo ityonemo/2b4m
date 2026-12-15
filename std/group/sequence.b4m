@@ -16,6 +16,7 @@ theory element <<< "std/element.b4m"
 theory group <<< "std/group.b4m"
 theory sequence <<< "std/function/sequence.b4m"
 theory peano <<< "std/peano.b4m"
+theory indexed <<< "std/peano/indexed.b4m"
 
 sort Group = group.Group
 
@@ -131,6 +132,16 @@ model SeqIsASequence {
   sequence.seqConcatExists <- seqConcat
 }
 
+// A `Seq` of group elements IS an indexed container, so std/peano/indexed.b4m's list theorems are
+// its own.
+model SeqIsIndexed {
+  indexed.Sort: Seq
+  indexed.Item: Group
+  indexed.at: at
+  indexed.indexedSingleton <- singletonExists
+  indexed.indexedConcat <- concatenationExists
+}
+
 // -- the reversed product of inverses ---------------------------------------
 //
 // reversedProductUpTo(s, n) = at(s,n-1)⁻¹ · … · at(s,0)⁻¹ — a PREPEND fold: each step
@@ -219,7 +230,7 @@ qed
 
 // -- the TRANSLATED sequence -------------------------------------------------------------------
 // For a group element g and a sequence s, there is a sequence whose first m entries are
-// g·s_0, …, g·s_{m-1}. Induction on m: extend by concatenating a singleton holding g·s_m.
+// g·s_0, …, g·s_{m-1}. It is the container's mapped list, at the map a ↦ g·a.
 // (The permutation layer's `mappedSequenceExists` is the same statement for composition; this
 // is the group's, and it is what makes "every coset is the size of the subgroup" hold BY
 // CONSTRUCTION rather than by a bijection argument.)
@@ -229,211 +240,10 @@ theorem translatedSequenceExists:
 proof
   @generalize-g |
     fix g: Group {
-      @generalize-s |
-        fix s: Seq {
-          // base: vacuous below ZERO — any sequence will do, and a singleton exists.
-          @some-sequence-exists |
-            exists singleton: Seq;
-              at(singleton, ZERO) = g and productUpTo(singleton, succ(ZERO)) = g
-            [using specialize seqSingleton(g)]
-          @base-case |
-            exists translated: Seq; forall j: Nat;
-              lessThan(j, ZERO) -> at(translated, j) = op(g, at(s, j))
-            [by unpacked with-some-sequence]
-          @with-some-sequence |
-            unpack arbitrary: Seq from some-sequence-exists {
-              @vacuous |
-                forall j: Nat; lessThan(j, ZERO) -> at(arbitrary, j) = op(g, at(s, j))
-                [by generalize nothing-below-zero]
-              @nothing-below-zero |
-                fix j: Nat {
-                  @given-below-zero |
-                    assume lessThan(j, ZERO) {
-                      @below-zero |
-                        lessThan(j, ZERO)
-                        [by hypothesis given-below-zero]
-                      @not-below-zero |
-                        not lessThan(j, ZERO)
-                        [using specialize peano.notLessThanZero(j)]
-                      @conclusion-vacuous |
-                        at(arbitrary, j) = op(g, at(s, j))
-                        [using tautology below-zero not-below-zero]
-                    }
-                  @below-zero-implies |
-                    lessThan(j, ZERO) -> at(arbitrary, j) = op(g, at(s, j))
-                    [by discharge given-below-zero]
-                }
-              @conclusion-base-inner |
-                exists translated: Seq; forall j: Nat;
-                  lessThan(j, ZERO) -> at(translated, j) = op(g, at(s, j))
-                [by witness(arbitrary) vacuous]
-            }
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume exists translated: Seq; forall j: Nat;
-                    lessThan(j, k) -> at(translated, j) = op(g, at(s, j)) {
-                  @inductive-hypothesis |
-                    exists translated: Seq; forall j: Nat;
-                      lessThan(j, k) -> at(translated, j) = op(g, at(s, j))
-                    [by hypothesis given-inductive-hypothesis]
-                  @with-prefix |
-                    unpack translated: Seq from inductive-hypothesis {
-                      @prefix-matches |
-                        forall j: Nat; lessThan(j, k) -> at(translated, j) = op(g, at(s, j))
-                        [by hypothesis with-prefix]
-                      // the singleton holding g·s_k, concatenated after the first k entries.
-                      @singleton-exists |
-                        exists singleton: Seq;
-                          at(singleton, ZERO) = op(g, at(s, k)) and
-                          productUpTo(singleton, succ(ZERO)) = op(g, at(s, k))
-                        [using specialize seqSingleton(op(g, at(s, k)))]
-                      @with-singleton |
-                        unpack singleton: Seq from singleton-exists {
-                          @singleton-facts |
-                            at(singleton, ZERO) = op(g, at(s, k)) and
-                            productUpTo(singleton, succ(ZERO)) = op(g, at(s, k))
-                            [by hypothesis with-singleton]
-                          @singleton-head |
-                            at(singleton, ZERO) = op(g, at(s, k))
-                            [by and_lhs singleton-facts]
-                          @joined-exists |
-                            exists joined: Seq;
-                              (forall i: Nat;
-                                 lessThan(i, k) -> at(joined, i) = at(translated, i)) and
-                              (forall i: Nat;
-                                 lessThan(i, succ(ZERO)) ->
-                                 at(joined, add(k, i)) = at(singleton, i)) and
-                              productUpTo(joined, add(k, succ(ZERO))) =
-                                op(productUpTo(translated, k), productUpTo(singleton, succ(ZERO)))
-                            [using specialize seqConcat(translated, singleton, k, succ(ZERO))]
-                          @with-joined |
-                            unpack joined: Seq from joined-exists {
-                              @joined-facts |
-                                (forall i: Nat;
-                                   lessThan(i, k) -> at(joined, i) = at(translated, i)) and
-                                (forall i: Nat;
-                                   lessThan(i, succ(ZERO)) ->
-                                   at(joined, add(k, i)) = at(singleton, i)) and
-                                productUpTo(joined, add(k, succ(ZERO))) =
-                                  op(productUpTo(translated, k), productUpTo(singleton, succ(ZERO)))
-                                [by hypothesis with-joined]
-                              @joined-below |
-                                forall i: Nat; lessThan(i, k) -> at(joined, i) = at(translated, i)
-                                [using tautology joined-facts]
-                              @joined-at-k |
-                                forall i: Nat;
-                                  lessThan(i, succ(ZERO)) ->
-                                  at(joined, add(k, i)) = at(singleton, i)
-                                [using tautology joined-facts]
-                              @zero-below-one |
-                                lessThan(ZERO, succ(ZERO))
-                                [using specialize peano.lessThanSelf(ZERO)]
-                              @joined-head-at-k |
-                                at(joined, add(k, ZERO)) = at(singleton, ZERO)
-                                [using specialize joined-at-k(ZERO) zero-below-one]
-                              @k-plus-zero |
-                                add(k, ZERO) = k
-                                [using specialize peano.addZeroRight(k)]
-                              @joined-at-index-k |
-                                at(joined, k) = at(singleton, ZERO)
-                                [by rewrite k-plus-zero joined-head-at-k]
-                              @joined-value-at-k |
-                                at(joined, k) = op(g, at(s, k))
-                                [using chain joined-at-index-k singleton-head]
-                              @matches-below-succ |
-                                forall j: Nat;
-                                  lessThan(j, succ(k)) -> at(joined, j) = op(g, at(s, j))
-                                [by generalize entry-matches]
-                              @entry-matches |
-                                fix j: Nat {
-                                  @given-below-succ |
-                                    assume lessThan(j, succ(k)) {
-                                      @below-succ |
-                                        lessThan(j, succ(k))
-                                        [by hypothesis given-below-succ]
-                                      @split |
-                                        lessThan(j, k) or j = k
-                                        [using specialize peano.lessThanSuccSplit(j, k) below-succ]
-                                      @conclusion-matches |
-                                        at(joined, j) = op(g, at(s, j))
-                                        case split {
-                                          @when-below |
-                                            assume lessThan(j, k) {
-                                              @below |
-                                                lessThan(j, k)
-                                                [by hypothesis when-below]
-                                              @copied |
-                                                at(joined, j) = at(translated, j)
-                                                [using specialize joined-below(j) below]
-                                              @prefix-at-j |
-                                                at(translated, j) = op(g, at(s, j))
-                                                [using specialize prefix-matches(j) below]
-                                              @conclusion-below |
-                                                at(joined, j) = op(g, at(s, j))
-                                                [using chain copied prefix-at-j]
-                                            }
-                                          @when-at-k |
-                                            assume j = k {
-                                              @at-k |
-                                                j = k
-                                                [by hypothesis when-at-k]
-                                              @conclusion-at-k |
-                                                at(joined, j) = op(g, at(s, j))
-                                                [by rewrite at-k joined-value-at-k]
-                                            }
-                                        }
-                                    }
-                                  @below-succ-implies |
-                                    lessThan(j, succ(k)) -> at(joined, j) = op(g, at(s, j))
-                                    [by discharge given-below-succ]
-                                }
-                              @conclusion-joined |
-                                exists translated2: Seq; forall j: Nat;
-                                  lessThan(j, succ(k)) -> at(translated2, j) = op(g, at(s, j))
-                                [by witness(joined) matches-below-succ]
-                            }
-                          @conclusion-with-singleton |
-                            exists translated2: Seq; forall j: Nat;
-                              lessThan(j, succ(k)) -> at(translated2, j) = op(g, at(s, j))
-                            [by unpacked with-joined]
-                        }
-                      @conclusion-with-prefix |
-                        exists translated2: Seq; forall j: Nat;
-                          lessThan(j, succ(k)) -> at(translated2, j) = op(g, at(s, j))
-                        [by unpacked with-singleton]
-                    }
-                  @conclusion-step |
-                    exists translated: Seq; forall j: Nat;
-                      lessThan(j, succ(k)) -> at(translated, j) = op(g, at(s, j))
-                    [by unpacked with-prefix]
-                }
-              @induction-step-at-k |
-                (exists translated: Seq; forall j: Nat;
-                   lessThan(j, k) -> at(translated, j) = op(g, at(s, j))) ->
-                (exists translated: Seq; forall j: Nat;
-                   lessThan(j, succ(k)) -> at(translated, j) = op(g, at(s, j)))
-                [by discharge given-inductive-hypothesis]
-            }
-          @induction-step-for-all-k |
-            forall k: Nat;
-              (exists translated: Seq; forall j: Nat;
-                 lessThan(j, k) -> at(translated, j) = op(g, at(s, j))) ->
-              (exists translated: Seq; forall j: Nat;
-                 lessThan(j, succ(k)) -> at(translated, j) = op(g, at(s, j)))
-            [by generalize induction-step]
-          @conclusion-for-all-m |
-            forall m: Nat; exists translated: Seq; forall j: Nat;
-              lessThan(j, m) -> at(translated, j) = op(g, at(s, j))
-            [using instantiation induction(
-              (fun m: Nat => exists translated: Seq; forall j: Nat;
-                 lessThan(j, m) -> at(translated, j) = op(g, at(s, j)))) base-case
-              induction-step-for-all-k]
-        }
-      @discharge-s |
+      @conclusion-translated-by-g |
         forall s: Seq; forall m: Nat; exists translated: Seq; forall j: Nat;
           lessThan(j, m) -> at(translated, j) = op(g, at(s, j))
-        [by generalize generalize-s]
+        [using model(SeqIsIndexed) indexed.mappedListExists((fun a: Group => op(g, a)))]
     }
   @conclusion |
     forall g: Group; forall s: Seq; forall m: Nat; exists translated: Seq; forall j: Nat;

@@ -1650,6 +1650,20 @@ ordinary step, guard derived above it, passes; so does hoisting `assume nonzero(
 into its own antecedent. The elaborator could search derived steps here as it does for a
 non-discharged step.
 
+## 63. A schema's FUNCTION argument cannot say that it stays inside a guarded sort
+
+`std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
+is an ordinary sort: `Points`, `SetSeq` and group sequences all cite it. At permutations, where
+`Item` is `Perm` (`Fn where invertible`), the citation
+`indexed.mappedListExists((fun a: Perm => compose(f, a)))` fails inside the transferred proof with
+"cannot discharge the guard premise 'invertible(compose(f, at(s, ZERO)))'". The refusal is right: the
+proof applies `f` to an entry and needs the result in `Item`, and nothing in the citation says the
+map preserves `invertible`. A model's symbol mapping has a place for that (`at -| atIsAPermutation`);
+a schema argument has none.
+
+The cost is `std/permutation/sequence.b4m`'s `mappedSequenceExists`, which repeats the container's
+induction by hand.
+
 ---
 
 # RESOLVED AND REMOVED (ledger)

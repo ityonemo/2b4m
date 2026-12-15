@@ -21,6 +21,7 @@ theory homogeneous <<< "std/function/homogeneous.b4m"
 theory function <<< "std/function.b4m"
 theory element <<< "std/element.b4m"
 theory peano <<< "std/peano.b4m"
+theory indexed <<< "std/peano/indexed.b4m"
 
 sort Element = element.Element
 sort Fn = homogeneous.Fn
@@ -1403,207 +1404,29 @@ proof
 qed
 
 // -- THE IMAGE POINT-LIST ----------------------------------------------------------------------
+// `Points` IS an indexed container, so std/peano/indexed.b4m's list theorems are its own.
+model PointsAreIndexed {
+  indexed.Sort: Points
+  indexed.Item: Element
+  indexed.at: at
+  indexed.indexedSingleton <- pointsSingleton
+  indexed.indexedPrepend <- pointsPrepend
+  indexed.indexedConcat <- pointsConcat
+}
+
 // For a map σ and a point list s there is a list whose first m entries are σ(s₀), …, σ(s_{m−1}).
-// Induction on m: extend by concatenating the singleton holding σ(s_m) after the first m entries
-// (`pointsConcat` at j = m, k = 1). The same shape as
-// `std/group/sequence.b4m`'s `translatedSequenceExists`, and it is what `pointsConcat` was added
-// for — with prepend alone a prefix cannot be grown.
+// The container's mapped list, at the map a ↦ σ(a).
 theorem imagePointsExist:
   forall sigma: Fn; forall s: Points; forall m: Nat; exists t: Points; forall i: Nat;
     lessThan(i, m) -> at(t, i) = apply(sigma, at(s, i))
 proof
   @generalize-sigma |
     fix sigma: Fn {
-      @generalize-s |
-        fix s: Points {
-          // base: nothing is below ZERO, so any list serves — and one exists.
-          @some-list-exists |
-            exists t: Points; at(t, ZERO) = apply(sigma, at(s, ZERO))
-            [using specialize pointsSingleton(apply(sigma, at(s, ZERO)))]
-          @base-case |
-            exists t: Points; forall i: Nat; lessThan(i, ZERO) -> at(t, i) = apply(sigma, at(s, i))
-            [by unpacked with-some-list]
-          @with-some-list |
-            unpack t0: Points from some-list-exists {
-              @vacuous |
-                forall i: Nat; lessThan(i, ZERO) -> at(t0, i) = apply(sigma, at(s, i))
-                [by generalize nothing-below-zero]
-              @nothing-below-zero |
-                fix i: Nat {
-                  @given-below-zero |
-                    assume lessThan(i, ZERO) {
-                      @below-zero |
-                        lessThan(i, ZERO)
-                        [by hypothesis given-below-zero]
-                      @not-below-zero |
-                        not lessThan(i, ZERO)
-                        [using specialize notLessThanZero(i)]
-                      @conclusion-vacuous |
-                        at(t0, i) = apply(sigma, at(s, i))
-                        [using tautology below-zero not-below-zero]
-                    }
-                  @below-zero-implies |
-                    lessThan(i, ZERO) -> at(t0, i) = apply(sigma, at(s, i))
-                    [by discharge given-below-zero]
-                }
-              @conclusion-base-inner |
-                exists t: Points; forall i: Nat;
-                  lessThan(i, ZERO) -> at(t, i) = apply(sigma, at(s, i))
-                [by witness(t0) vacuous]
-            }
-          // step: the singleton holding σ(s_k), concatenated after the first k entries.
-          @induction-step |
-            fix k: Nat {
-              @given-inductive-hypothesis |
-                assume exists t: Points; forall i: Nat;
-                    lessThan(i, k) -> at(t, i) = apply(sigma, at(s, i)) {
-                  @inductive-hypothesis |
-                    exists t: Points; forall i: Nat;
-                      lessThan(i, k) -> at(t, i) = apply(sigma, at(s, i))
-                    [by hypothesis given-inductive-hypothesis]
-                  @with-prefix |
-                    unpack t: Points from inductive-hypothesis {
-                      @prefix-matches |
-                        forall i: Nat; lessThan(i, k) -> at(t, i) = apply(sigma, at(s, i))
-                        [by hypothesis with-prefix]
-                      @singleton-exists |
-                        exists last: Points; at(last, ZERO) = apply(sigma, at(s, k))
-                        [using specialize pointsSingleton(apply(sigma, at(s, k)))]
-                      @with-singleton |
-                        unpack last: Points from singleton-exists {
-                          @singleton-head |
-                            at(last, ZERO) = apply(sigma, at(s, k))
-                            [by hypothesis with-singleton]
-                          @joined-exists |
-                            exists joined: Points;
-                              (forall i: Nat; lessThan(i, k) -> at(joined, i) = at(t, i)) and
-                              (forall i: Nat;
-                                 lessThan(i, succ(ZERO)) -> at(joined, add(k, i)) = at(last, i))
-                            [using specialize pointsConcat(t, last, k, succ(ZERO))]
-                          @with-joined |
-                            unpack joined: Points from joined-exists {
-                              @joined-facts |
-                                (forall i: Nat; lessThan(i, k) -> at(joined, i) = at(t, i)) and
-                                (forall i: Nat;
-                                   lessThan(i, succ(ZERO)) -> at(joined, add(k, i)) = at(last, i))
-                                [by hypothesis with-joined]
-                              @joined-below |
-                                forall i: Nat; lessThan(i, k) -> at(joined, i) = at(t, i)
-                                [by and_lhs joined-facts]
-                              @joined-above |
-                                forall i: Nat;
-                                  lessThan(i, succ(ZERO)) -> at(joined, add(k, i)) = at(last, i)
-                                [by and_rhs joined-facts]
-                              // the new entry sits at index k = k + 0
-                              @zero-below-one |
-                                lessThan(ZERO, succ(ZERO))
-                                [using specialize zeroBelowSucc(ZERO)]
-                              @joined-at-k-plus-zero |
-                                at(joined, add(k, ZERO)) = at(last, ZERO)
-                                [using specialize joined-above(ZERO) zero-below-one]
-                              @k-plus-zero |
-                                add(k, ZERO) = k
-                                [using specialize peano.addZeroRight(k)]
-                              @joined-at-k |
-                                at(joined, k) = at(last, ZERO)
-                                [by rewrite k-plus-zero joined-at-k-plus-zero]
-                              @joined-at-k-is-the-image |
-                                at(joined, k) = apply(sigma, at(s, k))
-                                [using chain joined-at-k singleton-head]
-                              // every index below succ(k) is either below k or is k
-                              @matches-below-succ-k |
-                                forall i: Nat;
-                                  lessThan(i, succ(k)) -> at(joined, i) = apply(sigma, at(s, i))
-                                [by generalize matches-at-i]
-                              @matches-at-i |
-                                fix i: Nat {
-                                  @given-i-below-succ-k |
-                                    assume lessThan(i, succ(k)) {
-                                      @i-below-succ-k |
-                                        lessThan(i, succ(k))
-                                        [by hypothesis given-i-below-succ-k]
-                                      @i-splits |
-                                        lessThan(i, k) or i = k
-                                        [using specialize lessThanSuccSplit(i, k) i-below-succ-k]
-                                      @conclusion-matches-at-i |
-                                        at(joined, i) = apply(sigma, at(s, i))
-                                        case i-splits {
-                                          @when-i-is-in-the-prefix |
-                                            assume lessThan(i, k) {
-                                              @i-below-k |
-                                                lessThan(i, k)
-                                                [by hypothesis when-i-is-in-the-prefix]
-                                              @joined-agrees-with-prefix |
-                                                at(joined, i) = at(t, i)
-                                                [using specialize joined-below(i) i-below-k]
-                                              @prefix-at-i |
-                                                at(t, i) = apply(sigma, at(s, i))
-                                                [using specialize prefix-matches(i) i-below-k]
-                                              @conclusion-prefix-case |
-                                                at(joined, i) = apply(sigma, at(s, i))
-                                                [using chain joined-agrees-with-prefix prefix-at-i]
-                                            }
-                                          @when-i-is-the-new-entry |
-                                            assume i = k {
-                                              @i-is-k |
-                                                i = k
-                                                [by hypothesis when-i-is-the-new-entry]
-                                              @conclusion-new-entry-case |
-                                                at(joined, i) = apply(sigma, at(s, i))
-                                                [by rewrite i-is-k joined-at-k-is-the-image]
-                                            }
-                                        }
-                                    }
-                                  @i-below-succ-k-implies |
-                                    lessThan(i, succ(k)) -> at(joined, i) = apply(sigma, at(s, i))
-                                    [by discharge given-i-below-succ-k]
-                                }
-                              @conclusion-extended-inner |
-                                exists t2: Points; forall i: Nat;
-                                  lessThan(i, succ(k)) -> at(t2, i) = apply(sigma, at(s, i))
-                                [by witness(joined) matches-below-succ-k]
-                            }
-                          @conclusion-with-joined |
-                            exists t2: Points; forall i: Nat;
-                              lessThan(i, succ(k)) -> at(t2, i) = apply(sigma, at(s, i))
-                            [by unpacked with-joined]
-                        }
-                      @conclusion-with-singleton |
-                        exists t2: Points; forall i: Nat;
-                          lessThan(i, succ(k)) -> at(t2, i) = apply(sigma, at(s, i))
-                        [by unpacked with-singleton]
-                    }
-                  @conclusion-step |
-                    exists t: Points; forall i: Nat;
-                      lessThan(i, succ(k)) -> at(t, i) = apply(sigma, at(s, i))
-                    [by unpacked with-prefix]
-                }
-              @induction-step-at-k |
-                (exists t: Points; forall i: Nat;
-                   lessThan(i, k) -> at(t, i) = apply(sigma, at(s, i))) ->
-                (exists t: Points; forall i: Nat;
-                   lessThan(i, succ(k)) -> at(t, i) = apply(sigma, at(s, i)))
-                [by discharge given-inductive-hypothesis]
-            }
-          @induction-step-for-all-k |
-            forall k: Nat;
-              (exists t: Points; forall i: Nat;
-                 lessThan(i, k) -> at(t, i) = apply(sigma, at(s, i))) ->
-              (exists t: Points; forall i: Nat;
-                 lessThan(i, succ(k)) -> at(t, i) = apply(sigma, at(s, i)))
-            [by generalize induction-step]
-          @conclusion-for-all-m |
-            forall m: Nat; exists t: Points; forall i: Nat;
-              lessThan(i, m) -> at(t, i) = apply(sigma, at(s, i))
-            [using instantiation induction(
-              (fun m: Nat => exists t: Points; forall i: Nat;
-                 lessThan(i, m) -> at(t, i) = apply(sigma, at(s, i)))) base-case
-              induction-step-for-all-k]
-        }
-      @discharge-s |
+      @conclusion-image-under-sigma |
         forall s: Points; forall m: Nat; exists t: Points; forall i: Nat;
           lessThan(i, m) -> at(t, i) = apply(sigma, at(s, i))
-        [by generalize generalize-s]
+        [using model(PointsAreIndexed)
+          indexed.mappedListExists((fun a: Element => apply(sigma, a)))]
     }
   @conclusion |
     forall sigma: Fn; forall s: Points; forall m: Nat; exists t: Points; forall i: Nat;

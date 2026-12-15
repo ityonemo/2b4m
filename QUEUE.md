@@ -68,9 +68,6 @@ The pattern, done for homomorphisms: `std/group/isomorphism.b4m` and
 `std/ring/isomorphism.b4m` extend the homomorphism theories, and both first isomorphism
 theorems model them, taking `eta`'s injectivity from the trivial-kernel criterion.
 
-Known candidate: `std/permutation/cycle.b4m`'s `Points` and `std/set/subsets.b4m`'s `SetSeq` restate the
-building axioms of `std/peano/indexed.b4m` without modelling it.
-
 Known candidate: `std/peano/indexed.b4m` has the signature of `std/accessed.b4m` (a sort read by
 `at`), with `Index` fixed to ℕ. `accessed` assumes extensionality and builds nothing; `indexed`
 assumes the building operations and no extensionality. `indexed` could take its sort and `at`
