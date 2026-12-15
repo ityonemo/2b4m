@@ -534,7 +534,7 @@ pub fn addTests(
     // 127, not 128: `std/peano.b4m`'s `noNatIsZeroAndSucc` is cited only within peano.b4m
     // itself (one `specialize` call), so it moved to `lemma` and dropped its `intheory`
     // manifest line -- one fewer declaration in the forwarded count, no mathematics changed.
-    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 129 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 149 declarations, 1 facts proved\n");
     // `--axioms`: what a proof BOTTOMS OUT IN, per theorem — `direct` cites one axiom,
     // `viaLemma` inherits a second through the theorem it cites. A HOLE is an axiom to the
     // kernel, so it is listed and MARKED — and only reachable under --draft, since default

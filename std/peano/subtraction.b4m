@@ -12,6 +12,8 @@
 
 theory peano <<< "std/peano.b4m"
 theory ordering <<< "std/peano/ordering.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory monoid_monus <<< "std/monoid/monus.b4m"
 
 // -- vocabulary -------------------------------------------------------------
 
@@ -96,6 +98,7 @@ intheory aSumBelowGivesADifferenceAbove
 intheory monusFloorsAtZero
 intheory monusSelfVanishes
 intheory monusAtZero
+intheory monusVanishesWhenAtMost
 intheory monusSteps
 intheory monusRisesWithItsMinuend
 intheory theGapDropsByOne
@@ -2067,41 +2070,6 @@ proof
     [by generalize generalize-i]
 qed
 
-// monus(n, n) = ZERO: no slack remains when the index reaches the total. This is what
-// makes the (n+1)-st row empty at bound n, so the shortened rows stop growing exactly where
-// the triangle does.
-theorem monusSelfVanishes: forall n: Nat; monus(n, n) = ZERO
-proof
-  @base-case |
-    monus(ZERO, ZERO) = ZERO
-    [using specialize monusAtZero(ZERO)]
-  @induction-step |
-    fix k: Nat {
-      @given-the-hypothesis |
-        assume monus(k, k) = ZERO {
-          @the-hypothesis |
-            monus(k, k) = ZERO
-            [by hypothesis given-the-hypothesis]
-          @the-gap-steps-down |
-            monus(succ(k), succ(k)) = monus(k, k)
-            [using specialize monusSteps(k, k)]
-          @conclusion-at-succ-k |
-            monus(succ(k), succ(k)) = ZERO
-            [using chain the-gap-steps-down the-hypothesis]
-        }
-      @induction-step-at-k |
-        (monus(k, k) = ZERO) -> (monus(succ(k), succ(k)) = ZERO)
-        [by discharge given-the-hypothesis]
-    }
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (monus(k, k) = ZERO) -> (monus(succ(k), succ(k)) = ZERO)
-    [by generalize induction-step]
-  @conclusion |
-    forall n: Nat; monus(n, n) = ZERO
-    [using instantiation peano.induction((fun z: Nat => monus(z, z) = ZERO)) base-case induction-step-for-all-k]
-qed
-
 // RAISING THE MINUEND RAISES THE DIFFERENCE, while the subtrahend stays inside it:
 // `monus(succ(i), j) = succ(monus(i, j))` for `j <= i`. The bound matters — at `j = succ(i)`
 // the left side is `monus(succ i, succ i) = 0` while the right is `succ(monus(i, succ i)) = 1`.
@@ -2533,537 +2501,184 @@ proof
     [using instantiation peano.induction((fun n: Nat => forall k: Nat; ordering.lessOrEqual(k, n) -> add(monus(n, k), k) = n)) base-case induction-step-for-all-m]
 qed
 
-// MONUS CANCELS AN ADDED SUBTRAHEND: `(n + m) − n = m`, unguarded — the subtrahend is visibly
-// there, so nothing floors. The total counterpart of `subAddCancel`, with the summands in the
-// order the Cauchy product's split reads them.
-//
-// Induction on `n`; the step peels a successor from both the sum and the subtrahend.
-theorem monusCancelsAnAddedSubtrahend: forall m: Nat; forall n: Nat;
-  monus(add(n, m), n) = m
+// i ∸ (i + gap) = 0: the descent runs the minuend out first.
+lemma monusVanishesAcrossAGap: forall i: Nat; forall gap: Nat; monus(i, add(i, gap)) = ZERO
 proof
-  @the-monus-base |
-    forall i: Nat; monus(i, ZERO) = i
-    [by cite monusAtZero]
-  @the-monus-step |
-    forall i, j: Nat; monus(succ(i), succ(j)) = monus(i, j)
-    [by cite monusSteps]
-  @adding-nothing-on-the-left |
-    forall n1: Nat; add(ZERO, n1) = n1
-    [using import(peano) addZeroLeft]
-  @adding-a-successor-on-the-left |
-    forall n1, n2: Nat; add(succ(n1), n2) = succ(add(n1, n2))
-    [using import(peano) addSuccLeft]
-  @generalize-m |
-    fix m: Nat {
-      // base: (0 + m) − 0 = m.
-      @the-sum-at-zero |
-        add(ZERO, m) = m
-        [using specialize adding-nothing-on-the-left(m)]
-      @monus-by-zero |
-        monus(m, ZERO) = m
-        [using specialize the-monus-base(m)]
-      @base-case |
-        monus(add(ZERO, m), ZERO) = m
-        [using simplify the-sum-at-zero monus-by-zero]
-      // step: (succ(n) + m) − succ(n) = (n + m) − n.
-      @induction-step |
-        fix k: Nat {
-          @given-inductive-hypothesis |
-            assume monus(add(k, m), k) = m {
-              @inductive-hypothesis |
-                monus(add(k, m), k) = m
-                [by hypothesis given-inductive-hypothesis]
-              @the-sum-peels |
-                add(succ(k), m) = succ(add(k, m))
-                [using specialize adding-a-successor-on-the-left(k, m)]
-              @the-monus-peels |
-                monus(succ(add(k, m)), succ(k)) = monus(add(k, m), k)
-                [using specialize the-monus-step(add(k, m), k)]
-              @the-peeled-value |
-                monus(succ(add(k, m)), succ(k)) = m
-                [using chain the-monus-peels inductive-hypothesis]
-              @conclusion-at-the-raised-subtrahend |
-                monus(add(succ(k), m), succ(k)) = m
-                [by rewrite the-sum-peels the-peeled-value]
+  @generalize-base-gap |
+    fix gap: Nat {
+      @nothing-is-added |
+        add(ZERO, gap) = gap
+        [using specialize peano.addZeroLeft(gap)]
+      @zero-or-not |
+        gap = ZERO or gap != ZERO
+        [using tautology]
+      @zero-minus-the-gap |
+        monus(ZERO, gap) = ZERO
+        case zero-or-not {
+          @when-zero |
+            assume gap = ZERO {
+              @the-gap-is-zero |
+                gap = ZERO
+                [by hypothesis when-zero]
+              @nothing-removed |
+                monus(ZERO, ZERO) = ZERO
+                [using specialize monusAtZero(ZERO)]
+              @conclusion-when-zero |
+                monus(ZERO, gap) = ZERO
+                [using simplify the-gap-is-zero nothing-removed]
             }
-          @induction-step-at-k |
-            monus(add(k, m), k) = m -> monus(add(succ(k), m), succ(k)) = m
-            [by discharge given-inductive-hypothesis]
+          @when-nonzero |
+            assume gap != ZERO {
+              @the-gap-is-nonzero |
+                gap != ZERO
+                [by hypothesis when-nonzero]
+              @conclusion-when-nonzero |
+                monus(ZERO, gap) = ZERO
+                [using specialize monusFloorsAtZero(gap) the-gap-is-nonzero]
+            }
         }
-      @induction-step-for-all-k |
-        forall k: Nat;
-          monus(add(k, m), k) = m -> monus(add(succ(k), m), succ(k)) = m
-        [by generalize induction-step]
-      @conclusion-for-all-n |
-        forall n: Nat; monus(add(n, m), n) = m
-        [using instantiation peano.induction((fun n: Nat => monus(add(n, m), n) = m)) base-case induction-step-for-all-k]
+      @base-at-gap |
+        monus(ZERO, add(ZERO, gap)) = ZERO
+        [using simplify nothing-is-added zero-minus-the-gap]
     }
+  @base-case |
+    forall gap: Nat; monus(ZERO, add(ZERO, gap)) = ZERO
+    [by generalize generalize-base-gap]
+  @generalize-k |
+    fix k: Nat {
+      @given-at-k |
+        assume forall gap: Nat; monus(k, add(k, gap)) = ZERO {
+          @inductive-hypothesis |
+            forall gap: Nat; monus(k, add(k, gap)) = ZERO
+            [by hypothesis given-at-k]
+          @generalize-gap |
+            fix gap: Nat {
+              @the-successor-comes-out |
+                add(succ(k), gap) = succ(add(k, gap))
+                [using specialize peano.addSuccLeft(k, gap)]
+              @both-step-down |
+                monus(succ(k), succ(add(k, gap))) = monus(k, add(k, gap))
+                [using specialize monusSteps(k, add(k, gap))]
+              @at-the-gap |
+                monus(k, add(k, gap)) = ZERO
+                [using specialize inductive-hypothesis(gap)]
+              @step-at-gap |
+                monus(succ(k), add(succ(k), gap)) = ZERO
+                [using simplify the-successor-comes-out both-step-down at-the-gap]
+            }
+          @step-for-every-gap |
+            forall gap: Nat; monus(succ(k), add(succ(k), gap)) = ZERO
+            [by generalize generalize-gap]
+        }
+      @step-at-k |
+        (forall gap: Nat; monus(k, add(k, gap)) = ZERO) -> (forall gap: Nat; monus(succ(k), add(succ(k), gap)) = ZERO)
+        [by discharge given-at-k]
+    }
+  @induction-step |
+    forall k: Nat; (forall gap: Nat; monus(k, add(k, gap)) = ZERO) -> (forall gap: Nat; monus(succ(k), add(succ(k), gap)) = ZERO)
+    [by generalize generalize-k]
+  @conclusion |
+    forall i: Nat; forall gap: Nat; monus(i, add(i, gap)) = ZERO
+    [using instantiation peano.induction((fun i: Nat => forall gap: Nat; monus(i, add(i, gap)) = ZERO)) base-case induction-step]
+qed
+
+// i ∸ j = 0 where i <= j.
+theorem monusVanishesWhenAtMost: forall i, j: Nat; lessOrEqual(i, j) -> monus(i, j) = ZERO
+proof
+  @generalize-i |
+    fix i: Nat {
+      @generalize-j |
+        fix j: Nat {
+          @given-at-most |
+            assume lessOrEqual(i, j) {
+              @at-most |
+                lessOrEqual(i, j)
+                [by hypothesis given-at-most]
+              @the-gap-law |
+                lessOrEqual(i, j) iff (exists gap: Nat; add(i, gap) = j)
+                [using specialize ordering.lessOrEqualIsGapExistential(i, j)]
+              @has-a-gap |
+                exists gap: Nat; add(i, gap) = j
+                [using tautology the-gap-law at-most]
+              @with-gap |
+                unpack gap: Nat from has-a-gap {
+                  @the-gap |
+                    add(i, gap) = j
+                    [by hypothesis with-gap]
+                  @vanishes-across-it |
+                    monus(i, add(i, gap)) = ZERO
+                    [using specialize monusVanishesAcrossAGap(i, gap)]
+                  @conclusion-in-gap |
+                    monus(i, j) = ZERO
+                    [by rewrite the-gap vanishes-across-it]
+                }
+              @conclusion-when-at-most |
+                monus(i, j) = ZERO
+                [by unpacked with-gap]
+            }
+          @conclusion-at-j |
+            lessOrEqual(i, j) -> monus(i, j) = ZERO
+            [by discharge given-at-most]
+        }
+      @conclusion-for-every-j |
+        forall j: Nat; lessOrEqual(i, j) -> monus(i, j) = ZERO
+        [by generalize generalize-j]
+    }
+  @conclusion |
+    forall i, j: Nat; lessOrEqual(i, j) -> monus(i, j) = ZERO
+    [by generalize generalize-i]
+qed
+
+// -- ℕ under addition is an ordered commutative monoid with a monus ---------------------------------
+// `monus` is computed by its clauses here; what a monus does in any such monoid is read off from
+// std/monoid/monus.b4m.
+model NatIsAMonoidWithMonus {
+  monoid.Monoid: Nat
+  monoid.E: ZERO
+  monoid.op: add
+  monoid.opIsAssociative <- peano.addIsAssociative
+  monoid.opIdentityLeft <- peano.addZeroLeft
+  monoid.opIdentityRight <- peano.addZeroRight
+  monoid.opIsCommutative <- peano.addIsCommutative
+  monoid_monus.lessThan: lessThan
+  monoid_monus.lessOrEqualIsGapExistential <- ordering.lessOrEqualIsGapExistential
+  monoid_monus.lessOrEqualTotal <- ordering.lessOrEqualTotal
+  monoid_monus.opCancelLeft <- peano.addCancelLeft
+  monoid_monus.monus: monus
+  monoid_monus.monusRecoversTheMinuend <- monusThenAddRecoversTheMinuend
+  monoid_monus.monusFloorsAtTheIdentity <- monusVanishesWhenAtMost
+}
+
+// n ∸ n = 0.
+theorem monusSelfVanishes: forall n: Nat; monus(n, n) = ZERO
+proof
+  @conclusion |
+    forall n: Nat; monus(n, n) = ZERO
+    [using model(NatIsAMonoidWithMonus) monoid_monus.monusSelfVanishes]
+qed
+
+// (n + m) ∸ n = m.
+theorem monusCancelsAnAddedSubtrahend: forall m: Nat; forall n: Nat; monus(add(n, m), n) = m
+proof
   @conclusion |
     forall m: Nat; forall n: Nat; monus(add(n, m), n) = m
-    [by generalize generalize-m]
+    [using model(NatIsAMonoidWithMonus) monoid_monus.monusCancelsAnAddedSubtrahend]
 qed
 
-// MONUS NEVER EXCEEDS ITS MINUEND: taking something away cannot leave more. Induction on the
-// subtrahend; at zero it is an equality, and each further step can only shrink.
-theorem monusNeverExceedsItsMinuend: forall n: Nat; forall k: Nat;
-  ordering.lessOrEqual(monus(n, k), n)
+// n ∸ k <= n.
+theorem monusNeverExceedsItsMinuend: forall n: Nat; forall k: Nat; lessOrEqual(monus(n, k), n)
 proof
-  @the-monus-base |
-    forall i: Nat; monus(i, ZERO) = i
-    [by cite monusAtZero]
-  @the-monus-step |
-    forall i, j2: Nat; monus(succ(i), succ(j2)) = monus(i, j2)
-    [by cite monusSteps]
-  @the-monus-floor |
-    forall j2: Nat; j2 != ZERO -> monus(ZERO, j2) = ZERO
-    [by cite monusFloorsAtZero]
-  @at-most-is-reflexive |
-    forall n1: Nat; ordering.lessOrEqual(n1, n1)
-    [using import(ordering) lessOrEqualRefl]
-  @a-nat-is-under-its-successor |
-    forall n1: Nat; ordering.lessOrEqual(n1, succ(n1))
-    [using import(ordering) aNatIsAtMostItsSuccessor]
-  @at-most-is-transitive |
-    forall n1, n2, n3: Nat;
-      ordering.lessOrEqual(n1, n2) -> ordering.lessOrEqual(n2, n3) ->
-      ordering.lessOrEqual(n1, n3)
-    [using import(ordering) lessOrEqualTransitive]
-  @zero-or-succ |
-    forall n1: Nat; n1 = ZERO or (exists m: Nat; n1 = succ(m))
-    [by cite zeroOrSucc]
-  @a-successor-is-nonzero |
-    forall n1: Nat; succ(n1) != ZERO
-    [using import(peano) succNotZero]
-  // induction on the MINUEND with the subtrahend quantified inside
-  @base-case |
-    forall k: Nat; ordering.lessOrEqual(monus(ZERO, k), ZERO)
-    [by generalize generalize-k-at-base]
-  @generalize-k-at-base |
-    fix k: Nat {
-      @k-is-zero-or-a-successor |
-        k = ZERO or (exists k2: Nat; k = succ(k2))
-        [using specialize zero-or-succ(k)]
-      @the-left-side-is-zero |
-        monus(ZERO, k) = ZERO
-        [by common_conclusion k-is-zero-or-a-successor when-k-is-zero when-k-is-a-successor]
-      @when-k-is-zero |
-        assume k = ZERO {
-          @k-vanishes |
-            k = ZERO
-            [by hypothesis when-k-is-zero]
-          @monus-zero-by-zero |
-            monus(ZERO, ZERO) = ZERO
-            [using specialize the-monus-base(ZERO)]
-          @conclusion-k-zero |
-            monus(ZERO, k) = ZERO
-            [by rewrite k-vanishes monus-zero-by-zero]
-        }
-      @when-k-is-a-successor |
-        assume exists k2: Nat; k = succ(k2) {
-          @k-has-a-predecessor |
-            exists k2: Nat; k = succ(k2)
-            [by hypothesis when-k-is-a-successor]
-          @with-k-predecessor |
-            unpack k6: Nat from k-has-a-predecessor {
-              @k-is-succ-k6 |
-                k = succ(k6)
-                [by hypothesis with-k-predecessor]
-              @succ-k6-is-nonzero |
-                succ(k6) != ZERO
-                [using specialize a-successor-is-nonzero(k6)]
-              @monus-zero-floors |
-                monus(ZERO, succ(k6)) = ZERO
-                [using specialize the-monus-floor(succ(k6)) succ-k6-is-nonzero]
-              @conclusion-with-k-predecessor |
-                monus(ZERO, k) = ZERO
-                [by rewrite k-is-succ-k6 monus-zero-floors]
-            }
-          @conclusion-when-successor |
-            monus(ZERO, k) = ZERO
-            [by unpacked with-k-predecessor]
-        }
-      @zero-is-under-zero |
-        ordering.lessOrEqual(ZERO, ZERO)
-        [using specialize at-most-is-reflexive(ZERO)]
-      @conclusion-at-k-base |
-        ordering.lessOrEqual(monus(ZERO, k), ZERO)
-        [by rewrite the-left-side-is-zero zero-is-under-zero]
-    }
-  @induction-step |
-    fix m: Nat {
-      @given-inductive-hypothesis |
-        assume forall k: Nat; ordering.lessOrEqual(monus(m, k), m) {
-          @inductive-hypothesis |
-            forall k: Nat; ordering.lessOrEqual(monus(m, k), m)
-            [by hypothesis given-inductive-hypothesis]
-          @the-step-holds-for-all-k |
-            forall k: Nat; ordering.lessOrEqual(monus(succ(m), k), succ(m))
-            [by generalize generalize-k-at-step]
-          @generalize-k-at-step |
-            fix k: Nat {
-              @k-is-zero-or-a-successor-at-step |
-                k = ZERO or (exists k2: Nat; k = succ(k2))
-                [using specialize zero-or-succ(k)]
-              @the-two-cases |
-                ordering.lessOrEqual(monus(succ(m), k), succ(m))
-                [by common_conclusion k-is-zero-or-a-successor-at-step when-k-is-zero-at-step when-k-is-a-successor-at-step]
-              @when-k-is-zero-at-step |
-                assume k = ZERO {
-                  @k-vanishes-at-step |
-                    k = ZERO
-                    [by hypothesis when-k-is-zero-at-step]
-                  @monus-by-nothing |
-                    monus(succ(m), ZERO) = succ(m)
-                    [using specialize the-monus-base(succ(m))]
-                  @the-minuend-is-under-itself |
-                    ordering.lessOrEqual(succ(m), succ(m))
-                    [using specialize at-most-is-reflexive(succ(m))]
-                  @the-bound-at-nothing |
-                    ordering.lessOrEqual(monus(succ(m), ZERO), succ(m))
-                    [by rewrite monus-by-nothing the-minuend-is-under-itself]
-                  @conclusion-k-zero-at-step |
-                    ordering.lessOrEqual(monus(succ(m), k), succ(m))
-                    [by rewrite k-vanishes-at-step the-bound-at-nothing]
-                }
-              @when-k-is-a-successor-at-step |
-                assume exists k2: Nat; k = succ(k2) {
-                  @k-has-a-predecessor-at-step |
-                    exists k2: Nat; k = succ(k2)
-                    [by hypothesis when-k-is-a-successor-at-step]
-                  @with-k-predecessor-at-step |
-                    unpack k7: Nat from k-has-a-predecessor-at-step {
-                      @k-is-succ-k7 |
-                        k = succ(k7)
-                        [by hypothesis with-k-predecessor-at-step]
-                      @the-monus-peels |
-                        monus(succ(m), succ(k7)) = monus(m, k7)
-                        [using specialize the-monus-step(m, k7)]
-                      @the-peeled-value-is-under-m |
-                        ordering.lessOrEqual(monus(m, k7), m)
-                        [using specialize inductive-hypothesis(k7)]
-                      @m-is-under-its-successor |
-                        ordering.lessOrEqual(m, succ(m))
-                        [using specialize a-nat-is-under-its-successor(m)]
-                      @the-peeled-value-is-under-succ-m |
-                        ordering.lessOrEqual(monus(m, k7), succ(m))
-                        [using specialize at-most-is-transitive(monus(m, k7), m, succ(m)) the-peeled-value-is-under-m m-is-under-its-successor]
-                      @the-bound-at-succ-k7 |
-                        ordering.lessOrEqual(monus(succ(m), succ(k7)), succ(m))
-                        [by rewrite the-monus-peels the-peeled-value-is-under-succ-m]
-                      @conclusion-with-k-predecessor-at-step |
-                        ordering.lessOrEqual(monus(succ(m), k), succ(m))
-                        [by rewrite k-is-succ-k7 the-bound-at-succ-k7]
-                    }
-                  @conclusion-when-successor-at-step |
-                    ordering.lessOrEqual(monus(succ(m), k), succ(m))
-                    [by unpacked with-k-predecessor-at-step]
-                }
-            }
-        }
-      @induction-step-at-m |
-        (forall k: Nat; ordering.lessOrEqual(monus(m, k), m)) ->
-          (forall k: Nat; ordering.lessOrEqual(monus(succ(m), k), succ(m)))
-        [by discharge given-inductive-hypothesis]
-    }
-  @induction-step-for-all-m |
-    forall m: Nat;
-      (forall k: Nat; ordering.lessOrEqual(monus(m, k), m)) ->
-      (forall k: Nat; ordering.lessOrEqual(monus(succ(m), k), succ(m)))
-    [by generalize induction-step]
   @conclusion |
-    forall n: Nat; forall k: Nat; ordering.lessOrEqual(monus(n, k), n)
-    [using instantiation peano.induction((fun n: Nat => forall k: Nat; ordering.lessOrEqual(monus(n, k), n))) base-case induction-step-for-all-m]
+    forall n: Nat; forall k: Nat; lessOrEqual(monus(n, k), n)
+    [using model(NatIsAMonoidWithMonus) monoid_monus.monusNeverExceedsItsMinuend]
 qed
 
-// MONUS IS ANTITONE IN ITS SUBTRAHEND: taking more away leaves no more behind. Unguarded —
-// where the subtrahend overruns, both sides floor at zero and the inequality still holds.
-//
-// Induction on the MINUEND with both subtrahends quantified inside: the step peels a successor
-// from the minuend and from each subtrahend, so the hypothesis is needed at the predecessors.
-theorem monusIsAntitoneInItsSubtrahend: forall n: Nat; forall j, k: Nat;
-  ordering.lessOrEqual(j, k) ->
-  ordering.lessOrEqual(monus(n, k), monus(n, j))
+// Taking away more leaves less.
+theorem monusIsAntitoneInItsSubtrahend: forall n: Nat; forall j, k: Nat; lessOrEqual(j, k) -> lessOrEqual(monus(n, k), monus(n, j))
 proof
-  @the-monus-base |
-    forall i: Nat; monus(i, ZERO) = i
-    [by cite monusAtZero]
-  @the-monus-step |
-    forall i, j2: Nat; monus(succ(i), succ(j2)) = monus(i, j2)
-    [by cite monusSteps]
-  @the-monus-floor |
-    forall j2: Nat; j2 != ZERO -> monus(ZERO, j2) = ZERO
-    [by cite monusFloorsAtZero]
-  @zero-is-least |
-    forall m1: Nat; ordering.lessOrEqual(ZERO, m1)
-    [using import(ordering) zeroIsAtMostAnything]
-  @a-raised-bound-reflects |
-    forall m1, m2: Nat;
-      ordering.lessOrEqual(succ(m1), succ(m2)) -> ordering.lessOrEqual(m1, m2)
-    [using import(ordering) succReflectsAtMost]
-  @no-successor-fits-under-zero |
-    forall m1: Nat; not ordering.lessOrEqual(succ(m1), ZERO)
-    [using import(ordering) noSuccessorIsAtMostZero]
-  @zero-or-succ |
-    forall m1: Nat; m1 = ZERO or (exists m: Nat; m1 = succ(m))
-    [by cite zeroOrSucc]
-  @a-successor-is-nonzero |
-    forall m1: Nat; succ(m1) != ZERO
-    [using import(peano) succNotZero]
-  @the-monus-is-under-the-minuend |
-    forall n2: Nat; forall k2: Nat; ordering.lessOrEqual(monus(n2, k2), n2)
-    [by cite monusNeverExceedsItsMinuend]
-  @base-case |
-    forall j, k: Nat;
-      ordering.lessOrEqual(j, k) ->
-      ordering.lessOrEqual(monus(ZERO, k), monus(ZERO, j))
-    [by generalize generalize-j-at-base]
-  @generalize-j-at-base |
-    fix j: Nat {
-      @generalize-k-at-base |
-        fix k: Nat {
-          @given-j-under-k-at-base |
-            assume ordering.lessOrEqual(j, k) {
-              // at minuend zero the left side is zero whatever k is, and zero is least.
-              @the-left-is-zero-or-the-minuend |
-                k = ZERO or (exists k2: Nat; k = succ(k2))
-                [using specialize zero-or-succ(k)]
-              @the-left-side-is-zero |
-                monus(ZERO, k) = ZERO
-                [by common_conclusion the-left-is-zero-or-the-minuend when-k-is-zero-at-base when-k-is-a-successor-at-base]
-              @when-k-is-zero-at-base |
-                assume k = ZERO {
-                  @k-vanishes-at-base |
-                    k = ZERO
-                    [by hypothesis when-k-is-zero-at-base]
-                  @monus-zero-by-zero |
-                    monus(ZERO, ZERO) = ZERO
-                    [using specialize the-monus-base(ZERO)]
-                  @conclusion-k-zero-at-base |
-                    monus(ZERO, k) = ZERO
-                    [by rewrite k-vanishes-at-base monus-zero-by-zero]
-                }
-              @when-k-is-a-successor-at-base |
-                assume exists k2: Nat; k = succ(k2) {
-                  @k-has-a-predecessor-at-base |
-                    exists k2: Nat; k = succ(k2)
-                    [by hypothesis when-k-is-a-successor-at-base]
-                  @with-k-predecessor-at-base |
-                    unpack k5: Nat from k-has-a-predecessor-at-base {
-                      @k-is-succ-k5 |
-                        k = succ(k5)
-                        [by hypothesis with-k-predecessor-at-base]
-                      @succ-k5-is-nonzero |
-                        succ(k5) != ZERO
-                        [using specialize a-successor-is-nonzero(k5)]
-                      @monus-zero-floors |
-                        monus(ZERO, succ(k5)) = ZERO
-                        [using specialize the-monus-floor(succ(k5)) succ-k5-is-nonzero]
-                      @conclusion-k-successor-at-base |
-                        monus(ZERO, k) = ZERO
-                        [by rewrite k-is-succ-k5 monus-zero-floors]
-                    }
-                  @conclusion-when-successor-at-base |
-                    monus(ZERO, k) = ZERO
-                    [by unpacked with-k-predecessor-at-base]
-                }
-              @zero-is-under-the-right |
-                ordering.lessOrEqual(ZERO, monus(ZERO, j))
-                [using specialize zero-is-least(monus(ZERO, j))]
-              @conclusion-base-at-j-and-k |
-                ordering.lessOrEqual(monus(ZERO, k), monus(ZERO, j))
-                [by rewrite the-left-side-is-zero zero-is-under-the-right]
-            }
-          @conclusion-at-k-base |
-            ordering.lessOrEqual(j, k) ->
-              ordering.lessOrEqual(monus(ZERO, k), monus(ZERO, j))
-            [by discharge given-j-under-k-at-base]
-        }
-      @discharge-k-at-base |
-        forall k: Nat;
-          ordering.lessOrEqual(j, k) ->
-          ordering.lessOrEqual(monus(ZERO, k), monus(ZERO, j))
-        [by generalize generalize-k-at-base]
-    }
-  @induction-step |
-    fix m: Nat {
-      @given-inductive-hypothesis |
-        assume forall j, k: Nat;
-          ordering.lessOrEqual(j, k) ->
-          ordering.lessOrEqual(monus(m, k), monus(m, j)) {
-          @inductive-hypothesis |
-            forall j, k: Nat;
-              ordering.lessOrEqual(j, k) ->
-              ordering.lessOrEqual(monus(m, k), monus(m, j))
-            [by hypothesis given-inductive-hypothesis]
-          @the-step-holds-for-all |
-            forall j, k: Nat;
-              ordering.lessOrEqual(j, k) ->
-              ordering.lessOrEqual(monus(succ(m), k), monus(succ(m), j))
-            [by generalize generalize-j-at-step]
-          @generalize-j-at-step |
-            fix j: Nat {
-              @generalize-k-at-step |
-                fix k: Nat {
-                  @given-j-under-k |
-                    assume ordering.lessOrEqual(j, k) {
-                      @j-under-k |
-                        ordering.lessOrEqual(j, k)
-                        [by hypothesis given-j-under-k]
-                      // split on j: at zero the right side is the whole minuend.
-                      @j-is-zero-or-a-successor |
-                        j = ZERO or (exists j2: Nat; j = succ(j2))
-                        [using specialize zero-or-succ(j)]
-                      @the-two-cases |
-                        ordering.lessOrEqual(monus(succ(m), k), monus(succ(m), j))
-                        [by common_conclusion j-is-zero-or-a-successor when-j-is-zero when-j-is-a-successor]
-                      @when-j-is-zero |
-                        assume j = ZERO {
-                          @j-vanishes |
-                            j = ZERO
-                            [by hypothesis when-j-is-zero]
-                          // monus(succ m, 0) = succ m, and anything monus'd is at most that
-                          @the-right-is-the-minuend |
-                            monus(succ(m), ZERO) = succ(m)
-                            [using specialize the-monus-base(succ(m))]
-                          @the-left-is-under-the-minuend |
-                            ordering.lessOrEqual(monus(succ(m), k), succ(m))
-                            [using specialize the-monus-is-under-the-minuend(succ(m), k)]
-                          @the-left-is-under-the-right-at-zero |
-                            ordering.lessOrEqual(monus(succ(m), k),
-                              monus(succ(m), ZERO))
-                            [by rewrite the-right-is-the-minuend the-left-is-under-the-minuend]
-                          @conclusion-when-j-zero |
-                            ordering.lessOrEqual(monus(succ(m), k),
-                              monus(succ(m), j))
-                            [by rewrite j-vanishes the-left-is-under-the-right-at-zero]
-                        }
-                      @when-j-is-a-successor |
-                        assume exists j2: Nat; j = succ(j2) {
-                          @j-has-a-predecessor |
-                            exists j2: Nat; j = succ(j2)
-                            [by hypothesis when-j-is-a-successor]
-                          @with-j-predecessor |
-                            unpack j5: Nat from j-has-a-predecessor {
-                              @j-is-succ-j5 |
-                                j = succ(j5)
-                                [by hypothesis with-j-predecessor]
-                              // j <= k and j = succ(j5), so k is a successor too
-                              @succ-j5-under-k |
-                                ordering.lessOrEqual(succ(j5), k)
-                                [by rewrite j-is-succ-j5 j-under-k]
-                              @k-is-zero-or-a-successor |
-                                k = ZERO or (exists k2: Nat; k = succ(k2))
-                                [using specialize zero-or-succ(k)]
-                              @the-inner-cases |
-                                ordering.lessOrEqual(monus(succ(m), k),
-                                  monus(succ(m), succ(j5)))
-                                [by common_conclusion k-is-zero-or-a-successor when-k-is-zero-impossible when-k-is-a-successor]
-                              @when-k-is-zero-impossible |
-                                assume k = ZERO {
-                                  @k-vanishes |
-                                    k = ZERO
-                                    [by hypothesis when-k-is-zero-impossible]
-                                  @succ-j5-under-zero |
-                                    ordering.lessOrEqual(succ(j5), ZERO)
-                                    [by rewrite k-vanishes succ-j5-under-k]
-                                  @succ-j5-cannot-fit |
-                                    not ordering.lessOrEqual(succ(j5), ZERO)
-                                    [using specialize no-successor-fits-under-zero(j5)]
-                                  @conclusion-impossible |
-                                    ordering.lessOrEqual(monus(succ(m), k),
-                                      monus(succ(m), succ(j5)))
-                                    [by ex_falso succ-j5-under-zero succ-j5-cannot-fit]
-                                }
-                              @when-k-is-a-successor |
-                                assume exists k2: Nat; k = succ(k2) {
-                                  @k-has-a-predecessor |
-                                    exists k2: Nat; k = succ(k2)
-                                    [by hypothesis when-k-is-a-successor]
-                                  @with-k-predecessor |
-                                    unpack k5: Nat from k-has-a-predecessor {
-                                      @k-is-succ-k5 |
-                                        k = succ(k5)
-                                        [by hypothesis with-k-predecessor]
-                                      @succ-j5-under-succ-k5 |
-                                        ordering.lessOrEqual(succ(j5), succ(k5))
-                                        [by rewrite k-is-succ-k5 succ-j5-under-k]
-                                      @j5-under-k5 |
-                                        ordering.lessOrEqual(j5, k5)
-                                        [using specialize a-raised-bound-reflects(j5, k5) succ-j5-under-succ-k5]
-                                      @the-hypothesis-applies |
-                                        ordering.lessOrEqual(monus(m, k5), monus(m, j5))
-                                        [using specialize inductive-hypothesis(j5, k5) j5-under-k5]
-                                      // both sides peel
-                                      @the-left-peels |
-                                        monus(succ(m), succ(k5)) = monus(m, k5)
-                                        [using specialize the-monus-step(m, k5)]
-                                      @the-right-peels |
-                                        monus(succ(m), succ(j5)) = monus(m, j5)
-                                        [using specialize the-monus-step(m, j5)]
-                                      @the-peeled-bound |
-                                        ordering.lessOrEqual(monus(succ(m), succ(k5)),
-                                          monus(m, j5))
-                                        [by rewrite the-left-peels the-hypothesis-applies]
-                                      @the-bound-at-succ |
-                                        ordering.lessOrEqual(monus(succ(m), succ(k5)),
-                                          monus(succ(m), succ(j5)))
-                                        [by rewrite the-right-peels the-peeled-bound]
-                                      @conclusion-with-k-predecessor |
-                                        ordering.lessOrEqual(monus(succ(m), k),
-                                          monus(succ(m), succ(j5)))
-                                        [by rewrite k-is-succ-k5 the-bound-at-succ]
-                                    }
-                                  @conclusion-when-k-successor |
-                                    ordering.lessOrEqual(monus(succ(m), k),
-                                      monus(succ(m), succ(j5)))
-                                    [by unpacked with-k-predecessor]
-                                }
-                              @conclusion-with-j-predecessor |
-                                ordering.lessOrEqual(monus(succ(m), k),
-                                  monus(succ(m), j))
-                                [by rewrite j-is-succ-j5 the-inner-cases]
-                            }
-                          @conclusion-when-j-successor |
-                            ordering.lessOrEqual(monus(succ(m), k),
-                              monus(succ(m), j))
-                            [by unpacked with-j-predecessor]
-                        }
-                    }
-                  @conclusion-at-k-step |
-                    ordering.lessOrEqual(j, k) ->
-                      ordering.lessOrEqual(monus(succ(m), k), monus(succ(m), j))
-                    [by discharge given-j-under-k]
-                }
-              @discharge-k-at-step |
-                forall k: Nat;
-                  ordering.lessOrEqual(j, k) ->
-                  ordering.lessOrEqual(monus(succ(m), k), monus(succ(m), j))
-                [by generalize generalize-k-at-step]
-            }
-        }
-      @induction-step-at-m |
-        (forall j, k: Nat;
-          ordering.lessOrEqual(j, k) ->
-          ordering.lessOrEqual(monus(m, k), monus(m, j))) ->
-          (forall j, k: Nat;
-          ordering.lessOrEqual(j, k) ->
-          ordering.lessOrEqual(monus(succ(m), k), monus(succ(m), j)))
-        [by discharge given-inductive-hypothesis]
-    }
-  @induction-step-for-all-m |
-    forall m: Nat;
-      (forall j, k: Nat;
-      ordering.lessOrEqual(j, k) ->
-      ordering.lessOrEqual(monus(m, k), monus(m, j))) ->
-      (forall j, k: Nat;
-      ordering.lessOrEqual(j, k) ->
-      ordering.lessOrEqual(monus(succ(m), k), monus(succ(m), j)))
-    [by generalize induction-step]
   @conclusion |
-    forall n: Nat; forall j, k: Nat;
-      ordering.lessOrEqual(j, k) ->
-      ordering.lessOrEqual(monus(n, k), monus(n, j))
-    [using instantiation peano.induction((fun n: Nat => forall j, k: Nat; ordering.lessOrEqual(j, k) -> ordering.lessOrEqual(monus(n, k), monus(n, j)))) base-case induction-step-for-all-m]
+    forall n: Nat; forall j, k: Nat; lessOrEqual(j, k) -> lessOrEqual(monus(n, k), monus(n, j))
+    [using model(NatIsAMonoidWithMonus) monoid_monus.monusIsAntitoneInItsSubtrahend]
 qed
 
 // A SUM BELOW THE MINUEND LEAVES ROOM AFTER SUBTRACTING: `m1 + m2 < n` gives `m1 < n − m2`.
