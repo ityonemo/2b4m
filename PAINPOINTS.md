@@ -1662,7 +1662,7 @@ fixture AND a negative control, in `tests/cases/sorts/`.
 
 ## 36. An AXIOM may write a guarded term unguarded; a PROOF instantiating it may not
 
-`std/nested-sum.b4m` states its own recurrence with an unguarded guarded operation:
+`std/peano/nested-sum.b4m` states its own recurrence with an unguarded guarded operation:
 
 ```2b4m
 oper sub(a: Nat, b: Nat) => Nat requires ordering.lessOrEqual(b, a)   // std/peano/subtraction.b4m
