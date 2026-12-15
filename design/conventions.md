@@ -70,9 +70,11 @@ Imports still come first — they are not exposition.
 Not required, but expect an LLM to be prompted with a comment block and asked whether the
 theorem below it is correct.
 
-- Every theorem gets a **strategy comment**: the proof idea in a line or two
-  (`// Strategy: induction on b with prop(k) := forall a. ...`). A reviewer, or a future
-  session with cold context, should never reverse-engineer intent from the steps.
+- A theorem whose proof idea is not plain from its steps gets a **strategy comment**: the idea
+  in a line or two (`// Strategy: induction on b with prop(k) := forall a. ...`). A reviewer,
+  or a future session with cold context, should never reverse-engineer intent from the steps.
+  A proof that says it all — one step reading the fact off a model, a definition or an import,
+  or a short direct argument — needs none.
 - Inside proofs, **phase comments** mark structure: `// base case: ...`.
 - Comments explain *why*; steps state *what*. Don't paraphrase a step in its comment.
 - Statement-level quirks get a comment (why a quantifier order was chosen, say).
