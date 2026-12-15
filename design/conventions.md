@@ -13,7 +13,7 @@ axioms → theorems. Blank lines between the groups; in larger files, section co
 
 **A theory and its sub-theories.** A theory that grows past one file becomes a parent
 `std/X.b4m` beside a directory `std/X/` holding its sub-theories (`std/integer.b4m` +
-`std/integer/order.b4m`, `std/integer/divides.b4m`, …). The parent ends with a
+`std/integer/ordering.b4m`, `std/integer/divides.b4m`, …). The parent ends with a
 `// THEORY OF X` section forwarding its sub-theories' results by alias
 (`theorem gcdGreatest = divides_theory.gcdGreatest`). A consumer then writes
 `theory integer` and reaches the order, the division algorithm and gcd without knowing

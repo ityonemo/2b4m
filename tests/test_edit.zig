@@ -24,7 +24,7 @@ const subject = "tests/cases/edit/subject.b4m";
 const prunable = "tests/cases/edit/prunable.b4m";
 /// three `fact` aliases cited only by an accelerant's generated proof, and one dead `const`.
 const accelerant_alias = "tests/cases/edit/accelerant-alias.b4m";
-/// models `std/order.b4m` over ℕ. Its `model` block is LOAD-BEARING — the theorem below it
+/// models `std/ordering.b4m` over ℕ. Its `model` block is LOAD-BEARING — the theorem below it
 /// transfers through the block — so an edit that disturbs the block fails the check rather
 /// than merely reformatting it.
 const modelled = "tests/cases/edit/modelled.b4m";

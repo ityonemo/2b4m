@@ -24,7 +24,7 @@ are one unit.
 paths inside a fixture are written relative to the importing file (`import src <<<
 "model_source.b4m"`), so a cluster — `model_guarded.b4m` and
 `model_guarded_source.b4m`, say — moves together or not at all. Imports of the real
-library are spelled from the repo root (`"std/peano/order.b4m"`), never with `../`, so
+library are spelled from the repo root (`"std/peano/ordering.b4m"`), never with `../`, so
 they survive any nesting.
 
 **2. Wire it to a gate.** A fixture nothing references is not a test. Four

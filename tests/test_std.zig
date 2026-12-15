@@ -18,9 +18,9 @@ pub fn addTests(
 
     // the order theory + strong induction + well-ordering, split into its own
     // layer; proven, and --recursive re-verifies the imported peano proofs too
-    ctx.okSilent(&.{ "check", "std/peano/order.b4m" });
+    ctx.okSilent(&.{ "check", "std/peano/ordering.b4m" });
 
-    ctx.okSilent(&.{ "check", "std/peano/order.b4m" });
+    ctx.okSilent(&.{ "check", "std/peano/ordering.b4m" });
 
     // truncated subtraction + the gcd measure lemma (Euclid foundation)
     ctx.okSilent(&.{ "check", "std/peano/subtraction.b4m" });
@@ -54,7 +54,7 @@ pub fn addTests(
     // irreflexivity/transitivity/trichotomy (bidirectional induction on the
     // difference), addition preserves/cancels order, less_or_equal refl/trans/
     // split/antisymmetric. subSelf/subAddCancel from the inverse law, no induction.
-    ctx.okSilent(&.{ "check", "std/integer/order.b4m" });
+    ctx.okSilent(&.{ "check", "std/integer/ordering.b4m" });
 
     // strong induction + the Principle of Well-Ordering over the NONNEGATIVE
     // integers (std/integer/wellordering.b4m), layered above the ℤ order (it can't
@@ -270,18 +270,18 @@ pub fn addTests(
     // recipMulLeft, and noZeroDivisors (a·b=0 → a=0 or b=0). Base of the ℚ/ℝ/ℂ tower.
     ctx.okSilent(&.{ "check", "std/field.b4m" });
 
-    // the ordered-field theory (std/field/order.b4m): a field + a total strict order
+    // the ordered-field theory (std/field/ordering.b4m): a field + a total strict order
     // `less_than` compatible with the ops (translation-invariant add, positive
     // product). MODELS std/field.b4m; postulates the order abstractly (opaque pred +
     // axioms, unlike the constructed ℤ order) and derives asymmetry etc. ℚ/ℝ model it.
-    ctx.okSilent(&.{ "check", "std/field/order.b4m" });
+    ctx.okSilent(&.{ "check", "std/field/ordering.b4m" });
     // the multiplicative group F* of an ordered field (std/field/units.b4m): the nonzero cut
     // as a GUARDED model of std/group.b4m, natural powers, and "the elements of finite order
     // are ±1" (Judson §4.1 exercise 10 for ℚ* and ℝ*) proved once over the ordered field.
     ctx.okSilent(&.{ "check", "std/field/units.b4m" });
 
     // the rationals ℚ (std/rational.b4m): the prime ordered field. MODELS
-    // std/field/order.b4m (RatIsAnOrderedField, the algebra lens) + a ring embedding
+    // std/field/ordering.b4m (RatIsAnOrderedField, the algebra lens) + a ring embedding
     // ℤ↪ℚ (fromInt: homomorphism + injective) linking integer arithmetic to ℚ.
     // Derives fromIntNonzero (nonzero ints embed to invertible rationals). First
     // concrete sort of the tower; independent, containment-by-embedding.
@@ -291,7 +291,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/rational/units.b4m" });
 
     // the reals ℝ (std/real.b4m): an axiomatic COMPLETE ordered field. MODELS
-    // std/field/order.b4m + the least-upper-bound completeness AXIOM (a Real->Prop
+    // std/field/ordering.b4m + the least-upper-bound completeness AXIOM (a Real->Prop
     // predicate-argument axiom, like nonnegInduction). Carries isRational +
     // fromRational (ℚ↪ℝ embedding) to STATE facts about rationals — NO ℚ→ℝ transfer
     // model (ℚ has strictly fewer theorems than ℝ; nothing to lift, unlike ℕ↪ℤ).

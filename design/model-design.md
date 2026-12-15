@@ -101,7 +101,7 @@ theory rational <<< "std/rational.b4m"
 [using model(rational.RationalOrderedField) field_order.zeroLessThanOne]
 ```
 
-That is `std/rational/integer-order.b4m` citing a universe declared in
+That is `std/rational/integer-ordering.b4m` citing a universe declared in
 `std/rational.b4m`. The corpus does this 36 times across six models;
 `rational.RationalOrderedField` alone is cited 25 times from four other files. So a theory
 can establish *once* that its carrier satisfies some abstract theory, and every file

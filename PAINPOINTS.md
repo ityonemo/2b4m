@@ -243,7 +243,7 @@ Worth a sweep.
 
 ## 11b. A definition's `consistency:` entry was not validated — CLOSED
 
-Found 2026-11-29 while building `max`/`min` on `std/order.b4m`: a two-arm definition whose
+Found 2026-11-29 while building `max`/`min` on `std/ordering.b4m`: a two-arm definition whose
 conditions OVERLAP owes a consistency proof, and the entry naming an unrelated theorem
 (`consistency: lessOrEqualRefl`, about nothing but reflexivity) checked green.
 
@@ -306,7 +306,7 @@ anyway, since a definition clause's name is mangled.
 `indexSplits`, `belowTheBaseIsBelowTheSum` and `indexPastTheBase` are pure Peano-order facts
 — "an index below base+m is either below base or is base+j for some j<m" — with NO
 permutation content, but they are declared in `std/permutation/count.b4m`. They belong in
-`std/peano/order.b4m` (or a `std/peano/block-index.b4m`). Mechanical move.
+`std/peano/ordering.b4m` (or a `std/peano/block-index.b4m`). Mechanical move.
 
 Re-probed: still there, and five files import `permutation/count.b4m`, some only for these
 three. The earlier four-way DUPLICATION is gone (they are proved once and imported), so the
@@ -862,7 +862,7 @@ trust boundary, where `model` already drops the per-axiom obligation-coverage ch
 `add` and `mul` unconditionally, so `mulIsCommutative` must resolve by bare name or the step
 fails with `cites 'mulIsCommutative', which is not in scope here`. That is correct behaviour —
 sorting a monomial's factors is exactly what needs commutativity — but it means the tactic is
-unusable over a ring that does not assume it. Hit while building `std/ring/order.b4m`, where
+unusable over a ring that does not assume it. Hit while building `std/ring/ordering.b4m`, where
 `std/ring.b4m` is deliberately a general (possibly non-commutative) ring.
 
 **SUGGESTION: a "don't assume commutativity" option**, either as a flag on `polynomial` or as a

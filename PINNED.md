@@ -56,7 +56,7 @@ fails with "step claims … but the theorem derives …" even with `definitionOf
 into scope.
 
 `ring.b4m` is the ODD ONE OUT, so the fix is to flip it. Blast radius: five live callers
-(`std/integer/order.b4m:57`, `std/integer/divides.b4m:262`, `std/ring/order.b4m:34` re-export it
+(`std/integer/ordering.b4m:57`, `std/integer/divides.b4m:262`, `std/ring/ordering.b4m:34` re-export it
 as a `fact`; `std/ring/polynomial.b4m:2823,3093` cite it with `specialize`), plus `ring.b4m`'s
 own use at line 631 which currently has to flip it with `symmetry`. Not a drive-by.
 

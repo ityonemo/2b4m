@@ -57,7 +57,7 @@ See the `literal-declarations-design` and `list-literals-direction` notes for th
 
 The $d_{\min}$ theorem is genuinely independent of all the counting — Judson's proof uses
 only $d(\mathbf{x},\mathbf{z}) \leq d(\mathbf{x},\mathbf{y}) + d(\mathbf{y},\mathbf{z})$
-and arithmetic on $n$, and `std/peano/order.b4m` already has every ordering fact it needs
+and arithmetic on $n$, and `std/peano/ordering.b4m` already has every ordering fact it needs
 (`lessOrEqualTransitive`, `lessOrEqualAntisymmetric`, `lessOrEqualIsGapExistential`,
 `trichotomy`). It could land against an *axiomatized* distance function.
 

@@ -1088,7 +1088,7 @@ pub fn addTests(
     // and hides the one-alias fix). Guards the equation certifier's decline reason.
     ctx.fail(
         &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m" },
-        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:51:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`fact addLeftSwap = <module>.addLeftSwap`)\n",
+        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:50:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`fact addLeftSwap = <module>.addLeftSwap`)\n",
     );
 
     // opaque compound leaves: `add(f(x), sub(g(y), f(x))) = g(y)` — foreign

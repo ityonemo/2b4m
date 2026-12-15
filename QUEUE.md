@@ -265,7 +265,7 @@ machinery reads. Then the Riemann-sum bound by induction, the reverse triangle i
 THE INDUCTION CARRIES A `k <= n` GUARD. `isPartitionOf` orders the ticks only BELOW n; past the
 count the sequence is unconstrained, so an unguarded induction would claim what the partition
 does not give. That turned a plain induction into a bounded one and wanted
-`std/peano/order.b4m`'s new `aSuccessorBoundIsAStrictBound` (`succ(a) <= b` is `a < b`).
+`std/peano/ordering.b4m`'s new `aSuccessorBoundIsAStrictBound` (`succ(a) <= b` is `a < b`).
 
 WHAT STEP 5 STILL NEEDS, measured rather than guessed. Goursat subdivides a triangle into 4,
 keeps the one whose boundary integral is at least a quarter of the whole, and iterates; the

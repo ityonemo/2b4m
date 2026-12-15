@@ -178,7 +178,7 @@ Gate: `tests/cases/fast/fast_specialize_head_root.b4m`.
 DIAGNOSING it and returning an error; the seeding loop caught the error and continued, which
 does not unwrite the diagnostic. A `simplify` whose rewrite set names `peano.mulAddDistribLeft`
 then failed under `--fast` only. Fix: skip qualified tokens BEFORE the call (`seedLocalRoot`).
-(`std/peano/order.b4m`, `peano/subtraction.b4m`, `integer/mod-n-product.b4m`.)
+(`std/peano/ordering.b4m`, `peano/subtraction.b4m`, `integer/mod-n-product.b4m`.)
 
 **FIXED — an admitted `import` of a re-export alias.** `[using import(I) thm]` is admitted by
 α-matching `thm`'s STATED formula; a re-export (`theorem sqrtOne = sqrt_theory.sqrtOne`) has

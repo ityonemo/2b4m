@@ -210,7 +210,7 @@ fn factOrigin(
             // read pass fetched the import. Rack the fetch and suspend instead, exactly as
             // `resolveRefs` does for a qualified ref; the caller re-runs once it lands.
             // (Surfaced by `--fast` reading a `simplify` rule's statement: four `fact X = ns.y`
-            // re-exports in std/integer/order.b4m and std/permutation/alternating.b4m.)
+            // re-exports in std/integer/ordering.b4m and std/permutation/alternating.b4m.)
             const state = self.idents.lookup(self.io, .{ .namespace = self_ns, .name = alias.target.qualifier }) orelse {
                 const t = try h.rackIndexed(try FetchTask.new(self.arena, .{
                     .file = file.*,

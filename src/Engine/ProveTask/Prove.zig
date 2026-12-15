@@ -3077,7 +3077,7 @@ fn projectBlockGuard(self: *Prove, kb: kernel.BlockId, bref: kernel.BRef, goal: 
         // restating just `<body>` — which is what the SOURCE proof wrote — must and_elim past
         // the guard conjunct. `refForKnown` already did this for a KNOWN prop; without it here
         // the explicit hypothesis restatement inside a transferred unpack fails, which is how
-        // every ℤ-order theorem citing `lessThanElim` broke (std/integer/order.b4m:802).
+        // every ℤ-order theorem citing `lessThanElim` broke (std/integer/ordering.b4m:802).
         .unpack => |uv| blk: {
             const src_f = self.low_steps.items[@intFromEnum(uv.source.id)].formula;
             const sn = self.pool.get(src_f);
