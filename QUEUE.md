@@ -20,23 +20,10 @@ reader actually needs.
 the word invites the wrong reading: the engine rebuild (landed; design/lazy-eval.md) was a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** the audit surfaces (e)-(f), then (i) LAST — it is the one piece that touches an
+**ORDER:** the audit surface (f), then (i) LAST — it is the one piece that touches an
 accelerant's generated certificate, so it wants a quiet tree. (j) is independent and small.
 
-The audit surfaces:
-
-**(e) Audit the top-level docs.** The plan docs and stray root files are settled: the three
-open plans (`ABSTRACT-INTEGRAL-PLAN.md`, `LOCAL-KEYWORD-PLAN.md`,
-`SORT-MODEL-SUBSORT-DISCIPLINE.md`) stay at the root by user ruling, since `design/` holds only
-as-built docs. What remains is the large documents:
-
-| file | size | status to establish |
-|---|---|---|
-| `GUIDE.md` | 148K | the language reference; audit for drift, not deletion |
-| `PAINPOINTS.md` | 149K | append-only log; check nothing live is buried |
-| `README.md` | 19K | |
-| `DEBUG.md` | 5K | engine-dev flags; check each still exists |
-| `QUEUE.md` / `PINNED.md` | 20K / 19K | keep in sync, one home per item |
+The audit surface:
 
 **(f) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
 fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheatsheet.md`,
