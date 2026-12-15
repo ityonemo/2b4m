@@ -40,7 +40,7 @@ pub fn addTests(
     // therefore compares two vocabularies, reported at a line in the SOURCE file — which read
     // as a remapping BUG until the `Model@theorem` prefix made the transfer visible. Pin it.
     ctx.fail(&.{ "check", "tests/cases/model/transfer_label/transfer.b4m" },
-        \\tests/cases/model/transfer_label/source.b4m:15:4: error: M@srcPlain: step claims 'forall x: Grp; op(x, E) = x' but the axiom derives 'forall x: SrcVal; scomb(x, SRCE) = x'
+        \\tests/cases/model/transfer_label/source.b4m:15:4: error: M@srcPlain: step claims 'forall x: Group; op(x, E) = x' but the axiom derives 'forall x: SrcVal; scomb(x, SRCE) = x'
         \\
     );
 
