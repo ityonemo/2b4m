@@ -21,8 +21,8 @@ are in `agents/style-guide.md`.
 - `2b4m check <dir>` sweeps every `.b4m` and `.md` under it in one pass, proving a shared fact
   once. Check the file you changed; the directory sweep belongs at the commit (the pre-commit
   hook does it, filtered by path).
-- **Expected cost, release build, warm cache**: one std file well under a second, one `aata`
-  file ~5 s, `check std --library` ~6 s for 151 files. A check taking MINUTES means a Debug
+- **Expected cost, release build, warm cache**: one std or `aata` file well under a second,
+  `check std --library` ~5 s for 363 files. A check taking MINUTES means a Debug
   binary (~35x slower) — `2b4m --help` prints the build, plain `zig build` gives ReleaseFast.
 
 ### `--fast` IS A STRUCTURAL CHECK UP TO A TRUST BOUNDARY — that is the whole of what it promises
@@ -63,15 +63,15 @@ per-axiom obligation-coverage check, so a partial model passes `--fast` and fail
 
 Measured instances of (2), both from lifting proofs across several `std` theories:
 
-- `std/group/correspondence.b4m:114` `axiom hHasIdentity: inHsub(EG)` versus
-  `std/group/subgroup.b4m:52` `axiom subgroupHasIdentity: inSubgroup(E)`, re-exported by
-  `std/group/subgroup/product.b4m:36` as `hHasIdentity`. **Structurally identical** — a
+- `std/group/correspondence.b4m:59` `axiom hHasIdentity: inHsub(E_G)` versus
+  `std/group/subgroup.b4m:44` `axiom subgroupHasIdentity: inSubgroup(E)`, re-exported by
+  `std/group/subgroup/product.b4m:33` as `hHasIdentity`. **Structurally identical** — a
   predicate applied to a group identity — but a different predicate over a different
   sort. A chapter aliasing the wrong one passed `--fast` and failed strict with
-  `step claims 'inHsub(EG)' but the axiom derives 'inSubgroup(E)'`.
-- `std/complex/polar.b4m` has BOTH `deMoivre` (the cis form, 2 args) and
+  `step claims 'inHsub(E_G)' but the axiom derives 'inSubgroup(E)'`.
+- `std/complex/polar.b4m` has BOTH `deMoivresTheorem` (the cis form, 2 args) and
   `deMoivrePolar` (the general form, 3 args). A chapter that named the general one
-  `deMoivre` silently rebound a lifted body's citation of the cis form; strict caught it
+  `deMoivresTheorem` silently rebound a lifted body's citation of the cis form; strict caught it
   as `expected sort 'Real', got 'Nat'`.
 
 **The rule this implies:** the more theories a proof cites across, the more the strict
@@ -120,9 +120,11 @@ request and then CHECKS the result, which is the property a script does not have
 | remove a dead lemma | `2b4m edit delete-lemma <file> <name>` |
 | lemma → theorem + `intheory` | `2b4m edit export <file> <name>` |
 | theorem → lemma, drop `intheory` | `2b4m edit local <file> <name>` |
+| theorem → exercise, drop `intheory` | `2b4m edit exercise <file> <name>` |
 | relocate a proof between files | `2b4m edit move <from> <name> <to>` |
 
-Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--norevert`.
+Flags: `--dry-run` (print, write nothing), `--into <path>`, `--revert`/`--norevert`;
+`--closer <label>` names the block an `insert-block` discharge step cites (default: the opening's own label).
 
 - **`rename` is an IDENTIFIER rename.** It rewrites tokens spelled exactly `old`, so
   `peano.<old>` (one token) is left alone — a qualified name belongs to its source theory and
@@ -318,7 +320,7 @@ and that is exactly where guessing an interface costs a rewrite.
 4. Plain `check` (no `--draft`) is the finish line: default mode REJECTS holes and prints
    each one with the theorems resting on it.
 
-**What this buys you (measured on Judson's parity lemma, 2026-09-29):** the consumer
+**What this buys you (on Judson's parity lemma):** the consumer
 *settles* the interface instead of you guessing it. Two bottom-up attempts at a loop-body
 statement were subtly wrong; written against the caller it was right immediately, and
 turned out to need none of the letter/position/invariant parameters I had been threading.
@@ -436,7 +438,7 @@ citation; a qualified `[by cite I.thm]` is an error. Use
 - `polynomial(theory)` — nonlinear `add`/`mul` identity by canonical expansion. In a **ring theory** (`neg`/`sub` in scope) it also expands `sub`/`neg`, cancels inverses (`t+neg(t)→0`), and folds numeral coefficients by expansion (`2q+2q=4q`, `(2q+1)²=4q²+4q+1`); pure-ℕ (`peano`) unaffected.
 - `specialize HEAD(args) hyps…` — apply a `forall`-quantified fact in one step (∀-elim at args + modus_ponens each hyp; emits the kernel chain). `HEAD` may be a declared THEOREM/AXIOM name **or a LOCAL STEP LABEL** (a `forall`-shaped assumed/derived step) — no need to hand-roll `apply_at`+`modus_ponens` for a local universal.
   - **EXCEPTION: a GUARDED application in the instantiated CONCLUSION.** A `specialize` instance re-elaborates with the knowledge table DETACHED, so a guard there (`pow(TWO, e)`, `recip(x)`, `sum(s)`) is owed where NOTHING has been taught and no step can discharge it. The diagnostic points at the REFERENCE and names a guard the proof visibly proves above; moving that guard never helps. Use the kernel `[by apply_at(args) <fact>]` instead — same instance, elaborated in the step context. PAINPOINTS 43 has the trace flag that shows it in one run.
-- `ext` — extensionality reduction (sets/functions) → propositional residue.
+- `extensionality` — extensionality reduction (sets/functions) → propositional residue.
 - `tautology refs…` — propositional consequence (decides iff goals; consumes iff/`and`/`or`/`->` hyps). Atom cap 16. **Every non-propositional subformula is an OPAQUE ATOM** — see the gotcha below.
 - `quantifier_negation premise` — move a negation across a quantifier (De Morgan). ONE cited
   premise (a local step or a global fact), whose shape picks the direction:

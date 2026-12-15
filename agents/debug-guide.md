@@ -113,9 +113,24 @@ have in scope).
 2b4m debug taint <file> [theorem]
 ```
 
-Per proof, every step whose rule *can* fall back to an accelerated verdict, at its
-`file:line:col`. A syntactic upper bound — a flagged step may still certify — so a clean
-report guarantees every step is kernel-checked, while a flagged one is only a candidate.
+Per proof, every step whose rule is one of the decision tactics (`arithmetic`, `tautology`,
+`polynomial`, `assoc_commut`, `assoc`, `extensionality` and the `_quantified` forms of the last
+three), at its `file:line:col`. It does NOT flag `specialize`, `chain`, `simplify`,
+`quantifier_negation`, `model` or `import`, which `--fast` also trusts, so a clean report is not
+a guarantee. Plain `2b4m check` is what proves every step through a kernel certificate.
+
+## `2b4m debug model` — what does this model leave unmapped?
+
+```
+2b4m debug model <file> [Name]
+```
+
+A model's mapping surface, grouped by source theory, with the checklist that matters: which of
+each theory's declarations the model never mentions — `unmapped (:)` for symbols,
+`undischarged (<-)` for axioms. Without a name it reports every model in the file. Read it when
+a transfer fails: an omitted discharge surfaces as a sort mismatch inside the SOURCE theory's
+own proof, not as an omitted discharge. A nonempty list is not itself an error; a model need
+only cover what its transferred theorems reach.
 
 ## Which to reach for
 
@@ -125,12 +140,13 @@ report guarantees every step is kernel-checked, while a flagged one is only a ca
 | passes alone, fails in a directory sweep | `--trace-facts` on the sweep, grep the name |
 | "reference not found" inside a generated proof | `2b4m debug accelerant` on the step |
 | a proof depends on something it shouldn't | `--axioms` |
-| is this really kernel-checked? | `2b4m debug taint`, then plain `2b4m check` |
+| is this really kernel-checked? | plain `2b4m check`; `2b4m debug taint` lists the decision-tactic steps |
+| a model transfer fails with a sort mismatch inside the source theory | `2b4m debug model` |
 | output changed and the source didn't | likely an engine determinism bug: see `DEBUG.md` (`--chaos`) |
 
 ## `--fast` and strict must agree on the VERDICT
 
-That is an INVARIANT (user ruling 2026-10-06), and it has two directions.
+That is an INVARIANT, and it has two directions.
 
 **`--fast` must never ERROR where strict does not.** Violated four distinct ways, all from one
 root: an ADMITTED accelerant builds no certificate, so nothing carries the citation edges its
@@ -138,7 +154,7 @@ proof would have had, and the use-all-facts walk then calls the steps it consume
 never notices, because there the accelerant lowers to real steps whose refs the walk sees.
 
 **`--fast` must never ACCEPT what strict REJECTS.** Same root, opposite symptom: because the
-admitted step is not checked, nothing validated its refs either. Found 2026-10-07.
+admitted step is not checked, nothing validated its refs either.
 
 Sweep for BOTH directions with:
 
@@ -207,7 +223,7 @@ citation graph, and with an admitted step in the proof the graph is incomplete, 
 false-positive. It now runs only on a proof with no admitted step (`Prove.zig`, at the
 `checkAllStepsUsed` call). Strict always runs it, and strict is the gate.
 
-**WHEN TO RUMMAGE (user ruling 2026-10-07).** Search for guard obligations — refined-sort
+**WHEN TO RUMMAGE.** Search for guard obligations — refined-sort
 qualifiers, `requires` guards. NEVER search for an accelerant's LOGICAL INPUTS — the hyps
 `specialize` discharges, `chain`'s equations, `simplify`'s rewrites, `tautology`'s premises:
 those are what the inference consumes and are always named, as a plain list after the rule's own

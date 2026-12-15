@@ -10,7 +10,7 @@ blocks are extracted, like `check`) without checking them, for navigation. Build
 the binary first if needed (`zig build`); it lands at `./zig-out/bin/2b4m`.
 
 **Guiding principle: we love grep.** grep/sed/awk are the default for plain
-text searches over the corpus — counts, listing `^theorem`/`^forward`/`^axiom`,
+text searches over the corpus — counts, listing `^theorem`/`^lemma`/`^axiom`,
 raw label greps (`grep -rhoE '@[a-z-]+' std/*.b4m`). Reach for `2b4m query` for
 the things grep does badly: a proof's *structure*, a theorem's *exact statement*
 (which may wrap across lines), *following aliases across files*, *finding a
@@ -20,7 +20,7 @@ lemma by concept* when the name is fuzzy, and — the semantic questions grep ge
 both misses and misreports) and *whether a proof can accelerate*. Each command below
 exists precisely because grep can't do that one thing correctly in one step.
 
-## The six commands
+## The commands
 
 ### `2b4m query outline <file> [theorem]`
 The proof **skeleton**: one line per step (bare label), with a header on each
@@ -30,11 +30,13 @@ the file. Use to grasp a proof's shape without reading the whole body.
 ```
 $ 2b4m query outline std/peano.b4m addZeroRight
 theorem addZeroRight
-  add-zero-left
   base-case
   induction-step  fix k
     given-inductive-hypothesis  assume add(k, ZERO) = k
-      ...
+      inductive-hypothesis
+      succ-case
+    induction-step-at-k
+  induction-step-for-all-k
   conclusion
 ```
 
@@ -68,8 +70,8 @@ a `apply_at`** (its args are outermost-first, and the statement may wrap in
 source, so grep+head is unreliable).
 
 ```
-$ 2b4m query theorem std/peano-ordering.b4m multiplicationPreservesOrder --sig
-theorem multiplicationPreservesOrder: forall c, b, a: Nat; less_than(a, b) -> less_than(mul(succ(c), a), mul(succ(c), b))
+$ 2b4m query theorem std/peano/ordering.b4m multiplicationPreservesOrder --sig
+theorem multiplicationPreservesOrder: forall n, m, factor: Nat; lessThan(n, m) -> lessThan(mul(succ(factor), n), mul(succ(factor), m))
 ```
 
 ### `2b4m query whereis <file> <identifier>`
@@ -81,8 +83,8 @@ namespaces. Each hop shows `file:line` + the source line; origin marked.
 ```
 $ 2b4m query whereis std/peano/parity.b4m addZeroRight
 addZeroRight
-  std/peano/parity.b4m:30:  theorem addZeroRight = peano.addZeroRight
-  std/peano.b4m:79:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
+  std/peano/parity.b4m:27:  fact addZeroRight = peano.addZeroRight
+  std/peano.b4m:125:  theorem addZeroRight: forall n: Nat; add(n, ZERO) = n  [origin]
 ```
 
 ### `2b4m query search <path> <query>`
@@ -95,8 +97,8 @@ and deterministic (no ML — semantic search is a future, caching-era upgrade).
 
 ```
 $ 2b4m query search std cancel
-std/peano-ordering.b4m:1094:  theorem lessThanAddCancelLeft: forall c, a, b: Nat; less_than(add(c, a), add(c, b)) -> less_than(a, b)
-std/peano-ordering.b4m:1960:  theorem mulCancelLeft: forall c, a, b: Nat; c != ZERO -> mul(c, a) = mul(c, b) -> a = b
+std/complex/power.b4m:467:  theorem powerAtNaturalCancelsThePowerOfTheReciprocal: forall a: Complex; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
+std/complex/units.b4m:271:  theorem unitsCancelLeft: forall z1, z2, z3: CStar; mul(z1, z2) = mul(z1, z3) -> z2 = z3
 ...
 ```
 
@@ -111,29 +113,51 @@ alias-aware, where a multi-line `[by …]` and alias indirection defeat grep.
 ```
 $ 2b4m query uses aata/3.2-groups.md invProduct
 theorem invProduct
-  rules: assoc axiom×2 apply_at×4 rewrite×3 theorem modus_ponens symmetry generalize×2
+  rules: assoc specialize×4 chain symmetry generalize×2
   cites: inverseRight identityLeft inverseUnique
 ```
 
 "Which proofs use `assoc`?" — `2b4m query uses <file> | grep -B1 'rules:.*assoc'`
 (the query gets the semantics right; grep just filters its clean output).
 
+### `2b4m query cites <file>[:fact] | <dir> [scope-dir]`
+The REVERSE of `uses`: **who cites this fact?** The target is `<file>:<name>` (one
+fact), `<file>` (every fact it exports) or a directory. `[scope-dir]` is where citers
+are searched and defaults to the target's own directory — the export-hygiene question
+(`2b4m query cites std` counts std's citations of std's facts). **Never pass `.`**: it
+counts `tests/` fixtures and scratch copies as citers. Name the directory you mean.
+It reads source tokens, so a fact cited only by an accelerant's generated proof reads
+as uncited; `check --trace-facts` is the authority there.
+
+```
+$ 2b4m query cites std/peano/parity.b4m:evenOrOdd std
+evenOrOdd:
+  std/peano.b4m:1365 fact evenOrOdd
+  std/peano/parity.b4m:364 theorem evenSquareEven:@parity
+  std/real/trig.b4m:45 fact evenOrOdd
+```
+
+### `2b4m query instance <file> <hash> [theorem]`
+Decode a `Schema{<hash>}` from a diagnostic into the instantiation it names. Unlike
+the other queries this RUNS THE PROVER, since a hash exists only as a product of
+elaboration.
+
 ### `2b4m debug taint <file> [theorem]` (NOT a query — under `debug`)
-The **trust-entry audit**: per proof, every step whose rule is an **accelerated
-tactic** (`arithmetic`, `tautology`, `polynomial`, `assoc_commut`, `assoc`, `ext`,
-and their quantified variants), flagged at its `file:line:col`. These are the
-steps that *could* accelerate (and do, under `--fast`, when they can't elaborate).
-A clean report means the file's proofs are fully kernel-checked.
-`simplify`/`simplify_quantified` never accelerate, so they are never flagged.
+The **trust-entry audit**: per proof, every step whose rule is one of the decision
+tactics `arithmetic`, `tautology`, `polynomial`, `assoc_commut`, `assoc`, `extensionality`
+(and the `_quantified` forms of the last three), flagged at its `file:line:col`. It does NOT
+flag `specialize`, `chain`, `simplify`, `quantifier_negation`, `model` or `import`, which
+`--fast` also trusts, so a clean report is not a guarantee: plain `check` is what proves
+every step through a kernel certificate.
 (It lives under `2b4m debug`, not `2b4m query` — see `2b4m debug accelerant` for the
 companion "what did this accelerated step actually prove".)
 
 ```
 $ 2b4m debug taint examples/peano.b4m
 theorem twoPlusTwo
-  examples/peano.b4m:192:9: arithmetic
+  examples/peano.b4m:197:12: arithmetic
 ...
-$ 2b4m debug taint std/peano/divides.b4m
+$ 2b4m debug taint std/peano/factorial.b4m
 no accelerated tactics — every step is kernel-checked
 ```
 

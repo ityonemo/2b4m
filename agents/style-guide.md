@@ -222,7 +222,7 @@ The structure never comes first and is never shortened to a letter: not `NAT_ZER
 A file writes its own subject's symbols bare.
 
 - A file under a domain uses that domain's names unsuffixed: `add`, not `addReal`, in
-  `std/real/bolzano-wierstrass.b4m` or `std/real/exp/analytic.b4m`.
+  `std/real/bolzano-weierstrass.b4m` or `std/real/exp/analytic.b4m`.
 - A file that creates a new sort gives the new sort the bare name and suffixes the
   domain's: `std/real/polynomial.b4m` defines `add` on polynomials, so `Real`'s is
   `addReal`.

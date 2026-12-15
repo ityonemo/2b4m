@@ -210,10 +210,9 @@ tactic discharged, and (as the underlying named-theorem chain) the export IR for
 future Lean/Isabelle/Rocq backend.
 
 `2b4m debug taint <file> [theorem]` is the companion audit: per proof, every step
-whose rule can fall back to an accelerated verdict — every `using` word, enumerated
-with its trust boundary in `design/acceleration.md` — flagged at its
-`file:line:col`: *where trust enters the proof*. A clean report means every step is
-kernel-checked.
+whose rule is a decision tactic (`arithmetic`, `tautology`, `polynomial`, the `assoc` family,
+`extensionality`), flagged at its `file:line:col`. It does not cover every `using` word
+`--fast` trusts (see `design/acceleration.md`), so plain `check` remains the guarantee.
 
 ## How it works
 
@@ -344,7 +343,7 @@ disclosed and `--fast`-gated, so the trusted surface is always disclosed.
 | `examples/openai-wiles/` | **a real audit** ([own repo](https://github.com/ityonemo/openai-wiles), submodule): OpenAI's withdrawn *"Algebraicity of Weil classes on split abelian eightfolds"*, formalized as two chains differing in one sign — one passing, one failing at the step the withdrawal notice names. Shows `hole … cites` carrying 36 borrowed results, and doubles as the LLM-ergonomics exercise the citation mechanism came out of. Needs `git submodule update --init` |
 | `std/` | the standard library: arithmetic (`peano`), the integers (`integer`), abstract group theory (`group`), set algebra over a universe (`set`), the theory of mappings (`function`), and the number tower above them. A theory that outgrows one file becomes `std/X.b4m` beside a directory `std/X/` of sub-theories (`std/integer/divides.b4m`), and the parent forwards their headline results — so `theory integer` reaches the order, the division algorithm and gcd/Bézout directly |
 | `aata/` | **literate transliterations of an abstract-algebra textbook** (Judson's AATA, GFDL) verified in 2b4m — the book's prose reproduced in order, each stated result followed by a checked proof; see `aata/README` |
-| `agents/` | agent-facing assets, symlinked into `.claude/`: `2b4m-query-skill/` (a Skill teaching when to reach for `2b4m query` over `grep`), `debug-guide.md` (the diagnostic flags — `--trace-facts`, `--axioms`, `debug accelerant`/`taint` — and which symptom calls for which) and `style-guide.md` (a path-scoped `.claude/rules/` file holding the proof-label, naming and model-mapping conventions, loaded when a `.b4m`/proof `.md` is edited) |
+| `agents/` | agent-facing assets. `2b4m-query-skill/` (a Skill teaching when to reach for `2b4m query` over `grep`) is linked into `.claude/skills/`; `2b4m-cheatsheet.md` and `style-guide.md` (the proof-label, naming and model-mapping conventions) into `.claude/rules/`, loaded when a `.b4m`/proof `.md` is edited; `no-python-edits.sh` into `.claude/hooks/`. `debug-guide.md` (the diagnostic flags — `--trace-facts`, `--axioms`, `debug accelerant`/`taint`/`model` — and which symptom calls for which) is not linked; read it directly |
 | `tests/` | the integration suite: `zig build test` spawns the built `2b4m` on each corpus file and asserts its exact stdout/stderr/exit. Gates live in subject-grouped `tests/test_*.zig` (cli, tactics, std, aata, examples, query, imports), each a one-line `ctx.ok`/`ctx.fail` (see `tests/Ctx.zig`); fixtures are grouped by what they test under `tests/cases/` (see its README); `build.zig` stays build configuration |
 | `GUIDE.md` | every keyword, the kernel design, the built-in accelerated tactics |
 | `DEBUG.md` | engine-developer tooling: `--perf` counters, `--perf-memory` allocation report, `--audit-task-arenas`, `--chaos` |
