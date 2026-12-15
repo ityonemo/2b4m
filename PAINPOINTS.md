@@ -2405,3 +2405,23 @@ Nat` to any file and cite it nowhere.
 So a rename can leave stale names in an uncited model that no gate reports, and a test that
 expects `check --fast: OK` for a newly added model says nothing about the model's names. An
 uncited `fact X = ns.y` is likewise never resolved.
+
+## 58. `fmt` reflows tokens; refactor it to render the parsed AST
+
+`src/fmt.zig` imports only the lexer. It never parses: it reflows the token stream (line
+breaks, indentation, spacing) and formats whatever lexes. The one AST-to-source printer is the
+`Renderer` in `src/debug/accelerant.zig`, which reprints a generated certificate. So the repo
+has two printers that can disagree about canonical layout, and the one users run cannot see
+structure, only tokens.
+
+Refactor `fmt` to parse the file and render the AST. What the token approach gives today and an
+AST renderer must keep:
+
+- **comments**, standalone and trailing — the AST carries none;
+- **the author's line breaks inside a statement**, which `fmt` preserves on purpose;
+- **files that do not parse** — `fmt` formats them now; an AST renderer would need a
+  fallback or a parse error.
+
+The certificate `Renderer` would then share the AST printer. One known wart there to fix on
+the way: it picks between ` HEAD` and `(theory)` after the rule word by comparing the rule's
+text with `"instantiation"` and `"specialize"`; the AST should record which form was parsed.
