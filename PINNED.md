@@ -52,7 +52,7 @@ canonicalize over an abstract normed-ring sort.
 while `std/field.b4m`, `std/complex.b4m` and `std/integer.b4m` all state the SAME fact the other
 way round — `neg(add(a, b)) = add(neg(a), neg(b))` — and that is the orientation
 `polynomial`'s generated proof expects. So `polynomial_quantified(ring)` on a `sub`-shaped goal
-fails with "step claims … but the theorem derives …" even with `definitionOfSubtraction` aliased
+fails with "step claims … but the theorem derives …" even with `definitionOfSub` aliased
 into scope.
 
 `ring.b4m` is the ODD ONE OUT, so the fix is to flip it. Blast radius: five live callers
@@ -61,7 +61,7 @@ as a `fact`; `std/ring/polynomial.b4m:2823,3093` cite it with `specialize`), plu
 own use at line 631 which currently has to flip it with `symmetry`. Not a drive-by.
 
 Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold with
-`definitionOfSubtraction`, then `polynomial` on the `add`/`neg` form) rather than letting
+`definitionOfSub`, then `polynomial` on the `add`/`neg` form) rather than letting
 `polynomial` see the `sub`.
 
 ## 4. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
@@ -70,7 +70,7 @@ The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
 the two instances abbreviate: `define dist(x, y) = abs(sub(x, y))`.
 
-**Why it stays.** The two ε–N axioms are spelled DIFFERENTLY — ℝ's `convergesToMeaning` says
+**Why it stays.** The two ε–N axioms are spelled DIFFERENTLY — ℝ's `definitionOfConvergesTo` says
 `abs(sub(at(s, i), el))` (it predates the metric layer), ℂ's `theMeaningOfConvergence` says
 `dist(at(s, i), el)` — and both discharge the SAME obligation
 `metric.theMeaningOfConvergence`. That works only because `dist` unfolds on contact.

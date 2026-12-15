@@ -62,7 +62,7 @@ Known content debt to fold in, each verified today:
 
 **NOT in scope unless chosen deliberately:** `PINNED.md` item 3 (`ring.negAdd` is oriented
 against the corpus) is a real cleanup but a multi-file change with its own blast radius, so it
-stays pinned rather than being swept in. Removing `definitionOfSubtraction` WAS in that
+stays pinned rather than being swept in. Removing `definitionOfSub` WAS in that
 category and is now (i) below.
 
 ### 1(b). NAMING — what is left
@@ -115,11 +115,11 @@ beside the other two (untracked, per the user's call on hooks, revisitable).
 this session because I ran only strict gates; the fix for that is running both, not a diff lint.
 Worth a line in the script that reminds, or a cheap `--fast` run when `src/` is touched.
 
-### 1(i). Remove `definitionOfSubtraction`: `polycanon` must cite the clause via `import(I)`
+### 1(i). Remove `definitionOfSub`: `polycanon` must cite the clause via `import(I)`
 
 **Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
-The goal: delete the five `definitionOfSubtraction` theorems so `sub`'s definition block is the
+The goal: delete the five `definitionOfSub` theorems so `sub`'s definition block is the
 only source of truth.
 
 Pointing `polycanon.zig` at the published clause name `definition{sub}{0}` through

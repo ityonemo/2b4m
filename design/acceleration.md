@@ -319,9 +319,9 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
 - **equation/order/exists** — linear equations normalize to succ-towers over sorted sums
   (recursion axioms plus `addZeroRight`/`addSuccRight`/`addIsAssociative`, with the residual
   permutation a chain of `addIsCommutative`/`addLeftSwap` rewrites); order goals synthesize
-  the difference witness `d`, certify `add(a, succ(d)) = b`, and close with `lessThanIntro`;
+  the difference witness `d`, certify `add(a, succ(d)) = b`, and close with `aGapShowsLessThan`;
   existentials search a constant witness tower. Cited `lessThan`/`=` steps enter by witness
-  substitution — each order premise is `lessThanElim`-unpacked and its flipped witness
+  substitution — each order premise is `lessThanHasAGap`-unpacked and its flipped witness
   equation becomes a ground rewrite rule — so difference-logic chains including transitivity
   certify.
 - **premise-combination** (`premiseCombinationCert`) — when an equation goal follows by

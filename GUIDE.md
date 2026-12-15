@@ -2401,8 +2401,8 @@ structure and quantifiers over Nat; anything else becomes an opaque
 propositional atom in an SMT-style combination. The vocabulary is
 recognized by those well-known names in the current scope, and
 certificates additionally use the standard peano lemmas
-(`addZeroRight`, `addIsCommutative`, `addLeftSwap`, `lessThanIntro`,
-`lessThanElim`, ...) when they resolve — import them from `std/peano.b4m`
+(`addZeroRight`, `addIsCommutative`, `addLeftSwap`, `aGapShowsLessThan`,
+`lessThanHasAGap`, ...) when they resolve — import them from `std/peano.b4m`
 to keep uses emitting kernel steps. Certificates cover ground and universally quantified
 linear goals, order goals, constant-witness existentials, hypothesis
 chains, and mixed skeletons; goals whose replay would itself require

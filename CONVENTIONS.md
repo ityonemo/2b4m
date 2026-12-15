@@ -126,8 +126,30 @@ The polynomial files are fixed at `int_poly`, `rat_poly`, `real_poly`, `cplx_pol
 
 ## One name per notion
 
-A second spelling of an existing symbol takes that symbol's name: what was `at_most` is
+A second spelling of an existing symbol takes that symbol's name: a `≤` predicate is
 `lessOrEqual`.
+
+## Fact names
+
+One of four forms:
+
+| the fact is | name | example |
+|---|---|---|
+| a definition | `definitionOf` + the symbol as spelled | `definitionOfIsContinuousAt` |
+| a law of a symbol | the symbol first | `addIsAssociative`, `addZeroLeft` |
+| a well known theorem | its usual name, without `the` | `rollesTheorem`, `bezoutsIdentity` |
+| anything else | a full sentence | `aConvergentSequenceIsBounded` |
+
+- A well known named theorem is a `theorem` (exported), even if the literature
+  calls it a lemma.
+- It takes the famous name only if it states the whole result. One direction or one
+  step keeps a sentence name: `eisensteinForcesTheFullDegree`, `cayleyIsInjective`.
+- There is no `Intro` or `Elim`; say what the direction does:
+  `aGapShowsLessThan`, `lessThanHasAGap`.
+- Sides are `Left` and `Right`: `addZeroLeft`.
+- A name that refers to a `pred` or `oper` uses its name:
+  `notLessThanImpliesLessOrEqual`. Otherwise use the plain phrase: `atMost`,
+  `atLeast`, `below`, `above`, as in `aSummandIsAtMostTheSum`.
 
 ## Variables
 

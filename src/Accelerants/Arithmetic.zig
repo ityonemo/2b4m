@@ -97,7 +97,7 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId) Error!S
     // Fill any core operator ABSENT from the goal by IDENT lookup (best-effort, no
     // fetch/suspend) — the old scope-based `wellKnownSym`. A pure-succ order goal like
     // `less_than(succ(ZERO), succ(succ(ZERO)))` has no `add`, but the order cert needs it for
-    // `lessThanIntro`'s `add(a, succ(d)) = b`. Absent (not a top-level ident) → stays null.
+    // `aGapShowsLessThan`'s `add(a, succ(d)) = b`. Absent (not a top-level ident) → stays null.
     if (s.add == null) s.add = resolveArithSym(site, "add", .oper);
     if (s.mul == null) s.mul = resolveArithSym(site, "mul", .oper);
     if (s.succ == null) s.succ = resolveArithSym(site, "succ", .oper);
@@ -2046,7 +2046,7 @@ fn wrapArithForall(site: *Site, cert: *ArithCert, eigen: []const term.Node.Fvar,
 ///     `Polynomial` path when `mul` is present; else an additive AC + inverse-elimination
 ///     path), emit the `EqCert` join;
 ///   - an order atom `less_than(s, t)`: find the difference `d` with `add(s, succ(d)) = t`
-///     an additive identity, prove that equation, and cite `lessThanIntro` (`add(a,succ(d))=b
+///     an additive identity, prove that equation, and cite `aGapShowsLessThan` (`add(a,succ(d))=b
 ///     -> less_than(a,b)`).
 /// Wraps the body proof in the `fix`/`generalize` shell. Returns false (declines) on any
 /// shape/normal-form mismatch — the caller tries the next certifier.
@@ -2263,8 +2263,8 @@ fn arithCanon(site: *Site, symbols: Symbols, rules: []const rewrite.Rule, pre_ru
     return .{ .nf = nf, .trace = trace.items };
 }
 
-/// Emit a proof of `less_than(s, t)` via `lessThanIntro`: synthesize the difference witness
-/// `d` (from the normalized towers), prove `add(s, succ(d)) = t`, then cite `lessThanIntro`,
+/// Emit a proof of `less_than(s, t)` via `aGapShowsLessThan`: synthesize the difference witness
+/// `d` (from the normalized towers), prove `add(s, succ(d)) = t`, then cite `aGapShowsLessThan`,
 /// apply_at at (s, d, t), and modus_ponens the equation. Declines (false) when the towers
 /// don't yield a nonneg difference or the equation can't join. (Peano shape; the ℤ nonneg-
 /// antecedent variant is not needed by the fixtures.)
@@ -2292,28 +2292,28 @@ fn arithEmitOrder(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step)
     if (!try arithEmitEquation(site, cert, block, eq_lhs, t, &.{}, symbols)) return false;
     const eq_label = try arithLastLabel(site, block.items);
 
-    // cite lessThanIntro, apply_at at (s, d, t), modus_ponens the equation → less_than(s,t).
-    const intro_stmt = (try arithLemmaFormula(site, "lessThanIntro", symbols)) orelse return false;
-    const intro_label = try cert.citeLemma(block, "lessThanIntro", intro_stmt);
+    // cite aGapShowsLessThan, apply_at at (s, d, t), modus_ponens the equation → less_than(s,t).
+    const intro_stmt = (try arithLemmaFormula(site, "aGapShowsLessThan", symbols)) orelse return false;
+    const intro_label = try cert.citeLemma(block, "aGapShowsLessThan", intro_stmt);
     const elim = try cert.elimChain(block, intro_label, intro_stmt, &.{ s, d, t });
     _ = try cert.claim(block, body, "modus_ponens", &.{}, &.{ elim.label, eq_label });
     return true;
 }
 
 /// Prove `less_than(s, t)` from an order PREMISE `less_than(s, m)` (matching the goal's lower
-/// bound) via `lessThanElim` + `lessThanIntro`: unpack the premise's witness `w` (so
+/// bound) via `lessThanHasAGap` + `aGapShowsLessThan`: unpack the premise's witness `w` (so
 /// `add(s, succ(w)) = m`), then the goal's own difference `d = arithOrderDiff(m, t)` gives
 /// `add(m, succ(d)) = t`; substituting `m` yields `add(s, succ(add(succ(w), d))) = t`, i.e. the
 /// goal's difference is `add(succ(w), d)`. Emit: the elim instance + mp, an `unpack w` block
-/// proving the goal via `lessThanIntro` (the difference equation reduced under the witness
+/// proving the goal via `aGapShowsLessThan` (the difference equation reduced under the witness
 /// equation), and `unpacked` exporting `less_than(s, t)`. Declines when no premise anchors
 /// `s`, the goal→premise difference isn't a ground tower, or a lemma is absent.
 fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step), s: TermId, t: TermId, prems: []const ArithPremise, symbols: Symbols) Error!bool {
     const less_than = symbols.less_than orelse return false;
     const succ = symbols.succ orelse return false;
     const add = symbols.add orelse return false;
-    const elim_stmt = (try arithLemmaFormula(site, "lessThanElim", symbols)) orelse return false;
-    const intro_stmt = (try arithLemmaFormula(site, "lessThanIntro", symbols)) orelse return false;
+    const elim_stmt = (try arithLemmaFormula(site, "lessThanHasAGap", symbols)) orelse return false;
+    const intro_stmt = (try arithLemmaFormula(site, "aGapShowsLessThan", symbols)) orelse return false;
     for (prems) |p| {
         const pn = site.pool.get(p.formula);
         if (pn != .pred or !ac.symIs(pn.pred.sym, less_than) or pn.pred.args.len != 2) continue;
@@ -2325,14 +2325,14 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
         // the goal's difference over the premise's upper bound `pr`: add(pr, succ(dg)) = t.
         const dg = (try arithOrderDiff(site, pr, t, symbols)) orelse continue;
 
-        // cite the premise, instantiate lessThanElim at (pl, pr), MP → exists w; add(pl,succ(w))=pr.
+        // cite the premise, instantiate lessThanHasAGap at (pl, pr), MP → exists w; add(pl,succ(w))=pr.
         const prem_label = if (p.local) p.hyp else try cert.citeGlobalPremise(block, p);
-        const elim_label = try cert.citeLemma(block, "lessThanElim", elim_stmt);
+        const elim_label = try cert.citeLemma(block, "lessThanHasAGap", elim_stmt);
         const elim = try cert.elimChain(block, elim_label, elim_stmt, &.{ pl, pr });
         const exists_f = site.pool.get(elim.formula).bin.rhs; // exists w; add(pl, succ(w)) = pr
         const exists_label = try cert.claim(block, exists_f, "modus_ponens", &.{}, &.{ elim.label, prem_label });
 
-        // unpack the witness w; inside prove less_than(s, t) via lessThanIntro at difference
+        // unpack the witness w; inside prove less_than(s, t) via aGapShowsLessThan at difference
         // `add(succ(w), dg)` (add(s, succ(add(succ(w), dg))) = t reduces under add(s,succ(w))=pr).
         const en = site.pool.get(exists_f);
         const w: term.Node.Fvar = .{ .name = try site.freshNamed("w"), .sort = en.quant.sort };
@@ -2356,7 +2356,7 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
         const wit_prem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = flipped, .local = true, .hyp = flip_hyp, .head = undefined, .is_axiom = false }});
         if (!try arithEmitEquation(site, cert, &ub, eq_lhs, t, wit_prem, symbols)) continue;
         const eq_label = try arithLastLabel(site, ub.items);
-        const intro_label = try cert.citeLemma(&ub, "lessThanIntro", intro_stmt);
+        const intro_label = try cert.citeLemma(&ub, "aGapShowsLessThan", intro_stmt);
         const intro_elim = try cert.elimChain(&ub, intro_label, intro_stmt, &.{ s, d, t });
         _ = try cert.claim(&ub, goal, "modus_ponens", &.{}, &.{ intro_elim.label, eq_label });
 
@@ -2595,13 +2595,13 @@ pub fn pushAdditiveElim(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites:
             try pushQualified(site, rules, cites, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = bb.name, .sort = sort } }, lhs, rhs, "mulSuccRight", qualifier, loc);
         }
     };
-    // definitionOfSubtraction: sub(a,b) = add(a, neg(b))
+    // definitionOfSub: sub(a,b) = add(a, neg(b))
     if (symbols.sub != null and symbols.neg != null) {
         const a = try ac.freshACFvar(site, sort);
         const bb = try ac.freshACFvar(site, sort);
         const lhs = try site.pool.addApp(.app, symbols.sub.?, &.{ a.t, bb.t });
         const rhs = try site.pool.addApp(.app, add, &.{ a.t, try site.pool.addApp(.app, symbols.neg.?, &.{bb.t}) });
-        try pushQualified(site, rules, cites, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = bb.name, .sort = sort } }, lhs, rhs, "definitionOfSubtraction", qualifier, loc);
+        try pushQualified(site, rules, cites, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = bb.name, .sort = sort } }, lhs, rhs, "definitionOfSub", qualifier, loc);
     }
     if (symbols.neg) |neg| {
         // negAdd: neg(add(a,b)) = add(neg(a), neg(b))
@@ -2810,7 +2810,7 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = lhs, .rhs = rhs } });
         return try closeForallChain(site, body, &.{ cc, a, bb }, sort);
     }
-    if (std.mem.eql(u8, name, "lessThanIntro")) {
+    if (std.mem.eql(u8, name, "aGapShowsLessThan")) {
         // forall a, d, b; add(a, succ(d)) = b -> less_than(a, b)
         const add = symbols.add orelse return null;
         const less_than = symbols.less_than orelse return null;
@@ -2823,7 +2823,7 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = eq, .rhs = lt } });
         return try closeForallChain(site, body, &.{ a, d, bb }, sort);
     }
-    if (std.mem.eql(u8, name, "lessThanElim")) {
+    if (std.mem.eql(u8, name, "lessThanHasAGap")) {
         // forall a, b; less_than(a, b) -> exists d; add(a, succ(d)) = b
         const add = symbols.add orelse return null;
         const less_than = symbols.less_than orelse return null;

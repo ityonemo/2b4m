@@ -205,7 +205,7 @@ justification line must leave a skeleton a reader can reconstruct the argument f
   `@quotients-are-equal`. Never bare counters (`eq2`, `s3`), never abbreviations (`qcbl` —
   write the words out). Long names are fine; noise is meaninglessness, not length. A
   specialized fact folds its instance in: `@remainder-is-unique-nine-six`.
-- **Provenance is not content.** The justification line already says `[by cite modIntro]`;
+- **Provenance is not content.** The justification line already says `[by cite aDivisionDeterminesTheRemainder]`;
   the label says what the step *asserts*. (When a lemma's own name is already an assertion,
   its kebab form is a fine content name: `@add-is-commutative`.)
 - **Name the move, not the formula.** On a line reading `forall b, d: Nat; ...`,

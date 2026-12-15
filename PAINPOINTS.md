@@ -218,7 +218,7 @@ Things the engine could reasonably do and does not.
 Re-probed: still unchecked. A model maps a NAME to a name and does NOT reorder binders, so a
 permuted discharger silently binds the wrong arguments and every transferred theorem gets a
 subtly wrong instance. `aNonnegGapMakesItLess` was `forall a, b, d` against
-`lessThanIntro`'s `forall a, d, b`.
+`aGapShowsLessThan`'s `forall a, d, b`.
 
 **Worth fixing:** reject a permutation at the `<-` site by comparing binder sorts
 positionally.
@@ -716,7 +716,7 @@ consumer, that consumer's proofs happen to be left-handed, and the right forms a
 written, invisible until something blocks. Five such gaps surfaced in one refactor
 (`std/ring.b4m` had no `neg(ZERO) = ZERO`, hence no nonzero-negation fact; `negationOfZeroIsZero`
 was never re-exported into `ring/polynomial.b4m`; `leading.b4m` aliased `degreeAtMost` but not
-`degreeAtMostMeaning`).
+`definitionOfHasDegreeAtMost`).
 
 ---
 

@@ -49,7 +49,7 @@ pub fn addTests(
     // sides with different expansions → located error, exit 1 (not accelerated)
     ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_bad.b4m" }, "tests/cases/tactics/polynomial/polynomial_bad.b4m:21:12: error: polynomial: sides expand differently: 'add(mul(a, a), add(mul(a, b), add(mul(a, b), mul(b, b))))' vs 'add(mul(a, a), mul(b, b))'\n");
 
-    // `polynomial` expands sub/neg (definitionOfSubtraction + neg-folds push neg
+    // `polynomial` expands sub/neg (definitionOfSub + neg-folds push neg
     // to the leaves), cancels additive inverses (t + neg(t) → 0), and folds
     // numeral coefficients (q+q → 2·q, 2q+2q → 4q) — strict cert + --fast parity.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });
@@ -711,7 +711,7 @@ pub fn addTests(
     // And a guarded model transferring a proof that restates an UNPACK block's opened body with
     // `[by hypothesis]`. A relativized `∃x: H` opens as `inH(w) and <body>`, so the restatement
     // must and_elim past the guard conjunct — `projectBlockGuard` handled `.fix`/`.assume` but
-    // returned null for `.unpack`, breaking every ℤ-order theorem citing `lessThanElim`.
+    // returned null for `.unpack`, breaking every ℤ-order theorem citing `lessThanHasAGap`.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_unpack_hypothesis.b4m" });
 
     // A schema-arg lambda binding two DIFFERENT sorts (`fun i: Nat, v: Q => …`). The binder
