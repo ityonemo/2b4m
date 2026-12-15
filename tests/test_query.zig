@@ -454,16 +454,17 @@ pub fn addTests(
     // aliased in parity from subtraction.
     ctx.ok(&.{ "query", "whereis", "std/peano/parity.b4m", "sub" },
         \\sub
-        \\  std/peano/parity.b4m:19:  oper sub = subtraction.sub
-        \\  std/peano/subtraction.b4m:51:  oper sub(n: Nat, m: Nat) => Nat requires ordering.lessOrEqual(m, n)  [origin]
+        \\  std/peano/parity.b4m:16:  oper sub = peano.sub
+        \\  std/peano.b4m:1335:  oper sub = subtraction.sub
+        \\  std/peano/subtraction.b4m:50:  oper sub(n: Nat, m: Nat) => Nat requires peano.lessOrEqual(m, n)  [origin]
         \\
     );
 
     // an import namespace resolves to the imported file as its origin.
-    ctx.ok(&.{ "query", "whereis", "std/peano/parity.b4m", "peano_divides" },
-        \\peano_divides
-        \\  std/peano/parity.b4m:9:  theory peano_divides <<< "std/peano/divides.b4m"
-        \\  std/peano/divides.b4m  [origin: imported file]
+    ctx.ok(&.{ "query", "whereis", "std/peano/parity.b4m", "peano" },
+        \\peano
+        \\  std/peano/parity.b4m:8:  theory peano <<< "std/peano.b4m"
+        \\  std/peano.b4m  [origin: imported file]
         \\
     );
 
