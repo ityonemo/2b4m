@@ -19,6 +19,17 @@ Every constant is SCREAMING_CASE. The exceptions are `pi`, `e` and `i`.
 A single-letter operation takes a descriptive name, even where the letter is standard
 notation: `lFunction`, not `L`.
 
+## Model names
+
+A model is named as the sentence it asserts, with sorts spelled as they are (`Complex`,
+`RatPoly`, `ComplexStar`), so that a grep for a sort finds its models.
+
+- `<X>IsA<Y>` when `X` is one specific sort, or a placeholder sort such as `H`:
+  `FieldIsARing`, `HIsAGroup`.
+- `A<X>IsA<Y>` for any one of a kind: `AComplexSequenceIsASequence`.
+- `<X>Is<attribute>ed` (or `-able`, `-ive`) when the structure is a property:
+  `FieldIsOrdered`, `PolyIsAccessed`.
+
 ## Number carriers
 
 The carriers are `Nat`, `Int`, `Rat`, `Real` and `Complex`, never `N`, `Z`, `Q`, `R`, `C`.
