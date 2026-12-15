@@ -173,7 +173,7 @@ parsed: Segmented(ast.File) = .empty,
 /// `parsed[fid].decls`. SYNTHETIC decls (accelerant-generated schemas, e.g. specialize's
 /// `head[N]`) are inserted here under their mangled StrId with no positional slot — the
 /// instance/schema path finds them by name identically. `parsed[fid].decls` (the ordered
-/// slice) stays for the order/iteration consumers (root scan, queries, lint).
+/// slice) stays for the order/iteration consumers (root scan, queries).
 ast_index: std.AutoHashMapUnmanaged(DeclKey, *const ast.Decl) = .empty,
 /// SYNTHETIC decl by STEP: `(FileId, the citing step's rule-token offset) -> the registry key
 /// of the accelerant-generated decl that step produced` (filled by `Prove.demandUsing` beside

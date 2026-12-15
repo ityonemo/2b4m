@@ -14,7 +14,7 @@
 //! and `where` guards, Elab) therefore never meets a define. FetchTask reaching a `.define`
 //! decl is the invariant violated (diagnosed: "expands where used; cannot be named here").
 //!
-//! The parsed AST is NEVER mutated (queries/lint/fmt show what the author wrote); the pass
+//! The parsed AST is NEVER mutated (queries/fmt show what the author wrote); the pass
 //! builds a new tree on the arena, sharing untouched subtrees.
 //!
 //! SUBSTITUTION IS HYGIENIC. A define's body is instantiated in the define's HOME context:

@@ -213,19 +213,19 @@ induct on. The even/odd vertex split is prose for the same reason. Marked in pla
 
 Things the engine could reasonably do and does not.
 
-## 10. A discharger's BINDER ORDER is part of its interface, and nothing checks it
+## 10. A discharger must list its binders in its axiom's order
 
-Re-probed: still unchecked. A model maps a NAME to a name and does NOT reorder binders, so a
-permuted discharger silently binds the wrong arguments and every transferred theorem gets a
-subtly wrong instance. `aNonnegGapMakesItLess` was `forall a, b, d` against
-`aGapShowsLessThan`'s `forall a, d, b`.
+A model's `<-` discharge compares binders in order. A discharger that binds the same variables in
+another order is logically the same statement, and it is rejected:
 
-**Worth fixing:** reject a permutation at the `<-` site by comparing binder sorts
-positionally.
+    error: M@thm: step claims 'forall a: Item; forall b: Item; forall c: Item; holds(a, b, c)'
+    but the axiom derives 'forall z: Item; forall y: Item; forall x: Item; holds(x, y, z)'
 
-**The process note that came with it:** I filed this as an engine bug before finding it was
-mine. The minimal repro I built PASSED, which should have redirected me immediately — a repro
-that does not reproduce is evidence about the hypothesis.
+The error is reported at the transferred theorem, in the source file, not at the `<-` line, so
+it reads as a fault in the source.
+
+**Worth fixing:** accept a discharger whose binders are a permutation of the axiom's, or at
+least report the mismatch at the `<-` site.
 
 ## 11. An UNCONSUMED conjunct in a predicate gets no scrutiny at all
 

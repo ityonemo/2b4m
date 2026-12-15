@@ -19,7 +19,6 @@ pub fn addTests(
     no_args.expectStdErrEqual(
         "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n" ++
             "       2b4m fmt [--check] <file.b4m|.md>\n" ++
-            "       2b4m lint <file.b4m|.md>\n" ++
             "       2b4m index <file.b4m>\n" ++
             "       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n" ++
             "       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n" ++
@@ -48,15 +47,6 @@ pub fn addTests(
         fmt_check.expectExitCode(0);
         test_step.dependOn(&fmt_check.step);
     }
-
-    // lint: canonical binder order. The fixture's `bad` axiom reverses
-    // first-appearance order, and `splitBad` does so across a run of `forall`s;
-    // lint flags both (exit 1) and leaves the rest alone.
-    ctx.fail(
-        &.{ "lint", "tests/cases/syntax/lint_binder_order.b4m" },
-        "tests/cases/syntax/lint_binder_order.b4m:14:12: error: non-canonical binder order: 'forall b, a' should be 'forall a, b' (first-appearance order in the body)\n" ++
-            "tests/cases/syntax/lint_binder_order.b4m:20:17: error: non-canonical binder order: 'forall b; forall c, a' should bind in the order 'a, b, c' (first-appearance order in the body)\n",
-    );
 
     // Nonexistent file -> clean diagnostic on stderr, exit 1.
     ctx.fail(&.{ "check", "nosuchfile.b4m" }, "error: cannot open 'nosuchfile.b4m': file not found\n");

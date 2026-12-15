@@ -446,7 +446,7 @@ pub const Parser = struct {
     /// resolved and a dangling one passes `check` (see `uncited-fact-alias-proves-nothing`).
     /// `stamp` removes a name the moment it appears as a qualifier; whatever remains at
     /// `parseFile`'s end is dead. Keyed by `StrId`, so this only arms under `initInterning`
-    /// — parse-only tools (fmt/lint/query) leave ids `.none` and skip the check.
+    /// — parse-only tools (fmt/query) leave ids `.none` and skip the check.
     unused_imports: std.AutoArrayHashMapUnmanaged(InternPool.StrId, PendingImport) = .empty,
 
     /// Non-`fact` ALIASES (`sort A = ns.B`, and the same for const/oper/pred) that no bare
@@ -524,7 +524,7 @@ pub const Parser = struct {
     }
 
     /// `init` for a driver that knows which file it is parsing (the demand engine); the
-    /// bare `init` is for single-file callers (lint, query) whose file index is 0.
+    /// bare `init` is for single-file callers (query) whose file index is 0.
     pub fn initInFile(arena: Allocator, source: []const u8, sink: *Diagnostics.Sink, file: u32) Parser {
         var lex: lexer.Lexer = .init(source);
         const first = lex.next();
@@ -535,7 +535,7 @@ pub const Parser = struct {
     /// it is consumed, so the AST's tokens carry their `StrId`s. This is the
     /// ENGINE's parse entry: past parsing, names are integers — engine code
     /// never re-derives (or compares) name text from source. Parse-only tools
-    /// (query/lint/fmt) keep plain `init`; their tokens' ids stay `.none`.
+    /// (query/fmt) keep plain `init`; their tokens' ids stay `.none`.
     pub fn initInterning(arena: Allocator, source: []const u8, sink: *Diagnostics.Sink, interner: *InternPool) Parser {
         return initInterningInFile(arena, source, sink, interner, 0);
     }
@@ -717,7 +717,7 @@ pub const Parser = struct {
         obligation: *const ast.Expr,
         named: Token,
     ) ParseError!void {
-        const ip = self.interner orelse return; // fmt/lint/query parse without interning
+        const ip = self.interner orelse return; // fmt/query parse without interning
         var mangled = name;
         mangled.name = ip.definitionObligationName(self.arena, self.text(name), which) catch {
             self.intern_oom = true;
@@ -769,7 +769,7 @@ pub const Parser = struct {
     }
 
     fn stageConsistencyTheorem(self: *Parser, name: Token, obligation: *const ast.Expr, p: usize, arms: usize, selector: ?Token) ParseError!void {
-        const ip = self.interner orelse return; // fmt/lint/query parse without interning
+        const ip = self.interner orelse return; // fmt/query parse without interning
         const cons: ast.Consistency = .{ .arms = arms, .entries = &.{} };
         const pair = cons.pairAt(p);
         var mangled = name;
@@ -2549,7 +2549,7 @@ pub const Parser = struct {
         // wearing a definition's clothes: a clause characterizing a value that cannot exist
         // derives `ZERO = ONE`.
         // WITHOUT AN INTERNER none of the checks below can run: name identity is what they are
-        // made of, and `fmt`/`lint`/`query` parse with `.init` rather than `.initInterning`, so
+        // made of, and `fmt`/`query` parse with `.init` rather than `.initInterning`, so
         // every `StrId` is `.none` and every name compares EQUAL to every other. That made
         // `collectRecursiveCalls` read every call as a self-call, so `query uses` reported valid
         // declarations as malformed recursions while `check` on the same file was green.
@@ -4103,7 +4103,7 @@ test "a theory-rule argument marks an import used: `using import(I) thm` writes 
     for (sink.list.items) |d| try testing.expect(std.mem.indexOf(u8, d.message, "never used") == null);
 }
 
-test "the unused-import check sleeps without an interner (fmt/lint/query parse this way)" {
+test "the unused-import check sleeps without an interner (fmt/query parse this way)" {
     const source =
         \\theory dead <<< "c.b4m"
     ;

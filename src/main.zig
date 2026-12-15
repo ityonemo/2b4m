@@ -58,25 +58,6 @@ fn fmtCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
     return 0;
 }
 
-/// `2b4m lint <file>`: convention checks (binder order, later casing/labels).
-/// Reports violations with locations; exit 1 if any (or a parse error). Reads
-/// `.md` through the literate extractor and tells the linter the input was
-/// literate so source-mirroring rules stay suspended.
-fn lintCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
-    var path: ?[]const u8 = null;
-    for (rest) |arg| {
-        if (path == null) path = arg else return fail("usage: 2b4m lint <file.b4m|.md>\n", .{});
-    }
-    const p = path orelse return fail("usage: 2b4m lint <file.b4m|.md>\n", .{});
-    const is_literate = std.mem.endsWith(u8, p, ".md");
-    const source = readSource(arena, p) catch |e| switch (e) {
-        error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{p}),
-        else => return fail("error: cannot open '{s}': {t}\n", .{ p, e }),
-    };
-    const result = try b4m.lint.lint(arena, p, source, is_literate);
-    return emitQuery(result.text, result.ok);
-}
-
 /// `2b4m debug accelerant <file> <line>` | `<file> <theorem> <step-label>`: reprint the
 /// synthetic theorem the named accelerant step produced, as re-parseable 2b4m source. Reads
 /// `.md` through the literate extractor.
@@ -809,7 +790,6 @@ pub fn main(init: std.process.Init) !u8 {
             \\
             \\usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [--list-proved[=PATH]] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]
             \\       2b4m fmt [--check] <file.b4m|.md>
-            \\       2b4m lint <file.b4m|.md>
             \\       2b4m index <file.b4m>
             \\       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…
             \\       2b4m debug taint <file> [theorem]
@@ -869,10 +849,6 @@ pub fn main(init: std.process.Init) !u8 {
             \\reports instead of rewriting. On a literate `.md` it reformats
             \\only the ```2b4m blocks, leaving prose verbatim.
             \\
-            \\lint reports convention violations check ignores (they don't affect
-            \\validity) — currently canonical binder order (a leading forall
-            \\must bind in first-appearance order). See design/conventions.md.
-            \\
             \\debug accelerant reprints the synthetic theorem an accelerated step
             \\produced (statement + proof, as valid 2b4m that round-trips through
             \\check). Select the step by line number, or by enclosing theorem +
@@ -928,9 +904,6 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 2 and std.mem.eql(u8, args[1], "query")) {
         return queryCommand(arena, std_root, args[2..]);
     }
-    if (args.len >= 2 and std.mem.eql(u8, args[1], "lint")) {
-        return lintCommand(arena, args[2..]);
-    }
     if (args.len >= 2 and std.mem.eql(u8, args[1], "index")) {
         return indexCommand(arena, args[2..]);
     }
@@ -940,7 +913,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (args.len >= 2 and std.mem.eql(u8, args[1], "edit")) {
         return editCommand(arena, std_root, args[2..]);
     }
-    const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n       2b4m lint <file.b4m|.md>\n" ++
+    const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n" ++
         "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
     if (args.len < 3 or !std.mem.eql(u8, args[1], "check")) {
         return fail(usage, .{});

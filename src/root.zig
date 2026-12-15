@@ -36,7 +36,6 @@ pub const print = @import("print.zig");
 pub const kernel = @import("kernel.zig");
 pub const fmt = @import("fmt.zig");
 pub const literate = @import("literate.zig");
-pub const lint = @import("lint.zig");
 pub const index = @import("index.zig");
 pub const edit = @import("edit.zig");
 
@@ -871,7 +870,6 @@ test {
     std.testing.refAllDecls(debug.accelerant);
     std.testing.refAllDecls(debug.model);
     std.testing.refAllDecls(literate);
-    std.testing.refAllDecls(lint);
     // engine task-payload sub-files (their tests aren't reached by the shallow @This() ref)
     std.testing.refAllDecls(Engine.ParseTask);
     std.testing.refAllDecls(Engine.ProveTask);

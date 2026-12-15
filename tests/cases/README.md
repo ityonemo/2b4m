@@ -15,7 +15,7 @@ are one unit.
 | `define/` | the `define` and `definition` keywords |
 | `namespaces/` | `import`, `fact`, alias, `forward`, `hole` — plus `imports/` for multi-file import graphs |
 | `fast/` | the `--fast` trust boundary. A `*_false_fast` fixture asserts `--fast` still REFUSES a false goal |
-| `syntax/` | parse and proof-structure errors — shadowing, labels, missing conclusion, lint |
+| `syntax/` | parse and proof-structure errors — shadowing, labels, missing conclusion |
 | `cli/` | the command surface: `query`, `--axioms`, `--trace-facts`, smoke, and `directory-mode/` |
 
 ## Two rules for adding or moving a fixture

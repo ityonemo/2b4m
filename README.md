@@ -119,7 +119,6 @@ examples/incorrect.b4m:39:41: error: modus_ponens: expected antecedent 'raining'
 ```
 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] <file.b4m | file.md | dir> [theorem]
 2b4m fmt [--check] <file.b4m>
-2b4m lint <file.b4m | file.md>
 2b4m debug accelerant <file> <line | theorem step-label>
 2b4m query outline  <file> [theorem]
 2b4m query theorem  <file> <name> [--sig]
@@ -132,9 +131,7 @@ everything; `--fast` defers per-`using`-word verification during development
 and says so loudly (`--fast` trusts all `using` words, `--fast-only W…` only
 the listed words, `--fast-except W…` all but the listed). Re-run plain
 `2b4m check` to finalize. `fmt` normalizes whitespace and indentation in place
-(`--check` reports instead of rewriting). `lint` reports convention violations `check`
-ignores because they don't affect validity — currently canonical binder order
-(a leading `forall` must bind in first-appearance order); see `design/conventions.md`.
+(`--check` reports instead of rewriting).
 
 ### Literate proofs (`.md`)
 
