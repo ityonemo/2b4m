@@ -78,7 +78,7 @@ formal artifact flags nothing. You can crash an airplane with verified code. A g
 operation turns "prove the count is nonzero" into an obligation where the division happens.
 
 **The guarded-AXIOM dodge is the same violation.** A total `oper recip` plus
-`axiom fieldInverse: a != ZERO -> mul(a, recip(a)) = ONE` makes `recip(ZERO)` unusable in a
+`axiom recipMulLeft: a != ZERO -> mul(recip(a), a) = ONE` makes `recip(ZERO)` unusable in a
 proof but still WRITABLE in a statement, so a term can still mean nothing. **And there are no
 "documented partial" exemptions** — a local alias to an unguarded operation is totalization
 wearing a comment.

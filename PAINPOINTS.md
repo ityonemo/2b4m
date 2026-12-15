@@ -1298,7 +1298,7 @@ check is one `--axioms` call plus a grep of the layer below.
 
 **And generic-vs-specific is decided by what a proof CITES, not what its statement mentions.**
 Five ℚ[x] theorems full of `rational.mul` rest on zero field axioms — ring theorems wearing
-ℚ's vocabulary. Conversely one that STATES a domain fact rests on `fieldInverse`. Naming
+ℚ's vocabulary. Conversely one that STATES a domain fact rests on `recipMulRight`. Naming
 reveals neither direction; `--axioms` reveals both.
 
 ## 28. A conclusion that is TRUE but HARMLESS is the hardest defect to see
