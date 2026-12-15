@@ -15,7 +15,10 @@ theory monoid_power <<< "std/monoid/power.b4m"
 theory group <<< "std/group.b4m"
 theory group_power <<< "std/group/power.b4m"
 theory integer <<< "std/integer.b4m"
+theory integer_ordering <<< "std/integer/ordering.b4m"
+theory embedding <<< "std/integer/embedding.b4m"
 theory peano <<< "std/peano.b4m"
+theory peano_ordering <<< "std/peano/ordering.b4m"
 
 sort Field = field.Field
 const ONE = field.ONE
@@ -32,6 +35,7 @@ fact mulOneRight = field.mulOneRight
 sort Int = integer.Int
 const ZERO_INT = integer.ZERO
 pred nonneg = integer.nonneg
+pred lessThan = integer_ordering.lessThan
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
 
@@ -39,8 +43,8 @@ const ZERO_NAT = peano.ZERO
 // power needs a nonzero base.
 oper power(a: Field, n: Int) => Field requires nonzero(a) or nonneg(n)
 axiom powerZero: forall a: Field; power(a, ZERO_INT) = ONE
-axiom powerSucc: forall a: Field; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
-axiom powerPrev: forall a: Field; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+axiom powerStepsAboveZero: forall a: Field; forall n: Int; lessThan(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
+axiom powerStepsBelowZero: forall a: Field; forall n: Int; lessThan(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
 
 // The power at a natural exponent, which every base has.
 oper powerAtNatural(a: Field, n: Nat) => Field
@@ -50,7 +54,11 @@ axiom powerAtNaturalSucc: forall a: Field; forall n: Nat; powerAtNatural(a, pean
 // What this file proves (verified manifest):
 intheory productOfNonzeroIsNonzero
 intheory recipOfNonzeroIsNonzero
+intheory thePowerAtTheNaturalZeroIsOne
+intheory aPowerAtANaturalSteps
 intheory powerIsNonzero
+intheory powerSucc
+intheory powerPrev
 intheory powerStaysInFStar
 intheory powerOne
 intheory powerAdd
@@ -174,9 +182,137 @@ proof
     [by generalize generalize-a]
 qed
 
-// a^n is nonzero for a nonzero base: a step up multiplies by a, and a step down by 1/a.
+// At a natural exponent every base steps up, zero included: a^0 = 1 and a^(n+1) = a^n · a.
+theorem thePowerAtTheNaturalZeroIsOne: forall a: Field; power(a, embedding.toInt(peano.ZERO)) = ONE
+proof
+  @zeroth |
+    forall a: Field; power(a, ZERO_INT) = ONE
+    [by cite powerZero]
+  @zero-is-zero |
+    embedding.toInt(peano.ZERO) = ZERO_INT
+    [by cite embedding.toIntZero]
+  @conclusion |
+    forall a: Field; power(a, embedding.toInt(peano.ZERO)) = ONE
+    [by rewrite zero-is-zero zeroth]
+qed
+
+theorem aPowerAtANaturalSteps: forall a: Field; forall n: Nat; power(a, embedding.toInt(peano.succ(n))) = mul(power(a, embedding.toInt(n)), a)
+proof
+  @the-clause-above |
+    forall a: Field; forall n: Int; lessThan(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
+    [by cite powerStepsAboveZero]
+  @generalize-a |
+    fix a: Field {
+      @generalize-n |
+        fix n: Nat {
+          @n-is-nonneg |
+            nonneg(embedding.toInt(n))
+            [using specialize embedding.toIntNonneg(n)]
+          @next-is-nonneg |
+            nonneg(embedding.toInt(peano.succ(n)))
+            [using specialize embedding.toIntNonneg(peano.succ(n))]
+          @defined-at-n |
+            nonzero(a) or nonneg(embedding.toInt(n))
+            [using tautology n-is-nonneg]
+          @defined-at-next |
+            nonzero(a) or nonneg(embedding.toInt(peano.succ(n)))
+            [using tautology next-is-nonneg]
+          @the-image-steps |
+            embedding.toInt(peano.succ(n)) = integer.succ(embedding.toInt(n))
+            [using specialize embedding.toIntSucc(n)]
+          @zero-below-next |
+            peano.lessThan(peano.ZERO, peano.succ(n))
+            [using specialize peano_ordering.zeroBelowSucc(n)]
+          @below-the-next |
+            lessThan(embedding.toInt(peano.ZERO), embedding.toInt(peano.succ(n)))
+            [using specialize embedding.toIntPreservesOrder(peano.ZERO, peano.succ(n)) zero-below-next]
+          @back-raw |
+            integer.prev(integer.succ(embedding.toInt(n))) = embedding.toInt(n)
+            [using specialize integer.prevSucc(embedding.toInt(n))]
+          @back |
+            integer.prev(embedding.toInt(peano.succ(n))) = embedding.toInt(n)
+            [by rewrite the-image-steps back-raw]
+          @zero-is-zero |
+            embedding.toInt(peano.ZERO) = ZERO_INT
+            [by cite embedding.toIntZero]
+          @positive |
+            lessThan(ZERO_INT, embedding.toInt(peano.succ(n)))
+            [by rewrite zero-is-zero below-the-next]
+          @n-from-back |
+            embedding.toInt(n) = integer.prev(embedding.toInt(peano.succ(n)))
+            [by symmetry back]
+          @defined-at-back |
+            nonzero(a) or nonneg(integer.prev(embedding.toInt(peano.succ(n))))
+            [by rewrite n-from-back defined-at-n]
+          @unfolds |
+            power(a, embedding.toInt(peano.succ(n))) = mul(power(a, integer.prev(embedding.toInt(peano.succ(n)))), a)
+            [using specialize the-clause-above(a, embedding.toInt(peano.succ(n))) positive]
+          @conclusion-at-n |
+            power(a, embedding.toInt(peano.succ(n))) = mul(power(a, embedding.toInt(n)), a)
+            [by rewrite back unfolds]
+        }
+      @conclusion-for-every-n |
+        forall n: Nat; power(a, embedding.toInt(peano.succ(n))) = mul(power(a, embedding.toInt(n)), a)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Field; forall n: Nat; power(a, embedding.toInt(peano.succ(n))) = mul(power(a, embedding.toInt(n)), a)
+    [by generalize generalize-a]
+qed
+
+lemma aFactorOfANonzeroIsNonzero: forall x, y: Field; nonzero(mul(x, y)) -> nonzero(x)
+proof
+  @generalize-x |
+    fix x: Field {
+      @generalize-y |
+        fix y: Field {
+          @given-zero |
+            assume x = ZERO {
+              @x-is-zero |
+                x = ZERO
+                [by hypothesis given-zero]
+              @zero-absorbs |
+                mul(ZERO, y) = ZERO
+                [using specialize field.mulZeroLeft(y)]
+              @conclusion-zero |
+                mul(x, y) = ZERO
+                [by rewrite x-is-zero zero-absorbs]
+            }
+          @when-zero |
+            x = ZERO -> mul(x, y) = ZERO
+            [by discharge given-zero]
+          @factor-means |
+            nonzero(x) iff (not (x = ZERO))
+            [using specialize field.definitionOfNonzero(x)]
+          @product-means |
+            nonzero(mul(x, y)) iff (not (mul(x, y) = ZERO))
+            [using specialize field.definitionOfNonzero(mul(x, y))]
+          @conclusion-at-y |
+            nonzero(mul(x, y)) -> nonzero(x)
+            [using tautology when-zero factor-means product-means]
+        }
+      @conclusion-for-every-y |
+        forall y: Field; nonzero(mul(x, y)) -> nonzero(x)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Field; nonzero(mul(x, y)) -> nonzero(x)
+    [by generalize generalize-x]
+qed
+
+// a^n is nonzero for a nonzero base, by stepping away from zero in both directions: a step away
+// multiplies by a or 1/a, and a step back undoes one.
 theorem powerIsNonzero: forall a: Field; nonzero(a) -> (forall n: Int; nonzero(power(a, n)))
 proof
+  @the-clause-above |
+    forall a: Field; forall n: Int; lessThan(ZERO_INT, n) -> power(a, n) = mul(power(a, integer.prev(n)), a)
+    [by cite powerStepsAboveZero]
+  @the-clause-below |
+    forall a: Field; forall n: Int; lessThan(n, ZERO_INT) -> power(a, n) = mul(power(a, integer.succ(n)), recip(a))
+    [by cite powerStepsBelowZero]
+  @zeroth |
+    forall a: Field; power(a, ZERO_INT) = ONE
+    [by cite powerZero]
   @generalize-a |
     fix a: Field {
       @given-nonzero |
@@ -192,7 +328,7 @@ proof
             [using tautology a-is-nonzero]
           @at-zero |
             power(a, ZERO_INT) = ONE
-            [using specialize powerZero(a)]
+            [using specialize zeroth(a)]
           @one-is-nonzero |
             nonzero(ONE)
             [by cite oneIsNonzero]
@@ -202,9 +338,6 @@ proof
           @base-case |
             (nonzero(a) or nonneg(ZERO_INT)) -> nonzero(power(a, ZERO_INT))
             [using tautology defined-at-zero nonzero-at-zero]
-          @the-steps-up |
-            forall k: Int; power(a, integer.succ(k)) = mul(power(a, k), a)
-            [using specialize powerSucc(a) a-is-nonzero]
           @generalize-up |
             fix k: Int {
               @given-k-up |
@@ -218,18 +351,55 @@ proof
                   @defined-at-moved |
                     nonzero(a) or nonneg(integer.succ(k))
                     [using tautology a-is-nonzero]
+                  @defined-at-back |
+                    nonzero(a) or nonneg(integer.prev(integer.succ(k)))
+                    [using tautology a-is-nonzero]
                   @nonzero-at-k |
                     nonzero(power(a, k))
                     [by modus_ponens hypothesis-at-k defined-at-k]
-                  @unfolds |
-                    power(a, integer.succ(k)) = mul(power(a, k), a)
-                    [using specialize the-steps-up(k)]
-                  @the-product-is-nonzero |
-                    nonzero(mul(power(a, k), a))
-                    [using specialize productOfNonzeroIsNonzero(power(a, k), a) nonzero-at-k a-is-nonzero]
+                  @away-or-back |
+                    lessThan(ZERO_INT, integer.succ(k)) or lessThan(k, ZERO_INT)
+                    [using specialize integer_ordering.theNextIsPositiveOrTheIntegerIsNegative(k)]
                   @nonzero-at-moved |
                     nonzero(power(a, integer.succ(k)))
-                    [by rewrite unfolds the-product-is-nonzero]
+                    case away-or-back {
+                      @when-away |
+                        assume lessThan(ZERO_INT, integer.succ(k)) {
+                          @away |
+                            lessThan(ZERO_INT, integer.succ(k))
+                            [by hypothesis when-away]
+                          @unfolds |
+                            power(a, integer.succ(k)) = mul(power(a, integer.prev(integer.succ(k))), a)
+                            [using specialize the-clause-above(a, integer.succ(k)) away]
+                          @back |
+                            integer.prev(integer.succ(k)) = k
+                            [using specialize integer.prevSucc(k)]
+                          @unfolds-to-k |
+                            power(a, integer.succ(k)) = mul(power(a, k), a)
+                            [by rewrite back unfolds]
+                          @the-product-is-nonzero |
+                            nonzero(mul(power(a, k), a))
+                            [using specialize productOfNonzeroIsNonzero(power(a, k), a) nonzero-at-k a-is-nonzero]
+                          @conclusion-away |
+                            nonzero(power(a, integer.succ(k)))
+                            [by rewrite unfolds-to-k the-product-is-nonzero]
+                        }
+                      @when-back |
+                        assume lessThan(k, ZERO_INT) {
+                          @back-side |
+                            lessThan(k, ZERO_INT)
+                            [by hypothesis when-back]
+                          @unfolds |
+                            power(a, k) = mul(power(a, integer.succ(k)), recip(a))
+                            [using specialize the-clause-below(a, k) back-side]
+                          @the-product-is-nonzero |
+                            nonzero(mul(power(a, integer.succ(k)), recip(a)))
+                            [by rewrite unfolds nonzero-at-k]
+                          @conclusion-back |
+                            nonzero(power(a, integer.succ(k)))
+                            [using specialize aFactorOfANonzeroIsNonzero(power(a, integer.succ(k)), recip(a)) the-product-is-nonzero]
+                        }
+                    }
                   @conclusion-moved |
                     (nonzero(a) or nonneg(integer.succ(k))) -> nonzero(power(a, integer.succ(k)))
                     [using tautology defined-at-moved nonzero-at-moved]
@@ -241,9 +411,6 @@ proof
           @step-up |
             forall k: Int; ((nonzero(a) or nonneg(k)) -> nonzero(power(a, k))) -> (nonzero(a) or nonneg(integer.succ(k))) -> nonzero(power(a, integer.succ(k)))
             [by generalize generalize-up]
-          @the-steps-down |
-            forall k: Int; power(a, integer.prev(k)) = mul(power(a, k), recip(a))
-            [using specialize powerPrev(a) a-is-nonzero]
           @generalize-down |
             fix k: Int {
               @given-k-down |
@@ -257,18 +424,55 @@ proof
                   @defined-at-moved |
                     nonzero(a) or nonneg(integer.prev(k))
                     [using tautology a-is-nonzero]
+                  @defined-at-back |
+                    nonzero(a) or nonneg(integer.succ(integer.prev(k)))
+                    [using tautology a-is-nonzero]
                   @nonzero-at-k |
                     nonzero(power(a, k))
                     [by modus_ponens hypothesis-at-k defined-at-k]
-                  @unfolds |
-                    power(a, integer.prev(k)) = mul(power(a, k), recip(a))
-                    [using specialize the-steps-down(k)]
-                  @the-product-is-nonzero |
-                    nonzero(mul(power(a, k), recip(a)))
-                    [using specialize productOfNonzeroIsNonzero(power(a, k), recip(a)) nonzero-at-k recip-is-nonzero]
+                  @away-or-back |
+                    lessThan(integer.prev(k), ZERO_INT) or lessThan(ZERO_INT, k)
+                    [using specialize integer_ordering.thePreviousIsNegativeOrTheIntegerIsPositive(k)]
                   @nonzero-at-moved |
                     nonzero(power(a, integer.prev(k)))
-                    [by rewrite unfolds the-product-is-nonzero]
+                    case away-or-back {
+                      @when-away |
+                        assume lessThan(integer.prev(k), ZERO_INT) {
+                          @away |
+                            lessThan(integer.prev(k), ZERO_INT)
+                            [by hypothesis when-away]
+                          @unfolds |
+                            power(a, integer.prev(k)) = mul(power(a, integer.succ(integer.prev(k))), recip(a))
+                            [using specialize the-clause-below(a, integer.prev(k)) away]
+                          @back |
+                            integer.succ(integer.prev(k)) = k
+                            [using specialize integer.succPrev(k)]
+                          @unfolds-to-k |
+                            power(a, integer.prev(k)) = mul(power(a, k), recip(a))
+                            [by rewrite back unfolds]
+                          @the-product-is-nonzero |
+                            nonzero(mul(power(a, k), recip(a)))
+                            [using specialize productOfNonzeroIsNonzero(power(a, k), recip(a)) nonzero-at-k recip-is-nonzero]
+                          @conclusion-away |
+                            nonzero(power(a, integer.prev(k)))
+                            [by rewrite unfolds-to-k the-product-is-nonzero]
+                        }
+                      @when-back |
+                        assume lessThan(ZERO_INT, k) {
+                          @back-side |
+                            lessThan(ZERO_INT, k)
+                            [by hypothesis when-back]
+                          @unfolds |
+                            power(a, k) = mul(power(a, integer.prev(k)), a)
+                            [using specialize the-clause-above(a, k) back-side]
+                          @the-product-is-nonzero |
+                            nonzero(mul(power(a, integer.prev(k)), a))
+                            [by rewrite unfolds nonzero-at-k]
+                          @conclusion-back |
+                            nonzero(power(a, integer.prev(k)))
+                            [using specialize aFactorOfANonzeroIsNonzero(power(a, integer.prev(k)), a) the-product-is-nonzero]
+                        }
+                    }
                   @conclusion-moved |
                     (nonzero(a) or nonneg(integer.prev(k))) -> nonzero(power(a, integer.prev(k)))
                     [using tautology defined-at-moved nonzero-at-moved]
@@ -356,9 +560,25 @@ model FStarHasPowers {
   group.opInverseLeft <- field.recipMulLeft
   group_power.power: power -| powerStaysInFStar
   group_power.powerZero <- powerZero
-  group_power.powerSucc <- powerSucc
-  group_power.powerPrev <- powerPrev
+  group_power.powerStepsAboveZero <- powerStepsAboveZero
+  group_power.powerStepsBelowZero <- powerStepsBelowZero
 }
+
+// a^(n+1) = a^n · a, at every integer n.
+theorem powerSucc: forall a: Field; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
+proof
+  @conclusion |
+    forall a: Field; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
+    [using model(FStarHasPowers) group_power.powerSucc]
+qed
+
+// a^(n-1) = a^n · 1/a, at every integer n.
+theorem powerPrev: forall a: Field; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+proof
+  @conclusion |
+    forall a: Field; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+    [using model(FStarHasPowers) group_power.powerPrev]
+qed
 
 // a^1 = a.
 theorem powerOne: forall a: Field; nonzero(a) -> power(a, integer.succ(ZERO_INT)) = a

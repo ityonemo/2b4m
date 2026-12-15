@@ -1,11 +1,13 @@
-// std/group/power.b4m — INTEGER POWERS g^n in a group: g^0 = E, g^(n+1) = g^n · g, g^(n−1) = g^n · g⁻¹.
+// std/group/power.b4m — INTEGER POWERS g^n in a group. Away from zero, g^n is one factor on from the power
+// a step closer to zero: g^(n−1) · g above zero, and g^(n+1) · g⁻¹ below it.
 //
-// The power is an operation with those three axioms, and a carrier maps its own and discharges them. The
+// The power is an operation with those clauses and g^0 = E, and a carrier maps its own and discharges them. The
 // laws are `std/power.b4m`'s, with its opt-in negative powers, by the first model below. The second
 // model is for nonnegative exponents, where a law can hold without needing the inverse.
 theory group <<< "std/group.b4m"
 theory abstract_power <<< "std/power.b4m"
 theory integer <<< "std/integer.b4m"
+theory integer_ordering <<< "std/integer/ordering.b4m"
 
 sort Group = group.Group
 const E = group.E
@@ -24,13 +26,16 @@ oper add = integer.add
 oper mul = integer.mul
 oper neg = integer.neg
 sort NonNegInts = integer.NonNegInts
+pred lessThan = integer_ordering.lessThan
 
 oper power(g: Group, n: Int) => Group
 axiom powerZero: forall g: Group; power(g, ZERO) = E
-axiom powerSucc: forall g: Group; forall n: Int; power(g, succ(n)) = op(power(g, n), g)
-axiom powerPrev: forall g: Group; forall n: Int; power(g, prev(n)) = op(power(g, n), inverse(g))
+axiom powerStepsAboveZero: forall g: Group; forall n: Int; lessThan(ZERO, n) -> power(g, n) = op(power(g, prev(n)), g)
+axiom powerStepsBelowZero: forall g: Group; forall n: Int; lessThan(n, ZERO) -> power(g, n) = op(power(g, succ(n)), inverse(g))
 
 // What this file proves (verified manifest):
+intheory powerSucc
+intheory powerPrev
 intheory powerOne
 intheory powerAdd
 intheory powerNegInverse
@@ -74,16 +79,37 @@ model GroupHasPowers {
   abstract_power.nonnegInduction <- integer.nonnegInduction
   abstract_power.power: power
   abstract_power.powerZero <- powerZero
-  abstract_power.powerSucc <- powerSucc
-  abstract_power.powerPrev <- powerPrev
+  abstract_power.lessThan: lessThan
+  abstract_power.powerStepsAboveZero <- powerStepsAboveZero
+  abstract_power.powerStepsBelowZero <- powerStepsBelowZero
+  abstract_power.prevSucc <- integer.prevSucc
+  abstract_power.succPrev <- integer.succPrev
+  abstract_power.theNextIsPositiveOrTheIndexIsNegative <- integer_ordering.theNextIsPositiveOrTheIntegerIsNegative
+  abstract_power.thePreviousIsNegativeOrTheIndexIsPositive <- integer_ordering.thePreviousIsNegativeOrTheIntegerIsPositive
 }
+
+// g^(n+1) = g^n · g, at every n.
+theorem powerSucc: forall g: Group; forall n: Int; power(g, succ(n)) = op(power(g, n), g)
+proof
+  @conclusion |
+    forall g: Group; forall n: Int; power(g, succ(n)) = op(power(g, n), g)
+    [using model(GroupHasPowers) abstract_power.signedPowerSucc]
+qed
+
+// g^(n−1) = g^n · g⁻¹, at every n.
+theorem powerPrev: forall g: Group; forall n: Int; power(g, prev(n)) = op(power(g, n), inverse(g))
+proof
+  @conclusion |
+    forall g: Group; forall n: Int; power(g, prev(n)) = op(power(g, n), inverse(g))
+    [using model(GroupHasPowers) abstract_power.signedPowerPrev]
+qed
 
 // g^1 = g.
 theorem powerOne: forall g: Group; power(g, succ(ZERO)) = g
 proof
   @conclusion |
     forall g: Group; power(g, succ(ZERO)) = g
-    [using model(GroupHasPowers) abstract_power.powerOne]
+    [using model(GroupHasPowers) abstract_power.signedPowerOne]
 qed
 
 // g^m · g^n = g^(m+n).
