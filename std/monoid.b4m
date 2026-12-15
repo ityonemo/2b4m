@@ -2,11 +2,26 @@
 //
 // A monoid is a group without inverses. ℕ under multiplication, the multiplication of any ring
 // with a unit, and functions under composition are monoids and not groups, so what needs only
-// associativity and an identity is proved here: `std/monoid/power.b4m` is the theory of
+// associativity and an identity is proved here: `std/power.b4m` is the theory of
 // natural powers.
 sort Monoid
 const E: Monoid
 oper op(a: Monoid, b: Monoid) => Monoid
+
+// `nonzero` — "not the identity". A DEFINED predicate (a definition block), so a modelling theory
+// OVERLOADS it: `monoid.nonzero <- nonzero` discharges this clause arm-for-arm rather than restating it
+// as an axiom. It originates here, the lowest theory with an identity to be distinct from, and is
+// threaded up through group and ring to field by each layer's model.
+//
+// Nothing here owes it as a guard. It exists for the theories above that do: a field's `recip` is
+// defined only on the nonzero elements.
+pred nonzero(a: Monoid):
+  nonzero(a) iff (not (a = E)).
+
+// What this file proves (verified manifest):
+intheory theIdentityIsNotNonzero
+intheory identityUnique
+intheory opMiddleSwap
 
 axiom opIsAssociative: forall a, b, c: Monoid; op(op(a, b), c) = op(a, op(b, c))
 axiom opIdentityLeft: forall a: Monoid; op(E, a) = a
@@ -16,3 +31,102 @@ axiom opIdentityRight: forall a: Monoid; op(a, E) = a
 // when its proof cites `opIsCommutative`. A commutative carrier discharges it in its model; any
 // other leaves it out, and everything that does not cite it still transfers.
 axiom opIsCommutative: forall a, b: Monoid; op(a, b) = op(b, a)
+
+// The identity is the one element that is not `nonzero` — the clause read at `E`.
+theorem theIdentityIsNotNonzero: not nonzero(E)
+proof
+  @the-meaning |
+    forall a: Monoid; nonzero(a) iff (not (a = E))
+    [by definition nonzero]
+  @at-the-identity |
+    nonzero(E) iff (not (E = E))
+    [using specialize the-meaning(E)]
+  @the-identity-is-itself |
+    E = E
+    [by reflexivity]
+  @conclusion |
+    not nonzero(E)
+    [using tautology at-the-identity the-identity-is-itself]
+qed
+
+// An element that acts as a left identity is the identity.
+theorem identityUnique: forall a: Monoid; (forall g: Monoid; op(a, g) = g) -> a = E
+proof
+  @generalize-a |
+    fix a: Monoid {
+      @given-a-is-left-identity |
+        assume forall g: Monoid; op(a, g) = g {
+          @a-left-id |
+            forall g: Monoid; op(a, g) = g
+            [by hypothesis given-a-is-left-identity]
+          @x-times-E-is-E |
+            op(a, E) = E
+            [by apply_at(E) a-left-id]
+          @x-times-E-is-x |
+            op(a, E) = a
+            [using specialize opIdentityRight(a)]
+          @x-is-E |
+            a = E
+            [by rewrite x-times-E-is-x x-times-E-is-E]
+        }
+      @discharge |
+        (forall g: Monoid; op(a, g) = g) -> a = E
+        [by discharge given-a-is-left-identity]
+    }
+  @conclusion |
+    forall a: Monoid; (forall g: Monoid; op(a, g) = g) -> a = E
+    [by generalize generalize-a]
+qed
+
+// In a commutative monoid the two middle factors of a four-fold product swap:
+// (a·b)·(c·d) = (a·c)·(b·d).
+theorem opMiddleSwap: forall a, b, c, d: Monoid; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+proof
+  @generalize-a |
+    fix a: Monoid {
+      @generalize-b |
+        fix b: Monoid {
+          @generalize-c |
+            fix c: Monoid {
+              @generalize-d |
+                fix d: Monoid {
+                  // flatten the left product to a fully left-nested chain.
+                  @left-product-flattens |
+                    op(op(op(a, b), c), d) = op(op(a, b), op(c, d))
+                    [using specialize opIsAssociative(op(a, b), c, d)]
+                  // op(op(a,b),c) = op(a,op(b,c)).
+                  @regroup-first-three |
+                    op(op(a, b), c) = op(a, op(b, c))
+                    [using specialize opIsAssociative(a, b, c)]
+                  // commute the middle pair b and c.
+                  @middle-pair-commutes |
+                    op(b, c) = op(c, b)
+                    [using specialize opIsCommutative(b, c)]
+                  // op(op(a,c),b) = op(a,op(c,b)).
+                  @regroup-swapped-three |
+                    op(op(a, c), b) = op(a, op(c, b))
+                    [using specialize opIsAssociative(a, c, b)]
+                  // flatten the right product the same way.
+                  @right-product-flattens |
+                    op(op(op(a, c), b), d) = op(op(a, c), op(b, d))
+                    [using specialize opIsAssociative(op(a, c), b, d)]
+                  @conclusion-middle-swap |
+                    op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+                    [using chain left-product-flattens regroup-first-three middle-pair-commutes regroup-swapped-three right-product-flattens]
+                }
+              @discharge-d |
+                forall d: Monoid; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+                [by generalize generalize-d]
+            }
+          @discharge-c |
+            forall c, d: Monoid; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+            [by generalize generalize-c]
+        }
+      @discharge-b |
+        forall b, c, d: Monoid; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b, c, d: Monoid; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+    [by generalize generalize-a]
+qed

@@ -1,0 +1,473 @@
+// std/power.b4m — the abstract POWER a^n, and its laws.
+//
+// The power is abstract: an operation with `a^0 = E` and `a^(n+1) = a^n · a`, the new factor on the
+// RIGHT. A carrier maps `power` to its own, however it is defined, and discharges those two.
+//
+// `Index` is the sort of the exponent, ℕ unless a carrier overloads it. A power with integer exponents
+// is modelled with `Index` sent to the nonnegative integers. Negative powers need an inverse, and
+// `std/group/power.b4m` has those, opted into by `powerPrev`.
+theory peano <<< "std/peano.b4m"
+
+// What is raised to a power: a sort with an associative operation and an identity.
+sort Sort
+const E: Sort
+oper op(a: Sort, b: Sort) => Sort
+axiom opIsAssociative: forall a, b, c: Sort; op(op(a, b), c) = op(a, op(b, c))
+axiom opIdentityLeft: forall a: Sort; op(E, a) = a
+axiom opIdentityRight: forall a: Sort; op(a, E) = a
+
+// Commutativity is OPT-IN: a law needs it precisely when its proof cites `opIsCommutative`, and a carrier
+// without it leaves it out of its model.
+axiom opIsCommutative: forall a, b: Sort; op(a, b) = op(b, a)
+
+// What the proofs use of the exponent is named here, so that overloading `Index` can overload it too.
+sort Index = peano.Nat
+const ZERO = peano.ZERO
+oper succ = peano.succ
+oper add = peano.add
+oper mul = peano.mul
+fact induction = peano.induction
+fact addZeroRight = peano.addZeroRight
+fact addSuccRight = peano.addSuccRight
+fact mulZeroRight = peano.mulZeroRight
+fact mulSuccRight = peano.mulSuccRight
+
+oper power(a: Sort, n: Index) => Sort
+axiom powerZero: forall a: Sort; power(a, ZERO) = E
+axiom powerSucc: forall a: Sort; forall n: Index; power(a, succ(n)) = op(power(a, n), a)
+
+// What this file proves (verified manifest):
+intheory powerOne
+intheory powerOfIdentity
+intheory powerAdd
+intheory powerMul
+intheory powerCommutesWithItsBase
+intheory aCommutingFactorPassesAPower
+intheory powerOfACommutingProduct
+intheory powerOfProduct
+
+// a^1 = a.
+theorem powerOne: forall a: Sort; power(a, succ(ZERO)) = a
+proof
+  @generalize-a |
+    fix a: Sort {
+      @unfolds |
+        power(a, succ(ZERO)) = op(power(a, ZERO), a)
+        [using specialize powerSucc(a, ZERO)]
+      @zeroth-power |
+        power(a, ZERO) = E
+        [using specialize powerZero(a)]
+      @identity-drops |
+        op(E, a) = a
+        [using specialize opIdentityLeft(a)]
+      @conclusion-first-power |
+        power(a, succ(ZERO)) = a
+        [using simplify unfolds zeroth-power identity-drops]
+    }
+  @conclusion |
+    forall a: Sort; power(a, succ(ZERO)) = a
+    [by generalize generalize-a]
+qed
+
+// E^n = E.
+theorem powerOfIdentity: forall n: Index; power(E, n) = E
+proof
+  @base-case |
+    power(E, ZERO) = E
+    [using specialize powerZero(E)]
+  @generalize-k |
+    fix k: Index {
+      @given-at-k |
+        assume power(E, k) = E {
+          @inductive-hypothesis |
+            power(E, k) = E
+            [by hypothesis given-at-k]
+          @unfolds |
+            power(E, succ(k)) = op(power(E, k), E)
+            [using specialize powerSucc(E, k)]
+          @identity-drops |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @conclusion-at-succ-k |
+            power(E, succ(k)) = E
+            [using simplify unfolds inductive-hypothesis identity-drops]
+        }
+      @conclusion-step |
+        power(E, k) = E -> power(E, succ(k)) = E
+        [by discharge given-at-k]
+    }
+  @induction-step |
+    forall k: Index; power(E, k) = E -> power(E, succ(k)) = E
+    [by generalize generalize-k]
+  @conclusion |
+    forall n: Index; power(E, n) = E
+    [using instantiation induction((fun k: Index => power(E, k) = E)) base-case induction-step]
+qed
+
+// a^m · a^n = a^(m+n), by induction on n.
+theorem powerAdd: forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+proof
+  @generalize-a |
+    fix a: Sort {
+      @generalize-m |
+        fix m: Index {
+          @zeroth-power |
+            power(a, ZERO) = E
+            [using specialize powerZero(a)]
+          @identity-drops |
+            op(power(a, m), E) = power(a, m)
+            [using specialize opIdentityRight(power(a, m))]
+          @zero-adds-nothing |
+            add(m, ZERO) = m
+            [using specialize addZeroRight(m)]
+          @base-case |
+            op(power(a, m), power(a, ZERO)) = power(a, add(m, ZERO))
+            [using simplify zeroth-power identity-drops zero-adds-nothing]
+          @generalize-k |
+            fix k: Index {
+              @given-at-k |
+                assume op(power(a, m), power(a, k)) = power(a, add(m, k)) {
+                  @inductive-hypothesis |
+                    op(power(a, m), power(a, k)) = power(a, add(m, k))
+                    [by hypothesis given-at-k]
+                  @right-factor-unfolds |
+                    power(a, succ(k)) = op(power(a, k), a)
+                    [using specialize powerSucc(a, k)]
+                  @the-product-unfolds |
+                    op(power(a, m), power(a, succ(k))) = op(power(a, m), op(power(a, k), a))
+                    [using simplify right-factor-unfolds]
+                  @the-product-regroups |
+                    op(power(a, m), op(power(a, k), a)) = op(op(power(a, m), power(a, k)), a)
+                    [using assoc(opIsAssociative)]
+                  @the-left-pair-folds |
+                    op(op(power(a, m), power(a, k)), a) = op(power(a, add(m, k)), a)
+                    [using simplify inductive-hypothesis]
+                  @the-total-unfolds |
+                    power(a, succ(add(m, k))) = op(power(a, add(m, k)), a)
+                    [using specialize powerSucc(a, add(m, k))]
+                  @the-exponent-steps |
+                    add(m, succ(k)) = succ(add(m, k))
+                    [using specialize addSuccRight(m, k)]
+                  @the-right-side |
+                    power(a, add(m, succ(k))) = op(power(a, add(m, k)), a)
+                    [using simplify the-exponent-steps the-total-unfolds]
+                  @conclusion-at-succ-k |
+                    op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
+                    [using chain the-product-unfolds the-product-regroups the-left-pair-folds the-right-side]
+                }
+              @conclusion-step |
+                op(power(a, m), power(a, k)) = power(a, add(m, k)) -> op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
+                [by discharge given-at-k]
+            }
+          @induction-step |
+            forall k: Index; op(power(a, m), power(a, k)) = power(a, add(m, k)) -> op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
+            [by generalize generalize-k]
+          @conclusion-for-every-n |
+            forall n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+            [using instantiation induction((fun k: Index => op(power(a, m), power(a, k)) = power(a, add(m, k)))) base-case induction-step]
+        }
+      @conclusion-for-every-m |
+        forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+    [by generalize generalize-a]
+qed
+
+// (a^m)^n = a^(m·n), by induction on n.
+theorem powerMul: forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+proof
+  @generalize-a |
+    fix a: Sort {
+      @generalize-m |
+        fix m: Index {
+          @outer-zeroth-power |
+            power(power(a, m), ZERO) = E
+            [using specialize powerZero(power(a, m))]
+          @zeroth-power |
+            power(a, ZERO) = E
+            [using specialize powerZero(a)]
+          @zero-absorbs |
+            mul(m, ZERO) = ZERO
+            [using specialize mulZeroRight(m)]
+          @base-case |
+            power(power(a, m), ZERO) = power(a, mul(m, ZERO))
+            [using simplify outer-zeroth-power zeroth-power zero-absorbs]
+          @generalize-k |
+            fix k: Index {
+              @given-at-k |
+                assume power(power(a, m), k) = power(a, mul(m, k)) {
+                  @inductive-hypothesis |
+                    power(power(a, m), k) = power(a, mul(m, k))
+                    [by hypothesis given-at-k]
+                  @outer-unfolds |
+                    power(power(a, m), succ(k)) = op(power(power(a, m), k), power(a, m))
+                    [using specialize powerSucc(power(a, m), k)]
+                  @through-the-hypothesis |
+                    power(power(a, m), succ(k)) = op(power(a, mul(m, k)), power(a, m))
+                    [by rewrite inductive-hypothesis outer-unfolds]
+                  @exponents-add |
+                    op(power(a, mul(m, k)), power(a, m)) = power(a, add(mul(m, k), m))
+                    [using specialize powerAdd(a, mul(m, k), m)]
+                  @the-exponent-steps |
+                    mul(m, succ(k)) = add(mul(m, k), m)
+                    [using specialize mulSuccRight(m, k)]
+                  @the-exponent-folds |
+                    power(a, add(mul(m, k), m)) = power(a, mul(m, succ(k)))
+                    [using simplify the-exponent-steps]
+                  @conclusion-at-succ-k |
+                    power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
+                    [using chain through-the-hypothesis exponents-add the-exponent-folds]
+                }
+              @conclusion-step |
+                power(power(a, m), k) = power(a, mul(m, k)) -> power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
+                [by discharge given-at-k]
+            }
+          @induction-step |
+            forall k: Index; power(power(a, m), k) = power(a, mul(m, k)) -> power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
+            [by generalize generalize-k]
+          @conclusion-for-every-n |
+            forall n: Index; power(power(a, m), n) = power(a, mul(m, n))
+            [using instantiation induction((fun k: Index => power(power(a, m), k) = power(a, mul(m, k)))) base-case induction-step]
+        }
+      @conclusion-for-every-m |
+        forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+    [by generalize generalize-a]
+qed
+
+// If a and b commute, so do a^n and b.
+theorem aCommutingFactorPassesAPower: forall a, b: Sort;
+  op(a, b) = op(b, a) -> (forall n: Index; op(power(a, n), b) = op(b, power(a, n)))
+proof
+  @generalize-a |
+    fix a: Sort {
+      @generalize-b |
+        fix b: Sort {
+          @given-they-commute |
+            assume op(a, b) = op(b, a) {
+              @they-commute |
+                op(a, b) = op(b, a)
+                [by hypothesis given-they-commute]
+              @zeroth-power |
+                power(a, ZERO) = E
+                [using specialize powerZero(a)]
+              @identity-on-the-left |
+                op(E, b) = b
+                [using specialize opIdentityLeft(b)]
+              @identity-on-the-right |
+                op(b, E) = b
+                [using specialize opIdentityRight(b)]
+              @base-case |
+                op(power(a, ZERO), b) = op(b, power(a, ZERO))
+                [using simplify zeroth-power identity-on-the-left identity-on-the-right]
+              @generalize-k |
+                fix k: Index {
+                  @given-at-k |
+                    assume op(power(a, k), b) = op(b, power(a, k)) {
+                      @inductive-hypothesis |
+                        op(power(a, k), b) = op(b, power(a, k))
+                        [by hypothesis given-at-k]
+                      @unfolds |
+                        power(a, succ(k)) = op(power(a, k), a)
+                        [using specialize powerSucc(a, k)]
+                      @the-left-side |
+                        op(power(a, succ(k)), b) = op(op(power(a, k), a), b)
+                        [using simplify unfolds]
+                      @pair-a-with-b |
+                        op(op(power(a, k), a), b) = op(power(a, k), op(a, b))
+                        [using assoc(opIsAssociative)]
+                      @reflexive-pair |
+                        op(power(a, k), op(a, b)) = op(power(a, k), op(a, b))
+                        [by reflexivity]
+                      @swap-a-and-b |
+                        op(power(a, k), op(a, b)) = op(power(a, k), op(b, a))
+                        [by rewrite they-commute reflexive-pair]
+                      @pair-the-power-with-b |
+                        op(power(a, k), op(b, a)) = op(op(power(a, k), b), a)
+                        [using assoc(opIsAssociative)]
+                      @reflexive-power |
+                        op(op(power(a, k), b), a) = op(op(power(a, k), b), a)
+                        [by reflexivity]
+                      @swap-the-power-and-b |
+                        op(op(power(a, k), b), a) = op(op(b, power(a, k)), a)
+                        [by rewrite inductive-hypothesis reflexive-power]
+                      @regroup-on-the-right |
+                        op(op(b, power(a, k)), a) = op(b, op(power(a, k), a))
+                        [using assoc(opIsAssociative)]
+                      @the-right-side |
+                        op(b, power(a, succ(k))) = op(b, op(power(a, k), a))
+                        [using simplify unfolds]
+                      @conclusion-at-succ-k |
+                        op(power(a, succ(k)), b) = op(b, power(a, succ(k)))
+                        [using chain the-left-side pair-a-with-b swap-a-and-b pair-the-power-with-b swap-the-power-and-b regroup-on-the-right the-right-side]
+                    }
+                  @conclusion-step |
+                    op(power(a, k), b) = op(b, power(a, k)) -> op(power(a, succ(k)), b) = op(b, power(a, succ(k)))
+                    [by discharge given-at-k]
+                }
+              @induction-step |
+                forall k: Index; op(power(a, k), b) = op(b, power(a, k)) -> op(power(a, succ(k)), b) = op(b, power(a, succ(k)))
+                [by generalize generalize-k]
+              @conclusion-for-every-n |
+                forall n: Index; op(power(a, n), b) = op(b, power(a, n))
+                [using instantiation induction((fun k: Index => op(power(a, k), b) = op(b, power(a, k)))) base-case induction-step]
+            }
+          @conclusion-when-they-commute |
+            op(a, b) = op(b, a) -> (forall n: Index; op(power(a, n), b) = op(b, power(a, n)))
+            [by discharge given-they-commute]
+        }
+      @conclusion-for-every-b |
+        forall b: Sort; op(a, b) = op(b, a) -> (forall n: Index; op(power(a, n), b) = op(b, power(a, n)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Sort; op(a, b) = op(b, a) -> (forall n: Index; op(power(a, n), b) = op(b, power(a, n)))
+    [by generalize generalize-a]
+qed
+
+// a^n · a = a · a^n.
+theorem powerCommutesWithItsBase: forall a: Sort; forall n: Index; op(power(a, n), a) = op(a, power(a, n))
+proof
+  @generalize-a |
+    fix a: Sort {
+      @a-commutes-with-itself |
+        op(a, a) = op(a, a)
+        [by reflexivity]
+      @conclusion-for-every-n |
+        forall n: Index; op(power(a, n), a) = op(a, power(a, n))
+        [using specialize aCommutingFactorPassesAPower(a, a) a-commutes-with-itself]
+    }
+  @conclusion |
+    forall a: Sort; forall n: Index; op(power(a, n), a) = op(a, power(a, n))
+    [by generalize generalize-a]
+qed
+
+// If a and b commute, (a·b)^n = a^n · b^n.
+theorem powerOfACommutingProduct: forall a, b: Sort;
+  op(a, b) = op(b, a) -> (forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n)))
+proof
+  @generalize-a |
+    fix a: Sort {
+      @generalize-b |
+        fix b: Sort {
+          @given-they-commute |
+            assume op(a, b) = op(b, a) {
+              @they-commute |
+                op(a, b) = op(b, a)
+                [by hypothesis given-they-commute]
+              @they-commute-flipped |
+                op(b, a) = op(a, b)
+                [by symmetry they-commute]
+              @powers-of-b-pass-a |
+                forall n: Index; op(power(b, n), a) = op(a, power(b, n))
+                [using specialize aCommutingFactorPassesAPower(b, a) they-commute-flipped]
+              @zeroth-power-of-the-product |
+                power(op(a, b), ZERO) = E
+                [using specialize powerZero(op(a, b))]
+              @zeroth-power-of-a |
+                power(a, ZERO) = E
+                [using specialize powerZero(a)]
+              @zeroth-power-of-b |
+                power(b, ZERO) = E
+                [using specialize powerZero(b)]
+              @identity-drops |
+                op(E, E) = E
+                [using specialize opIdentityLeft(E)]
+              @base-case |
+                power(op(a, b), ZERO) = op(power(a, ZERO), power(b, ZERO))
+                [using simplify zeroth-power-of-the-product zeroth-power-of-a zeroth-power-of-b identity-drops]
+              @generalize-k |
+                fix k: Index {
+                  @given-at-k |
+                    assume power(op(a, b), k) = op(power(a, k), power(b, k)) {
+                      @inductive-hypothesis |
+                        power(op(a, b), k) = op(power(a, k), power(b, k))
+                        [by hypothesis given-at-k]
+                      @unfolds |
+                        power(op(a, b), succ(k)) = op(power(op(a, b), k), op(a, b))
+                        [using specialize powerSucc(op(a, b), k)]
+                      @through-the-hypothesis |
+                        power(op(a, b), succ(k)) = op(op(power(a, k), power(b, k)), op(a, b))
+                        [by rewrite inductive-hypothesis unfolds]
+                      @bring-a-to-the-power-of-b |
+                        op(op(power(a, k), power(b, k)), op(a, b)) = op(power(a, k), op(op(power(b, k), a), b))
+                        [using assoc(opIsAssociative)]
+                      @the-power-of-b-passes-a |
+                        op(power(b, k), a) = op(a, power(b, k))
+                        [using specialize powers-of-b-pass-a(k)]
+                      @reflexive-middle |
+                        op(power(a, k), op(op(power(b, k), a), b)) = op(power(a, k), op(op(power(b, k), a), b))
+                        [by reflexivity]
+                      @swap-the-middle |
+                        op(power(a, k), op(op(power(b, k), a), b)) = op(power(a, k), op(op(a, power(b, k)), b))
+                        [by rewrite the-power-of-b-passes-a reflexive-middle]
+                      @regroup |
+                        op(power(a, k), op(op(a, power(b, k)), b)) = op(op(power(a, k), a), op(power(b, k), b))
+                        [using assoc(opIsAssociative)]
+                      @a-unfolds |
+                        power(a, succ(k)) = op(power(a, k), a)
+                        [using specialize powerSucc(a, k)]
+                      @b-unfolds |
+                        power(b, succ(k)) = op(power(b, k), b)
+                        [using specialize powerSucc(b, k)]
+                      @the-right-side |
+                        op(power(a, succ(k)), power(b, succ(k))) = op(op(power(a, k), a), op(power(b, k), b))
+                        [using simplify a-unfolds b-unfolds]
+                      @conclusion-at-succ-k |
+                        power(op(a, b), succ(k)) = op(power(a, succ(k)), power(b, succ(k)))
+                        [using chain through-the-hypothesis bring-a-to-the-power-of-b swap-the-middle regroup the-right-side]
+                    }
+                  @conclusion-step |
+                    power(op(a, b), k) = op(power(a, k), power(b, k)) -> power(op(a, b), succ(k)) = op(power(a, succ(k)), power(b, succ(k)))
+                    [by discharge given-at-k]
+                }
+              @induction-step |
+                forall k: Index; power(op(a, b), k) = op(power(a, k), power(b, k)) -> power(op(a, b), succ(k)) = op(power(a, succ(k)), power(b, succ(k)))
+                [by generalize generalize-k]
+              @conclusion-for-every-n |
+                forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
+                [using instantiation induction((fun k: Index => power(op(a, b), k) = op(power(a, k), power(b, k)))) base-case induction-step]
+            }
+          @conclusion-when-they-commute |
+            op(a, b) = op(b, a) -> (forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n)))
+            [by discharge given-they-commute]
+        }
+      @conclusion-for-every-b |
+        forall b: Sort; op(a, b) = op(b, a) -> (forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n)))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Sort; op(a, b) = op(b, a) -> (forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n)))
+    [by generalize generalize-a]
+qed
+
+// In a COMMUTATIVE monoid (this rests on `opIsCommutative`) every product splits: (a·b)^n = a^n · b^n.
+theorem powerOfProduct: forall a, b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
+proof
+  @for-commuting-factors |
+    forall a, b: Sort; op(a, b) = op(b, a) -> (forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n)))
+    [by cite powerOfACommutingProduct]
+  @generalize-a |
+    fix a: Sort {
+      @generalize-b |
+        fix b: Sort {
+          @they-commute |
+            op(a, b) = op(b, a)
+            [using specialize opIsCommutative(a, b)]
+          @conclusion-for-every-n |
+            forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
+            [using specialize for-commuting-factors(a, b) they-commute]
+        }
+      @conclusion-for-every-b |
+        forall b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
+    [by generalize generalize-a]
+qed

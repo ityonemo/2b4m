@@ -1,20 +1,14 @@
 // std/group/power.b4m — the laws of INTEGER POWERS g^n in a group.
 //
-// The exponent is an integer, and a negative one means a power of the inverse. The power is defined
-// in `std/group/power/definition.b4m`, stepping toward zero from either side: g^0 = E,
+// The exponent is an integer, and a negative one means a power of the inverse: g^0 = E,
 // g^(n+1) = g^n · g, g^(n−1) = g^n · g⁻¹. The laws here hold for all m, n in ℤ, and are proved from
 // those three facts by bidirectional integer induction (base, successor step, predecessor step).
 //
-// At a natural exponent it is the power of `std/monoid/power.b4m`, by the model at the end.
+// At a nonnegative exponent it is the power of `std/power.b4m`, by the model at the end.
 
 theory group <<< "std/group.b4m"
-theory monoid <<< "std/monoid.b4m"
-theory monoid_power <<< "std/monoid/power.b4m"
-theory monoid_definition <<< "std/monoid/power/definition.b4m"
+theory abstract_power <<< "std/power.b4m"
 theory integer <<< "std/integer.b4m"
-theory embedding <<< "std/integer/embedding.b4m"
-theory peano <<< "std/peano.b4m"
-theory definition <<< "std/group/power/definition.b4m"
 
 // -- the group structure ----------------------------------------------------
 
@@ -31,6 +25,7 @@ fact inverseUnique = group.inverseUnique
 fact inverseOfProduct = group.inverseOfProduct
 fact inverseIsInvolutive = group.inverseIsInvolutive
 fact opIsCommutative = group.opIsCommutative
+fact opMiddleSwap = group.opMiddleSwap
 
 // -- the integer exponents --------------------------------------------------
 
@@ -54,23 +49,23 @@ fact mulZeroRight = integer.mulZeroRight
 fact mulSuccRight = integer.mulSuccRight
 fact mulPrevRight = integer.mulPrevRight
 
-// -- ℕ inside ℤ ---------------------------------------------------------------
-
-sort Nat = peano.Nat
-const ZERO_NAT = peano.ZERO
-oper succNat = peano.succ
-oper toInt = embedding.toInt
-fact toIntZero = embedding.toIntZero
-fact toIntSucc = embedding.toIntSucc
+sort NonNegInts = integer.NonNegInts
+fact nonnegZero = integer.nonnegZero
+fact nonnegSucc = integer.nonnegSucc
+fact nonnegAdd = integer.nonnegAdd
+fact nonnegMul = integer.nonnegMul
+fact nonnegInduction = integer.nonnegInduction
 
 // -- group powers over a ℤ exponent -----------------------------------------
 
-// The definition and these three facts are `std/group/power/definition.b4m`'s. They are named here as
-// aliases, so a carrier with its own ℤ power discharges them in its model.
-oper power = definition.power
-fact powerZero = definition.powerZero
-fact powerSucc = definition.powerSucc
-fact powerPrev = definition.powerPrev
+// The power is abstract: a carrier maps its own, however it is defined, and discharges the first two.
+oper power(g: Group, n: Int) => Group
+axiom powerZero: forall g: Group; power(g, ZERO) = E
+axiom powerSucc: forall g: Group; forall n: Int; power(g, succ(n)) = op(power(g, n), g)
+
+// Negative powers are OPT-IN, as commutativity is in `std/monoid.b4m`: a law reaches below zero
+// precisely when its proof cites `powerPrev`.
+axiom powerPrev: forall g: Group; forall n: Int; power(g, prev(n)) = op(power(g, n), inverse(g))
 
 // What this file proves (verified manifest):
 intheory powerOne
@@ -83,10 +78,7 @@ intheory powerOfProduct
 intheory powerProductAbelian
 intheory inverseOfIdentity
 intheory powerOfIdentity
-intheory opMiddleSwap
-intheory powerAtNaturalZero
-intheory powerAtNaturalSucc
-intheory powerAtNaturalOfACommutingProduct
+intheory powerOfACommutingProduct
 
 // -- sanity: g^1 = g -------------------------------------------------------
 // ONE = succ(ZERO), so g^1 = g^(succ 0) = op(g^0, g) = op(E, g) = g.
@@ -599,63 +591,6 @@ proof
     [by generalize generalize-g]
 qed
 
-// -- helper: swap the two middle factors of a four-fold product -------------
-// In a commutative group, op(op(a,b), op(c,d)) = op(op(a,c), op(b,d)) — the two
-// inner factors b and c trade places. Pure associativity/commutativity: flatten
-// to op(op(op(a,b),c),d), commute b past c inside, and re-nest. Used to align the
-// abelian power-of-product induction step, where the group and its power factor
-// must be regrouped by base.
-theorem opMiddleSwap: forall a, b, c, d: Group; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
-proof
-  @generalize-a |
-    fix a: Group {
-      @generalize-b |
-        fix b: Group {
-          @generalize-c |
-            fix c: Group {
-              @generalize-d |
-                fix d: Group {
-                  // flatten the left product to a fully left-nested chain.
-                  @left-product-flattens |
-                    op(op(op(a, b), c), d) = op(op(a, b), op(c, d))
-                    [using specialize opIsAssociative(op(a, b), c, d)]
-                  // op(op(a,b),c) = op(a,op(b,c)).
-                  @regroup-first-three |
-                    op(op(a, b), c) = op(a, op(b, c))
-                    [using specialize opIsAssociative(a, b, c)]
-                  // commute the middle pair b and c.
-                  @middle-pair-commutes |
-                    op(b, c) = op(c, b)
-                    [using specialize opIsCommutative(b, c)]
-                  // op(op(a,c),b) = op(a,op(c,b)).
-                  @regroup-swapped-three |
-                    op(op(a, c), b) = op(a, op(c, b))
-                    [using specialize opIsAssociative(a, c, b)]
-                  // flatten the right product the same way.
-                  @right-product-flattens |
-                    op(op(op(a, c), b), d) = op(op(a, c), op(b, d))
-                    [using specialize opIsAssociative(op(a, c), b, d)]
-                  @conclusion-middle-swap |
-                    op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
-                    [using chain left-product-flattens regroup-first-three middle-pair-commutes regroup-swapped-three right-product-flattens]
-                }
-              @discharge-d |
-                forall d: Group; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
-                [by generalize generalize-d]
-            }
-          @discharge-c |
-            forall c, d: Group; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
-            [by generalize generalize-c]
-        }
-      @discharge-b |
-        forall b, c, d: Group; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
-        [by generalize generalize-b]
-    }
-  @conclusion |
-    forall a, b, c, d: Group; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
-    [by generalize generalize-a]
-qed
-
 // -- Law (abelian): (gh)^n = g^n · h^n --------------------------------------
 // In a COMMUTATIVE group the exponent distributes over a product. This is the
 // one law that genuinely needs opIsCommutative (that is what makes the group
@@ -904,99 +839,37 @@ proof
     [using instantiation induction((fun n: Int => power(E, n) = E)) base-case successor-step-all-k predecessor-step-all-k]
 qed
 
-// -- at a natural exponent, the monoid's power ------------------------------------------------------
-oper powerAtNatural(g: Group, n: Nat) => Group:
-  powerAtNatural(g, n) = power(g, toInt(n)).
-
-theorem powerAtNaturalZero: forall g: Group; powerAtNatural(g, ZERO_NAT) = E
-proof
-  @zeroth |
-    forall g: Group; power(g, ZERO) = E
-    [by cite powerZero]
-  @zero-is-zero |
-    toInt(ZERO_NAT) = ZERO
-    [by cite toIntZero]
-  @unfolds |
-    forall g: Group; forall n: Nat; powerAtNatural(g, n) = power(g, toInt(n))
-    [by definition(0) powerAtNatural]
-  @at-zero |
-    forall g: Group; power(g, toInt(ZERO_NAT)) = E
-    [by rewrite zero-is-zero zeroth]
-  @generalize-g |
-    fix g: Group {
-      @unfolds-at-zero |
-        powerAtNatural(g, ZERO_NAT) = power(g, toInt(ZERO_NAT))
-        [using specialize unfolds(g, ZERO_NAT)]
-      @zeroth-at-g |
-        power(g, toInt(ZERO_NAT)) = E
-        [using specialize at-zero(g)]
-      @conclusion-at-g |
-        powerAtNatural(g, ZERO_NAT) = E
-        [using chain unfolds-at-zero zeroth-at-g]
-    }
-  @conclusion |
-    forall g: Group; powerAtNatural(g, ZERO_NAT) = E
-    [by generalize generalize-g]
-qed
-
-theorem powerAtNaturalSucc: forall g: Group; forall n: Nat; powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
-proof
-  @unfolds |
-    forall g: Group; forall n: Nat; powerAtNatural(g, n) = power(g, toInt(n))
-    [by definition(0) powerAtNatural]
-  @generalize-g |
-    fix g: Group {
-      @generalize-n |
-        fix n: Nat {
-          @the-image-steps |
-            toInt(succNat(n)) = succ(toInt(n))
-            [using specialize toIntSucc(n)]
-          @the-power-steps |
-            power(g, succ(toInt(n))) = op(power(g, toInt(n)), g)
-            [using specialize powerSucc(g, toInt(n))]
-          @next-in-the-integers |
-            power(g, toInt(succNat(n))) = op(power(g, toInt(n)), g)
-            [by rewrite the-image-steps the-power-steps]
-          @unfolds-at-n |
-            powerAtNatural(g, n) = power(g, toInt(n))
-            [using specialize unfolds(g, n)]
-          @unfolds-at-next |
-            powerAtNatural(g, succNat(n)) = power(g, toInt(succNat(n)))
-            [using specialize unfolds(g, succNat(n))]
-          @next-from-n |
-            power(g, toInt(succNat(n))) = op(powerAtNatural(g, n), g)
-            [by rewrite unfolds-at-n next-in-the-integers]
-          @conclusion-at-n |
-            powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
-            [using chain unfolds-at-next next-from-n]
-        }
-      @conclusion-for-every-n |
-        forall n: Nat; powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall g: Group; forall n: Nat; powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
-    [by generalize generalize-g]
-qed
-
+// -- at a nonnegative exponent, the monoid's power ----------------------------------------------------
+// `Index`, the monoid's exponent, is overloaded with the nonnegative integers.
 model GroupIsAMonoidWithPowers {
-  monoid.Monoid: Group
-  monoid.E: E
-  monoid.op: op
-  monoid.opIsAssociative <- opIsAssociative
-  monoid.opIdentityLeft <- opIdentityLeft
-  monoid.opIdentityRight <- opIdentityRight
-  monoid_definition.power: powerAtNatural
-  monoid_power.powerZero <- powerAtNaturalZero
-  monoid_power.powerSucc <- powerAtNaturalSucc
+  abstract_power.Sort: Group
+  abstract_power.E: E
+  abstract_power.op: op
+  abstract_power.opIsAssociative <- opIsAssociative
+  abstract_power.opIdentityLeft <- opIdentityLeft
+  abstract_power.opIdentityRight <- opIdentityRight
+  abstract_power.opIsCommutative <- opIsCommutative
+  abstract_power.Index: NonNegInts
+  abstract_power.ZERO: ZERO(nonnegZero)
+  abstract_power.succ: succ -| nonnegSucc
+  abstract_power.add: add -| nonnegAdd
+  abstract_power.mul: mul -| nonnegMul
+  abstract_power.induction <- nonnegInduction
+  abstract_power.addZeroRight <- addZeroRight
+  abstract_power.addSuccRight <- addSuccRight
+  abstract_power.mulZeroRight <- mulZeroRight
+  abstract_power.mulSuccRight <- mulSuccRight
+  abstract_power.power: power
+  abstract_power.powerZero <- powerZero
+  abstract_power.powerSucc <- powerSucc
 }
 
-// (g·h)^n = g^n · h^n for elements that commute, at a natural exponent. The group need not be abelian.
-theorem powerAtNaturalOfACommutingProduct: forall g, h: Group;
-  op(g, h) = op(h, g) -> (forall n: Nat; powerAtNatural(op(g, h), n) = op(powerAtNatural(g, n), powerAtNatural(h, n)))
+// (g·h)^n = g^n · h^n for elements that commute and n >= 0. The group need not be abelian.
+theorem powerOfACommutingProduct: forall g, h: Group;
+  op(g, h) = op(h, g) -> (forall n: NonNegInts; power(op(g, h), n) = op(power(g, n), power(h, n)))
 proof
   @conclusion |
     forall g, h: Group;
-      op(g, h) = op(h, g) -> (forall n: Nat; powerAtNatural(op(g, h), n) = op(powerAtNatural(g, n), powerAtNatural(h, n)))
-    [using model(GroupIsAMonoidWithPowers) monoid_power.powerOfACommutingProduct]
+      op(g, h) = op(h, g) -> (forall n: NonNegInts; power(op(g, h), n) = op(power(g, n), power(h, n)))
+    [using model(GroupIsAMonoidWithPowers) abstract_power.powerOfACommutingProduct]
 qed

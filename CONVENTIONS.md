@@ -40,8 +40,8 @@ A model is named as the sentence it asserts, with sorts spelled as they are (`Co
 symbol or axiom, not a theory that re-exports it:
 
 ```
-group_definition.power <- power       // declared in std/group/power/definition.b4m
-ring_poly.power <- power              // no: an alias, declared in std/ring/power/definition.b4m
+group_power.power: power             // declared in std/group/power.b4m
+ring_poly.power: power               // no: an alias, declared in std/ring/power.b4m
 ```
 
 A mapping carries to every alias of the name it maps, so one line at the root reaches everything the
@@ -50,12 +50,18 @@ spelling alone. One model may map names from several theories; each is named at 
 
 - **A theorem is discharged at its first alias.** A model cannot map a theorem where it is proved, so
   a laws file names the facts its carriers supply (`fact powerZero = definition.powerZero`), and the
-  model names that file: `group_power.powerZero <- powerZero`.
+  model names that file: `field_power.powerZero <- powerZero`.
 - **If the root does not have the name, ask whether it should.** A sort, symbol or law that carriers
   keep supplying through a theory further up usually belongs in the lower one.
 - **The exception is a source used in two roles**, where the root has two images and each alias takes
   its own: `std/complex/exp.b4m` sends ℝ as the values to ℂ and leaves ℝ as the magnitudes where it
   is. Say so in a comment on the model.
+- **An alias can be an overload point.** `std/power.b4m` names its exponent `sort Index = peano.Nat`, along
+  with the successor, sums and facts its proofs use, so that a power with integer exponents can map
+  `abstract_power.Index: NonNegInts` and leave ℕ itself alone. The theory's comment says which aliases
+  these are.
+- **What only some carriers have is opt-in.** State it as an axiom (`opIsCommutative`, a group's
+  `powerPrev`). A law needs it precisely when its proof cites it, and a carrier without it leaves it out.
 
 ## Number carriers
 
