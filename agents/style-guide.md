@@ -241,7 +241,6 @@ import, prefix the parent directory (`function_invertible`).
 The polynomial files are fixed at `int_poly`, `rat_poly`, `real_poly`, `cplx_poly`,
 `field_poly`, `ring_poly` and `mod_n_poly`.
 
-Alias a name used more than once, and qualify inline (`peano.mulSuccLeft`) for a single use.
 In files layered above the primitives, prefer `[using arithmetic(<module>)]`.
 
 ### One name per notion

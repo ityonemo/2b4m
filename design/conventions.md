@@ -139,9 +139,6 @@ correctly two-axiom pairs. Don't collapse a pair you cannot derive.
 
 - Imports come first. Everything imported is referenced **qualified** (`peano.Nat`) or via
   an explicit alias (`sort Nat = peano.Nat`). There is no wildcard `open`.
-- **Alias only when it earns its place: alias a name used more than once, qualify inline
-  for a single use.** An alias pays for itself when the name recurs; for one reference it is
-  a line to scan past.
 
 ## Layout of steps
 
