@@ -2,7 +2,7 @@
 
 This guide covers the whole surface: every keyword, the proof rules, how
 the kernel establishes trust, and the built-in automation. For naming and
-style conventions see `design/conventions.md`; for the accelerated-tactic registry see
+style conventions see `agents/style-guide.md` and `design/conventions.md`; for the accelerated-tactic registry see
 `design/acceleration.md`.
 
 ## Index (how to extract one rule/tactic/keyword)

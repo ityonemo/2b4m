@@ -7,8 +7,8 @@ paths:
 
 `std/` is reusable production infrastructure, not pedagogy. The demonstrative spellings
 live in `examples/` and the `aata/*.md` transliterations; here the goal is the shortest
-kernel-checked proof and a vocabulary a caller can trust. `design/conventions.md` governs layout
-and labels corpus-wide; `agents/style-guide.md` covers the drift-prone parts. This file is
+kernel-checked proof and a vocabulary a caller can trust. `agents/style-guide.md` governs labels, names
+and model mappings corpus-wide, and `design/conventions.md` layout and the rest. This file is
 what is specific to `std/`.
 
 ## NO HISTORY IN FILE TEXT — the other hard rule
@@ -130,7 +130,7 @@ built that way precisely because a gcd fold would need a total `gcd`.
 
 **The rule.** In `std/<theory>/*` or `std/<theory>.b4m`, THAT theory owns the unmodified
 const and operator names. A visiting theory's symbol takes its SORT as a **subscript
-suffix** (`design/conventions.md`, "the subscript rule") — never a bare letter:
+suffix** (`agents/style-guide.md`, "the subscript rule") — never a bare letter:
 
 ```2b4m
 // in std/integer/embedding.b4m — ℤ is the theory, ℕ is visiting
@@ -157,15 +157,13 @@ one derived from a path.
 
 - **A file about a DERIVED structure lets that structure own the bare names.** The mod-n
   family lives in `std/integer/` but is about ℤ_n, so `mod_n.ZERO` is bare and ℤ takes
-  `INT_ZERO`.
-- **A POLYNOMIAL file is a root concept parameterized over its coefficients.**
-  `std/ring/polynomial.b4m` is the definition; `integer/polynomial.b4m`,
-  `field/polynomial.b4m`, `rational/polynomial.b4m` are instances. The directory records
-  WHICH COEFFICIENTS, not the subject, so the bare names go to the degree/index arithmetic —
-  the ring's own zero is the zero POLYNOMIAL (`ZERO_INT_POLY`), and the coefficient zero is
-  `INT_ZERO`.
+  `ZERO_INT`.
+- **A POLYNOMIAL file creates a new sort, and that sort owns the bare names.** In
+  `std/integer/polynomial.b4m`, `ZERO` and `add` are the polynomials'; the coefficients' and the
+  indices' take their suffix (`ZERO_INT`, `addNat`). The directory records WHICH COEFFICIENTS, not
+  the subject.
 
-**Never prefix a name nothing competes for.** `nat_less_than` in a permutation file guards
+**Never prefix a name nothing competes for.** `lessThanNat` in a permutation file guards
 against a `lessThan` that does not exist (permutations have no order) and reads as a
 collision where there is none. Check first: if no local declaration claims the bare name,
 take it.

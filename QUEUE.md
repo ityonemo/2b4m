@@ -65,14 +65,6 @@ against the corpus) is a real cleanup but a multi-file change with its own blast
 stays pinned rather than being swept in. Removing `definitionOfSub` WAS in that
 category and is now (i) below.
 
-### 1(b). NAMING — what is left
-
-The rules are in `CONVENTIONS.md` and the corpus follows them, apart from these, which need
-a ruling:
-
-- **`design/conventions.md`** still names an import after its full path; reconcile it with
-  `CONVENTIONS.md`.
-
 ### 1(h). A DIFF-AUDITING SCRIPT for commit time
 
 **Status: USER REQUEST 2026-12-10, NOT started, NOT scoped.** Wanted: something that audits the
@@ -158,8 +150,8 @@ sequential. Not the task engine; nothing in a query ever waits on another task's
 
 ### 1(k). Ban raw fact citations
 
-**Status: USER DIRECTION, not started. Do it AFTER the variable and fact-name normalization
-(1(b)).** The user's words: "ban raw fact citations". The exact surface to ban is not yet
+**Status: USER DIRECTION, not started.** The user's words: "ban raw fact citations". The exact
+surface to ban is not yet
 specified; settle it with the user before building.
 
 ### 1(l). Review std for theories that should be built on one another

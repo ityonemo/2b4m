@@ -1496,11 +1496,9 @@ has not been swept, so this entry stands.**
   citer of an export AT ITS STEP, across the whole corpus in under a second, and sees the
   `using import(...)` and `model` `<-` routes a per-file grep cannot. The fourth procedural
   lesson — that `grep -c` on a name is unreliable — is answered by the same command.
-- **Mode 2 (the axiom-exerciser) HAS A REMEDY, UNAPPLIED.** `exercise` is a declaration that a
-  file check runs but nothing may cite, so an exerciser declared that way is no longer
-  indistinguishable from dead code. This entry's own example is still unconverted: `query cites
-  std/group.b4m std` reports `theIdentityIsNotNonzero: (uncited)`, exactly as before. The sweep
-  is QUEUE 1(b).
+- **Mode 2 (the axiom-exerciser) HAS A REMEDY, APPLIED.** `exercise` is a declaration that a file
+  check runs but nothing may cite, so an exerciser declared that way is not indistinguishable from
+  dead code. The pre-commit hook refuses an uncited `std` theorem.
 - **Mode 1 (headline framing) IS STILL A JUDGEMENT.** No tool can tell "the point of this file"
   from "nothing needed it yet". The resolution is the same keyword applied the other way: cite
   the headline in the theory's `examples.b4m` so it HAS a citer, which is what makes a remaining
