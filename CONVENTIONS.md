@@ -34,6 +34,29 @@ A model is named as the sentence it asserts, with sorts spelled as they are (`Co
 - `<X>Has<things>` when the model gives `X` an operation and its laws: `RealHasPowers`,
   `ZnHasPowers`.
 
+## Model mappings
+
+**Map a name where it is declared.** A line of a `model` names the theory that declares the sort,
+symbol or axiom, not a theory that re-exports it:
+
+```
+group_definition.power <- power       // declared in std/group/power/definition.b4m
+ring_poly.power <- power              // no: an alias, declared in std/ring/power/definition.b4m
+```
+
+A mapping carries to every alias of the name it maps, so one line at the root reaches everything the
+transferred proofs say, and a reader sees which theory is being modelled. A line at an alias moves that
+spelling alone. One model may map names from several theories; each is named at its own root.
+
+- **A theorem is discharged at its first alias.** A model cannot map a theorem where it is proved, so
+  a laws file names the facts its carriers supply (`fact powerZero = definition.powerZero`), and the
+  model names that file: `group_power.powerZero <- powerZero`.
+- **If the root does not have the name, ask whether it should.** A sort, symbol or law that carriers
+  keep supplying through a theory further up usually belongs in the lower one.
+- **The exception is a source used in two roles**, where the root has two images and each alias takes
+  its own: `std/complex/exp.b4m` sends ℝ as the values to ℂ and leaves ℝ as the magnitudes where it
+  is. Say so in a comment on the model.
+
 ## Number carriers
 
 The carriers are `Nat`, `Int`, `Rat`, `Real` and `Complex`, never `N`, `Z`, `Q`, `R`, `C`.

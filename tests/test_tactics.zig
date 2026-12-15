@@ -496,6 +496,8 @@ pub fn addTests(
     // Regression: a passive ident lookup → "unknown namespace 'mid'" (found citing
     // std/group/listing.b4m, an alias-only re-export, from std/integer/mod-n-listing.b4m).
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_cite_untouched_namespace.b4m" });
+    // a mapping onto a DEFINE, written at the root, carries to the aliases of the name it maps.
+    ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_define_target_alias.b4m" });
     // ... a GUARDED transfer of a theorem proved by integer induction whose predicate mentions
     // the fixed element: the induction instance's lambda arg carries the guarded variable, so the
     // instance gets `assume good(x)` wrappers for the args' free variables too (freeFvarParams) —

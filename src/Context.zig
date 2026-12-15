@@ -389,6 +389,28 @@ pub fn registerDecl(self: *Context, file: FileId, decl: *const ast.Decl) std.mem
 /// Takes `side_lock`: `copyModelDefineTargets` writes this map DURING proving (a ModelTask
 /// composing two models), and a rehash under an unguarded read walks freed metadata.
 pub fn modelDefineTarget(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
+    // ALIASES FOLLOW THE NAME THEY ALIAS, as `IdentKV.modelImage` has it for a symbol target: ask at
+    // the written spelling, then at its immediate alias target, and so to the root. A spelling the
+    // model maps onto a symbol answers for itself, so the climb stops there. One lock at a time:
+    // `side_lock` is released before the ident table is read.
+    const idents = @constCast(&self.idents);
+    var key: IdentKV.Key = .{ .namespace = ns, .name = name };
+    var hops: usize = 0;
+    while (hops < 64) : (hops += 1) {
+        if (self.modelDefineTargetAt(model, key.namespace, key.name)) |d| return d;
+        const done = switch (idents.lookup(self.io, key) orelse return null) {
+            .done => |d| d,
+            .in_flight => return null,
+        };
+        if (model != InternPool.Index.none and model != .universe and
+            self.interner.lexicalImageOf(model, key.namespace, key.name, done.index) != null) return null;
+        key = done.via orelse return null;
+    }
+    return null;
+}
+
+/// The lookup at exactly the spelling `(ns, name)`.
+fn modelDefineTargetAt(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
     const lock = @constCast(&self.side_lock);
     lock.lock();
     defer lock.unlock();
@@ -438,19 +460,20 @@ const ByName = struct {
 /// the inner maps ONTO (`inner: s → t`, `outer: t → D`) applies to `s`. Outer mappings of
 /// symbols the inner leaves alone are found through the parent chain (composed.parent = outer).
 pub fn copyModelDefineTargets(self: *Context, composed: InternPool.Index, outer: InternPool.Index, inner: InternPool.Index) std.mem.Allocator.Error!void {
-    // ONE lock across the whole read-modify-write: the iterator above and the puts below must
-    // not interleave with another task's lookup, and `modelDefineTargetLocked` is the
-    // already-holding variant so this does not self-deadlock.
+    // The outer's hits first: each lookup climbs aliases and takes its own locks.
+    const Entry = struct { key: ModelDefineKey, hit: ModelDefineHit };
+    var pending: std.ArrayList(Entry) = .empty;
+    for (self.interner.keyOf(inner).model.lexical) |m| {
+        if (m.tgt_ns == InternPool.Index.none) continue; // a target with no spelling names no define
+        if (self.modelDefineTarget(outer, m.tgt_ns, m.tgt_name)) |d| try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = m.ns, .name = m.name }, .hit = .{ .src = m.src, .def = d } });
+    }
+    // ONE lock across the read-modify-write: the iterator and the puts below must not interleave
+    // with another task's lookup.
     self.side_lock.lock();
     defer self.side_lock.unlock();
     var it = self.model_define_targets.iterator();
-    var pending: std.ArrayList(struct { key: ModelDefineKey, hit: ModelDefineHit }) = .empty;
     while (it.next()) |e| {
         if (e.key_ptr.model == inner) try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = e.key_ptr.ns, .name = e.key_ptr.name }, .hit = e.value_ptr.* });
-    }
-    for (self.interner.keyOf(inner).model.lexical) |m| {
-        if (m.tgt_ns == InternPool.Index.none) continue; // a target with no spelling names no define
-        if (self.modelDefineTargetLocked(outer, m.tgt_ns, m.tgt_name)) |d| try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = m.ns, .name = m.name }, .hit = .{ .src = m.src, .def = d } });
     }
     for (pending.items) |p| try self.model_define_targets.put(self.arena, p.key, p.hit);
 }
