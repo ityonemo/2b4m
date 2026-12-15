@@ -22,11 +22,13 @@ notation: `lFunction`, not `L`.
 ## Model names
 
 A model is named as the sentence it asserts, with sorts spelled as they are (`Complex`,
-`RatPoly`, `ComplexStar`), so that a grep for a sort finds its models.
+`RatPoly`, `CStar`), so that a grep for a sort finds its models.
 
 - `<X>IsA<Y>` when `X` is one specific sort, or a placeholder sort such as `H`:
   `FieldIsARing`, `HIsAGroup`.
 - `A<X>IsA<Y>` for any one of a kind: `AComplexSequenceIsASequence`.
+- A plural sort takes `Are`: `NonNegIntsAreNat`, `IntRatsAreInt`.
+- When `Y` is one specific sort it takes no article: `NonNegIntsAreNat`.
 - `<X>Is<attribute>ed` (or `-able`, `-ive`) when the structure is a property:
   `FieldIsOrdered`, `PolyIsAccessed`.
 
@@ -37,12 +39,19 @@ The carriers are `Nat`, `Int`, `Rat`, `Real` and `Complex`, never `N`, `Z`, `Q`,
 ℤ_n and ℝⁿ keep `Zn` and `Rn`, never `IntN` or `RealN`. ℤⁿ, if it arrives, is also `ZN`;
 the clash with ℤ_n is settled then (`Z_SUB_N` for ℤ_n is the likely split).
 
-A sort built on a carrier is a noun phrase, carrier first: `RatPoly`, `RealStar`,
-`ComplexPoly`. This covers every derived sort:
+## Sort names
 
-- a sort carved out of a carrier: `RatInteger`, `RatNatural`, `RealRational`, `IntNonNeg`,
-  `ZnUnits`, `FnInvertible`, `PermFiniteSupport`
-- a quotient, named for what it is taken by: `HQuot`, `NQuot`, `HNQuot`
+A sort name is a noun phrase that ends in the noun saying what its elements are.
+
+- **A word that narrows the noun goes in front:** `OrderedField`, `ZnUnits`, `HQuot`. The
+  narrowing word may be a carrier or a structure.
+- **A carved-out sort (`sort X = Parent where …`) ends in its parent, pluralized:**
+  `NonNegInts`, `IntRats`, `NatReals`, `RatReals`, `InvertibleFns`, `FiniteSupportPerms`,
+  `NotMinusOneReals`, `HElements`. Every other sort is singular.
+- **A thing made of something is named after it, then what it is:** `RatPoly`, `RealSeq`,
+  `ZnPair`, `PointRelation`.
+- **Notation stays as written**, after the carrier: `Zn`, `Rn`, `RStar`, `QStar`, `CStar`,
+  `FStar`.
 
 ## Abbreviations
 

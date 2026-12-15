@@ -1310,8 +1310,8 @@ target is a **locally-declared schema** of the same shape — an axiom *or* a
 theorem:
 
 ```2b4m
-model NonNegInt {
-  peano.Nat: IntNonNeg          // IntNonNeg = Int where non_neg  (guards the transfer)
+model NonNegIntsAreNat {
+  peano.Nat: NonNegInts         // NonNegInts = Int where non_neg  (guards the transfer)
   peano.succ: succ
   // ... axiom obligations ...
   peano.induction: nonnegInduction
@@ -1321,7 +1321,7 @@ model NonNegInt {
 The discharge target (`nonnegInduction`) must itself be a schema; its statement
 must be the **guard-relativized remap** of the source's body (every `∀` over the
 sort gains `non_neg(x) ->`). That match is verified once, at the model declaration
-(even if the schema is never cited). Then `[using model(NonNegInt) peano.induction]`
+(even if the schema is never cited). Then `[using model(NonNegIntsAreNat) peano.induction]`
 inside a schema body instantiates the discharge at the caller's predicate
 parameter — kernel-checked, untainted. (A schema transfer is only cited *inside a
 schema body*, where a predicate parameter exists to instantiate.)
