@@ -43,7 +43,7 @@ pub fn addTests(
     // the ℤ base std/integer.b4m now bundles the ring algebra (left/right
     // recursion, commutativity, associativity, n+(-n)=0, mul lemmas), the nonneg
     // subclass + its transferred Peano induction, DERIVED bidirectional induction,
-    // and the IntegerRing model — the former integer-ring / integer-nonneg /
+    // and the IntIsARing model — the former integer-ring / integer-nonneg /
     // integer-ring-model files collapsed into it. Checked below with the base.
 
     // ℤ subtraction (total: a-b = a+(-b)) + the strict/non-strict order, over
@@ -71,7 +71,7 @@ pub fn addTests(
 
     // the whole ℤ number-theory unit (std/integer/divides.b4m): divisibility
     // (`divides` intro/elim, the refl/mul/add facts TRANSFERRED from the abstract
-    // theory via `model IntegerDivisibility`) + powers; the Division Algorithm
+    // theory via `model IntIsDivisible`) + powers; the Division Algorithm
     // (existence over all of ℤ via well-ordering on {a−bk≥0} + uniqueness, with the
     // product-of-nonnegatives / bounded-multiple-is-zero / remainder-difference
     // machinery); and the GCD / Bézout theory (the existence-form gcd `bezout` and
@@ -149,7 +149,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/group/sequence.b4m" });
     // ...and its five sequence-BUILDING postulates, each unpacked once (an existential whose
     // witness is never unpacked is one whose shape has never been checked). These also carry
-    // the GroupSeq model's obligations for std/sequence.b4m's same-named axioms.
+    // the SeqIsASequence model's obligations for std/sequence.b4m's same-named axioms.
     ctx.okSilent(&.{ "check", "std/group/sequence-examples.b4m" });
 
     // finite integer sums (std/integer-sum.b4m): the SECOND fold over sequence.b4m
@@ -222,8 +222,8 @@ pub fn addTests(
 
     // the integers mod n (std/integer/mod-n.b4m, Judson §4.1 concrete): ℤ_n as a
     // quotient sort ℤ/nℤ whose group/ring axioms LIFT from ℤ via cls-homomorphism,
-    // with ZnGroup/ZnGroupPower/ZnRing models (⟨1⟩ cyclic) and the units U(n) as a
-    // group (UnitsGroup). An abstract TEMPLATE modeled at a concrete n.
+    // with ZnIsAGroup/ZnHasPowers/ZnIsARing models (⟨1⟩ cyclic) and the units U(n) as a
+    // group (ZnUnitsAreAGroup). An abstract TEMPLATE modeled at a concrete n.
     ctx.okSilent(&.{ "check", "std/integer/mod-n.b4m" });
 
     // ℤ_n COUNTED (std/integer/mod-n-listing.b4m): the n classes as a listing (a ℕ → ℤ
@@ -231,7 +231,7 @@ pub fn addTests(
     // distinctness, the division algorithm for coverage), and Judson §4.1 Ex 29 — an even
     // number of generators for n > 2 — by MODEL TRANSFER of std/group/listing.b4m's
     // theorem for all finite groups through one overlay over group, group_power and
-    // group_sequence (ZnListing).
+    // group_sequence (ZnSeqIsASequence).
     // the embedding ℕ → ℤ (std/integer/embedding.b4m): toInt by two recursion clauses;
     // additive, order-preserving/-reflecting, injective, onto the nonnegatives. What lets
     // ℕ-indexed listings talk about ℤ-valued orders and exponents.
@@ -258,7 +258,7 @@ pub fn addTests(
     // TWO-LEVEL structure — a model inside a modelable theory). Judson's first
     // ring proposition (a·0=0·a=0; a(-b)=(-a)b=-(ab); (-a)(-b)=ab) is proved by
     // TRANSFERRING the additive-group cancelRight/inverseUnique/invInvolution
-    // through the AdditiveGroup model rather than re-deriving them. Left-axiomatic:
+    // through the RingIsAnAdditiveGroup model rather than re-deriving them. Left-axiomatic:
     // only addZeroLeft/addNegLeft are axioms; the RIGHT laws (addZeroRight,
     // addNegRight) are the two derived theorems the model no longer needs to map.
     // (the synthetic materialized theorems are suppressed.)
@@ -281,7 +281,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/field/units.b4m" });
 
     // the rationals ℚ (std/rational.b4m): the prime ordered field. MODELS
-    // std/field/order.b4m (RationalOrderedField, the algebra lens) + a ring embedding
+    // std/field/order.b4m (RatIsAnOrderedField, the algebra lens) + a ring embedding
     // ℤ↪ℚ (fromInt: homomorphism + injective) linking integer arithmetic to ℚ.
     // Derives fromIntNonzero (nonzero ints embed to invertible rationals). First
     // concrete sort of the tower; independent, containment-by-embedding.
@@ -332,7 +332,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/complex/polar.b4m" });
 
     // ℤ modeling the ring theory now lives INSIDE std/integer.b4m (the
-    // `model IntegerRing` block + the negMulNeg transfer smoke test) — the
+    // `model IntIsARing` block + the negMulNeg transfer smoke test) — the
     // THREE-LEVEL chain ℤ → ring → group, checked with the base above.
 
     // the set theory (std/set.b4m): the membership axioms + extensionality, and

@@ -1131,7 +1131,7 @@ citable at your sort.
 ```2b4m
 theory group <<< "std/group.b4m"
 
-model AdditiveGroup {
+model RingIsAnAdditiveGroup {
   group.Group:      Rat               // `:` — a sort interpretation
   group.E:        ZERO              // `:` — primitives: source symbol : local symbol
   group.op:       add
@@ -1287,12 +1287,12 @@ theorem addCancelLeft: forall a, x, y: Rat; add(a, x) = add(a, y) -> x = y
 proof
   @conclusion |
     forall a, x, y: Rat; add(a, x) = add(a, y) -> x = y
-    [using model(AdditiveGroup) group.cancelLeft]
+    [using model(RingIsAnAdditiveGroup) group.cancelLeft]
 qed
 ```
 
-`[using model(AdditiveGroup) group.cancelLeft]` takes `group`'s abstract
-theorem, rewrites it through the `AdditiveGroup` mapping (relativizing by the
+`[using model(RingIsAnAdditiveGroup) group.cancelLeft]` takes `group`'s abstract
+theorem, rewrites it through the `RingIsAnAdditiveGroup` mapping (relativizing by the
 guard if any), and checks the result equals the goal. It is an **accelerant**, and
 precisely what `--fast` keeps versus drops here is worth knowing: the α-match of the
 transferred statement against the claim **still runs** (so a claim that is not the
@@ -1970,7 +1970,7 @@ result equals the goal. See `KEYWORD: model` for the mapping block.
 ```2b4m
 @conclusion |
   forall a, x, y: Rat; add(a, x) = add(a, y) -> x = y
-  [using model(AdditiveGroup) group.cancelLeft]
+  [using model(RingIsAnAdditiveGroup) group.cancelLeft]
 ```
 
 It is an **accelerant**: in default (strict) mode it is legitimate because the

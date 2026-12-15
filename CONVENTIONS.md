@@ -43,8 +43,10 @@ the clash with ℤ_n is settled then (`Z_SUB_N` for ℤ_n is the likely split).
 
 A sort name is a noun phrase that ends in the noun saying what its elements are.
 
-- **A word that narrows the noun goes in front:** `OrderedField`, `ZnUnits`, `HQuot`. The
-  narrowing word may be a carrier or a structure.
+- **A word that narrows the noun goes in front:** `ZnUnits`, `HQuot`. The narrowing word may
+  be a carrier or a structure.
+- **A qualifier of a generic sort is a prefix:** `CommutativeRing`, `OrderedField`,
+  `OrderedRing`.
 - **A carved-out sort (`sort X = Parent where …`) ends in its parent, pluralized:**
   `NonNegInts`, `IntRats`, `NatReals`, `RatReals`, `InvertibleFns`, `FiniteSupportPerms`,
   `NotMinusOneReals`, `HElements`. Every other sort is singular.
