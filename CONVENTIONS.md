@@ -31,6 +31,8 @@ A model is named as the sentence it asserts, with sorts spelled as they are (`Co
 - When `Y` is one specific sort it takes no article: `NonNegIntsAreNat`.
 - `<X>Is<attribute>ed` (or `-able`, `-ive`) when the structure is a property:
   `FieldIsOrdered`, `PolyIsAccessed`.
+- `<X>Has<things>` when the model gives `X` an operation and its laws: `RealHasPowers`,
+  `ZnHasPowers`.
 
 ## Number carriers
 
