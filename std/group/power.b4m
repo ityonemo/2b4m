@@ -13,6 +13,9 @@
 
 theory group <<< "std/group.b4m"
 theory integer <<< "std/integer.b4m"
+theory embedding <<< "std/integer/embedding.b4m"
+theory peano <<< "std/peano.b4m"
+theory natural_power <<< "std/group/natural-power.b4m"
 
 // -- the group structure ----------------------------------------------------
 
@@ -52,6 +55,21 @@ fact mulZeroRight = integer.mulZeroRight
 fact mulSuccRight = integer.mulSuccRight
 fact mulPrevRight = integer.mulPrevRight
 
+// -- the natural power, and ℕ inside ℤ --------------------------------------
+
+sort Nat = peano.Nat
+const ZERO_NAT = peano.ZERO
+oper succNat = peano.succ
+pred nonneg = integer.nonneg
+oper toInt = embedding.toInt
+fact toIntZero = embedding.toIntZero
+fact toIntSucc = embedding.toIntSucc
+fact everyNonnegIsAnImage = embedding.everyNonnegIsAnImage
+fact inductionOnNat = peano.induction
+oper naturalPower = natural_power.power
+fact naturalPowerZero = natural_power.powerZero
+fact naturalPowerSucc = natural_power.powerSucc
+
 // -- group powers over a ℤ exponent -----------------------------------------
 
 oper power(g: Group, n: Int) => Group
@@ -71,6 +89,8 @@ intheory powerProductAbelian
 intheory inverseOfIdentity
 intheory powerOfIdentity
 intheory opMiddleSwap
+intheory powerAtANaturalIsTheNaturalPower
+intheory powerAtANonnegativeIsANaturalPower
 
 // -- sanity: g^1 = g -------------------------------------------------------
 // ONE = succ(ZERO), so g^1 = g^(succ 0) = op(g^0, g) = op(E, g) = g.
@@ -886,4 +906,113 @@ proof
   @conclusion |
     forall n: Int; power(E, n) = E
     [using instantiation induction((fun n: Int => power(E, n) = E)) base-case successor-step-all-k predecessor-step-all-k]
+qed
+
+// -- at a nonnegative exponent the power is the natural power ----------------
+
+// g^n is the natural power g^n at every natural n, by induction on n: both begin at E and both
+// step by one factor of g on the right.
+theorem powerAtANaturalIsTheNaturalPower: forall g: Group; forall n: Nat;
+  power(g, toInt(n)) = naturalPower(g, n)
+proof
+  @generalize-g |
+    fix g: Group {
+      @zero-is-zero |
+        toInt(ZERO_NAT) = ZERO
+        [by cite toIntZero]
+      @integer-zeroth-power |
+        power(g, ZERO) = E
+        [using specialize powerZero(g)]
+      @natural-zeroth-power |
+        naturalPower(g, ZERO_NAT) = E
+        [using specialize naturalPowerZero(g)]
+      @base-case |
+        power(g, toInt(ZERO_NAT)) = naturalPower(g, ZERO_NAT)
+        [using simplify zero-is-zero integer-zeroth-power natural-zeroth-power]
+      @generalize-k |
+        fix k: Nat {
+          @given-at-k |
+            assume power(g, toInt(k)) = naturalPower(g, k) {
+              @inductive-hypothesis |
+                power(g, toInt(k)) = naturalPower(g, k)
+                [by hypothesis given-at-k]
+              @the-exponent-steps |
+                toInt(succNat(k)) = succ(toInt(k))
+                [using specialize toIntSucc(k)]
+              @the-integer-power-steps |
+                power(g, succ(toInt(k))) = op(power(g, toInt(k)), g)
+                [using specialize powerSucc(g, toInt(k))]
+              @the-natural-power-steps |
+                naturalPower(g, succNat(k)) = op(naturalPower(g, k), g)
+                [using specialize naturalPowerSucc(g, k)]
+              @conclusion-at-succ-k |
+                power(g, toInt(succNat(k))) = naturalPower(g, succNat(k))
+                [using simplify the-exponent-steps the-integer-power-steps the-natural-power-steps inductive-hypothesis]
+            }
+          @conclusion-step |
+            power(g, toInt(k)) = naturalPower(g, k) -> power(g, toInt(succNat(k))) = naturalPower(g, succNat(k))
+            [by discharge given-at-k]
+        }
+      @induction-step |
+        forall k: Nat; power(g, toInt(k)) = naturalPower(g, k) -> power(g, toInt(succNat(k))) = naturalPower(g, succNat(k))
+        [by generalize generalize-k]
+      @conclusion-for-every-n |
+        forall n: Nat; power(g, toInt(n)) = naturalPower(g, n)
+        [using instantiation inductionOnNat((fun k: Nat => power(g, toInt(k)) = naturalPower(g, k))) base-case induction-step]
+    }
+  @conclusion |
+    forall g: Group; forall n: Nat; power(g, toInt(n)) = naturalPower(g, n)
+    [by generalize generalize-g]
+qed
+
+// The same fact read from ℤ: a nonnegative n is some natural k, and g^n is the natural power g^k.
+theorem powerAtANonnegativeIsANaturalPower: forall g: Group; forall n: Int;
+  nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+proof
+  @generalize-g |
+    fix g: Group {
+      @generalize-n |
+        fix n: Int {
+          @given-nonneg |
+            assume nonneg(n) {
+              @n-is-nonneg |
+                nonneg(n)
+                [by hypothesis given-nonneg]
+              @n-is-an-image |
+                exists k: Nat; toInt(k) = n
+                [using specialize everyNonnegIsAnImage(n) n-is-nonneg]
+              @open-the-image |
+                unpack k: Nat from n-is-an-image {
+                  @k-is-n |
+                    toInt(k) = n
+                    [by hypothesis open-the-image]
+                  @at-the-image |
+                    power(g, toInt(k)) = naturalPower(g, k)
+                    [using specialize powerAtANaturalIsTheNaturalPower(g, k)]
+                  @at-n |
+                    power(g, n) = naturalPower(g, k)
+                    [by rewrite k-is-n at-the-image]
+                  @both |
+                    toInt(k) = n and power(g, n) = naturalPower(g, k)
+                    [using tautology k-is-n at-n]
+                  @conclusion-some-natural-exponent |
+                    exists m: Nat; toInt(m) = n and power(g, n) = naturalPower(g, m)
+                    [by witness(k) both]
+                }
+              @conclusion-at-n |
+                exists m: Nat; toInt(m) = n and power(g, n) = naturalPower(g, m)
+                [by unpacked open-the-image]
+            }
+          @conclusion-when-nonneg |
+            nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+            [by discharge given-nonneg]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall g: Group; forall n: Int;
+      nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+    [by generalize generalize-g]
 qed

@@ -16,6 +16,9 @@ theory units <<< "std/real/units.b4m"
 theory group_power <<< "std/group/power.b4m"
 theory generated <<< "std/group/generated.b4m"
 theory integer <<< "std/integer.b4m"
+theory embedding <<< "std/integer/embedding.b4m"
+theory peano <<< "std/peano.b4m"
+theory real_power <<< "std/real/power.b4m"
 
 sort Real = real.Real
 const ONE = real.ONE
@@ -38,6 +41,10 @@ oper addInt = integer.add
 oper negInt = integer.neg
 fact inductionInt = integer.induction
 
+sort Nat = peano.Nat
+oper toInt = embedding.toInt
+oper naturalPower = real_power.power
+
 // -- the integer power -----------------------------------------------------------------------
 oper power(x: Real, n: Int) => Real
 axiom powerZero: forall x: Real; power(x, ZERO_INT) = ONE
@@ -52,6 +59,7 @@ intheory powersContainOne
 intheory powersClosedUnderProduct
 intheory powersClosedUnderRecip
 intheory powerIsNonzero
+intheory powerAtANaturalIsTheNaturalPower
 
 // a power of a nonzero real is nonzero: 1 is, and each step multiplies by x or x⁻¹.
 theorem powerIsNonzero: forall x: Real; forall n: Int; nonzero(x) -> nonzero(power(x, n))
@@ -145,6 +153,65 @@ proof
     [by generalize generalize-x]
 qed
 
+// a natural power of a nonzero real is nonzero: it has a reciprocal.
+lemma naturalPowerIsNonzero: forall x: Real; forall n: Nat; nonzero(x) -> nonzero(naturalPower(x, n))
+proof
+  @generalize-x |
+    fix x: Real {
+      @zeroth-power |
+        naturalPower(x, peano.ZERO) = ONE
+        [using specialize real_power.powerZero(x)]
+      @one-nonzero |
+        nonzero(ONE)
+        [by cite oneIsNonzero]
+      @one-is-the-zeroth-power |
+        ONE = naturalPower(x, peano.ZERO)
+        [by symmetry zeroth-power]
+      @zeroth-power-nonzero |
+        nonzero(naturalPower(x, peano.ZERO))
+        [by rewrite one-is-the-zeroth-power one-nonzero]
+      @base-case |
+        nonzero(x) -> nonzero(naturalPower(x, peano.ZERO))
+        [using tautology zeroth-power-nonzero]
+      @generalize-k |
+        fix k: Nat {
+          @given-at-k |
+            assume nonzero(x) -> nonzero(naturalPower(x, k)) {
+              @inductive-hypothesis |
+                nonzero(x) -> nonzero(naturalPower(x, k))
+                [by hypothesis given-at-k]
+              @the-power-steps |
+                naturalPower(x, peano.succ(k)) = mul(naturalPower(x, k), x)
+                [using specialize real_power.powerSucc(x, k)]
+              @the-step-flipped |
+                mul(naturalPower(x, k), x) = naturalPower(x, peano.succ(k))
+                [by symmetry the-power-steps]
+              @the-product-is-nonzero |
+                nonzero(naturalPower(x, k)) -> nonzero(x) -> nonzero(mul(naturalPower(x, k), x))
+                [using specialize productOfNonzeroIsNonzero(naturalPower(x, k), x)]
+              @the-next-power-is-nonzero |
+                nonzero(naturalPower(x, k)) -> nonzero(x) -> nonzero(naturalPower(x, peano.succ(k)))
+                [by rewrite the-step-flipped the-product-is-nonzero]
+              @conclusion-at-succ-k |
+                nonzero(x) -> nonzero(naturalPower(x, peano.succ(k)))
+                [using tautology inductive-hypothesis the-next-power-is-nonzero]
+            }
+          @conclusion-step |
+            (nonzero(x) -> nonzero(naturalPower(x, k))) -> (nonzero(x) -> nonzero(naturalPower(x, peano.succ(k))))
+            [by discharge given-at-k]
+        }
+      @induction-step |
+        forall k: Nat; (nonzero(x) -> nonzero(naturalPower(x, k))) -> (nonzero(x) -> nonzero(naturalPower(x, peano.succ(k))))
+        [by generalize generalize-k]
+      @conclusion-for-every-n |
+        forall n: Nat; nonzero(x) -> nonzero(naturalPower(x, n))
+        [using instantiation peano.induction((fun k: Nat => nonzero(x) -> nonzero(naturalPower(x, k)))) base-case induction-step]
+    }
+  @conclusion |
+    forall x: Real; forall n: Nat; nonzero(x) -> nonzero(naturalPower(x, n))
+    [by generalize generalize-x]
+qed
+
 // -- ℝ* models the group-power theory (guarded by `nonzero`) ---------------------------------
 model RStarHasPowers {
   group.Group: RStar
@@ -158,6 +225,9 @@ model RStarHasPowers {
   group_power.powerZero <- powerZero
   group_power.powerSucc <- powerSucc
   group_power.powerPrev <- powerPrev
+  group_power.naturalPower: naturalPower -| naturalPowerIsNonzero
+  group_power.naturalPowerZero <- real_power.powerZero
+  group_power.naturalPowerSucc <- real_power.powerSucc
 }
 
 // PAYOFF: the exponent laws on ℝ*.
@@ -166,6 +236,14 @@ proof
   @conclusion |
     forall x: RStar; power(x, succInt(ZERO_INT)) = x
     [using model(RStarHasPowers) group_power.powerOne]
+qed
+
+// at a natural exponent this is the natural power of `std/real/power.b4m`.
+theorem powerAtANaturalIsTheNaturalPower: forall x: RStar; forall n: Nat; power(x, toInt(n)) = naturalPower(x, n)
+proof
+  @conclusion |
+    forall x: RStar; forall n: Nat; power(x, toInt(n)) = naturalPower(x, n)
+    [using model(RStarHasPowers) group_power.powerAtANaturalIsTheNaturalPower]
 qed
 
 theorem ipowAdd: forall x: RStar; forall m, n: Int; mul(power(x, m), power(x, n)) = power(x, addInt(m, n))

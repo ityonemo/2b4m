@@ -181,6 +181,18 @@ Look for: sorts and group or ring axioms declared by hand, two files with the sa
 block, and hand proofs of facts a modeled theory would give (identity and inverse
 preservation, cancellation, one-sided laws, injectivity from a kernel).
 
+### 1(m). Two follow-ons from the monoid power
+
+- **A theorem used as a discharge does not cross a second model.** `std/ring/power.b4m` discharges
+  the monoid's right unit law with `mulOneRight`, a theorem. Under a model of the ring the engine
+  leaves that theorem in the ring's own sorts, and the source proof fails with "cites a fact the
+  model does not discharge"; mapping the theorem is refused as "model maps only axioms". The way
+  through in use is a `fact` alias at each layer, which the outer model may map. Decide whether the
+  engine should materialize the theorem instead (`Context.composeModel`, `ByName.image`).
+- **`peano.aDescentByOneIsGrounded` can replace most hand-written grounding proofs.** Every
+  `power` uses it; the other recursions on `prev` (std has 106 `termination(peano)` blocks in all)
+  still carry their own induction.
+
 ## 2. Carathéodory / the chain rule
 
 **Blocked by: entry 1.** `(f∘g)'(a) = f'(g(a))·g'(a)`.

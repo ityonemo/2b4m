@@ -1,14 +1,10 @@
-// std/complex/power.b4m — NATURAL POWERS z^n on ℂ.
+// std/complex/power.b4m — NATURAL POWERS z^n on ℂ, by iteration.
 //
-// `power` lived in `std/complex/polar.b4m` until Euler's formula needed it. The dependency it
-// created was a CYCLE: `std/complex/exp.b4m` uses `power` (for the embedded-real powers and the
-// normed-series model), `polar.b4m`'s addition formulas now come FROM Euler in that file, and
-// `power` declared inside `polar.b4m` put `polar` both above and below `exp`.
-//
-// It was never a polar fact anyway — `z^n` needs only multiplication. WHAT IS HERE: the
-// operation, its recursion, and what multiplication alone proves — `1^n = 1` and
-// `|z^n| = |z|^n`, plus `re`/`im` of `ONE`, which the modulus fact routes through. DeMoivre and
-// the roots of unity read `cis` and so stay in `polar.b4m`.
+// ℂ is a field, so the laws of exponents are `std/field/power.b4m`'s, by the model below. What is
+// proved here is the modulus, `|z^n| = |z|^n`, with the `re`/`im` of `ONE` it routes through.
+// DeMoivre and the roots of unity read `cis` and so are in `std/complex/polar.b4m`.
+theory field <<< "std/field.b4m"
+theory field_power <<< "std/field/power.b4m"
 theory complex <<< "std/complex.b4m"
 theory real <<< "std/real.b4m"
 theory modulus <<< "std/complex/modulus.b4m"
@@ -24,7 +20,6 @@ oper im = complex.im
 fact fromRealOne = complex.fromRealOne
 fact reOfReal = complex.reOfReal
 fact imOfReal = complex.imOfReal
-fact mulOneLeft = complex.mulOneLeft
 
 sort Real = real.Real
 const ZERO_REAL = real.ZERO
@@ -39,211 +34,154 @@ fact reMul = complex.reMul
 fact imMul = complex.imMul
 oper abs = modulus.abs
 oper powerReal = real_power.power
-fact powerRealZero = real_power.powerZero
-fact powerRealSucc = real_power.powerSucc
 
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
 oper succ = peano.succ
-fact induction = peano.induction
+// A theorem the model discharges as an alias, beside the axioms.
+fact mulOneRight = complex.mulOneRight
 
-// natural powers z^n on ℂ.
-// The definition block lets a model pair this with `field_poly.power` arm for arm, so the
-// polynomial layer's evaluation is built on this same `power`. The recursion descends by
-// `peano.prev`, guarded by the arm's own condition.
-oper power(z: Complex, n: Nat) => Complex:
-  power(z, ZERO_NAT) = ONE;
-  power(z, n) = mul(power(z, peano.prev(n)), z) when n != ZERO_NAT.
+oper power(a: Complex, n: Nat) => Complex:
+  power(a, ZERO_NAT) = ONE;
+  power(a, n) = mul(power(a, peano.prev(n)), a) when n != ZERO_NAT.
   termination(peano): _, {powerIsGrounded, powerGrounded}
 
 // What this file proves (verified manifest):
 intheory powerZero
 intheory powerSucc
+intheory powerOne
+intheory powerOfOne
+intheory powerAdd
+intheory powerMul
+intheory powerOfProduct
+intheory powerCancelsThePowerOfTheReciprocal
 intheory reOfImaginaryTerm
 intheory imOfImaginaryTerm
 intheory reOfOne
 intheory imOfOne
-intheory powerOfOne
 intheory theModulusOfAPowerIsThePowerOfTheModulus
-intheory reOfImaginaryTerm
 
-theorem powerZero:
-  forall z: Complex; power(z, ZERO_NAT) = ONE
-proof
-  @conclusion |
-    forall z: Complex; power(z, ZERO_NAT) = ONE
-    [by definition(0) power]
-qed
-
-// DERIVED rather than transcribed: the definition descends by `prev`, so this restates it at a
-// successor, where `prevOfSucc` collapses the `prev`. Every call site cites this theorem
-// rather than the clause, so the clause's guard never reaches them.
-theorem powerSucc:
-  forall z: Complex; forall n: Nat;
-  power(z, peano.succ(n)) = mul(power(z, n), z)
-proof
-  @the-recursive-clause |
-    forall z2: Complex; forall n2: Nat;
-      n2 != ZERO_NAT -> power(z2, n2) = mul(power(z2, peano.prev(n2)), z2)
-    [by definition(1) power]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-z |
-    fix z: Complex {
-      @generalize-n |
-        fix n: Nat {
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @clause-at-the-successor |
-            power(z, peano.succ(n)) = mul(power(z, peano.prev(peano.succ(n))), z)
-            [using specialize the-recursive-clause(z, peano.succ(n)) succ-n-is-nonzero]
-          @prev-of-succ-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @conclusion-step-at-z-n |
-            power(z, peano.succ(n)) = mul(power(z, n), z)
-            [by rewrite prev-of-succ-n clause-at-the-successor]
-        }
-      @discharge-n |
-        forall n: Nat; power(z, peano.succ(n)) = mul(power(z, n), z)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall z: Complex; forall n: Nat;
-      power(z, peano.succ(n)) = mul(power(z, n), z)
-    [by generalize generalize-z]
-qed
-
-// -- the TERMINATION obligation for `power` ---------------------------------------------
-//
-// `termination(peano):` names `powerIsGrounded`, and the checker SYNTHESIZES the statement it must
-// have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall z: Complex; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-//
-// `powerGrounded` is GENERATED from the arm's one call site, a disjunction of that call grounded
-// with its argument hitting the terminating arm's pattern:
-//
-//     powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-//
-// The base disjunct is what lets the recursion bottom out: at n = 1 the predecessor IS zero.
-
-// Strategy: the step of an induction on the exponent. At `peano.succ(k)` the predecessor is `k`,
-// so either `k` is zero and the base disjunct fires outright, or the inductive hypothesis
-// applies at `k`. `tautology` picks whichever holds.
-lemma powerReachesABaseFromAPredecessor: forall k: Nat;
-  (forall z2: Complex; k != ZERO_NAT -> powerGrounded(k))
-  -> (forall z: Complex; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+// `termination(peano)`: the recursion descends by one.
+lemma powerIsGrounded: forall a: Complex; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
 proof
   @the-generated-clause |
-    forall n3: Nat; powerGrounded(n3) iff (powerGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
+    forall n: Nat; powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
     [by definition powerGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall z2: Complex; k != ZERO_NAT -> powerGrounded(k) {
-          @inductive-hypothesis |
-            forall z2: Complex; k != ZERO_NAT -> powerGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so this must precede every term writing `peano.prev(peano.succ(k))`.
-          @succ-k-is-nonzero |
-            peano.succ(k) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-z |
-            fix z: Complex {
-              @given-succ-k-nonzero |
-                assume peano.succ(k) != ZERO_NAT {
-                  @clause-at-z-and-succ-k |
-                    powerGrounded(peano.succ(k)) iff
-                      (powerGrounded(peano.prev(peano.succ(k))) or peano.prev(peano.succ(k)) = ZERO_NAT)
-                    [using specialize the-generated-clause(peano.succ(k))]
-                  @clause-with-the-predecessor-collapsed |
-                    powerGrounded(peano.succ(k)) iff (powerGrounded(k) or k = ZERO_NAT)
-                    [by rewrite prev-of-succ-k-is-k clause-at-z-and-succ-k]
-                  @the-inductive-hypothesis-at-z |
-                    k != ZERO_NAT -> powerGrounded(k)
-                    [using specialize inductive-hypothesis(z)]
-                  @conclusion-grounded-at-succ-k |
-                    powerGrounded(peano.succ(k))
-                    [using tautology clause-with-the-predecessor-collapsed
-                      the-inductive-hypothesis-at-z]
-                }
-              @nonzero-implies-grounded-at-succ-k |
-                peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k))
-                [by discharge given-succ-k-nonzero]
-            }
-          @conclusion-for-all-z |
-            forall z: Complex; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k))
-            [by generalize generalize-z]
+  @generalize-n |
+    fix n: Nat {
+      @given-n-is-nonzero |
+        assume n != ZERO_NAT {
+          @conclusion-clause-at-n |
+            powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+            [using specialize the-generated-clause(n)]
         }
-      @the-hypothesis-implies-the-step |
-        (forall z2: Complex; k != ZERO_NAT -> powerGrounded(k))
-          -> (forall z: Complex; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
+      @conclusion-guarded |
+        n != ZERO_NAT -> (powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT))
+        [by discharge given-n-is-nonzero]
+    }
+  @the-clause |
+    forall n: Nat; n != ZERO_NAT -> (powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT))
+    [by generalize generalize-n]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => powerGrounded(k))) the-clause]
+  @generalize-a |
+    fix a: Complex {
+      @conclusion-grounded |
+        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+        [using tautology grounded]
     }
   @conclusion |
-    forall k: Nat;
-      (forall z2: Complex; k != ZERO_NAT -> powerGrounded(k))
-      -> (forall z: Complex; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
-    [by generalize generalize-k]
+    forall a: Complex; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+    [by generalize generalize-a]
 qed
 
-// Strategy: `peano.induction` on the exponent. The base is VACUOUS — at n = zero the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so every bit of content is in the step above.
-lemma powerIsGrounded: forall z: Complex; forall n: Nat;
-  n != ZERO_NAT -> powerGrounded(n)
+model ComplexHasPowers {
+  field.Field: complex.Complex
+  field.ZERO: complex.ZERO
+  field.ONE: complex.ONE
+  field.add: complex.add
+  field.mul: complex.mul
+  field.neg: complex.neg
+  field.recip: complex.recip
+  field.nonzero <- complex.nonzero
+  field.addIsAssociative <- complex.addIsAssociative
+  field.addZeroLeft <- complex.addZeroLeft
+  field.addNegLeft <- complex.addNegLeft
+  field.addIsCommutative <- complex.addIsCommutative
+  field.mulIsAssociative <- complex.mulIsAssociative
+  field.mulDistributesOverAddLeft <- complex.mulDistributesOverAddLeft
+  field.mulDistributesOverAddRight <- complex.mulDistributesOverAddRight
+  field.mulIsCommutative <- complex.mulIsCommutative
+  field.mulOneLeft <- complex.mulOneLeft
+  field.fieldInverse <- complex.fieldInverse
+  field.oneNotZero <- complex.oneNotZero
+  field_power.mulOneRight <- mulOneRight
+  field_power.power <- power
+}
+
+// a^0 = 1.
+theorem powerZero: forall a: Complex; power(a, ZERO_NAT) = ONE
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
-  // vacuous antecedent can be refuted inside it.
-  @base-case-proof |
-    fix z: Complex {
-      @conclusion-vacuously-grounded-at-zero |
-        ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
-        [using tautology zero-is-itself]
-    }
-  @base-case |
-    forall z: Complex; ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall z2: Complex; k != ZERO_NAT -> powerGrounded(k))
-      -> (forall z: Complex; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
-    [by cite powerReachesABaseFromAPredecessor]
-  @grounded-for-every-exponent |
-    forall n: Nat; forall z: Complex; n != ZERO_NAT -> powerGrounded(n)
-    [using instantiation peano.induction((fun n: Nat => (forall z: Complex; n != ZERO_NAT -> powerGrounded(n)))) base-case induction-step-for-all-k]
-  @generalize-z |
-    fix z: Complex {
-      @generalize-n |
-        fix n: Nat {
-          @grounded-at-n-and-z |
-            n != ZERO_NAT -> powerGrounded(n)
-            [using specialize grounded-for-every-exponent(n, z)]
-        }
-      @discharge-n |
-        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-        [by generalize generalize-n]
-    }
   @conclusion |
-    forall z: Complex; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-    [by generalize generalize-z]
+    forall a: Complex; power(a, ZERO_NAT) = ONE
+    [using model(ComplexHasPowers) field_power.powerZero]
+qed
+
+// a^(n+1) = a^n · a.
+theorem powerSucc: forall a: Complex; forall n: Nat; power(a, peano.succ(n)) = mul(power(a, n), a)
+proof
+  @conclusion |
+    forall a: Complex; forall n: Nat; power(a, peano.succ(n)) = mul(power(a, n), a)
+    [using model(ComplexHasPowers) field_power.powerSucc]
+qed
+
+// a^1 = a.
+theorem powerOne: forall a: Complex; power(a, peano.succ(ZERO_NAT)) = a
+proof
+  @conclusion |
+    forall a: Complex; power(a, peano.succ(ZERO_NAT)) = a
+    [using model(ComplexHasPowers) field_power.powerOne]
+qed
+
+// 1^n = 1.
+theorem powerOfOne: forall n: Nat; power(ONE, n) = ONE
+proof
+  @conclusion |
+    forall n: Nat; power(ONE, n) = ONE
+    [using model(ComplexHasPowers) field_power.powerOfOne]
+qed
+
+// a^m · a^n = a^(m+n).
+theorem powerAdd: forall a: Complex; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, peano.add(m, n))
+proof
+  @conclusion |
+    forall a: Complex; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, peano.add(m, n))
+    [using model(ComplexHasPowers) field_power.powerAdd]
+qed
+
+// (a^m)^n = a^(m·n).
+theorem powerMul: forall a: Complex; forall m, n: Nat; power(power(a, m), n) = power(a, peano.mul(m, n))
+proof
+  @conclusion |
+    forall a: Complex; forall m, n: Nat; power(power(a, m), n) = power(a, peano.mul(m, n))
+    [using model(ComplexHasPowers) field_power.powerMul]
+qed
+
+// (a·b)^n = a^n · b^n.
+theorem powerOfProduct: forall a, b: Complex; forall n: Nat; power(mul(a, b), n) = mul(power(a, n), power(b, n))
+proof
+  @conclusion |
+    forall a, b: Complex; forall n: Nat; power(mul(a, b), n) = mul(power(a, n), power(b, n))
+    [using model(ComplexHasPowers) field_power.powerOfProduct]
+qed
+
+// a^n · (1/a)^n = 1 for nonzero a.
+theorem powerCancelsThePowerOfTheReciprocal: forall a: Complex; complex.nonzero(a) -> (forall n: Nat; mul(power(a, n), power(complex.recip(a), n)) = ONE)
+proof
+  @conclusion |
+    forall a: Complex; complex.nonzero(a) -> (forall n: Nat; mul(power(a, n), power(complex.recip(a), n)) = ONE)
+    [using model(ComplexHasPowers) field_power.powerCancelsThePowerOfTheReciprocal]
 qed
 
 // the parts of 1.
@@ -271,44 +209,6 @@ proof
   @conclusion |
     im(ONE) = ZERO_REAL
     [by rewrite one-embedded im-of-embedded]
-qed
-
-// 1^k = 1.
-theorem powerOfOne: forall k: Nat; power(ONE, k) = ONE
-proof
-  @base-case |
-    power(ONE, ZERO_NAT) = ONE
-    [using specialize powerZero(ONE)]
-  @induction-step |
-    fix m: Nat {
-      @given-inductive-hypothesis |
-        assume power(ONE, m) = ONE {
-          @inductive-hypothesis |
-            power(ONE, m) = ONE
-            [by hypothesis given-inductive-hypothesis]
-          @next-power |
-            power(ONE, succ(m)) = mul(power(ONE, m), ONE)
-            [using specialize powerSucc(ONE, m)]
-          @next-power-with-hypothesis |
-            power(ONE, succ(m)) = mul(ONE, ONE)
-            [by rewrite inductive-hypothesis next-power]
-          @one-times-one |
-            mul(ONE, ONE) = ONE
-            [using specialize mulOneLeft(ONE)]
-          @conclusion-step |
-            power(ONE, succ(m)) = ONE
-            [using chain next-power-with-hypothesis one-times-one]
-        }
-      @induction-step-at-m |
-        power(ONE, m) = ONE -> power(ONE, succ(m)) = ONE
-        [by discharge given-inductive-hypothesis]
-    }
-  @induction-step-for-all-m |
-    forall m: Nat; power(ONE, m) = ONE -> power(ONE, succ(m)) = ONE
-    [by generalize induction-step]
-  @conclusion |
-    forall k: Nat; power(ONE, k) = ONE
-    [using instantiation induction((fun m: Nat => power(ONE, m) = ONE)) base-case induction-step-for-all-m]
 qed
 
 // THE MODULUS OF A POWER IS THE POWER OF THE MODULUS: `|z^n| = |z|^n`.

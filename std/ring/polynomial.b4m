@@ -30,7 +30,8 @@
 // separate hypothesis. This keeps the index sort ℕ and avoids a second number tower.
 
 theory accessed <<< "std/accessed.b4m"
-theory ring <<< "std/ring.b4m"
+theory ring <<< "std/ring/commutative.b4m"
+theory ring_power <<< "std/ring/power.b4m"
 theory peano <<< "std/peano.b4m"
 theory ordering <<< "std/peano/ordering.b4m"
 
@@ -58,15 +59,8 @@ fact mulRingDistributesOverAddRight = ring.mulDistributesOverAddRight
 fact mulRingZeroLeft = ring.mulZeroLeft
 fact mulRingZeroRight = ring.mulZeroRight
 
-// R[x] IS DEFINED OVER A COMMUTATIVE RING WITH IDENTITY. `std/ring.b4m` is the BARE ring —
-// it declares ONE but axiomatizes neither an identity law nor commutativity of
-// multiplication (its `ONE` is an unused constant), and `std/field.b4m` is too strong, since
-// a field's nonzero elements are all invertible and R[x] is never a field. So the two extra
-// hypotheses are stated here, over R's own multiplication, and they are the only assumptions
-// this file adds to the ring theory. A caller that models this file supplies them for its
-// own coefficient ring.
-axiom mulRingOneLeft: forall a: Ring; mulRing(ONE_RING, a) = a
-axiom mulRingIsCommutative: forall a, b: Ring; mulRing(a, b) = mulRing(b, a)
+fact mulRingOneLeft = ring.mulOneLeft
+fact mulRingIsCommutative = ring.mulIsCommutative
 
 // -- the index sort -----------------------------------------------------------------------
 
@@ -181,21 +175,17 @@ oper mul(p: Poly, q: Poly) => Poly:
 //
 // THE EVALUATION MAP IS RING THEORY, and lives here rather than at the field layer because it
 // needs nothing a field provides: `power` and `evalUpTo` read only `mulRing`, `addRing`, `ONE_RING` and
-// `ZERO_RING`, and the one ambient fact their proofs cite is `addZeroRight`, a ring theorem. It was
-// written at the field layer first and moved down 2026-12-10; field, ℚ, ℝ and ℂ now MODEL it.
+// `ZERO_RING`, and the one ambient fact their proofs cite is `addZeroRight`, a ring theorem. Field, ℚ,
+// ℝ and ℂ MODEL it. `power` is the ring's own, from `std/ring/power.b4m`.
 //
-// FACTOR ORDER: `power(a, succ n) = power(a, n) * a`, the new factor on the RIGHT, matching
-// every carrier-level power in the corpus (`ring/binomial.b4m`, `field/power.b4m`,
-// `real/power.b4m`, `peano/power.b4m`).
 //
-// Both recursions descend by `prev` rather than matching `succ` on the left: the l-value rule
+// The recursion descends by `prev` rather than matching `succ` on the left: the l-value rule
 // requires a recursive definition to keep patterns off its left side, so the descent must be
 // readable on the RIGHT where the termination check can see it. `prev` is guarded
-// (`requires n != ZERO_NAT`), and each arm's own condition discharges it.
-oper power(a: Ring, n: Nat) => Ring:
-  power(a, ZERO_NAT) = ONE_RING;
-  power(a, n) = mulRing(power(a, prev(n)), a) when n != ZERO_NAT.
-  termination(peano): _, {powerIsGrounded, powerGrounded}
+// (`requires n != ZERO_NAT`), and the arm's own condition discharges it.
+oper power = ring_power.power
+fact powerZero = ring_power.powerZero
+fact powerSucc = ring_power.powerSucc
 
 // Horner-free evaluation: the first `k` terms, each `coeff(p, i) * a^i`.
 oper evalUpTo(p: Poly, a: Ring, k: Nat) => Ring:
@@ -240,8 +230,6 @@ intheory convolutionZero
 intheory convolutionSucc
 intheory mulPolyCoeff
 intheory monusFloorsAtZero
-intheory powerZero
-intheory powerSucc
 intheory evalZero
 intheory evalSucc
 intheory addPolyCoeff
@@ -12346,163 +12334,9 @@ proof
     [by generalize generalize-p]
 qed
 
-theorem powerZero:
-  forall a: Ring; power(a, ZERO_NAT) = ONE_RING
-proof
-  @conclusion |
-    forall a: Ring; power(a, ZERO_NAT) = ONE_RING
-    [by definition(0) power]
-qed
-
 // The successor step, DERIVED rather than a clause: the definition descends by `prev`, so this
 // restates it at a successor, where `prevOfSucc` collapses the `prev`. Every call site cites
 // this theorem rather than the clause, so the clause's guard never reaches them.
-theorem powerSucc:
-  forall a: Ring; forall n: Nat; power(a, succ(n)) = mulRing(power(a, n), a)
-proof
-  @the-recursive-clause |
-    forall a2: Ring; forall n2: Nat;
-      n2 != ZERO_NAT -> power(a2, n2) = mulRing(power(a2, prev(n2)), a2)
-    [by definition(1) power]
-  @prev-undoes-succ |
-    forall n: Nat; prev(succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-a |
-    fix a: Ring {
-      @generalize-n |
-        fix n: Nat {
-          @succ-n-is-nonzero |
-            succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @clause-at-the-successor |
-            power(a, succ(n)) = mulRing(power(a, prev(succ(n))), a)
-            [using specialize the-recursive-clause(a, succ(n)) succ-n-is-nonzero]
-          @prev-of-succ-n |
-            prev(succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @conclusion-step-at-a-n |
-            power(a, succ(n)) = mulRing(power(a, n), a)
-            [by rewrite prev-of-succ-n clause-at-the-successor]
-        }
-      @discharge-n |
-        forall n: Nat; power(a, succ(n)) = mulRing(power(a, n), a)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall a: Ring; forall n: Nat; power(a, succ(n)) = mulRing(power(a, n), a)
-    [by generalize generalize-a]
-qed
-
-lemma powerReachesABaseFromAPredecessor: forall k: Nat;
-  (forall a2: Ring; k != ZERO_NAT -> powerGrounded(k))
-  -> (forall a: Ring; succ(k) != ZERO_NAT -> powerGrounded(succ(k)))
-proof
-  @the-generated-clause |
-    forall n3: Nat; powerGrounded(n3) iff (powerGrounded(prev(n3)) or prev(n3) = ZERO_NAT)
-    [by definition powerGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; prev(succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall a2: Ring; k != ZERO_NAT -> powerGrounded(k) {
-          @inductive-hypothesis |
-            forall a2: Ring; k != ZERO_NAT -> powerGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so this must precede every term that writes `prev(succ(k))`.
-          @succ-k-is-nonzero |
-            succ(k) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            prev(succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-a |
-            fix a: Ring {
-              @given-succ-k-nonzero |
-                assume succ(k) != ZERO_NAT {
-                  @clause-at-a-and-succ-k |
-                    powerGrounded(succ(k)) iff
-                      (powerGrounded(prev(succ(k))) or prev(succ(k)) = ZERO_NAT)
-                    [using specialize the-generated-clause(succ(k))]
-                  @clause-with-the-predecessor-collapsed |
-                    powerGrounded(succ(k)) iff (powerGrounded(k) or k = ZERO_NAT)
-                    [by rewrite prev-of-succ-k-is-k clause-at-a-and-succ-k]
-                  @the-inductive-hypothesis-at-a |
-                    k != ZERO_NAT -> powerGrounded(k)
-                    [using specialize inductive-hypothesis(a)]
-                  @conclusion-grounded-at-succ-k |
-                    powerGrounded(succ(k))
-                    [using tautology clause-with-the-predecessor-collapsed
-                      the-inductive-hypothesis-at-a]
-                }
-              @nonzero-implies-grounded-at-succ-k |
-                succ(k) != ZERO_NAT -> powerGrounded(succ(k))
-                [by discharge given-succ-k-nonzero]
-            }
-          @conclusion-for-all-a |
-            forall a: Ring; succ(k) != ZERO_NAT -> powerGrounded(succ(k))
-            [by generalize generalize-a]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall a2: Ring; k != ZERO_NAT -> powerGrounded(k))
-          -> (forall a: Ring; succ(k) != ZERO_NAT -> powerGrounded(succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: Nat;
-      (forall a2: Ring; k != ZERO_NAT -> powerGrounded(k))
-      -> (forall a: Ring; succ(k) != ZERO_NAT -> powerGrounded(succ(k)))
-    [by generalize generalize-k]
-qed
-
-lemma powerIsGrounded: forall a: Ring; forall n: Nat;
-  n != ZERO_NAT -> powerGrounded(n)
-proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
-  // vacuous antecedent can be refuted inside it.
-  @base-case-proof |
-    fix a: Ring {
-      @conclusion-vacuously-grounded-at-zero |
-        ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
-        [using tautology zero-is-itself]
-    }
-  @base-case |
-    forall a: Ring; ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall a2: Ring; k != ZERO_NAT -> powerGrounded(k))
-      -> (forall a: Ring; succ(k) != ZERO_NAT -> powerGrounded(succ(k)))
-    [by cite powerReachesABaseFromAPredecessor]
-  @grounded-for-every-exponent |
-    forall n: Nat; forall a: Ring; n != ZERO_NAT -> powerGrounded(n)
-    [using instantiation peano.induction((fun n: Nat => (forall a: Ring; n != ZERO_NAT -> powerGrounded(n)))) base-case induction-step-for-all-k]
-  @generalize-a |
-    fix a: Ring {
-      @generalize-n |
-        fix n: Nat {
-          @grounded-at-n-and-a |
-            n != ZERO_NAT -> powerGrounded(n)
-            [using specialize grounded-for-every-exponent(n, a)]
-        }
-      @discharge-n |
-        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall a: Ring; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-    [by generalize generalize-a]
-qed
 
 theorem evalZero:
   forall p: Poly; forall a: Ring; evalUpTo(p, a, ZERO_NAT) = ZERO_RING
