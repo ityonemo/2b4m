@@ -20,17 +20,8 @@ reader actually needs.
 the word invites the wrong reading: the engine rebuild (landed; design/lazy-eval.md) was a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** the audit surface (f), then (i) LAST — it is the one piece that touches an
-accelerant's generated certificate, so it wants a quiet tree. (j) is independent and small.
-
-The audit surface:
-
-**(f) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
-fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheatsheet.md`,
-`style-guide.md`, `debug-guide.md`, `no-python-edits.sh`), and `.claude/rules/` +
-`.claude/hooks/` SYMLINK into it, plus three rules of their own (`aata-guide.md`,
-`editing-proofs.md`, `std-guide.md`). That arrangement is deliberate and consistent — verified,
-not duplication. `AGENTS.md` should be the entry point that points AT these, not a copy of them.
+**ORDER:** (j), (l) and (m) are independent; (i) goes LAST, since it is the one piece that
+touches an accelerant's generated certificate and wants a quiet tree.
 
 ### 1(i). Remove `definitionOfSub`: `polycanon` must cite the clause via `import(I)`
 
