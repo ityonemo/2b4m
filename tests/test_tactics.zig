@@ -404,6 +404,11 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_refined_base.b4m" });
     // a DEFINITION paired (`<-`) under a guarded model: the clause is cited weakened to the guard.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_definition.b4m" });
+    // a DISJUNCTIVE guard the transfer owes: one side from the refined sort is enough, and with neither
+    // it stays unproved.
+    ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_or_guard.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/model/guarded/model_guarded_or_guard_bad.b4m" },
+        "tests/cases/model/guarded/model_guarded_or_guard_source.b4m:21:20: error: cannot discharge the guard premise 'flagged(a) or flagged(b)' at this call site\n");
     // THE SUBSUMED-ANTECEDENT ARM of auto-weakening, the converse of the transfer above.
     // `std/permutation/symmetric.b4m` models the normal-subgroup theory onto A_n with the
     // ambient sort `SymPerm = Perm where hasFiniteSupport` over `Perm = Fn where invertible`.

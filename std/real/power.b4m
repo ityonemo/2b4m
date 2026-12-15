@@ -1,16 +1,27 @@
-// std/real/power.b4m — NATURAL POWERS x^n on ℝ, by iteration, and their basic facts.
+// std/real/power.b4m — the POWER x^n on ℝ, for an integer n, and `powerAtNatural`, the same power at
+// a natural n, which every base has, zero and the negatives included.
 //
-// `power(x, n: Nat)` recurses on the exponent and reaches zero and negative bases.
 // `pow(base, exponent: Real) = e^(exponent·log base)` in `std/real/exp.b4m` is a different
 // operation, guarded on a positive base, reaching non-integer exponents instead. The sort of
-// the exponent is what tells them apart. `std/real/integer-power.b4m` carries the ℤ exponent.
+// the exponent is what tells them apart.
 //
-// ℝ is an ordered field, so the laws of exponents and the place of the powers against 0 and 1
-// are `std/field/ordering/power.b4m`'s, by the model below; `std/real/units.b4m` takes the facts
-// about the nonzero reals through the same model. What is proved here needs more than an ordered
-// field: the embedding of ℕ, the magnitude, and the non-strict order.
+// ℝ is an ordered field. The laws of exponents are `std/field/power.b4m`'s and the place of the powers
+// against 0 and 1 is `std/field/ordering/power.b4m`'s, by the models below; `std/real/units.b4m` takes
+// the facts about the nonzero reals through the ordered one. What is proved here needs more than an
+// ordered field: the embedding of ℕ, the magnitude, the non-strict order, and the subgroup of ℝ* that
+// the powers of one element form.
+theory field <<< "std/field.b4m"
 theory ordering <<< "std/field/ordering.b4m"
-theory field_power <<< "std/field/ordering/power.b4m"
+theory field_power <<< "std/field/power.b4m"
+theory field_definition <<< "std/field/power/definition.b4m"
+theory ordered_power <<< "std/field/ordering/power.b4m"
+theory ordered_definition <<< "std/field/ordering/power/definition.b4m"
+theory group <<< "std/group.b4m"
+theory group_definition <<< "std/group/power/definition.b4m"
+theory generated <<< "std/group/generated.b4m"
+theory integer <<< "std/integer.b4m"
+theory integer_ordering <<< "std/integer/ordering.b4m"
+theory embedding <<< "std/integer/embedding.b4m"
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
 theory peano_power <<< "std/peano/power.b4m"
@@ -26,72 +37,365 @@ const ZERO = real.ZERO
 const ONE = real.ONE
 oper add = real.add
 oper mul = real.mul
+oper recip = real.recip
 pred lessThan = real.lessThan
 pred lessOrEqual = real.lessOrEqual
 pred nonzero = real.nonzero
+sort RStar = Real where nonzero
 // A theorem the model discharges as an alias, beside the axioms.
 fact mulOneRight = real.mulOneRight
 
-oper power(a: Real, n: Nat) => Real:
-  power(a, ZERO_NAT) = ONE;
-  power(a, n) = mul(power(a, peano.prev(n)), a) when n != ZERO_NAT.
-  termination(peano): _, {powerIsGrounded, powerGrounded}
+sort Int = integer.Int
+const ZERO_INT = integer.ZERO
+pred nonneg = integer.nonneg
+pred lessThanInt = integer_ordering.lessThan
+
+oper power(a: Real, n: Int) => Real requires nonzero(a) or nonneg(n):
+  power(a, ZERO_INT) = ONE;
+  power(a, n) = mul(power(a, integer.prev(n)), a) when lessThanInt(ZERO_INT, n);
+  power(a, n) = mul(power(a, integer.succ(n)), recip(a)) when lessThanInt(n, ZERO_INT).
+  totality(integer): powerCovers
+  termination(integer): _, {powerIsGroundedAbove, powerGrounded}, {powerIsGroundedBelow, powerGrounded}
+
+// `power` at a natural exponent, which every base has.
+oper powerAtNatural(a: Real, n: Nat) => Real:
+  powerAtNatural(a, n) = power(a, embedding.toInt(n)).
 
 // What this file proves (verified manifest):
+intheory powerIsNonzero
 intheory powerZero
 intheory powerSucc
+intheory powerPrev
 intheory powerOne
-intheory powerOfOne
 intheory powerAdd
 intheory powerMul
-intheory powerOfProduct
-intheory powerCancelsThePowerOfTheReciprocal
-intheory powerPositive
-intheory powerAboveOne
-intheory powerBelowOne
-intheory powerOfZero
+intheory powerNegInverse
+intheory powerAtNaturalZero
+intheory powerAtNaturalSucc
+intheory powerAtNaturalOne
+intheory powerAtNaturalOfOne
+intheory powerAtNaturalAdd
+intheory powerAtNaturalMul
+intheory powerAtNaturalOfProduct
+intheory powerAtNaturalCancelsThePowerOfTheReciprocal
+intheory powerAtNaturalPositive
+intheory powerAtNaturalAboveOne
+intheory powerAtNaturalBelowOne
+intheory powerAtNaturalOfZero
 intheory theEmbeddingCommutesWithIteration
 intheory thePowersOfANonnegativeAreNonnegative
 intheory thePowersOfASubUnitAreAntitone
 intheory aGapPowerIsTheIndexPowerTimesTheThresholdPower
 intheory theMagnitudeOfAPowerIsThePowerOfTheMagnitude
 intheory aPositiveRootOfUnityIsOne
+intheory powersContainOne
+intheory powersClosedUnderProduct
+intheory powersClosedUnderRecip
 
-// `termination(peano)`: the recursion descends by one.
-lemma powerIsGrounded: forall a: Real; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+lemma powerIsGroundedAbove: forall a: Real; forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
 proof
   @the-generated-clause |
-    forall n: Nat; powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    forall n: Int; powerGrounded(n) iff ((lessThanInt(ZERO_INT, n) -> (powerGrounded(integer.prev(n)) or integer.prev(n) = ZERO_INT)) and (lessThanInt(n, ZERO_INT) -> (powerGrounded(integer.succ(n)) or integer.succ(n) = ZERO_INT)))
     [by definition powerGrounded]
-  @generalize-n |
-    fix n: Nat {
-      @given-n-is-nonzero |
-        assume n != ZERO_NAT {
-          @conclusion-clause-at-n |
-            powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-            [using specialize the-generated-clause(n)]
-        }
-      @conclusion-guarded |
-        n != ZERO_NAT -> (powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT))
-        [by discharge given-n-is-nonzero]
-    }
-  @the-clause |
-    forall n: Nat; n != ZERO_NAT -> (powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT))
-    [by generalize generalize-n]
   @grounded |
-    forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => powerGrounded(k))) the-clause]
+    forall n: Int; powerGrounded(n)
+    [using instantiation integer_ordering.aStepTowardZeroIsGrounded((fun k: Int => powerGrounded(k))) the-generated-clause]
   @generalize-a |
     fix a: Real {
-      @conclusion-grounded |
-        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-        [using tautology grounded]
+      @generalize-n |
+        fix n: Int {
+          @grounded-at-n |
+            powerGrounded(n)
+            [using specialize grounded(n)]
+          @conclusion-at-n |
+            lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+            [using tautology grounded-at-n]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+        [by generalize generalize-n]
     }
   @conclusion |
-    forall a: Real; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+    forall a: Real; forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
     [by generalize generalize-a]
 qed
 
+lemma powerIsGroundedBelow: forall a: Real; forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Int; powerGrounded(n) iff ((lessThanInt(ZERO_INT, n) -> (powerGrounded(integer.prev(n)) or integer.prev(n) = ZERO_INT)) and (lessThanInt(n, ZERO_INT) -> (powerGrounded(integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+    [by definition powerGrounded]
+  @grounded |
+    forall n: Int; powerGrounded(n)
+    [using instantiation integer_ordering.aStepTowardZeroIsGrounded((fun k: Int => powerGrounded(k))) the-generated-clause]
+  @generalize-a |
+    fix a: Real {
+      @generalize-n |
+        fix n: Int {
+          @grounded-at-n |
+            powerGrounded(n)
+            [using specialize grounded(n)]
+          @conclusion-at-n |
+            lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+            [using tautology grounded-at-n]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Real; forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+    [by generalize generalize-a]
+qed
+
+lemma powerCovers: forall a: Real; forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+proof
+  @generalize-a |
+    fix a: Real {
+      @generalize-n |
+        fix n: Int {
+          @has-a-sign |
+            lessThanInt(ZERO_INT, n) or n = ZERO_INT or lessThanInt(n, ZERO_INT)
+            [using specialize integer_ordering.signTrichotomy(n)]
+          @conclusion-at-n |
+            n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+            [using tautology has-a-sign]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Real; forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+    [by generalize generalize-a]
+qed
+
+model RealIsAFieldWithPowers {
+  field.Field: real.Real
+  field.ZERO: real.ZERO
+  field.ONE: ONE
+  field.add: real.add
+  field.mul: mul
+  field.neg: real.neg
+  field.recip: recip
+  field.nonzero <- real.nonzero
+  field.addIsAssociative <- real.addIsAssociative
+  field.addZeroLeft <- real.addZeroLeft
+  field.addNegLeft <- real.addNegLeft
+  field.addIsCommutative <- real.addIsCommutative
+  field.mulIsAssociative <- real.mulIsAssociative
+  field.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  field.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  field.mulIsCommutative <- real.mulIsCommutative
+  field.mulOneLeft <- real.mulOneLeft
+  field.fieldInverse <- real.fieldInverse
+  field.oneNotZero <- real.oneNotZero
+  field_definition.power <- power
+  field_definition.powerAtNatural <- powerAtNatural
+  field_power.mulOneRight <- mulOneRight
+}
+
+// 1 is nonzero.
+lemma oneIsNonzero: nonzero(ONE)
+proof
+  @conclusion |
+    nonzero(ONE)
+    [using model(RealIsAFieldWithPowers) field.oneIsNonzero]
+qed
+
+// (1/a) · a = 1.
+lemma recipMulLeft: forall a: Real; nonzero(a) -> mul(recip(a), a) = ONE
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> mul(recip(a), a) = ONE
+    [using model(RealIsAFieldWithPowers) field.recipMulLeft]
+qed
+
+// A product of nonzero elements is nonzero.
+lemma productOfNonzeroIsNonzero: forall a, b: Real; nonzero(a) -> nonzero(b) -> nonzero(mul(a, b))
+proof
+  @conclusion |
+    forall a, b: Real; nonzero(a) -> nonzero(b) -> nonzero(mul(a, b))
+    [using model(RealIsAFieldWithPowers) field_power.productOfNonzeroIsNonzero]
+qed
+
+// The reciprocal of a nonzero element is nonzero.
+lemma recipOfNonzeroIsNonzero: forall a: Real; nonzero(a) -> nonzero(recip(a))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> nonzero(recip(a))
+    [using model(RealIsAFieldWithPowers) field_power.recipOfNonzeroIsNonzero]
+qed
+
+// So is a power of one, stated as the model wants it.
+lemma powerStaysInRStar: forall a: Real; forall n: Int; (nonzero(a) or nonneg(n)) -> nonzero(a) -> nonzero(power(a, n))
+proof
+  @conclusion |
+    forall a: Real; forall n: Int; (nonzero(a) or nonneg(n)) -> nonzero(a) -> nonzero(power(a, n))
+    [using model(RealIsAFieldWithPowers) field_power.powerStaysInFStar]
+qed
+
+// a^0 = 1.
+theorem powerAtNaturalZero: forall a: Real; powerAtNatural(a, ZERO_NAT) = ONE
+proof
+  @conclusion |
+    forall a: Real; powerAtNatural(a, ZERO_NAT) = ONE
+    [using model(RealIsAFieldWithPowers) field_definition.powerAtNaturalZero]
+qed
+
+// a^(n+1) = a^n · a.
+theorem powerAtNaturalSucc: forall a: Real; forall n: Nat; powerAtNatural(a, peano.succ(n)) = mul(powerAtNatural(a, n), a)
+proof
+  @conclusion |
+    forall a: Real; forall n: Nat; powerAtNatural(a, peano.succ(n)) = mul(powerAtNatural(a, n), a)
+    [using model(RealIsAFieldWithPowers) field_definition.powerAtNaturalSucc]
+qed
+
+// The nonzero elements are a group under multiplication. The lines with `-|` name their closures, and
+// `field_power.FStar` is their sort.
+model RealStarHasPowers {
+  field.Field: real.Real
+  field.ZERO: real.ZERO
+  field.ONE: ONE(oneIsNonzero)
+  field.add: real.add
+  field.mul: mul -| productOfNonzeroIsNonzero
+  field.neg: real.neg
+  field.recip: recip -| recipOfNonzeroIsNonzero
+  field.nonzero <- real.nonzero
+  field.addIsAssociative <- real.addIsAssociative
+  field.addZeroLeft <- real.addZeroLeft
+  field.addNegLeft <- real.addNegLeft
+  field.addIsCommutative <- real.addIsCommutative
+  field.mulIsAssociative <- real.mulIsAssociative
+  field.mulDistributesOverAddLeft <- real.mulDistributesOverAddLeft
+  field.mulDistributesOverAddRight <- real.mulDistributesOverAddRight
+  field.mulIsCommutative <- real.mulIsCommutative
+  field.mulOneLeft <- real.mulOneLeft
+  field.fieldInverse <- real.fieldInverse
+  field.oneNotZero <- real.oneNotZero
+  field_power.mulOneRight <- mulOneRight
+  field_power.recipMulLeft <- recipMulLeft
+  field_power.FStar: RStar
+  field_definition.power <- power
+  field_definition.power: power -| powerStaysInRStar
+  field_definition.powerAtNatural <- powerAtNatural
+  field_power.powerAtNaturalZero <- powerAtNaturalZero
+  field_power.powerAtNaturalSucc <- powerAtNaturalSucc
+}
+
+// A power of a nonzero element is nonzero.
+theorem powerIsNonzero: forall a: Real; nonzero(a) -> (forall n: Int; nonzero(power(a, n)))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall n: Int; nonzero(power(a, n)))
+    [using model(RealStarHasPowers) field_power.powerIsNonzero]
+qed
+
+// a^0 = 1.
+theorem powerZero: forall a: Real; nonzero(a) -> power(a, ZERO_INT) = ONE
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> power(a, ZERO_INT) = ONE
+    [using model(RealStarHasPowers) field_power.powerZero]
+qed
+
+// a^(n+1) = a^n · a, at every integer n.
+theorem powerSucc: forall a: Real; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
+    [using model(RealStarHasPowers) field_power.powerSucc]
+qed
+
+// a^(n-1) = a^n · 1/a.
+theorem powerPrev: forall a: Real; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+    [using model(RealStarHasPowers) field_power.powerPrev]
+qed
+
+// a^1 = a.
+theorem powerOne: forall a: Real; nonzero(a) -> power(a, integer.succ(ZERO_INT)) = a
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> power(a, integer.succ(ZERO_INT)) = a
+    [using model(RealStarHasPowers) field_power.powerOne]
+qed
+
+// a^m · a^n = a^(m+n).
+theorem powerAdd: forall a: Real; nonzero(a) -> (forall m, n: Int; mul(power(a, m), power(a, n)) = power(a, integer.add(m, n)))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall m, n: Int; mul(power(a, m), power(a, n)) = power(a, integer.add(m, n)))
+    [using model(RealStarHasPowers) field_power.powerAdd]
+qed
+
+// (a^m)^n = a^(m·n).
+theorem powerMul: forall a: Real; nonzero(a) -> (forall m, n: Int; power(power(a, m), n) = power(a, integer.mul(m, n)))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall m, n: Int; power(power(a, m), n) = power(a, integer.mul(m, n)))
+    [using model(RealStarHasPowers) field_power.powerMul]
+qed
+
+// a^(-m) = 1/a^m.
+theorem powerNegInverse: forall a: Real; nonzero(a) -> (forall m: Int; power(a, integer.neg(m)) = recip(power(a, m)))
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall m: Int; power(a, integer.neg(m)) = recip(power(a, m)))
+    [using model(RealStarHasPowers) field_power.powerNegInverse]
+qed
+
+// a^1 = a.
+theorem powerAtNaturalOne: forall a: Real; powerAtNatural(a, peano.succ(ZERO_NAT)) = a
+proof
+  @conclusion |
+    forall a: Real; powerAtNatural(a, peano.succ(ZERO_NAT)) = a
+    [using model(RealStarHasPowers) field_power.powerAtNaturalOne]
+qed
+
+// 1^n = 1.
+theorem powerAtNaturalOfOne: forall n: Nat; powerAtNatural(ONE, n) = ONE
+proof
+  @conclusion |
+    forall n: Nat; powerAtNatural(ONE, n) = ONE
+    [using model(RealStarHasPowers) field_power.powerAtNaturalOfOne]
+qed
+
+// a^m · a^n = a^(m+n).
+theorem powerAtNaturalAdd: forall a: Real; forall m, n: Nat; mul(powerAtNatural(a, m), powerAtNatural(a, n)) = powerAtNatural(a, peano.add(m, n))
+proof
+  @conclusion |
+    forall a: Real; forall m, n: Nat; mul(powerAtNatural(a, m), powerAtNatural(a, n)) = powerAtNatural(a, peano.add(m, n))
+    [using model(RealStarHasPowers) field_power.powerAtNaturalAdd]
+qed
+
+// (a^m)^n = a^(m·n).
+theorem powerAtNaturalMul: forall a: Real; forall m, n: Nat; powerAtNatural(powerAtNatural(a, m), n) = powerAtNatural(a, peano.mul(m, n))
+proof
+  @conclusion |
+    forall a: Real; forall m, n: Nat; powerAtNatural(powerAtNatural(a, m), n) = powerAtNatural(a, peano.mul(m, n))
+    [using model(RealStarHasPowers) field_power.powerAtNaturalMul]
+qed
+
+// (a·b)^n = a^n · b^n.
+theorem powerAtNaturalOfProduct: forall a, b: Real; forall n: Nat; powerAtNatural(mul(a, b), n) = mul(powerAtNatural(a, n), powerAtNatural(b, n))
+proof
+  @conclusion |
+    forall a, b: Real; forall n: Nat; powerAtNatural(mul(a, b), n) = mul(powerAtNatural(a, n), powerAtNatural(b, n))
+    [using model(RealStarHasPowers) field_power.powerAtNaturalOfProduct]
+qed
+
+// a^n · (1/a)^n = 1 for nonzero a.
+theorem powerAtNaturalCancelsThePowerOfTheReciprocal: forall a: Real; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
+proof
+  @conclusion |
+    forall a: Real; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
+    [using model(RealStarHasPowers) field_power.powerAtNaturalCancelsThePowerOfTheReciprocal]
+qed
+
+// The same carrier as an ordered field, for where the powers sit in the order.
 model RealHasPowers {
   ordering.OrderedField: real.Real
   ordering.ZERO: real.ZERO
@@ -119,109 +423,48 @@ model RealHasPowers {
   ordering.lessThanAddRight <- real.lessThanAddRight
   ordering.lessThanAddCancel <- real.lessThanAddCancel
   ordering.positiveProduct <- real.positiveProduct
-  field_power.mulOneRight <- mulOneRight
-  field_power.power <- power
+  ordered_power.mulOneRight <- mulOneRight
+  ordered_definition.power <- power
+  ordered_definition.powerAtNatural <- powerAtNatural
+  ordered_power.powerAtNaturalZero <- powerAtNaturalZero
+  ordered_power.powerAtNaturalSucc <- powerAtNaturalSucc
 }
 
-// a^0 = 1.
-theorem powerZero: forall a: Real; power(a, ZERO_NAT) = ONE
-proof
-  @conclusion |
-    forall a: Real; power(a, ZERO_NAT) = ONE
-    [using model(RealHasPowers) field_power.powerZero]
-qed
-
-// a^(n+1) = a^n · a.
-theorem powerSucc: forall a: Real; forall n: Nat; power(a, peano.succ(n)) = mul(power(a, n), a)
-proof
-  @conclusion |
-    forall a: Real; forall n: Nat; power(a, peano.succ(n)) = mul(power(a, n), a)
-    [using model(RealHasPowers) field_power.powerSucc]
-qed
-
-// a^1 = a.
-theorem powerOne: forall a: Real; power(a, peano.succ(ZERO_NAT)) = a
-proof
-  @conclusion |
-    forall a: Real; power(a, peano.succ(ZERO_NAT)) = a
-    [using model(RealHasPowers) field_power.powerOne]
-qed
-
-// 1^n = 1.
-theorem powerOfOne: forall n: Nat; power(ONE, n) = ONE
-proof
-  @conclusion |
-    forall n: Nat; power(ONE, n) = ONE
-    [using model(RealHasPowers) field_power.powerOfOne]
-qed
-
-// a^m · a^n = a^(m+n).
-theorem powerAdd: forall a: Real; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, peano.add(m, n))
-proof
-  @conclusion |
-    forall a: Real; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, peano.add(m, n))
-    [using model(RealHasPowers) field_power.powerAdd]
-qed
-
-// (a^m)^n = a^(m·n).
-theorem powerMul: forall a: Real; forall m, n: Nat; power(power(a, m), n) = power(a, peano.mul(m, n))
-proof
-  @conclusion |
-    forall a: Real; forall m, n: Nat; power(power(a, m), n) = power(a, peano.mul(m, n))
-    [using model(RealHasPowers) field_power.powerMul]
-qed
-
-// (a·b)^n = a^n · b^n.
-theorem powerOfProduct: forall a, b: Real; forall n: Nat; power(mul(a, b), n) = mul(power(a, n), power(b, n))
-proof
-  @conclusion |
-    forall a, b: Real; forall n: Nat; power(mul(a, b), n) = mul(power(a, n), power(b, n))
-    [using model(RealHasPowers) field_power.powerOfProduct]
-qed
-
-// a^n · (1/a)^n = 1 for nonzero a.
-theorem powerCancelsThePowerOfTheReciprocal: forall a: Real; nonzero(a) -> (forall n: Nat; mul(power(a, n), power(real.recip(a), n)) = ONE)
-proof
-  @conclusion |
-    forall a: Real; nonzero(a) -> (forall n: Nat; mul(power(a, n), power(real.recip(a), n)) = ONE)
-    [using model(RealHasPowers) field_power.powerCancelsThePowerOfTheReciprocal]
-qed
-
 // 0 < a gives 0 < a^n.
-theorem powerPositive: forall a: Real; lessThan(ZERO, a) -> (forall n: Nat; lessThan(ZERO, power(a, n)))
+theorem powerAtNaturalPositive: forall a: Real; lessThan(ZERO, a) -> (forall n: Nat; lessThan(ZERO, powerAtNatural(a, n)))
 proof
   @conclusion |
-    forall a: Real; lessThan(ZERO, a) -> (forall n: Nat; lessThan(ZERO, power(a, n)))
-    [using model(RealHasPowers) field_power.powerPositive]
+    forall a: Real; lessThan(ZERO, a) -> (forall n: Nat; lessThan(ZERO, powerAtNatural(a, n)))
+    [using model(RealHasPowers) ordered_power.powerAtNaturalPositive]
 qed
 
 // 1 < a gives 1 < a^(n+1).
-theorem powerAboveOne: forall a: Real; lessThan(ONE, a) -> (forall n: Nat; lessThan(ONE, power(a, succ(n))))
+theorem powerAtNaturalAboveOne: forall a: Real; lessThan(ONE, a) -> (forall n: Nat; lessThan(ONE, powerAtNatural(a, succ(n))))
 proof
   @conclusion |
-    forall a: Real; lessThan(ONE, a) -> (forall n: Nat; lessThan(ONE, power(a, succ(n))))
-    [using model(RealHasPowers) field_power.powerAboveOne]
+    forall a: Real; lessThan(ONE, a) -> (forall n: Nat; lessThan(ONE, powerAtNatural(a, succ(n))))
+    [using model(RealHasPowers) ordered_power.powerAtNaturalAboveOne]
 qed
 
 // 0 < a < 1 gives a^(n+1) < 1.
-theorem powerBelowOne: forall a: Real; lessThan(ZERO, a) -> lessThan(a, ONE) -> (forall n: Nat; lessThan(power(a, succ(n)), ONE))
+theorem powerAtNaturalBelowOne: forall a: Real; lessThan(ZERO, a) -> lessThan(a, ONE) -> (forall n: Nat; lessThan(powerAtNatural(a, succ(n)), ONE))
 proof
   @conclusion |
-    forall a: Real; lessThan(ZERO, a) -> lessThan(a, ONE) -> (forall n: Nat; lessThan(power(a, succ(n)), ONE))
-    [using model(RealHasPowers) field_power.powerBelowOne]
+    forall a: Real; lessThan(ZERO, a) -> lessThan(a, ONE) -> (forall n: Nat; lessThan(powerAtNatural(a, succ(n)), ONE))
+    [using model(RealHasPowers) ordered_power.powerAtNaturalBelowOne]
 qed
 
 // 0^(n+1) = 0.
-theorem powerOfZero: forall n: Nat; power(ZERO, succ(n)) = ZERO
+theorem powerAtNaturalOfZero: forall n: Nat; powerAtNatural(ZERO, succ(n)) = ZERO
 proof
   @conclusion |
-    forall n: Nat; power(ZERO, succ(n)) = ZERO
-    [using model(RealHasPowers) field_power.powerOfZero]
+    forall n: Nat; powerAtNatural(ZERO, succ(n)) = ZERO
+    [using model(RealHasPowers) ordered_power.powerAtNaturalOfZero]
 qed
 
 // -- the ℕ-power bridge ------------------------------------------------------------------------
 //
-// `power(toReal(n), k) = toReal(peano.power(n, k))` — ℝ's iterated power of an embedded natural
+// `powerAtNatural(toReal(n), k) = toReal(peano.power(n, k))` — ℝ's iterated power of an embedded natural
 // IS the embedding of ℕ's own. `peano.power` is a SEPARATE declaration from this file's, so
 // nothing relates them until this is stated, and a proof that computes in ℕ and then crosses
 // into ℝ needs exactly it.
@@ -230,7 +473,7 @@ qed
 // `toRealSucc` and `toRealZero`), and the step is each layer's own recursion against
 // `theEmbeddingIsMultiplicative`.
 theorem theEmbeddingCommutesWithIteration: forall n, k: Nat;
-  power(scaling.toReal(n), k) = scaling.toReal(peano_power.power(n, k))
+  powerAtNatural(scaling.toReal(n), k) = scaling.toReal(peano_power.power(n, k))
 proof
   @nat-power-at-zero |
     forall base: Nat; peano_power.power(base, peano.ZERO) = peano.ONE
@@ -258,8 +501,8 @@ proof
     fix n: Nat {
       // base: both sides are ONE
       @the-real-power-at-zero |
-        power(scaling.toReal(n), peano.ZERO) = ONE
-        [using specialize powerZero(scaling.toReal(n))]
+        powerAtNatural(scaling.toReal(n), peano.ZERO) = ONE
+        [using specialize powerAtNaturalZero(scaling.toReal(n))]
       @the-nat-power-at-nat-one |
         peano_power.power(n, peano.ZERO) = peano.ONE
         [using specialize nat-power-at-zero(n)]
@@ -294,25 +537,25 @@ proof
         ONE = scaling.toReal(peano_power.power(n, peano.ZERO))
         [by symmetry the-right-at-zero-is-one]
       @base-case |
-        power(scaling.toReal(n), peano.ZERO)
+        powerAtNatural(scaling.toReal(n), peano.ZERO)
           = scaling.toReal(peano_power.power(n, peano.ZERO))
         [using chain the-real-power-at-zero the-right-at-zero-flipped]
       // step
       @induction-step |
         fix j: Nat {
           @given-inductive-hypothesis |
-            assume power(scaling.toReal(n), j)
+            assume powerAtNatural(scaling.toReal(n), j)
               = scaling.toReal(peano_power.power(n, j)) {
               @inductive-hypothesis |
-                power(scaling.toReal(n), j)
+                powerAtNatural(scaling.toReal(n), j)
                   = scaling.toReal(peano_power.power(n, j))
                 [by hypothesis given-inductive-hypothesis]
               @the-real-power-steps |
-                power(scaling.toReal(n), peano.succ(j))
-                  = mul(power(scaling.toReal(n), j), scaling.toReal(n))
-                [using specialize powerSucc(scaling.toReal(n), j)]
+                powerAtNatural(scaling.toReal(n), peano.succ(j))
+                  = mul(powerAtNatural(scaling.toReal(n), j), scaling.toReal(n))
+                [using specialize powerAtNaturalSucc(scaling.toReal(n), j)]
               @the-left-with-the-hypothesis |
-                power(scaling.toReal(n), peano.succ(j))
+                powerAtNatural(scaling.toReal(n), peano.succ(j))
                   = mul(scaling.toReal(peano_power.power(n, j)), scaling.toReal(n))
                 [by rewrite inductive-hypothesis the-real-power-steps]
               // the right side: toReal(n · n^j) = toReal n · toReal(n^j)
@@ -332,7 +575,7 @@ proof
                 scaling.toReal(peano.mul(peano_power.power(n, j), n))
                   = mul(scaling.toReal(peano_power.power(n, j)), scaling.toReal(n))
                 [using specialize the-embedding-is-multiplicative(n, peano_power.power(n, j))]
-              // BOTH sides now read `toReal(n^j) * toReal(n)`, since ℕ's `powerSucc` and ℝ's
+              // BOTH sides now read `toReal(n^j) * toReal(n)`, since ℕ's `powerAtNaturalSucc` and ℝ's
               // agree on factor order — no commuting step is needed.
               @the-right-as-a-product |
                 scaling.toReal(peano_power.power(n, peano.succ(j)))
@@ -343,33 +586,33 @@ proof
                   = scaling.toReal(peano_power.power(n, peano.succ(j)))
                 [by symmetry the-right-as-a-product]
               @conclusion-step |
-                power(scaling.toReal(n), peano.succ(j))
+                powerAtNatural(scaling.toReal(n), peano.succ(j))
                   = scaling.toReal(peano_power.power(n, peano.succ(j)))
                 [using chain the-left-with-the-hypothesis the-right-flipped]
             }
           @conclusion-at-j |
-            power(scaling.toReal(n), j)
+            powerAtNatural(scaling.toReal(n), j)
               = scaling.toReal(peano_power.power(n, j)) ->
-              power(scaling.toReal(n), peano.succ(j))
+              powerAtNatural(scaling.toReal(n), peano.succ(j))
               = scaling.toReal(peano_power.power(n, peano.succ(j)))
             [by discharge given-inductive-hypothesis]
         }
       @induction-step-for-all-j |
         forall j: Nat;
-          power(scaling.toReal(n), j)
+          powerAtNatural(scaling.toReal(n), j)
           = scaling.toReal(peano_power.power(n, j)) ->
-          power(scaling.toReal(n), peano.succ(j))
+          powerAtNatural(scaling.toReal(n), peano.succ(j))
           = scaling.toReal(peano_power.power(n, peano.succ(j)))
         [by generalize induction-step]
       @conclusion-for-all-k |
         forall k: Nat;
-          power(scaling.toReal(n), k)
+          powerAtNatural(scaling.toReal(n), k)
           = scaling.toReal(peano_power.power(n, k))
-        [using instantiation peano.induction((fun k: Nat => power(scaling.toReal(n), k) = scaling.toReal(peano_power.power(n, k)))) base-case induction-step-for-all-j]
+        [using instantiation peano.induction((fun k: Nat => powerAtNatural(scaling.toReal(n), k) = scaling.toReal(peano_power.power(n, k)))) base-case induction-step-for-all-j]
     }
   @conclusion |
     forall n, k: Nat;
-      power(scaling.toReal(n), k)
+      powerAtNatural(scaling.toReal(n), k)
       = scaling.toReal(peano_power.power(n, k))
     [by generalize generalize-n]
 qed
@@ -377,7 +620,7 @@ qed
 // EVERY POWER OF A NONNEGATIVE IS NONNEGATIVE, by induction on the exponent: the empty product
 // is ONE, and each step multiplies by the nonnegative base.
 theorem thePowersOfANonnegativeAreNonnegative: forall base: Real;
-  lessOrEqual(ZERO, base) -> (forall k: Nat; lessOrEqual(ZERO, power(base, k)))
+  lessOrEqual(ZERO, base) -> (forall k: Nat; lessOrEqual(ZERO, powerAtNatural(base, k)))
 proof
   @generalize-base |
     fix base: Real {
@@ -386,51 +629,51 @@ proof
           @base-nonneg |
             lessOrEqual(ZERO, base)
             [by hypothesis given-nonneg]
-          // base case: power(r, 0) = ONE, and 0 <= 1
+          // base case: powerAtNatural(r, 0) = ONE, and 0 <= 1
           @empty-product-is-one |
-            power(base, ZERO_NAT) = ONE
-            [using specialize powerZero(base)]
+            powerAtNatural(base, ZERO_NAT) = ONE
+            [using specialize powerAtNaturalZero(base)]
           @zero-at-most-one |
             lessOrEqual(ZERO, ONE)
             [by cite real.zeroLessOrEqualOne]
           @base-case |
-            lessOrEqual(ZERO, power(base, ZERO_NAT))
+            lessOrEqual(ZERO, powerAtNatural(base, ZERO_NAT))
             [by rewrite empty-product-is-one zero-at-most-one]
           @induction-step |
             fix k: Nat {
               @given-inductive-hypothesis |
-                assume lessOrEqual(ZERO, power(base, k)) {
+                assume lessOrEqual(ZERO, powerAtNatural(base, k)) {
                   @inductive-hypothesis |
-                    lessOrEqual(ZERO, power(base, k))
+                    lessOrEqual(ZERO, powerAtNatural(base, k))
                     [by hypothesis given-inductive-hypothesis]
                   @unfolded |
-                    power(base, succ(k)) = mul(power(base, k), base)
-                    [using specialize powerSucc(base, k)]
+                    powerAtNatural(base, succ(k)) = mul(powerAtNatural(base, k), base)
+                    [using specialize powerAtNaturalSucc(base, k)]
                   @product-nonneg |
-                    lessOrEqual(ZERO, mul(power(base, k), base))
-                    [using specialize real.mulNonneg(power(base, k), base) inductive-hypothesis base-nonneg]
+                    lessOrEqual(ZERO, mul(powerAtNatural(base, k), base))
+                    [using specialize real.mulNonneg(powerAtNatural(base, k), base) inductive-hypothesis base-nonneg]
                   @conclusion-at-successor |
-                    lessOrEqual(ZERO, power(base, succ(k)))
+                    lessOrEqual(ZERO, powerAtNatural(base, succ(k)))
                     [by rewrite unfolded product-nonneg]
                 }
               @conclusion-at-k |
-                lessOrEqual(ZERO, power(base, k)) -> lessOrEqual(ZERO, power(base, succ(k)))
+                lessOrEqual(ZERO, powerAtNatural(base, k)) -> lessOrEqual(ZERO, powerAtNatural(base, succ(k)))
                 [by discharge given-inductive-hypothesis]
             }
           @induction-step-for-all-k |
-            forall k: Nat; lessOrEqual(ZERO, power(base, k)) ->
-              lessOrEqual(ZERO, power(base, succ(k)))
+            forall k: Nat; lessOrEqual(ZERO, powerAtNatural(base, k)) ->
+              lessOrEqual(ZERO, powerAtNatural(base, succ(k)))
             [by generalize induction-step]
           @conclusion-nonneg |
-            forall k: Nat; lessOrEqual(ZERO, power(base, k))
-            [using instantiation peano.induction((fun k: Nat => lessOrEqual(ZERO, power(base, k)))) base-case induction-step-for-all-k]
+            forall k: Nat; lessOrEqual(ZERO, powerAtNatural(base, k))
+            [using instantiation peano.induction((fun k: Nat => lessOrEqual(ZERO, powerAtNatural(base, k)))) base-case induction-step-for-all-k]
         }
       @conclusion-at-base |
-        lessOrEqual(ZERO, base) -> (forall k: Nat; lessOrEqual(ZERO, power(base, k)))
+        lessOrEqual(ZERO, base) -> (forall k: Nat; lessOrEqual(ZERO, powerAtNatural(base, k)))
         [by discharge given-nonneg]
     }
   @conclusion |
-    forall base: Real; lessOrEqual(ZERO, base) -> (forall k: Nat; lessOrEqual(ZERO, power(base, k)))
+    forall base: Real; lessOrEqual(ZERO, base) -> (forall k: Nat; lessOrEqual(ZERO, powerAtNatural(base, k)))
     [by generalize generalize-base]
 qed
 
@@ -443,7 +686,7 @@ qed
 // transitive form, exported.
 theorem thePowersOfASubUnitAreAntitone: forall base: Real;
   lessOrEqual(ZERO, base) -> lessOrEqual(base, ONE) ->
-  (forall n, gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n)))
+  (forall n, gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)))
 proof
   @generalize-base |
     fix base: Real {
@@ -458,7 +701,7 @@ proof
                 lessOrEqual(base, ONE)
                 [by hypothesis given-sub-unit]
               @powers-nonneg |
-                forall k: Nat; lessOrEqual(ZERO, power(base, k))
+                forall k: Nat; lessOrEqual(ZERO, powerAtNatural(base, k))
                 [using specialize thePowersOfANonnegativeAreNonnegative(base) base-nonneg]
               @order-is-reflexive |
                 forall x: Real; lessOrEqual(x, x)
@@ -470,85 +713,85 @@ proof
                     peano.add(n, ZERO_NAT) = n
                     [using specialize peano.addZeroRight(n)]
                   @reflexive-at-n |
-                    lessOrEqual(power(base, n), power(base, n))
-                    [using specialize order-is-reflexive(power(base, n))]
+                    lessOrEqual(powerAtNatural(base, n), powerAtNatural(base, n))
+                    [using specialize order-is-reflexive(powerAtNatural(base, n))]
                   @base-case |
-                    lessOrEqual(power(base, peano.add(n, ZERO_NAT)), power(base, n))
+                    lessOrEqual(powerAtNatural(base, peano.add(n, ZERO_NAT)), powerAtNatural(base, n))
                     [by rewrite gap-zero reflexive-at-n]
                   @induction-step |
                     fix gap: Nat {
                       @given-inductive-hypothesis |
-                        assume lessOrEqual(power(base, peano.add(n, gap)), power(base, n)) {
+                        assume lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)) {
                           @inductive-hypothesis |
-                            lessOrEqual(power(base, peano.add(n, gap)), power(base, n))
+                            lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n))
                             [by hypothesis given-inductive-hypothesis]
                           @gap-successor |
                             peano.add(n, succ(gap)) = succ(peano.add(n, gap))
                             [using specialize peano.addSuccRight(n, gap)]
                           @unfolded |
-                            power(base, succ(peano.add(n, gap))) = mul(power(base, peano.add(n, gap)), base)
-                            [using specialize powerSucc(base, peano.add(n, gap))]
+                            powerAtNatural(base, succ(peano.add(n, gap))) = mul(powerAtNatural(base, peano.add(n, gap)), base)
+                            [using specialize powerAtNaturalSucc(base, peano.add(n, gap))]
                           // one more factor of a sub-unit cannot increase it
                           @gap-power-nonneg |
-                            lessOrEqual(ZERO, power(base, peano.add(n, gap)))
+                            lessOrEqual(ZERO, powerAtNatural(base, peano.add(n, gap)))
                             [using specialize powers-nonneg(peano.add(n, gap))]
                           // scale base <= 1 by the nonnegative power, on the RIGHT
                           @scaled-down |
-                            lessOrEqual(mul(base, power(base, peano.add(n, gap))),
-                              mul(ONE, power(base, peano.add(n, gap))))
-                            [using specialize real.lessOrEqualMulNonnegativeRight(base, ONE, power(base, peano.add(n, gap))) base-sub-unit gap-power-nonneg]
+                            lessOrEqual(mul(base, powerAtNatural(base, peano.add(n, gap))),
+                              mul(ONE, powerAtNatural(base, peano.add(n, gap))))
+                            [using specialize real.lessOrEqualMulNonnegativeRight(base, ONE, powerAtNatural(base, peano.add(n, gap))) base-sub-unit gap-power-nonneg]
                           @one-times |
-                            mul(ONE, power(base, peano.add(n, gap))) = power(base, peano.add(n, gap))
+                            mul(ONE, powerAtNatural(base, peano.add(n, gap))) = powerAtNatural(base, peano.add(n, gap))
                             [using polynomial(real)]
                           @commuted |
-                            mul(base, power(base, peano.add(n, gap))) = mul(power(base, peano.add(n, gap)), base)
+                            mul(base, powerAtNatural(base, peano.add(n, gap))) = mul(powerAtNatural(base, peano.add(n, gap)), base)
                             [using polynomial(real)]
                           @scaled-down-reduced |
-                            lessOrEqual(mul(base, power(base, peano.add(n, gap))), power(base, peano.add(n, gap)))
+                            lessOrEqual(mul(base, powerAtNatural(base, peano.add(n, gap))), powerAtNatural(base, peano.add(n, gap)))
                             [by rewrite one-times scaled-down]
                           @one-step-down |
-                            lessOrEqual(mul(power(base, peano.add(n, gap)), base), power(base, peano.add(n, gap)))
+                            lessOrEqual(mul(powerAtNatural(base, peano.add(n, gap)), base), powerAtNatural(base, peano.add(n, gap)))
                             [by rewrite commuted scaled-down-reduced]
                           @successor-under-the-gap |
-                            lessOrEqual(power(base, succ(peano.add(n, gap))), power(base, peano.add(n, gap)))
+                            lessOrEqual(powerAtNatural(base, succ(peano.add(n, gap))), powerAtNatural(base, peano.add(n, gap)))
                             [by rewrite unfolded one-step-down]
                           @successor-under-n |
-                            lessOrEqual(power(base, succ(peano.add(n, gap))), power(base, n))
-                            [using specialize real.lessOrEqualTransitive(power(base, succ(peano.add(n, gap))), power(base, peano.add(n, gap)), power(base, n)) successor-under-the-gap inductive-hypothesis]
+                            lessOrEqual(powerAtNatural(base, succ(peano.add(n, gap))), powerAtNatural(base, n))
+                            [using specialize real.lessOrEqualTransitive(powerAtNatural(base, succ(peano.add(n, gap))), powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)) successor-under-the-gap inductive-hypothesis]
                           @conclusion-at-successor |
-                            lessOrEqual(power(base, peano.add(n, succ(gap))), power(base, n))
+                            lessOrEqual(powerAtNatural(base, peano.add(n, succ(gap))), powerAtNatural(base, n))
                             [by rewrite gap-successor successor-under-n]
                         }
                       @conclusion-at-gap |
-                        lessOrEqual(power(base, peano.add(n, gap)), power(base, n)) ->
-                          lessOrEqual(power(base, peano.add(n, succ(gap))), power(base, n))
+                        lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)) ->
+                          lessOrEqual(powerAtNatural(base, peano.add(n, succ(gap))), powerAtNatural(base, n))
                         [by discharge given-inductive-hypothesis]
                     }
                   @induction-step-for-all-gap |
-                    forall gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n)) ->
-                      lessOrEqual(power(base, peano.add(n, succ(gap))), power(base, n))
+                    forall gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)) ->
+                      lessOrEqual(powerAtNatural(base, peano.add(n, succ(gap))), powerAtNatural(base, n))
                     [by generalize induction-step]
                   @conclusion-at-n |
-                    forall gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n))
-                    [using instantiation peano.induction((fun gap: Nat => lessOrEqual(power(base, peano.add(n, gap)), power(base, n)))) base-case induction-step-for-all-gap]
+                    forall gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n))
+                    [using instantiation peano.induction((fun gap: Nat => lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)))) base-case induction-step-for-all-gap]
                 }
               @conclusion-sub-unit |
-                forall n, gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n))
+                forall n, gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n))
                 [by generalize generalize-n]
             }
           @conclusion-nonneg |
             lessOrEqual(base, ONE) ->
-              (forall n, gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n)))
+              (forall n, gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)))
             [by discharge given-sub-unit]
         }
       @conclusion-at-base |
         lessOrEqual(ZERO, base) -> lessOrEqual(base, ONE) ->
-          (forall n, gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n)))
+          (forall n, gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)))
         [by discharge given-nonneg]
     }
   @conclusion |
     forall base: Real; lessOrEqual(ZERO, base) -> lessOrEqual(base, ONE) ->
-      (forall n, gap: Nat; lessOrEqual(power(base, peano.add(n, gap)), power(base, n)))
+      (forall n, gap: Nat; lessOrEqual(powerAtNatural(base, peano.add(n, gap)), powerAtNatural(base, n)))
     [by generalize generalize-base]
 qed
 
@@ -562,8 +805,8 @@ qed
 theorem aGapPowerIsTheIndexPowerTimesTheThresholdPower: forall x: Real;
   nonzero(x) ->
   (forall n, gap: Nat;
-  power(real.recip(x), gap)
-  = mul(power(real.recip(x), peano.add(n, gap)), power(x, n)))
+  powerAtNatural(real.recip(x), gap)
+  = mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n)))
 proof
   @generalize-x |
     fix x: Real {
@@ -573,68 +816,68 @@ proof
             nonzero(x)
             [by hypothesis given-nonzero]
           @inverse-powers-cancel |
-            forall k: Nat; mul(power(x, k), power(real.recip(x), k)) = ONE
-            [using specialize powerCancelsThePowerOfTheReciprocal(x) x-nonzero]
+            forall k: Nat; mul(powerAtNatural(x, k), powerAtNatural(real.recip(x), k)) = ONE
+            [using specialize powerAtNaturalCancelsThePowerOfTheReciprocal(x) x-nonzero]
           @generalize-n |
             fix n: Nat {
               @generalize-gap |
                 fix gap: Nat {
                   @split-powers-add-up |
-                    mul(power(real.recip(x), n), power(real.recip(x), gap))
-                      = power(real.recip(x), peano.add(n, gap))
-                    [using specialize powerAdd(real.recip(x), n, gap)]
+                    mul(powerAtNatural(real.recip(x), n), powerAtNatural(real.recip(x), gap))
+                      = powerAtNatural(real.recip(x), peano.add(n, gap))
+                    [using specialize powerAtNaturalAdd(real.recip(x), n, gap)]
                   // (1/x)^(n+gap) = (1/x)^n · (1/x)^gap
                   @index-power-splits |
-                    power(real.recip(x), peano.add(n, gap))
-                      = mul(power(real.recip(x), n), power(real.recip(x), gap))
+                    powerAtNatural(real.recip(x), peano.add(n, gap))
+                      = mul(powerAtNatural(real.recip(x), n), powerAtNatural(real.recip(x), gap))
                     [by symmetry split-powers-add-up]
                   @cancel-at-n |
-                    mul(power(x, n), power(real.recip(x), n)) = ONE
+                    mul(powerAtNatural(x, n), powerAtNatural(real.recip(x), n)) = ONE
                     [using specialize inverse-powers-cancel(n)]
                   // multiply the split by x^n and collapse
                   @scaled-by-the-threshold-power |
-                    mul(power(real.recip(x), peano.add(n, gap)), power(x, n))
-                      = mul(mul(power(real.recip(x), n), power(real.recip(x), gap)), power(x, n))
+                    mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n))
+                      = mul(mul(powerAtNatural(real.recip(x), n), powerAtNatural(real.recip(x), gap)), powerAtNatural(x, n))
                     [using chain index-power-splits]
                   @regrouped |
-                    mul(mul(power(real.recip(x), n), power(real.recip(x), gap)), power(x, n))
-                      = mul(power(real.recip(x), gap), mul(power(x, n), power(real.recip(x), n)))
+                    mul(mul(powerAtNatural(real.recip(x), n), powerAtNatural(real.recip(x), gap)), powerAtNatural(x, n))
+                      = mul(powerAtNatural(real.recip(x), gap), mul(powerAtNatural(x, n), powerAtNatural(real.recip(x), n)))
                     [using polynomial(real)]
                   @times-one |
-                    mul(power(real.recip(x), gap), ONE) = power(real.recip(x), gap)
+                    mul(powerAtNatural(real.recip(x), gap), ONE) = powerAtNatural(real.recip(x), gap)
                     [using polynomial(real)]
                   @collapsed |
-                    mul(mul(power(real.recip(x), n), power(real.recip(x), gap)), power(x, n))
-                      = power(real.recip(x), gap)
+                    mul(mul(powerAtNatural(real.recip(x), n), powerAtNatural(real.recip(x), gap)), powerAtNatural(x, n))
+                      = powerAtNatural(real.recip(x), gap)
                     [using chain regrouped cancel-at-n times-one]
                   @product-is-the-gap-power |
-                    mul(power(real.recip(x), peano.add(n, gap)), power(x, n))
-                      = power(real.recip(x), gap)
+                    mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n))
+                      = powerAtNatural(real.recip(x), gap)
                     [using chain scaled-by-the-threshold-power collapsed]
                   @conclusion-at-gap |
-                    power(real.recip(x), gap)
-                      = mul(power(real.recip(x), peano.add(n, gap)), power(x, n))
+                    powerAtNatural(real.recip(x), gap)
+                      = mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n))
                     [by symmetry product-is-the-gap-power]
                 }
               @discharge-gap |
-                forall gap: Nat; power(real.recip(x), gap)
-                  = mul(power(real.recip(x), peano.add(n, gap)), power(x, n))
+                forall gap: Nat; powerAtNatural(real.recip(x), gap)
+                  = mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n))
                 [by generalize generalize-gap]
             }
           @conclusion-nonzero |
-            forall n, gap: Nat; power(real.recip(x), gap)
-              = mul(power(real.recip(x), peano.add(n, gap)), power(x, n))
+            forall n, gap: Nat; powerAtNatural(real.recip(x), gap)
+              = mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n))
             [by generalize generalize-n]
         }
       @conclusion-at-x |
-        nonzero(x) -> (forall n, gap: Nat; power(real.recip(x), gap)
-          = mul(power(real.recip(x), peano.add(n, gap)), power(x, n)))
+        nonzero(x) -> (forall n, gap: Nat; powerAtNatural(real.recip(x), gap)
+          = mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n)))
         [by discharge given-nonzero]
     }
   @conclusion |
     forall x: Real; nonzero(x) ->
-      (forall n, gap: Nat; power(real.recip(x), gap)
-      = mul(power(real.recip(x), peano.add(n, gap)), power(x, n)))
+      (forall n, gap: Nat; powerAtNatural(real.recip(x), gap)
+      = mul(powerAtNatural(real.recip(x), peano.add(n, gap)), powerAtNatural(x, n)))
     [by generalize generalize-x]
 qed
 
@@ -643,17 +886,17 @@ qed
 // every real through absolute convergence — the sign lives entirely in `x`, and the magnitude
 // series does not see it.
 theorem theMagnitudeOfAPowerIsThePowerOfTheMagnitude: forall x: Real; forall n: Nat;
-  abs.abs(power(x, n)) = power(abs.abs(x), n)
+  abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n)
 proof
   @generalize-x |
     fix x: Real {
       // base: both sides are the magnitude of ONE, which is ONE
       @empty-power |
-        power(x, ZERO_NAT) = ONE
-        [using specialize powerZero(x)]
+        powerAtNatural(x, ZERO_NAT) = ONE
+        [using specialize powerAtNaturalZero(x)]
       @empty-magnitude-power |
-        power(abs.abs(x), ZERO_NAT) = ONE
-        [using specialize powerZero(abs.abs(x))]
+        powerAtNatural(abs.abs(x), ZERO_NAT) = ONE
+        [using specialize powerAtNaturalZero(abs.abs(x))]
       @zero-below-one |
         lessThan(ZERO, ONE)
         [by cite real.zeroLessThanOne]
@@ -667,55 +910,55 @@ proof
         abs.abs(ONE) = ONE
         [using specialize abs.absOfANonnegativeIsItself(ONE) one-is-nonnegative]
       @base-left |
-        abs.abs(power(x, ZERO_NAT)) = ONE
+        abs.abs(powerAtNatural(x, ZERO_NAT)) = ONE
         [using chain empty-power magnitude-of-one]
       @base-case |
-        abs.abs(power(x, ZERO_NAT)) = power(abs.abs(x), ZERO_NAT)
+        abs.abs(powerAtNatural(x, ZERO_NAT)) = powerAtNatural(abs.abs(x), ZERO_NAT)
         [using chain base-left empty-magnitude-power]
       @induction-step |
         fix n: Nat {
           @given-inductive-hypothesis |
-            assume abs.abs(power(x, n)) = power(abs.abs(x), n) {
+            assume abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n) {
               @inductive-hypothesis |
-                abs.abs(power(x, n)) = power(abs.abs(x), n)
+                abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n)
                 [by hypothesis given-inductive-hypothesis]
               @left-unfolds |
-                power(x, succ(n)) = mul(power(x, n), x)
-                [using specialize powerSucc(x, n)]
+                powerAtNatural(x, succ(n)) = mul(powerAtNatural(x, n), x)
+                [using specialize powerAtNaturalSucc(x, n)]
               @right-unfolds |
-                power(abs.abs(x), succ(n)) = mul(power(abs.abs(x), n), abs.abs(x))
-                [using specialize powerSucc(abs.abs(x), n)]
+                powerAtNatural(abs.abs(x), succ(n)) = mul(powerAtNatural(abs.abs(x), n), abs.abs(x))
+                [using specialize powerAtNaturalSucc(abs.abs(x), n)]
               @magnitude-splits |
-                abs.abs(mul(power(x, n), x))
-                  = mul(abs.abs(power(x, n)), abs.abs(x))
-                [using specialize abs.absOfAProduct(power(x, n), x)]
+                abs.abs(mul(powerAtNatural(x, n), x))
+                  = mul(abs.abs(powerAtNatural(x, n)), abs.abs(x))
+                [using specialize abs.absOfAProduct(powerAtNatural(x, n), x)]
               @magnitude-via-hypothesis |
-                mul(abs.abs(power(x, n)), abs.abs(x))
-                  = mul(power(abs.abs(x), n), abs.abs(x))
+                mul(abs.abs(powerAtNatural(x, n)), abs.abs(x))
+                  = mul(powerAtNatural(abs.abs(x), n), abs.abs(x))
                 [using chain inductive-hypothesis]
               @left-is-the-split |
-                abs.abs(power(x, succ(n)))
-                  = mul(abs.abs(power(x, n)), abs.abs(x))
+                abs.abs(powerAtNatural(x, succ(n)))
+                  = mul(abs.abs(powerAtNatural(x, n)), abs.abs(x))
                 [using chain left-unfolds magnitude-splits]
               @conclusion-at-successor |
-                abs.abs(power(x, succ(n))) = power(abs.abs(x), succ(n))
+                abs.abs(powerAtNatural(x, succ(n))) = powerAtNatural(abs.abs(x), succ(n))
                 [using chain left-is-the-split magnitude-via-hypothesis right-unfolds]
             }
           @conclusion-at-n |
-            abs.abs(power(x, n)) = power(abs.abs(x), n) ->
-              abs.abs(power(x, succ(n))) = power(abs.abs(x), succ(n))
+            abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n) ->
+              abs.abs(powerAtNatural(x, succ(n))) = powerAtNatural(abs.abs(x), succ(n))
             [by discharge given-inductive-hypothesis]
         }
       @induction-step-for-all-n |
-        forall n: Nat; abs.abs(power(x, n)) = power(abs.abs(x), n) ->
-          abs.abs(power(x, succ(n))) = power(abs.abs(x), succ(n))
+        forall n: Nat; abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n) ->
+          abs.abs(powerAtNatural(x, succ(n))) = powerAtNatural(abs.abs(x), succ(n))
         [by generalize induction-step]
       @conclusion-at-x |
-        forall n: Nat; abs.abs(power(x, n)) = power(abs.abs(x), n)
-        [using instantiation peano.induction((fun n: Nat => abs.abs(power(x, n)) = power(abs.abs(x), n))) base-case induction-step-for-all-n]
+        forall n: Nat; abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n)
+        [using instantiation peano.induction((fun n: Nat => abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n))) base-case induction-step-for-all-n]
     }
   @conclusion |
-    forall x: Real; forall n: Nat; abs.abs(power(x, n)) = power(abs.abs(x), n)
+    forall x: Real; forall n: Nat; abs.abs(powerAtNatural(x, n)) = powerAtNatural(abs.abs(x), n)
     [by generalize generalize-x]
 qed
 
@@ -727,17 +970,17 @@ qed
 // THE CONSUMER is a Dirichlet character: `|chi(u)|` is a positive real whose `|G|`-th power
 // is one, so it IS one — which is what bounds an L-series term by a p-series term.
 theorem aPositiveRootOfUnityIsOne: forall x: Real; forall m: Nat;
-  lessThan(real.ZERO, x) -> power(x, peano.succ(m)) = ONE -> x = ONE
+  lessThan(real.ZERO, x) -> powerAtNatural(x, peano.succ(m)) = ONE -> x = ONE
 proof
   @above-one-powers |
     forall base: Real;
-      lessThan(ONE, base) -> (forall n: Nat; lessThan(ONE, power(base, peano.succ(n))))
-    [by cite powerAboveOne]
+      lessThan(ONE, base) -> (forall n: Nat; lessThan(ONE, powerAtNatural(base, peano.succ(n))))
+    [by cite powerAtNaturalAboveOne]
   @sub-unit-powers |
     forall base: Real;
       lessThan(real.ZERO, base) -> lessThan(base, ONE) ->
-      (forall n: Nat; lessThan(power(base, peano.succ(n)), ONE))
-    [by cite powerBelowOne]
+      (forall n: Nat; lessThan(powerAtNatural(base, peano.succ(n)), ONE))
+    [by cite powerAtNaturalBelowOne]
   @comparable-u |
     forall y, z: Real; y != z -> (lessThan(y, z) or lessThan(z, y))
     [using import(real) unequalAreComparable]
@@ -751,12 +994,12 @@ proof
           @given-positive-u |
             assume lessThan(real.ZERO, x) {
               @given-root-u |
-                assume power(x, peano.succ(m)) = ONE {
+                assume powerAtNatural(x, peano.succ(m)) = ONE {
                   @positive-u |
                     lessThan(real.ZERO, x)
                     [by hypothesis given-positive-u]
                   @root-u |
-                    power(x, peano.succ(m)) = ONE
+                    powerAtNatural(x, peano.succ(m)) = ONE
                     [by hypothesis given-root-u]
                   // x > 1 is impossible: the power would exceed one
                   @when-above-one-u |
@@ -765,10 +1008,10 @@ proof
                         lessThan(ONE, x)
                         [by hypothesis when-above-one-u]
                       @the-powers-above-one |
-                        forall n: Nat; lessThan(ONE, power(x, peano.succ(n)))
+                        forall n: Nat; lessThan(ONE, powerAtNatural(x, peano.succ(n)))
                         [using specialize above-one-powers(x) above-one-case]
                       @the-power-above-one |
-                        lessThan(ONE, power(x, peano.succ(m)))
+                        lessThan(ONE, powerAtNatural(x, peano.succ(m)))
                         [using specialize the-powers-above-one(m)]
                       @one-above-one |
                         lessThan(ONE, ONE)
@@ -790,10 +1033,10 @@ proof
                         lessThan(x, ONE)
                         [by hypothesis when-below-one-u]
                       @the-powers-below-one |
-                        forall n: Nat; lessThan(power(x, peano.succ(n)), ONE)
+                        forall n: Nat; lessThan(powerAtNatural(x, peano.succ(n)), ONE)
                         [using specialize sub-unit-powers(x) positive-u below-one-case]
                       @the-power-below-one |
-                        lessThan(power(x, peano.succ(m)), ONE)
+                        lessThan(powerAtNatural(x, peano.succ(m)), ONE)
                         [using specialize the-powers-below-one(m)]
                       @one-below-one |
                         lessThan(ONE, ONE)
@@ -832,20 +1075,57 @@ proof
                     [using tautology either-way-u unequal-is-impossible]
                 }
               @conclusion-positive-u |
-                power(x, peano.succ(m)) = ONE -> x = ONE
+                powerAtNatural(x, peano.succ(m)) = ONE -> x = ONE
                 [by discharge given-root-u]
             }
           @discharge-exponent-u |
-            lessThan(real.ZERO, x) -> power(x, peano.succ(m)) = ONE -> x = ONE
+            lessThan(real.ZERO, x) -> powerAtNatural(x, peano.succ(m)) = ONE -> x = ONE
             [by discharge given-positive-u]
         }
       @all-exponents-u |
         forall m: Nat;
-          lessThan(real.ZERO, x) -> power(x, peano.succ(m)) = ONE -> x = ONE
+          lessThan(real.ZERO, x) -> powerAtNatural(x, peano.succ(m)) = ONE -> x = ONE
         [by generalize generalize-exponent-u]
     }
   @conclusion |
     forall x: Real; forall m: Nat;
-      lessThan(real.ZERO, x) -> power(x, peano.succ(m)) = ONE -> x = ONE
+      lessThan(real.ZERO, x) -> powerAtNatural(x, peano.succ(m)) = ONE -> x = ONE
     [by generalize generalize-value-u]
+qed
+
+// -- the cyclic subgroup ⟨g⟩ = { g^k : k ∈ ℤ } of ℝ* ------------------------------------------
+define isPowerOf(g, x) = exists n: Int; x = power(g, n)
+
+// ℝ* as a group with powers, for what `std/group/generated.b4m` says of the powers of one element.
+model RStarIsAGroupWithPowers {
+  group.Group: RStar
+  group.E: ONE(oneIsNonzero)
+  group.op: mul -| productOfNonzeroIsNonzero
+  group.inverse: recip -| recipOfNonzeroIsNonzero
+  group.opIsAssociative <- real.mulIsAssociative
+  group.opIdentityLeft <- real.mulOneLeft
+  group.opInverseLeft <- recipMulLeft
+  group_definition.power <- power
+  group_definition.power: power -| powerStaysInRStar
+}
+
+theorem powersContainOne: forall g: RStar; isPowerOf(g, ONE)
+proof
+  @conclusion |
+    forall g: RStar; isPowerOf(g, ONE)
+    [using model(RStarIsAGroupWithPowers) generated.generatedHasIdentity]
+qed
+
+theorem powersClosedUnderProduct: forall g: RStar; forall x, y: RStar; isPowerOf(g, x) -> isPowerOf(g, y) -> isPowerOf(g, mul(x, y))
+proof
+  @conclusion |
+    forall g: RStar; forall x, y: RStar; isPowerOf(g, x) -> isPowerOf(g, y) -> isPowerOf(g, mul(x, y))
+    [using model(RStarIsAGroupWithPowers) generated.generatedClosedOp]
+qed
+
+theorem powersClosedUnderRecip: forall g: RStar; forall x: RStar; isPowerOf(g, x) -> isPowerOf(g, recip(x))
+proof
+  @conclusion |
+    forall g: RStar; forall x: RStar; isPowerOf(g, x) -> isPowerOf(g, recip(x))
+    [using model(RStarIsAGroupWithPowers) generated.generatedClosedInverse]
 qed

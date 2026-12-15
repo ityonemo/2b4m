@@ -1,19 +1,27 @@
-// std/complex/power.b4m — NATURAL POWERS z^n on ℂ, by iteration.
+// std/complex/power.b4m — the POWER z^n on ℂ, for an integer n, and `powerAtNatural`, the same power
+// at a natural n, which every base has.
 //
-// ℂ is a field, so the laws of exponents are `std/field/power.b4m`'s, by the model below. What is
+// ℂ is a field, so the laws of exponents are `std/field/power.b4m`'s, by the models below. What is
 // proved here is the modulus, `|z^n| = |z|^n`, with the `re`/`im` of `ONE` it routes through.
 // DeMoivre and the roots of unity read `cis` and so are in `std/complex/polar.b4m`.
 theory field <<< "std/field.b4m"
 theory field_power <<< "std/field/power.b4m"
+theory field_definition <<< "std/field/power/definition.b4m"
 theory complex <<< "std/complex.b4m"
 theory real <<< "std/real.b4m"
 theory modulus <<< "std/complex/modulus.b4m"
+theory integer <<< "std/integer.b4m"
+theory integer_ordering <<< "std/integer/ordering.b4m"
+theory embedding <<< "std/integer/embedding.b4m"
 theory peano <<< "std/peano.b4m"
 theory real_power <<< "std/real/power.b4m"
 
 sort Complex = complex.Complex
 const ONE = complex.ONE
 oper mul = complex.mul
+oper recip = complex.recip
+pred nonzero = complex.nonzero
+sort CStar = Complex where nonzero
 oper fromReal = complex.fromReal
 oper re = complex.re
 oper im = complex.im
@@ -33,7 +41,7 @@ fact imOfI = complex.imOfI
 fact reMul = complex.reMul
 fact imMul = complex.imMul
 oper abs = modulus.abs
-oper powerReal = real_power.power
+oper powerReal = real_power.powerAtNatural
 
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
@@ -41,69 +49,214 @@ oper succ = peano.succ
 // A theorem the model discharges as an alias, beside the axioms.
 fact mulOneRight = complex.mulOneRight
 
-oper power(a: Complex, n: Nat) => Complex:
-  power(a, ZERO_NAT) = ONE;
-  power(a, n) = mul(power(a, peano.prev(n)), a) when n != ZERO_NAT.
-  termination(peano): _, {powerIsGrounded, powerGrounded}
+sort Int = integer.Int
+const ZERO_INT = integer.ZERO
+pred nonneg = integer.nonneg
+pred lessThanInt = integer_ordering.lessThan
+
+oper power(a: Complex, n: Int) => Complex requires nonzero(a) or nonneg(n):
+  power(a, ZERO_INT) = ONE;
+  power(a, n) = mul(power(a, integer.prev(n)), a) when lessThanInt(ZERO_INT, n);
+  power(a, n) = mul(power(a, integer.succ(n)), recip(a)) when lessThanInt(n, ZERO_INT).
+  totality(integer): powerCovers
+  termination(integer): _, {powerIsGroundedAbove, powerGrounded}, {powerIsGroundedBelow, powerGrounded}
+
+// `power` at a natural exponent, which every base has.
+oper powerAtNatural(a: Complex, n: Nat) => Complex:
+  powerAtNatural(a, n) = power(a, embedding.toInt(n)).
 
 // What this file proves (verified manifest):
+intheory powerIsNonzero
 intheory powerZero
 intheory powerSucc
+intheory powerPrev
 intheory powerOne
-intheory powerOfOne
 intheory powerAdd
 intheory powerMul
-intheory powerOfProduct
-intheory powerCancelsThePowerOfTheReciprocal
+intheory powerNegInverse
+intheory powerAtNaturalZero
+intheory powerAtNaturalSucc
+intheory powerAtNaturalOne
+intheory powerAtNaturalOfOne
+intheory powerAtNaturalAdd
+intheory powerAtNaturalMul
+intheory powerAtNaturalOfProduct
+intheory powerAtNaturalCancelsThePowerOfTheReciprocal
 intheory reOfImaginaryTerm
 intheory imOfImaginaryTerm
 intheory reOfOne
 intheory imOfOne
 intheory theModulusOfAPowerIsThePowerOfTheModulus
 
-// `termination(peano)`: the recursion descends by one.
-lemma powerIsGrounded: forall a: Complex; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+lemma powerIsGroundedAbove: forall a: Complex; forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
 proof
   @the-generated-clause |
-    forall n: Nat; powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    forall n: Int; powerGrounded(n) iff ((lessThanInt(ZERO_INT, n) -> (powerGrounded(integer.prev(n)) or integer.prev(n) = ZERO_INT)) and (lessThanInt(n, ZERO_INT) -> (powerGrounded(integer.succ(n)) or integer.succ(n) = ZERO_INT)))
     [by definition powerGrounded]
-  @generalize-n |
-    fix n: Nat {
-      @given-n-is-nonzero |
-        assume n != ZERO_NAT {
-          @conclusion-clause-at-n |
-            powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
-            [using specialize the-generated-clause(n)]
-        }
-      @conclusion-guarded |
-        n != ZERO_NAT -> (powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT))
-        [by discharge given-n-is-nonzero]
-    }
-  @the-clause |
-    forall n: Nat; n != ZERO_NAT -> (powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT))
-    [by generalize generalize-n]
   @grounded |
-    forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-    [using instantiation peano.aDescentByOneIsGrounded((fun k: Nat => powerGrounded(k))) the-clause]
+    forall n: Int; powerGrounded(n)
+    [using instantiation integer_ordering.aStepTowardZeroIsGrounded((fun k: Int => powerGrounded(k))) the-generated-clause]
   @generalize-a |
     fix a: Complex {
-      @conclusion-grounded |
-        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
-        [using tautology grounded]
+      @generalize-n |
+        fix n: Int {
+          @grounded-at-n |
+            powerGrounded(n)
+            [using specialize grounded(n)]
+          @conclusion-at-n |
+            lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+            [using tautology grounded-at-n]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
+        [by generalize generalize-n]
     }
   @conclusion |
-    forall a: Complex; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+    forall a: Complex; forall n: Int; lessThanInt(ZERO_INT, n) -> powerGrounded(n)
     [by generalize generalize-a]
 qed
 
-model ComplexHasPowers {
+lemma powerIsGroundedBelow: forall a: Complex; forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+proof
+  @the-generated-clause |
+    forall n: Int; powerGrounded(n) iff ((lessThanInt(ZERO_INT, n) -> (powerGrounded(integer.prev(n)) or integer.prev(n) = ZERO_INT)) and (lessThanInt(n, ZERO_INT) -> (powerGrounded(integer.succ(n)) or integer.succ(n) = ZERO_INT)))
+    [by definition powerGrounded]
+  @grounded |
+    forall n: Int; powerGrounded(n)
+    [using instantiation integer_ordering.aStepTowardZeroIsGrounded((fun k: Int => powerGrounded(k))) the-generated-clause]
+  @generalize-a |
+    fix a: Complex {
+      @generalize-n |
+        fix n: Int {
+          @grounded-at-n |
+            powerGrounded(n)
+            [using specialize grounded(n)]
+          @conclusion-at-n |
+            lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+            [using tautology grounded-at-n]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Complex; forall n: Int; lessThanInt(n, ZERO_INT) -> powerGrounded(n)
+    [by generalize generalize-a]
+qed
+
+lemma powerCovers: forall a: Complex; forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+proof
+  @generalize-a |
+    fix a: Complex {
+      @generalize-n |
+        fix n: Int {
+          @has-a-sign |
+            lessThanInt(ZERO_INT, n) or n = ZERO_INT or lessThanInt(n, ZERO_INT)
+            [using specialize integer_ordering.signTrichotomy(n)]
+          @conclusion-at-n |
+            n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+            [using tautology has-a-sign]
+        }
+      @conclusion-for-every-n |
+        forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall a: Complex; forall n: Int; n = ZERO_INT or lessThanInt(ZERO_INT, n) or lessThanInt(n, ZERO_INT)
+    [by generalize generalize-a]
+qed
+
+model ComplexIsAFieldWithPowers {
   field.Field: complex.Complex
   field.ZERO: complex.ZERO
-  field.ONE: complex.ONE
+  field.ONE: ONE
   field.add: complex.add
-  field.mul: complex.mul
+  field.mul: mul
   field.neg: complex.neg
-  field.recip: complex.recip
+  field.recip: recip
+  field.nonzero <- complex.nonzero
+  field.addIsAssociative <- complex.addIsAssociative
+  field.addZeroLeft <- complex.addZeroLeft
+  field.addNegLeft <- complex.addNegLeft
+  field.addIsCommutative <- complex.addIsCommutative
+  field.mulIsAssociative <- complex.mulIsAssociative
+  field.mulDistributesOverAddLeft <- complex.mulDistributesOverAddLeft
+  field.mulDistributesOverAddRight <- complex.mulDistributesOverAddRight
+  field.mulIsCommutative <- complex.mulIsCommutative
+  field.mulOneLeft <- complex.mulOneLeft
+  field.fieldInverse <- complex.fieldInverse
+  field.oneNotZero <- complex.oneNotZero
+  field_definition.power <- power
+  field_definition.powerAtNatural <- powerAtNatural
+  field_power.mulOneRight <- mulOneRight
+}
+
+// 1 is nonzero.
+lemma oneIsNonzero: nonzero(ONE)
+proof
+  @conclusion |
+    nonzero(ONE)
+    [using model(ComplexIsAFieldWithPowers) field.oneIsNonzero]
+qed
+
+// (1/a) · a = 1.
+lemma recipMulLeft: forall a: Complex; nonzero(a) -> mul(recip(a), a) = ONE
+proof
+  @conclusion |
+    forall a: Complex; nonzero(a) -> mul(recip(a), a) = ONE
+    [using model(ComplexIsAFieldWithPowers) field.recipMulLeft]
+qed
+
+// A product of nonzero elements is nonzero.
+lemma productOfNonzeroIsNonzero: forall a, b: Complex; nonzero(a) -> nonzero(b) -> nonzero(mul(a, b))
+proof
+  @conclusion |
+    forall a, b: Complex; nonzero(a) -> nonzero(b) -> nonzero(mul(a, b))
+    [using model(ComplexIsAFieldWithPowers) field_power.productOfNonzeroIsNonzero]
+qed
+
+// The reciprocal of a nonzero element is nonzero.
+lemma recipOfNonzeroIsNonzero: forall a: Complex; nonzero(a) -> nonzero(recip(a))
+proof
+  @conclusion |
+    forall a: Complex; nonzero(a) -> nonzero(recip(a))
+    [using model(ComplexIsAFieldWithPowers) field_power.recipOfNonzeroIsNonzero]
+qed
+
+// So is a power of one, stated as the model wants it.
+lemma powerStaysInCStar: forall a: Complex; forall n: Int; (nonzero(a) or nonneg(n)) -> nonzero(a) -> nonzero(power(a, n))
+proof
+  @conclusion |
+    forall a: Complex; forall n: Int; (nonzero(a) or nonneg(n)) -> nonzero(a) -> nonzero(power(a, n))
+    [using model(ComplexIsAFieldWithPowers) field_power.powerStaysInFStar]
+qed
+
+// a^0 = 1.
+theorem powerAtNaturalZero: forall a: Complex; powerAtNatural(a, ZERO_NAT) = ONE
+proof
+  @conclusion |
+    forall a: Complex; powerAtNatural(a, ZERO_NAT) = ONE
+    [using model(ComplexIsAFieldWithPowers) field_definition.powerAtNaturalZero]
+qed
+
+// a^(n+1) = a^n · a.
+theorem powerAtNaturalSucc: forall a: Complex; forall n: Nat; powerAtNatural(a, peano.succ(n)) = mul(powerAtNatural(a, n), a)
+proof
+  @conclusion |
+    forall a: Complex; forall n: Nat; powerAtNatural(a, peano.succ(n)) = mul(powerAtNatural(a, n), a)
+    [using model(ComplexIsAFieldWithPowers) field_definition.powerAtNaturalSucc]
+qed
+
+// The nonzero elements are a group under multiplication. The lines with `-|` name their closures, and
+// `field_power.FStar` is their sort.
+model ComplexStarHasPowers {
+  field.Field: complex.Complex
+  field.ZERO: complex.ZERO
+  field.ONE: ONE(oneIsNonzero)
+  field.add: complex.add
+  field.mul: mul -| productOfNonzeroIsNonzero
+  field.neg: complex.neg
+  field.recip: recip -| recipOfNonzeroIsNonzero
   field.nonzero <- complex.nonzero
   field.addIsAssociative <- complex.addIsAssociative
   field.addZeroLeft <- complex.addZeroLeft
@@ -117,71 +270,125 @@ model ComplexHasPowers {
   field.fieldInverse <- complex.fieldInverse
   field.oneNotZero <- complex.oneNotZero
   field_power.mulOneRight <- mulOneRight
-  field_power.power <- power
+  field_power.recipMulLeft <- recipMulLeft
+  field_power.FStar: CStar
+  field_definition.power <- power
+  field_definition.power: power -| powerStaysInCStar
+  field_definition.powerAtNatural <- powerAtNatural
+  field_power.powerAtNaturalZero <- powerAtNaturalZero
+  field_power.powerAtNaturalSucc <- powerAtNaturalSucc
 }
 
-// a^0 = 1.
-theorem powerZero: forall a: Complex; power(a, ZERO_NAT) = ONE
+// A power of a nonzero element is nonzero.
+theorem powerIsNonzero: forall a: Complex; nonzero(a) -> (forall n: Int; nonzero(power(a, n)))
 proof
   @conclusion |
-    forall a: Complex; power(a, ZERO_NAT) = ONE
-    [using model(ComplexHasPowers) field_power.powerZero]
+    forall a: Complex; nonzero(a) -> (forall n: Int; nonzero(power(a, n)))
+    [using model(ComplexStarHasPowers) field_power.powerIsNonzero]
 qed
 
-// a^(n+1) = a^n · a.
-theorem powerSucc: forall a: Complex; forall n: Nat; power(a, peano.succ(n)) = mul(power(a, n), a)
+// a^0 = 1.
+theorem powerZero: forall a: Complex; nonzero(a) -> power(a, ZERO_INT) = ONE
 proof
   @conclusion |
-    forall a: Complex; forall n: Nat; power(a, peano.succ(n)) = mul(power(a, n), a)
-    [using model(ComplexHasPowers) field_power.powerSucc]
+    forall a: Complex; nonzero(a) -> power(a, ZERO_INT) = ONE
+    [using model(ComplexStarHasPowers) field_power.powerZero]
+qed
+
+// a^(n+1) = a^n · a, at every integer n.
+theorem powerSucc: forall a: Complex; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
+proof
+  @conclusion |
+    forall a: Complex; nonzero(a) -> (forall n: Int; power(a, integer.succ(n)) = mul(power(a, n), a))
+    [using model(ComplexStarHasPowers) field_power.powerSucc]
+qed
+
+// a^(n-1) = a^n · 1/a.
+theorem powerPrev: forall a: Complex; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+proof
+  @conclusion |
+    forall a: Complex; nonzero(a) -> (forall n: Int; power(a, integer.prev(n)) = mul(power(a, n), recip(a)))
+    [using model(ComplexStarHasPowers) field_power.powerPrev]
 qed
 
 // a^1 = a.
-theorem powerOne: forall a: Complex; power(a, peano.succ(ZERO_NAT)) = a
+theorem powerOne: forall a: Complex; nonzero(a) -> power(a, integer.succ(ZERO_INT)) = a
 proof
   @conclusion |
-    forall a: Complex; power(a, peano.succ(ZERO_NAT)) = a
-    [using model(ComplexHasPowers) field_power.powerOne]
-qed
-
-// 1^n = 1.
-theorem powerOfOne: forall n: Nat; power(ONE, n) = ONE
-proof
-  @conclusion |
-    forall n: Nat; power(ONE, n) = ONE
-    [using model(ComplexHasPowers) field_power.powerOfOne]
+    forall a: Complex; nonzero(a) -> power(a, integer.succ(ZERO_INT)) = a
+    [using model(ComplexStarHasPowers) field_power.powerOne]
 qed
 
 // a^m · a^n = a^(m+n).
-theorem powerAdd: forall a: Complex; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, peano.add(m, n))
+theorem powerAdd: forall a: Complex; nonzero(a) -> (forall m, n: Int; mul(power(a, m), power(a, n)) = power(a, integer.add(m, n)))
 proof
   @conclusion |
-    forall a: Complex; forall m, n: Nat; mul(power(a, m), power(a, n)) = power(a, peano.add(m, n))
-    [using model(ComplexHasPowers) field_power.powerAdd]
+    forall a: Complex; nonzero(a) -> (forall m, n: Int; mul(power(a, m), power(a, n)) = power(a, integer.add(m, n)))
+    [using model(ComplexStarHasPowers) field_power.powerAdd]
 qed
 
 // (a^m)^n = a^(m·n).
-theorem powerMul: forall a: Complex; forall m, n: Nat; power(power(a, m), n) = power(a, peano.mul(m, n))
+theorem powerMul: forall a: Complex; nonzero(a) -> (forall m, n: Int; power(power(a, m), n) = power(a, integer.mul(m, n)))
 proof
   @conclusion |
-    forall a: Complex; forall m, n: Nat; power(power(a, m), n) = power(a, peano.mul(m, n))
-    [using model(ComplexHasPowers) field_power.powerMul]
+    forall a: Complex; nonzero(a) -> (forall m, n: Int; power(power(a, m), n) = power(a, integer.mul(m, n)))
+    [using model(ComplexStarHasPowers) field_power.powerMul]
+qed
+
+// a^(-m) = 1/a^m.
+theorem powerNegInverse: forall a: Complex; nonzero(a) -> (forall m: Int; power(a, integer.neg(m)) = recip(power(a, m)))
+proof
+  @conclusion |
+    forall a: Complex; nonzero(a) -> (forall m: Int; power(a, integer.neg(m)) = recip(power(a, m)))
+    [using model(ComplexStarHasPowers) field_power.powerNegInverse]
+qed
+
+// a^1 = a.
+theorem powerAtNaturalOne: forall a: Complex; powerAtNatural(a, peano.succ(ZERO_NAT)) = a
+proof
+  @conclusion |
+    forall a: Complex; powerAtNatural(a, peano.succ(ZERO_NAT)) = a
+    [using model(ComplexStarHasPowers) field_power.powerAtNaturalOne]
+qed
+
+// 1^n = 1.
+theorem powerAtNaturalOfOne: forall n: Nat; powerAtNatural(ONE, n) = ONE
+proof
+  @conclusion |
+    forall n: Nat; powerAtNatural(ONE, n) = ONE
+    [using model(ComplexStarHasPowers) field_power.powerAtNaturalOfOne]
+qed
+
+// a^m · a^n = a^(m+n).
+theorem powerAtNaturalAdd: forall a: Complex; forall m, n: Nat; mul(powerAtNatural(a, m), powerAtNatural(a, n)) = powerAtNatural(a, peano.add(m, n))
+proof
+  @conclusion |
+    forall a: Complex; forall m, n: Nat; mul(powerAtNatural(a, m), powerAtNatural(a, n)) = powerAtNatural(a, peano.add(m, n))
+    [using model(ComplexStarHasPowers) field_power.powerAtNaturalAdd]
+qed
+
+// (a^m)^n = a^(m·n).
+theorem powerAtNaturalMul: forall a: Complex; forall m, n: Nat; powerAtNatural(powerAtNatural(a, m), n) = powerAtNatural(a, peano.mul(m, n))
+proof
+  @conclusion |
+    forall a: Complex; forall m, n: Nat; powerAtNatural(powerAtNatural(a, m), n) = powerAtNatural(a, peano.mul(m, n))
+    [using model(ComplexStarHasPowers) field_power.powerAtNaturalMul]
 qed
 
 // (a·b)^n = a^n · b^n.
-theorem powerOfProduct: forall a, b: Complex; forall n: Nat; power(mul(a, b), n) = mul(power(a, n), power(b, n))
+theorem powerAtNaturalOfProduct: forall a, b: Complex; forall n: Nat; powerAtNatural(mul(a, b), n) = mul(powerAtNatural(a, n), powerAtNatural(b, n))
 proof
   @conclusion |
-    forall a, b: Complex; forall n: Nat; power(mul(a, b), n) = mul(power(a, n), power(b, n))
-    [using model(ComplexHasPowers) field_power.powerOfProduct]
+    forall a, b: Complex; forall n: Nat; powerAtNatural(mul(a, b), n) = mul(powerAtNatural(a, n), powerAtNatural(b, n))
+    [using model(ComplexStarHasPowers) field_power.powerAtNaturalOfProduct]
 qed
 
 // a^n · (1/a)^n = 1 for nonzero a.
-theorem powerCancelsThePowerOfTheReciprocal: forall a: Complex; complex.nonzero(a) -> (forall n: Nat; mul(power(a, n), power(complex.recip(a), n)) = ONE)
+theorem powerAtNaturalCancelsThePowerOfTheReciprocal: forall a: Complex; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
 proof
   @conclusion |
-    forall a: Complex; complex.nonzero(a) -> (forall n: Nat; mul(power(a, n), power(complex.recip(a), n)) = ONE)
-    [using model(ComplexHasPowers) field_power.powerCancelsThePowerOfTheReciprocal]
+    forall a: Complex; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
+    [using model(ComplexStarHasPowers) field_power.powerAtNaturalCancelsThePowerOfTheReciprocal]
 qed
 
 // the parts of 1.
@@ -220,7 +427,7 @@ qed
 // and `aPositiveRootOfUnityIsOne` then gives `|chi(u)| = 1`. That is the bound an L-series
 // term needs against a p-series term.
 theorem theModulusOfAPowerIsThePowerOfTheModulus: forall z: Complex; forall n: Nat;
-  abs(power(z, n)) = powerReal(abs(z), n)
+  abs(powerAtNatural(z, n)) = powerReal(abs(z), n)
 proof
   @abs-of-a-product |
     forall w1, w2: Complex; abs(mul(w1, w2)) = real.mul(abs(w1), abs(w2))
@@ -278,53 +485,53 @@ proof
     [by rewrite one-is-the-embedded-one the-embedded-modulus-at-one]
   @real-power-zero |
     forall x: real.Real; powerReal(x, ZERO_NAT) = real.ONE
-    [using import(real_power) powerZero]
+    [using import(real_power) powerAtNaturalZero]
   @real-power-succ |
     forall x: real.Real; forall k: Nat;
       powerReal(x, succ(k)) = real.mul(powerReal(x, k), x)
-    [using import(real_power) powerSucc]
+    [using import(real_power) powerAtNaturalSucc]
   @complex-power-zero |
-    forall w1: Complex; power(w1, ZERO_NAT) = ONE
-    [by cite powerZero]
+    forall w1: Complex; powerAtNatural(w1, ZERO_NAT) = ONE
+    [by cite powerAtNaturalZero]
   @complex-power-succ |
-    forall w1: Complex; forall k: Nat; power(w1, succ(k)) = mul(power(w1, k), w1)
-    [by cite powerSucc]
+    forall w1: Complex; forall k: Nat; powerAtNatural(w1, succ(k)) = mul(powerAtNatural(w1, k), w1)
+    [by cite powerAtNaturalSucc]
   @generalize-value-mp |
     fix z: Complex {
       @the-complex-power-at-zero |
-        power(z, ZERO_NAT) = ONE
+        powerAtNatural(z, ZERO_NAT) = ONE
         [using specialize complex-power-zero(z)]
       @the-real-power-at-zero |
         powerReal(abs(z), ZERO_NAT) = real.ONE
         [using specialize real-power-zero(abs(z))]
       @the-modulus-at-zero |
-        abs(power(z, ZERO_NAT)) = real.ONE
+        abs(powerAtNatural(z, ZERO_NAT)) = real.ONE
         [by rewrite the-complex-power-at-zero the-modulus-of-one]
       @the-real-power-at-zero-flipped |
         real.ONE = powerReal(abs(z), ZERO_NAT)
         [by symmetry the-real-power-at-zero]
       @base-case-mp |
-        abs(power(z, ZERO_NAT)) = powerReal(abs(z), ZERO_NAT)
+        abs(powerAtNatural(z, ZERO_NAT)) = powerReal(abs(z), ZERO_NAT)
         [using chain the-modulus-at-zero the-real-power-at-zero-flipped]
       @generalize-exponent-mp |
         fix n: Nat {
           @given-inductive-hypothesis-mp |
-            assume abs(power(z, n)) = powerReal(abs(z), n) {
+            assume abs(powerAtNatural(z, n)) = powerReal(abs(z), n) {
               @inductive-hypothesis-mp |
-                abs(power(z, n)) = powerReal(abs(z), n)
+                abs(powerAtNatural(z, n)) = powerReal(abs(z), n)
                 [by hypothesis given-inductive-hypothesis-mp]
               // |z^(n+1)| = |z^n * z| = |z^n| * |z| = |z|^n * |z| = |z|^(n+1)
               @the-complex-power-steps |
-                power(z, succ(n)) = mul(power(z, n), z)
+                powerAtNatural(z, succ(n)) = mul(powerAtNatural(z, n), z)
                 [using specialize complex-power-succ(z, n)]
               @the-modulus-of-the-step |
-                abs(mul(power(z, n), z)) = real.mul(abs(power(z, n)), abs(z))
-                [using specialize abs-of-a-product(power(z, n), z)]
+                abs(mul(powerAtNatural(z, n), z)) = real.mul(abs(powerAtNatural(z, n)), abs(z))
+                [using specialize abs-of-a-product(powerAtNatural(z, n), z)]
               @the-modulus-at-the-next |
-                abs(power(z, succ(n))) = real.mul(abs(power(z, n)), abs(z))
+                abs(powerAtNatural(z, succ(n))) = real.mul(abs(powerAtNatural(z, n)), abs(z))
                 [by rewrite the-complex-power-steps the-modulus-of-the-step]
               @the-modulus-with-the-hypothesis |
-                abs(power(z, succ(n))) = real.mul(powerReal(abs(z), n), abs(z))
+                abs(powerAtNatural(z, succ(n))) = real.mul(powerReal(abs(z), n), abs(z))
                 [by rewrite inductive-hypothesis-mp the-modulus-at-the-next]
               @the-real-power-steps |
                 powerReal(abs(z), succ(n)) = real.mul(powerReal(abs(z), n), abs(z))
@@ -333,25 +540,25 @@ proof
                 real.mul(powerReal(abs(z), n), abs(z)) = powerReal(abs(z), succ(n))
                 [by symmetry the-real-power-steps]
               @conclusion-step-mp |
-                abs(power(z, succ(n))) = powerReal(abs(z), succ(n))
+                abs(powerAtNatural(z, succ(n))) = powerReal(abs(z), succ(n))
                 [using chain the-modulus-with-the-hypothesis the-real-power-steps-flipped]
             }
           @conclusion-at-n-mp |
-            abs(power(z, n)) = powerReal(abs(z), n) ->
-              abs(power(z, succ(n))) = powerReal(abs(z), succ(n))
+            abs(powerAtNatural(z, n)) = powerReal(abs(z), n) ->
+              abs(powerAtNatural(z, succ(n))) = powerReal(abs(z), succ(n))
             [by discharge given-inductive-hypothesis-mp]
         }
       @induction-step-mp |
         forall n: Nat;
-          abs(power(z, n)) = powerReal(abs(z), n) ->
-          abs(power(z, succ(n))) = powerReal(abs(z), succ(n))
+          abs(powerAtNatural(z, n)) = powerReal(abs(z), n) ->
+          abs(powerAtNatural(z, succ(n))) = powerReal(abs(z), succ(n))
         [by generalize generalize-exponent-mp]
       @discharge-value-mp |
-        forall n: Nat; abs(power(z, n)) = powerReal(abs(z), n)
-        [using instantiation peano.induction((fun n: Nat => abs(power(z, n)) = powerReal(abs(z), n))) base-case-mp induction-step-mp]
+        forall n: Nat; abs(powerAtNatural(z, n)) = powerReal(abs(z), n)
+        [using instantiation peano.induction((fun n: Nat => abs(powerAtNatural(z, n)) = powerReal(abs(z), n))) base-case-mp induction-step-mp]
     }
   @conclusion |
-    forall z: Complex; forall n: Nat; abs(power(z, n)) = powerReal(abs(z), n)
+    forall z: Complex; forall n: Nat; abs(powerAtNatural(z, n)) = powerReal(abs(z), n)
     [by generalize generalize-value-mp]
 qed
 

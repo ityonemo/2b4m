@@ -147,6 +147,9 @@ intheory maxIsAssociative
 intheory minIsAssociative
 intheory pastTheMaxIsPastTheLeft
 intheory pastTheMaxIsPastTheRight
+intheory aStepTowardZeroIsGrounded
+intheory theNextIsPositiveOrTheIntegerIsNegative
+intheory thePreviousIsNegativeOrTheIntegerIsPositive
 
 // -- the order theory -------------------------------------------------------
 
@@ -2464,4 +2467,239 @@ proof
     forall n1, n2, n3: Int;
       lessOrEqual(max(n1, n2), n3) -> lessOrEqual(n2, n3)
     [using model(IntIsOrdered) ordering.pastTheMaxIsPastTheRight]
+qed
+
+// an integer is below the next one.
+lemma theNextIsAbove: forall n: Int; lessThan(n, succ(n))
+proof
+  @generalize-n |
+    fix n: Int {
+      @the-gap-steps |
+        add(n, succ(ZERO)) = succ(add(n, ZERO))
+        [using specialize addSuccRight(n, ZERO)]
+      @zero-adds-nothing |
+        add(n, ZERO) = n
+        [using specialize addZeroRight(n)]
+      @the-gap |
+        add(n, succ(ZERO)) = succ(n)
+        [by rewrite zero-adds-nothing the-gap-steps]
+      @zero-is-nonneg |
+        nonneg(ZERO)
+        [by cite nonnegZero]
+      @conclusion-at-n |
+        lessThan(n, succ(n))
+        [using specialize aGapShowsLessThan(n, ZERO, succ(n)) zero-is-nonneg the-gap]
+    }
+  @conclusion |
+    forall n: Int; lessThan(n, succ(n))
+    [by generalize generalize-n]
+qed
+
+// 0 < n + 1 or n < 0.
+theorem theNextIsPositiveOrTheIntegerIsNegative: forall n: Int; lessThan(ZERO, succ(n)) or lessThan(n, ZERO)
+proof
+  @generalize-n |
+    fix n: Int {
+      @has-a-sign |
+        lessThan(ZERO, n) or n = ZERO or lessThan(n, ZERO)
+        [using specialize signTrichotomy(n)]
+      @the-next-is-above |
+        lessThan(n, succ(n))
+        [using specialize theNextIsAbove(n)]
+      @given-zero |
+        assume n = ZERO {
+          @is-zero |
+            n = ZERO
+            [by hypothesis given-zero]
+          @above-zero |
+            lessThan(ZERO, succ(ZERO))
+            [using specialize theNextIsAbove(ZERO)]
+          @conclusion-zero |
+            lessThan(ZERO, succ(n))
+            [by rewrite is-zero above-zero]
+        }
+      @when-zero |
+        n = ZERO -> lessThan(ZERO, succ(n))
+        [by discharge given-zero]
+      @when-positive |
+        lessThan(ZERO, n) -> lessThan(n, succ(n)) -> lessThan(ZERO, succ(n))
+        [using specialize lessThanTransitive(ZERO, n, succ(n))]
+      @conclusion-at-n |
+        lessThan(ZERO, succ(n)) or lessThan(n, ZERO)
+        [using tautology has-a-sign the-next-is-above when-zero when-positive]
+    }
+  @conclusion |
+    forall n: Int; lessThan(ZERO, succ(n)) or lessThan(n, ZERO)
+    [by generalize generalize-n]
+qed
+
+// n - 1 < 0 or 0 < n.
+theorem thePreviousIsNegativeOrTheIntegerIsPositive: forall n: Int; lessThan(prev(n), ZERO) or lessThan(ZERO, n)
+proof
+  @generalize-n |
+    fix n: Int {
+      @has-a-sign |
+        lessThan(ZERO, n) or n = ZERO or lessThan(n, ZERO)
+        [using specialize signTrichotomy(n)]
+      @below-its-next |
+        lessThan(prev(n), succ(prev(n)))
+        [using specialize theNextIsAbove(prev(n))]
+      @its-next-is-n |
+        succ(prev(n)) = n
+        [using specialize integer.succPrev(n)]
+      @the-previous-is-below |
+        lessThan(prev(n), n)
+        [by rewrite its-next-is-n below-its-next]
+      @given-zero |
+        assume n = ZERO {
+          @is-zero |
+            n = ZERO
+            [by hypothesis given-zero]
+          @zero-is-n |
+            ZERO = n
+            [by symmetry is-zero]
+          @conclusion-zero |
+            lessThan(prev(n), ZERO)
+            [by rewrite zero-is-n the-previous-is-below]
+        }
+      @when-zero |
+        n = ZERO -> lessThan(prev(n), ZERO)
+        [by discharge given-zero]
+      @when-negative |
+        lessThan(prev(n), n) -> lessThan(n, ZERO) -> lessThan(prev(n), ZERO)
+        [using specialize lessThanTransitive(prev(n), n, ZERO)]
+      @conclusion-at-n |
+        lessThan(prev(n), ZERO) or lessThan(ZERO, n)
+        [using tautology has-a-sign the-previous-is-below when-zero when-negative]
+    }
+  @conclusion |
+    forall n: Int; lessThan(prev(n), ZERO) or lessThan(ZERO, n)
+    [by generalize generalize-n]
+qed
+
+// A RECURSION THAT STEPS TOWARD ZERO IS GROUNDED. An operation on ℤ defined by `f(ZERO) = …`,
+// `f(n) = … f(prev(n)) …` above zero and `f(n) = … f(succ(n)) …` below it owes
+// `termination(integer)` on its two recursive arms, which share one generated predicate. The
+// predicate holds at every integer: below zero, the clause at k is itself the step from k to k + 1.
+theorem aStepTowardZeroIsGrounded(grounded(Int)):
+  (forall n: Int; grounded(n) iff ((lessThan(ZERO, n) -> (grounded(prev(n)) or prev(n) = ZERO)) and (lessThan(n, ZERO) -> (grounded(succ(n)) or succ(n) = ZERO)))) ->
+  (forall n: Int; grounded(n))
+proof
+  @given-the-clause |
+    assume forall n: Int; grounded(n) iff ((lessThan(ZERO, n) -> (grounded(prev(n)) or prev(n) = ZERO)) and (lessThan(n, ZERO) -> (grounded(succ(n)) or succ(n) = ZERO))) {
+      @the-clause |
+        forall n: Int; grounded(n) iff ((lessThan(ZERO, n) -> (grounded(prev(n)) or prev(n) = ZERO)) and (lessThan(n, ZERO) -> (grounded(succ(n)) or succ(n) = ZERO)))
+        [by hypothesis given-the-clause]
+      @clause-at-zero |
+        grounded(ZERO) iff ((lessThan(ZERO, ZERO) -> (grounded(prev(ZERO)) or prev(ZERO) = ZERO)) and (lessThan(ZERO, ZERO) -> (grounded(succ(ZERO)) or succ(ZERO) = ZERO)))
+        [using specialize the-clause(ZERO)]
+      @zero-is-not-below-itself |
+        not lessThan(ZERO, ZERO)
+        [using specialize lessThanIrreflexive(ZERO)]
+      @base-case |
+        grounded(ZERO)
+        [using tautology clause-at-zero zero-is-not-below-itself]
+      @generalize-up |
+        fix k: Int {
+          @given-k-grounded |
+            assume grounded(k) {
+              @k-grounded |
+                grounded(k)
+                [by hypothesis given-k-grounded]
+              @clause-at-k |
+                grounded(k) iff ((lessThan(ZERO, k) -> (grounded(prev(k)) or prev(k) = ZERO)) and (lessThan(k, ZERO) -> (grounded(succ(k)) or succ(k) = ZERO)))
+                [using specialize the-clause(k)]
+              @clause-at-the-next-raw |
+                grounded(succ(k)) iff ((lessThan(ZERO, succ(k)) -> (grounded(prev(succ(k))) or prev(succ(k)) = ZERO)) and (lessThan(succ(k), ZERO) -> (grounded(succ(succ(k))) or succ(succ(k)) = ZERO)))
+                [using specialize the-clause(succ(k))]
+              @back-down |
+                prev(succ(k)) = k
+                [using specialize integer.prevSucc(k)]
+              @clause-at-the-next |
+                grounded(succ(k)) iff ((lessThan(ZERO, succ(k)) -> (grounded(k) or k = ZERO)) and (lessThan(succ(k), ZERO) -> (grounded(succ(succ(k))) or succ(succ(k)) = ZERO)))
+                [by rewrite back-down clause-at-the-next-raw]
+              @the-next-is-positive-or-k-is-negative |
+                lessThan(ZERO, succ(k)) or lessThan(k, ZERO)
+                [using specialize theNextIsPositiveOrTheIntegerIsNegative(k)]
+              @the-next-has-one-sign |
+                lessThan(ZERO, succ(k)) -> (not lessThan(succ(k), ZERO))
+                [using specialize lessThanAsymmetric(ZERO, succ(k))]
+              @given-the-next-is-zero |
+                assume succ(k) = ZERO {
+                  @the-next-is-zero |
+                    succ(k) = ZERO
+                    [by hypothesis given-the-next-is-zero]
+                  @conclusion-grounded-at-zero |
+                    grounded(succ(k))
+                    [by rewrite the-next-is-zero base-case]
+                }
+              @when-the-next-is-zero |
+                succ(k) = ZERO -> grounded(succ(k))
+                [by discharge given-the-next-is-zero]
+              @conclusion-up |
+                grounded(succ(k))
+                [using tautology k-grounded clause-at-k clause-at-the-next the-next-is-positive-or-k-is-negative the-next-has-one-sign when-the-next-is-zero]
+            }
+          @conclusion-up-at-k |
+            grounded(k) -> grounded(succ(k))
+            [by discharge given-k-grounded]
+        }
+      @step-up |
+        forall k: Int; grounded(k) -> grounded(succ(k))
+        [by generalize generalize-up]
+      @generalize-down |
+        fix k: Int {
+          @given-k-grounded |
+            assume grounded(k) {
+              @k-grounded |
+                grounded(k)
+                [by hypothesis given-k-grounded]
+              @clause-at-k |
+                grounded(k) iff ((lessThan(ZERO, k) -> (grounded(prev(k)) or prev(k) = ZERO)) and (lessThan(k, ZERO) -> (grounded(succ(k)) or succ(k) = ZERO)))
+                [using specialize the-clause(k)]
+              @clause-at-the-previous-raw |
+                grounded(prev(k)) iff ((lessThan(ZERO, prev(k)) -> (grounded(prev(prev(k))) or prev(prev(k)) = ZERO)) and (lessThan(prev(k), ZERO) -> (grounded(succ(prev(k))) or succ(prev(k)) = ZERO)))
+                [using specialize the-clause(prev(k))]
+              @back-up |
+                succ(prev(k)) = k
+                [using specialize integer.succPrev(k)]
+              @clause-at-the-previous |
+                grounded(prev(k)) iff ((lessThan(ZERO, prev(k)) -> (grounded(prev(prev(k))) or prev(prev(k)) = ZERO)) and (lessThan(prev(k), ZERO) -> (grounded(k) or k = ZERO)))
+                [by rewrite back-up clause-at-the-previous-raw]
+              @the-previous-is-negative-or-k-is-positive |
+                lessThan(prev(k), ZERO) or lessThan(ZERO, k)
+                [using specialize thePreviousIsNegativeOrTheIntegerIsPositive(k)]
+              @the-previous-has-one-sign |
+                lessThan(prev(k), ZERO) -> (not lessThan(ZERO, prev(k)))
+                [using specialize lessThanAsymmetric(prev(k), ZERO)]
+              @given-the-previous-is-zero |
+                assume prev(k) = ZERO {
+                  @the-previous-is-zero |
+                    prev(k) = ZERO
+                    [by hypothesis given-the-previous-is-zero]
+                  @conclusion-grounded-at-zero |
+                    grounded(prev(k))
+                    [by rewrite the-previous-is-zero base-case]
+                }
+              @when-the-previous-is-zero |
+                prev(k) = ZERO -> grounded(prev(k))
+                [by discharge given-the-previous-is-zero]
+              @conclusion-down |
+                grounded(prev(k))
+                [using tautology k-grounded clause-at-k clause-at-the-previous the-previous-is-negative-or-k-is-positive the-previous-has-one-sign when-the-previous-is-zero]
+            }
+          @conclusion-down-at-k |
+            grounded(k) -> grounded(prev(k))
+            [by discharge given-k-grounded]
+        }
+      @step-down |
+        forall k: Int; grounded(k) -> grounded(prev(k))
+        [by generalize generalize-down]
+      @conclusion-grounded |
+        forall n: Int; grounded(n)
+        [using instantiation integer.induction((fun k: Int => grounded(k))) base-case step-up step-down]
+    }
+  @conclusion |
+    (forall n: Int; grounded(n) iff ((lessThan(ZERO, n) -> (grounded(prev(n)) or prev(n) = ZERO)) and (lessThan(n, ZERO) -> (grounded(succ(n)) or succ(n) = ZERO)))) -> (forall n: Int; grounded(n))
+    [by discharge given-the-clause]
 qed

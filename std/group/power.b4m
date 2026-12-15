@@ -1,17 +1,19 @@
 // std/group/power.b4m — the laws of INTEGER POWERS g^n in a group.
 //
 // The exponent is an integer, and a negative one means a power of the inverse. The power is defined
-// in `std/group/integer-power.b4m` from the natural power, which is the monoid's
-// (`std/monoid/power.b4m`); that file proves the recursion in both directions, g^0 = E,
+// in `std/group/power/definition.b4m`, stepping toward zero from either side: g^0 = E,
 // g^(n+1) = g^n · g, g^(n−1) = g^n · g⁻¹. The laws here hold for all m, n in ℤ, and are proved from
 // those three facts by bidirectional integer induction (base, successor step, predecessor step).
+//
+// At a natural exponent it is the power of `std/monoid/power.b4m`, by the model at the end.
 
 theory group <<< "std/group.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory monoid_power <<< "std/monoid/power.b4m"
 theory integer <<< "std/integer.b4m"
 theory embedding <<< "std/integer/embedding.b4m"
 theory peano <<< "std/peano.b4m"
-theory natural_power <<< "std/group/natural-power.b4m"
-theory integer_power <<< "std/group/integer-power.b4m"
+theory definition <<< "std/group/power/definition.b4m"
 
 // -- the group structure ----------------------------------------------------
 
@@ -51,29 +53,23 @@ fact mulZeroRight = integer.mulZeroRight
 fact mulSuccRight = integer.mulSuccRight
 fact mulPrevRight = integer.mulPrevRight
 
-// -- the natural power, and ℕ inside ℤ --------------------------------------
+// -- ℕ inside ℤ ---------------------------------------------------------------
 
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
 oper succNat = peano.succ
-pred nonneg = integer.nonneg
 oper toInt = embedding.toInt
 fact toIntZero = embedding.toIntZero
 fact toIntSucc = embedding.toIntSucc
-fact everyNonnegIsAnImage = embedding.everyNonnegIsAnImage
-fact inductionOnNat = peano.induction
-oper naturalPower = natural_power.power
-fact naturalPowerZero = natural_power.powerZero
-fact naturalPowerSucc = natural_power.powerSucc
 
 // -- group powers over a ℤ exponent -----------------------------------------
 
-// The definition and these three facts are `std/group/integer-power.b4m`'s. They are named here as
+// The definition and these three facts are `std/group/power/definition.b4m`'s. They are named here as
 // aliases, so a carrier with its own ℤ power discharges them in its model.
-oper power = integer_power.power
-fact powerZero = integer_power.powerZero
-fact powerSucc = integer_power.powerSucc
-fact powerPrev = integer_power.powerPrev
+oper power = definition.power
+fact powerZero = definition.powerZero
+fact powerSucc = definition.powerSucc
+fact powerPrev = definition.powerPrev
 
 // What this file proves (verified manifest):
 intheory powerOne
@@ -87,8 +83,9 @@ intheory powerProductAbelian
 intheory inverseOfIdentity
 intheory powerOfIdentity
 intheory opMiddleSwap
-intheory powerAtANaturalIsTheNaturalPower
-intheory powerAtANonnegativeIsANaturalPower
+intheory powerAtNaturalZero
+intheory powerAtNaturalSucc
+intheory powerAtNaturalOfACommutingProduct
 
 // -- sanity: g^1 = g -------------------------------------------------------
 // ONE = succ(ZERO), so g^1 = g^(succ 0) = op(g^0, g) = op(E, g) = g.
@@ -906,111 +903,65 @@ proof
     [using instantiation induction((fun n: Int => power(E, n) = E)) base-case successor-step-all-k predecessor-step-all-k]
 qed
 
-// -- at a nonnegative exponent the power is the natural power ----------------
+// -- at a natural exponent, the monoid's power ------------------------------------------------------
+define powerAtNatural(g, n) = power(g, toInt(n))
 
-// g^n is the natural power g^n at every natural n, by induction on n: both begin at E and both
-// step by one factor of g on the right.
-theorem powerAtANaturalIsTheNaturalPower: forall g: Group; forall n: Nat;
-  power(g, toInt(n)) = naturalPower(g, n)
+theorem powerAtNaturalZero: forall g: Group; powerAtNatural(g, ZERO_NAT) = E
 proof
-  @generalize-g |
-    fix g: Group {
-      @zero-is-zero |
-        toInt(ZERO_NAT) = ZERO
-        [by cite toIntZero]
-      @integer-zeroth-power |
-        power(g, ZERO) = E
-        [using specialize powerZero(g)]
-      @natural-zeroth-power |
-        naturalPower(g, ZERO_NAT) = E
-        [using specialize naturalPowerZero(g)]
-      @base-case |
-        power(g, toInt(ZERO_NAT)) = naturalPower(g, ZERO_NAT)
-        [using simplify zero-is-zero integer-zeroth-power natural-zeroth-power]
-      @generalize-k |
-        fix k: Nat {
-          @given-at-k |
-            assume power(g, toInt(k)) = naturalPower(g, k) {
-              @inductive-hypothesis |
-                power(g, toInt(k)) = naturalPower(g, k)
-                [by hypothesis given-at-k]
-              @the-exponent-steps |
-                toInt(succNat(k)) = succ(toInt(k))
-                [using specialize toIntSucc(k)]
-              @the-integer-power-steps |
-                power(g, succ(toInt(k))) = op(power(g, toInt(k)), g)
-                [using specialize powerSucc(g, toInt(k))]
-              @the-natural-power-steps |
-                naturalPower(g, succNat(k)) = op(naturalPower(g, k), g)
-                [using specialize naturalPowerSucc(g, k)]
-              @conclusion-at-succ-k |
-                power(g, toInt(succNat(k))) = naturalPower(g, succNat(k))
-                [using simplify the-exponent-steps the-integer-power-steps the-natural-power-steps inductive-hypothesis]
-            }
-          @conclusion-step |
-            power(g, toInt(k)) = naturalPower(g, k) -> power(g, toInt(succNat(k))) = naturalPower(g, succNat(k))
-            [by discharge given-at-k]
-        }
-      @induction-step |
-        forall k: Nat; power(g, toInt(k)) = naturalPower(g, k) -> power(g, toInt(succNat(k))) = naturalPower(g, succNat(k))
-        [by generalize generalize-k]
-      @conclusion-for-every-n |
-        forall n: Nat; power(g, toInt(n)) = naturalPower(g, n)
-        [using instantiation inductionOnNat((fun k: Nat => power(g, toInt(k)) = naturalPower(g, k))) base-case induction-step]
-    }
+  @zeroth |
+    forall g: Group; power(g, ZERO) = E
+    [by cite powerZero]
+  @zero-is-zero |
+    toInt(ZERO_NAT) = ZERO
+    [by cite toIntZero]
   @conclusion |
-    forall g: Group; forall n: Nat; power(g, toInt(n)) = naturalPower(g, n)
-    [by generalize generalize-g]
+    forall g: Group; powerAtNatural(g, ZERO_NAT) = E
+    [by rewrite zero-is-zero zeroth]
 qed
 
-// The same fact read from ℤ: a nonnegative n is some natural k, and g^n is the natural power g^k.
-theorem powerAtANonnegativeIsANaturalPower: forall g: Group; forall n: Int;
-  nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+theorem powerAtNaturalSucc: forall g: Group; forall n: Nat; powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
 proof
   @generalize-g |
     fix g: Group {
       @generalize-n |
-        fix n: Int {
-          @given-nonneg |
-            assume nonneg(n) {
-              @n-is-nonneg |
-                nonneg(n)
-                [by hypothesis given-nonneg]
-              @n-is-an-image |
-                exists k: Nat; toInt(k) = n
-                [using specialize everyNonnegIsAnImage(n) n-is-nonneg]
-              @open-the-image |
-                unpack k: Nat from n-is-an-image {
-                  @k-is-n |
-                    toInt(k) = n
-                    [by hypothesis open-the-image]
-                  @at-the-image |
-                    power(g, toInt(k)) = naturalPower(g, k)
-                    [using specialize powerAtANaturalIsTheNaturalPower(g, k)]
-                  @at-n |
-                    power(g, n) = naturalPower(g, k)
-                    [by rewrite k-is-n at-the-image]
-                  @both |
-                    toInt(k) = n and power(g, n) = naturalPower(g, k)
-                    [using tautology k-is-n at-n]
-                  @conclusion-some-natural-exponent |
-                    exists m: Nat; toInt(m) = n and power(g, n) = naturalPower(g, m)
-                    [by witness(k) both]
-                }
-              @conclusion-at-n |
-                exists m: Nat; toInt(m) = n and power(g, n) = naturalPower(g, m)
-                [by unpacked open-the-image]
-            }
-          @conclusion-when-nonneg |
-            nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
-            [by discharge given-nonneg]
+        fix n: Nat {
+          @the-image-steps |
+            toInt(succNat(n)) = succ(toInt(n))
+            [using specialize toIntSucc(n)]
+          @the-power-steps |
+            power(g, succ(toInt(n))) = op(power(g, toInt(n)), g)
+            [using specialize powerSucc(g, toInt(n))]
+          @conclusion-at-n |
+            powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
+            [by rewrite the-image-steps the-power-steps]
         }
       @conclusion-for-every-n |
-        forall n: Int; nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+        forall n: Nat; powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
         [by generalize generalize-n]
     }
   @conclusion |
-    forall g: Group; forall n: Int;
-      nonneg(n) -> (exists k: Nat; toInt(k) = n and power(g, n) = naturalPower(g, k))
+    forall g: Group; forall n: Nat; powerAtNatural(g, succNat(n)) = op(powerAtNatural(g, n), g)
     [by generalize generalize-g]
+qed
+
+model GroupIsAMonoidWithPowers {
+  monoid.Monoid: Group
+  monoid.E: E
+  monoid.op: op
+  monoid.opIsAssociative <- opIsAssociative
+  monoid.opIdentityLeft <- opIdentityLeft
+  monoid.opIdentityRight <- opIdentityRight
+  monoid_power.power: powerAtNatural
+  monoid_power.powerZero <- powerAtNaturalZero
+  monoid_power.powerSucc <- powerAtNaturalSucc
+}
+
+// (g·h)^n = g^n · h^n for elements that commute, at a natural exponent. The group need not be abelian.
+theorem powerAtNaturalOfACommutingProduct: forall g, h: Group;
+  op(g, h) = op(h, g) -> (forall n: Nat; powerAtNatural(op(g, h), n) = op(powerAtNatural(g, n), powerAtNatural(h, n)))
+proof
+  @conclusion |
+    forall g, h: Group;
+      op(g, h) = op(h, g) -> (forall n: Nat; powerAtNatural(op(g, h), n) = op(powerAtNatural(g, n), powerAtNatural(h, n)))
+    [using model(GroupIsAMonoidWithPowers) monoid_power.powerOfACommutingProduct]
 qed

@@ -1472,8 +1472,9 @@ fn emitWeakening(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.In
 ///   - `.conj` discharge a conjunction TREE: `and` → push `.and_fold` + `.conj`(lhs)+`.conj`(rhs);
 ///     leaf → `.solve` it.
 ///   - `.and_fold` / `.mp_chain` COMBINE: pop child SRefs, emit both / the modus_ponens chain.
-/// A failed sub-goal sets `failed` (like the recursion's `orelse return null`), abandoning the
-/// driver (any steps already emitted are orphaned — exactly as the recursion left them).
+///   - `.or_intro` COMBINE: pop the one side proved, introduce the disjunction.
+/// A failed sub-goal sets `failed`: the driver resumes at the latest untried side of a disjunction,
+/// and with none left abandons the driver (any steps already emitted are orphaned — exactly as the recursion left them).
 fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?kernel.SRef {
     var scratch = scratch_arenas.borrow();
     defer scratch.release();
@@ -1483,15 +1484,30 @@ fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?
         solve: TermId, // discharge a single guard goal g
         conj: TermId, // discharge a conjunction tree f (fold of leaf solves)
         and_fold: TermId, // pop 2 child SRefs → both(f) → push
+        or_intro: struct { g: TermId, left: bool }, // pop the chosen side's SRef → either_lhs/either_rhs → push
         mp_chain: struct { cur: kernel.SRef, cur_formula: TermId, g: TermId, nprem: usize }, // pop nprem premise SRefs → cite-elim'd `cur` mp'd down to g
     };
     var work: std.ArrayList(Op) = .empty;
     var results: std.ArrayList(kernel.SRef) = .empty;
+    // A disjunction needs ONE side. The left is tried first; this records the state to resume from
+    // with the right, should anything the left needs fail.
+    const Alternative = struct { work: []const Op, results: []const kernel.SRef, g: TermId };
+    var alternatives: std.ArrayList(Alternative) = .empty;
     var failed = false;
     try work.append(a, .{ .solve = g0 });
 
-    while (work.pop()) |op| {
-        if (failed) break;
+    while (true) {
+        if (failed) {
+            const alt = alternatives.pop() orelse break;
+            failed = false;
+            work.clearRetainingCapacity();
+            try work.appendSlice(a, alt.work);
+            results.clearRetainingCapacity();
+            try results.appendSlice(a, alt.results);
+            try work.append(a, .{ .or_intro = .{ .g = alt.g, .left = false } });
+            try work.append(a, .{ .solve = self.pool.get(alt.g).bin.rhs });
+        }
+        const op = work.pop() orelse break;
         switch (op) {
             .solve => |g| {
                 // what the proof KNOWS, by identity — the only local source.
@@ -1516,6 +1532,18 @@ fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?
                     try work.append(a, .{ .conj = g });
                     continue;
                 }
+                // A disjunction the transfer injected: `nonzero(a) or nonneg(n)` on F*, where the
+                // sort's own guard is one side. Only under a model: a written proof states its guards.
+                if (self.model != InternPool.Index.none and self.model != .universe and n == .bin and n.bin.op == .or_op) {
+                    try alternatives.append(a, .{
+                        .work = try a.dupe(Op, work.items),
+                        .results = try a.dupe(kernel.SRef, results.items),
+                        .g = g,
+                    });
+                    try work.append(a, .{ .or_intro = .{ .g = g, .left = true } });
+                    try work.append(a, .{ .solve = n.bin.lhs });
+                    continue;
+                }
                 failed = true; // undischargeable
             },
             .conj => |f| {
@@ -1533,6 +1561,10 @@ fn dischargeGoal(self: *Prove, kb: kernel.BlockId, loc: u32, g0: TermId) Error!?
                 const r = results.pop().?;
                 const l = results.pop().?;
                 try results.append(a, try self.emitSynthetic(kb, loc, f, .{ .both = .{ .left = l, .right = r } }));
+            },
+            .or_intro => |o| {
+                const side = results.pop().?;
+                try results.append(a, try self.emitSynthetic(kb, loc, o.g, if (o.left) .{ .either_lhs = side } else .{ .either_rhs = side }));
             },
             .mp_chain => |mc| {
                 // the nprem premise SRefs are the top of `results`, in premise order (premise 0
