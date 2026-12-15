@@ -505,7 +505,10 @@ fn indexSteps(
                 // `[by definition(N) f]` and `[using import(I) definition(N) f]` name a SYMBOL
                 // whose clause N is cited — not a fact, so not a citation this index records
                 const cites_a_clause = std.mem.eql(u8, rule, "definition") or cl.definition_arm != null;
-                if (!cites_a_clause) for (cl.refs) |r| try note(arena, p, r, ns, labels, base);
+                // an `import(I)` ref names a fact in I's namespace, never a step label — the
+                // other theory rules (`arithmetic(I) a b`) DO take labels as refs
+                const ref_labels = if (std.mem.eql(u8, rule, "import")) null else labels;
+                if (!cites_a_clause) for (cl.refs) |r| try note(arena, p, r, ns, ref_labels, base);
                 if (cl.schema) |sc| if (schemaIsRef(rule)) try note(arena, p, sc, null, labels, base);
                 if (cl.fallback) |fb| try note(arena, p, fb, ns, labels, base);
                 if (isAssocRule(rule)) for (cl.args) |a| if (a.* == .name) try note(arena, p, a.name, ns, labels, base);
@@ -652,7 +655,7 @@ const consumer_src =
     \\proof
     \\  @viaRef |
     \\    good(Z)
-    \\    [by cite prov.viaRef]
+    \\    [using import(prov) viaRef]
     \\  @conclusion |
     \\    good(Z)
     \\    [by cite viaRef]
@@ -688,7 +691,7 @@ test "the citation index: a qualified ref resolves through the import table, a l
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const c = (try parseOne(arena, .{ .path = "dir/consumer.b4m", .source = consumer_src }, "std")).?;
-    // the alias, `prov.viaRef` in usesRef's first step, `aliased` in usesAlias — and NOT the
+    // the alias, `import(prov) viaRef` in usesRef's first step, `aliased` in usesAlias — and NOT the
     // bare `viaRef` in usesRef's second step, which spells that proof's own first label
     try testing.expectEqual(@as(usize, 3), c.citations.items.len);
     try testing.expectEqualStrings("dir/provider.b4m", c.citations.items[0].ref.file);

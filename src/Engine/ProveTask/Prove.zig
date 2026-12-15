@@ -2575,9 +2575,9 @@ fn rekeyArgs(self: *Prove, from: []const StrId, to: []const StrId, args: *const 
 }
 
 /// The `[using import(I) thm]` justification: cite theorem `thm` from import `I`'s file across
-/// the file boundary — the explicit accelerant seam (vs. a bare `[by cite I.thm]` qualified
-/// citation, which is identical mechanically today; the accelerant is the trust boundary a
-/// future `--fast` scopes to). The read pass resolved `I` (ident) + demanded `thm` in I's
+/// the file boundary — the explicit accelerant seam, and the only cross-file citation (a
+/// qualified `[by cite I.thm]` is a parse error); the accelerant is the trust boundary
+/// `--fast` scopes to. The read pass resolved `I` (ident) + demanded `thm` in I's
 /// namespace, so both are ready; look up the fact and cite it. Acceptance is SHAPE-only — the
 /// kernel re-matches `thm`'s formula against the claim (as every `cite_ref` does).
 fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
@@ -2606,7 +2606,7 @@ fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
         // from. Using the span would build `definition{lib.p}{0}`, which matches nothing.
         ftok.name = self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory;
     }
-    // the cited fact, resolved in I's namespace exactly as `[by cite I.thm]` resolves — the
+    // the cited fact, resolved in I's namespace exactly as a qualified reference resolves — the
     // TRANSFER redirect under a model (the read pass demanded the transferred copy in
     // `(model, I's file)`), the axiom overlay, the schema rejection, and the holes/axioms
     // bookkeeping (an axiom reached only through `import(I)` must still show in `--axioms`).

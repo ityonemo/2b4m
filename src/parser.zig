@@ -3185,6 +3185,22 @@ pub const Parser = struct {
                         // directed message comes FIRST, which is what a reader acts on.
                     };
                 }
+                // `cite` IS FOR A FACT IN THIS FILE. A fact from another file is cited through
+                // `import(I)`, the file-boundary seam — one way to do it (user ruling
+                // 2026-12-15, "ban raw fact citations"), so a qualified `cite` is refused and
+                // the message names the form that works.
+                if (std.mem.eql(u8, self.text(rule), "cite")) {
+                    for (out_refs) |r| if (r.qualifier != InternPool.Index.none) {
+                        self.sink.add(self.file, r.start, "a fact from another file is cited with `[using import({s}) {s}]`, not `[by cite {s}.{s}]`", .{
+                            self.interner.?.stringBytes(r.qualifier),
+                            self.interner.?.stringBytes(lexer.tokName(r)),
+                            self.interner.?.stringBytes(r.qualifier),
+                            self.interner.?.stringBytes(lexer.tokName(r)),
+                        }) catch {
+                            self.intern_oom = true;
+                        };
+                    };
+                }
                 return .{ .label = label, .body = .{ .claim = .{
                     .formula = formula,
                     .kind = kw,

@@ -2680,10 +2680,10 @@ test "the step operations address an exercise as well as a theorem" {
         \\proof
         \\  @unused |
         \\    forall n: Nat; n = n
-        \\    [by cite peano.reflexive]
+        \\    [using import(peano) reflexive]
         \\  @conclusion |
         \\    forall n: Nat; n = n
-        \\    [by cite peano.reflexive]
+        \\    [using import(peano) reflexive]
         \\qed
         \\
     ;
@@ -2694,7 +2694,7 @@ test "the step operations address an exercise as well as a theorem" {
     const inserted = try insertStep(arena, deleted.source.?, "reflexive", "conclusion",
         \\@again |
         \\forall n: Nat; n = n
-        \\[by cite peano.reflexive]
+        \\[using import(peano) reflexive]
     );
     try std_testing.expect(inserted.ok);
     try std_testing.expect(std.mem.indexOf(u8, inserted.source.?, "@again") != null);

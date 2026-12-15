@@ -20,7 +20,7 @@ reader actually needs.
 the word invites the wrong reading: the engine rebuild (landed; design/lazy-eval.md) was a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** (k), then the audit surfaces (e)-(f), then (i) LAST — it is the one piece that touches an
+**ORDER:** the audit surfaces (e)-(f), then (i) LAST — it is the one piece that touches an
 accelerant's generated certificate, so it wants a quiet tree. (j) is independent and small.
 
 The audit surfaces:
@@ -95,12 +95,6 @@ before any parsing starts. The engine's `Loader` already does these reads asynch
 depends on nothing but its own bytes, and the citation index is built from tables complete
 before any lookup — so this is a reads-only change: feed parses from the Loader, keep the pass
 sequential. Not the task engine; nothing in a query ever waits on another task's result.
-
-### 1(k). Ban raw fact citations
-
-**Status: USER DIRECTION, not started.** The user's words: "ban raw fact citations". The exact
-surface to ban is not yet
-specified; settle it with the user before building.
 
 ### 1(l). Review std for theories that should be built on one another
 

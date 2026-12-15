@@ -560,18 +560,16 @@ pub fn addTests(
         \\
     );
 
-    // A QUALIFIED CITATION COUNTS. `[by cite base.zeroIsEven]` lexes the dotted name as ONE
-    // token, so matching a ref's raw spelling against a target held under its bare name found
-    // nothing — and that is how most cross-file citation reads (`by cite ns.thm`,
-    // `using model(M) ns.thm`), so the miss hid the majority of real citers: std reported 731
-    // uncited exports where the true figure is 466.
+    // A CROSS-FILE CITATION COUNTS, from another directory. (A qualified ref, as in
+    // `using model(M) ns.thm`, lexes the dotted name as ONE token, so matching a ref's raw
+    // spelling against a target held under its bare name would find nothing.)
     ctx.ok(
         &.{ "query", "cites", "tests/cases/cli/qualified-cite/base.b4m", "tests/cases/cli/qualified-cite" },
         \\zeroEven:
         \\  tests/cases/cli/qualified-cite/base.b4m:14 theorem zeroIsEven:@conclusion
         \\
         \\zeroIsEven:
-        \\  tests/cases/cli/qualified-cite/sub/qualified_cite.b4m:19 theorem evenByQualifiedCite:@conclusion
+        \\  tests/cases/cli/qualified-cite/sub/qualified_cite.b4m:16 theorem evenByQualifiedCite:@conclusion
         \\
     );
 

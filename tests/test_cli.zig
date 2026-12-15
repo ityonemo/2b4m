@@ -611,8 +611,8 @@ pub fn addTests(
     // `.b4m` only: a literate `.md` has no enforced header.
     ctx.fail(&.{ "index", "tests/cases/cli/literate_bad.md" }, "error: index takes a .b4m file; 'tests/cases/cli/literate_bad.md' is a literate document, whose prose drives its declaration order\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "--library" }, "error: --library checks a directory (a library is its whole file set); 'tests/cases/cli/single_theorem.b4m' is a file\n");
-    // an axiom cited through `[using import(I) ax]` is rested on exactly as through
-    // `[by cite I.ax]`: it appears in the citer's `--axioms` report and counts as used for
+    // an axiom cited through `[using import(I) ax]` is rested on exactly as a same-file
+    // `[by cite ax]`: it appears in the citer's `--axioms` report and counts as used for
     // `--library` (regression: the import path once skipped the taint bookkeeping).
     ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint/user.b4m", "--axioms" },
         \\OK: 9 declarations, 1 facts proved

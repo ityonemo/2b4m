@@ -456,7 +456,7 @@ test "scan: kernel-rule refs are local-only (not enumerated); qualified names sp
         \\proof
         \\  @imp |
         \\    peano.impPQ
-        \\    [by cite peano.axImp]
+        \\    [using import(peano) axImp]
         \\  @p |
         \\    P
         \\    [by cite axP]

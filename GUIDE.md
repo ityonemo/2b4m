@@ -772,8 +772,8 @@ qed
 ```
 
 Cite it within its own file exactly like a theorem. Another file may not, by either
-route — naming it through the declaring file's namespace (`[using import(I) helper]`,
-`[by cite I.helper]`), or re-exporting it with a `fact` alias. Both are errors that
+route — naming it through the declaring file's namespace (`[using import(I) helper]`)
+or re-exporting it with a `fact` alias. Both are errors that
 name the lemma and offer the fix: make it a `theorem` where it is declared, and add
 its `intheory` entry.
 
@@ -849,7 +849,7 @@ all: a lemma is demand-driven, so each would need a citation — the opposite of
 point, since nothing should depend on a demonstration.
 
 **The refusal reaches every route a name travels**: a bare in-file citation, a
-qualified `[by cite I.name]`, an `[using import(I) name]`, and a `fact` re-export.
+`[using import(I) name]`, and a `fact` re-export.
 
 ### KEYWORD: fact
 
@@ -1662,7 +1662,9 @@ the simple rules get a one-line leaf too, so every rule name is greppable.
 verbatim; no refs. The goal must be the cited fact's formula exactly (up to
 α-equivalence). KIND-AGNOSTIC: you don't name axiom-vs-theorem — the kernel picks
 its arm by the resolved fact's kind. (`by axiom NAME` / `by theorem NAME` were the
-old forms; they are no longer rule words — use `cite`.)
+old forms; they are no longer rule words — use `cite`.) `cite` names a fact in THIS file; a
+qualified `[by cite I.name]` is an error, and a fact from another file is cited with
+`[using import(I) name]`.
 
 ### RULE: hypothesis
 
@@ -1998,12 +2000,9 @@ theory lib <<< "std/lib.b4m"
 ```
 
 This is the explicit cross-file-citation **accelerant** — the file-boundary trust
-seam, mirroring `model`, and the PREFERRED way to cite an imported theorem: a
-cross-file citation is an accelerated step a future `--fast` can trust as a unit.
-(A qualified `[by cite lib.thm]` also works and is mechanically identical today —
-both resolve the imported fact and the kernel re-matches its formula — but it is a
-re-checked obligation with no accelerant seam; use `using import(I) thm` for cross-
-file citation, and `by cite` for a SAME-file fact.)
+seam, mirroring `model`, and the ONE way to cite an imported fact: a cross-file
+citation is an accelerated step `--fast` can trust as a unit. A qualified
+`[by cite lib.thm]` is an error; `by cite` names a SAME-file fact.
 
 ## The kernel
 

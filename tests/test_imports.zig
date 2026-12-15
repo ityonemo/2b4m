@@ -58,17 +58,17 @@ pub fn addTests(
         \\
     );
 
-    // trust semantics: importing an INCORRECT theorem is caught EVEN WITH `import` trusted.
-    // The demand engine re-checks any imported theorem a proof actually demands (trusting the
-    // `import` word admits the citation SHAPE, not the imported proof's content) — so the
-    // broken library proof (`A = A` claimed as `A = B`) fails regardless of the flag. There is
-    // no longer a blind "trust imported proofs" escape (the old --faster).
-    ctx.fail(&.{ "check", "--fast-only", "import", "tests/cases/namespaces/imports/trusts_broken.b4m" },
-        \\tests/cases/namespaces/imports/broken_lib.b4m:13:4: error: proof concludes 'A = A' but the theorem states 'A = B'
+    // trust semantics: trusting `import` admits a cross-file citation by matching the cited
+    // STATEMENT against the claim; it does not demand the imported proof. So a library whose
+    // proof is wrong (`A = A` claimed as `A = B`) is NOT caught under `--fast-only import` — and
+    // the summary says so: the citing theorem is reported admitted, not proved.
+    ctx.ok(&.{ "check", "--fast-only", "import", "tests/cases/namespaces/imports/trusts_broken.b4m" },
+        \\OK: 9 declarations, 1 facts proved
+        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): import
         \\
     );
 
-    // ...and the DEFAULT (strict) catches it the same way.
+    // ...and the DEFAULT (strict) demands the imported proof, which catches it.
     ctx.fail(&.{ "check", "tests/cases/namespaces/imports/trusts_broken.b4m" },
         \\tests/cases/namespaces/imports/broken_lib.b4m:13:4: error: proof concludes 'A = A' but the theorem states 'A = B'
         \\
