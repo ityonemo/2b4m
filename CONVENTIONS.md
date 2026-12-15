@@ -52,7 +52,8 @@ A sort name is a noun phrase that ends in the noun saying what its elements are.
   sort is.
 - **A carved-out sort (`sort X = Parent where …`) ends in its parent, pluralized:**
   `NonNegInts`, `IntRats`, `NatReals`, `RatReals`, `InvertibleFns`, `FiniteSupportPerms`,
-  `NotMinusOneReals`, `HElements`. Every other sort is singular.
+  `NotMinusOneReals`, `HElements`. Every other sort is singular. The exception is `SubGroup`,
+  the elements of a subgroup, since `SubGroups` would read as many subgroups.
 - **A thing made of something is named after it, then what it is:** `RatPoly`, `RealSeq`,
   `ZnPair`, `PointRelation`.
 - **Notation stays as written**, after the carrier: `Zn`, `Rn`, `RStar`, `QStar`, `CStar`,
