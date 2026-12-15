@@ -49,8 +49,8 @@ transferred proofs say, and a reader sees which theory is being modelled. A line
 spelling alone. One model may map names from several theories; each is named at its own root.
 
 - **A theorem is discharged at its first alias.** A model cannot map a theorem where it is proved, so
-  a laws file names the facts its carriers supply (`fact powerZero = definition.powerZero`), and the
-  model names that file: `field_power.powerZero <- powerZero`.
+  a laws file names the facts its carriers supply (`fact mulOneRight = field.mulOneRight`), and the
+  model names that file: `field_power.mulOneRight <- mulOneRight`.
 - **If the root does not have the name, ask whether it should.** A sort, symbol or law that carriers
   keep supplying through a theory further up usually belongs in the lower one.
 - **The exception is a source used in two roles**, where the root has two images and each alias takes
