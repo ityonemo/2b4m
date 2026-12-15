@@ -333,3 +333,14 @@ unions as ordinary work rather than a blocker.
 - **A PAINPOINTS renumbering pass**, to run with the docs audit in entry 3 rather than
   piecemeal. Addressed entries are deleted and not renumbered, so the sequence has gaps; the
   numbers are stable ledger identifiers and nothing outside that file should cite them.
+
+- **`2b4m edit prune` reverts a good edit.** On `std/peano/monus.b4m` (before its aliases were
+  trimmed) prune removed 16 uncited aliases, then its own re-check failed with "this step cites
+  a fact the model does not discharge" at four steps of `std/monoid/monus.b4m`, and it reverted.
+  The same pruned file passes a fresh `2b4m check` every time, and so does removing all 16 by
+  hand. So prune's in-process re-check disagrees with a cold `check` after a model transfer:
+  likely stale model or synthetic state carried over from the pre-edit load. Reproduce by
+  restoring those 16 aliases (`git show 0f4c442a^:std/peano/subtraction.b4m` has the
+  vocabulary block) and running `2b4m edit prune std/peano/monus.b4m`. Its "kept N aliases —
+  pruning them broke the strict check" message on `std/peano/subtraction.b4m` may be the same
+  bug for some of them.
