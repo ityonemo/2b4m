@@ -62,6 +62,21 @@ A sort name is a noun phrase that ends in the noun saying what its elements are.
 - **Notation stays as written**, after the carrier: `Zn`, `Rn`, `RStar`, `QStar`, `CStar`,
   `FStar`.
 
+## Predicate names
+
+A predicate reads as a statement about its first argument, and is generally `isX`, `hasX` or
+`inX`:
+
+- `isX` or `isAX`: `isNotMinusOne`, `isAGcd`, `isContinuousAt`.
+- `hasX`: `hasCount`, `hasUnboundedPeaks`.
+- `inX` for membership: `inKernel`, `inRelation`.
+- A very well known word stays bare: `nonzero`, `nonneg`, `injective`, `reflexive`,
+  `lessThan`, `member`, `converges`.
+- With three or four parameters the name typically has an active verb (`straddles`,
+  `coversInterval`, `tracesAlong`); `is`, `has` and `in` are fine too.
+- A strange name generally belongs to a predicate used in one file (`cosIsPositiveUpTo`):
+  its oddness is the sign not to use it elsewhere.
+
 ## Abbreviations
 
 Names are spelled out: `diagonalUpTo`, `leftMultiplication`, `opIsAssociative`,
