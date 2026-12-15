@@ -228,9 +228,9 @@ where a bare numeral could satisfy either, which is the one place to read twice.
 
 **A MODEL MAPS SPELLINGS — NAME THE ROOT.** A `model` block maps the `(namespace, name)`
 pairs it writes; an alias follows the name it aliases, and nothing else moves. So a block that
-models `group` names `group.Grp`, `group.op`, `group.opAssoc` — not `group_power.Grp` or
+models `group` names `group.Group`, `group.op`, `group.opIsAssociative` — not `group_power.Group` or
 `subgroup.grpAssoc`, which move only that spelling and leave `group.b4m`'s own proofs, re-proved
-under the model, at `Grp` (PAINPOINTS 48). Naming an alias ALONE is the two-roles trick: one
+under the model, at `Group` (PAINPOINTS 48). Naming an alias ALONE is the two-roles trick: one
 entity under two spellings in a source file, a model moving one of them (`std/real/exp.b4m`'s
 value role versus its magnitude role). Reach for it only when that is what you mean.
 
@@ -260,7 +260,7 @@ for ℕ's own arithmetic, and a caller with no model in sight should reach for t
 parameter (`G`, `H`, `Value`), or a genuinely new sort (the `Seq`/`Poly`/`Quot` families).
 What is NOT legitimate is re-declaring a sort another theory already owns:
 `std/subgroup.b4m` used to declare its own abstract parent group and re-prove seven group
-theorems verbatim, and aliasing `group.Grp` instead removed 255 lines.
+theorems verbatim, and aliasing `group.Group` instead removed 255 lines.
 
 **Verify a dependency cycle before claiming one.** The subgroup/group "inversion" was
 defended as cycle-avoidance; the cycle did not exist.

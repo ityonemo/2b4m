@@ -27,19 +27,31 @@ The carriers are `Nat`, `Int`, `Rat`, `Real` and `Complex`, never `N`, `Z`, `Q`,
 the clash with ℤ_n is settled then (`Z_SUB_N` for ℤ_n is the likely split).
 
 A sort built on a carrier is a noun phrase, carrier first: `RatPoly`, `RealStar`,
-`ComplexPoly`.
+`ComplexPoly`. This covers every derived sort:
+
+- a sort carved out of a carrier: `RatInteger`, `RatNatural`, `RealRational`, `IntNonNeg`,
+  `ZnUnits`, `FnInvertible`, `PermFiniteSupport`
+- a quotient, named for what it is taken by: `HQuot`, `NQuot`, `HNQuot`
+
+## Abbreviations
+
+Names are spelled out: `diagonalUpTo`, `leftMultiplication`, `opIsAssociative`,
+`PointRelation`. A short form stays where it is the established name of the thing: the
+carriers, `Fn`, `Seq`, `Perm`, `Poly`, `Quot`, `op`.
 
 ## One-letter sorts
 
 A one-letter sort is reserved for several abstract structures side by side, as in the two
 sides of a homomorphism or isomorphism (`G`, `H`; `R` → `S`). A file about one structure
-names its sort after the structure (`Ring`, `Field`, `Grp`).
+names its sort after the structure (`Ring`, `Field`, `Group`), and this includes a file
+about one structure and its quotients.
 
 ## The subscript rule
 
 A symbol specialized to a structure is its head word followed by the structure's sort, the
 way notation writes 0_R, +_ℕ and <_ℝ. The suffix is the sort's own name, so there is
-nothing to choose. It applies to every symbol:
+nothing to choose, with one exception: the suffix for `Group` is `Grp` (`opGrp`, `ONE_GRP`).
+It applies to every symbol:
 
 - constants: `ZERO_NAT`, `ONE_RING`, `ZERO_A`, `ZERO_RAT_POLY`
 - operations and predicates: `addNat`, `lessThanReal`, `coeffRatPoly`

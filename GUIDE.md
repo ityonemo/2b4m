@@ -1132,11 +1132,11 @@ citable at your sort.
 theory group <<< "std/group.b4m"
 
 model AdditiveGroup {
-  group.Grp:      Rat               // `:` — a sort interpretation
+  group.Group:      Rat               // `:` — a sort interpretation
   group.E:        ZERO              // `:` — primitives: source symbol : local symbol
   group.op:       add
   group.inverse:  neg
-  group.opAssoc   <- addIsAssociative  // `<-` — an axiom obligation discharged by a local fact
+  group.opIsAssociative   <- addIsAssociative  // `<-` — an axiom obligation discharged by a local fact
   // ... one `<-` line per remaining group axiom
 }
 ```
@@ -1147,7 +1147,7 @@ useful for regression tests and test probes.)
 There is **no header of any kind** — a `model` is just its mappings, a bag of
 overloads. Two line forms, distinguished by operator:
 - **`source : target`** — INTERPRET a source sort or symbol as a local one (a
-  sort-mapping like `group.Grp: Rat` is just one more overload in the bag). The
+  sort-mapping like `group.Group: Rat` is just one more overload in the bag). The
   target's arity/sort-shape must be compatible with the source's.
 - **`source <- localFact`** — DISCHARGE a source axiom obligation with a local
   axiom or theorem whose formula, seen through the mapping, *is* that axiom.
@@ -1161,10 +1161,10 @@ then `src.ax <- t`.
 **What a mapping names: a SPELLING.** A model maps `(namespace, name)` pairs — the
 spellings its block writes — and nothing else. The spelling you name moves; a name that
 *aliases* it follows, one hop at a time; every other spelling, the ROOT declaration
-included, denotes itself. So **name the root** (`group.Grp: Perm`) when the whole
+included, denotes itself. So **name the root** (`group.Group: Perm`) when the whole
 structure should move: every alias anywhere above it follows. Naming only an alias
-(`subgroup.Grp: Perm`) moves that spelling alone — proofs in `group.b4m` re-proved under
-the model keep `Grp`, and the first citation across the two fails with a sort mismatch.
+(`subgroup.Group: Perm`) moves that spelling alone — proofs in `group.b4m` re-proved under
+the model keep `Group`, and the first citation across the two fails with a sort mismatch.
 That narrowness is a feature: a source file can use ONE entity in TWO ROLES under two
 spellings (`real.Real` as the values a series takes and as the magnitudes bounding it),
 and a model moves one role by naming only its spelling. Facts obey the same rule: a
@@ -1183,10 +1183,10 @@ worked case.
 
 **Guarded models — mapping onto a refined (subset) sort.**
 A model is **GUARDED** (relativized to a subset) exactly when a sort-mapping's
-target is a **predicated sort** — e.g. `group.Grp: GrpH` where
-`sort GrpH = Grp where inH`. Each transferred theorem is then RELATIVIZED — a
+target is a **predicated sort** — e.g. `group.Group: GrpH` where
+`sort GrpH = Group where inH`. Each transferred theorem is then RELATIVIZED — a
 `inH(x) ->` guard is injected at every binder over the mapped sort (a
-multi-qualifier sort `Grp where inH and inK` injects the **conjunction**
+multi-qualifier sort `Group where inH and inK` injects the **conjunction**
 `(inH(x) and inK(x)) ->`). Re-running the source proof, an instantiation at a
 witness `t` owes `inH(t)`; the model must supply the fact that establishes it. It
 does so by NOMINATING dischargers, right on the `:` symbol-map that introduces the
@@ -1209,18 +1209,18 @@ source axiom mapped to itself is auto-WEAKENED (`∀a; P ⊢ ∀a; inH(a) -> P`)
 hand-written relativized copy needed.
 
 ```2b4m
-// the subgroup H ⊆ G is a group: map group's sort onto `Grp where inH`, nominate
+// the subgroup H ⊆ G is a group: map group's sort onto `Group where inH`, nominate
 // the membership facts, and the whole group corpus transfers relativized to H.
-sort GrpH = Grp where inH
+sort GrpH = Group where inH
 axiom identityInH: inH(E)
-axiom invClosed:   forall a: Grp; inH(a) -> inH(inverse(a))
+axiom invClosed:   forall a: Group; inH(a) -> inH(inverse(a))
 
 model SubgroupIsGroup {
-  group.Grp:     GrpH
+  group.Group:     GrpH
   group.E:       E(identityInH)          // const → base fact
   group.op:      op -| opClosed           // oper → closure fact
   group.inverse: inverse -| invClosed
-  group.opAssoc  <- group.opAssoc         // unconditional axiom, auto-weakened
+  group.opIsAssociative  <- group.opIsAssociative         // unconditional axiom, auto-weakened
 }
 ```
 
@@ -1228,16 +1228,16 @@ To discharge an obligation by transferring a theorem THROUGH another model, forw
 it with a one-line lemma and discharge with that:
 
 ```2b4m
-lemma hOpAssoc: forall a, b, c: H; op(op(a, b), c) = op(a, op(b, c))
+lemma hOpIsAssociative: forall a, b, c: H; op(op(a, b), c) = op(a, op(b, c))
 proof
   @conclusion |
     forall a, b, c: H; op(op(a, b), c) = op(a, op(b, c))
-    [using model(HSubGroup) subgroup.opAssoc]
+    [using model(HSubGroup) subgroup.opIsAssociative]
 qed
 
 model HGroup {
   …
-  group.opAssoc <- hOpAssoc
+  group.opIsAssociative <- hOpIsAssociative
 }
 ```
 
@@ -1264,7 +1264,7 @@ inferred from that sort's qualifier:
 ```2b4m
 sort NonzeroRat = Rat where nonzero   // the refined (predicated) sort
 model MultiplicativeGroup {
-  group.Grp:      NonzeroRat          // predicated target → the model is guarded by `nonzero`
+  group.Group:      NonzeroRat          // predicated target → the model is guarded by `nonzero`
   group.op:       mul
   group.E:        ONE
   group.inverse:  reciprocal
@@ -1272,9 +1272,9 @@ model MultiplicativeGroup {
 }
 ```
 
-Mapping `group.Grp` onto the predicated `NonzeroRat` (= `Rat where nonzero`) makes
+Mapping `group.Group` onto the predicated `NonzeroRat` (= `Rat where nonzero`) makes
 the model guarded: every transferred theorem picks up a `nonzero(...)` guard on each
-of its bound variables (a `forall a: Grp; P(a)` becomes `forall a: Rat; nonzero(a)
+of its bound variables (a `forall a: Group; P(a)` becomes `forall a: Rat; nonzero(a)
 -> P(a)`), and the local facts discharging the axioms must carry the same guards.
 The guard is a **single unary predicate** over the mapped sort; for a compound
 condition, `pred`-declare it (and, once where-reification lands, a `define` too).
@@ -1311,7 +1311,7 @@ theorem:
 
 ```2b4m
 model NonNegInt {
-  peano.Nat: NonNeg          // NonNeg = Int where non_neg  (guards the transfer)
+  peano.Nat: IntNonNeg          // IntNonNeg = Int where non_neg  (guards the transfer)
   peano.succ: succ
   // ... axiom obligations ...
   peano.induction: nonnegInduction
@@ -1348,7 +1348,7 @@ counting notion. Which route you take depends only on what the thing being count
 |---|---|
 | a `Set` of `Element` | `std/set/finite.b4m` directly — `size`, `hasSize`, `isFinite` |
 | a structure whose carrier IS `element.Element` | model `std/group/size.b4m`'s pattern: declare the structure on `Element`, model the abstract theory onto it, and `size` applies natively. A subobject is a `Set` VALUE, so it can be QUANTIFIED over |
-| a subobject of a carrier that is NOT `Element` (`group.Grp`, `Perm`, `Zn`, `Quot`, …) | model **`std/sized.b4m`**: supply `embed: Carrier => Element` + its injectivity, and the subobject's IMAGE is a countable `Set`. `std/group/sized-group.b4m` does this at `group.Grp` |
+| a subobject of a carrier that is NOT `Element` (`group.Group`, `Perm`, `Zn`, `Quot`, …) | model **`std/sized.b4m`**: supply `embed: Carrier => Element` + its injectivity, and the subobject's IMAGE is a countable `Set`. `std/group/sized-group.b4m` does this at `group.Group` |
 
 **Why the third route exists, and why it is not optional.** `finite.b4m` is single-sorted by
 design: `hasSize(a, n)` is "equinumerous with `segment(n)`", and `segment` embeds ℕ *into the
@@ -1374,7 +1374,7 @@ subobjects with nothing restated. A consumer's theorems are then one line each:
 **The LISTING encoding is the legacy route for PROOFS, and a peer for STATEMENTS.**
 `std/group/lagrange.b4m` and `std/group/coset.b4m` encode `|G| = n` as `listsTheGroup(v, n)`
 — a sequence of n distinct entries covering the group — because before `sized.b4m` there was
-no way to count `group.Grp`. Those proofs stand; do not rewrite them, and prefer `size`
+no way to count `group.Group`. Those proofs stand; do not rewrite them, and prefer `size`
 vocabulary for new results.
 
 **When a result must hold in BOTH worlds, state it against `std/counted.b4m`.** That is the
@@ -2198,10 +2198,10 @@ commutativity. This is what you reach for in **non-commutative** algebra (group
 theory: rearranging `(ab)c` ↔ `a(bc)`), where `assoc_commut` does not apply.
 
 ```2b4m
-// a custom group operator `op` with its associativity axiom `opAssoc`
+// a custom group operator `op` with its associativity axiom `opIsAssociative`
 @rearrange |
   op(op(op(a, b), c), d) = op(a, op(b, op(c, d)))
-  [using assoc(opAssoc)]
+  [using assoc(opIsAssociative)]
 ```
 
 **The associativity lemma is REQUIRED** — there is no bare form and no

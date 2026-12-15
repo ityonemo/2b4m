@@ -15,7 +15,7 @@ long generation session — chiefly **proof labels**. When writing or reviewing 
 (e.g. an AATA textbook chapter into `aata/`), use discretion to match the
 source's own formatting where it conflicts with a convention — the book's
 notation is the point. This overrides the *naming* rules in particular: alias
-to the source's symbols (`sort G = group.Grp`, `oper inv = group.inverse`,
+to the source's symbols (`sort G = group.Group`, `oper inv = group.inverse`,
 `const e = group.E`), keep its one-letter variables, and mirror its theorem
 names. It does NOT excuse bad **labels** — the dump test still holds; a
 transcribed proof's own `@labels` are yours to write well regardless of the
@@ -121,7 +121,7 @@ prohibited-forms list.
   one letter only for conventional scalars (`a,b,m,n` Nat; `i,j,k` indices). A
   theory's element-domain sort (the underlying individuals it quantifies over —
   set members, function points, relation relata) is preferably **`Element`**, not
-  the structure's own sort (`Set`/`Grp`/`Int` stay themselves); older
+  the structure's own sort (`Set`/`Group`/`Int` stay themselves); older
   `Universe` spellings are reconciled, don't retrofit.
 - **Proof variables**: no shadowing (checker-enforced); when generalizing a
   statement binder, reuse the statement's own binder name; induction variable is
@@ -191,7 +191,7 @@ prohibited-forms list.
 - A one-letter SORT is reserved for several
   abstract structures side by side — the two sides of a homomorphism or
   isomorphism (`G`, `H`, `K`; `R` → `S`). A file about ONE structure names its
-  sort after the structure (`Ring`, `Field`, `Grp`) and keeps the name it
+  sort after the structure (`Ring`, `Field`, `Group`) and keeps the name it
   inherits rather than renaming it to a letter.
 - **Aliasing a name two theories both use** (`lessThan`, `add`, `ZERO`): the
   file's OWN SUBJECT takes the primary (bare) name and the visitor gets the

@@ -70,11 +70,8 @@ category and is now (i) below.
 The rules are in `CONVENTIONS.md` and the corpus follows them, apart from these, which need
 a ruling:
 
-- **Abbreviations:** `diagUpTo`, `triUpTo`, `magSumUpTo`, `revProductUpTo`, `lam`, `CRPair`
-  / `crPair` / `crFst` / `crSnd`, `homPair` / `homFst` / `homSnd`, and facts such as
-  `opAssoc`, `grpAssoc`, `invInvolution`.
-- **Word choices:** `Units` (`ZnUnits`?), `PermG`, `tick`, `reduce`, `permHasOrder`, `power`
-  in the real polynomial file, `mulAddDistribLeft` (`mulDistributesOverAddLeft`?).
+- **Word choices:** `tick`, `reduce`, `permHasOrder`, `power` in the real polynomial file,
+  `mulAddDistribLeft` (`mulDistributesOverAddLeft`?).
 - **Occupied names:** `invProduct` and `invOfProduct` both want `inverseOfProduct`, which
   their files already declare.
 - **`design/conventions.md`** still names an import after its full path; reconcile it with
