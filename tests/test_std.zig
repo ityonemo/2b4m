@@ -22,8 +22,9 @@ pub fn addTests(
 
     ctx.okSilent(&.{ "check", "std/peano/ordering.b4m" });
 
-    // truncated subtraction + the gcd measure lemma (Euclid foundation)
+    // guarded subtraction + the gcd measure lemma (Euclid foundation), and truncated subtraction
     ctx.okSilent(&.{ "check", "std/peano/subtraction.b4m" });
+    ctx.okSilent(&.{ "check", "std/peano/monus.b4m" });
 
     // divisibility, the guarded Euclidean div/mod, and THE PAYOFF: Euclid's
     // algorithm proved correct (common divisor + greatest), by strong

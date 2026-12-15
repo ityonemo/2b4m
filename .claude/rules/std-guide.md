@@ -247,7 +247,7 @@ alias-not-redeclare rule below does not reach it. `monus` is the worked case: by
 means redesigning those model blocks, not editing a declaration.
 
 That is distinct from the same operation living in the theory that OWNS it, for consumers who
-want the function rather than the model machinery — `std/peano/subtraction.b4m` holds `monus`
+want the function rather than the model machinery — `std/peano/monus.b4m` holds `monus`
 for ℕ's own arithmetic, and a caller with no model in sight should reach for that one.
 Its laws that need no recursion are proved once in `std/monoid/monus.b4m`, for any ordered commutative
 monoid with a monus, and ℕ reads them off.
