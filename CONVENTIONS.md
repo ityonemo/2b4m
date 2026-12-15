@@ -83,8 +83,8 @@ Single letters are reserved by what the variable is:
 
 | letters | what they may denote |
 |---|---|
-| `n`, `m` | naturals and integers |
-| `a`, `b`, `c`, `d`, `e` | integers in number theory: gcd(a, b), a divisor `d`, an exponent `e` |
+| `n`, `m` (`n1`, `n2`, `n3`) | naturals and integers, in general laws too |
+| `a`, `b`, `c`, `d`, `e` | integers in number theory only: gcd(a, b), a divisor `d`, an exponent `e` |
 | `i`, `j`, `k` | naturals used for indexing (`k` also the induction variable) |
 | `N` | a threshold, as in "for all n ≥ N" |
 | `x`, `y`, `z` | reals and rationals |
@@ -99,6 +99,7 @@ Single letters are reserved by what the variable is:
 | `p`, `q`, `r` | polynomials |
 | `p`, `q` | primes, or a quotient's integer numerator and denominator |
 | `f`, `g`, `h` | functions |
+| `sigma`, `tau` | permutations |
 | `g`, `h` | group elements |
 | `a`, `b`, `c` | set elements; elements of an abstract structure (group, ring, field), of ℤ_n, or of a quotient |
 | `s`, `t` | sequences and listings |
@@ -114,7 +115,7 @@ name wins.
 `B`, `X` or `Y`; a set with a role takes a PascalCase name (`UpperBounds`).
 
 **Greek letters are spelled out, and only for very well-known uses**: `epsilon` and `delta`
-for tolerances, `sigma` and `tau` for permutations, `phi` and `psi` for homomorphisms, `chi`
+for tolerances, `sigma` and `tau` for permutations, `rho` for a rotation, `phi` and `psi` for homomorphisms, `chi`
 for characters, `theta` for angles, `lambda` for scalars. Outside such a use, take a word.
 
 A truly generic list of variables, none of which has a role, may take the first allowed
