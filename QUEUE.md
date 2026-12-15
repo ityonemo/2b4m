@@ -70,12 +70,15 @@ category and is now (i) below.
 The rules are in `CONVENTIONS.md` and the corpus follows them, apart from these, which need
 a ruling:
 
-- **Word choices:** `tick`, `reduce`, `permHasOrder`, `power` in the real polynomial file,
-  `mulAddDistribLeft` (`mulDistributesOverAddLeft`?).
-- **Occupied names:** `invProduct` and `invOfProduct` both want `inverseOfProduct`, which
-  their files already declare.
 - **`design/conventions.md`** still names an import after its full path; reconcile it with
   `CONVENTIONS.md`.
+
+### 1(m). ONE natural power on ℝ (for Opus)
+
+`std/real/polynomial.b4m` defines its own recursive `power(base, n)` beside
+`power` in `std/real/units.b4m`. The two multiply in opposite order (`mul(base,
+power(base, prev(n)))` against `mul(power(x, n), x)`), so facts about one do not apply
+to the other. Merge them.
 
 ### 1(h). A DIFF-AUDITING SCRIPT for commit time
 

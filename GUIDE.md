@@ -2166,7 +2166,7 @@ the well-known one:
 **Under a `forall` prefix**, use `assoc_commut_quantified` (peels the binders,
 no hand `fix`), the AC analog of `simplify_quantified`.
 
-**Distributivity**: cite rewrite lemmas (e.g. `mulAddDistribRight`) as trailing
+**Distributivity**: cite rewrite lemmas (e.g. `mulDistributesOverAddRight`) as trailing
 refs and `assoc_commut` applies them L→R to each side as pre-normalization
 *before* the reorder — so `mul(add(a, b), c) = add(mul(b, c), mul(a, c))`
 certifies in one step (distribute, then AC-sort the resulting sum of products):
@@ -2174,7 +2174,7 @@ certifies in one step (distribute, then AC-sort the resulting sum of products):
 ```2b4m
 @conclusion |
   forall a, b, c: Nat; mul(add(a, b), c) = add(mul(b, c), mul(a, c))
-  [using assoc_commut_quantified mulAddDistribRight]
+  [using assoc_commut_quantified mulDistributesOverAddRight]
 ```
 
 **The `--fast` accelerated path** (bare form only): a theory that declares an operator
@@ -2263,7 +2263,7 @@ stays an opaque atom (the coefficient model is unsigned), so `x + neg(x)` cancel
 but `polynomial` does not reason about the *sign* of an isolated `neg` variable.
 
 **The `--fast` accelerated path**: on a theory too thin to certify (`add`/`mul` declared
-but the ring lemmas absent), the default declines ("needs `mulAddDistribLeft`
+but the ring lemmas absent), the default declines ("needs `mulDistributesOverAddLeft`
 in scope"). Under `--fast`, `polynomial` **decides** the identity by comparing
 pure syntactic semiring normal forms — no lemmas consulted — **trusting** that
 `add`/`mul` form a commutative semiring. That presumption about symbols whose

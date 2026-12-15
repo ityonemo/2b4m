@@ -136,7 +136,7 @@ pub fn polyRules(self: *Site, ops: Ops, qualifier: StrId, loc: u32) Error!PolyRu
     if (ops.add != null and ops.mul != null) {
         const add = ops.add.?;
         const mul = ops.mul.?;
-        // mulAddDistribLeft: mul(a, add(b, c)) = add(mul(a, b), mul(a, c))
+        // mulDistributesOverAddLeft: mul(a, add(b, c)) = add(mul(a, b), mul(a, c))
         {
             const a = try freshFvar(self, ops);
             const b = try freshFvar(self, ops);
@@ -144,9 +144,9 @@ pub fn polyRules(self: *Site, ops: Ops, qualifier: StrId, loc: u32) Error!PolyRu
             const binders = try self.ctx.arena.dupe(rewrite.Binder, &.{ binder(a.name, ops), binder(b.name, ops), binder(c.name, ops) });
             const lhs = try app(self, mul, &.{ a.term, try app(self, add, &.{ b.term, c.term }) });
             const rhs = try app(self, add, &.{ try app(self, mul, &.{ a.term, b.term }), try app(self, mul, &.{ a.term, c.term }) });
-            try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, try nm(self, "mulAddDistribLeft"), qualifier);
+            try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, try nm(self, "mulDistributesOverAddLeft"), qualifier);
         }
-        // mulAddDistribRight: mul(add(a, b), c) = add(mul(a, c), mul(b, c))
+        // mulDistributesOverAddRight: mul(add(a, b), c) = add(mul(a, c), mul(b, c))
         {
             const a = try freshFvar(self, ops);
             const b = try freshFvar(self, ops);
@@ -154,7 +154,7 @@ pub fn polyRules(self: *Site, ops: Ops, qualifier: StrId, loc: u32) Error!PolyRu
             const binders = try self.ctx.arena.dupe(rewrite.Binder, &.{ binder(a.name, ops), binder(b.name, ops), binder(c.name, ops) });
             const lhs = try app(self, mul, &.{ try app(self, add, &.{ a.term, b.term }), c.term });
             const rhs = try app(self, add, &.{ try app(self, mul, &.{ a.term, c.term }), try app(self, mul, &.{ b.term, c.term }) });
-            try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, try nm(self, "mulAddDistribRight"), qualifier);
+            try acc.push(self, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = try quantifyRule(self, binders, lhs, rhs) }, try nm(self, "mulDistributesOverAddRight"), qualifier);
         }
     }
     // identity/zero folds: each needs its constant AND its operator (skipped otherwise).

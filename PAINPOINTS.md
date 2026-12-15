@@ -944,7 +944,7 @@ rather than anything in the proof.
 - **ℚ gaps:** no cancellation lemma (`field/units.b4m`'s is over `Nonzero`); has
   `addSuccLeft` but no `addSuccRight`.
 - **Right-hand companions go missing in pairs** — `polyAddNegRight`, `polyAddZeroRight`,
-  `polyMulAddDistribRight` all absent while every LEFT form existed; ℤ_n has
+  `polyMulDistributesOverAddRight` all absent while every LEFT form existed; ℤ_n has
   `addInverseLeft` and no right form (the affine proof derives it inline in three steps,
   though `addCommutes` and `addIdentityRight` both exist). Each is two lines from its left
   twin plus commutativity. When a layer is built to satisfy one consumer's left-handed

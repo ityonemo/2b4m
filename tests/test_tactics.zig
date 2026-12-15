@@ -815,7 +815,7 @@ pub fn addTests(
     // the polynomial tactic on a thin theory (no ring lemmas): it EMITS the certificate citing
     // the well-known lemmas by name (no produce-time lookup); the generated schema's ProveTask
     // then can't resolve them, failing "reference not found" at the `polynomial` step.
-    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:25:12: error: the generated proof of this step cites 'mulAddDistribRight', which is not in scope here; alias it from the theory that states it (`fact mulAddDistribRight = <module>.mulAddDistribRight`)\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" }, "tests/cases/tactics/polynomial/polynomial_oracle.b4m:25:12: error: the generated proof of this step cites 'mulDistributesOverAddRight', which is not in scope here; alias it from the theory that states it (`fact mulDistributesOverAddRight = <module>.mulDistributesOverAddRight`)\n");
 
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" },
         \\OK: 7 declarations, 1 facts proved

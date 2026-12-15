@@ -215,7 +215,7 @@ fn buildAssocCommut(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, eq
     } else {
         const gn = site.pool.get(eq_goal_raw).eq;
         // the reordered operator is the head of the left side AFTER the cited pre-rules have
-        // distributed it (`mul(add(a, b), c)` is an add-sum once mulAddDistribRight fires).
+        // distributed it (`mul(add(a, b), c)` is an add-sum once mulDistributesOverAddRight fires).
         const lhs_pre = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items[0..pre_count], gn.lhs, 1000) catch |err| switch (err) {
             error.Limit => return site.fail(c.rule.start, "assoc_commut: pre-normalization rewrite limit reached", .{}),
             error.OutOfMemory => return error.OutOfMemory,

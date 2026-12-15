@@ -176,7 +176,7 @@ Gate: `tests/cases/fast/fast_specialize_head_root.b4m`.
 
 **FIXED — a qualified ref leaked a diagnostic.** `localName` rejects a `ns.`-qualified token by
 DIAGNOSING it and returning an error; the seeding loop caught the error and continued, which
-does not unwrite the diagnostic. A `simplify` whose rewrite set names `peano.mulAddDistribLeft`
+does not unwrite the diagnostic. A `simplify` whose rewrite set names `peano.mulDistributesOverAddLeft`
 then failed under `--fast` only. Fix: skip qualified tokens BEFORE the call (`seedLocalRoot`).
 (`std/peano/ordering.b4m`, `peano/subtraction.b4m`, `integer/mod-n-product.b4m`.)
 
