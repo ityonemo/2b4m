@@ -98,8 +98,9 @@ fn lintDecl(arena: Allocator, sink: *diagnostics.Sink, source: []const u8, decl:
 /// `forall n, k: Nat; body` does. A quantifier under an `->` or another operator
 /// is a separate scope and is not linted. A binder that never occurs in the body
 /// (vacuous) is skipped in the appearance list; it can sit anywhere without a
-/// warning. A run that binds one name twice is left to the checker, which rejects
-/// shadowing.
+/// warning. A definition block's obligations are quantified by the parser and not written by the
+/// author, so a run whose quantifier token is not `forall` is skipped. A run that binds one name
+/// twice is left to the checker, which rejects shadowing.
 fn checkBinderOrder(arena: Allocator, sink: *diagnostics.Sink, source: []const u8, formula: *const ast.Expr) Allocator.Error!void {
     if (formula.* != .quant or formula.quant.q != .forall) return;
     const head = formula.quant;
@@ -110,6 +111,9 @@ fn checkBinderOrder(arena: Allocator, sink: *diagnostics.Sink, source: []const u
     var group_sizes: std.ArrayList(usize) = .empty;
     var body: *const ast.Expr = formula;
     while (body.* == .quant and body.quant.q == .forall) {
+        // the parser builds a definition block's obligations with the definition's own name as the
+        // quantifier token: the author did not write them, so the author does not order them
+        if (!std.mem.eql(u8, tokenText(source, body.quant.tok), "forall")) return;
         for (body.quant.binders) |b| try declared.append(arena, tokenText(source, b.name));
         try group_sizes.append(arena, body.quant.binders.len);
         body = body.quant.body;
