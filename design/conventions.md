@@ -14,17 +14,26 @@ Order: header comment → imports → aliases → sorts → constants → functi
 axioms → theorems. Blank lines between the groups; in larger files, section comments
 (`// -- axioms ----`). The header comment states what the file is and what it proves.
 
-**A theory and its sub-theories.** A theory that grows past one file becomes a parent
+**A theory and its sub-theories.** A theory that grows past one file becomes a ROOT
 `std/X.b4m` beside a directory `std/X/` holding its sub-theories (`std/integer.b4m` +
-`std/integer/ordering.b4m`, `std/integer/divides.b4m`, …). The parent ends with a
-`// THEORY OF X` section forwarding its sub-theories' results by alias
-(`theorem gcdGreatest = divides_theory.gcdGreatest`). A consumer then writes
-`theory integer` and reaches the order, the division algorithm and gcd without knowing
-which file proved which.
+`std/integer/ordering.b4m`, `std/integer/divides.b4m`, …). The root forwards its
+sub-theories' results with `fact` exports (`fact gcdGreatest = divides_theory.gcdGreatest`),
+so a consumer writes `theory integer` and reaches the order, the division algorithm and gcd
+without knowing which file proved which. Forward the **takeaway results** — what someone
+reasoning about the theory reaches for; a `lemma` is not exported, so it is never forwarded.
 
-Forward the **takeaway results** — what someone reasoning about the theory reaches for. A
-lemma belongs in the forwarding section no more than it belongs in an `intheory` block; a
-consumer that genuinely wants one keeps the honest `theory integer/order`.
+**Import the root or a sub-theory?** The root is the default route into a domain, from
+outside it and between its own sub-theories:
+
+- **From outside a domain, import its root:** `std/peano.b4m`, not `std/peano/ordering.b4m`.
+- **Exception — a PARALLEL sub-theory.** A sub-theory may import the same-named sub-theory
+  of another domain directly: `std/real/ordering.b4m` imports `std/peano/ordering.b4m`.
+- **Within a domain, cross between sub-theories through the root.** If
+  `std/real/polynomial.b4m` needs the division rule from `std/real/divides.b4m`, it imports
+  `std/real.b4m` and cites the root's export. (A sub-theory importing its own root is fine:
+  files may import each other cyclically; only proofs may not cycle.)
+- **If the root does not forward what you need, add the export to the root** rather than
+  importing the sub-theory around it.
 
 ## Writing `std`
 
