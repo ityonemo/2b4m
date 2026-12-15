@@ -2397,3 +2397,13 @@ the fixes above; re-measure first).
 
 Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
 and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
+
+## 57. A model that nothing cites is never resolved
+
+A `model` block naming an import the file does not declare passes a full `check`. The same
+block, once cited, fails with `reference not found`. Probe: add a model mapping `nothing.Sort:
+Nat` to any file and cite it nowhere.
+
+So a rename can leave stale names in an uncited model that no gate reports, and a test that
+expects `check --fast: OK` for a newly added model says nothing about the model's names. An
+uncited `fact X = ns.y` is likewise never resolved.
