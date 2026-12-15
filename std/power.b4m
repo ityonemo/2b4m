@@ -1,14 +1,18 @@
 // std/power.b4m — the abstract POWER a^n, and its laws.
 //
-// The power is abstract: an operation with `a^0 = E` and `a^(n+1) = a^n · a`, the new factor on the
-// RIGHT. A carrier maps `power` to its own, however it is defined, and discharges those two.
+// Required of every carrier: an associative operation with an identity, and a power with `a^0 = E` and
+// `a^(n+1) = a^n · a`, the new factor on the RIGHT. A carrier maps its own, however it is defined.
 //
-// `Index` is the sort of the exponent, ℕ unless a carrier overloads it. A power with integer exponents
-// is modelled with `Index` sent to the nonnegative integers. Negative powers need an inverse, and
-// `std/group/power.b4m` has those, opted into by `powerPrev`.
-theory peano <<< "std/peano.b4m"
+// The rest is OPT-IN. A law needs it precisely when its proof cites it, and a carrier without it leaves
+// it out of its model:
+//   - `opIsCommutative`, for a power of a product;
+//   - `induction`, for exponents that count up from zero (ℕ, or the nonnegative integers);
+//   - `inverse`, `powerPrev` and the signed exponents, for exponents that also count down (ℤ). The laws
+//     that need them are in the second half.
 
-// What is raised to a power: a sort with an associative operation and an identity.
+theory group <<< "std/group.b4m"
+
+// What is raised to a power.
 sort Sort
 const E: Sort
 oper op(a: Sort, b: Sort) => Sort
@@ -16,25 +20,50 @@ axiom opIsAssociative: forall a, b, c: Sort; op(op(a, b), c) = op(a, op(b, c))
 axiom opIdentityLeft: forall a: Sort; op(E, a) = a
 axiom opIdentityRight: forall a: Sort; op(a, E) = a
 
-// Commutativity is OPT-IN: a law needs it precisely when its proof cites `opIsCommutative`, and a carrier
-// without it leaves it out of its model.
-axiom opIsCommutative: forall a, b: Sort; op(a, b) = op(b, a)
-
-// What the proofs use of the exponent is named here, so that overloading `Index` can overload it too.
-sort Index = peano.Nat
-const ZERO = peano.ZERO
-oper succ = peano.succ
-oper add = peano.add
-oper mul = peano.mul
-fact induction = peano.induction
-fact addZeroRight = peano.addZeroRight
-fact addSuccRight = peano.addSuccRight
-fact mulZeroRight = peano.mulZeroRight
-fact mulSuccRight = peano.mulSuccRight
+// The exponent. It is a sort of its own, and a carrier maps it to ℕ or to ℤ.
+sort Index
+const ZERO: Index
+oper succ(n: Index) => Index
+oper add(m: Index, n: Index) => Index
+oper mul(m: Index, n: Index) => Index
+axiom addZeroRight: forall n: Index; add(n, ZERO) = n
+axiom addSuccRight: forall m, n: Index; add(m, succ(n)) = succ(add(m, n))
+axiom mulZeroRight: forall n: Index; mul(n, ZERO) = ZERO
+axiom mulSuccRight: forall m, n: Index; mul(m, succ(n)) = add(mul(m, n), m)
 
 oper power(a: Sort, n: Index) => Sort
 axiom powerZero: forall a: Sort; power(a, ZERO) = E
 axiom powerSucc: forall a: Sort; forall n: Index; power(a, succ(n)) = op(power(a, n), a)
+
+// -- opt-in: commutativity -------------------------------------------------------------------------
+axiom opIsCommutative: forall a, b: Sort; op(a, b) = op(b, a)
+
+// -- opt-in: exponents that count up from zero -----------------------------------------------------
+axiom induction(prop(Index)):
+  prop(ZERO)
+  -> (forall k: Index; prop(k) -> prop(succ(k)))
+  -> forall n: Index; prop(n)
+
+// -- opt-in: negative powers -----------------------------------------------------------------------
+oper inverse(a: Sort) => Sort
+axiom opInverseLeft: forall a: Sort; op(inverse(a), a) = E
+oper prev(n: Index) => Index
+oper neg(n: Index) => Index
+axiom powerPrev: forall a: Sort; forall n: Index; power(a, prev(n)) = op(power(a, n), inverse(a))
+axiom addPrevRight: forall m, n: Index; add(m, prev(n)) = prev(add(m, n))
+axiom addNegRight: forall n: Index; add(n, neg(n)) = ZERO
+axiom mulPrevRight: forall m, n: Index; mul(m, prev(n)) = add(mul(m, n), neg(m))
+axiom negZero: neg(ZERO) = ZERO
+axiom negSucc: forall n: Index; neg(succ(n)) = prev(neg(n))
+axiom negPrev: forall n: Index; neg(prev(n)) = succ(neg(n))
+axiom negNeg: forall n: Index; neg(neg(n)) = n
+// An exponent is nonnegative or its negation is, and the nonnegative ones count up from zero.
+pred nonneg(n: Index)
+axiom everyIndexHasASign: forall n: Index; nonneg(n) or nonneg(neg(n))
+axiom nonnegInduction(prop(Index)):
+  prop(ZERO)
+  -> (forall k: Index; nonneg(k) -> prop(k) -> prop(succ(k)))
+  -> forall n: Index; nonneg(n) -> prop(n)
 
 // What this file proves (verified manifest):
 intheory powerOne
@@ -45,6 +74,15 @@ intheory powerCommutesWithItsBase
 intheory aCommutingFactorPassesAPower
 intheory powerOfACommutingProduct
 intheory powerOfProduct
+intheory inductionBothWays
+intheory signedPowerAdd
+intheory powerNegInverse
+intheory signedPowerMul
+intheory powerInverseIsNegExponent
+intheory powerInverseBase
+intheory powerOfTheReversedInverses
+intheory signedPowerOfProduct
+intheory signedPowerOfIdentity
 
 // a^1 = a.
 theorem powerOne: forall a: Sort; power(a, succ(ZERO)) = a
@@ -470,4 +508,924 @@ proof
   @conclusion |
     forall a, b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
     [by generalize generalize-a]
+qed
+
+// -- exponents that count both ways --------------------------------------------------------------------
+// A property that holds at zero and passes up and down holds everywhere: up from zero by the nonnegative
+// induction, and down from zero by the same induction on the negation.
+theorem inductionBothWays(prop(Index)):
+  prop(ZERO)
+  -> (forall k: Index; prop(k) -> prop(succ(k)))
+  -> (forall k: Index; prop(k) -> prop(prev(k)))
+  -> forall n: Index; prop(n)
+proof
+  @given-base |
+    assume prop(ZERO) {
+      @base-case |
+        prop(ZERO)
+        [by hypothesis given-base]
+
+      @given-successor-step |
+        assume forall k: Index; prop(k) -> prop(succ(k)) {
+          @successor-step |
+            forall k: Index; prop(k) -> prop(succ(k))
+            [by hypothesis given-successor-step]
+
+          @given-predecessor-step |
+            assume forall k: Index; prop(k) -> prop(prev(k)) {
+              @predecessor-step |
+                forall k: Index; prop(k) -> prop(prev(k))
+                [by hypothesis given-predecessor-step]
+
+              // recursion/sign facts cited once for reuse below.
+              @negZero-fact |
+                neg(ZERO) = ZERO
+                [by cite negZero]
+              @negation-over-succ-fact |
+                forall n: Index; neg(succ(n)) = prev(neg(n))
+                [by cite negSucc]
+              @everyIndexHasASign-fact |
+                forall n: Index; nonneg(n) or nonneg(neg(n))
+                [by cite everyIndexHasASign]
+              @negNeg-fact |
+                forall n: Index; neg(neg(n)) = n
+                [by cite negNeg]
+
+              // -- guarded successor step for the nonneg arm: drop into the guard.
+              @guarded-successor-step |
+                fix k: Index {
+                  @given-k-nonneg |
+                    assume nonneg(k) {
+                      @successor-step-at-k |
+                        prop(k) -> prop(succ(k))
+                        [by apply_at(k) successor-step]
+                    }
+                  @nonneg-k-implies-successor-step |
+                    nonneg(k) -> prop(k) -> prop(succ(k))
+                    [by discharge given-k-nonneg]
+                }
+              @guarded-successor-step-for-all-k |
+                forall k: Index; nonneg(k) -> prop(k) -> prop(succ(k))
+                [by generalize guarded-successor-step]
+              @nonneg-induction-on-prop |
+                forall n: Index; nonneg(n) -> prop(n)
+                [using instantiation nonnegInduction((fun m: Index => prop(m))) base-case guarded-successor-step-for-all-k]
+
+              // -- reflected base and step for the nonpositive arm: Q(m) = prop(neg m).
+              @reflected-base-case |
+                prop(neg(ZERO))
+                [by rewrite negZero-fact base-case]
+
+              @guarded-reflected-successor-step |
+                fix k: Index {
+                  @given-k-nonneg-reflected |
+                    assume nonneg(k) {
+                      @predecessor-step-at-neg-k |
+                        prop(neg(k)) -> prop(prev(neg(k)))
+                        [by apply_at(neg(k)) predecessor-step]
+                      @negation-over-succ-at-k |
+                        neg(succ(k)) = prev(neg(k))
+                        [by apply_at(k) negation-over-succ-fact]
+                      @reflected-successor-step-at-k |
+                        prop(neg(k)) -> prop(neg(succ(k)))
+                        [by rewrite negation-over-succ-at-k predecessor-step-at-neg-k]
+                    }
+                  @nonneg-k-implies-reflected-successor-step |
+                    nonneg(k) -> prop(neg(k)) -> prop(neg(succ(k)))
+                    [by discharge given-k-nonneg-reflected]
+                }
+              @guarded-reflected-successor-step-for-all-k |
+                forall k: Index; nonneg(k) -> prop(neg(k)) -> prop(neg(succ(k)))
+                [by generalize guarded-reflected-successor-step]
+              @reflected-nonneg-induction |
+                forall n: Index; nonneg(n) -> prop(neg(n))
+                [using instantiation nonnegInduction((fun m: Index => prop(neg(m)))) reflected-base-case guarded-reflected-successor-step-for-all-k]
+
+              // -- split n by sign and discharge each arm.
+              @generalize-n |
+                fix n: Index {
+                  @sign-split |
+                    nonneg(n) or nonneg(neg(n))
+                    [by apply_at(n) everyIndexHasASign-fact]
+                  @double-negation-of-n |
+                    neg(neg(n)) = n
+                    [by apply_at(n) negNeg-fact]
+                  @prop-holds-at-n |
+                    prop(n)
+                    case sign-split {
+                      @when-n-nonneg |
+                        assume nonneg(n) {
+                          @n-nonneg |
+                            nonneg(n)
+                            [by hypothesis when-n-nonneg]
+                          @prop-at-n-nonneg-arm |
+                            prop(n)
+                            [using specialize nonneg-induction-on-prop(n) n-nonneg]
+                        }
+                      @when-neg-n-nonneg |
+                        assume nonneg(neg(n)) {
+                          @neg-n-nonneg |
+                            nonneg(neg(n))
+                            [by hypothesis when-neg-n-nonneg]
+                          @prop-at-double-negation |
+                            prop(neg(neg(n)))
+                            [using specialize reflected-nonneg-induction(neg(n)) neg-n-nonneg]
+                          @prop-at-n-neg-arm |
+                            prop(n)
+                            [by rewrite double-negation-of-n prop-at-double-negation]
+                        }
+                    }
+                }
+              @conclusion |
+                forall n: Index; prop(n)
+                [by generalize generalize-n]
+            }
+          @conclusion-with-predecessor-step |
+            (forall k: Index; prop(k) -> prop(prev(k))) -> forall n: Index; prop(n)
+            [by discharge given-predecessor-step]
+        }
+      @conclusion-with-successor-step |
+        (forall k: Index; prop(k) -> prop(succ(k))) -> (forall k: Index; prop(k) -> prop(prev(k))) -> forall n: Index; prop(n)
+        [by discharge given-successor-step]
+    }
+  @conclusion-discharged |
+    prop(ZERO) -> (forall k: Index; prop(k) -> prop(succ(k))) -> (forall k: Index; prop(k) -> prop(prev(k))) -> forall n: Index; prop(n)
+    [by discharge given-base]
+qed
+
+// -- the laws of negative powers ---------------------------------------------------------------------
+// With an inverse the carrier is a group, so what the proofs need about inverses is the group's.
+model SortIsAGroup {
+  group.Group: Sort
+  group.E: E
+  group.op: op
+  group.inverse: inverse
+  group.opIsAssociative <- opIsAssociative
+  group.opIdentityLeft <- opIdentityLeft
+  group.opInverseLeft <- opInverseLeft
+  group.opIsCommutative <- opIsCommutative
+}
+
+lemma inAGroupTheIdentityIsRight: forall a: Sort; op(a, E) = a
+proof
+  @conclusion |
+    forall a: Sort; op(a, E) = a
+    [using model(SortIsAGroup) group.opIdentityRight]
+qed
+
+lemma inverseUnique: forall a, b: Sort; op(a, b) = E -> b = inverse(a)
+proof
+  @conclusion |
+    forall a, b: Sort; op(a, b) = E -> b = inverse(a)
+    [using model(SortIsAGroup) group.inverseUnique]
+qed
+
+lemma inverseOfProduct: forall a, b: Sort; inverse(op(a, b)) = op(inverse(b), inverse(a))
+proof
+  @conclusion |
+    forall a, b: Sort; inverse(op(a, b)) = op(inverse(b), inverse(a))
+    [using model(SortIsAGroup) group.inverseOfProduct]
+qed
+
+lemma inverseIsInvolutive: forall a: Sort; inverse(inverse(a)) = a
+proof
+  @conclusion |
+    forall a: Sort; inverse(inverse(a)) = a
+    [using model(SortIsAGroup) group.inverseIsInvolutive]
+qed
+
+lemma inverseOfIdentity: inverse(E) = E
+proof
+  @conclusion |
+    inverse(E) = E
+    [using model(SortIsAGroup) group.inverseOfIdentity]
+qed
+
+lemma opMiddleSwap: forall a, b, c, d: Sort; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+proof
+  @conclusion |
+    forall a, b, c, d: Sort; op(op(a, b), op(c, d)) = op(op(a, c), op(b, d))
+    [using model(SortIsAGroup) group.opMiddleSwap]
+qed
+
+// -- Law (1): g^(m+n) = g^m · g^n -------------------------------------------
+// Bidirectional induction on n (g, m fixed). base n=0: add(m,0)=m and g^0=E
+// cancels on the right. succ step: add(m, succ k) = succ(add(m,k)); unfold power
+// twice and reassociate so the IH g^(m+k)=g^m·g^k lands. prev step: add(m, prev
+// k) = prev(add(m,k)); unfold power via powerPrev twice and reassociate the same
+// way, with inverse(g) as the trailing factor.
+theorem signedPowerAdd: forall g: Sort; forall m, n: Index; op(power(g, m), power(g, n)) = power(g, add(m, n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-m |
+        fix m: Index {
+          // base case n = ZERO.
+          @power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          @op-with-identity |
+            op(power(g, m), E) = power(g, m)
+            [using specialize inAGroupTheIdentityIsRight(power(g, m))]
+          // op(g^m, g^0) = op(g^m, E) = g^m = g^(m+0).
+          @base-lhs-collapses |
+            op(power(g, m), power(g, ZERO)) = power(g, m)
+            [using chain power-zero op-with-identity]
+          @add-m-zero |
+            add(m, ZERO) = m
+            [using specialize addZeroRight(m)]
+          @add-m-zero-flipped |
+            m = add(m, ZERO)
+            [by symmetry add-m-zero]
+          @base-case |
+            op(power(g, m), power(g, ZERO)) = power(g, add(m, ZERO))
+            [using chain base-lhs-collapses add-m-zero-flipped]
+
+          // reusable recursion facts.
+          @power-at-successor |
+            forall a: Sort; forall n: Index; power(a, succ(n)) = op(power(a, n), a)
+            [by cite powerSucc]
+          @power-at-predecessor |
+            forall a: Sort; forall n: Index; power(a, prev(n)) = op(power(a, n), inverse(a))
+            [by cite powerPrev]
+
+          // -- successor step: from n=k to n=succ(k) ---------------------------
+          @successor-step |
+            fix k: Index {
+              @given-ih-succ |
+                assume op(power(g, m), power(g, k)) = power(g, add(m, k)) {
+                  @ih-succ |
+                    op(power(g, m), power(g, k)) = power(g, add(m, k))
+                    [by hypothesis given-ih-succ]
+                  @exponent-succ |
+                    add(m, succ(k)) = succ(add(m, k))
+                    [using specialize addSuccRight(m, k)]
+                  // g^(m + succ k) = g^(succ(m+k)) = op(g^(m+k), g).
+                  @rhs-unfolds |
+                    power(g, succ(add(m, k))) = op(power(g, add(m, k)), g)
+                    [by apply_at(g, add(m, k)) power-at-successor]
+                  // g^(succ k) = op(g^k, g).
+                  @right-factor |
+                    power(g, succ(k)) = op(power(g, k), g)
+                    [by apply_at(g, k) power-at-successor]
+                  // op(g^m, g^(succ k)) = op(g^m, op(g^k, g)) = op(op(g^m, g^k), g)
+                  //   = op(g^(m+k), g) = g^(succ(m+k)) = g^(m + succ k).
+                  @reassociates |
+                    op(power(g, m), op(power(g, k), g)) = op(op(power(g, m), power(g, k)), g)
+                    [by symmetry op-assoc-succ]
+                  @op-assoc-succ |
+                    op(op(power(g, m), power(g, k)), g) = op(power(g, m), op(power(g, k), g))
+                    [using specialize opIsAssociative(power(g, m), power(g, k), g)]
+                  @lhs-expands |
+                    op(power(g, m), power(g, succ(k))) = op(power(g, m), op(power(g, k), g))
+                    [by rewrite right-factor]
+                  @conclusion-succ |
+                    op(power(g, m), power(g, succ(k))) = power(g, add(m, succ(k)))
+                    [using chain lhs-expands reassociates ih-succ rhs-unfolds exponent-succ]
+                }
+              @ih-implies-succ |
+                op(power(g, m), power(g, k)) = power(g, add(m, k)) -> op(power(g, m), power(g, succ(k))) = power(g, add(m, succ(k)))
+                [by discharge given-ih-succ]
+            }
+          @successor-step-all-k |
+            forall k: Index; op(power(g, m), power(g, k)) = power(g, add(m, k)) -> op(power(g, m), power(g, succ(k))) = power(g, add(m, succ(k)))
+            [by generalize successor-step]
+
+          // -- predecessor step: from n=k to n=prev(k) ------------------------
+          @predecessor-step |
+            fix k: Index {
+              @given-ih-prev |
+                assume op(power(g, m), power(g, k)) = power(g, add(m, k)) {
+                  @ih-prev |
+                    op(power(g, m), power(g, k)) = power(g, add(m, k))
+                    [by hypothesis given-ih-prev]
+                  @exponent-prev |
+                    add(m, prev(k)) = prev(add(m, k))
+                    [using specialize addPrevRight(m, k)]
+                  // g^(m + prev k) = g^(prev(m+k)) = op(g^(m+k), g⁻¹).
+                  @rhs-unfolds |
+                    power(g, prev(add(m, k))) = op(power(g, add(m, k)), inverse(g))
+                    [by apply_at(g, add(m, k)) power-at-predecessor]
+                  // g^(prev k) = op(g^k, g⁻¹).
+                  @right-factor |
+                    power(g, prev(k)) = op(power(g, k), inverse(g))
+                    [by apply_at(g, k) power-at-predecessor]
+                  @op-assoc-prev |
+                    op(op(power(g, m), power(g, k)), inverse(g)) = op(power(g, m), op(power(g, k), inverse(g)))
+                    [using specialize opIsAssociative(power(g, m), power(g, k), inverse(g))]
+                  @reassociates |
+                    op(power(g, m), op(power(g, k), inverse(g))) = op(op(power(g, m), power(g, k)), inverse(g))
+                    [by symmetry op-assoc-prev]
+                  @lhs-expands |
+                    op(power(g, m), power(g, prev(k))) = op(power(g, m), op(power(g, k), inverse(g)))
+                    [by rewrite right-factor]
+                  @conclusion-prev |
+                    op(power(g, m), power(g, prev(k))) = power(g, add(m, prev(k)))
+                    [using chain lhs-expands reassociates ih-prev rhs-unfolds exponent-prev]
+                }
+              @ih-implies-prev |
+                op(power(g, m), power(g, k)) = power(g, add(m, k)) -> op(power(g, m), power(g, prev(k))) = power(g, add(m, prev(k)))
+                [by discharge given-ih-prev]
+            }
+          @predecessor-step-all-k |
+            forall k: Index; op(power(g, m), power(g, k)) = power(g, add(m, k)) -> op(power(g, m), power(g, prev(k))) = power(g, add(m, prev(k)))
+            [by generalize predecessor-step]
+
+          @powers-add-over-all-n |
+            forall n: Index; op(power(g, m), power(g, n)) = power(g, add(m, n))
+            [using instantiation inductionBothWays((fun n: Index => op(power(g, m), power(g, n)) = power(g, add(m, n)))) base-case successor-step-all-k predecessor-step-all-k]
+        }
+      @discharge-m |
+        forall m, n: Index; op(power(g, m), power(g, n)) = power(g, add(m, n))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall g: Sort; forall m, n: Index; op(power(g, m), power(g, n)) = power(g, add(m, n))
+    [by generalize generalize-g]
+qed
+
+// -- helper: g^(−m) is the inverse of g^m -----------------------------------
+// From signedPowerAdd: op(g^m, g^(−m)) = g^(m + (−m)) = g^0 = E, so g^(−m) is a right
+// inverse of g^m, hence equals inverse(g^m) by inverseUnique. (Avoids a direct
+// induction, which would trip on non-commutativity of g^{−1}·g^{−k}.)
+theorem powerNegInverse: forall g: Sort; forall m: Index; power(g, neg(m)) = inverse(power(g, m))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-m |
+        fix m: Index {
+          @powers-add |
+            op(power(g, m), power(g, neg(m))) = power(g, add(m, neg(m)))
+            [using specialize signedPowerAdd(g, m, neg(m))]
+          @exponent-cancels |
+            add(m, neg(m)) = ZERO
+            [using specialize addNegRight(m)]
+          @power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          // op(g^m, g^(−m)) = g^(m + (−m)) = g^0 = E.
+          @product-is-identity |
+            op(power(g, m), power(g, neg(m))) = E
+            [using chain powers-add exponent-cancels power-zero]
+          @conclusion-neg-inverse |
+            power(g, neg(m)) = inverse(power(g, m))
+            [using specialize inverseUnique(power(g, m), power(g, neg(m))) product-is-identity]
+        }
+      @discharge-m |
+        forall m: Index; power(g, neg(m)) = inverse(power(g, m))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall g: Sort; forall m: Index; power(g, neg(m)) = inverse(power(g, m))
+    [by generalize generalize-g]
+qed
+
+// -- Law (2): (g^m)^n = g^(mn) ----------------------------------------------
+// Induction on n (g, m fixed), using signedPowerAdd for the step. base n=0: both sides
+// E (mul(m,0)=0). succ: (g^m)^(succ k) = op((g^m)^k, g^m) = op(g^(mk), g^m) =
+// g^(mk+m) = g^(m·succ k) via mulSuccRight. prev: (g^m)^(prev k) = op((g^m)^k,
+// inverse(g^m)) = op(g^(mk), g^(−m)) [powerNegInverse] = g^(mk + (−m)) =
+// g^(m·prev k) via mulPrevRight.
+theorem signedPowerMul: forall g: Sort; forall m, n: Index; power(power(g, m), n) = power(g, mul(m, n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-m |
+        fix m: Index {
+          // base n = ZERO: (g^m)^0 = E = g^0 = g^(m·0).
+          @gm-power-zero |
+            power(power(g, m), ZERO) = E
+            [using specialize powerZero(power(g, m))]
+          @g-power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          @mul-m-zero |
+            mul(m, ZERO) = ZERO
+            [using specialize mulZeroRight(m)]
+          @g-power-mul-m-zero |
+            power(g, mul(m, ZERO)) = E
+            [using chain mul-m-zero g-power-zero]
+          @e-is-g-power-mul-m-zero |
+            E = power(g, mul(m, ZERO))
+            [by symmetry g-power-mul-m-zero]
+          @base-case |
+            power(power(g, m), ZERO) = power(g, mul(m, ZERO))
+            [using chain gm-power-zero e-is-g-power-mul-m-zero]
+
+          @gm-at-successor |
+            forall n: Index; power(power(g, m), succ(n)) = op(power(power(g, m), n), power(g, m))
+            [by apply_at(power(g, m)) power-at-successor-generic]
+          @power-at-successor-generic |
+            forall a: Sort; forall n: Index; power(a, succ(n)) = op(power(a, n), a)
+            [by cite powerSucc]
+          @gm-at-predecessor |
+            forall n: Index; power(power(g, m), prev(n)) = op(power(power(g, m), n), inverse(power(g, m)))
+            [by apply_at(power(g, m)) power-at-predecessor-generic]
+          @power-at-predecessor-generic |
+            forall a: Sort; forall n: Index; power(a, prev(n)) = op(power(a, n), inverse(a))
+            [by cite powerPrev]
+
+          // -- successor step ------------------------------------------------
+          @successor-step |
+            fix k: Index {
+              @given-ih-succ |
+                assume power(power(g, m), k) = power(g, mul(m, k)) {
+                  @ih-succ |
+                    power(power(g, m), k) = power(g, mul(m, k))
+                    [by hypothesis given-ih-succ]
+                  // (g^m)^(succ k) = op((g^m)^k, g^m) = op(g^(mk), g^m).
+                  @lhs-unfolds |
+                    power(power(g, m), succ(k)) = op(power(power(g, m), k), power(g, m))
+                    [by apply_at(k) gm-at-successor]
+                  @fold-ih |
+                    op(power(power(g, m), k), power(g, m)) = op(power(g, mul(m, k)), power(g, m))
+                    [by rewrite ih-succ]
+                  // op(g^(mk), g^m) = g^(mk + m).
+                  @powers-combine |
+                    op(power(g, mul(m, k)), power(g, m)) = power(g, add(mul(m, k), m))
+                    [using specialize signedPowerAdd(g, mul(m, k), m)]
+                  // mul(m, succ k) = add(mul(m,k), m).
+                  @mul-succ |
+                    mul(m, succ(k)) = add(mul(m, k), m)
+                    [using specialize mulSuccRight(m, k)]
+                  @exponent-succ |
+                    power(g, add(mul(m, k), m)) = power(g, mul(m, succ(k)))
+                    [by rewrite mul-succ]
+                  @conclusion-succ |
+                    power(power(g, m), succ(k)) = power(g, mul(m, succ(k)))
+                    [using chain lhs-unfolds fold-ih powers-combine exponent-succ]
+                }
+              @ih-implies-succ |
+                power(power(g, m), k) = power(g, mul(m, k)) -> power(power(g, m), succ(k)) = power(g, mul(m, succ(k)))
+                [by discharge given-ih-succ]
+            }
+          @successor-step-all-k |
+            forall k: Index; power(power(g, m), k) = power(g, mul(m, k)) -> power(power(g, m), succ(k)) = power(g, mul(m, succ(k)))
+            [by generalize successor-step]
+
+          // -- predecessor step ----------------------------------------------
+          @predecessor-step |
+            fix k: Index {
+              @given-ih-prev |
+                assume power(power(g, m), k) = power(g, mul(m, k)) {
+                  @ih-prev |
+                    power(power(g, m), k) = power(g, mul(m, k))
+                    [by hypothesis given-ih-prev]
+                  // (g^m)^(prev k) = op((g^m)^k, inverse(g^m)) = op(g^(mk), g^(−m)).
+                  @lhs-unfolds |
+                    power(power(g, m), prev(k)) = op(power(power(g, m), k), inverse(power(g, m)))
+                    [by apply_at(k) gm-at-predecessor]
+                  @neg-inverse |
+                    power(g, neg(m)) = inverse(power(g, m))
+                    [using specialize powerNegInverse(g, m)]
+                  @inverse-as-neg-power |
+                    inverse(power(g, m)) = power(g, neg(m))
+                    [by symmetry neg-inverse]
+                  @fold-ih |
+                    op(power(power(g, m), k), inverse(power(g, m))) = op(power(g, mul(m, k)), power(g, neg(m)))
+                    [using chain ih-prev inverse-as-neg-power]
+                  // op(g^(mk), g^(−m)) = g^(mk + (−m)).
+                  @powers-combine |
+                    op(power(g, mul(m, k)), power(g, neg(m))) = power(g, add(mul(m, k), neg(m)))
+                    [using specialize signedPowerAdd(g, mul(m, k), neg(m))]
+                  // mul(m, prev k) = add(mul(m,k), neg m).
+                  @mul-prev |
+                    mul(m, prev(k)) = add(mul(m, k), neg(m))
+                    [using specialize mulPrevRight(m, k)]
+                  @exponent-prev |
+                    power(g, add(mul(m, k), neg(m))) = power(g, mul(m, prev(k)))
+                    [by rewrite mul-prev]
+                  @conclusion-prev |
+                    power(power(g, m), prev(k)) = power(g, mul(m, prev(k)))
+                    [using chain lhs-unfolds fold-ih powers-combine exponent-prev]
+                }
+              @ih-implies-prev |
+                power(power(g, m), k) = power(g, mul(m, k)) -> power(power(g, m), prev(k)) = power(g, mul(m, prev(k)))
+                [by discharge given-ih-prev]
+            }
+          @predecessor-step-all-k |
+            forall k: Index; power(power(g, m), k) = power(g, mul(m, k)) -> power(power(g, m), prev(k)) = power(g, mul(m, prev(k)))
+            [by generalize predecessor-step]
+
+          @powers-mul-over-all-n |
+            forall n: Index; power(power(g, m), n) = power(g, mul(m, n))
+            [using instantiation inductionBothWays((fun n: Index => power(power(g, m), n) = power(g, mul(m, n)))) base-case successor-step-all-k predecessor-step-all-k]
+        }
+      @discharge-m |
+        forall m, n: Index; power(power(g, m), n) = power(g, mul(m, n))
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall g: Sort; forall m, n: Index; power(power(g, m), n) = power(g, mul(m, n))
+    [by generalize generalize-g]
+qed
+
+// -- helper: (g⁻¹)^n = g^(−n) -----------------------------------------------
+// The inverse base pulls out as a sign on the exponent. Bidirectional induction
+// on n (g fixed). base n=0: both are E. succ: (g⁻¹)^(succ k) = op((g⁻¹)^k, g⁻¹)
+// = op(g^(−k), g⁻¹) [IH]; and g^(−succ k) = g^(prev(−k)) [negSucc] = op(g^(−k),
+// g⁻¹) [powerPrev] — they match. prev: (g⁻¹)^(prev k) = op((g⁻¹)^k, (g⁻¹)⁻¹) =
+// op((g⁻¹)^k, g) [inverseIsInvolutive] = op(g^(−k), g) [IH]; and g^(−prev k) =
+// g^(succ(−k)) [negPrev] = op(g^(−k), g) [powerSucc]. This works in a non-abelian
+// group precisely because it never reverses a product order.
+theorem powerInverseIsNegExponent: forall g: Sort; forall n: Index; power(inverse(g), n) = power(g, neg(n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      // base case n = ZERO: both (g⁻¹)^0 and g^(−0) collapse to E.
+      @inverse-power-zero |
+        power(inverse(g), ZERO) = E
+        [using specialize powerZero(inverse(g))]
+      @neg-zero-is-zero |
+        neg(ZERO) = ZERO
+        [by cite negZero]
+      @base-power-zero |
+        power(g, ZERO) = E
+        [using specialize powerZero(g)]
+      @base-case |
+        power(inverse(g), ZERO) = power(g, neg(ZERO))
+        [using chain inverse-power-zero neg-zero-is-zero base-power-zero]
+
+      // -- successor step: from n=k to n=succ(k) ---------------------------
+      @successor-step |
+        fix k: Index {
+          @given-inductive-hypothesis |
+            assume power(inverse(g), k) = power(g, neg(k)) {
+              @inductive-hypothesis |
+                power(inverse(g), k) = power(g, neg(k))
+                [by hypothesis given-inductive-hypothesis]
+              // (g⁻¹)^(succ k) = op((g⁻¹)^k, g⁻¹).
+              @inverse-power-unfolds |
+                power(inverse(g), succ(k)) = op(power(inverse(g), k), inverse(g))
+                [using specialize powerSucc(inverse(g), k)]
+              // g^(−succ k) = g^(prev(−k)) = op(g^(−k), g⁻¹).
+              @negated-exponent-steps-down |
+                neg(succ(k)) = prev(neg(k))
+                [using specialize negSucc(k)]
+              @negated-power-unfolds |
+                power(g, prev(neg(k))) = op(power(g, neg(k)), inverse(g))
+                [using specialize powerPrev(g, neg(k))]
+              @conclusion-successor |
+                power(inverse(g), succ(k)) = power(g, neg(succ(k)))
+                [using chain inverse-power-unfolds inductive-hypothesis negated-power-unfolds negated-exponent-steps-down]
+            }
+          @inductive-hypothesis-implies-successor |
+            power(inverse(g), k) = power(g, neg(k)) -> power(inverse(g), succ(k)) = power(g, neg(succ(k)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @successor-step-all-k |
+        forall k: Index; power(inverse(g), k) = power(g, neg(k)) -> power(inverse(g), succ(k)) = power(g, neg(succ(k)))
+        [by generalize successor-step]
+
+      // -- predecessor step: from n=k to n=prev(k) ------------------------
+      @predecessor-step |
+        fix k: Index {
+          @given-inductive-hypothesis |
+            assume power(inverse(g), k) = power(g, neg(k)) {
+              @inductive-hypothesis |
+                power(inverse(g), k) = power(g, neg(k))
+                [by hypothesis given-inductive-hypothesis]
+              // (g⁻¹)^(prev k) = op((g⁻¹)^k, (g⁻¹)⁻¹) = op((g⁻¹)^k, g).
+              @inverse-power-unfolds |
+                power(inverse(g), prev(k)) = op(power(inverse(g), k), inverse(inverse(g)))
+                [using specialize powerPrev(inverse(g), k)]
+              // `specialize` cannot read a refined binder's qualifier from a ref, and under a
+              // GUARDED model this theory's `Sort` becomes a refined sort with `inverse` guarded.
+              @the-involution |
+                forall a: Sort; inverse(inverse(a)) = a
+                [by cite inverseIsInvolutive]
+              @double-inverse-cancels |
+                inverse(inverse(g)) = g
+                [by apply_at(g) the-involution]
+              // g^(−prev k) = g^(succ(−k)) = op(g^(−k), g).
+              @negated-exponent-steps-up |
+                neg(prev(k)) = succ(neg(k))
+                [using specialize negPrev(k)]
+              @negated-power-unfolds |
+                power(g, succ(neg(k))) = op(power(g, neg(k)), g)
+                [using specialize powerSucc(g, neg(k))]
+              @conclusion-predecessor |
+                power(inverse(g), prev(k)) = power(g, neg(prev(k)))
+                [using chain inverse-power-unfolds double-inverse-cancels inductive-hypothesis negated-power-unfolds negated-exponent-steps-up]
+            }
+          @inductive-hypothesis-implies-predecessor |
+            power(inverse(g), k) = power(g, neg(k)) -> power(inverse(g), prev(k)) = power(g, neg(prev(k)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @predecessor-step-all-k |
+        forall k: Index; power(inverse(g), k) = power(g, neg(k)) -> power(inverse(g), prev(k)) = power(g, neg(prev(k)))
+        [by generalize predecessor-step]
+
+      @inverse-base-is-neg-exponent-over-all-n |
+        forall n: Index; power(inverse(g), n) = power(g, neg(n))
+        [using instantiation inductionBothWays((fun n: Index => power(inverse(g), n) = power(g, neg(n)))) base-case successor-step-all-k predecessor-step-all-k]
+    }
+  @conclusion |
+    forall g: Sort; forall n: Index; power(inverse(g), n) = power(g, neg(n))
+    [by generalize generalize-g]
+qed
+
+// -- Law: (g⁻¹)^n = (g^n)⁻¹ --------------------------------------------------
+// Immediate from the two helpers: (g⁻¹)^n = g^(−n) [powerInverseIsNegExponent]
+// and g^(−n) = (g^n)⁻¹ [powerNegInverse]. No induction needed.
+theorem powerInverseBase: forall g: Sort; forall n: Index; power(inverse(g), n) = inverse(power(g, n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-n |
+        fix n: Index {
+          @inverse-base-is-neg-exponent |
+            power(inverse(g), n) = power(g, neg(n))
+            [using specialize powerInverseIsNegExponent(g, n)]
+          @neg-exponent-is-inverse |
+            power(g, neg(n)) = inverse(power(g, n))
+            [using specialize powerNegInverse(g, n)]
+          @conclusion-inverse-base |
+            power(inverse(g), n) = inverse(power(g, n))
+            [using chain inverse-base-is-neg-exponent neg-exponent-is-inverse]
+        }
+      @discharge-n |
+        forall n: Index; power(inverse(g), n) = inverse(power(g, n))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall g: Sort; forall n: Index; power(inverse(g), n) = inverse(power(g, n))
+    [by generalize generalize-g]
+qed
+
+// -- Law: (gh)^n = (h⁻¹g⁻¹)^(−n) --------------------------------------------
+// The general (non-abelian) product law: reversing the factors flips the sign of
+// the exponent. Purely algebraic, no induction. invProduct rewrites the reversed
+// product (h⁻¹g⁻¹) as (gh)⁻¹; powerInverseIsNegExponent pulls that inverse base
+// out as a negated exponent, giving (gh)^(−(−n)); and negNeg collapses the double
+// negation back to n.
+theorem powerOfTheReversedInverses: forall g, h: Sort; forall n: Index; power(op(g, h), n) = power(op(inverse(h), inverse(g)), neg(n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-h |
+        fix h: Sort {
+          @generalize-n |
+            fix n: Index {
+              // (h⁻¹g⁻¹) is the inverse of (gh).
+              @reversed-product-is-inverse |
+                inverse(op(g, h)) = op(inverse(h), inverse(g))
+                [using specialize inverseOfProduct(g, h)]
+              // ((gh)⁻¹)^(−n) = (gh)^(−(−n)).
+              @inverse-base-pulls-out-sign |
+                power(inverse(op(g, h)), neg(n)) = power(op(g, h), neg(neg(n)))
+                [using specialize powerInverseIsNegExponent(op(g, h), neg(n))]
+              // −(−n) = n.
+              @double-negation-cancels |
+                neg(neg(n)) = n
+                [using specialize negNeg(n)]
+              @conclusion-power-of-product |
+                power(op(g, h), n) = power(op(inverse(h), inverse(g)), neg(n))
+                [using chain double-negation-cancels inverse-base-pulls-out-sign reversed-product-is-inverse]
+            }
+          @discharge-n |
+            forall n: Index; power(op(g, h), n) = power(op(inverse(h), inverse(g)), neg(n))
+            [by generalize generalize-n]
+        }
+      @discharge-h |
+        forall h: Sort; forall n: Index; power(op(g, h), n) = power(op(inverse(h), inverse(g)), neg(n))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Sort; forall n: Index; power(op(g, h), n) = power(op(inverse(h), inverse(g)), neg(n))
+    [by generalize generalize-g]
+qed
+
+// -- Law (abelian): (gh)^n = g^n · h^n --------------------------------------
+// In a COMMUTATIVE group the exponent distributes over a product. This is the
+// one law that genuinely needs opIsCommutative (that is what makes the group
+// abelian). Bidirectional induction on n (g, h fixed). base n=0: both sides E.
+// succ: unfold each side by powerSucc and use the IH; the resulting four-fold
+// product op(op(g^k,h^k), op(g,h)) is regrouped to op(op(g^k,g), op(h^k,h)) by
+// opMiddleSwap. prev: symmetric, with powerPrev and invProduct turning the
+// trailing inverse(gh) into op(g⁻¹,h⁻¹) (commuting the reversed pair) before the
+// same middle-swap regroup.
+theorem signedPowerOfProduct: forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+proof
+  @generalize-g |
+    fix g: Sort {
+      @generalize-h |
+        fix h: Sort {
+          // base case n = ZERO: (gh)^0 = E = op(E, E) = op(g^0, h^0).
+          @product-power-zero |
+            power(op(g, h), ZERO) = E
+            [using specialize powerZero(op(g, h))]
+          @g-power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          @h-power-zero |
+            power(h, ZERO) = E
+            [using specialize powerZero(h)]
+          @identity-times-identity |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @base-case |
+            power(op(g, h), ZERO) = op(power(g, ZERO), power(h, ZERO))
+            [using simplify product-power-zero identity-times-identity g-power-zero h-power-zero]
+
+          // -- successor step: from n=k to n=succ(k) ---------------------------
+          @successor-step |
+            fix k: Index {
+              @given-inductive-hypothesis |
+                assume power(op(g, h), k) = op(power(g, k), power(h, k)) {
+                  @inductive-hypothesis |
+                    power(op(g, h), k) = op(power(g, k), power(h, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  // (gh)^(succ k) = op((gh)^k, gh) = op(op(g^k,h^k), op(g,h)).
+                  @product-power-unfolds |
+                    power(op(g, h), succ(k)) = op(power(op(g, h), k), op(g, h))
+                    [using specialize powerSucc(op(g, h), k)]
+                  // fold the IH into the unfolded product: op(op(g^k,h^k), op(g,h)).
+                  @product-with-inductive-hypothesis |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), power(h, k)), op(g, h))
+                    [by rewrite inductive-hypothesis product-power-unfolds]
+                  // regroup op(op(g^k,h^k), op(g,h)) = op(op(g^k,g), op(h^k,h)).
+                  @factors-regroup |
+                    op(op(power(g, k), power(h, k)), op(g, h)) = op(op(power(g, k), g), op(power(h, k), h))
+                    [using specialize opMiddleSwap(power(g, k), power(h, k), g, h)]
+                  @product-regrouped-by-base |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), g), op(power(h, k), h))
+                    [by rewrite factors-regroup product-with-inductive-hypothesis]
+                  // g^(succ k) = op(g^k, g); h^(succ k) = op(h^k, h) — refold each base.
+                  @g-power-succ |
+                    power(g, succ(k)) = op(power(g, k), g)
+                    [using specialize powerSucc(g, k)]
+                  @h-power-succ |
+                    power(h, succ(k)) = op(power(h, k), h)
+                    [using specialize powerSucc(h, k)]
+                  @g-factor-refolded |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), op(power(h, k), h))
+                    [by rewrite g-power-succ product-regrouped-by-base]
+                  @conclusion-successor |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                    [by rewrite h-power-succ g-factor-refolded]
+                }
+              @inductive-hypothesis-implies-successor |
+                power(op(g, h), k) = op(power(g, k), power(h, k)) -> power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @successor-step-all-k |
+            forall k: Index; power(op(g, h), k) = op(power(g, k), power(h, k)) -> power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+            [by generalize successor-step]
+
+          // -- predecessor step: from n=k to n=prev(k) ------------------------
+          @predecessor-step |
+            fix k: Index {
+              @given-inductive-hypothesis |
+                assume power(op(g, h), k) = op(power(g, k), power(h, k)) {
+                  @inductive-hypothesis |
+                    power(op(g, h), k) = op(power(g, k), power(h, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  // (gh)^(prev k) = op((gh)^k, (gh)⁻¹) = op(op(g^k,h^k), (gh)⁻¹).
+                  @product-power-unfolds |
+                    power(op(g, h), prev(k)) = op(power(op(g, h), k), inverse(op(g, h)))
+                    [using specialize powerPrev(op(g, h), k)]
+                  // fold the IH into the unfolded product: op(op(g^k,h^k), (gh)⁻¹).
+                  @product-with-inductive-hypothesis |
+                    power(op(g, h), prev(k)) = op(op(power(g, k), power(h, k)), inverse(op(g, h)))
+                    [by rewrite inductive-hypothesis product-power-unfolds]
+                  // (gh)⁻¹ = h⁻¹g⁻¹.
+                  @inverse-of-product |
+                    inverse(op(g, h)) = op(inverse(h), inverse(g))
+                    [using specialize inverseOfProduct(g, h)]
+                  @product-with-reversed-inverses |
+                    power(op(g, h), prev(k)) = op(op(power(g, k), power(h, k)), op(inverse(h), inverse(g)))
+                    [by rewrite inverse-of-product product-with-inductive-hypothesis]
+                  // h⁻¹g⁻¹ = g⁻¹h⁻¹ (commutative).
+                  @inverses-commute |
+                    op(inverse(h), inverse(g)) = op(inverse(g), inverse(h))
+                    [using specialize opIsCommutative(inverse(h), inverse(g))]
+                  @product-with-ordered-inverses |
+                    power(op(g, h), prev(k)) = op(op(power(g, k), power(h, k)), op(inverse(g), inverse(h)))
+                    [by rewrite inverses-commute product-with-reversed-inverses]
+                  // regroup op(op(g^k,h^k), op(g⁻¹,h⁻¹)) = op(op(g^k,g⁻¹), op(h^k,h⁻¹)).
+                  @factors-regroup |
+                    op(op(power(g, k), power(h, k)), op(inverse(g), inverse(h))) = op(op(power(g, k), inverse(g)), op(power(h, k), inverse(h)))
+                    [using specialize opMiddleSwap(power(g, k), power(h, k), inverse(g), inverse(h))]
+                  @product-regrouped-by-base |
+                    power(op(g, h), prev(k)) = op(op(power(g, k), inverse(g)), op(power(h, k), inverse(h)))
+                    [by rewrite factors-regroup product-with-ordered-inverses]
+                  // g^(prev k) = op(g^k, g⁻¹); h^(prev k) = op(h^k, h⁻¹) — refold each base.
+                  @g-power-prev |
+                    power(g, prev(k)) = op(power(g, k), inverse(g))
+                    [using specialize powerPrev(g, k)]
+                  @h-power-prev |
+                    power(h, prev(k)) = op(power(h, k), inverse(h))
+                    [using specialize powerPrev(h, k)]
+                  @conclusion-predecessor-g |
+                    power(op(g, h), prev(k)) = op(power(g, prev(k)), op(power(h, k), inverse(h)))
+                    [by rewrite g-power-prev product-regrouped-by-base]
+                  @conclusion-predecessor |
+                    power(op(g, h), prev(k)) = op(power(g, prev(k)), power(h, prev(k)))
+                    [by rewrite h-power-prev conclusion-predecessor-g]
+                }
+              @inductive-hypothesis-implies-predecessor |
+                power(op(g, h), k) = op(power(g, k), power(h, k)) -> power(op(g, h), prev(k)) = op(power(g, prev(k)), power(h, prev(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @predecessor-step-all-k |
+            forall k: Index; power(op(g, h), k) = op(power(g, k), power(h, k)) -> power(op(g, h), prev(k)) = op(power(g, prev(k)), power(h, prev(k)))
+            [by generalize predecessor-step]
+
+          @product-power-distributes-over-all-n |
+            forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+            [using instantiation inductionBothWays((fun n: Index => power(op(g, h), n) = op(power(g, n), power(h, n)))) base-case successor-step-all-k predecessor-step-all-k]
+        }
+      @discharge-h |
+        forall h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+        [by generalize generalize-h]
+    }
+  @conclusion |
+    forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+    [by generalize generalize-g]
+qed
+
+// the identity to any integer power is the identity: E^n = E. Bidirectional induction —
+// E^0 = E; E^(succ k) = op(E^k, E) = op(E, E) = E; E^(prev k) = op(E^k, E⁻¹) = op(E, E) = E.
+theorem signedPowerOfIdentity: forall n: Index; power(E, n) = E
+proof
+  // base case: E^0 = E.
+  @base-case |
+    power(E, ZERO) = E
+    [using specialize powerZero(E)]
+
+  @power-at-successor |
+    forall a: Sort; forall n: Index; power(a, succ(n)) = op(power(a, n), a)
+    [by cite powerSucc]
+  @power-at-predecessor |
+    forall a: Sort; forall n: Index; power(a, prev(n)) = op(power(a, n), inverse(a))
+    [by cite powerPrev]
+  @inverse-e |
+    inverse(E) = E
+    [by cite inverseOfIdentity]
+
+  // successor step.
+  @successor-step |
+    fix k: Index {
+      @given-ih |
+        assume power(E, k) = E {
+          @ih |
+            power(E, k) = E
+            [by hypothesis given-ih]
+          @succ-unfolds |
+            power(E, succ(k)) = op(power(E, k), E)
+            [by apply_at(E, k) power-at-successor]
+          @with-ih |
+            power(E, succ(k)) = op(E, E)
+            [by rewrite ih succ-unfolds]
+          @op-e-e |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @conclusion-succ |
+            power(E, succ(k)) = E
+            [using chain with-ih op-e-e]
+        }
+      @ih-implies-succ |
+        power(E, k) = E -> power(E, succ(k)) = E
+        [by discharge given-ih]
+    }
+  @successor-step-all-k |
+    forall k: Index; power(E, k) = E -> power(E, succ(k)) = E
+    [by generalize successor-step]
+
+  // predecessor step.
+  @predecessor-step |
+    fix k: Index {
+      @given-ih |
+        assume power(E, k) = E {
+          @ih |
+            power(E, k) = E
+            [by hypothesis given-ih]
+          @prev-unfolds |
+            power(E, prev(k)) = op(power(E, k), inverse(E))
+            [by apply_at(E, k) power-at-predecessor]
+          @with-ih |
+            power(E, prev(k)) = op(E, inverse(E))
+            [by rewrite ih prev-unfolds]
+          @with-inverse-e |
+            power(E, prev(k)) = op(E, E)
+            [by rewrite inverse-e with-ih]
+          @op-e-e |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @conclusion-prev |
+            power(E, prev(k)) = E
+            [using chain with-inverse-e op-e-e]
+        }
+      @ih-implies-prev |
+        power(E, k) = E -> power(E, prev(k)) = E
+        [by discharge given-ih]
+    }
+  @predecessor-step-all-k |
+    forall k: Index; power(E, k) = E -> power(E, prev(k)) = E
+    [by generalize predecessor-step]
+
+  @conclusion |
+    forall n: Index; power(E, n) = E
+    [using instantiation inductionBothWays((fun n: Index => power(E, n) = E)) base-case successor-step-all-k predecessor-step-all-k]
 qed

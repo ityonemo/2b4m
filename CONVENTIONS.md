@@ -56,12 +56,12 @@ spelling alone. One model may map names from several theories; each is named at 
 - **The exception is a source used in two roles**, where the root has two images and each alias takes
   its own: `std/complex/exp.b4m` sends ℝ as the values to ℂ and leaves ℝ as the magnitudes where it
   is. Say so in a comment on the model.
-- **An alias can be an overload point.** `std/power.b4m` names its exponent `sort Index = peano.Nat`, along
-  with the successor, sums and facts its proofs use, so that a power with integer exponents can map
-  `abstract_power.Index: NonNegInts` and leave ℕ itself alone. The theory's comment says which aliases
-  these are.
-- **What only some carriers have is opt-in.** State it as an axiom (`opIsCommutative`, a group's
-  `powerPrev`). A law needs it precisely when its proof cites it, and a carrier without it leaves it out.
+- **What only some carriers have is opt-in.** State it as an axiom of the abstract theory, and say there
+  that it is optional: `std/power.b4m` has `opIsCommutative`, and `powerPrev` for negative powers. A law
+  needs it precisely when its proof cites it, and a carrier without it leaves it out.
+- **Ask carriers for what they assume.** An abstract axiom that a carrier also has as an axiom, in the
+  same form and handedness, is discharged directly. One that is a theorem there has to be supplied again
+  by every carrier further down.
 
 ## Number carriers
 
