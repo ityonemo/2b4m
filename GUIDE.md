@@ -1380,7 +1380,7 @@ vocabulary for new results.
 **When a result must hold in BOTH worlds, state it against `std/counted.b4m`.** That is the
 abstract counting interface: a `Domain` sort, `counts(d, n)`, `within(d, e)`, and two axioms —
 a count is unique, and counting is monotone under inclusion. Both representations model it:
-`std/set/counted-sets.b4m` (Domain := `Set`, counts := `hasSize`, within := `subset`) and
+`std/set/counted.b4m` (Domain := `Set`, counts := `hasSize`, within := `subset`) and
 `std/group/counted-listings.b4m` (Domain := a reified `Listing` sort with `theSeq`/`theLength`
 projections, within := `drawnFrom`). A theorem proved once in `counted.b4m` transfers to both
 as a one-line `[using model(M) counted.<thm>]`.
