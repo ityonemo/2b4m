@@ -24,7 +24,7 @@
 theory ring <<< "std/ring.b4m"
 theory factor <<< "std/ring/factor.b4m"
 theory homomorphism <<< "std/ring/homomorphism.b4m"
-theory group <<< "std/group.b4m"
+theory group_homomorphism <<< "std/group/homomorphism.b4m"
 
 // R, its ideal K (the kernel), and the factor ring R/K — all from std/ring/factor.b4m.
 sort R = factor.Ring
@@ -77,6 +77,32 @@ axiom kIsTheKernel: forall a: R; inK(a) iff psi(a) = ZERO_S
 
 axiom etaOnClasses: forall a: R; eta(cls(a)) = psi(a)
 
+// The kernel of eta, for the homomorphism theory's injectivity criterion.
+pred inEtaKernel(a: Quot)
+axiom definitionOfEtaKernel: forall a: Quot; inEtaKernel(a) iff eta(a) = ZERO_S
+
+// eta is a homomorphism of the additive groups, R/K to S.
+model EtaIsAHomomorphism {
+  group_homomorphism.G: Quot
+  group_homomorphism.E_G: ZERO_QUOT
+  group_homomorphism.opG: addQuot
+  group_homomorphism.inverseG: factor.negQuot
+  group_homomorphism.opGIsAssociative <- factor.addQuotIsAssociative
+  group_homomorphism.opGIdentityLeft <- factor.addQuotZeroLeft
+  group_homomorphism.opGInverseLeft <- factor.addQuotNegLeft
+  group_homomorphism.H: S
+  group_homomorphism.E_H: ZERO_S
+  group_homomorphism.opH: addS
+  group_homomorphism.inverseH: negS
+  group_homomorphism.opHIsAssociative <- addSIsAssociative
+  group_homomorphism.opHIdentityLeft <- addSZeroLeft
+  group_homomorphism.opHInverseLeft <- addSNegLeft
+  group_homomorphism.phi: eta
+  group_homomorphism.phiPreservesOp <- etaPreservesAddition
+  group_homomorphism.inKernel: inEtaKernel
+  group_homomorphism.definitionOfKernelMembership <- definitionOfEtaKernel
+}
+
 // psi is a ring homomorphism: the homomorphism theory with the factor theory's R as its source.
 model PsiIsARingHomomorphism {
   homomorphism.A: R
@@ -95,25 +121,6 @@ model PsiIsARingHomomorphism {
   homomorphism.phiPreservesAddition <- psiPreservesAddition
   homomorphism.phiPreservesMultiplication <- psiPreservesMultiplication
 }
-
-model SIsAnAdditiveGroup {
-  group.Group: S
-  group.E: ZERO_S
-  group.op: addS
-  group.inverse: negS
-  group.opIsAssociative <- addSIsAssociative
-  group.opIdentityLeft <- addSZeroLeft
-  group.opInverseLeft <- addSNegLeft
-  group.opIsCommutative <- addSIsCommutative
-}
-
-// a + (-a) = 0 on S, the right-sided form, transferred from the additive group.
-lemma addSNegRight: forall a: S; addS(a, negS(a)) = ZERO_S
-proof
-  @conclusion |
-    forall a: S; addS(a, negS(a)) = ZERO_S
-    [using model(SIsAnAdditiveGroup) group.opInverseRight]
-qed
 
 oper psi(a: R) => S
 oper eta(a: Quot) => S
@@ -346,139 +353,84 @@ proof
     [by generalize generalize-a]
 qed
 
-// psi preserves negation — needed to turn "the images agree" into "the difference is in the
-// kernel".
-
-lemma psiPreservesNegation: forall a: R; psi(ring.neg(a)) = negS(psi(a))
+// eta's kernel is trivial: a class sent to the identity has its representative in the kernel of
+// psi, so it is the identity class.
+lemma etaHasATrivialKernel: forall a: Quot; inEtaKernel(a) -> a = ZERO_QUOT
 proof
-  @conclusion |
-    forall a: R; psi(ring.neg(a)) = negS(psi(a))
-    [using model(PsiIsARingHomomorphism) homomorphism.phiPreservesNegation]
-qed
-
-// eta is INJECTIVE — the fourth property, and what makes it an isomorphism onto psi(R)
-// rather than merely a homomorphism. The argument runs through the ring congruence: if eta
-// agrees at two classes then psi does at their representatives, so psi(a - b) = psi(a) -
-// psi(b) = 0, so a - b is in K, which IS the classes being equal.
-theorem etaIsInjective: forall a, b: Quot; eta(a) = eta(b) -> a = b
-proof
-  @representatives-exist |
-    forall quotient_class: Quot; exists representative: R; quotient_class = cls(representative)
-    [by cite clsSurjective]
-  @eta-on-classes |
-    forall c: R; eta(cls(c)) = psi(c)
-    [by cite etaOnClasses]
-  @psi-preserves-addition |
-    forall a, b: R; psi(addRing(a, b)) = addS(psi(a), psi(b))
-    [by cite psiPreservesAddition]
-  @psi-preserves-negation |
-    forall a: R; psi(ring.neg(a)) = negS(psi(a))
-    [by cite psiPreservesNegation]
-  @what-the-kernel-means |
-    forall c: R; inK(c) iff psi(c) = ZERO_S
-    [by cite kIsTheKernel]
   @generalize-a |
     fix a: Quot {
-      @generalize-b |
-        fix b: Quot {
-          @given-the-same-image |
-            assume eta(a) = eta(b) {
-              @same-image |
-                eta(a) = eta(b)
-                [by hypothesis given-the-same-image]
-              @a-has-a-representative |
-                exists a_representative: R; a = cls(a_representative)
-                [by apply_at(a) representatives-exist]
-              @with-representative-a |
-                unpack a_representative: R from a-has-a-representative {
-                  @a-is-the-class-of-its-representative |
-                    a = cls(a_representative)
-                    [by hypothesis with-representative-a]
-                  @b-has-a-representative |
-                    exists b_representative: R; b = cls(b_representative)
-                    [by apply_at(b) representatives-exist]
-                  @with-representative-b |
-                    unpack b_representative: R from b-has-a-representative {
-                      @b-is-the-class-of-its-representative |
-                        b = cls(b_representative)
-                        [by hypothesis with-representative-b]
-                      // the images of the representatives agree
-                      @eta-at-a |
-                        eta(cls(a_representative)) = psi(a_representative)
-                        [by apply_at(a_representative) eta-on-classes]
-                      @eta-at-b |
-                        eta(cls(b_representative)) = psi(b_representative)
-                        [by apply_at(b_representative) eta-on-classes]
-                      @same-image-with-a |
-                        eta(cls(a_representative)) = eta(b)
-                        [by rewrite a-is-the-class-of-its-representative same-image]
-                      @same-image-at-representatives |
-                        eta(cls(a_representative)) = eta(cls(b_representative))
-                        [by rewrite b-is-the-class-of-its-representative same-image-with-a]
-                      @psi-a-is-eta-b |
-                        psi(a_representative) = eta(cls(b_representative))
-                        [using chain eta-at-a-flipped same-image-at-representatives]
-                      @eta-at-a-flipped |
-                        psi(a_representative) = eta(cls(a_representative))
-                        [by symmetry eta-at-a]
-                      @the-images-agree |
-                        psi(a_representative) = psi(b_representative)
-                        [using chain psi-a-is-eta-b eta-at-b]
-                      // psi(a - b) = psi(a) + psi(-b) = psi(a) - psi(b) = psi(b) - psi(b) = 0
-                      @psi-splits-the-difference |
-                        psi(addRing(a_representative, ring.neg(b_representative))) = addS(psi(a_representative), psi(ring.neg(b_representative)))
-                        [using specialize psi-preserves-addition(a_representative, ring.neg(b_representative))]
-                      @psi-of-the-negative |
-                        psi(ring.neg(b_representative)) = negS(psi(b_representative))
-                        [by apply_at(b_representative) psi-preserves-negation]
-                      @the-difference-maps-to |
-                        psi(addRing(a_representative, ring.neg(b_representative))) = addS(psi(a_representative), negS(psi(b_representative)))
-                        [by rewrite psi-of-the-negative psi-splits-the-difference]
-                      @with-the-images-equal |
-                        psi(addRing(a_representative, ring.neg(b_representative))) = addS(psi(b_representative), negS(psi(b_representative)))
-                        [by rewrite the-images-agree the-difference-maps-to]
-                      @the-negative-cancels |
-                        addS(psi(b_representative), negS(psi(b_representative))) = ZERO_S
-                        [using specialize addSNegRight(psi(b_representative))]
-                      @the-difference-is-killed |
-                        psi(addRing(a_representative, ring.neg(b_representative))) = ZERO_S
-                        [using chain with-the-images-equal the-negative-cancels]
-                      // so a - b is in the kernel, which is the classes being equal
-                      @kernel-at-the-difference |
-                        inK(addRing(a_representative, ring.neg(b_representative))) iff psi(addRing(a_representative, ring.neg(b_representative))) = ZERO_S
-                        [by apply_at(addRing(a_representative, ring.neg(b_representative))) what-the-kernel-means]
-                      @the-difference-is-in-the-kernel |
-                        inK(addRing(a_representative, ring.neg(b_representative)))
-                        [using tautology kernel-at-the-difference the-difference-is-killed]
-                      @congruence-at-a-and-b |
-                        cls(a_representative) = cls(b_representative) iff inK(addRing(a_representative, ring.neg(b_representative)))
-                        [using specialize clsCongruent(a_representative, b_representative)]
-                      @the-classes-are-equal |
-                        cls(a_representative) = cls(b_representative)
-                        [using tautology congruence-at-a-and-b the-difference-is-in-the-kernel]
-                      @conclusion-at-representatives |
-                        a = b
-                        [using simplify the-classes-are-equal a-is-the-class-of-its-representative b-is-the-class-of-its-representative]
-                    }
-                  @conclusion-after-b |
-                    a = b
-                    [by unpacked with-representative-b]
-                }
-              @conclusion-after-a |
-                a = b
-                [by unpacked with-representative-a]
+      @given-in-the-kernel |
+        assume inEtaKernel(a) {
+          @in-the-kernel |
+            inEtaKernel(a)
+            [by hypothesis given-in-the-kernel]
+          @what-the-kernel-means |
+            inEtaKernel(a) iff eta(a) = ZERO_S
+            [using specialize definitionOfEtaKernel(a)]
+          @the-image-is-the-identity |
+            eta(a) = ZERO_S
+            [using tautology what-the-kernel-means in-the-kernel]
+          @a-has-a-representative |
+            exists g: R; a = cls(g)
+            [using specialize clsSurjective(a)]
+          @with-a-representative |
+            unpack g: R from a-has-a-representative {
+              @a-is-its-class |
+                a = cls(g)
+                [by hypothesis with-a-representative]
+              @eta-at-the-class |
+                eta(cls(g)) = psi(g)
+                [using specialize etaOnClasses(g)]
+              @the-class-maps-to-the-identity |
+                eta(cls(g)) = ZERO_S
+                [by rewrite a-is-its-class the-image-is-the-identity]
+              @eta-at-the-class-flipped |
+                psi(g) = eta(cls(g))
+                [by symmetry eta-at-the-class]
+              @psi-kills-the-representative |
+                psi(g) = ZERO_S
+                [using chain eta-at-the-class-flipped the-class-maps-to-the-identity]
+              @kernel-at-the-representative |
+                inK(g) iff psi(g) = ZERO_S
+                [using specialize kIsTheKernel(g)]
+              @the-representative-is-in-the-kernel |
+                inK(g)
+                [using tautology kernel-at-the-representative psi-kills-the-representative]
+              @the-class-test |
+                cls(g) = ZERO_QUOT iff inK(g)
+                [using specialize clsKernelIsTheIdeal(g)]
+              @the-class-is-the-identity |
+                cls(g) = ZERO_QUOT
+                [using tautology the-class-test the-representative-is-in-the-kernel]
+              @conclusion-at-the-representative |
+                a = ZERO_QUOT
+                [using simplify the-class-is-the-identity a-is-its-class]
             }
-          @conclusion-at-b |
-            eta(a) = eta(b) -> a = b
-            [by discharge given-the-same-image]
+          @conclusion-after-unpacking |
+            a = ZERO_QUOT
+            [by unpacked with-a-representative]
         }
-      @conclusion-for-b |
-        forall b: Quot; eta(a) = eta(b) -> a = b
-        [by generalize generalize-b]
+      @implication |
+        inEtaKernel(a) -> a = ZERO_QUOT
+        [by discharge given-in-the-kernel]
     }
   @conclusion |
-    forall a, b: Quot; eta(a) = eta(b) -> a = b
+    forall a: Quot; inEtaKernel(a) -> a = ZERO_QUOT
     [by generalize generalize-a]
+qed
+
+// eta is INJECTIVE, the homomorphism theory's criterion: a trivial kernel.
+theorem etaIsInjective: forall a: Quot; forall b: Quot; eta(a) = eta(b) -> a = b
+proof
+  @the-kernel-is-trivial |
+    forall a: Quot; inEtaKernel(a) -> a = ZERO_QUOT
+    [by cite etaHasATrivialKernel]
+  @the-criterion |
+    (forall a: Quot; inEtaKernel(a) -> a = ZERO_QUOT) -> forall a: Quot; forall b: Quot; eta(a) = eta(b) -> a = b
+    [using model(EtaIsAHomomorphism) group_homomorphism.aTrivialKernelMakesPhiInjective]
+  @conclusion |
+    forall a: Quot; forall b: Quot; eta(a) = eta(b) -> a = b
+    [by modus_ponens the-criterion the-kernel-is-trivial]
 qed
 
 // SURJECTIVITY onto psi(R) is immediate: every element of the image is psi(a) for some a,
