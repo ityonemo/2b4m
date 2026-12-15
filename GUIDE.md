@@ -1385,7 +1385,7 @@ a count is unique, and counting is monotone under inclusion. Both representation
 projections, within := `drawnFrom`). A theorem proved once in `counted.b4m` transfers to both
 as a one-line `[using model(M) counted.<thm>]`.
 
-Two things to know before reusing that pattern. **A pair must be reified**: `counted.Domain`
+Two things to know before reusing that pattern. **A pair must be reified**: `counted.Sort`
 is one sort, so the listing world needs a `Listing` sort with projections rather than modeling
 `(Seq, Nat)` directly. And **the interface is deliberately weak** — strictness under proper
 inclusion was left out, because the set world has it (`properSubsetIsSmaller`) but the listing

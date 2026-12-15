@@ -54,6 +54,8 @@ A sort name is a noun phrase that ends in the noun saying what its elements are.
   `NonNegInts`, `IntRats`, `NatReals`, `RatReals`, `InvertibleFns`, `FiniteSupportPerms`,
   `NotMinusOneReals`, `HElements`. Every other sort is singular. The exception is `SubGroup`,
   the elements of a subgroup, since `SubGroups` would read as many subgroups.
+- **The abstract sort a generic theory is stated over is `Sort`**, to be modeled onto a
+  consumer's own: `accessed.Sort`, `sized.Sort`, `indexed.Sort`, `counted.Sort`.
 - **A thing made of something is named after it, then what it is:** `RatPoly`, `RealSeq`,
   `ZnPair`, `PointRelation`.
 - **Notation stays as written**, after the carrier: `Zn`, `Rn`, `RStar`, `QStar`, `CStar`,
