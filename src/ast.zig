@@ -127,8 +127,13 @@ pub const Step = struct {
         /// parser enforces the vocabulary partition; dispatch keys on `rule`, not this.
         kind: Kind,
         rule: Token,
-        /// schema name, only when rule is `instantiation`
+        /// The token after the rule word, in one of two written forms (`schema_form` says which):
+        /// a HEAD — `instantiation NAME(args)`, `specialize HEAD(args)` — or a PARENTHESIZED
+        /// selector — `model(M)`, `import(I)`, `polynomial(peano)`, `definition(N)`.
         schema: ?Token,
+        /// How `schema` was written, so a renderer reprints it without matching on the rule
+        /// word. A producer building an `instantiation`/`specialize` step sets `.head`.
+        schema_form: SchemaForm = .parenthesized,
         args: []const *const Expr,
         refs: []const Token,
         /// `arithmetic ... fallback(<thm>)`: a manually-proven theorem to cite
@@ -142,6 +147,7 @@ pub const Step = struct {
         definition_arm: ?usize = null,
 
         pub const Kind = enum { by, using };
+        pub const SchemaForm = enum { head, parenthesized };
     };
     pub const Block = struct { formula: *const Expr, steps: []const Step };
     pub const FixBlock = struct { name: Token, sort: Token, steps: []const Step };

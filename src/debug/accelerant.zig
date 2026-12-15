@@ -333,14 +333,12 @@ const Renderer = struct {
     fn justification(self: *Renderer, c: ast.Step.Claim) Error!void {
         const rule = self.text(c.rule);
         try self.w.print("{s} {s}", .{ @tagName(c.kind), rule });
-        if (c.schema) |s| {
-            // `instantiation NAME(args)` / `specialize HEAD(args)` name their head bare; a
-            // theory-parameterized tactic takes `(theory)`.
-            if (std.mem.eql(u8, rule, "instantiation") or std.mem.eql(u8, rule, "specialize"))
-                try self.w.print(" {s}", .{try self.label(s)})
-            else
-                try self.w.print("({s})", .{try self.label(s)});
-        }
+        if (c.schema) |s| switch (c.schema_form) {
+            // `instantiation NAME(args)` / `specialize HEAD(args)`
+            .head => try self.w.print(" {s}", .{try self.label(s)}),
+            // `model(M)`, `import(I)`, `polynomial(peano)`, `definition(N)`
+            .parenthesized => try self.w.print("({s})", .{try self.label(s)}),
+        };
         if (c.args.len > 0) {
             try self.w.writeAll("(");
             for (c.args, 0..) |a, i| {

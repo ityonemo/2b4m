@@ -1743,6 +1743,7 @@ fn arithCooperInduction(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.S
         .kind = .using,
         .rule = cert.b.tok(try common.internStrRt(site, "instantiation")),
         .schema = try wkCite(site, "induction", cert.c),
+        .schema_form = .head,
         .args = args,
         .refs = refs,
     } } });

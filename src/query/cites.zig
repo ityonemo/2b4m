@@ -471,13 +471,6 @@ fn isAssocRule(rule: []const u8) bool {
     return false;
 }
 
-/// Is the `schema` slot itself a fact reference? Under `instantiation` it is a schema's name,
-/// under `specialize` a fact or a label; under a theory rule it is a namespace and under
-/// `definition` a clause number.
-fn schemaIsRef(rule: []const u8) bool {
-    return std.mem.eql(u8, rule, "instantiation") or std.mem.eql(u8, rule, "specialize");
-}
-
 /// The namespace a claim's rule names in its parens, if it names one this file imports.
 fn ruleNamespace(p: *const Parsed, cl: ast.Step.Claim) ?[]const u8 {
     const sc = cl.schema orelse return null;
@@ -509,7 +502,9 @@ fn indexSteps(
                 // other theory rules (`arithmetic(I) a b`) DO take labels as refs
                 const ref_labels = if (std.mem.eql(u8, rule, "import")) null else labels;
                 if (!cites_a_clause) for (cl.refs) |r| try note(arena, p, r, ns, ref_labels, base);
-                if (cl.schema) |sc| if (schemaIsRef(rule)) try note(arena, p, sc, null, labels, base);
+                // a HEAD (`instantiation NAME`, `specialize HEAD`) names a fact; a parenthesized
+                // selector names a namespace or a clause number
+                if (cl.schema) |sc| if (cl.schema_form == .head) try note(arena, p, sc, null, labels, base);
                 if (cl.fallback) |fb| try note(arena, p, fb, ns, labels, base);
                 if (isAssocRule(rule)) for (cl.args) |a| if (a.* == .name) try note(arena, p, a.name, ns, labels, base);
             },
@@ -594,16 +589,13 @@ test "underDirectory: a prefix must land on a separator" {
     try testing.expect(underDirectory("anything/at/all.b4m", "."));
 }
 
-test "slot classification: theory rules name a namespace, instantiation/specialize a ref, the assoc family lemma args" {
+test "slot classification: theory rules name a namespace, the assoc family lemma args" {
     try testing.expect(isTheoryRule("import"));
     try testing.expect(isTheoryRule("model"));
     try testing.expect(isTheoryRule("arithmetic"));
     try testing.expect(!isTheoryRule("instantiation"));
     try testing.expect(!isTheoryRule("specialize"));
     try testing.expect(!isTheoryRule("definition"));
-    try testing.expect(schemaIsRef("instantiation"));
-    try testing.expect(schemaIsRef("specialize"));
-    try testing.expect(!schemaIsRef("import"));
     try testing.expect(isAssocRule("assoc"));
     try testing.expect(isAssocRule("assoc_commut_quantified"));
     // `apply_at(t)` / `witness(t)` / `HEAD(t)` carry TERMS in their parens

@@ -126,6 +126,7 @@ pub fn produce(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.
         .kind = .using,
         .rule = b.tok(try common.internStrRt(site, "instantiation")),
         .schema = try schemaCite(site, c),
+        .schema_form = .head,
         .args = args,
         .refs = &.{},
     } } });

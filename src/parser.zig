@@ -3081,10 +3081,13 @@ pub const Parser = struct {
                 // THEOREM/AXIOM by name OR a local `forall`-shaped STEP by its label
                 // — so its head parses like a reference (plain OR kebab identifier).
                 var schema: ?Token = null;
+                var schema_form: ast.Step.Claim.SchemaForm = .parenthesized;
                 if (std.mem.eql(u8, self.text(rule), "instantiation")) {
                     schema = try self.expect(.identifier);
+                    schema_form = .head;
                 } else if (std.mem.eql(u8, self.text(rule), "specialize")) {
                     schema = try self.expectLabelRef();
+                    schema_form = .head;
                 }
                 // Theory-parameterized tactics take `(theory)`: the named
                 // module whose scope their vocabulary + lemmas resolve against
@@ -3221,6 +3224,7 @@ pub const Parser = struct {
                     .kind = kw,
                     .rule = rule,
                     .schema = schema,
+                    .schema_form = schema_form,
                     .args = args,
                     .refs = out_refs,
                     .fallback = fallback,
@@ -3916,6 +3920,31 @@ test "fact citations use the kind-agnostic `cite` rule word" {
     try testing.expectEqual(1, c1.refs.len);
     const c2 = file.decls[3].theorem.local.steps[0].body.claim;
     try testing.expectEqualStrings("cite", source[c2.rule.start..c2.rule.end]);
+}
+
+test "the schema slot records how it was written: a head after the rule, or parenthesized" {
+    const source =
+        \\theory peano <<< "std/peano.b4m"
+        \\theorem t: p()
+        \\proof
+        \\  @a | p() [using specialize h(x) r]
+        \\  @b | p() [using instantiation s(x)]
+        \\  @c | p() [using import(peano) f]
+        \\  @d | p() [by definition(1) g]
+        \\qed
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var sink: Diagnostics.Sink = .init(arena);
+    var p: Parser = .init(arena, source, &sink);
+    const file = try p.parseFile();
+    const steps = file.decls[1].theorem.local.steps;
+    try testing.expectEqual(.head, steps[0].body.claim.schema_form);
+    try testing.expectEqual(.head, steps[1].body.claim.schema_form);
+    try testing.expectEqual(.parenthesized, steps[2].body.claim.schema_form);
+    try testing.expectEqual(.parenthesized, steps[3].body.claim.schema_form);
 }
 
 test "`axiom`/`theorem` are NO LONGER citation rule words" {

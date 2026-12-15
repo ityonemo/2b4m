@@ -2785,6 +2785,7 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
         .kind = .using,
         .rule = c.rule,
         .schema = b.tok(syn_name),
+        .schema_form = .head,
         .args = syn.args,
         .refs = syn.premises,
     };
