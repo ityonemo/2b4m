@@ -168,7 +168,7 @@ across files*, or *finding a lemma by concept* when the name is fuzzy.
 - `query whereis <file> <identifier>` — trace an identifier through every
   alias/import hop to its **origin**.
 - `query search <file|dir> <query>` — fuzzy-search theorem/axiom names +
-  statements (a directory searches the whole corpus; a file searches its
+  statements and definition clauses (a directory searches the whole corpus; a file searches its
   transitive-import scope).
 - `query uses <file> [theorem]` — the **dependency audit**: per proof, the
   rules/tactics it invokes (with counts) and the axioms/theorems/schemas it

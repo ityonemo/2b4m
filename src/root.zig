@@ -359,14 +359,77 @@ pub fn loadProject(
     // the same file reached as an import are one FileId).
     const canon = try arena.alloc(Context.Root, roots.len);
     for (roots, canon) |r, *c| c.* = .{ .path = try std.fs.path.resolve(arena, &.{r.path}), .theorem = r.theorem };
+    const root_file = try withLoader(io, context, source, verify, roots.len, Context.loadRoots, .{ context, canon });
+    return .{
+        .interner = context.interner,
+        .context = context,
+        .sink = context.sink,
+        .root_file = root_file,
+        .files = try context.fileList(arena),
+        .declarations = context.declarations,
+    };
+}
 
-    // The FILE LOADER, owned by this frame (see Engine/Loader.zig). The thread pool is
-    // always built (cheap; it is the fallback): its gpa must be thread-safe and must really
-    // free (`Group.Task.destroy`) — `gpa()`, never an arena. On Linux with no explicit
-    // `--io-threads` the io_uring backend is tried first; a refusal (seccomp, an old kernel)
-    // silently leaves the pool in charge. `loadRoots` drains every load before returning, so
-    // neither teardown ever joins a thread mid-read. Declaration order = teardown order
-    // reversed: loader detached from the context, ring, then pool.
+/// THE QUERIES' READ: parse `paths` — and, when `transitive`, everything they import —
+/// through the engine's ParseTasks and file loader, proving nothing. Hands back every parsed
+/// file, sorted by path (a transitive run discovers imports in scheduling order). Author
+/// hygiene is relaxed as under `--draft`: a navigation query reads files a check would reject
+/// for style.
+pub fn parseProject(
+    io: std.Io,
+    arena: std.mem.Allocator,
+    paths: []const []const u8,
+    transitive: bool,
+    read_fn: ReadFileFn,
+    std_root: []const u8,
+) ![]const query.File {
+    const verify: Verify = .{ .draft = true };
+    const context = try newContext(io, arena, null, read_fn, verify, std_root);
+    const canon = try arena.alloc([]const u8, paths.len);
+    for (paths, canon) |p, *c| c.* = try std.fs.path.resolve(arena, &.{p});
+    try withLoader(io, context, .filesystem, verify, paths.len, Context.parseFiles, .{ context, canon, transitive });
+
+    var diagnosed: std.AutoHashMapUnmanaged(u32, void) = .empty;
+    for (context.sink.list.items) |d| try diagnosed.put(arena, d.file, {});
+    var out: std.ArrayList(query.File) = .empty;
+    for (0..context.files.len) |i| {
+        const idx: u32 = @intCast(i);
+        if (context.parse_state.get(idx) != .parsed) continue;
+        const f = context.files.get(idx);
+        try out.append(arena, .{
+            .path = f.path,
+            .source = f.source,
+            .decls = context.parsed.get(idx).decls,
+            .clean = !diagnosed.contains(idx),
+        });
+    }
+    std.mem.sort(query.File, out.items, {}, struct {
+        fn lessThan(_: void, a: query.File, b: query.File) bool {
+            return std.mem.lessThan(u8, a.path, b.path);
+        }
+    }.lessThan);
+    return out.items;
+}
+
+/// Run `func(args)` — a load over `context` — with the run's FILE LOADER attached.
+///
+/// The loader is owned by this frame (see Engine/Loader.zig). The thread pool is
+/// always built (cheap; it is the fallback): its gpa must be thread-safe and must really
+/// free (`Group.Task.destroy`) — `gpa()`, never an arena. On Linux with no explicit
+/// `--io-threads` the io_uring backend is tried first; a refusal (seccomp, an old kernel)
+/// silently leaves the pool in charge. `func` drains every load before returning, so
+/// neither teardown ever joins a thread mid-read. Declaration order = teardown order
+/// reversed: loader detached from the context, ring, then pool.
+fn withLoader(
+    io: std.Io,
+    context: *Context,
+    source: Source,
+    verify: Verify,
+    n_roots: usize,
+    comptime func: anytype,
+    args: anytype,
+) @typeInfo(@TypeOf(func)).@"fn".return_type.? {
+    const arena = context.arena;
     const pool_ceiling = @min(verify.io_threads orelse Verify.max_io_threads, Verify.max_io_threads);
     var threaded: std.Io.Threaded = .init(gpa(), .{ .concurrent_limit = .limited(pool_ceiling) });
     defer threaded.deinit();
@@ -385,18 +448,10 @@ pub fn loadProject(
         // check a handful of imports — spawn those threads now, off the critical path, not
         // one at a time under the first submissions. Clamped to the ceiling (a hold beyond
         // it would be refused, harmlessly). A no-op for the ring.
-        const floor: usize = if (roots.len > 1) roots.len else 5;
+        const floor: usize = if (n_roots > 1) n_roots else 5;
         l.prewarm(@min(floor, pool_ceiling));
     }
-    const root_file = try context.loadRoots(canon);
-    return .{
-        .interner = context.interner,
-        .context = context,
-        .sink = context.sink,
-        .root_file = root_file,
-        .files = try context.fileList(arena),
-        .declarations = context.declarations,
-    };
+    return @call(.auto, func, args);
 }
 
 pub fn checkProject(

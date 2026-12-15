@@ -13,3 +13,15 @@ pub const search = @import("query/search.zig");
 pub const uses = @import("query/uses.zig");
 pub const cites = @import("query/cites.zig");
 pub const instance = @import("query/instance.zig");
+
+const ast = @import("ast.zig");
+
+/// One file a corpus query reads: its source and the engine's AST of it (`parseProject`, the
+/// parse-only engine run). `clean` is false when the run diagnosed anything in it (a parse
+/// error, a duplicate declaration, an unreadable import), which a query may treat as "skip".
+pub const File = struct {
+    path: []const u8,
+    source: []const u8,
+    decls: []const ast.Decl,
+    clean: bool = true,
+};

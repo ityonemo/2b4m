@@ -20,7 +20,7 @@ reader actually needs.
 the word invites the wrong reading: the engine rebuild (landed; design/lazy-eval.md) was a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** (j), (l) and (m) are independent; (i) goes LAST, since it is the one piece that
+**ORDER:** (l) and (m) are independent; (i) goes LAST, since it is the one piece that
 touches an accelerant's generated certificate and wants a quiet tree.
 
 ### 1(i). Remove `definitionOfSub`: `polycanon` must cite the clause via `import(I)`
@@ -57,16 +57,6 @@ names the `oper`, whose decl states no formula. There are now four such re-deriv
 admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 2026-12-10 and
 made `[using import(I) definition(N) f]` pass strict while failing `--fast`. The admit readers now cover it.
 A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
-
-### 1(j). Route the scope-walking queries through the Loader
-
-**Blocked by: nothing. Small.** `query cites`, `query search` and the other corpus walks read
-every file in scope through `collectSearchFiles` — a synchronous `readSource` per file, serially,
-before any parsing starts. The engine's `Loader` already does these reads asynchronously
-(io_uring ring thread) and the queries bypass it. The WALK itself needs no scheduling — a parse
-depends on nothing but its own bytes, and the citation index is built from tables complete
-before any lookup — so this is a reads-only change: feed parses from the Loader, keep the pass
-sequential. Not the task engine; nothing in a query ever waits on another task's result.
 
 ### 1(l). Review std for theories that should be built on one another
 

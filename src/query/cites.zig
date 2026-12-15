@@ -6,7 +6,8 @@
 //!
 //! TWO PHASES, WITH AN INDEX BETWEEN THEM.
 //!
-//!   1. PARSE every file in scope once. Each parse yields three things about that file:
+//!   1. INDEX every file in scope once, from the engine's AST of it (`parseProject`, which the
+//!      CLI runs). Each file yields three things:
 //!        - its IMPORT TABLE: each `theory ns <<< "path"` resolved to a file key the way the
 //!          engine resolves it (Engine/ParseTask.zig);
 //!        - its FACT LIST: one entry per `theorem`, `axiom`, `hole` and `fact` alias;
@@ -81,7 +82,7 @@ const parser = @import("../parser.zig");
 const diagnostics = @import("../diagnostics.zig");
 
 /// The same `{path, source}` pair `query search` runs over.
-pub const File = @import("search.zig").File;
+pub const File = @import("../query.zig").File;
 
 pub const Result = struct {
     text: []const u8,
@@ -160,16 +161,16 @@ pub fn cites(
 ) Allocator.Error!Result {
     var out: std.ArrayList(u8) = .empty;
 
-    // PHASE 1: parse everything once; build each file's import table, fact list and citation
+    // PHASE 1: index every parsed file once; build each file's import table, fact list and citation
     // index, and the reverse map of who imports whom.
     var parsed: std.ArrayList(Parsed) = .empty;
     // ONE ENTRY PER FILE, KEYED ON THE NORMALIZED PATH. A caller may hand the same file twice
     // under two spellings — the scope walk finds `./std/x.b4m` while the target was named
-    // `std/x.b4m`, and the CLI re-adds the target to guarantee it is in the set. Parsing it
+    // `std/x.b4m`, and the CLI re-adds the target to guarantee it is in the set. Indexing it
     // twice renders its facts twice and doubles every citation they carry.
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     for (files) |f| {
-        const p = try parseOne(arena, f, std_root) orelse continue;
+        const p = try indexOne(arena, f, std_root);
         const gop = try seen.getOrPut(arena, p.key);
         if (gop.found_existing) continue;
         try parsed.append(arena, p);
@@ -296,19 +297,14 @@ fn whyNotAskable(v: ast.Visibility) []const u8 {
     };
 }
 
-// -- phase 1: parse, then index ---------------------------------------------------------------
+// -- phase 1: index each parsed file ------------------------------------------------------------
 
-/// Parse one file and build its three tables. Null on a parse error: this is a read-only
-/// navigation query over a whole corpus, so one unparseable file must not sink the report.
-fn parseOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!?Parsed {
-    const sink = try arena.create(diagnostics.Sink);
-    sink.* = .init(arena);
-    var p: parser.Parser = .init(arena, f.source, sink);
-    const file = p.parseFile() catch return null;
-    var out: Parsed = .{ .file = f, .key = try normalize(arena, f.path), .decls = file.decls };
+/// Build one file's three tables from the engine's AST of it (`parseProject`).
+fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Parsed {
+    var out: Parsed = .{ .file = f, .key = try normalize(arena, f.path), .decls = f.decls };
 
     // the import table first — every resolution below reads it
-    for (file.decls) |decl| if (decl == .import) {
+    for (f.decls) |decl| if (decl == .import) {
         const raw = tokText(f.source, decl.import.path);
         // the token carries its quotes
         const path = if (raw.len >= 2 and raw[0] == '"') raw[1 .. raw.len - 1] else raw;
@@ -321,15 +317,17 @@ fn parseOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!?Pa
     // clauses, cited through `by definition(N) f`, not facts; they are recognized by the token
     // offset they share with the symbol and left off the list.
     var symbol_starts: std.AutoHashMapUnmanaged(u32, void) = .empty;
-    for (file.decls) |decl| switch (decl) {
+    for (f.decls) |decl| switch (decl) {
         .oper => |fu| if (fu == .local) try symbol_starts.put(arena, fu.local.name.start, {}),
         .pred => |pr| if (pr == .local) try symbol_starts.put(arena, pr.local.name.start, {}),
         else => {},
     };
 
-    for (file.decls) |decl| switch (decl) {
+    for (f.decls) |decl| switch (decl) {
         .theorem => |t| switch (t) {
-            .local => |l| {
+            // a definition block's SYNTHESIZED obligation (consistency, totality, …) is staged
+            // as a theorem on the symbol's own token: the block, not an author, states it
+            .local => |l| if (!symbol_starts.contains(l.fact.name.start)) {
                 // a lemma or exercise is not askable, so it is not listed — but it CITES
                 if (l.fact.visibility == .theorem) try out.facts.append(arena, .{ .name = tokText(f.source, l.fact.name), .line = lineOf(f.source, l.fact.name.start), .kind = .theorem });
                 var labels: std.StringHashMapUnmanaged(void) = .empty;
@@ -661,11 +659,19 @@ const consumer_src =
     \\
 ;
 
-test "parseOne: the fact list holds theorems, axioms and aliases; the import table is resolved" {
+/// A test's in-memory file, parsed as the engine would hand it over.
+fn testFile(arena: Allocator, path: []const u8, source: []const u8) !File {
+    const sink = try arena.create(diagnostics.Sink);
+    sink.* = .init(arena);
+    var p: parser.Parser = .init(arena, source, sink);
+    return .{ .path = path, .source = source, .decls = (try p.parseFile()).decls };
+}
+
+test "indexOne: the fact list holds theorems, axioms and aliases; the import table is resolved" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const p = (try parseOne(arena, .{ .path = "dir/consumer.b4m", .source = consumer_src }, "std")).?;
+    const p = try indexOne(arena, try testFile(arena, "dir/consumer.b4m", consumer_src), "std");
     try testing.expectEqualStrings("dir/consumer.b4m", p.key);
     try testing.expectEqualStrings("dir/provider.b4m", p.imports.get("prov").?);
     try testing.expectEqual(@as(usize, 3), p.facts.items.len);
@@ -673,7 +679,7 @@ test "parseOne: the fact list holds theorems, axioms and aliases; the import tab
     try testing.expectEqual(Kind.fact, p.facts.items[0].kind);
     try testing.expectEqualStrings("usesRef", p.facts.items[1].name);
     try testing.expectEqual(Kind.theorem, p.facts.items[1].kind);
-    const q = (try parseOne(arena, .{ .path = "dir/provider.b4m", .source = provider_src }, "std")).?;
+    const q = try indexOne(arena, try testFile(arena, "dir/provider.b4m", provider_src), "std");
     try testing.expectEqual(@as(usize, 4), q.facts.items.len); // the axiom and three theorems
     try testing.expectEqual(Kind.axiom, q.facts.items[0].kind);
 }
@@ -682,7 +688,7 @@ test "the citation index: a qualified ref resolves through the import table, a l
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const c = (try parseOne(arena, .{ .path = "dir/consumer.b4m", .source = consumer_src }, "std")).?;
+    const c = try indexOne(arena, try testFile(arena, "dir/consumer.b4m", consumer_src), "std");
     // the alias, `import(prov) viaRef` in usesRef's first step, `aliased` in usesAlias — and NOT the
     // bare `viaRef` in usesRef's second step, which spells that proof's own first label
     try testing.expectEqual(@as(usize, 3), c.citations.items.len);
@@ -713,8 +719,8 @@ test "cites: a file handed in twice under two spellings is parsed once" {
     // what the CLI produces when the scope walk spells the target `./dir/x.b4m` and the caller
     // named it `dir/x.b4m`: the same file, twice. Each fact must still report once.
     const files = [_]File{
-        .{ .path = "dir/provider.b4m", .source = provider_src },
-        .{ .path = "./dir/provider.b4m", .source = provider_src },
+        try testFile(arena, "dir/provider.b4m", provider_src),
+        try testFile(arena, "./dir/provider.b4m", provider_src),
     };
     const r = try cites(arena, &files, null, "never", null, "std");
     try testing.expect(r.ok);
@@ -726,8 +732,8 @@ test "cites: the alias is a citation of its target and a target of its own; the 
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const files = [_]File{
-        .{ .path = "dir/provider.b4m", .source = provider_src },
-        .{ .path = "dir/consumer.b4m", .source = consumer_src },
+        try testFile(arena, "dir/provider.b4m", provider_src),
+        try testFile(arena, "dir/consumer.b4m", consumer_src),
     };
     const r = try cites(arena, &files, null, null, "dir", "std");
     try testing.expect(r.ok);

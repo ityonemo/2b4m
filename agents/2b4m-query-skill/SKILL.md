@@ -88,7 +88,8 @@ addZeroRight
 ```
 
 ### `2b4m query search <path> <query>`
-Fuzzy-search theorem/axiom **names + statements** — find a lemma by concept
+Fuzzy-search theorem/axiom **names + statements**, and definition clauses (listed as
+`definition(N) f: <clause>`, the way they are cited) — find a lemma by concept
 when you don't recall its name. `<path>` is a **directory** (every `.b4m` under
 it — corpus discovery) or a **file** (that file + everything it transitively
 imports — only results citable from there). Query terms are AND'd; ranked by

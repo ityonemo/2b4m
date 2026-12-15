@@ -868,6 +868,30 @@ pub fn loadRoots(self: *Context, roots: []const Root) !FileId {
     return self.root_file;
 }
 
+/// A PARSE-ONLY run, for the read-only queries: parse `paths` through the same ParseTasks and
+/// loader a check uses, seeding no proofs, and — when `transitive` — everything they import.
+/// A ParseTask only DISCOVERS its imports, so the closure takes one round per import depth:
+/// each round racks every file discovered but not yet parsed. The ASTs land in `parsed`.
+pub fn parseFiles(self: *Context, paths: []const []const u8, transitive: bool) !void {
+    defer if (self.loader) |l| l.drain();
+    for (paths) |p| _ = try self.discover(p, null);
+    while (true) {
+        var eng = Engine.init(self.arena, self, self.io);
+        var racked = false;
+        const known: u32 = @intCast(self.files.len);
+        for (0..known) |i| {
+            const idx: u32 = @intCast(i);
+            if (self.parse_state.get(idx) != .unparsed) continue;
+            const t = try eng.rack(try Engine.ParseTask.new(self.arena, .{ .file_id = @enumFromInt(idx) }));
+            self.parse_state.set(idx, .{ .parsing = t });
+            racked = true;
+        }
+        if (!racked) return;
+        try eng.runWorkers(self.verify.effectiveWorkers());
+        if (!transitive) return;
+    }
+}
+
 /// A run that ends with tasks still PARKED abandoned work: nothing could wake them. Report
 /// the ones that form a CYCLE — tasks waiting on each other, so no order could have helped.
 ///

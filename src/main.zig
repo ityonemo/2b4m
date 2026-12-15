@@ -626,29 +626,17 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
             target_theorem = null;
         }
         const scope = if (rest.len == 3) rest[2] else if (is_dir) tf else std.fs.path.dirname(tf) orelse ".";
-        const found = collectSearchFiles(arena, scope, std_root) catch |e| switch (e) {
+        // the TARGET file must be in the searched set even when the scope excludes it
+        if (target_file) |want| {
+            _ = Io.Dir.cwd().statFile(io, want, .{}) catch |e| switch (e) {
+                error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{want}),
+                else => return fail("error: cannot open '{s}': {t}\n", .{ want, e }),
+            };
+        }
+        const files = parseScope(arena, scope, target_file, std_root) catch |e| switch (e) {
             error.FileNotFound => return fail("error: cannot open '{s}': not found\n", .{scope}),
             else => return fail("error: cannot open '{s}': {t}\n", .{ scope, e }),
         };
-        // the TARGET file must be in the searched set even when the scope excludes it
-        var files = found;
-        if (target_file) |want| {
-            var present = false;
-            for (found) |f| if (std.mem.eql(u8, f.path, want)) {
-                present = true;
-                break;
-            };
-            if (!present) {
-                const src = readSource(arena, want) catch |e| switch (e) {
-                    error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{want}),
-                    else => return fail("error: cannot open '{s}': {t}\n", .{ want, e }),
-                };
-                var grown = try arena.alloc(b4m.query.cites.File, found.len + 1);
-                grown[0] = .{ .path = want, .source = src };
-                @memcpy(grown[1..], found);
-                files = grown;
-            }
-        }
         const result = try b4m.query.cites.cites(arena, files, target_file, target_theorem, target_dir, std_root);
         return emitQuery(result.text, result.ok);
     }
@@ -665,7 +653,7 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
         if (rest.len != 3) return fail(query_usage, .{});
         const path = rest[1];
         const q = rest[2];
-        const files = collectSearchFiles(arena, path, std_root) catch |e| switch (e) {
+        const files = parseScope(arena, path, null, std_root) catch |e| switch (e) {
             error.FileNotFound => return fail("error: cannot open '{s}': not found\n", .{path}),
             else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
         };
@@ -698,76 +686,18 @@ fn collectCheckFiles(arena: std.mem.Allocator, dir_path: []const u8) ![]const []
     return paths.items;
 }
 
-/// Build the `{path, source}` set `query search` runs over. A DIRECTORY yields every
-/// `.b4m`/`.md` UNDER it, recursively (corpus discovery); a FILE yields that file plus
-/// everything it transitively imports (scope-aware).
-///
-/// The walk must RECURSE: a single-level `iterate()` saw only `std/*.b4m` and silently
-/// skipped `std/group/`, `std/permutation/`, … — most of the library. `query search std
-/// conjugate` then reported "no theorem or axiom matching" while `query search
-/// std/permutation conjugate` found three, so the documented corpus-discovery scope was
-/// the one that could not see the corpus.
-fn collectSearchFiles(arena: std.mem.Allocator, path: []const u8, std_root: []const u8) ![]const b4m.query.search.File {
-    const cwd = Io.Dir.cwd();
-    const st = try cwd.statFile(io, path, .{});
-    var files: std.ArrayList(b4m.query.search.File) = .empty;
-    if (st.kind == .directory) {
-        var dir = try cwd.openDir(io, path, .{ .iterate = true });
-        defer dir.close(io);
-        var walker = try dir.walk(arena);
-        defer walker.deinit();
-        while (try walker.next(io)) |entry| {
-            // `.b4m` proofs and `.md` literate documents (readSource extracts
-            // the ```2b4m blocks from the latter).
-            const is_b4m = std.mem.endsWith(u8, entry.path, ".b4m");
-            const is_md = std.mem.endsWith(u8, entry.path, ".md");
-            if (entry.kind != .file or !(is_b4m or is_md)) continue;
-            const full = try std.fs.path.join(arena, &.{ path, entry.path });
-            const src = readSource(arena, full) catch continue;
-            try files.append(arena, .{ .path = full, .source = src });
-        }
-        return files.items;
-    }
-    // a file: it + its transitive imports (BFS over import decls).
-    var seen: std.StringHashMapUnmanaged(void) = .empty;
-    var queue: std.ArrayList([]const u8) = .empty;
-    try queue.append(arena, path);
-    var qi: usize = 0;
-    while (qi < queue.items.len) : (qi += 1) {
-        const p = queue.items[qi];
-        if (seen.contains(p)) continue;
-        try seen.put(arena, p, {});
-        const src = readSource(arena, p) catch continue;
-        try files.append(arena, .{ .path = p, .source = src });
-        for (try importPaths(arena, src, p, std_root)) |imp| {
-            if (!seen.contains(imp)) try queue.append(arena, imp);
-        }
-    }
-    return files.items;
-}
-
-/// Resolve every `import ns <<< "path"` in `source` to its file path (loader's
-/// std/-prefix + relative rule).
-fn importPaths(arena: std.mem.Allocator, source: []const u8, from: []const u8, std_root: []const u8) ![]const []const u8 {
-    var out: std.ArrayList([]const u8) = .empty;
-    var lex: b4m.lexer.Lexer = .init(source);
-    var after_import = false;
-    while (true) {
-        const t = lex.next();
-        if (t.tag == .eof) break;
-        if (t.tag == .keyword_theory) {
-            after_import = true;
-        } else if (after_import and t.tag == .string) {
-            const raw = source[t.start + 1 .. t.end - 1];
-            const resolved = if (std.mem.startsWith(u8, raw, "std/"))
-                try std.fs.path.resolve(arena, &.{ std_root, raw["std/".len..] })
-            else
-                try std.fs.path.resolve(arena, &.{ std.fs.path.dirname(from) orelse ".", raw });
-            try out.append(arena, resolved);
-            after_import = false;
-        }
-    }
-    return out.items;
+/// The parsed files a corpus query reads, through the engine's parse-only run (the same
+/// ParseTasks and async file loader a check uses). A DIRECTORY yields every `.b4m`/`.md` under
+/// it, recursively (corpus discovery); a FILE yields that file plus everything it transitively
+/// imports (scope-aware). `extra` joins the roots — `query cites` uses it so the target is in
+/// the set even when the scope excludes it.
+fn parseScope(arena: std.mem.Allocator, path: []const u8, extra: ?[]const u8, std_root: []const u8) ![]const b4m.query.File {
+    const st = try Io.Dir.cwd().statFile(io, path, .{});
+    const is_dir = st.kind == .directory;
+    var paths: std.ArrayList([]const u8) = .empty;
+    if (is_dir) try paths.appendSlice(arena, try collectCheckFiles(arena, path)) else try paths.append(arena, path);
+    if (extra) |e| try paths.append(arena, e);
+    return b4m.parseProject(io, arena, paths.items, !is_dir, readRaw, std_root);
 }
 
 /// `ReadFileFn` for cross-file alias resolution in `query theorem`.

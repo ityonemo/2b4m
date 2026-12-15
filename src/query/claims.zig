@@ -30,6 +30,8 @@ const lexer = @import("../lexer.zig");
 const parser = @import("../parser.zig");
 const diagnostics = @import("../diagnostics.zig");
 const Token = lexer.Token;
+const span = @import("span.zig");
+const formulaText = span.formulaText;
 
 pub const Result = struct {
     text: []const u8,
@@ -186,106 +188,3 @@ fn tokenText(source: []const u8, t: Token) []const u8 {
     return source[t.start..t.end];
 }
 
-/// Surface syntax of a formula: the source slice spanning all its tokens, with
-/// internal runs of whitespace/newlines collapsed to a single space. Faithful
-/// to what was written, no pretty-printer needed.
-///
-/// The AST stores only content tokens, not the structural `(`/`)` around a call
-/// or explicit-paren group — so the token span can omit a trailing `)` (a
-/// call's close) or a leading `(` (a wrapping group). Rebalance by scanning the
-/// source outward: consume one `)` forward per unmatched `(`, and one `(`
-/// backward per unmatched `)`.
-fn formulaText(arena: Allocator, source: []const u8, e: *const ast.Expr) ![]const u8 {
-    var lo: u32 = std.math.maxInt(u32);
-    var hi: u32 = 0;
-    spanExpr(arena, e, &lo, &hi);
-
-    // A NULLARY call (`q()`) spans only its callee — there are no argument tokens to
-    // carry the span past the parens, and a balance count cannot see them because they
-    // sit outside the span. Take them explicitly, so a nullary predicate prints with the
-    // parens it must be written with.
-    if (hi < source.len and source[hi] == '(') {
-        var j = hi + 1;
-        while (j < source.len and (source[j] == ' ' or source[j] == '\t')) j += 1;
-        if (j < source.len and source[j] == ')') hi = j + 1;
-    }
-
-    var opens: i32 = 0;
-    for (source[lo..hi]) |c| {
-        if (c == '(') opens += 1;
-        if (c == ')') opens -= 1;
-    }
-    // more `(` than `)` inside: close them by walking forward.
-    while (opens > 0 and hi < source.len) : (hi += 1) {
-        if (source[hi] == ')') opens -= 1;
-    }
-    // more `)` than `(` inside: open them by walking backward.
-    while (opens < 0 and lo > 0) {
-        lo -= 1;
-        if (source[lo] == '(') opens += 1;
-    }
-    return collapse(arena, source[lo..hi]);
-}
-
-fn spanTok(t: Token, lo: *u32, hi: *u32) void {
-    if (t.start < lo.*) lo.* = t.start;
-    if (t.end > hi.*) hi.* = t.end;
-}
-
-/// Fold over the expr tree accumulating the min/max token offsets. Iterative
-/// work-stack (span is order-independent, so no ordering constraint on the walk).
-fn spanExpr(arena: Allocator, root: *const ast.Expr, lo: *u32, hi: *u32) void {
-    var stack: std.ArrayList(*const ast.Expr) = .empty;
-    stack.append(arena, root) catch return;
-    while (stack.pop()) |e| {
-        switch (e.*) {
-            .name => |t| spanTok(t, lo, hi),
-            .call => |c| {
-                spanTok(c.callee, lo, hi);
-                for (c.args) |a| stack.append(arena, a) catch return;
-            },
-            .binary => |b| {
-                spanTok(b.tok, lo, hi);
-                stack.append(arena, b.lhs) catch return;
-                stack.append(arena, b.rhs) catch return;
-            },
-            .not => |n| {
-                spanTok(n.tok, lo, hi);
-                stack.append(arena, n.operand) catch return;
-            },
-            .quant => |q| {
-                spanTok(q.tok, lo, hi);
-                for (q.binders) |b| {
-                    spanTok(b.name, lo, hi);
-                    spanTok(b.sort, lo, hi);
-                }
-                stack.append(arena, q.body) catch return;
-            },
-            .lambda => |l| {
-                spanTok(l.tok, lo, hi);
-                for (l.binders) |b| {
-                    spanTok(b.name, lo, hi);
-                    spanTok(b.sort, lo, hi);
-                }
-                stack.append(arena, l.body) catch return;
-            },
-        }
-    }
-}
-
-/// Collapse internal whitespace runs (incl. newlines from a wrapped formula) to
-/// single spaces; trim ends. Arena-allocated.
-fn collapse(arena: Allocator, s: []const u8) ![]const u8 {
-    var buf: std.ArrayList(u8) = .empty;
-    var in_space = false;
-    for (s) |c| {
-        if (c == ' ' or c == '\t' or c == '\n' or c == '\r') {
-            in_space = true;
-            continue;
-        }
-        if (in_space and buf.items.len > 0) try buf.append(arena, ' ');
-        in_space = false;
-        try buf.append(arena, c);
-    }
-    return buf.toOwnedSlice(arena);
-}

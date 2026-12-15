@@ -5,19 +5,16 @@
 //! substring/token hits, then statement token overlap. One line per hit,
 //! best first.
 //!
-//! Self-contained and deterministic — no ML/embeddings (that's a later,
-//! caching-era upgrade). This module is PURE: the caller (main.zig) enumerates
-//! files and reads them, passing `{path, source}` pairs here.
+//! Self-contained and deterministic — no ML/embeddings. This module is PURE: the caller
+//! (main.zig) runs the engine's parse (`parseProject`) and passes the parsed files here.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
-const lexer = @import("../lexer.zig");
-const parser = @import("../parser.zig");
-const diagnostics = @import("../diagnostics.zig");
-const Token = lexer.Token;
+const span = @import("span.zig");
+const Token = @import("../lexer.zig").Token;
 
-pub const File = struct { path: []const u8, source: []const u8 };
+pub const File = @import("../query.zig").File;
 pub const Result = struct { text: []const u8, ok: bool };
 
 const Hit = struct {
@@ -28,20 +25,17 @@ const Hit = struct {
     sig: []const u8, // one-line "kind name: formula"
 };
 
-/// Search `files` for `query`. Returns the ranked hit list as text.
+/// Search `files` for `query`. Returns the ranked hit list as text. A file the parse
+/// diagnosed is skipped: an unparseable file must not sink a corpus-wide search.
 pub fn search(arena: Allocator, files: []const File, query: []const u8) Allocator.Error!Result {
     const terms = try tokenize(arena, query);
 
     var hits: std.ArrayList(Hit) = .empty;
     for (files) |f| {
-        const sink = try arena.create(diagnostics.Sink);
-        sink.* = .init(arena);
-        var p: parser.Parser = .init(arena, f.source, sink);
-        const parsed = try p.parseFile();
-        if (sink.list.items.len > 0) continue; // skip unparseable files silently
-
-        for (parsed.decls) |decl| {
-            const cand = try candidate(arena, f.source, decl) orelse continue;
+        if (!f.clean) continue;
+        var clauses: Clauses = try .init(arena, f.decls);
+        for (f.decls) |decl| {
+            const cand = try candidate(arena, f.source, &clauses, decl) orelse continue;
             const sc = score(terms, cand.name, cand.sig);
             if (sc <= 0) continue;
             const loc = std.zig.findLineColumn(f.source, cand.name_off);
@@ -80,66 +74,84 @@ const Candidate = struct { name: []const u8, name_off: u32, kind: []const u8, si
 
 /// A searchable declaration (theorem or axiom, incl. schemas) → its name +
 /// one-line signature. Others (oper/pred/import/alias/…) are skipped.
-fn candidate(arena: Allocator, source: []const u8, decl: ast.Decl) Allocator.Error!?Candidate {
-    return switch (decl) {
+fn candidate(arena: Allocator, source: []const u8, clauses: *Clauses, decl: ast.Decl) Allocator.Error!?Candidate {
+    const fact: ast.Fact, const kind: []const u8 = switch (decl) {
         // a theorem (incl. proof-carrying schema = theorem with params); alias skipped.
         .theorem => |t| switch (t) {
-            .local => |l| .{
-                .name = tok(source, l.fact.name),
-                .name_off = l.fact.name.start,
-                .kind = @tagName(l.fact.visibility),
-                .sig = try stmtSig(arena, source, switch (l.fact.visibility) {
-                    .theorem => .keyword_theorem,
-                    .lemma => .keyword_lemma,
-                    .exercise => .keyword_exercise,
-                }, tok(source, l.fact.name)),
-            },
-            .alias => null,
+            // a definition block's SYNTHESIZED obligation, staged on the symbol's own token
+            .local => |l| if (clauses.symbols.contains(l.fact.name.start)) return null else .{ l.fact, @tagName(l.fact.visibility) },
+            .alias => return null,
         },
         // an axiom (incl. axiom-schema = axiom with params); alias skipped.
         .axiom => |a| switch (a) {
-            .local => |f| .{
+            .local => |f| if (try clauses.label(arena, source, f)) |label| return .{
                 .name = tok(source, f.name),
                 .name_off = f.name.start,
-                .kind = "axiom",
-                .sig = try stmtSig(arena, source, .keyword_axiom, tok(source, f.name)),
-            },
-            .alias => null,
+                .kind = "definition",
+                .sig = try std.mem.concat(arena, u8, &.{ label, ": ", try span.formulaText(arena, source, clauseBody(f.formula)) }),
+            } else .{ f, "axiom" },
+            .alias => return null,
         },
-        else => null,
+        else => return null,
+    };
+    return .{
+        .name = tok(source, fact.name),
+        .name_off = fact.name.start,
+        .kind = kind,
+        .sig = try stmtSig(arena, source, kind, fact),
     };
 }
 
-/// The one-line statement `<kw> <name>: <formula>` — the keyword through the
-/// token before `proof` (theorems) or before the next declaration (axioms),
-/// whitespace-collapsed. Re-lexes to find the span exactly.
-fn stmtSig(arena: Allocator, source: []const u8, kw: lexer.Token.Tag, name: []const u8) Allocator.Error![]const u8 {
-    var toks: std.ArrayList(Token) = .empty;
-    var lex: lexer.Lexer = .init(source);
-    lex.keep_comments = true;
-    while (true) {
-        const t = lex.next();
-        try toks.append(arena, t);
-        if (t.tag == .eof) break;
+/// The one-line statement `<kind> <name>: <formula>`, read off the AST: the source from the
+/// name through the end of the formula's span (a schema's parameter list rides between them),
+/// whitespace-collapsed. The keyword is the declaration's kind, which is how it is spelled.
+fn stmtSig(arena: Allocator, source: []const u8, kind: []const u8, fact: ast.Fact) Allocator.Error![]const u8 {
+    const s = span.formulaSpan(arena, source, fact.formula);
+    const body = try span.collapse(arena, source[fact.name.start..s.hi]);
+    return std.mem.concat(arena, u8, &.{ kind, " ", body });
+}
+
+/// A staged clause's statement under its quantifiers: the binders are the operation's own
+/// parameter tokens, so the quantifier's span would reach back into the signature.
+fn clauseBody(e: *const ast.Expr) *const ast.Expr {
+    var cur = e;
+    while (cur.* == .quant) cur = cur.quant.body;
+    return cur;
+}
+
+/// A definition block's CLAUSES, which the parser stages as axioms named by the symbol's own
+/// token. Listed the way they are cited: `definition(N) f` for an operation's arm N,
+/// `definition p` for a predicate's single clause.
+const Clauses = struct {
+    /// symbol token offset -> is it a predicate
+    symbols: std.AutoHashMapUnmanaged(u32, bool) = .empty,
+    /// symbol token offset -> clauses seen so far
+    seen: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+
+    fn init(arena: Allocator, decls: []const ast.Decl) Allocator.Error!Clauses {
+        var c: Clauses = .{};
+        for (decls) |decl| switch (decl) {
+            .oper => |o| if (o == .local) try c.symbols.put(arena, o.local.name.start, false),
+            .pred => |p| if (p == .local) try c.symbols.put(arena, p.local.name.start, true),
+            else => {},
+        };
+        return c;
     }
-    var i: usize = 0;
-    while (i + 1 < toks.items.len) : (i += 1) {
-        const t = toks.items[i];
-        if (t.tag != kw) continue;
-        const nm = toks.items[i + 1];
-        if (nm.tag != .identifier or !std.mem.eql(u8, source[nm.start..nm.end], name)) continue;
-        var j = i + 1;
-        var end = nm.end;
-        while (j < toks.items.len) : (j += 1) {
-            switch (toks.items[j].tag) {
-                .keyword_proof => break,
-                .keyword_theory, .keyword_forward, .keyword_sort, .keyword_const, .keyword_define, .keyword_oper, .keyword_pred, .keyword_axiom, .keyword_theorem, .keyword_lemma, .keyword_exercise, .comment, .eof => if (j > i + 1) break,
-                else => end = toks.items[j].end,
-            }
-        }
-        return collapse(arena, source[t.start..end]);
+
+    /// The citation label of `f` if it is a staged clause, else null.
+    fn label(self: *Clauses, arena: Allocator, source: []const u8, f: ast.Fact) Allocator.Error!?[]const u8 {
+        const is_pred = self.symbols.get(f.name.start) orelse return null;
+        const name = tok(source, f.name);
+        if (is_pred) return try std.mem.concat(arena, u8, &.{ "definition ", name });
+        const gop = try self.seen.getOrPut(arena, f.name.start);
+        if (!gop.found_existing) gop.value_ptr.* = 0;
+        defer gop.value_ptr.* += 1;
+        return try std.fmt.allocPrint(arena, "definition({d}) {s}", .{ gop.value_ptr.*, name });
     }
-    return collapse(arena, name);
+};
+
+fn tok(source: []const u8, t: Token) []const u8 {
+    return source[t.start..t.end];
 }
 
 // -- scoring ---------------------------------------------------------------
@@ -180,25 +192,6 @@ fn tokenize(arena: Allocator, s: []const u8) Allocator.Error![]const []const u8 
         try out.append(arena, w);
     }
     return out.items;
-}
-
-fn collapse(arena: Allocator, s: []const u8) Allocator.Error![]const u8 {
-    var buf: std.ArrayList(u8) = .empty;
-    var in_space = false;
-    for (s) |c| {
-        if (c == ' ' or c == '\t' or c == '\n' or c == '\r') {
-            in_space = true;
-            continue;
-        }
-        if (in_space and buf.items.len > 0) try buf.append(arena, ' ');
-        in_space = false;
-        try buf.append(arena, c);
-    }
-    return buf.toOwnedSlice(arena);
-}
-
-fn tok(source: []const u8, t: Token) []const u8 {
-    return source[t.start..t.end];
 }
 
 fn lower(c: u8) u8 {
