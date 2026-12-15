@@ -467,6 +467,11 @@ pub const Parser = struct {
     /// block's targets/dischargers/closure facts, oper params and results); enumerating
     /// them would be complete only until someone adds the eleventh.
     unused_aliases: std.AutoArrayHashMapUnmanaged(InternPool.StrId, PendingAlias) = .empty,
+    settings: Settings = .{},
+    /// kept comments and prose, when `settings.trivia`
+    trivia: std.ArrayList(ast.Trivia) = .empty,
+    /// where the last kept comment ended, to see whether the next one continues its block
+    comment_end: u32 = 0,
     /// `--library` on a `.b4m` file: enforce the HEADER STRUCTURE rule below. Off for a
     /// working-directory check and for every literate `.md` (a document's prose drives its
     /// order), so the parser is unchanged outside a published-library check.
@@ -519,6 +524,67 @@ pub const Parser = struct {
     /// an undemanded `fact` is never resolved, so only a whole-library strict run sees it.
     const PendingAlias = struct { at: u32, kind: []const u8, from: InternPool.StrId };
 
+    /// What a parse keeps and skips. The default is the checker's.
+    pub const Settings = struct {
+        /// keep comments (and a literate document's prose) as `ast.File.trivia`
+        trivia: bool = false,
+        /// `source` is a raw Markdown document: code is the contents of its ```2b4m fences, and
+        /// the rest is prose
+        literate: bool = false,
+        /// read definition blocks as written and stop there: stage no clause axioms, synthesize
+        /// no obligations, enforce no well-formedness
+        surface_only: bool = false,
+    };
+
+    /// A SURFACE parse, for a tool that reprints source: comments and prose are kept, and only
+    /// syntax is checked.
+    pub fn initSurface(arena: Allocator, source: []const u8, sink: *Diagnostics.Sink, literate: bool) Allocator.Error!Parser {
+        var lex: lexer.Lexer = .init(source);
+        lex.keep_comments = true;
+        lex.literate = literate;
+        var p: Parser = .{
+            .arena = arena,
+            .source = source,
+            .lex = lex,
+            .tok = undefined,
+            .sink = sink,
+            .settings = .{ .trivia = true, .literate = literate, .surface_only = true },
+        };
+        p.tok = p.nextToken();
+        if (p.intern_oom) return error.OutOfMemory;
+        return p;
+    }
+
+    /// The next CODE token, filing any comment or prose before it under `trivia`.
+    fn nextToken(self: *Parser) Token {
+        while (true) {
+            const t = self.lex.next();
+            if (t.tag != .comment and t.tag != .prose) return t;
+            if (self.settings.trivia) self.keepTrivia(t) catch {
+                self.intern_oom = true;
+            };
+        }
+    }
+
+    fn keepTrivia(self: *Parser, t: Token) Allocator.Error!void {
+        if (t.tag == .prose) return self.trivia.append(self.arena, .{ .at = t.start, .kind = .{ .prose = t } });
+        const text_of = ast.Trivia.commentText(self.source[t.start..t.end]);
+        defer self.comment_end = t.end;
+        const line_start = if (std.mem.lastIndexOfScalar(u8, self.source[0..t.start], '\n')) |i| i + 1 else 0;
+        if (std.mem.trim(u8, self.source[line_start..t.start], " \t\r").len != 0)
+            return self.trivia.append(self.arena, .{ .at = t.start, .kind = .{ .trailing = text_of } });
+        // the next line of the block above it, when nothing but one line break lies between
+        if (self.trivia.items.len != 0) {
+            const last = &self.trivia.items[self.trivia.items.len - 1];
+            const gap = self.source[self.comment_end..t.start];
+            if (last.kind == .block and std.mem.trim(u8, gap, " \t\r\n").len == 0 and std.mem.count(u8, gap, "\n") == 1) {
+                last.kind.block = try std.mem.concat(self.arena, u8, &.{ last.kind.block, "\n", text_of });
+                return;
+            }
+        }
+        try self.trivia.append(self.arena, .{ .at = t.start, .kind = .{ .block = text_of } });
+    }
+
     pub fn init(arena: Allocator, source: []const u8, sink: *Diagnostics.Sink) Parser {
         return initInFile(arena, source, sink, 0);
     }
@@ -550,7 +616,7 @@ pub const Parser = struct {
 
     fn advance(self: *Parser) Token {
         const t = self.tok;
-        self.tok = self.stamp(self.lex.next());
+        self.tok = self.stamp(self.nextToken());
         return t;
     }
 
@@ -1827,6 +1893,7 @@ pub const Parser = struct {
         determinacy: ?ast.Determinacy = null,
         termination: ?ast.Termination = null,
         totality: ?ast.Totality = null,
+        definition: ?ast.Definition = null,
     };
 
     pub const Clause = struct {
@@ -1986,7 +2053,7 @@ pub const Parser = struct {
             if (self.fact_namespaces.contains(pending.from)) continue;
             self.sink.add(self.file, pending.at, "{s} alias '{s}' is never used — remove it, or import the theory that owns it where you need it", .{ pending.kind, ip.stringBytes(nm) }) catch return error.OutOfMemory;
         }
-        return .{ .decls = try decls.toOwnedSlice(self.arena) };
+        return .{ .decls = try decls.toOwnedSlice(self.arena), .trivia = self.trivia.items };
     }
 
     fn parseDecl(self: *Parser) ParseError!ast.Decl {
@@ -2073,7 +2140,7 @@ pub const Parser = struct {
                 }
                 // `oper f(a: T) => U:` opens a DEFINITION BLOCK (see parseDefinitionClauses).
                 const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, requires) else .{};
-                return .{ .oper = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality } } };
+                return .{ .oper = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality, .definition = fwf.definition } } };
             },
             .keyword_pred => {
                 _ = self.advance();
@@ -2091,7 +2158,7 @@ pub const Parser = struct {
                 // and determined pointwise by any condition on it (so uniqueness is free), and
                 // `parseWellformedness` rejects the obligations on an explicit block. So there
                 // is no determinacy to carry here.
-                return .{ .pred = .{ .local = .{ .name = name, .params = params, .consistency = pwf.consistency, .totality = pwf.totality } } };
+                return .{ .pred = .{ .local = .{ .name = name, .params = params, .consistency = pwf.consistency, .totality = pwf.totality, .definition = pwf.definition } } };
             },
             .keyword_fact => {
                 _ = self.advance();
@@ -2167,10 +2234,10 @@ pub const Parser = struct {
                 const params = try self.parseOptSchemaParams();
                 _ = try self.expect(.colon);
                 const formula = try self.parseExpr();
-                _ = try self.expect(.keyword_proof);
+                const proof = try self.expect(.keyword_proof);
                 const steps = try self.parseSteps(.keyword_qed);
                 const qed = try self.expect(.keyword_qed);
-                return .{ .theorem = .{ .local = .{ .fact = .{ .name = name, .formula = formula, .params = params, .visibility = visibility }, .steps = steps, .qed = qed } } };
+                return .{ .theorem = .{ .local = .{ .fact = .{ .name = name, .formula = formula, .params = params, .visibility = visibility }, .steps = steps, .qed = qed, .proof = proof } } };
             },
             .keyword_model => {
                 _ = self.advance();
@@ -2179,7 +2246,7 @@ pub const Parser = struct {
                 // source carrier maps to, and the guard is inferred from a predicated
                 // target sort in the mappings.
                 const m = try self.parseModelMappings();
-                return .{ .model = .{ .name = name, .identifiers = m.identifiers, .obligations = m.obligations } };
+                return .{ .model = .{ .name = name, .identifiers = m.identifiers, .obligations = m.obligations, .close = m.close } };
             },
             else => return self.fail("expected a declaration, got '{s}'", .{self.describe()}),
         }
@@ -2197,7 +2264,7 @@ pub const Parser = struct {
     /// The PARENS/`- |` witness clauses are only valid on the `:` form (a symbol map); which of
     /// them is legal for a given symbol (const vs oper) is checked later, in ModelTask, where
     /// the symbol's KIND is resolved.
-    fn parseModelMappings(self: *Parser) ParseError!struct { identifiers: []const ast.IdentMapping, obligations: []const ast.Mapping } {
+    fn parseModelMappings(self: *Parser) ParseError!struct { identifiers: []const ast.IdentMapping, obligations: []const ast.Mapping, close: Token } {
         _ = try self.expect(.l_brace);
         // the `:` symbol/sort interpretations and the `<-` obligation discharges go to
         // SEPARATE lists — they resolve against different tables (idents vs facts).
@@ -2256,8 +2323,8 @@ pub const Parser = struct {
             };
             try identifiers.append(self.arena, im);
         }
-        _ = try self.expect(.r_brace);
-        return .{ .identifiers = try identifiers.toOwnedSlice(self.arena), .obligations = try obligations.toOwnedSlice(self.arena) };
+        const close = try self.expect(.r_brace);
+        return .{ .identifiers = try identifiers.toOwnedSlice(self.arena), .obligations = try obligations.toOwnedSlice(self.arena), .close = close };
     }
 
     /// The alias tail `= target`, if `=` follows the name — returns the target token, else
@@ -2320,7 +2387,7 @@ pub const Parser = struct {
                 formula = node;
             }
             try clauses.append(self.arena, .{ .body = clause, .guard = guard, .explicit = clauseIsExplicit(clause, name) });
-            try self.stageDefinitionAxiom(name, params, formula, arm);
+            if (!self.settings.surface_only) try self.stageDefinitionAxiom(name, params, formula, arm);
             arm += 1;
             if (self.tok.tag != .semicolon) break;
             _ = self.advance();
@@ -2334,7 +2401,12 @@ pub const Parser = struct {
             return self.fail("expected ';' before the next clause or '.' to end the definition, got '{s}'", .{self.describe()});
         }
         _ = self.advance();
-        return self.parseWellformedness(name, params, clauses.items, requires);
+        var sections: std.ArrayList(ast.Definition.Section) = .empty;
+        var wf = try self.parseWellformedness(name, params, clauses.items, requires, &sections);
+        const written = try self.arena.alloc(ast.Definition.Clause, clauses.items.len);
+        for (clauses.items, written) |c, *w| w.* = .{ .body = c.body, .guard = c.guard };
+        wf.definition = .{ .clauses = written, .sections = sections.items };
+        return wf;
     }
 
     /// A definition block's WELL-FORMEDNESS declarations, after the clause list's `.`:
@@ -2349,7 +2421,7 @@ pub const Parser = struct {
     ///
     /// `consistency` is a plain identifier, not a keyword: nothing in the corpus uses the name,
     /// and a block attribute does not need to be reserved vocabulary.
-    fn parseWellformedness(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, requires: ?*const ast.Expr) ParseError!Wellformedness {
+    fn parseWellformedness(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, requires: ?*const ast.Expr, sections: *std.ArrayList(ast.Definition.Section)) ParseError!Wellformedness {
         const arms = clauses.len;
         var found: ?ast.Consistency = null;
         var ex_tok: ?Token = null;
@@ -2362,7 +2434,7 @@ pub const Parser = struct {
         for (clauses) |c| if (!c.explicit) {
             implicit_arms += 1;
         };
-        if (implicit_arms != 0 and implicit_arms != arms) {
+        if (implicit_arms != 0 and implicit_arms != arms and !self.settings.surface_only) {
             return self.fail("definition '{s}' mixes explicit and implicit clauses ({d} of {d} are implicit) — an explicit clause rewrites its symbol, an implicit one characterizes it, and a block must be one or the other", .{ self.text(name), implicit_arms, arms });
         }
         const is_implicit = implicit_arms != 0;
@@ -2382,6 +2454,7 @@ pub const Parser = struct {
         var term_entries: std.ArrayList(?ast.Termination.Pair) = .empty;
         var saw_termination = false;
         while (self.tok.tag == .identifier) {
+            const keyword = self.tok;
             const section = self.text(self.tok);
             if (std.mem.eql(u8, section, "consistency")) {
             _ = self.advance();
@@ -2412,6 +2485,8 @@ pub const Parser = struct {
                 if (self.tok.tag != .comma) break;
                 _ = self.advance();
             }
+            try sections.append(self.arena, .{ .keyword = keyword, .theory = selector, .body = .{ .consistency = try self.arena.dupe(?Token, entries.items) } });
+            if (self.settings.surface_only) continue;
             const want = arms * (arms - 1) / 2;
             if (entries.items.len != want) {
                 return self.fail("`consistency:` needs one entry per clause pair — {d} clause(s) make {d} pair(s), got {d}", .{ arms, want, entries.items.len });
@@ -2457,6 +2532,7 @@ pub const Parser = struct {
             }
             _ = try self.expect(.colon);
             tot_theorem = try self.expect(.identifier);
+            try sections.append(self.arena, .{ .keyword = keyword, .theory = tot_theory, .body = .{ .totality = tot_theorem.? } });
             } else if (std.mem.eql(u8, section, "termination")) {
             // positional over the ARMS: `_` marks a terminating arm, a `{thm, pred}` pair marks
             // a recursive one and names the theorem the author proves plus the predicate the
@@ -2485,7 +2561,8 @@ pub const Parser = struct {
                 if (self.tok.tag != .comma) break;
                 _ = self.advance();
             }
-            if (term_entries.items.len != arms) {
+            try sections.append(self.arena, .{ .keyword = keyword, .theory = term_theory, .body = .{ .termination = try self.arena.dupe(?ast.Termination.Pair, term_entries.items) } });
+            if (term_entries.items.len != arms and !self.settings.surface_only) {
                 return self.fail("`termination:` needs one entry per clause — {d} clause(s), got {d}", .{ arms, term_entries.items.len });
             }
             } else if (std.mem.eql(u8, section, "existence") or std.mem.eql(u8, section, "uniqueness")) {
@@ -2494,6 +2571,7 @@ pub const Parser = struct {
                 _ = self.advance();
                 _ = try self.expect(.colon);
                 const thm = try self.expect(.identifier);
+                try sections.append(self.arena, .{ .keyword = keyword, .body = if (is_ex) .{ .existence = thm } else .{ .uniqueness = thm } });
                 if (is_ex) {
                     if (ex_tok != null) return self.fail("a definition block declares `existence:` at most once", .{});
                     ex_tok = thm;
@@ -2506,6 +2584,8 @@ pub const Parser = struct {
                 break; // not a section keyword: the block's declarations are done
             }
         }
+
+        if (self.settings.surface_only) return .{};
 
         // Each entry must MATCH its arm: `_` only where the arm does not recurse, a
         // `{thm, pred}` pair only where it does. Positional declarations drift silently
@@ -3020,16 +3100,16 @@ pub const Parser = struct {
             .keyword_assume => {
                 _ = self.advance();
                 const formula = try self.parseExpr();
-                const steps = try self.parseBlock();
-                return .{ .label = label, .body = .{ .assume = .{ .formula = formula, .steps = steps } } };
+                const b = try self.parseBlock();
+                return .{ .label = label, .body = .{ .assume = .{ .formula = formula, .steps = b.steps, .close = b.close } } };
             },
             .keyword_fix => {
                 _ = self.advance();
                 const name = try self.expect(.identifier);
                 _ = try self.expect(.colon);
                 const sort = try self.expect(.identifier);
-                const steps = try self.parseBlock();
-                return .{ .label = label, .body = .{ .fix = .{ .name = name, .sort = sort, .steps = steps } } };
+                const b = try self.parseBlock();
+                return .{ .label = label, .body = .{ .fix = .{ .name = name, .sort = sort, .steps = b.steps, .close = b.close } } };
             },
             .keyword_unpack => {
                 _ = self.advance();
@@ -3038,8 +3118,8 @@ pub const Parser = struct {
                 const sort = try self.expect(.identifier);
                 _ = try self.expect(.keyword_from);
                 const from = try self.expectLabelRef();
-                const steps = try self.parseBlock();
-                return .{ .label = label, .body = .{ .unpack = .{ .name = name, .sort = sort, .from = from, .steps = steps } } };
+                const b = try self.parseBlock();
+                return .{ .label = label, .body = .{ .unpack = .{ .name = name, .sort = sort, .from = from, .steps = b.steps, .close = b.close } } };
             },
             else => {
                 const formula = try self.parseExpr();
@@ -3049,8 +3129,8 @@ pub const Parser = struct {
                 if (self.tok.tag == .keyword_case) {
                     _ = self.advance();
                     const disj = try self.expectLabelRef();
-                    const arms = try self.parseCaseArms();
-                    return .{ .label = label, .body = .{ .case = .{ .goal = formula, .disj = disj, .arms = arms } } };
+                    const c = try self.parseCaseArms();
+                    return .{ .label = label, .body = .{ .case = .{ .goal = formula, .disj = disj, .arms = c.arms, .close = c.close } } };
                 }
                 // the justification is a bracketed unit on its own line:
                 //   label| formula
@@ -3142,6 +3222,7 @@ pub const Parser = struct {
                 // `schema` slot, so the arm rides its own field. Recognized by TEXT before the
                 // refs loop, which would otherwise swallow `definition` as the cited name.
                 var definition_arm: ?usize = null;
+                var definition_number: ?Token = null;
                 if (isTheoryRule(self.text(rule)) and self.tok.tag == .identifier and
                     std.mem.eql(u8, self.text(self.tok), "definition"))
                 {
@@ -3150,6 +3231,7 @@ pub const Parser = struct {
                     if (self.tok.tag == .l_paren) {
                         _ = self.advance();
                         const n = try self.expect(.number);
+                        definition_number = n;
                         arm = std.fmt.parseInt(usize, self.text(n), 10) catch
                             return self.fail("`definition(N)` takes a clause NUMBER (zero-indexed)", .{});
                         _ = try self.expect(.r_paren);
@@ -3229,21 +3311,21 @@ pub const Parser = struct {
                     .refs = out_refs,
                     .fallback = fallback,
                     .definition_arm = definition_arm,
+                    .definition_number = definition_number,
                 } } };
             },
         }
     }
 
-    fn parseBlock(self: *Parser) ParseError![]const ast.Step {
+    fn parseBlock(self: *Parser) ParseError!struct { steps: []const ast.Step, close: Token } {
         _ = try self.expect(.l_brace);
         const steps = try self.parseSteps(.r_brace);
-        _ = try self.expect(.r_brace);
-        return steps;
+        return .{ .steps = steps, .close = try self.expect(.r_brace) };
     }
 
     /// `{ arm* }` where each arm is `label| assume <disjunct> { steps }` — the
     /// body of a `case`. Each arm is structurally an assume-block, labelled.
-    fn parseCaseArms(self: *Parser) ParseError![]const ast.Step.CaseBlock.Arm {
+    fn parseCaseArms(self: *Parser) ParseError!struct { arms: []const ast.Step.CaseBlock.Arm, close: Token } {
         _ = try self.expect(.l_brace);
         var arms: std.ArrayList(ast.Step.CaseBlock.Arm) = .empty;
         while (self.tok.tag != .r_brace) {
@@ -3251,11 +3333,11 @@ pub const Parser = struct {
             _ = try self.expect(.pipe);
             _ = try self.expect(.keyword_assume);
             const assumption = try self.parseExpr();
-            const steps = try self.parseBlock();
-            try arms.append(self.arena, .{ .label = label, .assumption = assumption, .steps = steps });
+            const b = try self.parseBlock();
+            try arms.append(self.arena, .{ .label = label, .assumption = assumption, .steps = b.steps, .close = b.close });
         }
-        _ = try self.expect(.r_brace);
-        return arms.toOwnedSlice(self.arena);
+        const close = try self.expect(.r_brace);
+        return .{ .arms = try arms.toOwnedSlice(self.arena), .close = close };
     }
 
     // --- expressions ---
@@ -3544,14 +3626,15 @@ pub const Parser = struct {
         return binders;
     }
 
-    /// Return a copy of `e` marked as parenthesized (for Binary/Not; other
-    /// node kinds are returned unchanged since the paren rule never inspects
-    /// them).
+    /// Return a copy of `e` marked as parenthesized. A name or call is returned
+    /// unchanged: parentheses around an atom never mean anything.
     fn markParen(self: *Parser, e: *const ast.Expr) ParseError!*const ast.Expr {
         return switch (e.*) {
             .binary => |b| self.newExpr(.{ .binary = .{ .op = b.op, .tok = b.tok, .lhs = b.lhs, .rhs = b.rhs, .paren = true } }),
             .not => |n| self.newExpr(.{ .not = .{ .tok = n.tok, .operand = n.operand, .paren = true } }),
-            else => e,
+            .quant => |q| if (self.settings.surface_only) self.newExpr(.{ .quant = .{ .q = q.q, .tok = q.tok, .binders = q.binders, .body = q.body, .paren = true } }) else e,
+            .lambda => |l| if (self.settings.surface_only) self.newExpr(.{ .lambda = .{ .tok = l.tok, .binders = l.binders, .body = l.body, .paren = true } }) else e,
+            .name, .call => e,
         };
     }
 

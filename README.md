@@ -130,7 +130,7 @@ examples/incorrect.b4m:39:41: error: modus_ponens: expected antecedent 'raining'
 everything; `--fast` defers per-`using`-word verification during development
 and says so loudly (`--fast` trusts all `using` words, `--fast-only W…` only
 the listed words, `--fast-except W…` all but the listed). Re-run plain
-`2b4m check` to finalize. `fmt` normalizes whitespace and indentation in place
+`2b4m check` to finalize. `fmt` rewrites a file in canonical layout
 (`--check` reports instead of rewriting).
 
 ### Literate proofs (`.md`)

@@ -2161,24 +2161,17 @@ fn splitLeadingComment(body: []const u8) struct { comment: []const u8, declarati
 /// WHY SCOPED RATHER THAN WHOLE-FILE. 2b4m is whitespace-insensitive, so a body
 /// piped in flush left parses and checks — it just lands with its formula on the
 /// label's column instead of two past it. Running `fmt` fixes that, but running
-/// it over the WHOLE file makes the edit touch lines nobody asked about:
-/// `std/real/continuity/intermediate-value.b4m` was five lines off `fmt`-clean in
-/// three places when this was written, so a one-step insert there would have
-/// silently rewritten all of them. The declaration named on the command line is
-/// the edit's remit; the rest of the file is not.
+/// it over the WHOLE file could touch lines nobody asked about. The declaration
+/// named on the command line is the edit's remit; the rest of the file is not.
 ///
-/// SAFE BECAUSE `fmt` IS TOKEN-BASED and computes indentation from brace depth,
-/// not from surrounding context — so formatting a declaration's slice gives
-/// byte-identical output to formatting it inside the whole file. Its
-/// section-reordering pass only permutes a definition block's obligation
-/// sections (`consistency:`/`totality:`/…), which cannot occur inside a proof.
+/// SAFE BECAUSE a declaration's layout does not depend on what surrounds it, so
+/// formatting its slice gives byte-identical output to formatting it inside the
+/// whole file.
 ///
-/// Returns `source` unchanged when the slice will not format — a brace imbalance
-/// is the expected case for a generative edit whose result does not check yet,
-/// and refusing to format is strictly better than mangling it.
+/// Returns `source` unchanged when the slice does not parse.
 fn formatSpan(arena: Allocator, source: []const u8, start: u32, end: u32) Allocator.Error![]const u8 {
     const slice = source[start..end];
-    const result = try fmt_mod.check(arena, slice);
+    const result = try fmt_mod.check(arena, slice, .source);
     if (result.diagnostic != null) return source;
 
     // `fmt` formats a FILE, so it guarantees a trailing newline. A declaration's

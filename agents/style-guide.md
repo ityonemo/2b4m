@@ -385,5 +385,7 @@ spelling alone. One model may map names from several theories; each is named at 
   an abbreviation you never need to cite, model-map, or name.
 - **Layout**: three lines per step — `@label |`, then the formula, then
   `[by …]`, formula/justification indented two spaces under the label; two-space
-  indent per block depth; blank line between phases; `2b4m fmt` normalizes
-  whitespace only (never names).
+  indent per block depth; no blank lines inside a proof. `2b4m fmt` produces
+  the layout (`design/conventions.md`) and never changes a name.
+- **Comments** are `// text`, with a space after the slashes. There is no `///`
+  or `//!` form.

@@ -2,6 +2,7 @@
 //! source (style of std/zig/tokenizer.zig). `//` comments are skipped.
 
 const std = @import("std");
+const fence = @import("literate.zig").fence;
 const InternPool = @import("InternPool.zig");
 
 pub const Token = struct {
@@ -105,6 +106,8 @@ pub const Token = struct {
         closure_turnstile, // -| (model oper closure-discharge: `op -| closureFact`)
         /// only emitted when `keep_comments` is set (used by `2b4m fmt`)
         comment,
+        /// the text between a literate document's 2b4m blocks; only emitted when `literate` is set
+        prose,
         invalid,
         eof,
 
@@ -170,6 +173,7 @@ pub const Token = struct {
                 .obligation_arrow => "<-",
                 .closure_turnstile => "-|",
                 .comment => "comment",
+                .prose => "prose",
                 .invalid => "invalid token",
                 .eof => "end of file",
             };
@@ -219,13 +223,33 @@ pub const Lexer = struct {
     index: u32 = 0,
     /// emit `.comment` tokens instead of skipping them (for `2b4m fmt`)
     keep_comments: bool = false,
+    /// `source` is a raw Markdown document. Everything outside its ```2b4m fences, fence lines
+    /// included, comes out as `.prose` tokens.
+    literate: bool = false,
 
     pub fn init(source: []const u8) Lexer {
         return .{ .source = source };
     }
 
+    /// From here through the next opening fence line, or to the end of the document.
+    fn prose(self: *Lexer) Token {
+        const start = self.index;
+        while (self.index < self.source.len) {
+            const end = lineEnd(self.source, self.index);
+            const line = self.source[self.index..end];
+            self.index = @intCast(@min(end + 1, self.source.len));
+            if (fence.isOpen(line)) break;
+        }
+        return .{ .tag = .prose, .start = start, .end = self.index };
+    }
+
+    fn lineEnd(source: []const u8, from: usize) usize {
+        return std.mem.indexOfScalarPos(u8, source, from, '\n') orelse source.len;
+    }
+
     pub fn next(self: *Lexer) Token {
         const src = self.source;
+        if (self.literate and self.index == 0 and src.len != 0) return self.prose();
         // skip whitespace and (unless kept) // comments
         while (self.index < src.len) {
             const c = src[self.index];
@@ -238,6 +262,13 @@ pub const Lexer = struct {
                     return .{ .tag = .comment, .start = comment_start, .end = self.index };
                 }
             } else break;
+        }
+        if (self.literate and self.index < src.len and src[self.index] == '`') {
+            const line_start = if (std.mem.lastIndexOfScalar(u8, src[0..self.index], '\n')) |i| i + 1 else 0;
+            if (fence.isClose(src[line_start..lineEnd(src, line_start)])) {
+                self.index = @intCast(line_start);
+                return self.prose();
+            }
         }
         const start = self.index;
         if (start >= src.len) return .{ .tag = .eof, .start = start, .end = start };

@@ -6,6 +6,42 @@
 const std = @import("std");
 const Token = @import("lexer.zig").Token;
 const perf = @import("perf.zig");
+const Canvas = @import("Canvas.zig");
+
+// RENDERING. Each node type has a `render(out)` that writes it back as canonical source (what
+// `2b4m fmt` prints). It reads the tree AS WRITTEN, from a surface parse
+// (`Parser.initSurface`). A construct that fits on the line stays on it; one that does not
+// breaks at its outermost operator, every operand at one indent.
+const Error = Canvas.Error;
+
+/// Where an expression sits: `indent` is where its continuation lines start, `tail` how many
+/// columns the caller still has to write after it on its last line.
+pub const Place = struct { indent: usize, tail: usize = 0 };
+
+/// Write `items` as `open a, b, c close`, one per line when the list does not fit.
+fn renderList(out: *Canvas, open: []const u8, items: []const []const u8, close: []const u8, place: Place) Error!void {
+    var len = open.len + close.len;
+    for (items, 0..) |item, i| len += item.len + @as(usize, if (i == 0) 0 else 2);
+    const flat = out.fits(len + place.tail);
+    try out.text(open);
+    for (items, 0..) |item, i| {
+        if (!flat) out.line(place.indent + 2) else if (i != 0) out.space();
+        try out.text(item);
+        if (i + 1 != items.len) try out.text(",");
+    }
+    try out.text(close);
+}
+
+/// Write names separated by `, `.
+fn renderNames(out: *Canvas, names: []const Token) Error!void {
+    for (names, 0..) |name, i| {
+        if (i != 0) {
+            try out.text(",");
+            out.space();
+        }
+        try out.token(name);
+    }
+}
 
 /// A binder `x: S` or an INLINE-REFINED binder `x: S where inH` — the optional
 /// `guard` predicate-NAME mints an anonymous refined sort (`S` narrowed by inH,
@@ -14,7 +50,64 @@ const perf = @import("perf.zig");
 /// is a placeholder — the name token itself). The elaborator settles it: a name the file
 /// declares is that global (the quantifier dissolves), else a clause variable whose sort is
 /// read off its first use. Always alone in its quantifier node.
-pub const Binder = struct { name: Token, sort: Token, guard: ?Token = null, inferred: bool = false };
+pub const Binder = struct {
+    name: Token,
+    sort: Token,
+    guard: ?Token = null,
+    inferred: bool = false,
+
+    /// `a, b: S where p, k: Nat` — binders sharing one written sort are one group.
+    fn renderGroups(binders: []const Binder, out: *Canvas) Error!void {
+        for (binders, 0..) |b, i| {
+            try out.token(b.name);
+            const more = i + 1 < binders.len;
+            if (!more or binders[i + 1].sort.start != b.sort.start) {
+                try out.text(":");
+                out.space();
+                try out.token(b.sort);
+                if (b.guard) |g| {
+                    out.space();
+                    try out.text("where");
+                    out.space();
+                    try out.token(g);
+                }
+            }
+            if (more) {
+                try out.text(",");
+                out.space();
+            }
+        }
+    }
+
+    /// How many columns `renderGroups` takes on one line.
+    fn groupsWidth(binders: []const Binder) usize {
+        var len: usize = 0;
+        for (binders, 0..) |b, i| {
+            len += widthOf(b.name);
+            const more = i + 1 < binders.len;
+            if (!more or binders[i + 1].sort.start != b.sort.start) {
+                len += ": ".len + widthOf(b.sort);
+                if (b.guard) |g| len += " where ".len + widthOf(g);
+            }
+            if (more) len += ", ".len;
+        }
+        return len;
+    }
+
+    /// A declaration's parameter list, `(a: S, b: T where p)`.
+    fn renderParams(params: []const Binder, out: *Canvas, place: Place) Error!void {
+        const items = try out.arena.alloc([]const u8, params.len);
+        for (params, items) |p, *item| {
+            const guard = if (p.guard) |g| try std.mem.concat(out.arena, u8, &.{ " where ", out.spelling(g) }) else "";
+            item.* = try std.mem.concat(out.arena, u8, &.{ out.spelling(p.name), ": ", out.spelling(p.sort), guard });
+        }
+        try renderList(out, "(", items, ")", place);
+    }
+};
+
+fn widthOf(t: Token) usize {
+    return t.end - t.start;
+}
 
 /// A schema parameter. Three KINDS, distinguished by shape rather than by a keyword — the
 /// parser decides on one-token lookahead after the name (see `parseSchemaParams`):
@@ -61,6 +154,34 @@ pub const SchemaParam = struct {
             .oper => |f| f.result,
         };
     }
+
+    fn renderAll(params: []const SchemaParam, out: *Canvas, place: Place) Error!void {
+        const items = try out.arena.alloc([]const u8, params.len);
+        for (params, items) |p, *item| item.* = try p.written(out);
+        try renderList(out, "(", items, ")", place);
+    }
+
+    /// `x: Nat`, `prop(Nat)` or `f(Item) => Item`
+    fn written(self: SchemaParam, out: *Canvas) Error![]const u8 {
+        var buf: std.ArrayList(u8) = .empty;
+        try buf.appendSlice(out.arena, out.spelling(self.name));
+        if (self.kind == .value) {
+            try buf.appendSlice(out.arena, ": ");
+            try buf.appendSlice(out.arena, out.spelling(self.kind.value));
+            return buf.items;
+        }
+        try buf.append(out.arena, '(');
+        for (self.argSorts(), 0..) |s, i| {
+            if (i != 0) try buf.appendSlice(out.arena, ", ");
+            try buf.appendSlice(out.arena, out.spelling(s));
+        }
+        try buf.append(out.arena, ')');
+        if (self.kind == .oper) {
+            try buf.appendSlice(out.arena, " => ");
+            try buf.appendSlice(out.arena, out.spelling(self.kind.oper.result));
+        }
+        return buf.items;
+    }
 };
 
 /// Create a syntax node. Every `ast.Expr` is made here, so `--perf` counts each one, by the code
@@ -104,8 +225,174 @@ pub const Expr = union(enum) {
         tok: Token,
         binders: []const Binder,
         body: *const Expr,
+        /// wrapped in explicit parentheses in the source; only `fmt` reads it
+        paren: bool = false,
     };
-    pub const Lambda = struct { tok: Token, binders: []const Binder, body: *const Expr };
+    pub const Lambda = struct {
+        tok: Token,
+        binders: []const Binder,
+        body: *const Expr,
+        /// see Quant.paren
+        paren: bool = false,
+    };
+
+    /// Where the expression's first token starts (a parenthesis around it has no position).
+    pub fn start(self: *const Expr) u32 {
+        var e = self;
+        while (true) switch (e.*) {
+            .name => |t| return t.start,
+            .call => |c| return c.callee.start,
+            .binary => |b| e = b.lhs,
+            .not => |n| return n.tok.start,
+            .quant => |q| return q.tok.start,
+            .lambda => |l| return l.tok.start,
+        };
+    }
+
+    fn isParenthesized(self: *const Expr) bool {
+        return switch (self.*) {
+            .name, .call => false,
+            inline else => |x| x.paren,
+        };
+    }
+
+    /// How many columns the expression takes on one line.
+    pub fn flatWidth(self: *const Expr) usize {
+        const parens: usize = if (self.isParenthesized()) 2 else 0;
+        return parens + switch (self.*) {
+            .name => |t| widthOf(t),
+            .call => |c| blk: {
+                var len = widthOf(c.callee) + 2;
+                for (c.args, 0..) |a, i| len += a.flatWidth() + @as(usize, if (i == 0) 0 else 2);
+                break :blk len;
+            },
+            .binary => |b| b.lhs.flatWidth() + b.rhs.flatWidth() + widthOf(b.tok) + 2,
+            .not => |n| "not ".len + n.operand.flatWidth(),
+            .quant => |q| widthOf(q.tok) + 1 + Binder.groupsWidth(q.binders) + "; ".len + q.body.flatWidth(),
+            .lambda => |l| "fun ".len + Binder.groupsWidth(l.binders) + " => ".len + l.body.flatWidth(),
+        };
+    }
+
+    pub fn render(self: *const Expr, out: *Canvas, place: Place) Error!void {
+        const flat = out.fits(self.flatWidth() + place.tail);
+        if (!self.isParenthesized()) return self.renderBare(out, place, flat);
+        try out.text("(");
+        try self.renderBare(out, .{ .indent = place.indent + 1, .tail = place.tail + 1 }, flat);
+        try out.text(")");
+    }
+
+    /// `render` without the node's own parentheses. `flat` keeps it on one line.
+    fn renderBare(self: *const Expr, out: *Canvas, place: Place, flat: bool) Error!void {
+        switch (self.*) {
+            .name => |t| try out.token(t),
+            .not => |n| {
+                try out.token(n.tok);
+                out.space();
+                try n.operand.render(out, place);
+            },
+            .call => |c| {
+                try out.token(c.callee);
+                try renderArgs(c.args, out, place, flat);
+            },
+            .quant => |q| {
+                try out.token(q.tok);
+                out.space();
+                try Binder.renderGroups(q.binders, out);
+                try out.text(";");
+                try renderBody(q.body, out, place, flat);
+            },
+            .lambda => |l| {
+                try out.token(l.tok);
+                out.space();
+                try Binder.renderGroups(l.binders, out);
+                out.space();
+                try out.text("=>");
+                try renderBody(l.body, out, place, flat);
+            },
+            .binary => |b| switch (b.op) {
+                .equal, .not_equal => {
+                    try b.lhs.render(out, .{ .indent = place.indent, .tail = widthOf(b.tok) + 1 });
+                    out.space();
+                    try out.token(b.tok);
+                    const indent = place.indent + 2;
+                    if (flat) out.space() else out.line(indent);
+                    try b.rhs.render(out, .{ .indent = indent, .tail = place.tail });
+                },
+                .implies, .and_op, .or_op, .iff => try self.renderChain(out, place, flat),
+            },
+        }
+    }
+
+    /// A quantifier's or lambda's body. Consecutive quantifier headers share a line while they
+    /// fit; the body they introduce starts its own.
+    fn renderBody(body: *const Expr, out: *Canvas, place: Place, flat: bool) Error!void {
+        if (flat) {
+            out.space();
+            return body.render(out, place);
+        }
+        if (body.* == .quant and !body.quant.paren) {
+            const q = body.quant;
+            out.space();
+            if (out.fits(widthOf(q.tok) + 1 + Binder.groupsWidth(q.binders) + 1)) return body.renderBare(out, place, false);
+            out.line(place.indent);
+            return body.render(out, place);
+        }
+        const indent = place.indent + 2;
+        out.line(indent);
+        try body.render(out, .{ .indent = indent, .tail = place.tail });
+    }
+
+    /// A run of one boolean operator: `->` nests to the right, the others to the left. Broken,
+    /// each operand takes a line and the operator ends it.
+    fn renderChain(self: *const Expr, out: *Canvas, place: Place, flat: bool) Error!void {
+        const op = self.binary.op;
+        var operands: std.ArrayList(*const Expr) = .empty;
+        var operators: std.ArrayList(Token) = .empty;
+        var e = self;
+        while (e == self or (e.* == .binary and e.binary.op == op and !e.binary.paren)) {
+            const b = e.binary;
+            try operators.append(out.arena, b.tok);
+            try operands.append(out.arena, if (op == .implies) b.lhs else b.rhs);
+            e = if (op == .implies) b.rhs else b.lhs;
+        }
+        try operands.append(out.arena, e);
+        if (op != .implies) {
+            std.mem.reverse(*const Expr, operands.items);
+            std.mem.reverse(Token, operators.items);
+        }
+        for (operands.items, 0..) |operand, i| {
+            const last = i == operators.items.len;
+            try operand.render(out, .{
+                .indent = place.indent,
+                .tail = if (last) place.tail else widthOf(operators.items[i]) + 1,
+            });
+            if (last) break;
+            out.space();
+            try out.token(operators.items[i]);
+            if (flat) out.space() else out.line(place.indent);
+        }
+    }
+
+    /// `(a, b)`. Too long, the arguments fill: one that does not fit starts the next line.
+    fn renderArgs(args: []const *const Expr, out: *Canvas, place: Place, flat: bool) Error!void {
+        try out.text("(");
+        for (args, 0..) |a, i| {
+            const last = i + 1 == args.len;
+            const tail = if (last) place.tail + 1 else 1;
+            if (i != 0) out.space();
+            if (!flat and !out.fits(a.flatWidth() + tail)) out.line(place.indent + 2);
+            try a.render(out, .{ .indent = place.indent + 2, .tail = tail });
+            if (!last) try out.text(",");
+        }
+        try out.text(")");
+    }
+
+    fn argsWidth(args: []const *const Expr) usize {
+        if (args.len == 0) return 0;
+        var len: usize = "()".len + (args.len - 1) * ", ".len;
+        for (args) |a| len += a.flatWidth();
+        return len;
+    }
 };
 
 pub const Step = struct {
@@ -145,13 +432,135 @@ pub const Step = struct {
         /// this; the plain `definition` RULE keeps its arm in `schema`, since it has no `(M)`
         /// competing for the slot.
         definition_arm: ?usize = null,
+        /// the `N` of `definition(N)`; null where the arm is 0 by being left out
+        definition_number: ?Token = null,
 
         pub const Kind = enum { by, using };
         pub const SchemaForm = enum { head, parenthesized };
+
+        fn render(self: Claim, out: *Canvas, indent: usize) Error!void {
+            try self.formula.render(out, .{ .indent = indent });
+            out.line(indent);
+            try self.renderJustification(out, indent);
+        }
+
+        /// `[by rule refs]`. Too long, it fills: a word that does not fit starts the next line.
+        fn renderJustification(self: Claim, out: *Canvas, indent: usize) Error!void {
+            const arena = out.arena;
+            // one word, with the instantiation arguments written straight after it
+            const Word = struct { text: []const u8, args: []const *const Expr = &.{}, at: u32 = 0 };
+            var words: std.ArrayList(Word) = .empty;
+
+            const rule = out.spelling(self.rule);
+            // a transferred schema's arguments follow its NAME, every other rule's follow the rule
+            const after_ref = self.args.len != 0 and self.refs.len != 0 and self.refs[0].start < self.args[0].start();
+            const head: []const u8 = if (self.schema) |s| switch (self.schema_form) {
+                .head => try std.mem.concat(arena, u8, &.{ rule, " ", out.spelling(s) }),
+                .parenthesized => try std.mem.concat(arena, u8, &.{ rule, "(", out.spelling(s), ")" }),
+            } else rule;
+            try words.append(arena, .{
+                .text = try std.mem.concat(arena, u8, &.{ "[", @tagName(self.kind), " ", head }),
+                .args = if (after_ref) &.{} else self.args,
+                .at = self.rule.start,
+            });
+            if (self.fallback) |f| try words.append(arena, .{
+                .text = try std.mem.concat(arena, u8, &.{ "fallback(", out.spelling(f), ")" }),
+                .at = f.start,
+            });
+            if (self.definition_arm) |arm| try words.append(arena, .{
+                .text = if (self.definition_number == null) "definition" else try std.fmt.allocPrint(arena, "definition({d})", .{arm}),
+            });
+            for (self.refs, 0..) |r, i| {
+                const takes_args = after_ref and r.start < self.args[0].start() and
+                    (i + 1 == self.refs.len or self.refs[i + 1].start > self.args[0].start());
+                try words.append(arena, .{
+                    .text = out.spelling(r),
+                    .args = if (takes_args) self.args else &.{},
+                    .at = r.start,
+                });
+            }
+
+            for (words.items, 0..) |word, i| {
+                const tail: usize = if (i + 1 == words.items.len) 1 else 0;
+                const len = word.text.len + Expr.argsWidth(word.args) + tail;
+                if (i != 0) {
+                    out.space();
+                    if (!out.fits(len)) out.line(indent + 2);
+                }
+                try out.reach(word.at);
+                const flat = out.fits(len);
+                try out.text(word.text);
+                if (word.args.len != 0)
+                    try Expr.renderArgs(word.args, out, .{ .indent = if (i == 0) indent else indent + 2, .tail = tail }, flat);
+            }
+            try out.text("]");
+        }
     };
-    pub const Block = struct { formula: *const Expr, steps: []const Step };
-    pub const FixBlock = struct { name: Token, sort: Token, steps: []const Step };
-    pub const UnpackBlock = struct { name: Token, sort: Token, from: Token, steps: []const Step };
+
+    /// `@label |` on its own line, then the body two columns in.
+    pub fn render(self: Step, out: *Canvas, indent: usize) Error!void {
+        try renderLabel(self.label, out, indent);
+        const at = indent + 2;
+        switch (self.body) {
+            .claim => |c| try c.render(out, at),
+            .case => |c| try c.render(out, at),
+            .assume => |b| try renderAssume(b.formula, b.steps, b.close, out, at),
+            .fix => |b| {
+                try out.reach(b.name.start);
+                try out.text("fix ");
+                try Binder.renderGroups(&.{.{ .name = b.name, .sort = b.sort }}, out);
+                try renderBlock(b.steps, b.close, out, at);
+            },
+            .unpack => |b| {
+                try out.reach(b.name.start);
+                try out.text("unpack ");
+                try Binder.renderGroups(&.{.{ .name = b.name, .sort = b.sort }}, out);
+                out.space();
+                try out.text("from");
+                out.space();
+                try out.token(b.from);
+                try renderBlock(b.steps, b.close, out, at);
+            },
+        }
+    }
+
+    fn renderLabel(label: Token, out: *Canvas, indent: usize) Error!void {
+        out.line(indent);
+        try out.reach(label.start);
+        try out.text("@");
+        try out.text(out.spelling(label));
+        out.space();
+        try out.text("|");
+        out.line(indent + 2);
+    }
+
+    fn renderAssume(formula: *const Expr, steps: []const Step, close: ?Token, out: *Canvas, indent: usize) Error!void {
+        try out.reach(formula.start());
+        try out.text("assume");
+        out.space();
+        try formula.render(out, .{ .indent = indent + 2, .tail = " {".len });
+        try renderBlock(steps, close, out, indent);
+    }
+
+    /// ` { steps }`, its brace closing at `indent`.
+    fn renderBlock(steps: []const Step, close: ?Token, out: *Canvas, indent: usize) Error!void {
+        out.space();
+        try out.text("{");
+        for (steps) |s| try s.render(out, indent + 2);
+        try renderClose(close, out, indent);
+    }
+
+    fn renderClose(close: ?Token, out: *Canvas, indent: usize) Error!void {
+        // a comment after the last step belongs to the block, so it keeps the steps' indent
+        out.line(indent + 2);
+        if (close) |c| try out.reach(c.start);
+        out.line(indent);
+        try out.text("}");
+    }
+    // `close` on each block is its `}` in the source; null for a generated block.
+    pub const Block = struct { formula: *const Expr, steps: []const Step, close: ?Token = null };
+    pub const FixBlock = struct { name: Token, sort: Token, steps: []const Step, close: ?Token = null };
+    pub const UnpackBlock = struct { name: Token, sort: Token, from: Token, steps: []const Step, close: ?Token = null };
     /// `case disj { arm* }` — eliminate the disjunction proved by step
     /// `disj`, one `arm` per (left-nested) disjunct, all arms concluding the
     /// step's goal. Sugar for a hand-written (nested) `common_conclusion`.
@@ -160,8 +569,24 @@ pub const Step = struct {
         goal: *const Expr,
         disj: Token,
         arms: []const Arm,
+        close: ?Token = null,
         /// one arm: `label| assume <disjunct> { steps }`
-        pub const Arm = struct { label: Token, assumption: *const Expr, steps: []const Step };
+        pub const Arm = struct { label: Token, assumption: *const Expr, steps: []const Step, close: ?Token = null };
+
+        fn render(self: CaseBlock, out: *Canvas, indent: usize) Error!void {
+            try self.goal.render(out, .{ .indent = indent });
+            out.line(indent);
+            try out.reach(self.disj.start);
+            try out.text("case ");
+            try out.token(self.disj);
+            out.space();
+            try out.text("{");
+            for (self.arms) |arm| {
+                try renderLabel(arm.label, out, indent + 2);
+                try renderAssume(arm.assumption, arm.steps, arm.close, out, indent + 4);
+            }
+            try renderClose(self.close, out, indent);
+        }
     };
 };
 
@@ -171,7 +596,27 @@ pub const Step = struct {
 /// (the grammar only allows `where` on a sort, so no alias kind but sort ever carried one).
 /// "Identity by origin": resolution binds `name` to `target`'s existing entity, mints
 /// nothing (see memory `alias-collapse`).
-pub const Alias = struct { name: Token, target: Token };
+pub const Alias = struct {
+    name: Token,
+    target: Token,
+
+    /// `keyword name = target`
+    fn render(self: Alias, out: *Canvas, keyword: []const u8) Error!void {
+        try renderKeyword(out, keyword, self.name);
+        out.space();
+        try out.text("=");
+        out.space();
+        try out.token(self.target);
+    }
+};
+
+/// `keyword name`, after any comment written before the name.
+fn renderKeyword(out: *Canvas, keyword: []const u8, name: Token) Error!void {
+    try out.reach(name.start);
+    try out.text(keyword);
+    out.space();
+    try out.token(name);
+}
 
 /// `sort N` (root) | `sort N = T` (re-export) | `sort N = T where p` (refined/predicated).
 pub const Sort = union(enum) {
@@ -181,11 +626,39 @@ pub const Sort = union(enum) {
     /// (a unary pred name). Every use injects the guard (hypothesis at binders, obligation
     /// at applications).
     guarded: struct { name: Token, parent: Token, guards: []const Token },
+
+    pub fn render(self: Sort, out: *Canvas) Error!void {
+        switch (self) {
+            .local => |name| try renderKeyword(out, "sort", name),
+            .alias => |a| try a.render(out, "sort"),
+            .guarded => |g| {
+                try (Alias{ .name = g.name, .target = g.parent }).render(out, "sort");
+                for (g.guards, 0..) |guard, i| {
+                    out.space();
+                    try out.text(if (i == 0) "where" else "and");
+                    out.space();
+                    try out.token(guard);
+                }
+            },
+        }
+    }
 };
 
 pub const Constant = union(enum) {
     local: struct { name: Token, sort: Token },
     alias: Alias,
+
+    pub fn render(self: Constant, out: *Canvas) Error!void {
+        switch (self) {
+            .alias => |a| try a.render(out, "const"),
+            .local => |l| {
+                try renderKeyword(out, "const", l.name);
+                try out.text(":");
+                out.space();
+                try out.token(l.sort);
+            },
+        }
+    }
 };
 
 pub const Oper = union(enum) {
@@ -209,8 +682,33 @@ pub const Oper = union(enum) {
         /// the arms cover propositionally (nothing owed) and on a single-arm block. See
         /// `Totality`.
         totality: ?Totality = null,
+        /// the definition block AS WRITTEN, else null for a bare declaration. See `Definition`.
+        definition: ?Definition = null,
     },
     alias: Alias,
+
+    pub fn render(self: Oper, out: *Canvas) Error!void {
+        const l = switch (self) {
+            .alias => |a| return a.render(out, "oper"),
+            .local => |l| l,
+        };
+        try renderKeyword(out, "oper", l.name);
+        const result_width = " => ".len + widthOf(l.result) + @as(usize, if (l.definition != null) 1 else 0);
+        if (l.params.len != 0) try Binder.renderParams(l.params, out, .{ .indent = 0, .tail = result_width });
+        out.space();
+        try out.text("=>");
+        out.space();
+        try out.token(l.result);
+        if (l.requires) |guard| {
+            const tail: usize = if (l.definition != null) 1 else 0;
+            out.space();
+            if (!out.fits("requires ".len + guard.flatWidth() + tail)) out.line(2);
+            try out.text("requires");
+            out.space();
+            try guard.render(out, .{ .indent = 4, .tail = tail });
+        }
+        if (l.definition) |d| try d.render(out);
+    }
 };
 
 pub const Pred = union(enum) {
@@ -219,8 +717,119 @@ pub const Pred = union(enum) {
         params: []const Binder,
         consistency: ?Consistency = null,
         totality: ?Totality = null,
+        definition: ?Definition = null,
     },
     alias: Alias,
+
+    pub fn render(self: Pred, out: *Canvas) Error!void {
+        switch (self) {
+            .alias => |a| try a.render(out, "pred"),
+            .local => |l| {
+                try renderKeyword(out, "pred", l.name);
+                try Binder.renderParams(l.params, out, .{ .indent = 0, .tail = if (l.definition != null) 1 else 0 });
+                if (l.definition) |d| try d.render(out);
+            },
+        }
+    }
+};
+
+/// A definition block AS WRITTEN: its clauses, then its sections in source order. The checker
+/// reads the DESUGARED form instead (one `axiom` per clause plus the `Consistency`,
+/// `Termination`, … declarations with their synthesized obligations); this is what a renderer
+/// prints.
+pub const Definition = struct {
+    clauses: []const Clause,
+    sections: []const Section,
+
+    /// `body` or `body when guard`
+    pub const Clause = struct {
+        body: *const Expr,
+        guard: ?*const Expr,
+
+        fn render(self: Clause, out: *Canvas, tail: usize) Error!void {
+            out.line(2);
+            try out.reach(self.body.start());
+            const guard = self.guard orelse return self.body.render(out, .{ .indent = 4, .tail = tail });
+            const guard_width = " when ".len + guard.flatWidth() + tail;
+            const flat = out.fits(self.body.flatWidth() + guard_width);
+            try self.body.render(out, .{ .indent = 4 });
+            if (flat) out.space() else out.line(4);
+            try out.text("when");
+            out.space();
+            try guard.render(out, .{ .indent = 6, .tail = tail });
+        }
+    };
+
+    /// `:` after the declaration's header, its clauses, then its sections in canonical order.
+    fn render(self: Definition, out: *Canvas) Error!void {
+        try out.text(":");
+        for (self.clauses, 0..) |c, i| {
+            try c.render(out, 1);
+            try out.text(if (i + 1 == self.clauses.len) "." else ";");
+        }
+        // The sections are independent obligations, so the parser takes them in any order. One
+        // order here keeps diffs stable: what the clauses say about each other, then about the
+        // domain, then about the recursion, then what an implicit block owes.
+        for (std.enums.values(std.meta.Tag(Section.Body))) |kind| {
+            for (self.sections) |s| if (s.body == kind) try s.render(out);
+        }
+    }
+
+    pub const Section = struct {
+        /// the section word itself (`consistency`, `totality`, …)
+        keyword: Token,
+        /// the `(<theory>)` selector, where one is written
+        theory: ?Token = null,
+        body: Body,
+
+        pub const Body = union(enum) {
+            /// one per clause pair; null = `_`
+            consistency: []const ?Token,
+            totality: Token,
+            /// one per clause; null = `_`
+            termination: []const ?Termination.Pair,
+            existence: Token,
+            uniqueness: Token,
+        };
+
+        fn render(self: Section, out: *Canvas) Error!void {
+            out.line(2);
+            try out.token(self.keyword);
+            if (self.theory) |t| {
+                try out.text("(");
+                try out.token(t);
+                try out.text(")");
+            }
+            try out.text(":");
+            out.space();
+            switch (self.body) {
+                .totality, .uniqueness => |name| try out.token(name),
+                .existence => |name| {
+                    try out.token(name);
+                    try out.text(",");
+                },
+                .consistency => |entries| for (entries, 0..) |entry, i| {
+                    const text = if (entry) |name| out.spelling(name) else "_";
+                    try renderEntry(out, text, i + 1 == entries.len);
+                },
+                .termination => |entries| for (entries, 0..) |entry, i| {
+                    const text = if (entry) |pair|
+                        try std.mem.concat(out.arena, u8, &.{ "{", out.spelling(pair.theorem), ", ", out.spelling(pair.predicate), "}" })
+                    else
+                        "_";
+                    try renderEntry(out, text, i + 1 == entries.len);
+                },
+            }
+        }
+
+        fn renderEntry(out: *Canvas, text: []const u8, last: bool) Error!void {
+            if (!out.fits(text.len + 1)) out.line(4);
+            try out.text(text);
+            if (last) return;
+            try out.text(",");
+            out.space();
+        }
+    };
 };
 
 /// What a definition block declares about its clauses AGREEING where they overlap: one entry
@@ -349,6 +958,26 @@ pub const Fact = struct {
     ///               exercise what it names (an `examples.b4m`) rather than to publish it:
     ///               depending on an example should be impossible, not merely discouraged.
     visibility: Visibility = .theorem,
+
+    /// `keyword name(params) cites "…": formula`, the formula on its own line when it does not
+    /// fit after the name.
+    fn render(self: Fact, out: *Canvas, keyword: []const u8) Error!void {
+        try renderKeyword(out, keyword, self.name);
+        if (self.params) |params| {
+            const tail: usize = if (self.cites) |c| " cites :".len + widthOf(c) else 1;
+            try SchemaParam.renderAll(params, out, .{ .indent = 0, .tail = tail });
+        }
+        if (self.cites) |c| {
+            out.space();
+            try out.text("cites");
+            out.space();
+            try out.token(c);
+        }
+        try out.text(":");
+        out.space();
+        if (!out.fits(self.formula.flatWidth())) out.line(2);
+        try self.formula.render(out, .{ .indent = 2 });
+    }
 };
 
 pub const Visibility = enum { theorem, lemma, exercise };
@@ -356,6 +985,14 @@ pub const Visibility = enum { theorem, lemma, exercise };
 pub const Axiom = union(enum) {
     local: Fact,
     alias: Alias,
+
+    /// `keyword` is `axiom` or `hole`, which share this type.
+    pub fn render(self: Axiom, out: *Canvas, keyword: []const u8) Error!void {
+        switch (self) {
+            .local => |f| try f.render(out, keyword),
+            .alias => |a| try a.render(out, keyword),
+        }
+    }
 };
 
 pub const Theorem = union(enum) {
@@ -365,8 +1002,27 @@ pub const Theorem = union(enum) {
         /// the closing `qed` of a source-written proof, which ends the declaration's span;
         /// null for a proof an accelerant or the prover generated
         qed: ?Token = null,
+        /// the `proof` keyword that ends the statement; null as for `qed`
+        proof: ?Token = null,
     },
     alias: Alias,
+
+    pub fn render(self: Theorem, out: *Canvas) Error!void {
+        const l = switch (self) {
+            .alias => |a| return a.render(out, "fact"),
+            .local => |l| l,
+        };
+        try l.fact.render(out, @tagName(l.fact.visibility));
+        out.line(0);
+        if (l.proof) |t| try out.reach(t.start);
+        try out.text("proof");
+        for (l.steps) |s| try s.render(out, 2);
+        // a comment after the last step belongs to the proof, so it keeps the steps' indent
+        out.line(2);
+        if (l.qed) |t| try out.reach(t.start);
+        out.line(0);
+        try out.text("qed");
+    }
 };
 
 pub const Decl = union(enum) {
@@ -416,7 +1072,72 @@ pub const Decl = union(enum) {
         name: Token,
         identifiers: []const IdentMapping,
         obligations: []const Mapping,
+        close: ?Token = null,
     },
+
+    pub fn render(self: Decl, out: *Canvas) Error!void {
+        switch (self) {
+            .import => |d| {
+                try renderKeyword(out, "theory", d.ns);
+                out.space();
+                try out.text("<<<");
+                out.space();
+                try out.token(d.path);
+            },
+            .forward => |d| try renderKeyword(out, "intheory", d.name),
+            .sort => |s| try s.render(out),
+            .constant => |c| try c.render(out),
+            .define => |d| {
+                try renderKeyword(out, "define", d.name);
+                if (d.params.len != 0) {
+                    try out.text("(");
+                    try renderNames(out, d.params);
+                    try out.text(")");
+                }
+                out.space();
+                try out.text("=");
+                out.space();
+                if (!out.fits(d.value.flatWidth())) out.line(2);
+                try d.value.render(out, .{ .indent = 2 });
+            },
+            .oper => |o| try o.render(out),
+            .pred => |p| try p.render(out),
+            .fact => |a| try a.render(out, "fact"),
+            .axiom => |a| try a.render(out, "axiom"),
+            .hole => |a| try a.render(out, "hole"),
+            .theorem => |t| try t.render(out),
+            .model => |m| {
+                try renderKeyword(out, "model", m.name);
+                out.space();
+                try out.text("{");
+                // the two lists interleave in the source; put them back in the order written
+                var i: usize = 0;
+                var j: usize = 0;
+                while (i < m.identifiers.len or j < m.obligations.len) {
+                    out.line(2);
+                    if (j == m.obligations.len or
+                        (i < m.identifiers.len and m.identifiers[i].mapped().source.start < m.obligations[j].source.start))
+                    {
+                        try m.identifiers[i].render(out);
+                        i += 1;
+                    } else {
+                        try m.obligations[j].render(out, " <- ");
+                        j += 1;
+                    }
+                }
+                try Step.renderClose(m.close, out, 0);
+            },
+        }
+    }
+
+    /// Does the declaration stand alone between blank lines, instead of in a train of its kind?
+    /// Models do, and so does every fact that states something; a `fact X = ns.y` alias does not.
+    fn standsAlone(self: Decl) bool {
+        return switch (self) {
+            .axiom, .hole, .theorem, .model => true,
+            .import, .forward, .sort, .constant, .define, .oper, .pred, .fact => false,
+        };
+    }
 };
 
 pub const IdentMapping = union(enum) {
@@ -429,6 +1150,32 @@ pub const IdentMapping = union(enum) {
         mapping: Mapping,
         closure_facts: []const Token,
     },
+
+    /// The `source : target` pair every form starts with.
+    fn mapped(self: IdentMapping) Mapping {
+        return switch (self) {
+            .basic => |m| m,
+            inline else => |x| x.mapping,
+        };
+    }
+
+    fn render(self: IdentMapping, out: *Canvas) Error!void {
+        try self.mapped().render(out, ": ");
+        switch (self) {
+            .basic => {},
+            .refined_sort => |r| {
+                try out.text("(");
+                try renderNames(out, r.dischargers);
+                try out.text(")");
+            },
+            .closed_operation => |c| {
+                out.space();
+                try out.text("-|");
+                out.space();
+                try renderNames(out, c.closure_facts);
+            },
+        }
+    }
 };
 
 /// One line in a `model` block. Two forms, distinguished by operator:
@@ -439,9 +1186,118 @@ pub const IdentMapping = union(enum) {
 pub const Mapping = struct {
     source: Token,
     target: Token,
+
+    fn render(self: Mapping, out: *Canvas, separator: []const u8) Error!void {
+        try out.token(self.source);
+        try out.text(separator);
+        try out.token(self.target);
+    }
 };
 
-pub const File = struct { decls: []const Decl };
+pub const File = struct {
+    decls: []const Decl,
+    /// What the source holds BESIDES code, in source order. Empty unless the parser was asked
+    /// to keep it (`Parser.Settings.trivia`).
+    trivia: []const Trivia = &.{},
+
+    /// The whole file. Between top-level items:
+    ///   - a blank line on each side of a comment block, except that one directly above a fact
+    ///     or a model belongs to it and touches it;
+    ///   - a blank line on each side of a fact or model;
+    ///   - a blank line where a train of declarations changes kind, and none within the train;
+    ///   - nothing around a literate document's prose, whose fence lines already separate it.
+    pub fn render(self: File, out: *Canvas) Error!void {
+        const Previous = union(enum) { none, prose, comment, decl: Decl };
+        var previous: Previous = .none;
+        for (0..self.decls.len + 1) |i| {
+            const decl: ?*const Decl = if (i < self.decls.len) &self.decls[i] else null;
+            const at: u32 = if (decl) |d| declName(d).start else std.math.maxInt(u32);
+            while (out.peekTrivia(at)) |item| {
+                out.next_trivia += 1;
+                switch (item.kind) {
+                    .block => {
+                        if (previous == .none or previous == .prose) out.line(0) else out.blank();
+                        previous = .comment;
+                    },
+                    .prose => {
+                        out.line(0);
+                        previous = .prose;
+                    },
+                    .trailing => {},
+                }
+                try out.place(item);
+            }
+            const d = decl orelse break;
+            const apart = switch (previous) {
+                .none, .prose => false,
+                .comment => !d.standsAlone(),
+                .decl => |p| p.standsAlone() or d.standsAlone() or std.meta.activeTag(p) != std.meta.activeTag(d.*),
+            };
+            if (apart) out.blank() else out.line(0);
+            try d.render(out);
+            previous = .{ .decl = d.* };
+        }
+    }
+};
+
+/// Non-code source text: comments, and the prose of a literate document. It attaches to no
+/// node. `at` is where it starts, and every declaration, step and closing token has a position,
+/// so a renderer places each one by emitting whatever starts before the token it is about to
+/// write.
+pub const Trivia = struct {
+    at: u32,
+    kind: Kind,
+
+    pub const Kind = union(enum) {
+        /// A run of whole-line comments on consecutive lines, as one text: each line without its
+        /// `//` (see `commentText`), joined by `\n`. A blank line ends the block, which is the
+        /// only thing recorded about whitespace.
+        block: []const u8,
+        /// a comment after code on the same line, as `commentText`
+        trailing: []const u8,
+        /// everything outside a literate document's 2b4m blocks, from a closing fence line
+        /// through the next opening one
+        prose: Token,
+    };
+
+    pub fn render(self: Trivia, out: *Canvas) Error!void {
+        switch (self.kind) {
+            .prose => |t| try out.verbatim(out.spelling(t)),
+            .trailing => |text| try renderComment(text, out),
+            .block => |text| {
+                const indent = out.indent;
+                var lines = std.mem.splitScalar(u8, text, '\n');
+                while (lines.next()) |line| {
+                    try renderComment(line, out);
+                    out.line(indent);
+                }
+            },
+        }
+    }
+
+    fn renderComment(text: []const u8, out: *Canvas) Error!void {
+        try out.text(try std.mem.concat(out.arena, u8, &.{ commentMarker(text), text }));
+    }
+
+    /// The text of one `//` comment: the marker and the one space after it removed. A `///` or
+    /// `//!` line keeps everything after its first two slashes, so `commentMarker` can tell it
+    /// from a comment whose text merely begins with that character.
+    pub fn commentText(line: []const u8) []const u8 {
+        const rest = std.mem.trimEnd(u8, line[2..], " \t\r");
+        if (startsMarked(rest)) return rest;
+        return if (std.mem.startsWith(u8, rest, " ")) rest[1..] else rest;
+    }
+
+    /// What to write before `text` to turn it back into a comment line.
+    pub fn commentMarker(text: []const u8) []const u8 {
+        return if (text.len == 0 or startsMarked(text)) "//" else "// ";
+    }
+
+    fn startsMarked(text: []const u8) bool {
+        const trimmed = std.mem.trimStart(u8, text, " \t");
+        return trimmed.len != 0 and (trimmed[0] == '/' or trimmed[0] == '!');
+    }
+};
 
 // -- per-entity name() accessors (the local/alias union → its declared name token) ---------
 pub fn sortName(s: Sort) Token {

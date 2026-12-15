@@ -16,7 +16,7 @@ fn fail(comptime fmt: []const u8, args: anytype) u8 {
     return 1;
 }
 
-/// `2b4m fmt [--check] <file>`: whitespace/indentation normalizer.
+/// `2b4m fmt [--check] <file>`: rewrite a file in canonical layout.
 /// In place by default; --check reports (exit 1) instead of rewriting.
 fn fmtCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
     var check_only = false;
@@ -38,14 +38,7 @@ fn fmtCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
     };
     // A `.md` is a literate document: reformat only the ```2b4m blocks, leaving
     // prose verbatim. A `.b4m` is formatted whole.
-    const result = if (std.mem.endsWith(u8, p, ".md"))
-        try b4m.literate.checkLiterate(arena, source)
-    else
-        try b4m.fmt.check(arena, source);
-    // Braces that do not balance are a hard error in BOTH modes: fmt decides
-    // indentation from nesting depth, so it cannot format what it cannot nest.
-    // Rewriting the file would be worse than refusing — `check` diagnoses the
-    // same file properly, so point there.
+    const result = try b4m.fmt.check(arena, source, if (std.mem.endsWith(u8, p, ".md")) .literate else .source);
     if (result.diagnostic) |d| {
         return fail("{s}:{s}\n", .{ p, d.message });
     }
@@ -762,7 +755,7 @@ pub fn main(init: std.process.Init) !u8 {
             \\words model / import (group word `engine`); `instantiation` is
             \\never trustable. Re-run plain `2b4m check` to fully verify.
             \\
-            \\fmt normalizes whitespace and indentation in place; --check
+            \\fmt parses a file and rewrites it in canonical layout; --check
             \\reports instead of rewriting. On a literate `.md` it reformats
             \\only the ```2b4m blocks, leaving prose verbatim.
             \\

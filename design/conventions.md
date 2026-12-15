@@ -11,7 +11,7 @@ every tactic's surface and errors — see `../GUIDE.md`.
 ## File layout
 
 Order: header comment → imports → aliases → sorts → constants → functions → predicates →
-axioms → theorems. Blank lines between the groups; in larger files, section comments
+axioms → theorems. In larger files, section comments
 (`// -- axioms ----`). The header comment states what the file is and what it proves.
 
 **A theory and its sub-theories.** A theory that grows past one file becomes a ROOT
@@ -160,9 +160,33 @@ justification, the latter two aligned two spaces under the label:
 The `@` marks a definition and sits at the left margin, so labels form a scannable gutter
 column; citations of a label stay bare.
 
-- Two-space indent per block depth; blank line between proof phases, none within a phase.
-- Soft limit ~100 columns.
+- Two-space indent per block depth; no blank lines inside a proof. A phase comment marks a
+  phase.
 - **Layout tokens are not overhead**: structure gives both the reviewer and a generating LLM
   room to think. Do not compress for token frugality.
 
-`2b4m fmt` produces all of this mechanically.
+## Canonical layout
+
+`2b4m fmt` prints a file from its parsed tree, so layout is a function of what the file says,
+never of how it was typed.
+
+**Blank lines** appear only between top-level items, and never two together:
+
+- on each side of a fact (`axiom`, `hole`, `theorem`, `lemma`, `exercise`) and of a `model`;
+- on each side of a comment block, except that the block directly above a fact or a `model`
+  belongs to it and touches it;
+- where a train of declarations changes kind (`sort` to `const`, say). Within a train there are
+  none. `fact X = ns.y` aliases are a train like any other.
+
+A blank line between two comment blocks is the one the author decides: it is what keeps them two.
+
+**Line breaks** depend on width. A construct that fits in 100 columns is one line. One that does
+not breaks at its outermost operator: a quantifier's body goes to the next line two columns in,
+each operand of a `->`/`and`/`or` chain takes a line with the operator at its end, the right side
+of an `=` goes below it, and a call's arguments or a justification's words fill the lines they
+need. A line indented past 40 columns gets 60 columns of its own instead of the 100 limit.
+
+**Comments** are `// text`. Their text is never rewrapped. `fmt` also leaves a `///` or `//!`
+marker as it finds it; neither is a form this corpus uses.
+
+**Parentheses** are kept as written, except around a lone name or call, or doubled.
