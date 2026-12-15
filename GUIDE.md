@@ -2585,7 +2585,7 @@ that name — is still refused with the line it is declared on.
 obligations it discharges:
 
 ```
-$ printf 'model NatIsOrdered {\n  order.Ordered: Nat\n  order.lessThan: lessThan\n  order.lessThanTransitive <- lessThanTransitive\n}\n' \
+$ printf 'model NatIsOrdered {\n  ordering.Sort: Nat\n  ordering.lessThan: lessThan\n  ordering.lessThanTransitive <- lessThanTransitive\n}\n' \
     | 2b4m edit new-fact ordered.b4m --after trichotomy
 added model 'NatIsOrdered' after `trichotomy` (a model needs no manifest entry)
 check --fast: OK (ordered.b4m) — structure holds; plain `2b4m check` is the finish line

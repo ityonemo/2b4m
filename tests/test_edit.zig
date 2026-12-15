@@ -292,7 +292,7 @@ pub fn addTests(
     // like any other declaration, but its span ends at the matching BRACE rather
     // than at `qed` — so the scanner must close it on braces, not on `qed`.
     const new_model =
-        "model NatIsOrderedAgain {\n  order.Ordered: Nat\n  order.lessThan: lessThan\n  order.lessThanTransitive <- lessThanTransitive\n  order.lessThanIrreflexive <- lessThanIrreflexive\n  order.trichotomy <- trichotomy\n}\n";
+        "model NatIsOrderedAgain {\n  ordering.Sort: Nat\n  ordering.lessThan: lessThan\n  ordering.lessThanTransitive <- lessThanTransitive\n  ordering.lessThanIrreflexive <- lessThanIrreflexive\n  ordering.trichotomy <- trichotomy\n}\n";
     ctx.okContainsStdin(&.{ "edit", "new-fact", modelled, "--dry-run" }, new_model, "model 'NatIsOrderedAgain'");
     ctx.okContainsStdin(&.{ "edit", "new-fact", modelled, "--dry-run" }, new_model, "in the header");
     // and it really CHECKS — a second model of the same theory is legitimate, so
@@ -305,7 +305,7 @@ pub fn addTests(
     // a model whose NAME is taken is refused like any other declaration
     ctx.failContainsStdin(
         &.{ "edit", "new-fact", modelled },
-        "model NatIsOrdered {\n  order.Ordered: Nat\n}\n",
+        "model NatIsOrdered {\n  ordering.Sort: Nat\n}\n",
         "already declared",
     );
 
