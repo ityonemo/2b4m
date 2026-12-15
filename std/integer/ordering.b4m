@@ -12,6 +12,8 @@
 // carry `std/integer-nonneg.b4m`'s `nonneg` predicate through the gap.
 
 theory integer <<< "std/integer.b4m"
+theory ring <<< "std/ring.b4m"
+theory ring_ordering <<< "std/ring/ordering.b4m"
 theory ordering <<< "std/ordering.b4m"
 
 sort Int = integer.Int
@@ -121,6 +123,7 @@ intheory productOfNonpositiveFactorsIsNonneg
 intheory zeroLessThanOne
 intheory negOneLessThanZero
 intheory positiveIsNonneg
+intheory aProductOfPositivesIsPositive
 intheory negativeNegIsPositive
 intheory nonnegNotPositiveIsZero
 intheory noPositiveBelowOne
@@ -164,6 +167,33 @@ model IntIsOrdered {
   ordering.lessThanTransitive <- lessThanTransitive
   ordering.lessThanIrreflexive <- lessThanIrreflexive
   ordering.trichotomy <- trichotomy
+}
+
+// ℤ is an ordered ring, so its additive order laws are the ordered group's.
+model IntIsAnOrderedRing {
+  ring.Ring: Int
+  ring.ZERO: ZERO
+  ring.ONE: ONE
+  ring.add: add
+  ring.mul: mul
+  ring.neg: neg
+  ring.addIsAssociative <- integer.addIsAssociative
+  ring.addZeroLeft <- integer.addZeroLeft
+  ring.addNegLeft <- integer.addNegLeft
+  ring.addIsCommutative <- integer.addIsCommutative
+  ring.mulIsAssociative <- integer.mulIsAssociative
+  ring.mulOneLeft <- integer.mulOneLeft
+  ring.mulOneRight <- integer.mulOneRight
+  ring.mulDistributesOverAddLeft <- integer.mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- integer.mulDistributesOverAddRight
+  ring_ordering.lessThan: lessThan
+  ring_ordering.max <- max
+  ring_ordering.min <- min
+  ring_ordering.lessThanIrreflexive <- lessThanIrreflexive
+  ring_ordering.lessThanTransitive <- lessThanTransitive
+  ring_ordering.lessThanTrichotomy <- trichotomy
+  ring_ordering.lessThanAddLeft <- additionPreservesOrder
+  ring_ordering.positiveProduct <- aProductOfPositivesIsPositive
 }
 
 // Left cancellation, from the additive inverse (no induction, unlike Peano):
@@ -561,69 +591,11 @@ proof
     [by generalize generalize-n]
 qed
 
-// Cancelling a common left summand reflects order: regroup the shifted gap to
-// add(common, add(n, succ gap2)) = add(common, m), cancel common with addCancelLeft to recover
-// add(n, succ gap2) = m, and the nonneg gap carries n < m.
 theorem lessThanAddCancelLeft: forall common, n, m: Int; lessThan(add(common, n), add(common, m)) -> lessThan(n, m)
 proof
-  @generalize-common |
-    fix common: Int {
-      @generalize-n |
-        fix n: Int {
-          @generalize-m |
-            fix m: Int {
-              @given-shifted-less_than |
-                assume lessThan(add(common, n), add(common, m)) {
-                  @shifted-less_than |
-                    lessThan(add(common, n), add(common, m))
-                    [by hypothesis given-shifted-less_than]
-                  @shifted-gap-exists |
-                    exists gap: Int; nonneg(gap) and add(add(common, n), succ(gap)) = add(common, m)
-                    [using specialize lessThanHasAGap(add(common, n), add(common, m)) shifted-less_than]
-                  @with-gap2 |
-                    unpack gap2: Int from shifted-gap-exists {
-                      @gap-nonneg-and-witnesses-shifted-m |
-                        nonneg(gap2) and add(add(common, n), succ(gap2)) = add(common, m)
-                        [by hypothesis with-gap2]
-                      @gap-nonneg |
-                        nonneg(gap2)
-                        [by and_lhs gap-nonneg-and-witnesses-shifted-m]
-                      @shifted-gap-witnesses-common-plus-m |
-                        add(add(common, n), succ(gap2)) = add(common, m)
-                        [by and_rhs gap-nonneg-and-witnesses-shifted-m]
-                      // regroup the left side under common, then cancel common.
-                      @shifted-gap-regroups |
-                        add(add(common, n), succ(gap2)) = add(common, add(n, succ(gap2)))
-                        [using simplify addIsAssociative]
-                      @common-plus-gap-is-common-plus-m |
-                        add(common, add(n, succ(gap2))) = add(common, m)
-                        [by rewrite shifted-gap-regroups shifted-gap-witnesses-common-plus-m]
-                      @gap-witnesses-m |
-                        add(n, succ(gap2)) = m
-                        [using specialize addCancelLeft(common, add(n, succ(gap2)), m) common-plus-gap-is-common-plus-m]
-                      @n-less_than-m |
-                        lessThan(n, m)
-                        [using specialize aGapShowsLessThan(n, gap2, m) gap-nonneg gap-witnesses-m]
-                    }
-                  @n-less_than-m |
-                    lessThan(n, m)
-                    [by unpacked with-gap2]
-                }
-              @shifted-less_than-implies-n-less_than-m |
-                lessThan(add(common, n), add(common, m)) -> lessThan(n, m)
-                [by discharge given-shifted-less_than]
-            }
-          @discharge-m |
-            forall m: Int; lessThan(add(common, n), add(common, m)) -> lessThan(n, m)
-            [by generalize generalize-m]
-        }
-      @discharge-n |
-        forall n, m: Int; lessThan(add(common, n), add(common, m)) -> lessThan(n, m)
-        [by generalize generalize-n]
-    }
   @conclusion |
     forall common, n, m: Int; lessThan(add(common, n), add(common, m)) -> lessThan(n, m)
-    [by generalize generalize-common]
+    [using model(IntIsAnOrderedRing) ring_ordering.lessThanAddCancelLeft]
 qed
 
 // less_than implies less_or_equal — the left disjunct directly.
@@ -1859,66 +1831,125 @@ proof
     [by generalize generalize-n]
 qed
 
-// A negative integer negates to a positive one. Unfold less_than(m, ZERO) to a
-// nonneg gap with add(m, succ(gap)) = ZERO; add -m on the left, regroup and
-// cancel m to get add(ZERO, succ(gap)) = neg(m), off which aGapShowsLessThan reads
-// less_than(ZERO, neg(m)).
-theorem negativeNegIsPositive: forall n: Int; lessThan(n, ZERO) -> lessThan(ZERO, neg(n))
+// A product of positives is positive. Write m = succ(h) with h nonnegative, so n·m = n·h + n;
+// with n = succ(g), that sum is ZERO plus the successor of the nonnegative n·h + g.
+theorem aProductOfPositivesIsPositive: forall n, m: Int; lessThan(ZERO, n) -> lessThan(ZERO, m) -> lessThan(ZERO, mul(n, m))
 proof
-  @generalize-m |
+  @generalize-n |
     fix n: Int {
-      @given-m-negative |
-        assume lessThan(n, ZERO) {
-          @n-negative |
-            lessThan(n, ZERO)
-            [by hypothesis given-m-negative]
-          @gap-exists |
-            exists gap: Int; nonneg(gap) and add(n, succ(gap)) = ZERO
-            [using specialize lessThanHasAGap(n, ZERO) n-negative]
-          @with-gap |
-            unpack gap: Int from gap-exists {
-              @gap-nonneg-and-sums |
-                nonneg(gap) and add(n, succ(gap)) = ZERO
-                [by hypothesis with-gap]
-              @gap-nonneg |
-                nonneg(gap)
-                [by and_lhs gap-nonneg-and-sums]
-              @n-plus-successor-is-zero |
-                add(n, succ(gap)) = ZERO
-                [by and_rhs gap-nonneg-and-sums]
-              @add-is-associative |
-                forall n1, n2, n3: Int; add(add(n1, n2), n3) = add(n1, add(n2, n3))
-                [by cite addIsAssociative]
-              @regroup |
-                add(add(neg(n), n), succ(gap)) = add(neg(n), add(n, succ(gap)))
-                [by apply_at(neg(n), n, succ(gap)) add-is-associative]
-              @neg-n-plus-m-is-zero |
-                add(neg(n), n) = ZERO
-                [using specialize addNegLeft(n)]
-              @add-zero-right-lemma |
-                forall m1: Int; add(m1, ZERO) = m1
-                [by cite addZeroRight]
-              @neg-n-plus-zero-is-neg-n |
-                add(neg(n), ZERO) = neg(n)
-                [by apply_at(neg(n)) add-zero-right-lemma]
-              @zero-plus-successor-is-neg-n |
-                add(ZERO, succ(gap)) = neg(n)
-                [using chain neg-n-plus-m-is-zero regroup n-plus-successor-is-zero neg-n-plus-zero-is-neg-n]
-              @conclusion-neg-n-positive |
-                lessThan(ZERO, neg(n))
-                [using specialize aGapShowsLessThan(ZERO, gap, neg(n)) gap-nonneg zero-plus-successor-is-neg-n]
+      @generalize-m |
+        fix m: Int {
+          @given-n-positive |
+            assume lessThan(ZERO, n) {
+              @n-positive |
+                lessThan(ZERO, n)
+                [by hypothesis given-n-positive]
+              @given-m-positive |
+                assume lessThan(ZERO, m) {
+                  @m-positive |
+                    lessThan(ZERO, m)
+                    [by hypothesis given-m-positive]
+                  @n-nonneg |
+                    nonneg(n)
+                    [using specialize positiveIsNonneg(n) n-positive]
+                  @n-has-a-gap |
+                    exists gap: Int; nonneg(gap) and add(ZERO, succ(gap)) = n
+                    [using specialize lessThanHasAGap(ZERO, n) n-positive]
+                  @m-has-a-gap |
+                    exists gap: Int; nonneg(gap) and add(ZERO, succ(gap)) = m
+                    [using specialize lessThanHasAGap(ZERO, m) m-positive]
+                  @with-n-gap |
+                    unpack g: Int from n-has-a-gap {
+                      @g-witnesses-n |
+                        nonneg(g) and add(ZERO, succ(g)) = n
+                        [by hypothesis with-n-gap]
+                      @g-nonneg |
+                        nonneg(g)
+                        [by and_lhs g-witnesses-n]
+                      @zero-plus-succ-g-is-n |
+                        add(ZERO, succ(g)) = n
+                        [by and_rhs g-witnesses-n]
+                      @zero-plus-succ-g |
+                        add(ZERO, succ(g)) = succ(g)
+                        [using specialize addZeroLeft(succ(g))]
+                      @n-is-succ-g |
+                        succ(g) = n
+                        [by rewrite zero-plus-succ-g zero-plus-succ-g-is-n]
+                      @with-m-gap |
+                        unpack h: Int from m-has-a-gap {
+                          @h-witnesses-m |
+                            nonneg(h) and add(ZERO, succ(h)) = m
+                            [by hypothesis with-m-gap]
+                          @h-nonneg |
+                            nonneg(h)
+                            [by and_lhs h-witnesses-m]
+                          @zero-plus-succ-h-is-m |
+                            add(ZERO, succ(h)) = m
+                            [by and_rhs h-witnesses-m]
+                          @zero-plus-succ-h |
+                            add(ZERO, succ(h)) = succ(h)
+                            [using specialize addZeroLeft(succ(h))]
+                          @m-is-succ-h |
+                            succ(h) = m
+                            [by rewrite zero-plus-succ-h zero-plus-succ-h-is-m]
+                          @n-times-succ-h |
+                            mul(n, succ(h)) = add(mul(n, h), n)
+                            [using specialize mulSuccRight(n, h)]
+                          @n-times-m |
+                            mul(n, m) = add(mul(n, h), n)
+                            [by rewrite m-is-succ-h n-times-succ-h]
+                          @n-times-h-nonneg |
+                            nonneg(mul(n, h))
+                            [using specialize nonnegMul(n, h) n-nonneg h-nonneg]
+                          @the-gap-nonneg |
+                            nonneg(add(mul(n, h), g))
+                            [using specialize nonnegAdd(mul(n, h), g) n-times-h-nonneg g-nonneg]
+                          @sum-steps-out |
+                            add(mul(n, h), succ(g)) = succ(add(mul(n, h), g))
+                            [using specialize addSuccRight(mul(n, h), g)]
+                          @sum-with-n |
+                            add(mul(n, h), n) = succ(add(mul(n, h), g))
+                            [by rewrite n-is-succ-g sum-steps-out]
+                          @zero-plus-the-successor |
+                            add(ZERO, succ(add(mul(n, h), g))) = succ(add(mul(n, h), g))
+                            [using specialize addZeroLeft(succ(add(mul(n, h), g)))]
+                          @product-from-zero |
+                            add(ZERO, succ(add(mul(n, h), g))) = mul(n, m)
+                            [using chain zero-plus-the-successor sum-with-n n-times-m]
+                          @conclusion-positive |
+                            lessThan(ZERO, mul(n, m))
+                            [using specialize aGapShowsLessThan(ZERO, add(mul(n, h), g), mul(n, m)) the-gap-nonneg product-from-zero]
+                        }
+                      @conclusion-from-h |
+                        lessThan(ZERO, mul(n, m))
+                        [by unpacked with-m-gap]
+                    }
+                  @conclusion-from-g |
+                    lessThan(ZERO, mul(n, m))
+                    [by unpacked with-n-gap]
+                }
+              @conclusion-at-m |
+                lessThan(ZERO, m) -> lessThan(ZERO, mul(n, m))
+                [by discharge given-m-positive]
             }
-          @neg-n-positive |
-            lessThan(ZERO, neg(n))
-            [by unpacked with-gap]
+          @conclusion-at-n |
+            lessThan(ZERO, n) -> lessThan(ZERO, m) -> lessThan(ZERO, mul(n, m))
+            [by discharge given-n-positive]
         }
-      @negative-implies-neg-positive |
-        lessThan(n, ZERO) -> lessThan(ZERO, neg(n))
-        [by discharge given-m-negative]
+      @conclusion-for-every-m |
+        forall m: Int; lessThan(ZERO, n) -> lessThan(ZERO, m) -> lessThan(ZERO, mul(n, m))
+        [by generalize generalize-m]
     }
   @conclusion |
+    forall n, m: Int; lessThan(ZERO, n) -> lessThan(ZERO, m) -> lessThan(ZERO, mul(n, m))
+    [by generalize generalize-n]
+qed
+
+theorem negativeNegIsPositive: forall n: Int; lessThan(n, ZERO) -> lessThan(ZERO, neg(n))
+proof
+  @conclusion |
     forall n: Int; lessThan(n, ZERO) -> lessThan(ZERO, neg(n))
-    [by generalize generalize-m]
+    [using model(IntIsAnOrderedRing) ring_ordering.negOfNegativeIsPositive]
 qed
 
 // A nonnegative integer that is not positive must be ZERO. nonnegCases splits it

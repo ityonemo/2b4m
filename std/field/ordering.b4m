@@ -1,6 +1,6 @@
 // std/field/ordering.b4m — the theory of an ORDERED FIELD: a field (std/field.b4m)
 // with a total strict order `lessThan` compatible with the field operations
-// (translation-invariant addition, positivity closed under multiplication). ℚ and
+// (addition preserves the order, positivity closed under multiplication). ℚ and
 // ℝ are ordered fields (ℂ is NOT — it has no compatible order).
 //
 // The field structure MODELS std/field.b4m (model FieldIsOrdered), so the field
@@ -14,6 +14,8 @@
 // it from.
 
 theory field <<< "std/field.b4m"
+theory ring <<< "std/ring.b4m"
+theory ring_ordering <<< "std/ring/ordering.b4m"
 theory ordering <<< "std/ordering.b4m"
 
 sort OrderedField
@@ -48,6 +50,8 @@ intheory negAdd
 intheory mulLeftSwap
 intheory addLeftSwap
 intheory recipMulRight
+intheory lessThanAddRight
+intheory lessThanAddCancel
 intheory negOfNegativeIsPositive
 intheory negOfPositiveIsNegative
 intheory negOneLessThanZero
@@ -111,9 +115,9 @@ axiom oneNotZero: ONE != ZERO
 axiom lessThanIrreflexive: forall a: OrderedField; not lessThan(a, a)
 axiom lessThanTransitive: forall a, b, c: OrderedField; lessThan(a, b) -> lessThan(b, c) -> lessThan(a, c)
 axiom lessThanTrichotomy: forall a, b: OrderedField; lessThan(a, b) or a = b or lessThan(b, a)
-// addition is translation-invariant: a < b ⟺ a+c < b+c (both directions).
-axiom lessThanAddRight: forall a, b, c: OrderedField; lessThan(a, b) -> lessThan(add(a, c), add(b, c))
-axiom lessThanAddCancel: forall a, b, c: OrderedField; lessThan(add(a, c), add(b, c)) -> lessThan(a, b)
+// addition preserves the order from the left; the right-hand form and both cancellations are
+// the ordered ring's theorems, read off below.
+axiom lessThanAddLeft: forall a, b, c: OrderedField; lessThan(a, b) -> lessThan(add(c, a), add(c, b))
 // the product of two positives is positive.
 axiom positiveProduct: forall a, b: OrderedField; lessThan(ZERO, a) -> lessThan(ZERO, b) -> lessThan(ZERO, mul(a, b))
 
@@ -162,9 +166,50 @@ model FieldIsOrdered {
   field.oneNotZero <- oneNotZero
 }
 
+// An ordered field is an ordered ring.
+model OrderedFieldIsAnOrderedRing {
+  ring.Ring: OrderedField
+  ring.ZERO: ZERO
+  ring.ONE: ONE
+  ring.add: add
+  ring.mul: mul
+  ring.neg: neg
+  ring.addIsAssociative <- addIsAssociative
+  ring.addZeroLeft <- addZeroLeft
+  ring.addNegLeft <- addNegLeft
+  ring.addIsCommutative <- addIsCommutative
+  ring.mulIsAssociative <- mulIsAssociative
+  ring.mulOneLeft <- mulOneLeft
+  ring.mulOneRight <- mulOneRight
+  ring.mulDistributesOverAddLeft <- mulDistributesOverAddLeft
+  ring.mulDistributesOverAddRight <- mulDistributesOverAddRight
+  ring_ordering.lessThan: lessThan
+  ring_ordering.max <- max
+  ring_ordering.min <- min
+  ring_ordering.lessThanIrreflexive <- lessThanIrreflexive
+  ring_ordering.lessThanTransitive <- lessThanTransitive
+  ring_ordering.lessThanTrichotomy <- lessThanTrichotomy
+  ring_ordering.lessThanAddLeft <- lessThanAddLeft
+  ring_ordering.positiveProduct <- positiveProduct
+}
+
+theorem lessThanAddRight: forall a, b, c: OrderedField; lessThan(a, b) -> lessThan(add(a, c), add(b, c))
+proof
+  @conclusion |
+    forall a, b, c: OrderedField; lessThan(a, b) -> lessThan(add(a, c), add(b, c))
+    [using model(OrderedFieldIsAnOrderedRing) ring_ordering.lessThanAddRight]
+qed
+
+theorem lessThanAddCancel: forall a, b, c: OrderedField; lessThan(add(a, c), add(b, c)) -> lessThan(a, b)
+proof
+  @conclusion |
+    forall a, b, c: OrderedField; lessThan(add(a, c), add(b, c)) -> lessThan(a, b)
+    [using model(OrderedFieldIsAnOrderedRing) ring_ordering.lessThanAddCancel]
+qed
+
 // -- the strict order + its axioms ------------------------------------------
 // Opaque `pred` (nothing pattern-matches on it here). Standard ordered-field
-// axioms: strict total order + translation-invariance + positive-product.
+// axioms: strict total order + left translation + positive-product.
 pred lessThan(a: OrderedField, b: OrderedField)
 
 define lessOrEqual(a, b) = lessThan(a, b) or a = b
@@ -368,74 +413,18 @@ qed
 
 // -- order lemmas for products (what std/field/units.b4m's powers need) ------------------
 
-// a < 0 ⟹ 0 < −a (add −a to both sides).
 theorem negOfNegativeIsPositive: forall a: OrderedField; lessThan(a, ZERO) -> lessThan(ZERO, neg(a))
 proof
-  @generalize-a |
-    fix a: OrderedField {
-      @given-negative |
-        assume lessThan(a, ZERO) {
-          @negative |
-            lessThan(a, ZERO)
-            [by hypothesis given-negative]
-          @shifted |
-            lessThan(add(a, neg(a)), add(ZERO, neg(a)))
-            [using specialize lessThanAddRight(a, ZERO, neg(a)) negative]
-          @a-minus-a |
-            add(a, neg(a)) = ZERO
-            [using specialize addNegRight(a)]
-          @zero-plus-neg-a |
-            add(ZERO, neg(a)) = neg(a)
-            [using specialize addZeroLeft(neg(a))]
-          @shifted-left |
-            lessThan(ZERO, add(ZERO, neg(a)))
-            [by rewrite a-minus-a shifted]
-          @conclusion-neg-positive |
-            lessThan(ZERO, neg(a))
-            [by rewrite zero-plus-neg-a shifted-left]
-        }
-      @negative-implies |
-        lessThan(a, ZERO) -> lessThan(ZERO, neg(a))
-        [by discharge given-negative]
-    }
   @conclusion |
     forall a: OrderedField; lessThan(a, ZERO) -> lessThan(ZERO, neg(a))
-    [by generalize generalize-a]
+    [using model(OrderedFieldIsAnOrderedRing) ring_ordering.negOfNegativeIsPositive]
 qed
 
-// 0 < a ⟹ −a < 0.
 theorem negOfPositiveIsNegative: forall a: OrderedField; lessThan(ZERO, a) -> lessThan(neg(a), ZERO)
 proof
-  @generalize-a |
-    fix a: OrderedField {
-      @given-positive |
-        assume lessThan(ZERO, a) {
-          @positive |
-            lessThan(ZERO, a)
-            [by hypothesis given-positive]
-          @shifted |
-            lessThan(add(ZERO, neg(a)), add(a, neg(a)))
-            [using specialize lessThanAddRight(ZERO, a, neg(a)) positive]
-          @a-minus-a |
-            add(a, neg(a)) = ZERO
-            [using specialize addNegRight(a)]
-          @zero-plus-neg-a |
-            add(ZERO, neg(a)) = neg(a)
-            [using specialize addZeroLeft(neg(a))]
-          @shifted-right |
-            lessThan(add(ZERO, neg(a)), ZERO)
-            [by rewrite a-minus-a shifted]
-          @conclusion-neg-negative |
-            lessThan(neg(a), ZERO)
-            [by rewrite zero-plus-neg-a shifted-right]
-        }
-      @positive-implies |
-        lessThan(ZERO, a) -> lessThan(neg(a), ZERO)
-        [by discharge given-positive]
-    }
   @conclusion |
     forall a: OrderedField; lessThan(ZERO, a) -> lessThan(neg(a), ZERO)
-    [by generalize generalize-a]
+    [using model(OrderedFieldIsAnOrderedRing) ring_ordering.negOfPositiveIsNegative]
 qed
 
 // −1 < 0, and so 1 ≠ −1.
