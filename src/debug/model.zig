@@ -3,7 +3,7 @@
 //! The reason this exists: an incomplete model does not report as an incomplete model. Omit
 //! one `<-` discharge and the failure surfaces as a sort mismatch inside the SOURCE theory's
 //! own proof — a file the author may never have opened.
-//! The diagnostics now name the cause at the failure site; this is the other half, the
+//! The diagnostics name the cause at the failure site; this is the other half, the
 //! up-front checklist: for each source theory the model draws on, what does that theory
 //! DECLARE, and which of those does this model not mention?
 //!
@@ -15,23 +15,20 @@
 //! reach, and `std` is full of deliberately partial models. It is a checklist to read when a
 //! transfer fails, and the thing to diff when a transfer that used to work stops.
 //!
-//! Cross-file reads go through the caller's `ReadFileFn`, reusing the loader's `std/`-prefix
-//! resolution — the same hook `query whereis` uses.
+//! Reads the engine's parse of each file (`query.File`); a source theory is reached through the
+//! caller's `query.Fetch`, its import resolved as the engine resolves it.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
+const query = @import("../query.zig");
 const lexer = @import("../lexer.zig");
-const parser = @import("../parser.zig");
-const diagnostics = @import("../diagnostics.zig");
 const Token = lexer.Token;
 
 pub const Result = struct {
     text: []const u8,
     ok: bool,
 };
-
-pub const ReadFileFn = *const fn (ctx: ?*anyopaque, arena: Allocator, path: []const u8) anyerror![]const u8;
 
 /// The source-theory bucket for UNQUALIFIED mappings — a theory declared in the same file as
 /// the model. Not a legal identifier, so it can never collide with a real namespace name.
@@ -59,47 +56,35 @@ const Surface = struct {
 
 pub fn model(
     arena: Allocator,
-    path: []const u8,
-    source: []const u8,
+    parsed: query.File,
     name: ?[]const u8,
-    read_ctx: ?*anyopaque,
-    read_fn: ReadFileFn,
+    fetch: query.Fetch,
     std_root: []const u8,
 ) Allocator.Error!Result {
-    const sink = try arena.create(diagnostics.Sink);
-    sink.* = .init(arena);
-
-    var p: parser.Parser = .init(arena, source, sink);
-    const file = try p.parseFile();
+    if (!parsed.clean()) return .{ .text = try parsed.renderDiagnostics(arena), .ok = false };
 
     var out: std.Io.Writer.Allocating = .init(arena);
     const w = &out.writer;
 
-    if (sink.list.items.len > 0) {
-        const files = [_]diagnostics.FileSrc{.{ .path = path, .source = source }};
-        sink.render(w, &files) catch return error.OutOfMemory;
-        return .{ .text = try out.toOwnedSlice(), .ok = false };
-    }
-
     var q: Query = .{
         .arena = arena,
-        .read_ctx = read_ctx,
-        .read_fn = read_fn,
+        .fetch = fetch,
         .std_root = std_root,
-        .path = path,
-        .source = source,
+        .parsed = parsed,
+        .path = parsed.path,
+        .source = parsed.source,
         .out = w,
     };
 
-    const ok = q.render(file, name) catch return error.OutOfMemory;
+    const ok = q.render(.{ .decls = parsed.decls }, name) catch return error.OutOfMemory;
     return .{ .text = try out.toOwnedSlice(), .ok = ok };
 }
 
 const Query = struct {
     arena: Allocator,
-    read_ctx: ?*anyopaque,
-    read_fn: ReadFileFn,
+    fetch: query.Fetch,
     std_root: []const u8,
+    parsed: query.File,
     path: []const u8,
     source: []const u8,
     out: *std.Io.Writer,
@@ -190,7 +175,7 @@ const Query = struct {
 
         for (theories.items) |ns| {
             const is_local = std.mem.eql(u8, ns, local_ns);
-            const resolved = if (is_local) self.path else findImportPath(self.source, self.path, ns, self.std_root, self.arena) catch null;
+            const resolved = if (is_local) self.path else self.parsed.importPath(self.arena, ns, self.std_root) catch null;
             if (is_local) {
                 try self.out.print("\n  from this file  ({s})\n", .{self.path});
             } else {
@@ -321,11 +306,9 @@ const Query = struct {
 
     /// Parse a source theory and collect what it declares, by kind.
     fn surfaceOf(self: *Query, file_path: []const u8) !Surface {
-        const src = try self.read_fn(self.read_ctx, self.arena, file_path);
-        const sink = try self.arena.create(diagnostics.Sink);
-        sink.* = .init(self.arena);
-        var p: parser.Parser = .init(self.arena, src, sink);
-        const f = try p.parseFile();
+        const theory = try self.fetch.get(file_path);
+        const src = theory.source;
+        const f = theory;
 
         var idents: std.ArrayList(Entry) = .empty;
         var facts: std.ArrayList(Entry) = .empty;
@@ -338,6 +321,9 @@ const Query = struct {
                 .axiom, .hole => |a| .{ &facts, ast.axiomName(a) },
                 else => continue,
             };
+            // a termination predicate the parser generated is the block's machinery, not a
+            // declaration the theory offers a model
+            if (f.isGenerated(name)) continue;
             const target: ?[]const u8 = if (ast.aliasOf(&d)) |al| tokenText(src, al.target) else null;
             try bucket.append(self.arena, .{ .name = tokenText(src, name), .alias_target = target });
         }
@@ -367,28 +353,3 @@ fn tokenText(source: []const u8, t: Token) []const u8 {
     return source[t.start..t.end];
 }
 
-/// Resolve theory namespace `ns` to its file path (loader's rule: `std/…` under std_root,
-/// else relative to the declaring file's dir). Same rule as `query whereis`.
-fn findImportPath(source: []const u8, path: []const u8, ns: []const u8, std_root: []const u8, arena: Allocator) !?[]const u8 {
-    var lex: lexer.Lexer = .init(source);
-    var prev: Token = .{ .tag = .eof, .start = 0, .end = 0 };
-    var import_ns: ?[]const u8 = null;
-    while (true) {
-        const t = lex.next();
-        if (t.tag == .eof) break;
-        if (prev.tag == .keyword_theory and t.tag == .identifier) {
-            import_ns = source[t.start..t.end];
-        } else if (t.tag == .string and import_ns != null) {
-            if (std.mem.eql(u8, import_ns.?, ns)) {
-                const quoted = source[t.start..t.end];
-                const raw = quoted[1 .. quoted.len - 1];
-                if (std.mem.startsWith(u8, raw, "std/"))
-                    return try std.fs.path.resolve(arena, &.{ std_root, raw["std/".len..] });
-                return try std.fs.path.resolve(arena, &.{ std.fs.path.dirname(path) orelse ".", raw });
-            }
-            import_ns = null;
-        }
-        prev = t;
-    }
-    return null;
-}

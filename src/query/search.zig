@@ -6,7 +6,7 @@
 //! best first.
 //!
 //! Self-contained and deterministic — no ML/embeddings. This module is PURE: the caller
-//! (main.zig) runs the engine's parse (`parseProject`) and passes the parsed files here.
+//! (main.zig) reads the corpus through the engine's parse (`Corpus`) and passes the parsed files here.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -32,7 +32,7 @@ pub fn search(arena: Allocator, files: []const File, query: []const u8) Allocato
 
     var hits: std.ArrayList(Hit) = .empty;
     for (files) |f| {
-        if (!f.clean) continue;
+        if (!f.clean()) continue;
         var clauses: Clauses = try .init(arena, f.decls);
         for (f.decls) |decl| {
             const cand = try candidate(arena, f.source, &clauses, decl) orelse continue;

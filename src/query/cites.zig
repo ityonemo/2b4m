@@ -6,7 +6,7 @@
 //!
 //! TWO PHASES, WITH AN INDEX BETWEEN THEM.
 //!
-//!   1. INDEX every file in scope once, from the engine's AST of it (`parseProject`, which the
+//!   1. INDEX every file in scope once, from the engine's AST of it (`Corpus`, which the
 //!      CLI runs). Each file yields three things:
 //!        - its IMPORT TABLE: each `theory ns <<< "path"` resolved to a file key the way the
 //!          engine resolves it (Engine/ParseTask.zig);
@@ -299,7 +299,7 @@ fn whyNotAskable(v: ast.Visibility) []const u8 {
 
 // -- phase 1: index each parsed file ------------------------------------------------------------
 
-/// Build one file's three tables from the engine's AST of it (`parseProject`).
+/// Build one file's three tables from the engine's AST of it (`Corpus`).
 fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Parsed {
     var out: Parsed = .{ .file = f, .key = try normalize(arena, f.path), .decls = f.decls };
 

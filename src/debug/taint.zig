@@ -25,9 +25,8 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
+const query = @import("../query.zig");
 const lexer = @import("../lexer.zig");
-const parser = @import("../parser.zig");
-const diagnostics = @import("../diagnostics.zig");
 const Token = lexer.Token;
 
 pub const Result = struct {
@@ -55,24 +54,16 @@ fn isAcceleratedRule(name: []const u8) bool {
 
 pub fn taint(
     arena: Allocator,
-    path: []const u8,
-    source: []const u8,
+    parsed: query.File,
     theorem: ?[]const u8,
 ) Allocator.Error!Result {
-    const sink = try arena.create(diagnostics.Sink);
-    sink.* = .init(arena);
-
-    var p: parser.Parser = .init(arena, source, sink);
-    const file = try p.parseFile();
+    if (!parsed.clean()) return .{ .text = try parsed.renderDiagnostics(arena), .ok = false };
+    const path = parsed.path;
+    const source = parsed.source;
+    const file = try parsed.authored(arena);
 
     var out: std.Io.Writer.Allocating = .init(arena);
     const w = &out.writer;
-
-    if (sink.list.items.len > 0) {
-        const files = [_]diagnostics.FileSrc{.{ .path = path, .source = source }};
-        sink.render(w, &files) catch return error.OutOfMemory;
-        return .{ .text = try out.toOwnedSlice(), .ok = false };
-    }
 
     const ok = if (theorem) |name|
         renderOne(arena, w, path, source, file, name) catch return error.OutOfMemory

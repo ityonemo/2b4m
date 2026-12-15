@@ -370,46 +370,95 @@ pub fn loadProject(
     };
 }
 
-/// THE QUERIES' READ: parse `paths` — and, when `transitive`, everything they import —
-/// through the engine's ParseTasks and file loader, proving nothing. Hands back every parsed
-/// file, sorted by path (a transitive run discovers imports in scheduling order). Author
-/// hygiene is relaxed as under `--draft`: a navigation query reads files a check would reject
-/// for style.
-pub fn parseProject(
+/// THE QUERIES' READ: the corpus as the engine parses it, proving nothing. One Context, parsed
+/// into on demand through the same ParseTasks and file loader a check uses, so a file is read
+/// and parsed once however many queries or alias hops reach it. Author hygiene is relaxed as
+/// under `--draft`: a navigation query reads files a check would reject for style.
+pub const Corpus = struct {
     io: std.Io,
     arena: std.mem.Allocator,
-    paths: []const []const u8,
-    transitive: bool,
-    read_fn: ReadFileFn,
-    std_root: []const u8,
-) ![]const query.File {
-    const verify: Verify = .{ .draft = true };
-    const context = try newContext(io, arena, null, read_fn, verify, std_root);
-    const canon = try arena.alloc([]const u8, paths.len);
-    for (paths, canon) |p, *c| c.* = try std.fs.path.resolve(arena, &.{p});
-    try withLoader(io, context, .filesystem, verify, paths.len, Context.parseFiles, .{ context, canon, transitive });
+    context: *Context,
 
-    var diagnosed: std.AutoHashMapUnmanaged(u32, void) = .empty;
-    for (context.sink.list.items) |d| try diagnosed.put(arena, d.file, {});
-    var out: std.ArrayList(query.File) = .empty;
-    for (0..context.files.len) |i| {
-        const idx: u32 = @intCast(i);
-        if (context.parse_state.get(idx) != .parsed) continue;
-        const f = context.files.get(idx);
-        try out.append(arena, .{
-            .path = f.path,
-            .source = f.source,
-            .decls = context.parsed.get(idx).decls,
-            .clean = !diagnosed.contains(idx),
-        });
+    pub fn init(io: std.Io, arena: std.mem.Allocator, read_fn: ReadFileFn, std_root: []const u8) !Corpus {
+        return .{ .io = io, .arena = arena, .context = try newContext(io, arena, null, read_fn, .{ .draft = true }, std_root) };
     }
-    std.mem.sort(query.File, out.items, {}, struct {
-        fn lessThan(_: void, a: query.File, b: query.File) bool {
-            return std.mem.lessThan(u8, a.path, b.path);
+
+    /// Parse `paths` — and, when `transitive`, everything they import — and hand back every
+    /// file parsed so far, sorted by path (a transitive run discovers imports in scheduling
+    /// order).
+    pub fn parse(self: *Corpus, paths: []const []const u8, transitive: bool) ![]const query.File {
+        try self.load(paths, transitive);
+        var out: std.ArrayList(query.File) = .empty;
+        for (0..self.context.files.len) |i| {
+            const idx: u32 = @intCast(i);
+            if (self.context.parse_state.get(idx) != .parsed) continue;
+            try out.append(self.arena, try self.fileAt(idx));
         }
-    }.lessThan);
-    return out.items;
-}
+        std.mem.sort(query.File, out.items, {}, struct {
+            fn lessThan(_: void, a: query.File, b: query.File) bool {
+                return std.mem.lessThan(u8, a.path, b.path);
+            }
+        }.lessThan);
+        return out.items;
+    }
+
+    /// The file at `path`, parsed on first request. `error.FileNotFound` when it cannot be read.
+    pub fn file(self: *Corpus, path: []const u8) !query.File {
+        _ = try std.Io.Dir.cwd().statFile(self.io, path, .{});
+        try self.load(&.{path}, false);
+        const fid = (try self.context.lookupFile(try std.fs.path.resolve(self.arena, &.{path}))) orelse return error.FileNotFound;
+        return self.fileAt(@intFromEnum(fid));
+    }
+
+    /// `file` as the `query.Fetch` the alias-following queries take.
+    pub fn fetch(self: *Corpus) query.Fetch {
+        return .{ .ctx = self, .get_fn = struct {
+            fn get(ctx: *anyopaque, path: []const u8) anyerror!query.File {
+                const corpus: *Corpus = @ptrCast(@alignCast(ctx));
+                return corpus.file(path);
+            }
+        }.get };
+    }
+
+    fn load(self: *Corpus, paths: []const []const u8, transitive: bool) !void {
+        const canon = try self.arena.alloc([]const u8, paths.len);
+        for (paths, canon) |p, *c| c.* = try std.fs.path.resolve(self.arena, &.{p});
+        try withLoader(self.io, self.context, .filesystem, self.context.verify, paths.len, Context.parseFiles, .{ self.context, canon, transitive });
+    }
+
+    fn fileAt(self: *Corpus, idx: u32) !query.File {
+        const f = self.context.files.get(idx);
+        const decls = self.context.parsed.get(idx).decls;
+        var diags: std.ArrayList(diagnostics.Diagnostic) = .empty;
+        for (self.context.sink.list.items) |d| {
+            if (d.file == idx) try diags.append(self.arena, .{ .file = 0, .offset = d.offset, .message = d.message });
+        }
+        var symbols: std.AutoHashMapUnmanaged(u32, void) = .empty;
+        for (decls) |decl| switch (decl) {
+            .oper => |o| if (o == .local) try symbols.put(self.arena, o.local.name.start, {}),
+            .pred => |p| if (p == .local) try symbols.put(self.arena, p.local.name.start, {}),
+            else => {},
+        };
+        var staged: std.ArrayList(u32) = .empty;
+        for (decls) |decl| {
+            const name = switch (decl) {
+                .theorem => |t| if (t == .local) t.local.fact.name else continue,
+                .axiom => |a| if (a == .local) a.local.name else continue,
+                else => continue,
+            };
+            if (symbols.contains(name.start)) try staged.append(self.arena, name.start);
+        }
+        std.mem.sort(u32, staged.items, {}, std.sort.asc(u32));
+        var generated: std.ArrayList(u32) = .empty;
+        for (decls) |decl| {
+            if (decl != .oper or decl.oper != .local) continue;
+            const declared = decl.oper.local.termination orelse continue;
+            for (declared.entries) |entry| if (entry) |pair| try generated.append(self.arena, pair.predicate.start);
+        }
+        std.mem.sort(u32, generated.items, {}, std.sort.asc(u32));
+        return .{ .path = f.path, .source = f.source, .decls = decls, .diagnostics = diags.items, .staged = staged.items, .generated = generated.items };
+    }
+};
 
 /// Run `func(args)` — a load over `context` — with the run's FILE LOADER attached.
 ///

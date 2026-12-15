@@ -426,6 +426,7 @@ const debug_usage =
 ///   taint      — per proof, every accelerated step at its file:line:col.
 ///   model      — a model's mapping surface, and what it leaves unmapped.
 fn debugCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
+    var corpus = try b4m.Corpus.init(io, arena, readRaw, std_root);
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "accelerant")) {
         // `--model <Name>` is repeatable and composes a tower; split it off so the
         // positional selector keeps its existing 1-or-2 argument shape.
@@ -463,22 +464,16 @@ fn debugCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
         if (rest.len < 2 or rest.len > 3) return fail(debug_usage, .{});
         const path = rest[1];
         const thm: ?[]const u8 = if (rest.len == 3) rest[2] else null;
-        const source = readSource(arena, path) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
-        };
-        const result = try b4m.debug.taint.taint(arena, path, source, thm);
+        const file = openQueryFile(&corpus, path) orelse return 1;
+        const result = try b4m.debug.taint.taint(arena, file, thm);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "model")) {
         if (rest.len < 2 or rest.len > 3) return fail(debug_usage, .{});
         const path = rest[1];
         const name: ?[]const u8 = if (rest.len == 3) rest[2] else null;
-        const source = readSource(arena, path) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
-        };
-        const result = try b4m.debug.model.model(arena, path, source, name, null, queryReadFile, std_root);
+        const file = openQueryFile(&corpus, path) orelse return 1;
+        const result = try b4m.debug.model.model(arena, file, name, corpus.fetch(), std_root);
         return emitQuery(result.text, result.ok);
     }
     return fail(debug_usage, .{});
@@ -527,26 +522,21 @@ fn readSource(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
 ///   claims  <file> [theorem]  — proof skeleton (claim formulas, label-free)
 ///   theorem <file> <name>     — full source of a theorem (aliases followed)
 fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0]const u8) !u8 {
+    var corpus = try b4m.Corpus.init(io, arena, readRaw, std_root);
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "outline")) {
         if (rest.len < 2 or rest.len > 3) return fail(query_usage, .{});
         const path = rest[1];
         const thm: ?[]const u8 = if (rest.len == 3) rest[2] else null;
-        const source = readSource(arena, path) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
-        };
-        const result = try b4m.query.outline.outline(arena, path, source, thm);
+        const file = openQueryFile(&corpus, path) orelse return 1;
+        const result = try b4m.query.outline.outline(arena, file, thm);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "claims")) {
         if (rest.len < 2 or rest.len > 3) return fail(query_usage, .{});
         const path = rest[1];
         const thm: ?[]const u8 = if (rest.len == 3) rest[2] else null;
-        const source = readSource(arena, path) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
-        };
-        const result = try b4m.query.claims.claims(arena, path, source, thm);
+        const file = openQueryFile(&corpus, path) orelse return 1;
+        const result = try b4m.query.claims.claims(arena, file, thm);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "theorem")) {
@@ -568,33 +558,24 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
         }
         const p = path orelse return fail(query_usage, .{});
         const n = name orelse return fail(query_usage, .{});
-        const source = readSource(arena, p) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{p}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ p, e }),
-        };
-        const result = try b4m.query.theorem.theorem(arena, p, source, n, null, queryReadFile, std_root, sig_only);
+        const file = openQueryFile(&corpus, p) orelse return 1;
+        const result = try b4m.query.theorem.theorem(arena, file, n, corpus.fetch(), std_root, sig_only);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "whereis")) {
         if (rest.len != 3) return fail(query_usage, .{});
         const path = rest[1];
         const ident = rest[2];
-        const source = readSource(arena, path) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
-        };
-        const result = try b4m.query.whereis.whereis(arena, path, source, ident, null, queryReadFile, std_root);
+        const file = openQueryFile(&corpus, path) orelse return 1;
+        const result = try b4m.query.whereis.whereis(arena, file, ident, corpus.fetch(), std_root);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "uses")) {
         if (rest.len < 2 or rest.len > 3) return fail(query_usage, .{});
         const path = rest[1];
         const thm: ?[]const u8 = if (rest.len == 3) rest[2] else null;
-        const source = readSource(arena, path) catch |e| switch (e) {
-            error.FileNotFound => return fail("error: cannot open '{s}': file not found\n", .{path}),
-            else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
-        };
-        const result = try b4m.query.uses.uses(arena, path, source, thm);
+        const file = openQueryFile(&corpus, path) orelse return 1;
+        const result = try b4m.query.uses.uses(arena, file, thm);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "cites")) {
@@ -633,7 +614,7 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
                 else => return fail("error: cannot open '{s}': {t}\n", .{ want, e }),
             };
         }
-        const files = parseScope(arena, scope, target_file, std_root) catch |e| switch (e) {
+        const files = parseScope(arena, &corpus, scope, target_file) catch |e| switch (e) {
             error.FileNotFound => return fail("error: cannot open '{s}': not found\n", .{scope}),
             else => return fail("error: cannot open '{s}': {t}\n", .{ scope, e }),
         };
@@ -653,7 +634,7 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
         if (rest.len != 3) return fail(query_usage, .{});
         const path = rest[1];
         const q = rest[2];
-        const files = parseScope(arena, path, null, std_root) catch |e| switch (e) {
+        const files = parseScope(arena, &corpus, path, null) catch |e| switch (e) {
             error.FileNotFound => return fail("error: cannot open '{s}': not found\n", .{path}),
             else => return fail("error: cannot open '{s}': {t}\n", .{ path, e }),
         };
@@ -691,19 +672,25 @@ fn collectCheckFiles(arena: std.mem.Allocator, dir_path: []const u8) ![]const []
 /// it, recursively (corpus discovery); a FILE yields that file plus everything it transitively
 /// imports (scope-aware). `extra` joins the roots — `query cites` uses it so the target is in
 /// the set even when the scope excludes it.
-fn parseScope(arena: std.mem.Allocator, path: []const u8, extra: ?[]const u8, std_root: []const u8) ![]const b4m.query.File {
+fn parseScope(arena: std.mem.Allocator, corpus: *b4m.Corpus, path: []const u8, extra: ?[]const u8) ![]const b4m.query.File {
     const st = try Io.Dir.cwd().statFile(io, path, .{});
     const is_dir = st.kind == .directory;
     var paths: std.ArrayList([]const u8) = .empty;
     if (is_dir) try paths.appendSlice(arena, try collectCheckFiles(arena, path)) else try paths.append(arena, path);
     if (extra) |e| try paths.append(arena, e);
-    return b4m.parseProject(io, arena, paths.items, !is_dir, readRaw, std_root);
+    return corpus.parse(paths.items, !is_dir);
 }
 
-/// `ReadFileFn` for cross-file alias resolution in `query theorem`.
-fn queryReadFile(ctx: ?*anyopaque, arena: std.mem.Allocator, path: []const u8) anyerror![]const u8 {
-    _ = ctx;
-    return readSource(arena, path);
+/// The parsed file at `path` for a single-file query, or null once the reason it cannot be
+/// opened is reported.
+fn openQueryFile(corpus: *b4m.Corpus, path: []const u8) ?b4m.query.File {
+    return corpus.file(path) catch |e| {
+        _ = switch (e) {
+            error.FileNotFound => fail("error: cannot open '{s}': file not found\n", .{path}),
+            else => fail("error: cannot open '{s}': {t}\n", .{ path, e }),
+        };
+        return null;
+    };
 }
 
 pub fn main(init: std.process.Init) !u8 {

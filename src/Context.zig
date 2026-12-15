@@ -871,24 +871,30 @@ pub fn loadRoots(self: *Context, roots: []const Root) !FileId {
 /// A PARSE-ONLY run, for the read-only queries: parse `paths` through the same ParseTasks and
 /// loader a check uses, seeding no proofs, and — when `transitive` — everything they import.
 /// A ParseTask only DISCOVERS its imports, so the closure takes one round per import depth:
-/// each round racks every file discovered but not yet parsed. The ASTs land in `parsed`.
+/// each round parses the previous round's unparsed imports. Repeat calls reuse what is
+/// already parsed. The ASTs land in `parsed`.
 pub fn parseFiles(self: *Context, paths: []const []const u8, transitive: bool) !void {
     defer if (self.loader) |l| l.drain();
-    for (paths) |p| _ = try self.discover(p, null);
-    while (true) {
+    var frontier: std.ArrayList(FileId) = .empty;
+    for (paths) |p| try frontier.append(self.arena, try self.discover(p, null));
+    while (frontier.items.len > 0) {
         var eng = Engine.init(self.arena, self, self.io);
-        var racked = false;
-        const known: u32 = @intCast(self.files.len);
-        for (0..known) |i| {
-            const idx: u32 = @intCast(i);
+        for (frontier.items) |fid| {
+            const idx = @intFromEnum(fid);
             if (self.parse_state.get(idx) != .unparsed) continue;
-            const t = try eng.rack(try Engine.ParseTask.new(self.arena, .{ .file_id = @enumFromInt(idx) }));
+            const t = try eng.rack(try Engine.ParseTask.new(self.arena, .{ .file_id = fid }));
             self.parse_state.set(idx, .{ .parsing = t });
-            racked = true;
         }
-        if (!racked) return;
         try eng.runWorkers(self.verify.effectiveWorkers());
         if (!transitive) return;
+        var next: std.ArrayList(FileId) = .empty;
+        for (frontier.items) |fid| {
+            var it = self.import_maps.at(@intFromEnum(fid)).valueIterator();
+            while (it.next()) |child| {
+                if (self.parse_state.get(@intFromEnum(child.*)) == .unparsed) try next.append(self.arena, child.*);
+            }
+        }
+        frontier = next;
     }
 }
 

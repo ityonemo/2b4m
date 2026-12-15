@@ -10,15 +10,14 @@
 //! proof is found, and print THAT. A `forward` name resolves to its later
 //! definition in the same file.
 //!
-//! Pure text extraction over a re-lex — never elaborates. Cross-file hops go
-//! through the caller-supplied `ReadFileFn`, so the CLI owns filesystem access.
+//! Reads the engine's parse of each file (`query.File`), never elaborates; the printed span is
+//! cut from the source. Cross-file hops go through the caller's `query.Fetch`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const ast = @import("../ast.zig");
+const query = @import("../query.zig");
 const lexer = @import("../lexer.zig");
-const parser = @import("../parser.zig");
-const diagnostics = @import("../diagnostics.zig");
 const Token = lexer.Token;
 
 pub const Result = struct {
@@ -26,28 +25,23 @@ pub const Result = struct {
     ok: bool,
 };
 
-pub const ReadFileFn = *const fn (ctx: ?*anyopaque, arena: Allocator, path: []const u8) anyerror![]const u8;
-
-/// Resolve and render `name` from `path`. Follows aliases across files via
-/// `read_fn`. `std_root` is where `std/…` imports resolve (as in the loader).
+/// Resolve and render `name` from `file`. Follows aliases across files via
+/// `fetch`. `std_root` is where `std/…` imports resolve (as in the loader).
 pub fn theorem(
     arena: Allocator,
-    path: []const u8,
-    source: []const u8,
+    file: query.File,
     name: []const u8,
-    read_ctx: ?*anyopaque,
-    read_fn: ReadFileFn,
+    fetch: query.Fetch,
     std_root: []const u8,
     sig_only: bool,
 ) Allocator.Error!Result {
-    var q: Query = .{ .arena = arena, .read_ctx = read_ctx, .read_fn = read_fn, .std_root = std_root, .sig_only = sig_only };
-    return q.resolve(path, source, name, 0);
+    var q: Query = .{ .arena = arena, .fetch = fetch, .std_root = std_root, .sig_only = sig_only };
+    return q.resolve(file, name, 0);
 }
 
 const Query = struct {
     arena: Allocator,
-    read_ctx: ?*anyopaque,
-    read_fn: ReadFileFn,
+    fetch: query.Fetch,
     std_root: []const u8,
     /// `--sig`: emit just the statement (kind + name + formula), wrap-collapsed
     /// to one line, no doc-comment, no proof body.
@@ -59,37 +53,29 @@ const Query = struct {
         return .{ .text = try std.fmt.allocPrint(self.arena, fmt ++ "\n", args), .ok = false };
     }
 
-    fn resolve(self: *Query, path: []const u8, source: []const u8, name: []const u8, hop: u32) Allocator.Error!Result {
+    fn resolve(self: *Query, parsed: query.File, name: []const u8, hop: u32) Allocator.Error!Result {
         if (hop > max_hops) return self.err("error: alias chain too deep resolving '{s}'", .{name});
-
-        const sink = try self.arena.create(diagnostics.Sink);
-        sink.* = .init(self.arena);
-        var p: parser.Parser = .init(self.arena, source, sink);
-        const file = try p.parseFile();
-        if (sink.list.items.len > 0) {
-            var out: std.Io.Writer.Allocating = .init(self.arena);
-            const files = [_]diagnostics.FileSrc{.{ .path = path, .source = source }};
-            sink.render(&out.writer, &files) catch return error.OutOfMemory;
-            return .{ .text = try out.toOwnedSlice(), .ok = false };
-        }
+        if (!parsed.clean()) return .{ .text = try parsed.renderDiagnostics(self.arena), .ok = false };
+        const source = parsed.source;
+        const file = try parsed.authored(self.arena);
 
         // find the named declaration. A `theorem`/`schema` WITH a proof is the
         // real thing (print it). An `axiom` has no proof — print its statement
         // marked "axiomatic". An `alias` points elsewhere (follow it).
         for (file.decls) |decl| switch (decl) {
             // a `fact X = ns.y` RE-EXPORT follows to its target, whatever kind that is.
-            .fact => |a| if (nameEql(source, a.name, name)) return self.follow(path, source, tokenText(source, a.target), hop),
+            .fact => |a| if (nameEql(source, a.name, name)) return self.follow(parsed, tokenText(source, a.target), hop),
             // a theorem (incl. proof-carrying schema = theorem with params) prints its proof;
             // a theorem alias follows to its target.
             .theorem => |t| switch (t) {
                 .local => |l| if (nameEql(source, l.fact.name, name)) return self.printSpan(source, name),
-                .alias => |a| if (nameEql(source, a.name, name)) return self.follow(path, source, tokenText(source, a.target), hop),
+                .alias => |a| if (nameEql(source, a.name, name)) return self.follow(parsed, tokenText(source, a.target), hop),
             },
             // an axiom (incl. axiom-schema = axiom with params) is an assumption family; an
             // axiom alias follows to its target.
             .axiom => |ax| switch (ax) {
                 .local => |f| if (nameEql(source, f.name, name)) return self.printAxiom(source, name),
-                .alias => |a| if (nameEql(source, a.name, name)) return self.follow(path, source, tokenText(source, a.target), hop),
+                .alias => |a| if (nameEql(source, a.name, name)) return self.follow(parsed, tokenText(source, a.target), hop),
             },
             else => {},
         };
@@ -98,19 +84,18 @@ const Query = struct {
 
     /// Follow an alias target: bare `name` => later definition in THIS file;
     /// qualified `ns.name` => resolve `ns` to its import path and recurse there.
-    fn follow(self: *Query, path: []const u8, source: []const u8, target: []const u8, hop: u32) Allocator.Error!Result {
+    fn follow(self: *Query, parsed: query.File, target: []const u8, hop: u32) Allocator.Error!Result {
         if (std.mem.lastIndexOfScalar(u8, target, '.')) |dot| {
             const ns = target[0..dot];
             const local = target[dot + 1 ..];
-            const maybe_path = findImportPath(source, path, ns, self.std_root, self.arena) catch return error.OutOfMemory;
-            const import_path = maybe_path orelse
+            const import_path = try parsed.importPath(self.arena, ns, self.std_root) orelse
                 return self.err("error: alias target namespace '{s}' is not imported", .{ns});
-            const src = self.read_fn(self.read_ctx, self.arena, import_path) catch
+            const next = self.fetch.get(import_path) catch
                 return self.err("error: cannot open '{s}': file not found", .{import_path});
-            return self.resolve(import_path, src, local, hop + 1);
+            return self.resolve(next, local, hop + 1);
         }
         // bare target: a forward/local name — resolve within this same file.
-        return self.resolve(path, source, target, hop + 1);
+        return self.resolve(parsed, target, hop + 1);
     }
 
     /// Emit the declaration's verbatim source span: leading `//` comment block
@@ -296,34 +281,6 @@ fn blankLineBetween(gap: []const u8) bool {
         if (newlines >= 2) return true;
     }
     return false;
-}
-
-/// Resolve an import namespace `ns` to its file path within `source`, using the
-/// same rule as the loader: `std/…` targets resolve under `std_root`, others
-/// relative to the importing file's directory.
-fn findImportPath(source: []const u8, path: []const u8, ns: []const u8, std_root: []const u8, arena: Allocator) !?[]const u8 {
-    var lex: lexer.Lexer = .init(source);
-    var prev: Token = .{ .tag = .eof, .start = 0, .end = 0 };
-    var import_ns: ?[]const u8 = null;
-    while (true) {
-        const t = lex.next();
-        if (t.tag == .eof) break;
-        // `import <ns> <<< "path"` — capture ns after the keyword, path after <<<
-        if (prev.tag == .keyword_theory and t.tag == .identifier) {
-            import_ns = source[t.start..t.end];
-        } else if (t.tag == .string and import_ns != null) {
-            if (std.mem.eql(u8, import_ns.?, ns)) {
-                const quoted = source[t.start..t.end];
-                const raw = quoted[1 .. quoted.len - 1];
-                if (std.mem.startsWith(u8, raw, "std/"))
-                    return try std.fs.path.resolve(arena, &.{ std_root, raw["std/".len..] });
-                return try std.fs.path.resolve(arena, &.{ std.fs.path.dirname(path) orelse ".", raw });
-            }
-            import_ns = null;
-        }
-        prev = t;
-    }
-    return null;
 }
 
 fn tokenText(source: []const u8, t: Token) []const u8 {
