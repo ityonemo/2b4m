@@ -166,6 +166,20 @@ sequential. Not the task engine; nothing in a query ever waits on another task's
 (1(b)).** The user's words: "ban raw fact citations". The exact surface to ban is not yet
 specified; settle it with the user before building.
 
+### 1(l). Review std for theories that should be built on one another
+
+Some files re-declare a structure another theory already owns, and re-prove what it already
+proves. Where one is a special case or an extension of the other, build it on the owner:
+import its sorts, operations and axioms, and `model` it for a map or structure of one's own.
+
+The pattern, done for homomorphisms: `std/group/isomorphism.b4m` and
+`std/ring/isomorphism.b4m` extend the homomorphism theories, and both first isomorphism
+theorems model them, taking `eta`'s injectivity from the trivial-kernel criterion.
+
+Look for: sorts and group or ring axioms declared by hand, two files with the same axiom
+block, and hand proofs of facts a modeled theory would give (identity and inverse
+preservation, cancellation, one-sided laws, injectivity from a kernel).
+
 ## 2. Carathéodory / the chain rule
 
 **Blocked by: entry 1.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
