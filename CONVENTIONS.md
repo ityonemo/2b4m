@@ -62,10 +62,10 @@ spelling alone. One model may map names from several theories; each is named at 
   needs it precisely when its proof cites it, and a carrier without it leaves it out.
 - **Ask carriers for what they assume.** An abstract axiom that a carrier also has as an axiom, in the
   same form and handedness, is discharged directly. One that is a theorem there has to be supplied again
-  by every carrier further down.
   by every carrier further down. When carriers reach a fact from different axioms, prove the law with the
   fact as a premise and read it off for each: `std/power.b4m` has `a · E = a` from a monoid's axiom or from
   commutativity.
+
 ## Number carriers
 
 The carriers are `Nat`, `Int`, `Rat`, `Real` and `Complex`, never `N`, `Z`, `Q`, `R`, `C`.
