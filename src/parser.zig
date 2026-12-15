@@ -2827,26 +2827,18 @@ pub const Parser = struct {
         try self.pending.append(self.arena, .{ .axiom = .{ .local = .{ .name = mangled, .formula = formula } } });
     }
 
-    /// Append every `.name` leaf of `e` that is not already bound (by the declaration's
-    /// params, an inner quantifier, or an earlier find) to `out` as an INFERRED binder (no
-    /// sort; the elaborator decides global-vs-variable and the variable's sort). Lower-case
-    /// single-token names only: an upper-case or qualified name is a global (a const, another
-    /// symbol) by convention, so a mistyped `ZER0` still reads as an unresolved reference.
+    /// Append every `.name` leaf of `e` that is not already bound (by an inner quantifier or
+    /// an earlier find) to `out` as an INFERRED binder (no sort; the elaborator decides
+    /// global-vs-variable and the variable's sort). A qualified name or one this file
+    /// declares is a global; case plays no part.
     fn collectClauseVars(self: *Parser, e: *const ast.Expr, out: *std.ArrayList(ast.Binder)) ParseError!void {
         switch (e.*) {
             .name => |t| {
                 if (t.qualifier != InternPool.StrId.none) return; // qualified: a global
-                // A NAME THIS FILE DECLARED IS A SYMBOL, whatever its case. Casing is only a
-                // convention, so the old first-character test read `const zeroF` and
-                // `const intZero` as variables.
+                // A name this file declared is a symbol. An imported one cannot appear bare (it
+                // needs a qualifier or an alias, which is a declaration), so what remains is a
+                // clause variable.
                 if (self.declared_names.contains(t.name)) return;
-                const txt = self.text(t);
-                // Fallback for a name no declaration in this file claims: an imported symbol
-                // used BARE is impossible (it would need a qualifier or an alias, and an
-                // alias is a declaration), so what remains is a clause variable or a typo.
-                // The case test stays as the typo guard it already was — a mistyped `ZER0`
-                // reads as an unresolved reference rather than becoming a silent binder.
-                if (txt.len == 0 or !std.ascii.isLower(txt[0])) return;
                 for (out.items) |b| if (b.name.name == t.name) return; // already bound
                 try out.append(self.arena, .{ .name = t, .sort = t, .inferred = true });
             },
@@ -4279,6 +4271,34 @@ test "a QUALIFIED call of the same name is not a self-call" {
     _ = try p.parseFile();
     for (sink.list.items) |d| std.debug.print("  @{d}: {s}\n", .{ d.offset, d.message });
     try testing.expectEqual(0, sink.list.items.len);
+}
+
+test "a clause variable's case does not matter" {
+    const source =
+        \\sort S
+        \\sort N
+        \\pred has(x: S, n: N)
+        \\oper size(A: S) => N:
+        \\  has(A, size(A)) when exists n: N; has(A, n).
+        \\  existence: ex,
+        \\  uniqueness: uq
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var ip: InternPool = try .init(arena);
+    var sink: Diagnostics.Sink = .init(arena);
+    var p: Parser = .initInterning(arena, source, &sink, &ip);
+    const file = try p.parseFile();
+    try testing.expectEqual(0, sink.list.items.len);
+    var quantified = false;
+    for (file.decls) |d| {
+        if (d != .axiom) continue;
+        const f = d.axiom.local.formula;
+        if (f.* == .quant and std.mem.eql(u8, p.text(f.quant.binders[0].name), "A")) quantified = true;
+    }
+    try testing.expect(quantified);
 }
 
 test "an ARROW-guarded clause states its condition like `when` does" {

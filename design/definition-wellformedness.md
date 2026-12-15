@@ -133,9 +133,9 @@ the right test and then misapplied it. Its plausible candidates were elsewhere â
 
 ## A recurring hazard: the parser cannot classify a NAME
 
-Three separate bugs came from trying to tell a clause variable from a lower-case constant by
-SPELLING. `collectClauseVars` reads the lower-case convention, but `aata` declares
-`const intZero` and the style guide prescribes lower-case for `pi`/`e`/`i`.
+A clause variable and a constant cannot be told apart by SPELLING: casing is convention only
+(`aata` declares `const intZero`, and `pi`/`e`/`i` are constants). `collectClauseVars` reads
+declarations, never case.
 
 - A binder rename made a generated predicate's base branch reflexive (`j = j`), so the
   termination obligation fell to `[by reflexivity]` with no induction â€” a VACUOUS DISCHARGE.
