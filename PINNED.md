@@ -43,27 +43,6 @@ canonicalize over an abstract normed-ring sort.
 
 `SORT-MODEL-SUBSORT-DISCIPLINE.md`, parked by the user 2026-11-30. Unchanged.
 
-## 3. `ring.negAdd` is oriented against the corpus (and against `polynomial`)
-
-**Found 2026-12-01 while adding `sub` to `ring`.** `std/ring.b4m:342` states
-
-    negAdd: add(neg(a), neg(b)) = neg(add(a, b))
-
-while `std/field.b4m`, `std/complex.b4m` and `std/integer.b4m` all state the SAME fact the other
-way round — `neg(add(a, b)) = add(neg(a), neg(b))` — and that is the orientation
-`polynomial`'s generated proof expects. So `polynomial_quantified(ring)` on a `sub`-shaped goal
-fails with "step claims … but the theorem derives …" even with `definitionOfSub` aliased
-into scope.
-
-`ring.b4m` is the ODD ONE OUT, so the fix is to flip it. Blast radius: five live callers
-(`std/integer/ordering.b4m:57`, `std/integer/divides.b4m:262`, `std/ring/ordering.b4m:34` re-export it
-as a `fact`; `std/ring/polynomial.b4m:2823,3093` cite it with `specialize`), plus `ring.b4m`'s
-own use at line 631 which currently has to flip it with `symmetry`. Not a drive-by.
-
-Workaround until then: at the ring layer, prove a `sub` identity by hand (unfold with
-`definitionOfSub`, then `polynomial` on the `add`/`neg` form) rather than letting
-`polynomial` see the `sub`.
-
 ## 4. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
 
 The ABSTRACT theory is already right — `std/real/metric.b4m:45` declares
@@ -143,7 +122,7 @@ both — it is about CLAUSE pairing, not about guards.
 
 **THE GOAL: lift as much of ℝ into ℂ as possible.** The wall today is SORT CONFLATION, not
 aliasing — in `std/real/sequence/limit.b4m` the one sort `Real` plays TWO roles, the sequence's
-value sort AND the sort of epsilon (`forall ep: Real; less_than(ZERO, ep)`). A model maps a
+value sort AND the sort of epsilon (`forall epsilon: Real; lessThan(ZERO, epsilon)`). A model maps a
 symbol once, so `Real: Complex` moves both roles, epsilon's comparisons land on ℂ, and the
 proof demands an order ℂ has not got (memory `normed-group-limit-transfer` has the measured
 error). Every ε–N proof in the corpus is stuck behind this.
@@ -161,22 +140,23 @@ That second half is the load-bearing one: it is what lets a source theory keep w
 for epsilon while a model sends the VALUE role to `Complex`, with no re-parameterization of the
 source file.
 
-### What is measured today
+### What works today
 
-Both directions were probed this session:
+**Model mapping is lexical: a model maps exactly the spellings its block writes.** So a source
+that SPELLS its two roles differently can be split. Write the value role through an alias
+(`sort Value = real.Real`), keep `Real` for epsilon, and map only `Value`: the magnitude role
+stays ℝ. This is gated by `tests/cases/model/alias/model_alias_two_roles*.b4m`, including a
+Cauchy-product theorem with `polynomial(real)` steps carried to ℂ
+(`model_alias_two_roles_series.b4m`). `std/complex/exp.b4m` uses it in std.
 
-- **An alias IS independently mappable.** `sort Scalar = Base`, then
-  `model { src.Base: Carrier  src.Scalar: Other }` — both mappings are ACCEPTED. So the model
-  surface already distinguishes the two names.
-- **But the source's own axioms then break**, because they were written against the conflated
-  reading: `expected sort 'Other', got 'Carrier'` fires INSIDE the source, at an axiom whose
-  statement mixes the two roles (`combine(a: Scalar, b: Base)` with `combine(a, ZERO)`).
+Importing the SAME file twice under two names does NOT give two roles: a namespace's identity
+is its origin file, so both names are one namespace and mapping one moves both.
 
-So the gap is not "a model cannot split an alias" — it is that a source written with one sort
-in two roles has no way to say which role each occurrence meant. Whether the fix is the
-linkage semantics above, or role-separated source theories (an abstract `Value` mapped and a
-`Real` that stays ℝ, per `normed-group-limit-transfer`'s factoring), is the open design
-question. The linkage is the cheaper one if it works, because it needs no corpus rewrite.
+So what remains is the corpus, not the engine: `std/real/sequence/limit.b4m` and the ε–N proofs
+built on it write ONE spelling, `Real`, for both roles, and nothing says which occurrence meant
+which. Either rewrite those sources to spell the value role separately (the route the fixtures
+prove works), or build the linkage semantics above, which would need no rewrite. Choosing
+between them is the open question.
 
 ### Do not re-derive these
 
@@ -186,8 +166,7 @@ Three claims in this area that were wrong and are now measured:
   `std/function.b4m`'s header asserted otherwise and was corrected.
 - **Composed models DO work** and are gated (`tests/cases/model/composed/composed_ok.b4m`).
   The narrow genuine failure is one SORT-INCOMPATIBLE chain, ℕ → ℤ's cut → ℚ's cut
-  (`std/peano.b4m:857: expected sort 'Int', got 'Q'`). `chapter17-painpoints` entry 2 records
-  that this entry was mis-cited as a general ban twice in one day.
+  (`expected sort 'Int', got 'Q'`). It is not a general ban on composition.
 - **A theorem-schema DOES cross a model with explicit args** — see PAINPOINTS entry 4, now
   corrected. `std/rational/natural-wellordering.b4m`'s header still states the old flat
   impossibility plus "the nested-composition limit", and wants narrowing to the actual sort
@@ -282,20 +261,17 @@ would then have to map across two source namespaces instead of one. Memory
 `model-source-theory-only` says a multi-namespace overlay works, so this is expected to be fine,
 but it is UNMEASURED.
 
-**THE ACTUAL GAP, and the trigger to revisit.** `differentiable/arithmetic.b4m` has the
-constant, identity, product and power rules but **no sum rule and no scaling rule**. Those are
-missing, not abstracted. Build them as ordinary theorems citing `theSumTendsToTheSum` /
-`theScalingTendsToTheScaling` — the same cheap corollary route the `continuousAt` pair already
-uses. That makes the sum/scale pattern exist in TRIPLICATE (limits, continuity, derivatives;
-series has its own in `pointwiseSumOfSeriesExists` / `aScaledSeriesExists`), which is where
-abstraction normally starts to earn its cost. But that is the EARLIEST sensible moment, not the
-trigger on its own: **the gate is vectors** (above). Abstracting from two instances when one
-pair is already a thin corollary means paying for `Fn`'s restructuring and getting back mostly
-statement-shuffling — and paying for it twice if a vector/module layer later wants `Fn` shaped
-its own way.
+**WHERE THE PATTERN STANDS.** `std/real/differentiable/arithmetic.b4m` has the sum and
+scaling rules (`theSumsDerivativeIsTheSumOfTheDerivatives`,
+`theScalingsDerivativeIsTheScaledDerivative`) beside the constant, identity, product and power
+rules. So the sum/scale pattern exists in TRIPLICATE — limits, continuity, derivatives — plus
+series' own (`pointwiseSumOfSeriesExists` / `aScaledSeriesExists`). That is where abstraction
+normally starts to earn its cost, but it is the earliest sensible moment, not the trigger:
+**the gate is vectors** (above). Abstracting now means paying for `Fn`'s restructuring to get
+back mostly statement-shuffling, and paying again if a vector or module layer later wants
+`Fn` shaped its own way.
 
 **Related.** Item 1 asks the same "can we abstract the algebra?" question for ℂ convergence and
 reaches a compatible answer: a ring alone is not enough, it needs a norm, and the one unknown is
 whether `polynomial_quantified` canonicalizes over an abstract sort. If a normed-ring layer ever
-lands, check whether it subsumes this item before building anything separate. `QUEUE.md` entry 2 (the chain
-rule) is the work that would naturally bring the derivative sum/scale rules in.
+lands, check whether it subsumes this item before building anything separate.

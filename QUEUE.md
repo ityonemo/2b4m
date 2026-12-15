@@ -45,16 +45,11 @@ fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheats
 `editing-proofs.md`, `std-guide.md`). That arrangement is deliberate and consistent — verified,
 not duplication. `AGENTS.md` should be the entry point that points AT these, not a copy of them.
 
-**NOT in scope unless chosen deliberately:** `PINNED.md` item 3 (`ring.negAdd` is oriented
-against the corpus) is a real cleanup but a multi-file change with its own blast radius, so it
-stays pinned rather than being swept in. Removing `definitionOfSub` WAS in that
-category and is now (i) below.
-
 ### 1(i). Remove `definitionOfSub`: `polycanon` must cite the clause via `import(I)`
 
 **Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
 
-The goal: delete the five `definitionOfSub` theorems so `sub`'s definition block is the
+The goal: delete the `definitionOfSub` declarations (eight files) so `sub`'s definition block is the
 only source of truth.
 
 Pointing `polycanon.zig` at the published clause name `definition{sub}{0}` through
@@ -82,7 +77,7 @@ Second gotcha, and it bites any NEW reader of a clause: the name is MANGLED
 names the `oper`, whose decl states no formula. There are now four such re-derivations
 (`RefScan`'s `.definition` and `.import` arms, `Prove.resolveFactIn`'s import path, and the two
 admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 2026-12-10 and
-made `[using import(I) definition(N) f]` pass strict while failing `--fast`; see PAINPOINTS 52b.
+made `[using import(I) definition(N) f]` pass strict while failing `--fast`. The admit readers now cover it.
 A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
 
 ### 1(j). Route the scope-walking queries through the Loader
@@ -123,12 +118,12 @@ preservation, cancellation, one-sided laws, injectivity from a kernel).
   through in use is a `fact` alias at each layer, which the outer model may map. Decide whether the
   engine should materialize the theorem instead (`Context.composeModel`, `ByName.image`).
 - **`peano.aDescentByOneIsGrounded` can replace most hand-written grounding proofs.** Every
-  `power` uses it; the other recursions on `prev` (std has 106 `termination(peano)` blocks in all)
+  `power` uses it; the other recursions on `prev` (std has 100 `termination(peano)` blocks in all)
   still carry their own induction.
 
 ## 2. Carathéodory / the chain rule
 
-**Blocked by: entry 1.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
+**Blocked by: nothing.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
 
 **THE ROUTE IS DECIDED: Carathéodory** (user, 2026-12-10 — "caratheodory, please"). The
 alternative was the classical quotient-of-quotients argument, which needs a case split where
@@ -155,7 +150,7 @@ Needs, in order:
 Order between these two is fixed (Goursat first), but they are not scheduled against entries
 1-4 above.
 
-## A. Goursat/Cauchy — the chain, and where it stands (started 2026-12-02)
+## A. Goursat/Cauchy — holomorphic implies analytic
 
 GOAL: `holomorphic => analytic`, which is what the IDENTITY THEOREM needs and therefore what
 GRH gap #7 (analytic continuation) needs. The identity theorem's "zero set of f-g is open" half
@@ -173,126 +168,60 @@ THE CHAIN:
   6. Cauchy integral theorem, then the formula                            not started
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
 
-R's integral instance is still unbuilt — only C was needed, and building R's would be an
-unexercised instance.
+WHERE THINGS LIVE. `std/real/vector.b4m` is the abstract normed real vector space at a `Value`
+carrier plus the Riemann integral over it: partitions and the mesh are real, summands and the
+integral are `Value`s. `std/complex/integral.b4m` is its ℂ instance (R's is unbuilt — nothing
+needs it). `std/complex/contour.b4m` carries a contour WITH its velocity (`position(c, t)`,
+`velocity(c, t)`), since a path's derivative divides a complex difference by a real step — a
+third notion beside the self-map and complex derivatives. `std/real/approximation.b4m` holds the
+epsilon principle the ML bound ends on.
 
-STEPS 3-4 ARE DONE: `std/complex/contour.b4m`, 5 theorems, 3 axioms. A CONTOUR CARRIES ITS
-VELOCITY — `position(c, t)` is gamma(t), `velocity(c, t)` is gamma'(t), given together rather
-than the second derived from the first. A path is `Real -> Complex`, so its derivative divides a
-complex difference by a REAL step: a third notion, distinct from both the self-map derivative
-and the complex one. "A smooth path" is a hypothesis in every contour argument, and carrying the
-velocity is what that amounts to.
+`thePartitionsAtAnyMeshExist` is the obligation that keeps `integratesTo` from being VACUOUS: if
+no partition met the mesh, every value would be an integral. `theIntegralIsUnique` needs `a < b`
+for the same reason.
 
-The parameter runs 0 to 1, which fixes the endpoints and supplies the nondegeneracy `0 < 1` that
-integral uniqueness asks for, once.
+WHAT STEP 5 STILL NEEDS. Goursat subdivides a triangle into 4, keeps the one whose boundary
+integral is at least a quarter of the whole, and iterates; the nested triangles shrink to a point
+where differentiability makes `f` affine, and an affine function's integral over a closed
+contour vanishes. Three pieces are absent:
 
-`aTracedIntegrandExists` is what makes the contour integral FORMABLE: the velocity is an
-integrand by `integrandFromSpec`, and its pointwise product with `f` is one by
-`aPointwiseProductIntegrandExists`.
-
-STEP 2b IS DONE: the ML bound, in three layers.
-
-`std/real/approximation.b4m` (NEW) proves the principle every epsilon argument ends on: a bound
-every approximation respects is respected by the thing approximated. The separating epsilon is
-the mechanism, with a HALVING, because the integral's approximations give a weak bound
-(`|int| - |sum| <= eps`) and the separation reads a strict one.
-
-`std/real/vector.b4m` gained the norm laws proper — `theZeroHasNoSize`,
-`theNormOfASumIsAtMostTheSumOfNorms`, `aNonnegativeScalingMultipliesTheNorm`, and
-`theNormIsTheDistanceFromZero`, which ties the size family to the difference family the epsilon
-machinery reads. Then the Riemann-sum bound by induction, the reverse triangle inequality, and
-`theIntegralIsBoundedByTheBoundTimesTheWidth`.
-
-THE INDUCTION CARRIES A `k <= n` GUARD. `isPartitionOf` orders the ticks only BELOW n; past the
-count the sequence is unconstrained, so an unguarded induction would claim what the partition
-does not give. That turned a plain induction into a bounded one and wanted
-`std/peano/ordering.b4m`'s new `aSuccessorBoundIsAStrictBound` (`succ(a) <= b` is `a < b`).
-
-WHAT STEP 5 STILL NEEDS, measured rather than guessed. Goursat subdivides a triangle into 4,
-keeps the one whose boundary integral is at least a quarter of the whole, and iterates; the
-nested triangles shrink to a point where differentiability makes `f` affine, and an affine
-function's integral over a closed contour vanishes, forcing the whole to be zero. Three pieces
-are absent:
-
-  - the integral of an AFFINE function over a closed contour is zero (needs integral linearity,
-    which `std/real/vector.b4m` does not yet have — sums and scalings of integrands)
+  - the integral of an AFFINE function over a closed contour is zero. This needs integral
+    linearity: the SUM half exists (`aPointwiseSumIntegratesToTheSum`), the SCALING half does not.
   - NESTED INTERVALS / shrinking sets converge to a point (nothing in std does this)
-  - the triangle SUBDIVISION geometry itself, and the 4-way split of the boundary integral
+  - the triangle SUBDIVISION geometry, and the 4-way split of the boundary integral
 
-Integral linearity is the one to build next: Goursat needs it, and so does every other
-integration argument.
+The scaling half of integral linearity is the one to build next: Goursat needs it, and so does
+every other integration argument.
 
-STEP 1 IS DONE: `std/real/vector.b4m`, 8 theorems, 11 axioms all exercised, no holes.
+STEP 5'S RECURSION IS NOT A BLOCKER. `std/function/iterate.b4m` gives `iterate(f, n, x)` with
+`iterateZero`/`iterateSucc`, a closed form `sequenceFromSpec` accepts, so the bisection sequence
+`at(s, i) = iterate(pick, i, t0)` exists and obeys `at(s, n+1) = pick(at(s, n))` with no
+recursive-construction schema. GENERAL LESSON: before concluding that recursion blocks a
+construction, check for an iterate operator.
 
-The parameter is REAL and the integrand is NOT, which is the shape of the whole file:
-partitions, widths and the mesh are real; summands and the integral are `Value`s. The carrier
-supplies a normed real vector space — `ZERO`, `add`, `scale(Real, Value)`, `abs` — which R
-discharges with `mul` and C with `mul(fromReal(r), z)`.
+## B. Heine-Borel: state it over a collection of sets, then prove it
 
-`thePartitionsAtAnyMeshExist` is the key obligation, and not derivable: the interval must be
-subdividable as finely as wanted. Without it `integratesTo` is VACUOUS — no partition meets the
-mesh, so every value is an integral — the same vacuity `noPointIsIsolated` guards for limits.
-`theIntegralIsUnique` needs `a < b` for exactly that reason.
+`std/real/heine-borel.b4m` carries an ℕ-indexed cover vocabulary (`Family` + `inMember`) and two
+monotonicity facts; the theorem is not proved, and should not be proved over that encoding,
+which does not recover the uncountable case.
 
-Four carrier axioms were written and REMOVED because nothing rested on them: a plain triangle
-inequality (superseded by the midpoint form over differences), `scalingByZero`, a
-vanishing-difference law, and the norm of a nonnegative scaling. The last will likely return
-when a sum BOUND is proved; `--library` is right to refuse it until then.
-
-STEP 5'S RECURSION IS NOT A BLOCKER — FIRETESTED 2026-12-02, and I had called it the expected
-trouble spot twice without checking.
-
-`std/function/iterate.b4m` ALREADY EXISTS: `iterate(f, n, x)` with `iterateZero` and
-`iterateSucc`. That turns primitive recursion into a CLOSED FORM, which is exactly what
-`sequenceFromSpec` accepts. Measured on a toy system with `Triangle` opaque and `pick` an
-arbitrary choice map (`/tmp` scratch, both theorems green):
-
-  theBisectionSequenceExists           at(s, i) = iterate(pick, i, t0), via sequenceFromSpec
-  theBisectionSequenceObeysTheRecursion  at(s, 0) = t0 and at(s, n+1) = pick(at(s, n))
-
-The second is the one that matters — the recursion LAW, which is what a bisection argument
-consumes — and it falls straight out of `iterateZero`/`iterateSucc` read through the sequence.
-
-So NO recursive-construction schema is needed. The same route would have shortened the
-Bolzano-Weierstrass approach to Cauchy-completeness, had `completeness` not offered a better
-one. GENERAL LESSON: before concluding that recursion blocks a construction, check for an
-iterate operator — a closed form through `iterate` satisfies a spec-based builder.
-
-The normed layer is `std/real/normed-series.b4m` (absolute convergence) and
-`std/real/vector.b4m` (an abstract normed real vector space, plus the Riemann integral of a
-`Value`-valued function over it — RENAMED from `normed-integral.b4m` 2026-12-10, since the
-carrier is the part other files will want; see `PINNED.md` item 8). It sits under `std/real/` because `abs`
-and `dist` map into `Real` — a theory ABOUT ℝ parameterized over a carrier, the same reason
-`std/real/metric.b4m` sits where it does. The `normed-` prefix on the series file rather than a
-`sequence/series/` path: these are the abstractions ℝ and ℂ both MODEL, not members of either
-carrier's own development, and `std/real/integral.b4m` stays free for the ℝ instance (which
-needs the order on values the abstract theory lacks).
-
-## B. Heine-Borel is blocked on FAMILY UNIONS, not on its proof (measured 2026-12-03)
-
-`std/real/heine-borel.b4m` carries the cover vocabulary and two monotonicity facts; the theorem
-is not proved and should NOT be proved in its current form.
-
-THE PROOF IS UNBLOCKED, and each part was checked rather than assumed: the midpoint ordering is
-ℝ arithmetic; the recursive interval choice is two mutually recursive `oper`s (firetested — the
-state is a PAIR of reals, so Bolzano-Weierstrass's single-`Nat`-state `chain` does not transfer);
-the widths vanish by `aLimitFixedByAFactorIsZero`, since halving fixes the limit by a factor; the
-contradiction at the shared point reads `isOpen` once, for a ball, which
+THE PROOF IS UNBLOCKED: the midpoint ordering is ℝ arithmetic; the recursive interval choice is
+two mutually recursive `oper`s (the state is a PAIR of reals, so Bolzano-Weierstrass's
+single-`Nat`-state `chain` does not transfer); the widths vanish by `aLimitFixedByAFactorIsZero`;
+the contradiction at the shared point reads `isOpen` once, for a ball, which
 `std/real/metric/open.b4m` has.
 
-THE STATEMENT IS THE BLOCKER. A cover is a SET of open sets. `std/set.b4m` carries only BINARY
-union — no union over a family — and there is no sort of sets of sets, so "every open cover" is
-unwritable. The file's `Family` + `inMember` encoding (an ℕ-indexed family given by its
-membership relation) is a workaround that does not recover the uncountable case.
+THE STATEMENT'S VOCABULARY EXISTS. A cover is a set of open sets, and `std/collection.b4m` has
+the sort of sets of sets (`Collection`) with its union (`bigUnion`), over `std/set.b4m`'s
+`Element`. std already models `element.Element: Real` elsewhere (`std/real/sequence.b4m`). The
+open step is reaching `collection.b4m` at ℝ's points and restating the cover vocabulary over it;
+that route is untried.
 
-ORDER OF WORK: family unions in `std/set.b4m`, then the theorem stated generally. Proving the
-indexed version first would mean writing the bisection twice.
+ORDER OF WORK: the cover vocabulary over `collection.b4m`, then the theorem. Proving the indexed
+version first would mean writing the bisection twice.
 
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
-
-**On Heine-Borel's blocker:** the user noted "sets of sets are a thing", which reframes family
-unions as ordinary work rather than a blocker.
 
 ### Other, unordered
 
@@ -303,10 +232,6 @@ unions as ordinary work rather than a blocker.
   What remains is narrow: probe the other reachable kinds (`oper`, `pred`, a `fact`
   citation, a `model` source name), and record any one that still leaks. Do NOT "implement"
   the change before checking — there may be nothing to implement.
-
-- **A PAINPOINTS renumbering pass**, to run with the docs audit in entry 3 rather than
-  piecemeal. Addressed entries are deleted and not renumbered, so the sequence has gaps; the
-  numbers are stable ledger identifiers and nothing outside that file should cite them.
 
 - **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
   axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
