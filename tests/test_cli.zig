@@ -50,10 +50,12 @@ pub fn addTests(
     }
 
     // lint: canonical binder order. The fixture's `bad` axiom reverses
-    // first-appearance order; lint flags it (exit 1) and leaves `good` alone.
+    // first-appearance order, and `splitBad` does so across a run of `forall`s;
+    // lint flags both (exit 1) and leaves the rest alone.
     ctx.fail(
         &.{ "lint", "tests/cases/syntax/lint_binder_order.b4m" },
-        "tests/cases/syntax/lint_binder_order.b4m:11:12: error: non-canonical binder order: 'forall b, a' should be 'forall a, b' (first-appearance order in the body)\n",
+        "tests/cases/syntax/lint_binder_order.b4m:14:12: error: non-canonical binder order: 'forall b, a' should be 'forall a, b' (first-appearance order in the body)\n" ++
+            "tests/cases/syntax/lint_binder_order.b4m:20:17: error: non-canonical binder order: 'forall b; forall c, a' should bind in the order 'a, b, c' (first-appearance order in the body)\n",
     );
 
     // Nonexistent file -> clean diagnostic on stderr, exit 1.

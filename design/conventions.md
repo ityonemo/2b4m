@@ -103,6 +103,10 @@ left to right, in the body. `add` is associative as
 `forall a, b, c: Nat; add(add(a, b), c) = add(a, add(b, c))` — never `forall c, b, a`, even
 if the proof fixes them in that order.
 
+A run of `forall`s is one list, and is held to the same order: `forall n: Nat; forall x: Real;
+…` binds `n` before `x`. Only the leading run counts; a `forall` under `->` or inside another
+formula is a separate scope.
+
 A statement's signature is a property of what it *says*, not how it is proved. Permuted
 binders are not alpha-equal, so a proof-convenience ordering breaks anything matching on
 syntactic shape — most sharply `model`, whose axiom discharge needs a local fact to

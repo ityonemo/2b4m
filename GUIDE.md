@@ -2454,9 +2454,10 @@ addZeroRight
 `2b4m lint <file>` reports **convention** violations that `check` deliberately
 ignores because they don't affect validity — the point is corpus consistency, so
 mechanisms that match on syntactic shape stay frictionless. Today it enforces one
-rule: **canonical binder order** — a leading `forall` must bind its variables in
+rule: **canonical binder order** — the leading `forall` binders must bind in
 first-appearance order (`forall a, b, c; add(add(a, b), c) = …`, never `forall c,
-b, a`). A permuted order is logically identical but fails α-matching, which breaks
+b, a`). A run of `forall`s is one list: `forall n: Nat; forall x: Real; …` binds `n`
+then `x`. A permuted order is logically identical but fails α-matching, which breaks
 `model`'s axiom discharge (forcing a hand-written reordering adapter). Reads `.md`
 too; naming/casing rules (future) are suspended for literate transliterations,
 which mirror their source's notation. See `design/conventions.md`.

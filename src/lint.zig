@@ -6,9 +6,11 @@
 //!
 //! Rules:
 //!
-//! 1. **Canonical binder order.** A leading `forall` block must bind its
+//! 1. **Canonical binder order.** The leading `forall` binders must bind their
 //!    variables in FIRST-APPEARANCE order — the order they first occur, left to
-//!    right, in the body. A statement's signature is a property of WHAT IT SAYS,
+//!    right, in the body. A RUN of `forall`s (`forall n: Nat; forall x: Real; …`)
+//!    is one list: the run binds `n` then `x`, and must match the body the same way.
+//!    A statement's signature is a property of WHAT IT SAYS,
 //!    not how it is proved; letting proof convenience permute the binders makes
 //!    two logically-identical facts fail α-matching (the `model` mechanism's
 //!    binder-order trap — `∀c,b,a; add(add(a,b),c)=…` vs a local `∀a,b,c; …`
@@ -90,25 +92,37 @@ fn lintDecl(arena: Allocator, sink: *diagnostics.Sink, source: []const u8, decl:
     try checkBinderOrder(arena, sink, source, formula);
 }
 
-/// Rule 1: a leading `forall` block binds in first-appearance-in-body order.
-/// Only the OUTERMOST contiguous `forall` run is checked (a nested quantifier
-/// under an `->` or another operator is a separate scope, linted on its own if
-/// it heads its own statement — here we stay conservative and lint the prefix
-/// that shares one body). A binder that never occurs in the body (vacuous) is
-/// skipped in the appearance list; it can sit anywhere without a warning.
+/// Rule 1: the leading `forall` binders bind in first-appearance-in-body order.
+/// The leading binders are those of the OUTERMOST run of directly nested `forall`s:
+/// `forall n: Nat; forall k: Nat; body` binds `n, k` over `body`, exactly as
+/// `forall n, k: Nat; body` does. A quantifier under an `->` or another operator
+/// is a separate scope and is not linted. A binder that never occurs in the body
+/// (vacuous) is skipped in the appearance list; it can sit anywhere without a
+/// warning. A run that binds one name twice is left to the checker, which rejects
+/// shadowing.
 fn checkBinderOrder(arena: Allocator, sink: *diagnostics.Sink, source: []const u8, formula: *const ast.Expr) Allocator.Error!void {
     if (formula.* != .quant or formula.quant.q != .forall) return;
-    const q = formula.quant;
+    const head = formula.quant;
 
-    // declared order: the binder names, as written.
+    // declared order: the binder names as written, across the whole run, and the
+    // number in each `forall` so the message can show the run as written.
     var declared: std.ArrayList([]const u8) = .empty;
-    for (q.binders) |b| try declared.append(arena, tokenText(source, b.name));
+    var group_sizes: std.ArrayList(usize) = .empty;
+    var body: *const ast.Expr = formula;
+    while (body.* == .quant and body.quant.q == .forall) {
+        for (body.quant.binders) |b| try declared.append(arena, tokenText(source, b.name));
+        try group_sizes.append(arena, body.quant.binders.len);
+        body = body.quant.body;
+    }
+    for (declared.items, 0..) |name, i| {
+        for (declared.items[0..i]) |earlier| if (std.mem.eql(u8, name, earlier)) return;
+    }
 
     // first-appearance order: walk the body, recording each declared name the
     // first time it is seen.
     var appeared: std.ArrayList([]const u8) = .empty;
     var seen: std.StringHashMapUnmanaged(void) = .empty;
-    try recordAppearance(arena, source, q.body, declared.items, &appeared, &seen);
+    try recordAppearance(arena, source, body, declared.items, &appeared, &seen);
 
     // compare, ignoring vacuous binders (declared but never appearing): the
     // canonical order is the appearance order; a declared name absent from the
@@ -122,9 +136,16 @@ fn checkBinderOrder(arena: Allocator, sink: *diagnostics.Sink, source: []const u
     for (declared_appearing.items, appeared.items) |d, a| {
         if (!std.mem.eql(u8, d, a)) {
             // lint is single-file: its sole source is file 0 in the render list.
-            try sink.add(0, q.tok.start, "non-canonical binder order: 'forall {s}' should be 'forall {s}' (first-appearance order in the body)", .{
-                try join(arena, declared.items), try join(arena, canonicalOrder(arena, declared.items, appeared.items) catch declared.items),
-            });
+            const canonical = try join(arena, canonicalOrder(arena, declared.items, appeared.items) catch declared.items);
+            if (group_sizes.items.len == 1) {
+                try sink.add(0, head.tok.start, "non-canonical binder order: 'forall {s}' should be 'forall {s}' (first-appearance order in the body)", .{
+                    try join(arena, declared.items), canonical,
+                });
+            } else {
+                try sink.add(0, head.tok.start, "non-canonical binder order: '{s}' should bind in the order '{s}' (first-appearance order in the body)", .{
+                    try joinGroups(arena, declared.items, group_sizes.items), canonical,
+                });
+            }
             return;
         }
     }
@@ -206,6 +227,19 @@ fn canonicalOrder(arena: Allocator, declared: []const []const u8, appeared: []co
         if (!in_app) try out.append(arena, name);
     }
     return out.items;
+}
+
+/// The run as written, without sorts: `forall n; forall k, m`.
+fn joinGroups(arena: Allocator, names: []const []const u8, sizes: []const usize) Allocator.Error![]const u8 {
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var start: usize = 0;
+    for (sizes, 0..) |size, i| {
+        if (i > 0) out.writer.writeAll("; ") catch return error.OutOfMemory;
+        out.writer.writeAll("forall ") catch return error.OutOfMemory;
+        out.writer.writeAll(try join(arena, names[start .. start + size])) catch return error.OutOfMemory;
+        start += size;
+    }
+    return out.toOwnedSlice();
 }
 
 fn join(arena: Allocator, names: []const []const u8) Allocator.Error![]const u8 {

@@ -9,7 +9,7 @@ pub var io: Io = undefined;
 
 fn fail(comptime fmt: []const u8, args: anytype) u8 {
     var buf: [512]u8 = undefined;
-    var fw: Io.File.Writer = .init(.stderr(), io, &buf);
+    var fw: Io.File.Writer = .initStreaming(.stderr(), io, &buf);
     const err = &fw.interface;
     err.print(fmt, args) catch {};
     err.flush() catch {};
@@ -99,7 +99,7 @@ fn indexCommand(arena: std.mem.Allocator, rest: []const [:0]const u8) !u8 {
     };
     const head = b4m.index.header(source);
     var buf: [4096]u8 = undefined;
-    var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+    var fw: Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const w = &fw.interface;
     try w.writeAll(head);
     if (head.len != 0) try w.writeByte('\n');
@@ -233,13 +233,13 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         const mv = try b4m.edit.move(arena, source, path, positional.items[1], to_source, to_path);
         var mbuf: [4096]u8 = undefined;
         if (!mv.ok) {
-            var mfw: Io.File.Writer = .init(.stderr(), io, &mbuf);
+            var mfw: Io.File.Writer = .initStreaming(.stderr(), io, &mbuf);
             try mfw.interface.writeAll(mv.text);
             try mfw.interface.flush();
             return 1;
         }
         if (dry_run) {
-            var mfw: Io.File.Writer = .init(.stdout(), io, &mbuf);
+            var mfw: Io.File.Writer = .initStreaming(.stdout(), io, &mbuf);
             try mfw.interface.writeAll(mv.text);
             try mfw.interface.print("--- source ({s}) (--dry-run: nothing written) ---\n", .{path});
             try mfw.interface.writeAll(mv.source.?);
@@ -257,7 +257,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         const mroots: []const b4m.Context.Root = &.{ .{ .path = path }, .{ .path = to_path } };
         const mchecked = b4m.checkProject(io, arena, mroots, null, readRaw, .filesystem, mverify, std_root, false, false) catch null;
         const mok = if (mchecked) |c| c.ok() else false;
-        var mfw: Io.File.Writer = .init(if (mok) .stdout() else .stderr(), io, &mbuf);
+        var mfw: Io.File.Writer = .initStreaming(if (mok) .stdout() else .stderr(), io, &mbuf);
         const mw = &mfw.interface;
         try mw.writeAll(mv.text);
         if (mok) {
@@ -309,21 +309,21 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
 
     var buf: [4096]u8 = undefined;
     if (!result.ok) {
-        var fw: Io.File.Writer = .init(.stderr(), io, &buf);
+        var fw: Io.File.Writer = .initStreaming(.stderr(), io, &buf);
         try fw.interface.writeAll(result.text);
         try fw.interface.flush();
         return 1;
     }
     const edited = result.source orelse {
         // nothing to do (an empty prune) — report it and exit clean
-        var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+        var fw: Io.File.Writer = .initStreaming(.stdout(), io, &buf);
         try fw.interface.writeAll(result.text);
         try fw.interface.flush();
         return 0;
     };
 
     if (dry_run) {
-        var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+        var fw: Io.File.Writer = .initStreaming(.stdout(), io, &buf);
         try fw.interface.writeAll(result.text);
         try fw.interface.writeAll("--- result (--dry-run: nothing written) ---\n");
         try fw.interface.writeAll(edited);
@@ -338,7 +338,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
     // explains why no check ran), exit clean.
     if (!checks_result) {
         var nbuf: [4096]u8 = undefined;
-        var nfw: Io.File.Writer = .init(.stdout(), io, &nbuf);
+        var nfw: Io.File.Writer = .initStreaming(.stdout(), io, &nbuf);
         try nfw.interface.writeAll(result.text);
         try nfw.interface.print("wrote {s}\n", .{target});
         try nfw.interface.flush();
@@ -389,7 +389,7 @@ fn editCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:0
         }
     }
 
-    var fw: Io.File.Writer = .init(if (check_ok) .stdout() else .stderr(), io, &buf);
+    var fw: Io.File.Writer = .initStreaming(if (check_ok) .stdout() else .stderr(), io, &buf);
     const w = &fw.interface;
     try w.writeAll(report_text);
     if (check_ok) {
@@ -518,7 +518,7 @@ const query_usage =
 fn emitQuery(text: []const u8, ok: bool) !u8 {
     var buf: [4096]u8 = undefined;
     const stream: Io.File = if (ok) .stdout() else .stderr();
-    var fw: Io.File.Writer = .init(stream, io, &buf);
+    var fw: Io.File.Writer = .initStreaming(stream, io, &buf);
     const w = &fw.interface;
     try w.writeAll(text);
     try w.flush();
@@ -802,7 +802,7 @@ pub fn main(init: std.process.Init) !u8 {
     const args = try init.minimal.args.toSlice(arena);
     if (args.len == 2 and std.mem.eql(u8, args[1], "--help")) {
         var buf: [1024]u8 = undefined;
-        var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+        var fw: Io.File.Writer = .initStreaming(.stdout(), io, &buf);
         const out = &fw.interface;
         try out.writeAll(
             \\2b4m — a proof checker
@@ -1066,7 +1066,7 @@ pub fn main(init: std.process.Init) !u8 {
     // `--perf`: the counters, printed whatever the verdict (a failing run is still a measurement).
     if (perf) {
         var pbuf: [4096]u8 = undefined;
-        var pfw: Io.File.Writer = .init(.stderr(), io, &pbuf);
+        var pfw: Io.File.Writer = .initStreaming(.stderr(), io, &pbuf);
         try b4m.perf.report(&pfw.interface);
         try pfw.interface.flush();
     }
@@ -1074,7 +1074,7 @@ pub fn main(init: std.process.Init) !u8 {
     // final reserved size is its peak.
     if (b4m.perfmem.on) {
         var mbuf: [4096]u8 = undefined;
-        var mfw: Io.File.Writer = .init(.stderr(), io, &mbuf);
+        var mfw: Io.File.Writer = .initStreaming(.stderr(), io, &mbuf);
         try b4m.perfmem.report(io, &mfw.interface, init.arena.queryCapacity());
         try mfw.interface.flush();
     }
@@ -1082,7 +1082,7 @@ pub fn main(init: std.process.Init) !u8 {
     // readable even when the run then fails (which is the case it exists for).
     if (verify.trace_facts) {
         var tbuf: [4096]u8 = undefined;
-        var tfw: Io.File.Writer = .init(.stderr(), io, &tbuf);
+        var tfw: Io.File.Writer = .initStreaming(.stderr(), io, &tbuf);
         const t = &tfw.interface;
         try t.print("--- fact resolution trace ({d} citations) ---\n", .{result.fact_trace.len});
         for (result.fact_trace) |line| try t.writeAll(line);
@@ -1095,7 +1095,7 @@ pub fn main(init: std.process.Init) !u8 {
     if (verify.list_proved) |dest| {
         if (dest.len == 0) {
             var lbuf: [4096]u8 = undefined;
-            var lfw: Io.File.Writer = .init(.stdout(), io, &lbuf);
+            var lfw: Io.File.Writer = .initStreaming(.stdout(), io, &lbuf);
             try lfw.interface.writeAll(result.proved_list);
             try lfw.interface.flush();
         } else {
@@ -1105,7 +1105,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
     if (!result.ok()) {
         var buf: [4096]u8 = undefined;
-        var fw: Io.File.Writer = .init(.stderr(), io, &buf);
+        var fw: Io.File.Writer = .initStreaming(.stderr(), io, &buf);
         const err = &fw.interface;
         try result.sink.render(err, result.files);
         try err.flush();
@@ -1125,7 +1125,7 @@ pub fn main(init: std.process.Init) !u8 {
     }
     if (bare_holes > 0 and !draft) {
         var buf: [4096]u8 = undefined;
-        var fw: Io.File.Writer = .init(.stderr(), io, &buf);
+        var fw: Io.File.Writer = .initStreaming(.stderr(), io, &buf);
         const err = &fw.interface;
         try err.print("error: {d} uncited hole(s) remain (default mode rejects them; use --draft while filling them, or `cites \"<source>\"` if an external source vouches for one):\n", .{bare_holes});
         for (result.holes) |h| {
@@ -1147,7 +1147,7 @@ pub fn main(init: std.process.Init) !u8 {
     // axiom no root theorem's proof reaches is an error (each named at its declaration).
     if (result.unused_axioms.len > 0) {
         var ebuf: [4096]u8 = undefined;
-        var efw: Io.File.Writer = .init(.stderr(), io, &ebuf);
+        var efw: Io.File.Writer = .initStreaming(.stderr(), io, &ebuf);
         const err = &efw.interface;
         var unused_definitions: usize = 0;
         for (result.unused_axioms) |a| {
@@ -1169,7 +1169,7 @@ pub fn main(init: std.process.Init) !u8 {
         return 1;
     }
     var buf: [256]u8 = undefined;
-    var fw: Io.File.Writer = .init(.stdout(), io, &buf);
+    var fw: Io.File.Writer = .initStreaming(.stdout(), io, &buf);
     const out = &fw.interface;
     // ONE aggregate line: a directory adds its file count.
     if (is_dir) {
