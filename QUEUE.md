@@ -176,6 +176,11 @@ The pattern, done for homomorphisms: `std/group/isomorphism.b4m` and
 `std/ring/isomorphism.b4m` extend the homomorphism theories, and both first isomorphism
 theorems model them, taking `eta`'s injectivity from the trivial-kernel criterion.
 
+Known candidate: `std/peano/indexed.b4m` has the signature of `std/accessed.b4m` (a sort read by
+`at`), with `Index` fixed to ℕ. `accessed` assumes extensionality and builds nothing; `indexed`
+assumes the building operations and no extensionality. `indexed` could take its sort and `at`
+from `accessed`; no current user of either needs what the other assumes.
+
 Look for: sorts and group or ring axioms declared by hand, two files with the same axiom
 block, and hand proofs of facts a modeled theory would give (identity and inverse
 preservation, cancellation, one-sided laws, injectivity from a kernel).

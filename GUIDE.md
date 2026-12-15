@@ -1348,7 +1348,7 @@ counting notion. Which route you take depends only on what the thing being count
 |---|---|
 | a `Set` of `Element` | `std/set/finite.b4m` directly — `size`, `hasSize`, `isFinite` |
 | a structure whose carrier IS `element.Element` | model `std/group/size.b4m`'s pattern: declare the structure on `Element`, model the abstract theory onto it, and `size` applies natively. A subobject is a `Set` VALUE, so it can be QUANTIFIED over |
-| a subobject of a carrier that is NOT `Element` (`group.Group`, `Perm`, `Zn`, `Quot`, …) | model **`std/sized.b4m`**: supply `embed: Carrier => Element` + its injectivity, and the subobject's IMAGE is a countable `Set`. `std/group/sized-group.b4m` does this at `group.Group` |
+| a subobject of a carrier that is NOT `Element` (`group.Group`, `Perm`, `Zn`, `Quot`, …) | model **`std/peano/sized.b4m`**: supply `embed: Carrier => Element` + its injectivity, and the subobject's IMAGE is a countable `Set`. `std/group/sized-group.b4m` does this at `group.Group` |
 
 **Why the third route exists, and why it is not optional.** `finite.b4m` is single-sorted by
 design: `hasSize(a, n)` is "equinumerous with `segment(n)`", and `segment` embeds ℕ *into the
@@ -1362,7 +1362,7 @@ mathematical claim: nothing is proved about `embed` beyond injectivity, and any 
 such a map because `Element` is unconstrained. It is correctly an `axiom` rather than a `hole`
 — there is nothing to prove, and no citation to find.
 
-**What it buys.** `std/sized.b4m` proves the transfer facts ONCE: a subobject reifies to a set
+**What it buys.** `std/peano/sized.b4m` proves the transfer facts ONCE: a subobject reifies to a set
 (`theImageExists`), membership agrees (`theImageContainsExactlyTheSubobject`), the order is
 well defined (`theImageHasAUniqueSize`), and — the payoff — a **pointwise implication on the
 carrier becomes `subset` of the images** (`imageRespectsImplication`). With that last one,

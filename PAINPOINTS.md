@@ -105,7 +105,7 @@ about the arg-free form, not about schemas and models in general.
   gives `expected sort 'Index', got 'Nat'`. The model is what remaps them, so the two features
   are not alternatives — the model is REQUIRED for a cross-sort use.
 
-So `std/indexed.b4m`'s `mappedListExists` and the ℚ re-proofs of
+So `std/peano/indexed.b4m`'s `mappedListExists` and the ℚ re-proofs of
 `nonnegWellOrdering`/`nonnegStrongInduction` may be recoverable: each needs a model onto the
 abstract source plus an args-carrying citation. Not re-probed at those sites.
 
@@ -1646,7 +1646,7 @@ fixture AND a negative control, in `tests/cases/sorts/`.
 - **A listing's length is not known to be unique (for groups)** [ch6] — re-proved as
   `anyTwoGroupListingsHaveTheSameLength`, 141 lines.
 - **§6.3's stand-in schema is circular** [ch6] — resolved by the container theory the entry
-  itself predicted; `std/indexed.b4m` carries it.
+  itself predicted; `std/peano/indexed.b4m` carries it.
 - **PARITY lives in an aata chapter file, not std** [ch10] — lifted to
   `std/permutation/alternating.b4m`.
 - **The four-case cycle analysis needs concrete cycle arithmetic** [ch10] — retired by probe;
