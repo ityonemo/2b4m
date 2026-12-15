@@ -150,7 +150,7 @@ pub fn addTests(
     // ...and its five sequence-BUILDING postulates, each unpacked once (an existential whose
     // witness is never unpacked is one whose shape has never been checked). These also carry
     // the SeqIsASequence model's obligations for std/sequence.b4m's same-named axioms.
-    ctx.okSilent(&.{ "check", "std/group/sequence-examples.b4m" });
+    ctx.okSilent(&.{ "check", "std/group/sequence/examples.b4m" });
 
     // finite integer sums (std/integer-sum.b4m): the SECOND fold over sequence.b4m
     // (combine:add, IDENTITY:ZERO) → sumUpTo(s, n) = Σ_{i<n} at(s,i). Identity-style
@@ -396,7 +396,7 @@ pub fn addTests(
     // parity theory runs on.
     ctx.okSilent(&.{ "check", "std/permutation/sequence.b4m" });
     // ... and the worked examples that unpack its three sequence-building postulates.
-    ctx.okSilent(&.{ "check", "std/permutation/sequence-examples.b4m" });
+    ctx.okSilent(&.{ "check", "std/permutation/sequence/examples.b4m" });
 
     // CYCLE NOTATION (std/permutation/cycle.b4m): (a₀ … a_k) over a list of points, DEFINED
     // by Judson's factorization (a₀ a_k)∘(a₀ … a_{k-1}) — always consistent, a permutation by
