@@ -148,7 +148,7 @@ pub fn produceSpecialize(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c:
         // `cite`, so the head's axiom-vs-theorem kind is never needed.) `citedFactFormula`
         // routes by mode: strict resolves the proven fact, admit mode reads the STATEMENT so
         // the ∀-peel below can run under `--fast` without racking a ProveTask.
-        head_formula = (try common.citedFactFormula(site, head)).formula;
+        head_formula = try common.citedFactFormula(site, head);
     }
 
     // Instantiate one ∀ per arg at a fresh param fvar, INTERLEAVED with `->` antecedents:

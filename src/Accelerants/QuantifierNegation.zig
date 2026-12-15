@@ -153,7 +153,7 @@ pub fn produceQuantifierNegation(site: *Site, w: *const Walk, e: *Elab, goal: Te
     const premise = if (local)
         site.producerPremiseFormula(try site.resolveStepRef(w, ref))
     else
-        (try common.citedFactFormula(site, ref)).formula;
+        try common.citedFactFormula(site, ref);
 
     // DECIDE (the structural check, run in BOTH modes). Read the premise's shape; a shape none
     // of the four moves recognises is an author error — the word's whole contract is that the

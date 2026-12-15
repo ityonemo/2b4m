@@ -74,7 +74,6 @@ pub fn produceExtensionalityQuantified(site: *Site, w: *const Walk, e: *Elab, go
 /// obligations (one per pointwise inclusion) + how the cert cites the lemma.
 const ExtLemma = struct {
     formula: TermId,
-    is_axiom: bool,
     head: lexer.Token,
     /// each obligation `forall x: <elementSort>; body`, instantiated at (s, t) — outermost first.
     obligations: []const TermId,
@@ -170,9 +169,7 @@ fn buildExtensionality(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim,
 fn resolveExtLemma(site: *Site, head: lexer.Token, s: TermId, t: TermId) Error!ExtLemma {
     // `citedFactFormula` routes by mode: strict resolves the proven fact, admit mode reads the
     // STATEMENT (no ProveTask racked) so the pre-certificate checks can run under `--fast`.
-    const got = try common.citedFactFormula(site, head);
-    const formula = got.formula;
-    const is_axiom = got.is_axiom;
+    const formula = try common.citedFactFormula(site, head);
 
     // peel the two structure binders at (s, t).
     var body = formula;
@@ -204,7 +201,7 @@ fn resolveExtLemma(site: *Site, head: lexer.Token, s: TermId, t: TermId) Error!E
     if (site.pool.get(cur) != .eq or !site.pool.alphaEq(site.pool.get(cur).eq.lhs, s) or !site.pool.alphaEq(site.pool.get(cur).eq.rhs, t)) {
         return site.fail(head.start, "extensionality: '{s}' does not conclude the goal equation", .{site.text(head)});
     }
-    return .{ .formula = formula, .is_axiom = is_axiom, .head = head, .obligations = obligations.items, .universe = universe.? };
+    return .{ .formula = formula, .head = head, .obligations = obligations.items, .universe = universe.? };
 }
 
 /// A resolved unfold lemma: its formula + how the cert cites it. `set_op`/`fn_op` is the head
@@ -212,7 +209,6 @@ fn resolveExtLemma(site: *Site, head: lexer.Token, s: TermId, t: TermId) Error!E
 /// subterm to its lemma); null when the lemma has no such head (degenerate).
 const ExtUnfold = struct {
     formula: TermId,
-    is_axiom: bool,
     head: lexer.Token,
     local: bool,
     /// the operator head symbol this lemma characterizes (read off its stripped LHS).
@@ -225,9 +221,7 @@ fn resolveUnfold(site: *Site, ref: lexer.Token) Error!ExtUnfold {
     // ext unfold lemmas are always GLOBAL facts (membership / apply axioms) in practice.
     // `citedFactFormula` routes by mode: strict resolves the proven fact, admit mode reads the
     // STATEMENT (no ProveTask racked) so the pre-certificate checks can run under `--fast`.
-    const got = try common.citedFactFormula(site, ref);
-    const formula = got.formula;
-    const is_axiom = got.is_axiom;
+    const formula = try common.citedFactFormula(site, ref);
     // strip the forall prefix; classify by the stripped body shape + read the characterized op.
     var body = formula;
     while (site.pool.get(body) == .quant and site.pool.get(body).quant.q == .forall) {
@@ -252,7 +246,7 @@ fn resolveUnfold(site: *Site, ref: lexer.Token) Error!ExtUnfold {
         is_eq = false;
         op = setUnfoldOp(site, body);
     }
-    return .{ .formula = formula, .is_axiom = is_axiom, .head = ref, .local = false, .op = op, .is_eq = is_eq };
+    return .{ .formula = formula, .head = ref, .local = false, .op = op, .is_eq = is_eq };
 }
 
 /// Read the characterized operator head from a SET unfold lemma body. The `iff` desugars to
@@ -365,7 +359,7 @@ fn emitExtFunctionResidue(site: *Site, b: *Accelerants.Builder, block: *std.Arra
         const rule = (try common.orientRule(site, u.formula)) orelse
             return site.fail(u.head.start, "extensionality: '{s}' is not a usable apply rewrite rule", .{site.text(u.head)});
         try rules.append(site.ctx.arena, rule);
-        try cites.append(site.ctx.arena, .{ .global = .{ .head = u.head, .is_axiom = u.is_axiom } });
+        try cites.append(site.ctx.arena, .{ .global = .{ .head = u.head } });
     }
     const rs = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items, eq.lhs, 1000) catch |err| switch (err) {
         error.Limit => return site.fail(c.rule.start, "extensionality: rewrite limit reached (looping rule set?)", .{}),

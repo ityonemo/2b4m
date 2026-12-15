@@ -683,18 +683,13 @@ pub fn eqCertFresh(ctx: *anyopaque, prefix: []const u8) anyerror!StrId {
 /// `Recover` as a PARK (re-run) rather than a diagnosed rejection; rejecting would drop the
 /// step's LABEL from the walk and surface as "unknown reference" at whatever cited it next.
 ///
-/// Returns the formula and whether the fact is an AXIOM (admit mode cannot tell, and does not
-/// need to — the kind only decorates an emitted cert's `[by axiom|theorem]` word).
-pub fn citedFactFormula(site: *Site, ref: lexer.Token) Error!struct { formula: TermId, is_axiom: bool } {
+/// Returns the fact's formula.
+pub fn citedFactFormula(site: *Site, ref: lexer.Token) Error!TermId {
     if (!site.admit_mode) {
         const fact = try site.resolveFactRef(ref);
-        const key = site.ctx.interner.keyOf(fact).fact;
-        return .{
-            .formula = try site.pool.copyIn(site.ctx.interner, key.formula),
-            .is_axiom = key.kind == .axiom,
-        };
+        return site.pool.copyIn(site.ctx.interner, site.ctx.interner.keyOf(fact).fact.formula);
     }
-    return .{ .formula = try factStatement(site, ref), .is_axiom = false };
+    return factStatement(site, ref);
 }
 
 /// A cited fact's STATEMENT, read without demanding its proof — what a trusted decision reads.
@@ -730,9 +725,8 @@ pub fn prepareRule(site: *Site, w: *const Walk, ref: lexer.Token) Error!Prepared
         formula = site.producerPremiseFormula(sref);
         cite = .{ .local = .{ .hyp = try premiseHypLabel(site, ref) } };
     } else {
-        const got = try citedFactFormula(site, ref);
-        formula = got.formula;
-        cite = .{ .global = .{ .head = ref, .is_axiom = got.is_axiom } };
+        formula = try citedFactFormula(site, ref);
+        cite = .{ .global = .{ .head = ref } };
     }
     // orient: peel `forall` binders as fresh pattern fvars, require an equation body. A cited
     // lemma may carry GUARD ANTECEDENTS interleaved with its binders — `∀a; inH(a) -> ∀b; … ->
@@ -1392,7 +1386,7 @@ pub fn displayName(site: *Site, name: StrId) Error!StrId {
 
 /// Resolve an accelerant ARGUMENT (a bare-name expr naming an equation lemma) into a prepared
 /// rewrite rule + its cert cite — the arg-expr analogue of `prepareRule` (which takes a ref
-/// token). A GLOBAL lemma is cited `[by axiom|theorem …]` inside the cert; a LOCAL step is
+/// token). A GLOBAL lemma is cited `[by cite …]` (or `[using import(ns) …]`) inside the cert; a LOCAL step is
 /// restated by hypothesis. (assoc/assoc_commut lemmas are demanded as `.fact` in the read
 /// pass when they are bare names — see RefScan's accelerant arm.)
 pub fn argRule(site: *Site, w: *const Walk, arg: *const ast.Expr) Error!PreparedRule {
@@ -1645,7 +1639,7 @@ test "usedPremiseCites: a GLOBAL cite is never a local antecedent; an empty cert
     const p = rig.site;
     const cites = [_]EqCert.RuleCite{
         .{ .local = .{ .hyp = try internStrRt(p, "prem-0") } },
-        .{ .global = .{ .head = .{ .tag = .identifier, .start = 0, .end = 0 }, .is_axiom = false } },
+        .{ .global = .{ .head = .{ .tag = .identifier, .start = 0, .end = 0 } } },
     };
     const mask = try usedPremiseCites(p, &cites, &.{});
     try testing.expect(!mask[0]);

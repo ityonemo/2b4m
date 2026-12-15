@@ -58,7 +58,7 @@ pub const Ops = struct {
 /// CALLER via `qualifier`), plus the named index layout `polyCanon` reads back.
 pub const PolyRules = struct {
     rules: []const rewrite.Rule,
-    cites: []const EqCert.RuleCite, // parallel to rules; each .global{ head, is_axiom }
+    cites: []const EqCert.RuleCite, // parallel to rules; each .global{ head }
     fold_end: usize,
     /// the operator triples' indices — null when that operator is absent from `ops`.
     mul_assoc: ?usize,
@@ -110,7 +110,6 @@ const RuleAcc = struct {
         try acc.rules.append(self.ctx.arena, rule);
         try acc.cites.append(self.ctx.arena, .{ .global = .{
             .head = .{ .tag = .identifier, .start = acc.loc, .end = acc.loc, .name = name, .qualifier = qualifier },
-            .is_axiom = false,
         } });
     }
 };

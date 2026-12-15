@@ -240,7 +240,6 @@ const ArithPremise = struct {
     hyp: StrId,
     /// GLOBAL: the cite token + kind. LOCAL: unused.
     head: lexer.Token,
-    is_axiom: bool,
 };
 
 fn resolveArithPremise(site: *Site, w: *const Walk, ref: lexer.Token) Error!ArithPremise {
@@ -252,7 +251,6 @@ fn resolveArithPremise(site: *Site, w: *const Walk, ref: lexer.Token) Error!Arit
             .local = true,
             .hyp = try common.premiseHypLabel(site, ref),
             .head = ref,
-            .is_axiom = false,
         };
     }
     const fact = try site.resolveFactRef(ref);
@@ -262,7 +260,6 @@ fn resolveArithPremise(site: *Site, w: *const Walk, ref: lexer.Token) Error!Arit
         .local = false,
         .hyp = undefined,
         .head = ref,
-        .is_axiom = site.ctx.interner.keyOf(fact).fact.kind == .axiom,
     };
 }
 
@@ -1251,7 +1248,7 @@ const MixedAst = struct {
         // premises whose formula is a theory atom (or a conjunction of them — restate atoms).
         for (self.premise_labels.items) |pl| {
             if (self.isTheory(pl.formula)) {
-                try out.append(self.p.ctx.arena, .{ .formula = pl.formula, .local = true, .hyp = pl.label, .head = undefined, .is_axiom = false });
+                try out.append(self.p.ctx.arena, .{ .formula = pl.formula, .local = true, .hyp = pl.label, .head = undefined });
             }
         }
         // atoms assigned TRUE that are theory atoms: restate their literal hypothesis.
@@ -1260,7 +1257,7 @@ const MixedAst = struct {
             if (!self.isTheory(a)) continue;
             const restated = try self.p.freshNamed("mixed-theory");
             try block.append(self.p.ctx.arena, try self.cert.b.claimStep(restated, try self.cert.b.termExpr(a), .by, try self.p.internStr("hypothesis"), &.{}, try common.oneRef(self.p, self.cert.b, self.litBlock(a))));
-            try out.append(self.p.ctx.arena, .{ .formula = a, .local = true, .hyp = restated, .head = undefined, .is_axiom = false });
+            try out.append(self.p.ctx.arena, .{ .formula = a, .local = true, .hyp = restated, .head = undefined });
         }
         return out.items;
     }
@@ -1811,7 +1808,7 @@ fn arithEmitInductionCases(site: *Site, cert: *ArithCert, block: *std.ArrayList(
         const left_hyp = try site.freshNamed("arm-hyp");
         var left_body: std.ArrayList(ast.Step) = .empty;
         try left_body.append(site.ctx.arena, try cert.b.claimStep(left_hyp, try cert.b.termExpr(node.bin.lhs), .by, try site.internStr("hypothesis"), &.{}, try common.oneRef(site, cert.b, left_label)));
-        const lprem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = node.bin.lhs, .local = true, .hyp = left_hyp, .head = undefined, .is_axiom = false }});
+        const lprem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = node.bin.lhs, .local = true, .hyp = left_hyp, .head = undefined }});
         if (!try arithEmitExistsWitness(site, cert, &left_body, goal, candidates, lprem, symbols)) return null;
         try cur_block.append(site.ctx.arena, try cert.b.assumeTerm(left_label, node.bin.lhs, left_body.items));
 
@@ -1830,7 +1827,7 @@ fn arithEmitInductionCases(site: *Site, cert: *ArithCert, block: *std.ArrayList(
             cur_block = right_body;
             continue;
         }
-        const rprem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = node.bin.rhs, .local = true, .hyp = right_hyp, .head = undefined, .is_axiom = false }});
+        const rprem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = node.bin.rhs, .local = true, .hyp = right_hyp, .head = undefined }});
         if (!try arithEmitExistsWitness(site, cert, right_body, goal, candidates, rprem, symbols)) return null;
         break;
     }
@@ -2339,7 +2336,7 @@ fn arithEmitOrderFromPremise(site: *Site, cert: *ArithCert, block: *std.ArrayLis
         const goal = try site.pool.addApp(.pred, less_than, &.{ s, t });
         const succ_d = try site.pool.addApp(.app, succ, &.{d});
         const eq_lhs = try site.pool.addApp(.app, add, &.{ s, succ_d });
-        const wit_prem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = flipped, .local = true, .hyp = flip_hyp, .head = undefined, .is_axiom = false }});
+        const wit_prem = try site.ctx.arena.dupe(ArithPremise, &.{.{ .formula = flipped, .local = true, .hyp = flip_hyp, .head = undefined }});
         if (!try arithEmitEquation(site, cert, &ub, eq_lhs, t, wit_prem, symbols)) continue;
         const eq_label = try arithLastLabel(site, ub.items);
         const intro_label = try cert.citeLemma(&ub, "aGapShowsLessThan", intro_stmt);
@@ -2693,7 +2690,7 @@ fn pushQualified(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.A
         formula = try site.pool.add(.{ .quant = .{ .q = .forall, .sort = binders[i].sort, .hint = binders[i].fvar, .body = closed } });
     }
     try rules.append(site.ctx.arena, .{ .binders = binders, .lhs = lhs, .rhs = rhs, .formula = formula });
-    try cites.append(site.ctx.arena, .{ .global = .{ .head = .{ .tag = .identifier, .start = loc, .end = loc, .name = name, .qualifier = qualifier }, .is_axiom = false } });
+    try cites.append(site.ctx.arena, .{ .global = .{ .head = .{ .tag = .identifier, .start = loc, .end = loc, .name = name, .qualifier = qualifier } } });
 }
 
 /// Push each equation premise `P_l = P_r` as a ground rewrite rule (`P_l -> P_r`) with its
@@ -2708,7 +2705,7 @@ fn pushPremiseRules(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *st
         try cites.append(site.ctx.arena, if (p.local)
             .{ .local = .{ .hyp = p.hyp } }
         else
-            .{ .global = .{ .head = p.head, .is_axiom = p.is_axiom } });
+            .{ .global = .{ .head = p.head } });
     }
 }
 

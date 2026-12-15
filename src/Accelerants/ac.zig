@@ -63,7 +63,7 @@ pub fn freshACFvar(site: *Site, sort: term.SortId) Error!struct { name: StrId, t
 }
 
 /// Append one hardcoded rule (binders + lhs/rhs + its ∀-quantified formula) with a BARE cite
-/// naming `name_text` (resolved by the generated ProveTask; is_axiom = placeholder).
+/// naming `name_text` (resolved by the generated ProveTask).
 pub fn pushHardcoded(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.ArrayList(EqCert.RuleCite), binders: []const rewrite.Binder, lhs: TermId, rhs: TermId, name_text: []const u8, loc: u32) Error!void {
     // ∀-quantify eq(lhs,rhs) over binders, outermost = binders[0] (matches emitInstance).
     var formula = try site.pool.add(.{ .eq = .{ .lhs = lhs, .rhs = rhs } });
@@ -80,7 +80,6 @@ pub fn pushHardcoded(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *s
             // stamp the call-site loc so a "reference not found" on the emitted cite points at the
             // `assoc_commut` step, not 1:1.
             .head = .{ .tag = .identifier, .start = loc, .end = loc, .name = name, .qualifier = .none },
-            .is_axiom = false,
         },
     });
 }

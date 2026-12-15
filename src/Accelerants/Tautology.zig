@@ -86,7 +86,7 @@ pub fn produceTautology(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: 
             try cited.append(site.ctx.arena, .{
                 .ref = r,
                 .label = try site.freshNamed("prem"),
-                .formula = (try common.citedFactFormula(site, r)).formula,
+                .formula = try common.citedFactFormula(site, r),
             });
         }
     }

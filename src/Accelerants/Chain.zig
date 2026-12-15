@@ -48,7 +48,7 @@ pub fn certify(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermI
 /// A cited equation, prepared for the chain search + cert. `lhs`/`rhs` are its two sides
 /// (param-substituted); `body_label` is the step INSIDE the synthetic proof that proves this
 /// equation in its cited (forward) orientation — a restated-hypothesis step for a LOCAL ref,
-/// or an emitted `[by axiom|theorem …]` step for a GLOBAL one. `local` splits which.
+/// or an emitted `[by cite …]` (or `[using import(ns) …]`) step for a GLOBAL one. `local` splits which.
 const ChainEq = struct { lhs: TermId, rhs: TermId, body_label: StrId, local: bool, formula: TermId };
 
 /// One edge of the found rewrite path: apply equation `eq_idx` in orientation `forward`
@@ -64,7 +64,7 @@ const ChainEdge = struct { eq_idx: usize, forward: bool, result: TermId };
 ///
 /// Synthetic schema (simplify-shaped): value params abstract the goal's free (fix-eigenvar)
 /// fvars; LOCAL cited equations become premise antecedents restated by hypothesis; GLOBAL
-/// equations are cited `[by axiom|theorem …]` INSIDE the synthetic proof.
+/// equations are cited `[by cite …]` (or `[using import(ns) …]`) INSIDE the synthetic proof.
 pub fn produceChain(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim) Error!?Accelerants.Synthetic {
     _ = e;
     if (c.args.len != 0) return site.fail(c.rule.start, "chain takes no arguments", .{});
@@ -79,27 +79,24 @@ pub fn produceChain(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.
     var b: Accelerants.Builder = .{ .arena = site.ctx.arena, .interner = site.ctx.interner, .pool = site.pool, .loc = c.rule.start };
 
     // RESOLVE each cited equation to its formula + how the synthetic proof cites it (LOCAL =
-    // restated hypothesis, GLOBAL = a `[by axiom|theorem]` head step). Kept as raw formulae
+    // restated hypothesis, GLOBAL = a `[by cite]` head step). Kept as raw formulae
     // for the fvar-abstraction pass; the sides are (re)read after substitution below.
-    const Prepared = struct { formula: TermId, body_label: StrId, local: bool, head: lexer.Token, is_axiom: bool };
+    const Prepared = struct { formula: TermId, body_label: StrId, local: bool, head: lexer.Token };
     const prepared = try site.ctx.arena.alloc(Prepared, c.refs.len);
     for (c.refs, prepared) |ref, *out| {
         const is_local = ref.qualifier == InternPool.Index.none and w.findStep(Site.tokName(ref)) != null;
         var formula: TermId = undefined;
         var body_label: StrId = undefined;
-        var is_axiom = false;
         if (is_local) {
             const sref = try site.resolveStepRef(w, ref);
             formula = site.producerPremiseFormula(sref);
             body_label = try common.premiseHypLabel(site, ref); // the restated-hypothesis step's label
         } else {
-            const got = try common.citedFactFormula(site, ref);
-            formula = got.formula;
-            body_label = try site.freshNamed("chain-cite"); // the `[by axiom|theorem]` head step
-            is_axiom = got.is_axiom;
+            formula = try common.citedFactFormula(site, ref);
+            body_label = try site.freshNamed("chain-cite"); // the `[by cite]` head step
         }
         if (site.pool.get(formula) != .eq) return site.fail(ref.start, "'{s}' is not an equation", .{site.text(ref)});
-        out.* = .{ .formula = formula, .body_label = body_label, .local = is_local, .head = ref, .is_axiom = is_axiom };
+        out.* = .{ .formula = formula, .body_label = body_label, .local = is_local, .head = ref };
     }
 
     // ABSTRACT genuinely-free caller-local fvars (an enclosing `fix`) into value params — the
@@ -194,7 +191,7 @@ pub fn produceChain(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.
     }
 
     // PHASE 2 — emit the cert body. GLOBAL equations are cited up front (each once, in ref
-    // order) as a `[by axiom|theorem head]` step under the label the search recorded; LOCAL
+    // order) as a `[by cite head]` step under the label the search recorded; LOCAL
     // ones are the wrapper's restated hypotheses (their `body_label` = the `prem-…` step).
     var body_steps: std.ArrayList(ast.Step) = .empty;
     for (prepared) |p| if (!p.local) {
