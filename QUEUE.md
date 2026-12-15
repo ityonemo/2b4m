@@ -73,13 +73,6 @@ a ruling:
 - **`design/conventions.md`** still names an import after its full path; reconcile it with
   `CONVENTIONS.md`.
 
-### 1(m). ONE natural power on ℝ (for Opus)
-
-`std/real/polynomial.b4m` defines its own recursive `power(base, n)` beside
-`power` in `std/real/units.b4m`. The two multiply in opposite order (`mul(base,
-power(base, prev(n)))` against `mul(power(x, n), x)`), so facts about one do not apply
-to the other. Merge them.
-
 ### 1(h). A DIFF-AUDITING SCRIPT for commit time
 
 **Status: USER REQUEST 2026-12-10, NOT started, NOT scoped.** Wanted: something that audits the

@@ -46,7 +46,6 @@ fact positiveProduct = real.positiveProduct
 
 sort Nat = peano.Nat
 const ZERO_NAT = peano.ZERO
-oper succ = peano.succ
 pred lessThanNat = peano.lessThan
 
 // -- the nonzero cut and natural powers, in ℝ's own symbols --------------------------------
@@ -58,11 +57,17 @@ pred nonzero = real.nonzero
 fact nonzeroCharacterization = real.definitionOfNonzero
 sort RStar = Real where nonzero
 
-oper power(x: Real, n: Nat) => Real
-axiom powerZero: forall x: Real; power(x, ZERO_NAT) = ONE
-axiom powerSucc: forall x: Real; forall n: Nat; power(x, succ(n)) = mul(power(x, n), x)
+// The definition block lets a model pair this with `field_poly.power` arm for arm, so ℝ[x]'s
+// evaluation is built on this same `power`. The recursion descends by `peano.prev`, guarded by
+// the arm's own condition.
+oper power(x: Real, n: Nat) => Real:
+  power(x, ZERO_NAT) = ONE;
+  power(x, n) = mul(power(x, peano.prev(n)), x) when n != ZERO_NAT.
+  termination(peano): _, {powerIsGrounded, powerGrounded}
 
 // What this file proves (verified manifest):
+intheory powerZero
+intheory powerSucc
 intheory oneIsNonzero
 intheory productOfNonzeroIsNonzero
 intheory recipOfNonzeroIsNonzero
@@ -80,6 +85,184 @@ intheory theReciprocalGapIsUnderTheDirectGap
 intheory theReciprocalIsUniqueOnReals
 intheory theReciprocalReversesAtMostOnThePositives
 intheory theReciprocalIsAnInvolution
+
+theorem powerZero:
+  forall base: Real; power(base, ZERO_NAT) = ONE
+proof
+  @conclusion |
+    forall base: Real; power(base, ZERO_NAT) = ONE
+    [by definition(0) power]
+qed
+
+// The definition descends by `prev`; this restates its step at a successor, where `prevOfSucc`
+// collapses the `prev`.
+theorem powerSucc:
+  forall base: Real; forall n: Nat;
+  power(base, peano.succ(n)) = mul(power(base, n), base)
+proof
+  @the-recursive-clause |
+    forall base: Real; forall n: Nat;
+      n != ZERO_NAT -> power(base, n) = mul(power(base, peano.prev(n)), base)
+    [by definition(1) power]
+  @prev-undoes-succ |
+    forall n: Nat; peano.prev(peano.succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall n: Nat; peano.succ(n) != ZERO_NAT
+    [using import(peano) succNotZero]
+  @generalize-base |
+    fix base: Real {
+      @generalize-n |
+        fix n: Nat {
+          @succ-n-is-nonzero |
+            peano.succ(n) != ZERO_NAT
+            [using specialize a-successor-is-never-zero(n)]
+          @clause-at-the-successor |
+            power(base, peano.succ(n)) = mul(power(base, peano.prev(peano.succ(n))), base)
+            [using specialize the-recursive-clause(base, peano.succ(n)) succ-n-is-nonzero]
+          @prev-of-succ-n |
+            peano.prev(peano.succ(n)) = n
+            [using specialize prev-undoes-succ(n)]
+          @conclusion-step-at-base-n |
+            power(base, peano.succ(n)) = mul(power(base, n), base)
+            [by rewrite prev-of-succ-n clause-at-the-successor]
+        }
+      @discharge-n |
+        forall n: Nat; power(base, peano.succ(n)) = mul(power(base, n), base)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall base: Real; forall n: Nat;
+      power(base, peano.succ(n)) = mul(power(base, n), base)
+    [by generalize generalize-base]
+qed
+
+// -- the TERMINATION obligation for `power` ---------------------------------------------
+//
+// `termination(peano):` names `powerIsGrounded`, and the checker SYNTHESIZES the statement it must
+// have — the recursive arm's own guard implying the generated predicate:
+//
+//     forall base: Real; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+//
+// `powerGrounded` is GENERATED from the arm's one call site, a disjunction of that call grounded
+// with its argument hitting the terminating arm's pattern:
+//
+//     powerGrounded(n) iff (powerGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+//
+// The base disjunct is what lets the recursion bottom out: at n = 1 the predecessor IS zero.
+
+// Strategy: the step of an induction on the exponent. At `peano.succ(k)` the predecessor is `k`,
+// so either `k` is zero and the base disjunct fires outright, or the inductive hypothesis
+// applies at `k`. `tautology` picks whichever holds.
+lemma powerReachesABaseFromAPredecessor: forall k: Nat;
+  (forall base2: Real; k != ZERO_NAT -> powerGrounded(k))
+  -> (forall base: Real; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+proof
+  @the-generated-clause |
+    forall n3: Nat; powerGrounded(n3) iff (powerGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
+    [by definition powerGrounded]
+  @prev-undoes-succ |
+    forall n: Nat; peano.prev(peano.succ(n)) = n
+    [using import(peano) prevOfSucc]
+  @a-successor-is-never-zero |
+    forall n: Nat; peano.succ(n) != ZERO_NAT
+    [using import(peano) succNotZero]
+  @generalize-k |
+    fix k: Nat {
+      @given-the-inductive-hypothesis |
+        assume forall base2: Real; k != ZERO_NAT -> powerGrounded(k) {
+          @inductive-hypothesis |
+            forall base2: Real; k != ZERO_NAT -> powerGrounded(k)
+            [by hypothesis given-the-inductive-hypothesis]
+          // `prev` is guarded, so this must precede every term writing `peano.prev(peano.succ(k))`.
+          @succ-k-is-nonzero |
+            peano.succ(k) != ZERO_NAT
+            [using specialize a-successor-is-never-zero(k)]
+          @prev-of-succ-k-is-k |
+            peano.prev(peano.succ(k)) = k
+            [using specialize prev-undoes-succ(k)]
+          @generalize-base |
+            fix base: Real {
+              @given-succ-k-nonzero |
+                assume peano.succ(k) != ZERO_NAT {
+                  @clause-at-base-and-succ-k |
+                    powerGrounded(peano.succ(k)) iff
+                      (powerGrounded(peano.prev(peano.succ(k))) or peano.prev(peano.succ(k)) = ZERO_NAT)
+                    [using specialize the-generated-clause(peano.succ(k))]
+                  @clause-with-the-predecessor-collapsed |
+                    powerGrounded(peano.succ(k)) iff (powerGrounded(k) or k = ZERO_NAT)
+                    [by rewrite prev-of-succ-k-is-k clause-at-base-and-succ-k]
+                  @the-inductive-hypothesis-at-base |
+                    k != ZERO_NAT -> powerGrounded(k)
+                    [using specialize inductive-hypothesis(base)]
+                  @conclusion-grounded-at-succ-k |
+                    powerGrounded(peano.succ(k))
+                    [using tautology clause-with-the-predecessor-collapsed
+                      the-inductive-hypothesis-at-base]
+                }
+              @nonzero-implies-grounded-at-succ-k |
+                peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k))
+                [by discharge given-succ-k-nonzero]
+            }
+          @conclusion-for-all-base |
+            forall base: Real; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k))
+            [by generalize generalize-base]
+        }
+      @the-hypothesis-implies-the-step |
+        (forall base2: Real; k != ZERO_NAT -> powerGrounded(k))
+          -> (forall base: Real; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+        [by discharge given-the-inductive-hypothesis]
+    }
+  @conclusion |
+    forall k: Nat;
+      (forall base2: Real; k != ZERO_NAT -> powerGrounded(k))
+      -> (forall base: Real; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+    [by generalize generalize-k]
+qed
+
+// Strategy: `peano.induction` on the exponent. The base is VACUOUS — at n = zero the
+// antecedent demands `ZERO_NAT != ZERO_NAT` — so every bit of content is in the step above.
+lemma powerIsGrounded: forall base: Real; forall n: Nat;
+  n != ZERO_NAT -> powerGrounded(n)
+proof
+  @zero-is-itself |
+    ZERO_NAT = ZERO_NAT
+    [by reflexivity]
+  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
+  // vacuous antecedent can be refuted inside it.
+  @base-case-proof |
+    fix base: Real {
+      @conclusion-vacuously-grounded-at-zero |
+        ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
+        [using tautology zero-is-itself]
+    }
+  @base-case |
+    forall base: Real; ZERO_NAT != ZERO_NAT -> powerGrounded(ZERO_NAT)
+    [by generalize base-case-proof]
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall base2: Real; k != ZERO_NAT -> powerGrounded(k))
+      -> (forall base: Real; peano.succ(k) != ZERO_NAT -> powerGrounded(peano.succ(k)))
+    [by cite powerReachesABaseFromAPredecessor]
+  @grounded-for-every-exponent |
+    forall n: Nat; forall base: Real; n != ZERO_NAT -> powerGrounded(n)
+    [using instantiation peano.induction((fun n: Nat => (forall base: Real; n != ZERO_NAT -> powerGrounded(n)))) base-case induction-step-for-all-k]
+  @generalize-base |
+    fix base: Real {
+      @generalize-n |
+        fix n: Nat {
+          @grounded-at-n-and-base |
+            n != ZERO_NAT -> powerGrounded(n)
+            [using specialize grounded-for-every-exponent(n, base)]
+        }
+      @discharge-n |
+        forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall base: Real; forall n: Nat; n != ZERO_NAT -> powerGrounded(n)
+    [by generalize generalize-base]
+qed
 
 // -- ℝ models the ordered field together with its multiplicative theory ------------------
 model RealHasPowers {
