@@ -49,7 +49,7 @@ pub fn buildSpecializeProof(site: *Site, b: *Accelerants.Builder, head: lexer.To
         // head is antecedent #0 — restate it by hypothesis on its block.
         try inner.append(site.ctx.arena, try b.claimStep(law, try b.termExpr(head_formula), .by, try site.internStr("hypothesis"), &.{}, try b.oneRef(ablk[0])));
     } else {
-        try inner.append(site.ctx.arena, try b.claimStep(law, try b.termExpr(head_formula), .by, try internStrRt(site, "cite"), &.{}, try headRef(site, head)));
+        try inner.append(site.ctx.arena, try b.citeStep(law, try b.termExpr(head_formula), head));
     }
     // walk the head, emitting a apply_at step per binder and a modus_ponens step per `->`
     // (discharged by the matching assumed antecedent). `cur`/`cur_label` track the running

@@ -198,7 +198,7 @@ pub fn produceChain(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.
     // ones are the wrapper's restated hypotheses (their `body_label` = the `prem-…` step).
     var body_steps: std.ArrayList(ast.Step) = .empty;
     for (prepared) |p| if (!p.local) {
-        try body_steps.append(site.ctx.arena, try b.claimStep(p.body_label, try b.termExpr(p.formula), .by, try site.internStr("cite"), &.{}, try common.headRef(site, p.head)));
+        try body_steps.append(site.ctx.arena, try b.citeStep(p.body_label, try b.termExpr(p.formula), p.head));
     };
     // reflexivity `start = start`, then one rewrite per path edge (symmetry-flip a backward edge).
     const refl = try site.pool.add(.{ .eq = .{ .lhs = start, .rhs = start } });

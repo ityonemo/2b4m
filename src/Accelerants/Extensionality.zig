@@ -296,10 +296,7 @@ fn findMemberOp(site: *Site, id: TermId) ?term.SymId {
 fn emitExtEquation(site: *Site, b: *Accelerants.Builder, block: *std.ArrayList(ast.Step), lemma: ExtLemma, unfolds: []const ExtUnfold, s: TermId, t: TermId, c: ast.Step.Claim) Error!void {
     // step 0: cite the ext lemma.
     const law = try site.freshNamed("extensionality");
-    const word: []const u8 = "cite";
-    const law_refs = try site.ctx.arena.alloc(lexer.Token, 1);
-    law_refs[0] = lemma.head;
-    try block.append(site.ctx.arena, try b.claimStep(law, try b.termExpr(lemma.formula), .by, try common.internStrRt(site, word), &.{}, law_refs));
+    try block.append(site.ctx.arena, try b.citeStep(law, try b.termExpr(lemma.formula), lemma.head));
 
     // apply_at at (s, t): one multi-arg elim peels both structure binders.
     var chain_formula = lemma.formula;
@@ -497,10 +494,7 @@ fn emitExtUnfoldOp(site: *Site, b: *Accelerants.Builder, block: *std.ArrayList(a
 
     // cite the lemma; apply_at at each op-arg, then at x.
     const cite_label = try site.freshNamed("membership-lemma");
-    const word: []const u8 = "cite";
-    const cite_refs = try site.ctx.arena.alloc(lexer.Token, 1);
-    cite_refs[0] = u.head;
-    try block.append(site.ctx.arena, try b.claimStep(cite_label, try b.termExpr(u.formula), .by, try common.internStrRt(site, word), &.{}, cite_refs));
+    try block.append(site.ctx.arena, try b.citeStep(cite_label, try b.termExpr(u.formula), u.head));
 
     var cur = u.formula;
     var cur_label = cite_label;

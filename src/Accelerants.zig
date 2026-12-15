@@ -172,6 +172,31 @@ pub const Builder = struct {
         } } };
     }
 
+    /// A step citing the fact `ref` names, the way a person would write it: `[by cite f]` for a
+    /// fact in this proof's namespace, `[using import(ns) f]` for a qualified `ns.f`. A fact
+    /// from another file crosses through `import`, never a qualified `cite` (which the engine
+    /// refuses), so a generated certificate states every file boundary it crosses.
+    pub fn citeStep(self: *Builder, label: StrId, formula: *const ast.Expr, ref: Token) Allocator.Error!ast.Step {
+        const refs = try self.arena.alloc(Token, 1);
+        if (ref.qualifier == InternPool.Index.none) {
+            refs[0] = ref;
+            return self.claimStep(label, formula, .by, self.interner.internString("cite") catch return error.OutOfMemory, &.{}, refs);
+        }
+        // split the one qualified token: `ns` becomes the import selector, `f` the bare ref.
+        // Both are ZERO-WIDTH at `ref`'s start — a diagnostic still points at what the user
+        // wrote, and a renderer reads the name, not a span that spells `ns.f`.
+        var selector = ref;
+        selector.name = ref.qualifier;
+        selector.qualifier = InternPool.Index.none;
+        selector.end = selector.start;
+        refs[0] = ref;
+        refs[0].qualifier = InternPool.Index.none;
+        refs[0].end = refs[0].start;
+        var step = try self.claimStep(label, formula, .using, self.interner.internString("import") catch return error.OutOfMemory, &.{}, refs);
+        step.body.claim.schema = selector;
+        return step;
+    }
+
     /// An `assume <formula> { steps }` block step.
     pub fn assumeStep(self: *Builder, label: StrId, formula: *const ast.Expr, steps: []const ast.Step) Allocator.Error!ast.Step {
         return .{ .label = self.tok(label), .body = .{ .assume = .{ .formula = formula, .steps = steps } } };

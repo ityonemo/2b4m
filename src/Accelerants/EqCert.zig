@@ -33,7 +33,7 @@ const rewrite = @import("rewrite.zig");
 
 /// How a rule's ORIGIN is cited inside the certificate.
 pub const RuleCite = union(enum) {
-    /// a GLOBAL fact: cite it with `[by axiom|theorem <token>]`. `axiom` selects the word.
+    /// a GLOBAL fact: cite it through `Builder.citeStep` (`by cite`, or `using import(ns)`).
     global: struct { head: Token, is_axiom: bool },
     /// a LOCAL premise: its formula is a schema antecedent restated by hypothesis under the
     /// label `hyp` in the wrapping assume block — cite that step directly (no fresh cite).
@@ -88,10 +88,7 @@ fn emitInstance(self: *EqCert, block: *std.ArrayList(ast.Step), ri: usize, bindi
             cur_label = try self.fresh("simplify");
             // KIND-AGNOSTIC cite: the generated ProveTask resolves the fact + the kernel
             // picks its arm by the resolved kind — the cert never guesses axiom-vs-theorem.
-            const wid = self.b.interner.internString("cite") catch return error.OutOfMemory;
-            const refs = try self.b.arena.alloc(Token, 1);
-            refs[0] = g.head; // the head token carries the stamped fact name
-            try block.append(self.b.arena, try self.b.claimStep(cur_label, try self.b.termExpr(rule.formula), .by, wid, &.{}, refs));
+            try block.append(self.b.arena, try self.b.citeStep(cur_label, try self.b.termExpr(rule.formula), g.head));
         },
         .local => |l| cur_label = l.hyp, // already a proven step (restated hypothesis)
     }

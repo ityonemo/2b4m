@@ -178,7 +178,7 @@ pub fn produceTautology(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: 
     // CITE each global premise as a flat step, innermost — already proved, so no `assume`.
     var with_cites: std.ArrayList(ast.Step) = .empty;
     for (cited.items, prems_p[prems.len..]) |src, pr| {
-        try with_cites.append(site.ctx.arena, try b.claimStep(pr.label, try b.termExpr(pr.formula), .by, try site.internStr("cite"), &.{}, try common.headRef(site, src.ref)));
+        try with_cites.append(site.ctx.arena, try b.citeStep(pr.label, try b.termExpr(pr.formula), src.ref));
     }
     try with_cites.appendSlice(site.ctx.arena, inner.items);
 

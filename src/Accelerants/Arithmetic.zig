@@ -282,25 +282,18 @@ const ArithCert = struct {
         return label;
     }
 
-    /// Cite a well-known lemma by name (qualified by the theory selector); returns the cite
-    /// step's label (its formula = the lemma's `forall …` statement). The word "axiom" is a
-    /// placeholder — the kernel picks the arm by the RESOLVED fact's kind.
+    /// Cite a well-known lemma by name (qualified by the theory selector, so it crosses through
+    /// `import`); returns the cite step's label (its formula = the lemma's `forall …` statement).
     pub fn citeLemma(self: *ArithCert, block: *std.ArrayList(ast.Step), name: []const u8, formula: TermId) Error!StrId {
-        const head = try wkCite(self.p, name, self.c);
         const label = try self.p.freshNamed("arith-lemma");
-        const refs = try self.p.ctx.arena.alloc(lexer.Token, 1);
-        refs[0] = head;
-        try block.append(self.p.ctx.arena, try self.b.claimStep(label, try self.b.termExpr(formula), .by, try self.p.internStr("axiom"), &.{}, refs));
+        try block.append(self.p.ctx.arena, try self.b.citeStep(label, try self.b.termExpr(formula), try wkCite(self.p, name, self.c)));
         return label;
     }
 
     /// Cite a GLOBAL user premise (arith premise) by its own head token.
     pub fn citeGlobalPremise(self: *ArithCert, block: *std.ArrayList(ast.Step), prem: ArithPremise) Error!StrId {
         const label = try self.p.freshNamed("arith-prem");
-        const refs = try self.p.ctx.arena.alloc(lexer.Token, 1);
-        refs[0] = prem.head;
-        const word: []const u8 = if (prem.is_axiom) "axiom" else "theorem";
-        try block.append(self.p.ctx.arena, try self.b.claimStep(label, try self.b.termExpr(prem.formula), .by, try common.internStrRt(self.p, word), &.{}, refs));
+        try block.append(self.p.ctx.arena, try self.b.citeStep(label, try self.b.termExpr(prem.formula), prem.head));
         return label;
     }
 
@@ -603,17 +596,13 @@ fn buildArithFallback(site: *Site, w: *const Walk, e: *Elab, b: *Accelerants.Bui
     const fact = try site.resolveFactRef(fb);
     const key = site.ctx.interner.keyOf(fact).fact;
     const formula = try site.pool.copyIn(site.ctx.interner, key.formula);
-    const is_axiom = key.kind == .axiom;
     var cert: ArithCert = .{ .p = site, .b = b, .c = c };
     var block: std.ArrayList(ast.Step) = .empty;
 
     // FAST PATH: fb IS the goal (α-equal) — cite it directly.
     if (site.pool.alphaEq(formula, goal_p)) {
-        const word: []const u8 = if (is_axiom) "axiom" else "theorem";
         const label = try site.freshNamed("arith-fallback");
-        const refs = try site.ctx.arena.alloc(lexer.Token, 1);
-        refs[0] = fb;
-        try block.append(site.ctx.arena, try b.claimStep(label, try b.termExpr(goal_p), .by, try common.internStrRt(site, word), &.{}, refs));
+        try block.append(site.ctx.arena, try b.citeStep(label, try b.termExpr(goal_p), fb));
         return try packageArith(site, w, b, "arithmetic", goal_p, prems, abs, block.items, c);
     }
 
@@ -664,11 +653,8 @@ fn buildArithFallback(site: *Site, w: *const Walk, e: *Elab, b: *Accelerants.Bui
     }
 
     // emit: cite fb, apply_at at each witness, modus_ponens each antecedent.
-    const word: []const u8 = if (is_axiom) "axiom" else "theorem";
     const cite_label = try site.freshNamed("arith-fallback");
-    const cite_refs = try site.ctx.arena.alloc(lexer.Token, 1);
-    cite_refs[0] = fb;
-    try block.append(site.ctx.arena, try b.claimStep(cite_label, try b.termExpr(formula), .by, try common.internStrRt(site, word), &.{}, cite_refs));
+    try block.append(site.ctx.arena, try b.citeStep(cite_label, try b.termExpr(formula), fb));
     const elim = try cert.elimChain(&block, cite_label, formula, witnesses);
     var cur_label = elim.label;
     var cur_formula = elim.formula;

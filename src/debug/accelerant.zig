@@ -337,9 +337,9 @@ const Renderer = struct {
             // `instantiation NAME(args)` / `specialize HEAD(args)` name their head bare; a
             // theory-parameterized tactic takes `(theory)`.
             if (std.mem.eql(u8, rule, "instantiation") or std.mem.eql(u8, rule, "specialize"))
-                try self.w.print(" {s}", .{self.text(s)})
+                try self.w.print(" {s}", .{try self.label(s)})
             else
-                try self.w.print("({s})", .{self.text(s)});
+                try self.w.print("({s})", .{try self.label(s)});
         }
         if (c.args.len > 0) {
             try self.w.writeAll("(");

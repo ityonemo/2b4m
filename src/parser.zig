@@ -726,11 +726,14 @@ pub const Parser = struct {
         try self.stageCitation(mangled, obligation, named);
     }
 
-    /// Stage the theorem `mangled: obligation` proved by `[by cite named]`. Shared by every
-    /// named definition section, and by a named `consistency:` entry under its pair's mangle.
+    /// Stage the theorem `mangled: obligation` proved by `[by cite named]` — or, when `named` is
+    /// a qualified `ns.thm`, by `[using import(ns) thm]`: a fact from another file crosses through
+    /// `import`, never a qualified `cite`. Shared by every named definition section, and by a
+    /// named `consistency:` entry under its pair's mangle.
     fn stageCitation(self: *Parser, mangled: Token, obligation: *const ast.Expr, named: Token) ParseError!void {
         const ip = self.interner orelse return;
-        const rule = ip.internString("cite") catch {
+        const cross_file = named.qualifier != InternPool.Index.none;
+        const rule = ip.internString(if (cross_file) "import" else "cite") catch {
             self.intern_oom = true;
             return;
         };
@@ -746,12 +749,24 @@ pub const Parser = struct {
         label_tok.name = label;
         const refs = try self.arena.alloc(Token, 1);
         refs[0] = named;
+        // cross-file: split `ns.thm` into the selector `ns` and the bare ref `thm`, both ZERO-WIDTH
+        // at the entry (a renderer reads their names, not a span spelling `ns.thm`).
+        var selector: ?Token = null;
+        if (cross_file) {
+            var s = named;
+            s.name = named.qualifier;
+            s.qualifier = .none;
+            s.end = s.start;
+            selector = s;
+            refs[0].qualifier = .none;
+            refs[0].end = refs[0].start;
+        }
         const steps = try self.arena.alloc(ast.Step, 1);
         steps[0] = .{ .label = label_tok, .body = .{ .claim = .{
             .formula = obligation,
-            .kind = .by,
+            .kind = if (cross_file) .using else .by,
             .rule = rule_tok,
-            .schema = null,
+            .schema = selector,
             .args = &.{},
             .refs = refs,
         } } };

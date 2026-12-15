@@ -223,14 +223,7 @@ pub fn produceQuantifierNegation(site: *Site, w: *const Walk, e: *Elab, goal: Te
         );
     } else {
         var inner: std.ArrayList(ast.Step) = .empty;
-        try inner.append(site.ctx.arena, try b.claimStep(
-            hyp_label,
-            try b.termExpr(premise_p),
-            .by,
-            try common.internStrRt(site, "cite"),
-            &.{},
-            try common.headRef(site, ref),
-        ));
+        try inner.append(site.ctx.arena, try b.citeStep(hyp_label, try b.termExpr(premise_p), ref));
         try emitMove(site, &b, r_p, premise_p, goal_p, hyp_label, .{ .cite = ref }, &inner);
         body_prop = goal_p;
         steps = inner.items;
@@ -463,7 +456,7 @@ fn emitUniversalNegation(site: *Site, b: *Accelerants.Builder, r: Read, premise:
     // the premise again, INSIDE this block: `contradiction` requires both of its pair here.
     try exists_steps.append(site.ctx.arena, switch (prov) {
         .hypothesis => |blk| try step(site, b, premise_inner, premise, "hypothesis", &.{}, &.{blk}),
-        .cite => |fact| try b.claimStep(premise_inner, try b.termExpr(premise), .by, try common.internStrRt(site, "cite"), &.{}, try common.headRef(site, fact)),
+        .cite => |fact| try b.citeStep(premise_inner, try b.termExpr(premise), fact),
     });
     try exists_steps.append(site.ctx.arena, try unpackBlock(site, b, r, eigen, unpack_label, exists_label, unpack_steps.items));
     try exists_steps.append(site.ctx.arena, try step(site, b, premise_fails_out, neg_premise, "unpacked", &.{}, &.{unpack_label}));

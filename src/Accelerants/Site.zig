@@ -74,6 +74,9 @@ producer_premise_refs: ?[]const lexer.Token = null,
 quant_guards: []const ?TermId = &.{},
 
 pub fn text(self: *const Site, tok: lexer.Token) []const u8 {
+    // a SYNTHETIC token (zero-width, built by a producer) has no source text; its name is the
+    // text — otherwise a diagnostic naming it would print an empty string.
+    if (tok.start == tok.end and tok.name != InternPool.Index.none) return self.ctx.interner.stringBytes(tok.name);
     return self.source[tok.start..tok.end];
 }
 
