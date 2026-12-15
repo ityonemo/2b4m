@@ -5,37 +5,40 @@
 // the inverse map is an isomorphism, and that abelian/cyclic
 // structure transfers.
 //
-// TWO GROUPS MUST BE DECLARED, NOT ALIASED — the same forced choice `std/group/product.b4m`
-// documents. Namespaces are identity-by-origin, so `import group` twice names ONE theory and
-// `sort G = groupA.Group` / `sort H = groupB.Group` yields the SAME sort. An isomorphism's whole
-// content is a map between two INDEPENDENT groups, so both are declared here.
-//
-// φ IS A PRIMITIVE FUNCTION, not an `Fn` from std/function.b4m. `Fn` is a function on ONE
-// sort (`apply(f, x) : Element → Element`); an isomorphism's source and target are different
-// sorts, so the function layer cannot type it. Bijectivity is therefore stated directly
-// (injective + surjective) rather than borrowed as `invertible`.
+// BUILT ON THE HOMOMORPHISM THEORY. The two groups G and H, the map φ and its preservation of the
+// operation come from `std/group/homomorphism.b4m`, as do the models `GIsAGroup` / `HIsAGroup`.
+// This file adds the inverse map ψ. Bijectivity is stated directly (injective + surjective)
+// rather than borrowed as `invertible`, which is about a function on ONE sort.
 
 theory group <<< "std/group.b4m"
+theory homomorphism <<< "std/group/homomorphism.b4m"
 
-// -- the source group G -----------------------------------------------------------------------
-sort G
-const E_G: G
-oper opG(a: G, b: G) => G
-oper inverseG(a: G) => G
-axiom opGIsAssociative: forall a, b, c: G; opG(opG(a, b), c) = opG(a, opG(b, c))
-axiom opGIdentityLeft: forall a: G; opG(E_G, a) = a
-axiom opGInverseLeft: forall a: G; opG(inverseG(a), a) = E_G
+// -- the two groups and the map between them --------------------------------------------------
+// An isomorphism is a homomorphism with an inverse, so the two groups, φ, and the fact that φ
+// preserves the operation are the homomorphism theory's.
+sort G = homomorphism.G
+const E_G = homomorphism.E_G
+oper opG = homomorphism.opG
+oper inverseG = homomorphism.inverseG
+fact opGIsAssociative = homomorphism.opGIsAssociative
+fact opGIdentityLeft = homomorphism.opGIdentityLeft
+fact opGInverseLeft = homomorphism.opGInverseLeft
 
-// -- the target group H -----------------------------------------------------------------------
-sort H
-const E_H: H
-oper opH(a: H, b: H) => H
-oper inverseH(a: H) => H
-axiom opHIsAssociative: forall a, b, c: H; opH(opH(a, b), c) = opH(a, opH(b, c))
-axiom opHIdentityLeft: forall a: H; opH(E_H, a) = a
-axiom opHInverseLeft: forall a: H; opH(inverseH(a), a) = E_H
+sort H = homomorphism.H
+const E_H = homomorphism.E_H
+oper opH = homomorphism.opH
+oper inverseH = homomorphism.inverseH
+fact opHIsAssociative = homomorphism.opHIsAssociative
+fact opHIdentityLeft = homomorphism.opHIdentityLeft
+fact opHInverseLeft = homomorphism.opHInverseLeft
 
-axiom phiPreservesOp: forall a, b: G; phi(opG(a, b)) = opH(phi(a), phi(b))
+oper phi = homomorphism.phi
+fact phiPreservesOp = homomorphism.phiPreservesOp
+fact phiPreservesIdentity = homomorphism.phiPreservesIdentity
+
+// ψ is φ's inverse map, characterized by the two round-trip axioms, which is what "bijective"
+// buys.
+oper psi(b: H) => G
 axiom psiAfterPhi: forall a: G; psi(phi(a)) = a
 axiom phiAfterPsi: forall b: H; phi(psi(b)) = b
 
@@ -81,34 +84,6 @@ axiom chiAfterChiInv: forall c: K; chi(chiInv(c)) = c
 // itself is `phi`/`psi`, `chi`/`chiInv`, and `identityG`, and the theorems above establish each is
 // genuinely an isomorphism.
 axiom namedGroupsAreIsomorphic: forall name1, name2: GroupName; groupIsomorphic(name1, name2)
-
-// G and H are groups, so their derived laws (right identity, right inverse, cancellation,
-// uniqueness of the identity) come from std/group.b4m rather than being re-proved.
-model GIsAGroup {
-  group.Group: G
-  group.E: E_G
-  group.op: opG
-  group.inverse: inverseG
-  group.opIsAssociative <- opGIsAssociative
-  group.opIdentityLeft <- opGIdentityLeft
-  group.opInverseLeft <- opGInverseLeft
-}
-
-model HIsAGroup {
-  group.Group: H
-  group.E: E_H
-  group.op: opH
-  group.inverse: inverseH
-  group.opIsAssociative <- opHIsAssociative
-  group.opIdentityLeft <- opHIdentityLeft
-  group.opInverseLeft <- opHInverseLeft
-}
-
-// -- the isomorphism --------------------------------------------------------------------------
-// φ : G → H, bijective and operation-preserving. `psi` is its inverse map, characterized by
-// the two round-trip axioms — which is what "bijective" buys and all the proofs below use.
-oper phi(a: G) => H
-oper psi(b: H) => G
 
 // φ is INJECTIVE: a left inverse forces it — this is the fact that
 // φ being a bijection gives, made usable.
@@ -164,37 +139,6 @@ proof
   @conclusion |
     forall b: H; exists a: G; phi(a) = b
     [by generalize generalize-b]
-qed
-
-// φ carries G's identity to H's — the step every
-// later structural claim needs. From φ(e·e) = φ(e)∘φ(e) and e·e = e, cancel.
-lemma phiPreservesIdentity: phi(E_G) = E_H
-proof
-  @identity-is-idempotent |
-    opG(E_G, E_G) = E_G
-    [using specialize opGIdentityLeft(E_G)]
-  @phi-splits-the-product |
-    phi(opG(E_G, E_G)) = opH(phi(E_G), phi(E_G))
-    [using specialize phiPreservesOp(E_G, E_G)]
-  @phi-of-the-identity-is-idempotent |
-    phi(E_G) = opH(phi(E_G), phi(E_G))
-    [by rewrite identity-is-idempotent phi-splits-the-product]
-  @identity-left-at-the-image |
-    opH(E_H, phi(E_G)) = phi(E_G)
-    [using specialize opHIdentityLeft(phi(E_G))]
-  @both-products-agree |
-    opH(E_H, phi(E_G)) = opH(phi(E_G), phi(E_G))
-    [using chain identity-left-at-the-image phi-of-the-identity-is-idempotent]
-  // H's cancellation law, transferred through HIsAGroup rather than cited in G's sort
-  @cancel-right-in-h |
-    forall b, a, c: H; opH(b, a) = opH(c, a) -> b = c
-    [using model(HIsAGroup) group.cancelRight]
-  @identity-is-the-image |
-    E_H = phi(E_G)
-    [using specialize cancel-right-in-h(E_H, phi(E_G), phi(E_G)) both-products-agree]
-  @conclusion-identity |
-    phi(E_G) = E_H
-    [by symmetry identity-is-the-image]
 qed
 
 // ψ PRESERVES THE OPERATION, so the inverse map is an isomorphism too.
@@ -389,7 +333,7 @@ proof
               // G's right identity, transferred through GIsAGroup
               @identity-right-in-g |
                 forall a: G; opG(a, E_G) = a
-                [using model(GIsAGroup) group.opIdentityRight]
+                [using model(homomorphism.GIsAGroup) group.opIdentityRight]
               // apply both to the identity: lam(g)(e) = g·e = g
               @g-at-identity |
                 applyPerm(leftMultiplication(g), E_G) = opG(g, E_G)
