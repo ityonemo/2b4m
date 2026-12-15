@@ -20,9 +20,8 @@ reader actually needs.
 the word invites the wrong reading, and memory `architecture-refactor-roadmap` describes a
 different, much larger effort that is NOT this entry.
 
-**ORDER:** the naming normalization (b) — variables, then fact names — then (k); the audit surfaces (e)-(g), then (h) the diff lint,
-then (i) LAST — it is the one piece that touches an accelerant's generated certificate, so it
-wants a quiet tree. (j) is independent and small.
+**ORDER:** (k), then the audit surfaces (e)-(g), then (i) LAST — it is the one piece that touches an
+accelerant's generated certificate, so it wants a quiet tree. (j) is independent and small.
 
 The audit surfaces:
 
@@ -64,44 +63,6 @@ Known content debt to fold in, each verified today:
 against the corpus) is a real cleanup but a multi-file change with its own blast radius, so it
 stays pinned rather than being swept in. Removing `definitionOfSub` WAS in that
 category and is now (i) below.
-
-### 1(h). A DIFF-AUDITING SCRIPT for commit time
-
-**Status: USER REQUEST 2026-12-10, NOT started, NOT scoped.** Wanted: something that audits the
-staged diff when a commit is made, catching the classes of mistake this session produced
-repeatedly. It is NOT the strict gate — `pre-commit` already sweeps `std --library` and the
-changed `aata/` files — it is the LINT above that, on the diff itself.
-
-**WHAT IT SHOULD CATCH, drawn from what actually went wrong rather than invented:**
-
-- **A `.b4m` comment narrating history.** `.claude/rules/std-guide.md` forbids it absolutely
-  ("measured 2026-12-04", "this used to be", "turned out to be", dates, commit hashes) and the
-  rule is easy to violate while writing a header that explains a change. A regex over ADDED
-  comment lines in `.b4m`/`.md` would catch most of it.
-- **A doc claim the diff falsifies.** Twice this session a file header asserted something the
-  same commit made untrue — `real/function.b4m` said a schema "cannot be reached by alias", and
-  `pre-commit`'s own header said it fires on a merge. Hard to automate in general; a cheap
-  version flags an added/changed `.md` or header line containing "cannot", "never", "always",
-  "only" for a human read.
-- **A keyword or enum added without its companion lists.** Adding `exercise` needed `lexer`,
-  `parser`, `ast`, `fmt`, `edit` and two query modules; the ENUM sites were compiler errors but
-  the STRING-TAG lists were not, and `fmt` shipped broken until a fixture caught it. A check
-  for "a new `keyword_*` tag added but some `.keyword_` list unchanged" would have flagged it.
-- **An asserted fixture message changed without its test.** Several times a diagnostic's wording
-  moved and the `tests/` golden had to follow; a diff touching a `sink.add(` format string
-  without touching `tests/` is worth a prompt.
-- **A theorem-count change in a commit claiming to carry no mathematics.** A naming or docs
-  commit should leave `std --library`'s count IDENTICAL; that is the stated signal in the
-  naming-sweep notes, and a script can assert it from the pre- and post-commit counts.
-
-**DESIGN NOTES.** Run it from `pre-commit` after the strict sweeps, so a red tree fails on
-mathematics first. It should WARN by default rather than abort — these are heuristics, and a
-false positive that blocks a commit will get the whole thing disabled. Live in `.git/hooks/`
-beside the other two (untracked, per the user's call on hooks, revisitable).
-
-**NOT A SUBSTITUTE for `--fast`.** The invariant that `--fast` and strict agree BOTH ways broke
-this session because I ran only strict gates; the fix for that is running both, not a diff lint.
-Worth a line in the script that reminds, or a cheap `--fast` run when `src/` is touched.
 
 ### 1(i). Remove `definitionOfSub`: `polycanon` must cite the clause via `import(I)`
 
