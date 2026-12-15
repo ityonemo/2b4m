@@ -928,7 +928,7 @@ fn reportUncitedLemmas(self: *Context) !void {
     // racking a ProveTask, so the citation never flips its target `pending` -> `in_flight` and
     // every lemma reached only that way would report as uncited. Measured: 763 false reports
     // across `std/` against zero in strict mode — a straight violation of the invariant that
-    // the two modes agree BOTH ways (PAINPOINTS 52). The check is author hygiene over the
+    // the two modes agree BOTH ways. The check is author hygiene over the
     // demand graph, and `--fast` is precisely the mode that does not build one.
     if (!self.verify.trusted.eql(Verify.Word.Set.initEmpty())) return;
     const pending = try self.facts.stillPending(self.io, self.arena);

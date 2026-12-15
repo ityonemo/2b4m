@@ -916,7 +916,7 @@ pub fn addTests(
     // DIRECTION — one word, four moves (not-forall→exists-not, not-exists→forall-not, and both
     // converses). The tactic reads the PREMISE, not the goal, so a consumer writes the
     // conclusion it wants and cites the hypothesis it has. `tautology` cannot make any of these
-    // moves: a quantified formula is one opaque atom to it (PAINPOINTS 21b).
+    // moves: a quantified formula is one opaque atom to it.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/quantifier-negation/all_four_directions.b4m" });
     // the shape EVERY real use has: a bounded quantifier, whose body is an implication the
     // tactic cannot look inside. It moves the negation across the BINDER and negates whatever
@@ -968,7 +968,7 @@ pub fn addTests(
     // racking a ProveTask, so the citation never flips its target off the pending list and
     // every lemma reached that way would read as uncited. The check is a demand-graph query and
     // --fast builds no demand graph, so it reports nothing — which is what keeps the two modes
-    // agreeing BOTH ways (PAINPOINTS 52). Measured when this was wrong: 763 false reports
+    // agreeing BOTH ways. Measured when this was wrong: 763 false reports
     // across std/ against zero in strict.
     ctx.ok(&.{ "check", "--fast", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "OK: 7 declarations, 1 facts proved\n  \xe2\x80\x94 NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): specialize\n");
     // TWO LAZY CONSTRUCTS ARE SUBTRACTED FROM THAT REPORT, because neither is elaborated unless
