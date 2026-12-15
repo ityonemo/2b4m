@@ -1,6 +1,6 @@
 ---
 name: 2b4m-query
-description: Inspect and navigate a 2b4m proof corpus (.b4m files) with the `2b4m query` commands — outline a proof's structure, print a theorem's full source or one-line signature, trace an identifier to its origin across alias/import hops, fuzzy-search for a lemma by name/concept, or audit what a proof depends on (rules + cited axioms/theorems). Use these BEFORE grepping for anything that involves a proof's shape, a theorem's exact statement/binder-order, following an alias to another file, finding a lemma when you don't recall its name, or "which proofs use rule/lemma X" / "what does theorem X depend on". (To flag a proof's accelerated tactics — "is this fully kernel-checked, where does trust enter" — use `2b4m debug taint`, not a query.) For plain text searches (counts, listing declarations, raw label greps) prefer grep — these tools cover only what grep can't do cleanly.
+description: Inspect and navigate a 2b4m proof corpus (.b4m files) with the `2b4m query` commands — outline a proof's structure, print a fact's full source or one-line signature (theorem, lemma, exercise, axiom or hole), trace an identifier to its origin across alias/import hops, fuzzy-search for a lemma by name/concept, or audit what a proof depends on (rules + cited axioms/theorems). Use these BEFORE grepping for anything that involves a proof's shape, a theorem's exact statement/binder-order, following an alias to another file, finding a lemma when you don't recall its name, or "which proofs use rule/lemma X" / "what does theorem X depend on". (To flag a proof's accelerated tactics — "is this fully kernel-checked, where does trust enter" — use `2b4m debug taint`, not a query.) For plain text searches (counts, listing declarations, raw label greps) prefer grep — these tools cover only what grep can't do cleanly.
 ---
 
 # 2b4m query — navigating a proof corpus
@@ -61,16 +61,17 @@ theorem addZeroRight
   forall n: Nat; add(n, ZERO) = n
 ```
 
-### `2b4m query theorem <file> <name> [--sig]`
-The full verbatim source of one declaration — statement + `proof … qed` + its
-leading doc-comment. **Follows aliases across files** to the real proof; axioms
-are marked. `--sig` prints **just the statement** (kind + name + formula),
+### `2b4m query fact <file> <name> [--sig]`
+The full verbatim source of one fact — a theorem, lemma, exercise, axiom or hole:
+statement + `proof … qed` + its leading doc-comment. **Follows aliases across
+files** to the real declaration; an axiom or hole prints under a marker saying it
+is assumed (a cited hole names that it rests on its source). `--sig` prints **just the statement** (kind + name + formula),
 wrap-collapsed to one line — the fast way to read **binder order / arity before
 a `apply_at`** (its args are outermost-first, and the statement may wrap in
 source, so grep+head is unreliable).
 
 ```
-$ 2b4m query theorem std/peano/ordering.b4m multiplicationPreservesOrder --sig
+$ 2b4m query fact std/peano/ordering.b4m multiplicationPreservesOrder --sig
 theorem multiplicationPreservesOrder: forall n, m, factor: Nat; lessThan(n, m) -> lessThan(mul(succ(factor), n), mul(succ(factor), m))
 ```
 
@@ -88,7 +89,8 @@ addZeroRight
 ```
 
 ### `2b4m query search <path> <query>`
-Fuzzy-search theorem/axiom **names + statements**, and definition clauses (listed as
+Fuzzy-search fact **names + statements** (theorems, lemmas, exercises, axioms,
+holes), and definition clauses (listed as
 `definition(N) f: <clause>`, the way they are cited) — find a lemma by concept
 when you don't recall its name. `<path>` is a **directory** (every `.b4m` under
 it — corpus discovery) or a **file** (that file + everything it transitively
@@ -166,7 +168,7 @@ no accelerated tactics — every step is kernel-checked
 
 Writing a proof and need a lemma:
 1. `2b4m query search std <concept>` — find candidates by name/statement.
-2. `2b4m query theorem <file> <name> --sig` — read its exact statement + binder
+2. `2b4m query fact <file> <name> --sig` — read its exact statement + binder
    order before citing it in a `apply_at`.
 3. `2b4m query whereis <myfile> <name>` — if it's aliased, see where it really
    lives (and confirm it's reachable from your file's scope).

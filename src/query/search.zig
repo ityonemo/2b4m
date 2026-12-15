@@ -53,7 +53,7 @@ pub fn search(arena: Allocator, files: []const File, query: []const u8) Allocato
 
     var out: std.Io.Writer.Allocating = .init(arena);
     if (hits.items.len == 0) {
-        out.writer.print("no theorem or axiom matching '{s}'\n", .{query}) catch return error.OutOfMemory;
+        out.writer.print("no fact matching '{s}'\n", .{query}) catch return error.OutOfMemory;
         return .{ .text = try out.toOwnedSlice(), .ok = false };
     }
     for (hits.items) |h| {
@@ -72,7 +72,8 @@ fn lessThan(_: void, a: Hit, b: Hit) bool {
 
 const Candidate = struct { name: []const u8, name_off: u32, kind: []const u8, sig: []const u8 };
 
-/// A searchable declaration (theorem or axiom, incl. schemas) → its name +
+/// A searchable declaration (theorem, lemma, exercise, axiom or hole, incl. schemas, and a
+/// definition clause) → its name +
 /// one-line signature. Others (oper/pred/import/alias/…) are skipped.
 fn candidate(arena: Allocator, source: []const u8, clauses: *Clauses, decl: ast.Decl) Allocator.Error!?Candidate {
     const fact: ast.Fact, const kind: []const u8 = switch (decl) {
@@ -90,6 +91,11 @@ fn candidate(arena: Allocator, source: []const u8, clauses: *Clauses, decl: ast.
                 .kind = "definition",
                 .sig = try std.mem.concat(arena, u8, &.{ label, ": ", try span.formulaText(arena, source, clauseBody(f.formula)) }),
             } else .{ f, "axiom" },
+            .alias => return null,
+        },
+        // a hole (cited or bare) is assumed like an axiom, pending a proof.
+        .hole => |h| switch (h) {
+            .local => |f| .{ f, "hole" },
             .alias => return null,
         },
         else => return null,

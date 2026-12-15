@@ -190,7 +190,7 @@ pub fn addTests(
         \\
     );
 
-    // `query theorem <file> <name>`: the full source of the declaration,
+    // `query fact <file> <name>`: the full source of the declaration,
     // verbatim — leading doc-comment through `qed`. Pinned to real std
     // (brittle by design: a std edit to this theorem should break here).
     const std_theorem_text =
@@ -266,7 +266,7 @@ pub fn addTests(
         \\
     ;
 
-    ctx.ok(&.{ "query", "theorem", "std/peano.b4m", "addZeroRight" }, std_theorem_text);
+    ctx.ok(&.{ "query", "fact", "std/peano.b4m", "addZeroRight" }, std_theorem_text);
 
     // `debug model <file> <Name>`: a model's mapping surface grouped by source theory, and
     // the CHECKLIST — what that theory declares which this model never mentions. This is the
@@ -440,14 +440,25 @@ pub fn addTests(
 
     // an ALIAS (`theorem addZeroRight = peano.addZeroRight` in subtraction)
     // resolves across files to the real proof — identical output.
-    ctx.ok(&.{ "query", "theorem", "std/peano/subtraction.b4m", "addZeroRight" }, std_theorem_text);
+    ctx.ok(&.{ "query", "fact", "std/peano/subtraction.b4m", "addZeroRight" }, std_theorem_text);
 
     // a missing theorem: located error, exit 1
-    ctx.fail(&.{ "query", "theorem", "std/peano.b4m", "noSuchThing" }, "error: no theorem 'noSuchThing' in this file\n");
+    ctx.fail(&.{ "query", "fact", "std/peano.b4m", "noSuchThing" }, "error: no fact 'noSuchThing' in this file\n");
 
     // `--sig`: just the statement, wrap-collapsed to one line, alias-
     // followed. `induction` wraps across two lines in the source.
-    ctx.ok(&.{ "query", "theorem", "std/peano.b4m", "induction", "--sig" }, "axiom induction(prop(Nat)): prop(ZERO) -> (forall k: Nat; prop(k) -> prop(succ(k))) -> forall n: Nat; prop(n)\n");
+    ctx.ok(&.{ "query", "fact", "std/peano.b4m", "induction", "--sig" }, "axiom induction(prop(Nat)): prop(ZERO) -> (forall k: Nat; prop(k) -> prop(succ(k))) -> forall n: Nat; prop(n)\n");
+
+    // a HOLE prints under a marker saying it is assumed, a cited hole under its own; a `lemma` and
+    // an `exercise` print like a theorem; an alias to a hole follows to it; `search` lists holes.
+    const hole_text = "// hole — assumed, not yet proved\n// A placeholder for something unproved.\nhole aBareHole: p()\n";
+    ctx.ok(&.{ "query", "fact", "tests/cases/cli/query-fact/holes.b4m", "aBareHole" }, hole_text);
+    ctx.ok(&.{ "query", "fact", "tests/cases/cli/query-fact/holes.b4m", "aCitedHole" }, "// cited hole — assumed on the cited source's authority, no proof\nhole aCitedHole cites \"test: an external authority\": p()\n");
+    ctx.ok(&.{ "query", "fact", "tests/cases/cli/query-fact/holes.b4m", "aCitedHole", "--sig" }, "hole aCitedHole cites \"test: an external authority\": p()\n");
+    ctx.ok(&.{ "query", "fact", "tests/cases/cli/query-fact/holes.b4m", "aLemma" }, "// A theorem kept out of other files' reach.\nlemma aLemma: p()\nproof\n  @conclusion |\n    p()\n    [by cite aBareHole]\nqed\n");
+    ctx.ok(&.{ "query", "fact", "tests/cases/cli/query-fact/holes.b4m", "anExercise", "--sig" }, "exercise anExercise: p()\n");
+    ctx.ok(&.{ "query", "fact", "tests/cases/cli/query-fact/alias.b4m", "aliasedHole" }, hole_text);
+    ctx.ok(&.{ "query", "search", "tests/cases/cli/query-fact", "Hole" }, "tests/cases/cli/query-fact/holes.b4m:4:  hole aBareHole: p()\ntests/cases/cli/query-fact/holes.b4m:6:  hole aCitedHole cites \"test: an external authority\": p()\n");
 
     // `query whereis <file> <ident>`: trace an alias across files to its
     // origin. Pinned to real std (brittle by design). `sub` is a oper
@@ -484,7 +495,7 @@ pub fn addTests(
     );
 
     // no match: message + exit 1
-    ctx.fail(&.{ "query", "search", "tests/cases/cli/search_target.b4m", "zzznope" }, "no theorem or axiom matching 'zzznope'\n");
+    ctx.fail(&.{ "query", "search", "tests/cases/cli/search_target.b4m", "zzznope" }, "no fact matching 'zzznope'\n");
 
     // `query search <dir>` RECURSES. `sub/uses_base.b4m` appears only if the walk
     // descends — a single-level `iterate()` saw just the top-level files, which made

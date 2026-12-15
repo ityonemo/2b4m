@@ -964,7 +964,7 @@ test "library: a fact a model names as a discharger is USED, not unused" {
 test {
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(query.outline);
-    std.testing.refAllDecls(query.theorem);
+    std.testing.refAllDecls(query.fact);
     std.testing.refAllDecls(query.whereis);
     std.testing.refAllDecls(query.search);
     std.testing.refAllDecls(query.uses);

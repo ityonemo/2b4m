@@ -482,7 +482,7 @@ fn debugCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
 const query_usage =
     "usage: 2b4m query outline <file.b4m> [theorem]\n" ++
     "       2b4m query claims <file.b4m> [theorem]\n" ++
-    "       2b4m query theorem <file.b4m> <theorem> [--sig]\n" ++
+    "       2b4m query fact <file.b4m> <name> [--sig]\n" ++
     "       2b4m query whereis <file.b4m> <identifier>\n" ++
     "       2b4m query search <file.b4m|dir> <query>\n" ++
     "       2b4m query uses <file.b4m> [theorem]\n" ++
@@ -539,8 +539,8 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
         const result = try b4m.query.claims.claims(arena, file, thm);
         return emitQuery(result.text, result.ok);
     }
-    if (rest.len >= 1 and std.mem.eql(u8, rest[0], "theorem")) {
-        // `query theorem <file> <name> [--sig]` — --sig prints just the
+    if (rest.len >= 1 and std.mem.eql(u8, rest[0], "fact")) {
+        // `query fact <file> <name> [--sig]` — --sig prints just the
         // statement (kind + name + formula, one line), no proof body.
         var sig_only = false;
         var path: ?[]const u8 = null;
@@ -559,7 +559,7 @@ fn queryCommand(arena: std.mem.Allocator, std_root: []const u8, rest: []const [:
         const p = path orelse return fail(query_usage, .{});
         const n = name orelse return fail(query_usage, .{});
         const file = openQueryFile(&corpus, p) orelse return 1;
-        const result = try b4m.query.theorem.theorem(arena, file, n, corpus.fetch(), std_root, sig_only);
+        const result = try b4m.query.fact.fact(arena, file, n, corpus.fetch(), std_root, sig_only);
         return emitQuery(result.text, result.ok);
     }
     if (rest.len >= 1 and std.mem.eql(u8, rest[0], "whereis")) {
@@ -713,7 +713,7 @@ pub fn main(init: std.process.Init) !u8 {
             \\       2b4m debug model <file> [Name]
             \\       2b4m query outline <file.b4m> [theorem]
             \\       2b4m query claims <file.b4m> [theorem]
-            \\       2b4m query theorem <file.b4m> <theorem> [--sig]
+            \\       2b4m query fact <file.b4m> <name> [--sig]
             \\       2b4m query whereis <file.b4m> <identifier>
             \\       2b4m query search <file.b4m|dir> <query>
             \\       2b4m query uses <file.b4m> [theorem]
@@ -774,10 +774,10 @@ pub fn main(init: std.process.Init) !u8 {
             \\and which of each theory's declarations the model never mentions — the
             \\checklist to read when a transfer fails on an undischarged obligation.
             \\
-            \\debug taint flags, per proof, every step whose rule can fall back to
-            \\an accelerated verdict (arithmetic/tautology/polynomial/assoc_commut/
-            \\assoc/extensionality), at its file:line:col — where trust enters the proof; a
-            \\clean report means every step is kernel-checked.
+            \\debug taint flags, per proof, every step whose rule is a decision
+            \\tactic (arithmetic/tautology/polynomial/assoc_commut/assoc/
+            \\extensionality), at its file:line:col. It does not flag the other
+            \\words --fast trusts, so plain check is the guarantee.
             \\
             \\query outline prints a proof's structural skeleton: one line per
             \\step (bare label), with a header on steps that open a nesting
@@ -786,8 +786,9 @@ pub fn main(init: std.process.Init) !u8 {
             \\query claims is the same skeleton but shows each step's CLAIM
             \\FORMULA instead of its label — the propositions the proof
             \\establishes, label-free (block openers keep fix/assume/case headers).
-            \\query theorem prints the full source of one theorem (following
-            \\aliases across files to the real proof; axioms are marked).
+            \\query fact prints the full source of one fact — a theorem, lemma,
+            \\exercise, axiom or hole — following aliases across files to the real
+            \\declaration; an axiom or hole is marked as assumed.
             \\query whereis traces an identifier through every alias/import hop
             \\to its original definition (the file-chase as one command).
             \\query uses lists, per proof, the rules/tactics it invokes and the
@@ -831,7 +832,7 @@ pub fn main(init: std.process.Init) !u8 {
         return editCommand(arena, std_root, args[2..]);
     }
     const usage = "usage: 2b4m check [--fast | --fast-only W… | --fast-except W…] [--draft] [--axioms] [--library] [--trace-facts] [-j<n>] [--io-threads=<n>] [--sync-io] [--io-delay=<us>] <file.b4m | dir> [theorem]\n       2b4m fmt [--check] <file.b4m|.md>\n" ++
-        "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query theorem <file.b4m> <theorem> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
+        "       2b4m index <file.b4m>\n       2b4m edit rename|prune|replace|insert-step|insert-block|new-fact …\n       2b4m debug accelerant <file> <line | theorem step-label> [--model <Name>]…\n       2b4m debug taint <file> [theorem]\n       2b4m debug model <file> [Name]\n       2b4m query outline <file.b4m> [theorem]\n       2b4m query claims <file.b4m> [theorem]\n       2b4m query fact <file.b4m> <name> [--sig]\n       2b4m query whereis <file.b4m> <identifier>\n       2b4m query search <file.b4m|dir> <query>\n       2b4m query uses <file.b4m> [theorem]\n       2b4m query instance <file.b4m> <hash> [theorem]\n";
     if (args.len < 3 or !std.mem.eql(u8, args[1], "check")) {
         return fail(usage, .{});
     }

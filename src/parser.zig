@@ -2169,8 +2169,8 @@ pub const Parser = struct {
                 const formula = try self.parseExpr();
                 _ = try self.expect(.keyword_proof);
                 const steps = try self.parseSteps(.keyword_qed);
-                _ = try self.expect(.keyword_qed);
-                return .{ .theorem = .{ .local = .{ .fact = .{ .name = name, .formula = formula, .params = params, .visibility = visibility }, .steps = steps } } };
+                const qed = try self.expect(.keyword_qed);
+                return .{ .theorem = .{ .local = .{ .fact = .{ .name = name, .formula = formula, .params = params, .visibility = visibility }, .steps = steps, .qed = qed } } };
             },
             .keyword_model => {
                 _ = self.advance();

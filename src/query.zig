@@ -7,7 +7,7 @@
 
 pub const outline = @import("query/outline.zig");
 pub const claims = @import("query/claims.zig");
-pub const theorem = @import("query/theorem.zig");
+pub const fact = @import("query/fact.zig");
 pub const whereis = @import("query/whereis.zig");
 pub const search = @import("query/search.zig");
 pub const uses = @import("query/uses.zig");

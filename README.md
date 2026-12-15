@@ -121,7 +121,7 @@ examples/incorrect.b4m:39:41: error: modus_ponens: expected antecedent 'raining'
 2b4m fmt [--check] <file.b4m>
 2b4m debug accelerant <file> <line | theorem step-label>
 2b4m query outline  <file> [theorem]
-2b4m query theorem  <file> <name> [--sig]
+2b4m query fact     <file> <name> [--sig]
 2b4m query whereis  <file> <identifier>
 2b4m query search   <file|dir> <query>
 ```
@@ -162,13 +162,13 @@ across files*, or *finding a lemma by concept* when the name is fuzzy.
 
 - `query outline <file> [theorem]` — the proof **skeleton** (one line per step,
   with headers on `fix`/`assume`/`unpack`/`case`).
-- `query theorem <file> <name> [--sig]` — a declaration's full source, aliases
-  followed to the origin; `--sig` prints just the one-line statement (handy for
+- `query fact <file> <name> [--sig]` — a fact's full source (theorem, lemma, exercise,
+  axiom or hole), aliases followed to the origin; `--sig` prints just the one-line statement (handy for
   reading binder order before a `apply_at`).
 - `query whereis <file> <identifier>` — trace an identifier through every
   alias/import hop to its **origin**.
-- `query search <file|dir> <query>` — fuzzy-search theorem/axiom names +
-  statements and definition clauses (a directory searches the whole corpus; a file searches its
+- `query search <file|dir> <query>` — fuzzy-search fact names +
+  statements (theorems, lemmas, exercises, axioms, holes) and definition clauses (a directory searches the whole corpus; a file searches its
   transitive-import scope).
 - `query uses <file> [theorem]` — the **dependency audit**: per proof, the
   rules/tactics it invokes (with counts) and the axioms/theorems/schemas it

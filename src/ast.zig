@@ -359,7 +359,13 @@ pub const Axiom = union(enum) {
 };
 
 pub const Theorem = union(enum) {
-    local: struct { fact: Fact, steps: []const Step },
+    local: struct {
+        fact: Fact,
+        steps: []const Step,
+        /// the closing `qed` of a source-written proof, which ends the declaration's span;
+        /// null for a proof an accelerant or the prover generated
+        qed: ?Token = null,
+    },
     alias: Alias,
 };
 
