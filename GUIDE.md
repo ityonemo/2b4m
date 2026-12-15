@@ -1206,7 +1206,8 @@ membership obligation the transfer walks the witness term: a const cites its bas
 fact, a `fix`-bound variable uses its block guard, a composite `op(a, b)` applies
 `op`'s nominated closure and RECURSES on the guarded arguments. An UNCONDITIONAL
 source axiom mapped to itself is auto-WEAKENED (`∀a; P ⊢ ∀a; inH(a) -> P`), no
-hand-written relativized copy needed.
+hand-written relativized copy needed; a definition clause paired by `src.f <- f` is
+weakened the same way. The inserted steps are ordinary ones, and the kernel checks them.
 
 ```2b4m
 // the subgroup H ⊆ G is a group: map group's sort onto `Group where inH`, nominate

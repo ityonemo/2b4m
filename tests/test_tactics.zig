@@ -402,6 +402,8 @@ pub fn addTests(
     // a source theory could only be modeled onto a universal base. Complements the fixture
     // above, which works precisely BECAUSE its base sort is universal.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_refined_base.b4m" });
+    // a DEFINITION paired (`<-`) under a guarded model: the clause is cited weakened to the guard.
+    ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_definition.b4m" });
     // THE SUBSUMED-ANTECEDENT ARM of auto-weakening, the converse of the transfer above.
     // `std/permutation/symmetric.b4m` models the normal-subgroup theory onto A_n with the
     // ambient sort `SymPerm = Perm where hasFiniteSupport` over `Perm = Fn where invertible`.

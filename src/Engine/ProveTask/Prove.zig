@@ -1287,6 +1287,20 @@ pub fn conjunctPath(self: *Prove, tree: TermId, g: TermId, path: *std.ArrayList(
     return false;
 }
 
+/// Cite `stmt` for `goal`, weakening it when a model transfer relativized the claim: a fact holding
+/// UNCONDITIONALLY on the carrier derives the bare `∀v; …` where the step claims `∀v; guard(v) -> …`.
+/// Axioms, theorems and definition clauses all come through here: a clause paired under a guarded
+/// model is such a fact too.
+fn citeOrWeaken(self: *Prove, kb: kernel.BlockId, loc: u32, stmt: InternPool.Index, goal: TermId) Error!kernel.Justification {
+    if (self.model != InternPool.Index.none and self.model != .universe) {
+        const fact_f = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(stmt).fact.formula);
+        if (!self.pool.alphaEq(fact_f, goal)) {
+            if (try self.emitWeakening(kb, loc, stmt, fact_f, goal)) |just| return just;
+        }
+    }
+    return .{ .cite_ref = .{ .stmt = stmt, .loc = loc } };
+}
+
 /// AUTO-WEAKENING: prove a RELATIVIZED `goal = ∀v1; g11(v1) -> g12(v1) -> ∀v2; g21(v2) -> …
 /// -> Core` from a cited fact whose formula `fact_f = ∀v1; ∀v2; … -> Core` holds
 /// UNCONDITIONALLY (mapped to itself under a guarded model). Since `∀v;P ⊢ ∀v; guard(v)->P`,
@@ -3352,23 +3366,13 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
                 error.Recover => return self.fail(rtok.start, "'{s}' has no definition clause {d} (a definition block publishes one clause per arm, numbered from 0)", .{ self.text(rtok), arm }),
                 else => return err,
             };
-            return .{ .cite_ref = .{ .stmt = stmt, .loc = rtok.start } };
+            return self.citeOrWeaken(kb, rtok.start, stmt, goal);
         },
         .axiom, .theorem, .cite => {
             try self.wantRefs(c, 1);
             const stmt = try self.resolveFactRef(c.refs[0]);
             const loc = c.refs[0].start;
-            // AUTO-WEAKENING (model transfer): a source axiom holding UNCONDITIONALLY on the
-            // carrier, mapped to itself, has a RELATIVIZED step claim `∀v; guard(v) -> …` while
-            // the fact derives the bare `∀v; …`. Since `∀v; P ⊢ ∀v; guard(v) -> P`, synthesize the
-            // weakening (nested guarded `fix` + cite + multi-arg apply_at + generalize).
-            if (self.model != InternPool.Index.none and self.model != .universe) {
-                const fact_f = try self.pool.copyIn(self.ctx.interner, self.ctx.interner.keyOf(stmt).fact.formula);
-                if (!self.pool.alphaEq(fact_f, goal)) {
-                    if (try self.emitWeakening(kb, loc, stmt, fact_f, goal)) |just| return just;
-                }
-            }
-            return .{ .cite_ref = .{ .stmt = stmt, .loc = loc } };
+            return self.citeOrWeaken(kb, loc, stmt, goal);
         },
         .hypothesis, .predicate => {
             try self.wantRefs(c, 1);
