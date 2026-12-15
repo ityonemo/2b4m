@@ -195,10 +195,10 @@ pub fn addTests(
     // carries the whole coset/Lagrange corpus onto it and the divisibility corollary applies.
     ctx.okSilent(&.{ "check", "std/group/order-divides.b4m" });
 
-    // cyclic subgroups (std/cyclic.b4m, Judson §4.1): ⟨a⟩ = {a^k} as a membership
+    // cyclic subgroups (std/group/cyclic.b4m, Judson §4.1): ⟨a⟩ = {a^k} as a membership
     // predicate over a fixed generator const, proved a subgroup (identity/closure) and
     // the smallest one containing a (integer induction), plus cyclic ⇒ abelian.
-    ctx.okSilent(&.{ "check", "std/cyclic.b4m" });
+    ctx.okSilent(&.{ "check", "std/group/cyclic.b4m" });
 
     // order of a group element (std/group/order.b4m, Judson §4.1): the fixed-A/N form
     // proves a^k = e ⟺ n|k and ord(a^k) = n/gcd(k,n) (via euclidFromBezout); the
