@@ -1,11 +1,12 @@
 // std/power.b4m — the abstract POWER a^n, and its laws.
 //
-// Required of every carrier: an associative operation with an identity, and a power with `a^0 = E`. A
+// Required of every carrier: an associative operation with a left identity, and a power with `a^0 = E`. A
 // carrier maps its own, however it is defined.
 //
 // The rest is OPT-IN. A law needs it precisely when its proof cites it, and a carrier without it leaves
 // it out of its model:
-//   - `opIsCommutative`, for a power of a product;
+//   - `opIsCommutative`, for a power of a product. It also makes the identity a right identity;
+//   - `opIdentityRight`, for a carrier that is not commutative and has no inverses;
 //   - `powerSucc` and `induction`, for exponents that count up from zero (ℕ, or the nonnegative integers):
 //     `a^(n+1) = a^n · a`, the new factor on the RIGHT;
 //   - `inverse`, `powerStepsAboveZero`, `powerStepsBelowZero` and the arithmetic of a signed exponent, for
@@ -19,7 +20,6 @@ const E: Sort
 oper op(a: Sort, b: Sort) => Sort
 axiom opIsAssociative: forall a, b, c: Sort; op(op(a, b), c) = op(a, op(b, c))
 axiom opIdentityLeft: forall a: Sort; op(E, a) = a
-axiom opIdentityRight: forall a: Sort; op(a, E) = a
 
 // The exponent. It is a sort of its own, and a carrier maps it to ℕ or to ℤ.
 sort Index
@@ -38,6 +38,10 @@ axiom powerSucc: forall a: Sort; forall n: Index; power(a, succ(n)) = op(power(a
 
 // -- opt-in: commutativity -------------------------------------------------------------------------
 axiom opIsCommutative: forall a, b: Sort; op(a, b) = op(b, a)
+
+// -- opt-in: a right identity ------------------------------------------------------------------------
+// Commutativity gives it, and so do inverses, so only a carrier with neither assumes it.
+axiom opIdentityRight: forall a: Sort; op(a, E) = a
 
 // -- opt-in: exponents that count up from zero -----------------------------------------------------
 axiom induction(prop(Index)):
@@ -79,6 +83,8 @@ intheory powerOne
 intheory powerOfIdentity
 intheory powerAdd
 intheory powerMul
+intheory commutativePowerAdd
+intheory commutativePowerMul
 intheory powerCommutesWithItsBase
 intheory aCommutingFactorPassesAPower
 intheory powerOfACommutingProduct
@@ -154,140 +160,239 @@ proof
     [using instantiation induction((fun k: Index => power(E, k) = E)) base-case induction-step]
 qed
 
-// a^m · a^n = a^(m+n), by induction on n.
-theorem powerAdd: forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+// The next two laws need `a · E = a`. A monoid assumes it, and a commutative carrier has it from
+// `E · a = a`, so each law is proved with it as a premise and then read off for both.
+lemma inACommutativeCarrierTheIdentityIsRight: forall b: Sort; op(b, E) = b
 proof
-  @generalize-a |
-    fix a: Sort {
-      @generalize-m |
-        fix m: Index {
-          @zeroth-power |
-            power(a, ZERO) = E
-            [using specialize powerZero(a)]
-          @identity-drops |
-            op(power(a, m), E) = power(a, m)
-            [using specialize opIdentityRight(power(a, m))]
-          @zero-adds-nothing |
-            add(m, ZERO) = m
-            [using specialize addZeroRight(m)]
-          @base-case |
-            op(power(a, m), power(a, ZERO)) = power(a, add(m, ZERO))
-            [using simplify zeroth-power identity-drops zero-adds-nothing]
-          @generalize-k |
-            fix k: Index {
-              @given-at-k |
-                assume op(power(a, m), power(a, k)) = power(a, add(m, k)) {
-                  @inductive-hypothesis |
-                    op(power(a, m), power(a, k)) = power(a, add(m, k))
-                    [by hypothesis given-at-k]
-                  @right-factor-unfolds |
-                    power(a, succ(k)) = op(power(a, k), a)
-                    [using specialize powerSucc(a, k)]
-                  @the-product-unfolds |
-                    op(power(a, m), power(a, succ(k))) = op(power(a, m), op(power(a, k), a))
-                    [using simplify right-factor-unfolds]
-                  @the-product-regroups |
-                    op(power(a, m), op(power(a, k), a)) = op(op(power(a, m), power(a, k)), a)
-                    [using assoc(opIsAssociative)]
-                  @the-left-pair-folds |
-                    op(op(power(a, m), power(a, k)), a) = op(power(a, add(m, k)), a)
-                    [using simplify inductive-hypothesis]
-                  @the-total-unfolds |
-                    power(a, succ(add(m, k))) = op(power(a, add(m, k)), a)
-                    [using specialize powerSucc(a, add(m, k))]
-                  @the-exponent-steps |
-                    add(m, succ(k)) = succ(add(m, k))
-                    [using specialize addSuccRight(m, k)]
-                  @the-right-side |
-                    power(a, add(m, succ(k))) = op(power(a, add(m, k)), a)
-                    [using simplify the-exponent-steps the-total-unfolds]
-                  @conclusion-at-succ-k |
-                    op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
-                    [using chain the-product-unfolds the-product-regroups the-left-pair-folds the-right-side]
-                }
-              @conclusion-step |
-                op(power(a, m), power(a, k)) = power(a, add(m, k)) -> op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
-                [by discharge given-at-k]
-            }
-          @induction-step |
-            forall k: Index; op(power(a, m), power(a, k)) = power(a, add(m, k)) -> op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
-            [by generalize generalize-k]
-          @conclusion-for-every-n |
-            forall n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
-            [using instantiation induction((fun k: Index => op(power(a, m), power(a, k)) = power(a, add(m, k)))) base-case induction-step]
-        }
-      @conclusion-for-every-m |
-        forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
-        [by generalize generalize-m]
+  @generalize-b |
+    fix b: Sort {
+      @the-factors-swap |
+        op(b, E) = op(E, b)
+        [using specialize opIsCommutative(b, E)]
+      @the-identity-drops |
+        op(E, b) = b
+        [using specialize opIdentityLeft(b)]
+      @conclusion-at-b |
+        op(b, E) = b
+        [using chain the-factors-swap the-identity-drops]
     }
   @conclusion |
-    forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
-    [by generalize generalize-a]
+    forall b: Sort; op(b, E) = b
+    [by generalize generalize-b]
 qed
 
-// (a^m)^n = a^(m·n), by induction on n.
+lemma powersAddOverARightIdentity: (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n)))
+proof
+  @given-right-identity |
+    assume forall b: Sort; op(b, E) = b {
+      @the-identity-is-right |
+        forall b: Sort; op(b, E) = b
+        [by hypothesis given-right-identity]
+      @generalize-a |
+        fix a: Sort {
+          @generalize-m |
+            fix m: Index {
+              @zeroth-power |
+                power(a, ZERO) = E
+                [using specialize powerZero(a)]
+              @identity-drops |
+                op(power(a, m), E) = power(a, m)
+                [using specialize the-identity-is-right(power(a, m))]
+              @zero-adds-nothing |
+                add(m, ZERO) = m
+                [using specialize addZeroRight(m)]
+              @base-case |
+                op(power(a, m), power(a, ZERO)) = power(a, add(m, ZERO))
+                [using simplify zeroth-power identity-drops zero-adds-nothing]
+              @generalize-k |
+                fix k: Index {
+                  @given-at-k |
+                    assume op(power(a, m), power(a, k)) = power(a, add(m, k)) {
+                      @inductive-hypothesis |
+                        op(power(a, m), power(a, k)) = power(a, add(m, k))
+                        [by hypothesis given-at-k]
+                      @right-factor-unfolds |
+                        power(a, succ(k)) = op(power(a, k), a)
+                        [using specialize powerSucc(a, k)]
+                      @the-product-unfolds |
+                        op(power(a, m), power(a, succ(k))) = op(power(a, m), op(power(a, k), a))
+                        [using simplify right-factor-unfolds]
+                      @the-product-regroups |
+                        op(power(a, m), op(power(a, k), a)) = op(op(power(a, m), power(a, k)), a)
+                        [using assoc(opIsAssociative)]
+                      @the-left-pair-folds |
+                        op(op(power(a, m), power(a, k)), a) = op(power(a, add(m, k)), a)
+                        [using simplify inductive-hypothesis]
+                      @the-total-unfolds |
+                        power(a, succ(add(m, k))) = op(power(a, add(m, k)), a)
+                        [using specialize powerSucc(a, add(m, k))]
+                      @the-exponent-steps |
+                        add(m, succ(k)) = succ(add(m, k))
+                        [using specialize addSuccRight(m, k)]
+                      @the-right-side |
+                        power(a, add(m, succ(k))) = op(power(a, add(m, k)), a)
+                        [using simplify the-exponent-steps the-total-unfolds]
+                      @conclusion-at-succ-k |
+                        op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
+                        [using chain the-product-unfolds the-product-regroups the-left-pair-folds the-right-side]
+                    }
+                  @conclusion-step |
+                    op(power(a, m), power(a, k)) = power(a, add(m, k)) -> op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
+                    [by discharge given-at-k]
+                }
+              @induction-step |
+                forall k: Index; op(power(a, m), power(a, k)) = power(a, add(m, k)) -> op(power(a, m), power(a, succ(k))) = power(a, add(m, succ(k)))
+                [by generalize generalize-k]
+              @conclusion-for-every-n |
+                forall n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+                [using instantiation induction((fun k: Index => op(power(a, m), power(a, k)) = power(a, add(m, k)))) base-case induction-step]
+            }
+          @conclusion-for-every-m |
+            forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+            [by generalize generalize-m]
+        }
+      @conclusion |
+        forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+        [by generalize generalize-a]
+    }
+  @conclusion-given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n)))
+    [by discharge given-right-identity]
+qed
+
+lemma powersMultiplyOverARightIdentity: (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n)))
+proof
+  @given-right-identity |
+    assume forall b: Sort; op(b, E) = b {
+      @the-identity-is-right |
+        forall b: Sort; op(b, E) = b
+        [by hypothesis given-right-identity]
+      @the-sum-law-follows |
+        (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n)))
+        [by cite powersAddOverARightIdentity]
+      @the-sum-law |
+        forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+        [by modus_ponens the-sum-law-follows the-identity-is-right]
+      @generalize-a |
+        fix a: Sort {
+          @generalize-m |
+            fix m: Index {
+              @outer-zeroth-power |
+                power(power(a, m), ZERO) = E
+                [using specialize powerZero(power(a, m))]
+              @zeroth-power |
+                power(a, ZERO) = E
+                [using specialize powerZero(a)]
+              @zero-absorbs |
+                mul(m, ZERO) = ZERO
+                [using specialize mulZeroRight(m)]
+              @base-case |
+                power(power(a, m), ZERO) = power(a, mul(m, ZERO))
+                [using simplify outer-zeroth-power zeroth-power zero-absorbs]
+              @generalize-k |
+                fix k: Index {
+                  @given-at-k |
+                    assume power(power(a, m), k) = power(a, mul(m, k)) {
+                      @inductive-hypothesis |
+                        power(power(a, m), k) = power(a, mul(m, k))
+                        [by hypothesis given-at-k]
+                      @outer-unfolds |
+                        power(power(a, m), succ(k)) = op(power(power(a, m), k), power(a, m))
+                        [using specialize powerSucc(power(a, m), k)]
+                      @through-the-hypothesis |
+                        power(power(a, m), succ(k)) = op(power(a, mul(m, k)), power(a, m))
+                        [by rewrite inductive-hypothesis outer-unfolds]
+                      @exponents-add |
+                        op(power(a, mul(m, k)), power(a, m)) = power(a, add(mul(m, k), m))
+                        [using specialize the-sum-law(a, mul(m, k), m)]
+                      @the-exponent-steps |
+                        mul(m, succ(k)) = add(mul(m, k), m)
+                        [using specialize mulSuccRight(m, k)]
+                      @the-exponent-folds |
+                        power(a, add(mul(m, k), m)) = power(a, mul(m, succ(k)))
+                        [using simplify the-exponent-steps]
+                      @conclusion-at-succ-k |
+                        power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
+                        [using chain through-the-hypothesis exponents-add the-exponent-folds]
+                    }
+                  @conclusion-step |
+                    power(power(a, m), k) = power(a, mul(m, k)) -> power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
+                    [by discharge given-at-k]
+                }
+              @induction-step |
+                forall k: Index; power(power(a, m), k) = power(a, mul(m, k)) -> power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
+                [by generalize generalize-k]
+              @conclusion-for-every-n |
+                forall n: Index; power(power(a, m), n) = power(a, mul(m, n))
+                [using instantiation induction((fun k: Index => power(power(a, m), k) = power(a, mul(m, k)))) base-case induction-step]
+            }
+          @conclusion-for-every-m |
+            forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+            [by generalize generalize-m]
+        }
+      @conclusion |
+        forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+        [by generalize generalize-a]
+    }
+  @conclusion-given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n)))
+    [by discharge given-right-identity]
+qed
+
+// a^m · a^n = a^(m+n).
+theorem powerAdd: forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+proof
+  @the-identity-is-right |
+    forall b: Sort; op(b, E) = b
+    [by cite opIdentityRight]
+  @given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n)))
+    [by cite powersAddOverARightIdentity]
+  @conclusion |
+    forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+    [by modus_ponens given-a-right-identity the-identity-is-right]
+qed
+
+// a^m · a^n = a^(m+n), in a commutative carrier.
+theorem commutativePowerAdd: forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+proof
+  @the-identity-is-right |
+    forall b: Sort; op(b, E) = b
+    [by cite inACommutativeCarrierTheIdentityIsRight]
+  @given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n)))
+    [by cite powersAddOverARightIdentity]
+  @conclusion |
+    forall a: Sort; forall m, n: Index; op(power(a, m), power(a, n)) = power(a, add(m, n))
+    [by modus_ponens given-a-right-identity the-identity-is-right]
+qed
+
+// (a^m)^n = a^(m·n).
 theorem powerMul: forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
 proof
-  @generalize-a |
-    fix a: Sort {
-      @generalize-m |
-        fix m: Index {
-          @outer-zeroth-power |
-            power(power(a, m), ZERO) = E
-            [using specialize powerZero(power(a, m))]
-          @zeroth-power |
-            power(a, ZERO) = E
-            [using specialize powerZero(a)]
-          @zero-absorbs |
-            mul(m, ZERO) = ZERO
-            [using specialize mulZeroRight(m)]
-          @base-case |
-            power(power(a, m), ZERO) = power(a, mul(m, ZERO))
-            [using simplify outer-zeroth-power zeroth-power zero-absorbs]
-          @generalize-k |
-            fix k: Index {
-              @given-at-k |
-                assume power(power(a, m), k) = power(a, mul(m, k)) {
-                  @inductive-hypothesis |
-                    power(power(a, m), k) = power(a, mul(m, k))
-                    [by hypothesis given-at-k]
-                  @outer-unfolds |
-                    power(power(a, m), succ(k)) = op(power(power(a, m), k), power(a, m))
-                    [using specialize powerSucc(power(a, m), k)]
-                  @through-the-hypothesis |
-                    power(power(a, m), succ(k)) = op(power(a, mul(m, k)), power(a, m))
-                    [by rewrite inductive-hypothesis outer-unfolds]
-                  @exponents-add |
-                    op(power(a, mul(m, k)), power(a, m)) = power(a, add(mul(m, k), m))
-                    [using specialize powerAdd(a, mul(m, k), m)]
-                  @the-exponent-steps |
-                    mul(m, succ(k)) = add(mul(m, k), m)
-                    [using specialize mulSuccRight(m, k)]
-                  @the-exponent-folds |
-                    power(a, add(mul(m, k), m)) = power(a, mul(m, succ(k)))
-                    [using simplify the-exponent-steps]
-                  @conclusion-at-succ-k |
-                    power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
-                    [using chain through-the-hypothesis exponents-add the-exponent-folds]
-                }
-              @conclusion-step |
-                power(power(a, m), k) = power(a, mul(m, k)) -> power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
-                [by discharge given-at-k]
-            }
-          @induction-step |
-            forall k: Index; power(power(a, m), k) = power(a, mul(m, k)) -> power(power(a, m), succ(k)) = power(a, mul(m, succ(k)))
-            [by generalize generalize-k]
-          @conclusion-for-every-n |
-            forall n: Index; power(power(a, m), n) = power(a, mul(m, n))
-            [using instantiation induction((fun k: Index => power(power(a, m), k) = power(a, mul(m, k)))) base-case induction-step]
-        }
-      @conclusion-for-every-m |
-        forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
-        [by generalize generalize-m]
-    }
+  @the-identity-is-right |
+    forall b: Sort; op(b, E) = b
+    [by cite opIdentityRight]
+  @given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n)))
+    [by cite powersMultiplyOverARightIdentity]
   @conclusion |
     forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
-    [by generalize generalize-a]
+    [by modus_ponens given-a-right-identity the-identity-is-right]
+qed
+
+// (a^m)^n = a^(m·n), in a commutative carrier.
+theorem commutativePowerMul: forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+proof
+  @the-identity-is-right |
+    forall b: Sort; op(b, E) = b
+    [by cite inACommutativeCarrierTheIdentityIsRight]
+  @given-a-right-identity |
+    (forall b: Sort; op(b, E) = b) -> (forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n)))
+    [by cite powersMultiplyOverARightIdentity]
+  @conclusion |
+    forall a: Sort; forall m, n: Index; power(power(a, m), n) = power(a, mul(m, n))
+    [by modus_ponens given-a-right-identity the-identity-is-right]
 qed
 
 // If a and b commute, so do a^n and b.
@@ -497,29 +602,85 @@ proof
 qed
 
 // In a COMMUTATIVE monoid (this rests on `opIsCommutative`) every product splits: (a·b)^n = a^n · b^n.
-theorem powerOfProduct: forall a, b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
+theorem powerOfProduct: forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
 proof
-  @for-commuting-factors |
-    forall a, b: Sort; op(a, b) = op(b, a) -> (forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n)))
-    [by cite powerOfACommutingProduct]
-  @generalize-a |
-    fix a: Sort {
-      @generalize-b |
-        fix b: Sort {
-          @they-commute |
-            op(a, b) = op(b, a)
-            [using specialize opIsCommutative(a, b)]
-          @conclusion-for-every-n |
-            forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
-            [using specialize for-commuting-factors(a, b) they-commute]
+  @generalize-g |
+    fix g: Sort {
+      @generalize-h |
+        fix h: Sort {
+          // base case n = ZERO: (gh)^0 = E = op(E, E) = op(g^0, h^0).
+          @product-power-zero |
+            power(op(g, h), ZERO) = E
+            [using specialize powerZero(op(g, h))]
+          @g-power-zero |
+            power(g, ZERO) = E
+            [using specialize powerZero(g)]
+          @h-power-zero |
+            power(h, ZERO) = E
+            [using specialize powerZero(h)]
+          @identity-times-identity |
+            op(E, E) = E
+            [using specialize opIdentityLeft(E)]
+          @base-case |
+            power(op(g, h), ZERO) = op(power(g, ZERO), power(h, ZERO))
+            [using simplify product-power-zero identity-times-identity g-power-zero h-power-zero]
+
+          // -- successor step: from n=k to n=succ(k) ---------------------------
+          @successor-step |
+            fix k: Index {
+              @given-inductive-hypothesis |
+                assume power(op(g, h), k) = op(power(g, k), power(h, k)) {
+                  @inductive-hypothesis |
+                    power(op(g, h), k) = op(power(g, k), power(h, k))
+                    [by hypothesis given-inductive-hypothesis]
+                  // (gh)^(succ k) = op((gh)^k, gh) = op(op(g^k,h^k), op(g,h)).
+                  @product-power-unfolds |
+                    power(op(g, h), succ(k)) = op(power(op(g, h), k), op(g, h))
+                    [using specialize powerSucc(op(g, h), k)]
+                  // fold the IH into the unfolded product: op(op(g^k,h^k), op(g,h)).
+                  @product-with-inductive-hypothesis |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), power(h, k)), op(g, h))
+                    [by rewrite inductive-hypothesis product-power-unfolds]
+                  // regroup op(op(g^k,h^k), op(g,h)) = op(op(g^k,g), op(h^k,h)).
+                  @factors-regroup |
+                    op(op(power(g, k), power(h, k)), op(g, h)) = op(op(power(g, k), g), op(power(h, k), h))
+                    [using specialize opMiddleSwap(power(g, k), power(h, k), g, h)]
+                  @product-regrouped-by-base |
+                    power(op(g, h), succ(k)) = op(op(power(g, k), g), op(power(h, k), h))
+                    [by rewrite factors-regroup product-with-inductive-hypothesis]
+                  // g^(succ k) = op(g^k, g); h^(succ k) = op(h^k, h) — refold each base.
+                  @g-power-succ |
+                    power(g, succ(k)) = op(power(g, k), g)
+                    [using specialize powerSucc(g, k)]
+                  @h-power-succ |
+                    power(h, succ(k)) = op(power(h, k), h)
+                    [using specialize powerSucc(h, k)]
+                  @g-factor-refolded |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), op(power(h, k), h))
+                    [by rewrite g-power-succ product-regrouped-by-base]
+                  @conclusion-successor |
+                    power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                    [by rewrite h-power-succ g-factor-refolded]
+                }
+              @inductive-hypothesis-implies-successor |
+                power(op(g, h), k) = op(power(g, k), power(h, k)) -> power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+                [by discharge given-inductive-hypothesis]
+            }
+          @successor-step-all-k |
+            forall k: Index; power(op(g, h), k) = op(power(g, k), power(h, k)) -> power(op(g, h), succ(k)) = op(power(g, succ(k)), power(h, succ(k)))
+            [by generalize successor-step]
+
+          @product-power-distributes-over-all-n |
+            forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+            [using instantiation induction((fun n: Index => power(op(g, h), n) = op(power(g, n), power(h, n)))) base-case successor-step-all-k]
         }
-      @conclusion-for-every-b |
-        forall b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
-        [by generalize generalize-b]
+      @discharge-h |
+        forall h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+        [by generalize generalize-h]
     }
   @conclusion |
-    forall a, b: Sort; forall n: Index; power(op(a, b), n) = op(power(a, n), power(b, n))
-    [by generalize generalize-a]
+    forall g, h: Sort; forall n: Index; power(op(g, h), n) = op(power(g, n), power(h, n))
+    [by generalize generalize-g]
 qed
 
 // -- exponents that count both ways --------------------------------------------------------------------

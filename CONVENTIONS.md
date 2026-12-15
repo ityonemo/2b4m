@@ -49,8 +49,9 @@ transferred proofs say, and a reader sees which theory is being modelled. A line
 spelling alone. One model may map names from several theories; each is named at its own root.
 
 - **A theorem is discharged at its first alias.** A model cannot map a theorem where it is proved, so
-  a laws file names the facts its carriers supply (`fact mulOneRight = field.mulOneRight`), and the
-  model names that file: `field_power.mulOneRight <- mulOneRight`.
+  a laws file names the facts its carriers supply (`fact opIdentityRight = group.opIdentityRight`), and the
+  model names that file: `group_power.opIdentityRight <- opIdentityRight`. Needing one is a sign that the abstract
+  theory asks for more than its carriers assume.
 - **If the root does not have the name, ask whether it should.** A sort, symbol or law that carriers
   keep supplying through a theory further up usually belongs in the lower one.
 - **The exception is a source used in two roles**, where the root has two images and each alias takes
@@ -62,7 +63,9 @@ spelling alone. One model may map names from several theories; each is named at 
 - **Ask carriers for what they assume.** An abstract axiom that a carrier also has as an axiom, in the
   same form and handedness, is discharged directly. One that is a theorem there has to be supplied again
   by every carrier further down.
-
+  by every carrier further down. When carriers reach a fact from different axioms, prove the law with the
+  fact as a premise and read it off for each: `std/power.b4m` has `a · E = a` from a monoid's axiom or from
+  commutativity.
 ## Number carriers
 
 The carriers are `Nat`, `Int`, `Rat`, `Real` and `Complex`, never `N`, `Z`, `Q`, `R`, `C`.
