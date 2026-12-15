@@ -1171,8 +1171,8 @@ fn bindProofVar(self: *Prove, w: *Walk, b: ast.Binder) Error!BoundVar {
     // `<name>#<loc>` is fixed by the source instead. It still disambiguates every binder — two
     // binders cannot share a start offset — so distinct binders stay distinct, which is load
     // bearing: an instance keyed on an eigenvar mentions THAT variable in its statement, so two
-    // proofs binding different variables genuinely need two instances. See
-    // drafts/schema-hash-decode/, where collapsing them by position broke std/group/subgroup.b4m.
+    // proofs binding different variables genuinely need two instances. Collapsing them by
+    // position breaks std/group/subgroup.b4m.
     //
     // Same reasoning as `Schema.hashEntity`, which hashes `(name, loc)` for exactly this reason.
     //
@@ -3842,7 +3842,7 @@ test "freshNamedAt: a binder's name is keyed to its SOURCE OFFSET, independent o
     // This is the defect this test exists for. With `freshNamed` the two mints differed
     // (measured `a#2` vs `a#4` on a real proof), and that name reaches `Schema.instanceHash`
     // via `hashTerm`'s name-bytes branch — so one written instantiation minted two instances
-    // and the prover proved it twice. See drafts/schema-hash-decode/.
+    // and the prover proved it twice.
     const before = try p.freshNamedAt("a", 617);
     _ = try p.freshNamed("spacer");
     _ = try p.freshNamed("spacer");

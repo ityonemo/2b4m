@@ -332,8 +332,7 @@ right about interfaces sooner; it does not shrink the mountain.
 **Costs, all real:**
 - **A hole in `std/` poisons the library gate.** One hole anywhere under `std/` forces the
   whole `check std --library` sweep into `--draft`, blinding it to every other file. Keep
-  hole-bearing scaffolds OUTSIDE the library (this repo uses `drafts/`), and move them in
-  once filled. Bottom-up never pays this.
+  hole-bearing scaffolds OUTSIDE the library, and move them in once filled. Bottom-up never pays this.
 - **An UNCITED hole is invisible, not flagged.** Holes are disclosed by what *depends* on
   them, so a stub you never wire up is dead weight rather than a tracked to-do. Don't use
   holes as a task list; use them as load-bearing stubs.

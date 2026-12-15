@@ -296,7 +296,7 @@ declared under `std/` that no theorem there rests on, which is why 14 theories c
 add the example that uses it.
 
 **One hole anywhere under `std/` poisons the whole gate** — it forces the sweep into
-`--draft` and blinds it to every other file. Keep hole-bearing scaffolds in `drafts/` and
+`--draft` and blinds it to every other file. Keep hole-bearing scaffolds outside `std/` and
 move them in once filled.
 
 ## Before writing a new theorem: look for it

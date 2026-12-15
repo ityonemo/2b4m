@@ -908,8 +908,8 @@ Practical notes, from proving Judson's parity lemma this way (2026-09-29):
   helper set.
 - **A hole in a LIBRARY directory poisons its gate.** One hole anywhere under a directory
   checked with `--library` forces that whole sweep into `--draft`, which hides every other
-  file's problems. Keep hole-bearing scaffolds outside the library (this repo uses
-  `drafts/`) and move them in once filled.
+  file's problems. Keep hole-bearing scaffolds outside the library and move them in
+  once filled.
 - **An UNCITED hole is invisible.** Disclosure is driven by what DEPENDS on a hole, so a
   stub nothing cites is silently ignored rather than reported. Holes are load-bearing
   stubs, not a to-do list.
@@ -1982,8 +1982,7 @@ nothing untrusted enters. Under `--fast` the statement α-match still runs — a
 is not the transfer of the cited theorem fails in both modes — but the per-axiom
 OBLIGATION COVERAGE check does not. So a model that leaves some source axioms unmapped is
 **rejected** in strict mode when a cited transferred theorem depends on a missing
-obligation (named in the error), while `--fast` passes it provisionally
-(`drafts/accelerant-pruning/model-partial-accepted.b4m` is that case).
+obligation (named in the error), while `--fast` passes it provisionally.
 
 ### TACTIC: import
 

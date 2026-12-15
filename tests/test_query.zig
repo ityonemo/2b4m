@@ -541,7 +541,7 @@ pub fn addTests(
     // exports does nothing cite" must search the WIDER `ok/` for citers while still asking
     // only about `sub/` — so `base.b4m`'s own export is not a target here, even though the
     // scope walk reads that file in order to find citers in it. Conflating the two is what
-    // made `query cites std .` report `tests/` fixtures and `drafts/` as std hygiene findings.
+    // made `query cites std .` report `tests/` fixtures as std hygiene findings.
     ctx.ok(
         &.{ "query", "cites", "tests/cases/cli/directory-mode/ok/sub", "tests/cases/cli/directory-mode/ok" },
         \\tests/cases/cli/directory-mode/ok/sub/uses_base.b4m:stillEven: (uncited)

@@ -65,8 +65,7 @@ sort `Q`" and have the sort and its axioms come into being.
 
 Same shape, same cause: **`Seq` is re-postulated per carrier** (33 files declare a Seq-like
 sort or an `at`), and **`disequalityIsSymmetric` exists in four files**, once per sort, with
-no home. Measurement in `drafts/algebra-layering/README.md` (54 axioms below the abstract
-layer) and entry 17d.
+no home: 54 axioms sit below the abstract layer (entry 17d).
 
 **What would have saved the time on the ℚ[x] instance:** a `--library` check that a declared
 `oper` with no axiom mentioning it is flagged. `mulRatPoly` was mapped but LAWLESS, and nothing
@@ -1124,9 +1123,8 @@ relational characterisation was not the one `Fn` aliased. Aliasing `compose` dir
 `composeSelf` fixed that and made every remaining obligation a COMPOSITE closure fact, which
 `composeOfFunctionsIsAFunction` discharges. Uniformly dischargeable, just numerous.
 
-**ATTEMPTED, AND THE IDIOM IS SETTLED** (2026-11-27). Work parked at
-`drafts/reroot-function-wip.patch` — the carrier surface, `std/function.b4m` re-rooted, and
-`composeAssoc` converted as the reference case. Not on `main`: the pre-commit hook correctly
+**ATTEMPTED, AND THE IDIOM IS SETTLED** (2026-11-27). The work — the carrier surface, `std/function.b4m` re-rooted, and
+`composeAssoc` converted as the reference case — is not on `main`: the pre-commit hook correctly
 refuses a red `std`, and it should stay refusing.
 
 What the reference conversion settled, each learned by getting it wrong first:

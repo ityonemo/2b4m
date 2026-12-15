@@ -345,7 +345,7 @@ pub fn addTests(
     // block above its `fix` — which under the old `freshNamed` scheme renamed that eigenvar
     // (measured `a#2` vs `a#4`), changing the instance's address and proving one fact twice.
     // This fixture guards the eigenvar-argument path, which BOTH reverted attempts at the fix
-    // broke (std/group/subgroup.b4m, std/set/finite.b4m — see drafts/schema-hash-decode/). The
+    // broke (std/group/subgroup.b4m, std/set/finite.b4m). The
     // naming invariant itself is pinned by the `freshNamedAt` unit test in Prove.zig, since a
     // `.b4m` file cannot observe a hash.
     ctx.okSilent(&.{ "check", "tests/cases/syntax/binder_name_is_source_fixed.b4m" });
