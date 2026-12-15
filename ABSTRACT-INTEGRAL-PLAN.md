@@ -37,15 +37,15 @@ integral as a linear, additive, monotone functional.
 
 ## What transfers, measured against the one integral that exists
 
-`std/real/vector.b4m`'s seven theorems split:
+`std/real/vector.b4m`'s six theorems split:
 
 **Construction-independent (5)** — would move to the abstract theory:
 `theIntegralIsUnique`, `theIntegralIsTheValueIntegratedTo`, `aFunctionWithAnIntegralIsIntegrable`
 (the guarded-operation/relation pairing), `aPointwiseSumIntegratesToTheSum` (linearity),
 `theIntegralIsBoundedByTheBoundTimesTheWidth` (the basic estimate).
 
-**Riemann-specific (2)** — stay: `theFirstRiemannCellIsItsOwnSum`, `theAdditiveLeftSwap`
-(the empty Riemann sum is the axiom `theEmptyRiemannSumIsZero`).
+**Riemann-specific (1)** — stays: `theFirstRiemannCellIsItsOwnSum` (the empty Riemann sum is the
+axiom `theEmptyRiemannSumIsZero`). The file's `theAdditiveLeftSwap` is a `lemma`, local to it.
 
 **The existing linearity proof is not wasted** — under this architecture it stays exactly where
 it is and is re-aimed at a `<-` obligation instead of being an exported theorem. A re-pointing,

@@ -25,19 +25,18 @@ accelerant's generated certificate, so it wants a quiet tree. (j) is independent
 
 The audit surfaces:
 
-**(e) Audit the top-level docs.** Nine files at root, and the plan docs are the suspect ones —
-a delivered plan is worse than no plan, because it reads as outstanding work.
+**(e) Audit the top-level docs.** The plan docs and stray root files are settled: the three
+open plans (`ABSTRACT-INTEGRAL-PLAN.md`, `LOCAL-KEYWORD-PLAN.md`,
+`SORT-MODEL-SUBSORT-DISCIPLINE.md`) stay at the root by user ruling, since `design/` holds only
+as-built docs. What remains is the large documents:
 
 | file | size | status to establish |
 |---|---|---|
-| `GUIDE.md` | 138K | the language reference; audit for drift, not deletion |
-| `PAINPOINTS.md` | 138K | append-only log; check nothing live is buried |
-| `README.md` | 20K | |
-| `QUEUE.md` / `PINNED.md` | 18K / 21K | keep in sync, one home per item |
-| `EXP-SERIES-SHARED-PLAN.md` | 43K | **DELIVERED** — verified: all 7 trig axioms retired, `cexp` survives only as a deliberate alias. Delete it. |
-| `ABSTRACT-INTEGRAL-PLAN.md` | 6K | re-probe; step 1 is done, later steps are entry A |
-| `LOCAL-KEYWORD-PLAN.md` | 4K | memory `keyword-renames` says `local` is NOT started |
-| `SORT-MODEL-SUBSORT-DISCIPLINE.md` | 6K | parked by the user 2026-11-30, still open |
+| `GUIDE.md` | 148K | the language reference; audit for drift, not deletion |
+| `PAINPOINTS.md` | 149K | append-only log; check nothing live is buried |
+| `README.md` | 19K | |
+| `DEBUG.md` | 5K | engine-dev flags; check each still exists |
+| `QUEUE.md` / `PINNED.md` | 20K / 19K | keep in sync, one home per item |
 
 **(f) Create `AGENTS.md`** — it does not exist yet. NOTE THE EXISTING LAYOUT before adding a
 fourth place for instructions: `agents/` holds the canonical files (`2b4m-cheatsheet.md`,
