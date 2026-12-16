@@ -165,12 +165,11 @@ Three claims in this area that were wrong and are now measured:
 - **A sort alias does NOT pin against a model** — `alias-does-not-pin-against-model`;
   `std/function.b4m`'s header asserted otherwise and was corrected.
 - **Composed models DO work** and are gated (`tests/cases/model/composed/composed_ok.b4m`).
-  The narrow genuine failure is one SORT-INCOMPATIBLE chain, ℕ → ℤ's cut → ℚ's cut
-  (`expected sort 'Int', got 'Q'`). It is not a general ban on composition.
-- **A theorem-schema DOES cross a model with explicit args** — see PAINPOINTS entry 4, now
-  corrected. `std/rational/natural-wellordering.b4m`'s header still states the old flat
-  impossibility plus "the nested-composition limit", and wants narrowing to the actual sort
-  clash; its DECISION (prove on ℚ's own induction) stands either way.
+  The narrow genuine failure is one SORT-INCOMPATIBLE chain, such as ℕ → ℤ's cut → ℚ's cut
+  (`expected sort 'Int', got 'Rat'`). It is not a general ban on composition, and the middle
+  theorem can be named in the outer model's block at an ALIAS (`IntRatsAreInt` does).
+- **A theorem-schema DOES cross a model with explicit args** — see PAINPOINTS entry 4.
+  `std/rational/natural-wellordering.b4m` is built that way.
 
 ## 8. An abstract LINEARITY layer for continuity/differentiability — measured, DEFERRED
 

@@ -115,6 +115,8 @@ intheory addNegLeft
 intheory mulDistributesOverAddRight
 intheory negMulNeg
 intheory additiveInverseUnique
+intheory definitionOfSub
+intheory addingADifferenceRecoversTheMinuend
 intheory differenceOfSum
 intheory zeroDifferenceMeansEqual
 
@@ -199,15 +201,56 @@ model NonNegIntsAreNat {
   peano.induction <- nonnegInduction
 }
 
-// INVERSION: a nonnegative integer is 0 or the successor of a nonnegative — this
-// is ℕ's `zeroOrSucc` transferred onto the nonnegatives (the guarded model
-// relativizes both the ∀n and the ∃m binders with `nonneg`).
+// INVERSION: a nonnegative integer is 0 or the successor of a nonnegative. This is ℕ's
+// `zeroOrSucc`, proved by `nonnegInduction` rather than transferred from it: a proof that is
+// itself a transfer does not cross onto ℚ's integers (`IntRatsAreInt`).
 theorem nonnegCases:
   forall n: Int; nonneg(n) -> (n = ZERO or (exists m: Int; nonneg(m) and n = succ(m)))
 proof
+  @zero-is-itself |
+    ZERO = ZERO
+    [by reflexivity]
+  @base-case |
+    ZERO = ZERO or (exists m: Int; nonneg(m) and ZERO = succ(m))
+    [by either_lhs zero-is-itself]
+  @generalize-k |
+    fix k: Int {
+      @given-k-nonneg |
+        assume nonneg(k) {
+          @k-is-nonneg |
+            nonneg(k)
+            [by hypothesis given-k-nonneg]
+          @succ-k-is-itself |
+            succ(k) = succ(k)
+            [by reflexivity]
+          @k-is-a-witness |
+            nonneg(k) and succ(k) = succ(k)
+            [using tautology k-is-nonneg succ-k-is-itself]
+          @succ-k-is-a-successor |
+            exists m: Int; nonneg(m) and succ(k) = succ(m)
+            [by witness(k) k-is-a-witness]
+          @conclusion-successor-splits |
+            (k = ZERO or (exists m: Int; nonneg(m) and k = succ(m))) ->
+            (succ(k) = ZERO or (exists m: Int; nonneg(m) and succ(k) = succ(m)))
+            [using tautology succ-k-is-a-successor]
+        }
+      @k-nonneg-implies-the-step |
+        nonneg(k) ->
+        (k = ZERO or (exists m: Int; nonneg(m) and k = succ(m))) ->
+        (succ(k) = ZERO or (exists m: Int; nonneg(m) and succ(k) = succ(m)))
+        [by discharge given-k-nonneg]
+    }
+  @induction-step |
+    forall k: Int;
+      nonneg(k) ->
+      (k = ZERO or (exists m: Int; nonneg(m) and k = succ(m))) ->
+      (succ(k) = ZERO or (exists m: Int; nonneg(m) and succ(k) = succ(m)))
+    [by generalize generalize-k]
   @conclusion |
     forall n: Int; nonneg(n) -> (n = ZERO or (exists m: Int; nonneg(m) and n = succ(m)))
-    [using model(NonNegIntsAreNat) peano.zeroOrSucc]
+    [using instantiation nonnegInduction(
+      (fun x: Int => (x = ZERO or (exists m: Int; nonneg(m) and x = succ(m))))) base-case
+      induction-step]
 qed
 
 // -- glue lemmas, nonneg-first (NO bidirectional induction) -----------------
@@ -2670,27 +2713,98 @@ proof
     [using model(IntIsARing) ring.negMulNeg]
 qed
 
-// Uniqueness of the additive inverse over ℤ: n + m = 0 ⟹ m = −n, transferred
-// from the ring layer. The certified home for the recurring "cancel a common
-// prefix to a bare inverse" bookkeeping; `arithmetic` decides this shape but the
-// equation certifier declines isolating a bare neg leaf, so downstream sites cite
+// Uniqueness of the additive inverse over ℤ: n + m = 0 ⟹ m = −n, since
+// m = (−n + n) + m = −n + (n + m) = −n. Proved here rather than through the ring layer so that
+// it crosses onto ℚ's integers. `arithmetic` decides this shape but the equation certifier declines isolating a bare neg leaf, so downstream sites cite
 // it as `[using arithmetic fallback(additiveInverseUnique) <the n+m=0 premise>]`.
 theorem additiveInverseUnique: forall n, m: Int; add(n, m) = ZERO -> m = neg(n)
 proof
+  @generalize-n |
+    fix n: Int {
+      @generalize-m |
+        fix m: Int {
+          @given-sum-is-zero |
+            assume add(n, m) = ZERO {
+              @sum-is-zero |
+                add(n, m) = ZERO
+                [by hypothesis given-sum-is-zero]
+              @plus-nothing |
+                add(ZERO, m) = m
+                [using specialize addZeroLeft(m)]
+              @cancels |
+                add(neg(n), n) = ZERO
+                [using specialize addNegLeft(n)]
+              @reassociated |
+                add(add(neg(n), n), m) = add(neg(n), add(n, m))
+                [using specialize addIsAssociative(neg(n), n, m)]
+              @nothing-added |
+                add(neg(n), ZERO) = neg(n)
+                [using specialize addZeroRight(neg(n))]
+              @conclusion-m-is-the-negation |
+                m = neg(n)
+                [using chain plus-nothing cancels reassociated sum-is-zero nothing-added]
+            }
+          @sum-is-zero-implies-negation |
+            add(n, m) = ZERO -> m = neg(n)
+            [by discharge given-sum-is-zero]
+        }
+      @discharge-m |
+        forall m: Int; add(n, m) = ZERO -> m = neg(n)
+        [by generalize generalize-m]
+    }
   @conclusion |
     forall n, m: Int; add(n, m) = ZERO -> m = neg(n)
-    [using model(IntIsARing) ring.additiveInverseUnique]
+    [by generalize generalize-n]
 qed
 
 // -- subtraction: sub(n, m) = n + (-m) --------------------------------------
 // Over ℤ subtraction is TOTAL and trivial — just addition of the negation.
 // It lives here in the ring layer (it needs only `add`/`neg`), so every ℤ file
 // above sees it, and its ring-only facts are proven from the additive-inverse
-// algebra with no order or induction. Two are below; `sub(n,n) = ZERO` and
-// `add(n, sub(m,n)) = m` are not yet needed by anything, so they are not stated.
+// algebra with no order or induction.
 
 oper sub(n: Int, m: Int) => Int:
   sub(n, m) = add(n, neg(m)).
+
+// `sub`'s clause as a theorem, for the files above to re-export.
+theorem definitionOfSub: forall n, m: Int; sub(n, m) = add(n, neg(m))
+proof
+  @conclusion |
+    forall n, m: Int; sub(n, m) = add(n, neg(m))
+    [by definition(0) sub]
+qed
+
+// This is what turns a sign fact about m − n into an order fact about n and m (`trichotomy`).
+theorem addingADifferenceRecoversTheMinuend: forall n, m: Int; add(n, sub(m, n)) = m
+proof
+  @generalize-n |
+    fix n: Int {
+      @generalize-m |
+        fix m: Int {
+          @the-difference |
+            sub(m, n) = add(m, neg(n))
+            [using specialize definitionOfSub(m, n)]
+          @swapped |
+            add(n, add(m, neg(n))) = add(m, add(n, neg(n)))
+            [using specialize addLeftSwap(n, m, neg(n))]
+          @cancels |
+            add(n, neg(n)) = ZERO
+            [using specialize addNegRight(n)]
+          @plus-nothing |
+            add(m, ZERO) = m
+            [using specialize addZeroRight(m)]
+          @conclusion-recovers |
+            add(n, sub(m, n)) = m
+            [using chain the-difference swapped cancels plus-nothing]
+        }
+      @discharge-m |
+        forall m: Int; add(n, sub(m, n)) = m
+        [by generalize generalize-m]
+    }
+  @conclusion |
+    forall n, m: Int; add(n, sub(m, n)) = m
+    [by generalize generalize-n]
+qed
 
 theorem differenceOfSum: forall n: Int; forall m: Int; sub(add(n, m), m) = n
 proof

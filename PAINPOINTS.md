@@ -87,9 +87,8 @@ in. Outside one, the arg-free form is rejected with a message naming both fixes
   gives `expected sort 'Index', got 'Nat'`. The model is what remaps them, so the two features
   are not alternatives — the model is REQUIRED for a cross-sort use.
 
-`std/peano/indexed.b4m`'s `mappedListExists` and the ℚ copies of
-`nonnegWellOrdering`/`nonnegStrongInduction` may be recoverable this way: each needs a model
-onto the abstract source plus an args-carrying citation. Not probed at those sites.
+`std/rational/natural-wellordering.b4m` is the corpus example: ℤ's `nonnegWellOrdering` on ℚ's
+cut, its own schema parameter passed along as `(fun z: Rat => prop(z))`.
 
 ## 5. ℤ_n's modulus is a single `const N`, so there is no FAMILY of cyclic groups
 
@@ -241,8 +240,16 @@ The hardcoded rule set cites ring lemmas by well-known NAME with SOURCE-SPACE fo
 under a transfer the cite claims a guard-free universal while the resolved theorem is
 relativized. The hardcoded set makes this a design question, not a one-line fix.
 
-Not re-probed 2026-12-15 (it needs a transferred proof whose certificate cites a guarded ring
-lemma).
+`arithmetic`'s certificates do the same. The way through is to map the cited names at the ALIASES
+the source file writes, discharged by the target's unguarded facts; a `<-` at the theorem's own
+declaration is refused, one at an alias is not. `std/rational.b4m`'s
+`IntRatsAreInt` does this for `std/integer/divides.b4m`.
+
+**Map every rule the tactic can cite, not the ones one run cites.** A certificate sorts summands
+by interned symbol index, which follows the schedule, so the same step may cite `addNegLeft` in
+one run and `addNegRight` in the next. A model missing one of them passes most `check`s and fails
+the rest. The rule names are the string literals in `Arithmetic.zig`'s `pushAdditiveElim` and in
+`polycanon.zig`.
 
 ## 15. A model target must be a SYMBOL or a `define`, not an inline expression
 

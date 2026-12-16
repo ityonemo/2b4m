@@ -33,6 +33,7 @@
 
 theory field <<< "std/field.b4m"
 theory ordering <<< "std/field/ordering.b4m"
+theory group <<< "std/group.b4m"
 theory ring <<< "std/ring.b4m"
 theory ring_ordering <<< "std/ring/ordering.b4m"
 
@@ -40,11 +41,18 @@ theory ring_ordering <<< "std/ring/ordering.b4m"
 // their corpora transfer onto the `isInteger` / `isNatural` cuts of ℚ. ℚ does not
 // import a lower SORT — the integers/naturals are carved out of Rat itself.
 
-theory integer <<< "std/integer.b4m"
 theory peano <<< "std/peano.b4m"
+theory integer <<< "std/integer.b4m"
+
+// `IntRatsAreInt` maps names at the file that WRITES them: the order axioms where `ordering.b4m`
+// declares them, and the aliases `divides.b4m`'s own proofs cite. A line at the root `integer`
+// would not reach either. Theorems are cited through the root.
+
+theory integer_ordering <<< "std/integer/ordering.b4m"
+theory integer_divides <<< "std/integer/divides.b4m"
 theory units <<< "std/rational/units.b4m"
 theory rational_power <<< "std/rational/power.b4m"
-theory integer_ordering <<< "std/rational/integer-ordering.b4m"
+theory rational_integer_ordering <<< "std/rational/integer-ordering.b4m"
 theory natural_wellordering <<< "std/rational/natural-wellordering.b4m"
 
 sort Rat
@@ -1243,7 +1251,7 @@ qed
 // -- the integers as a CUT of ℚ + the guarded ℤ transfer model ---------------
 // `sort IntRats = Rat where isInteger` carves the integer subring as a refinement of
 // ℚ (its elements are rationals satisfying isInteger; its ops are ℚ's ops). The
-// guarded model `IntRatsAreInt` interprets std/integer.b4m's ℤ theory on this
+// guarded model `IntRatsAreInt` interprets ℤ's theory on this
 // cut — relativizing every ℤ binder to isInteger and every nonneg binder to
 // isNatural — so ℤ's whole theorem corpus transfers onto ℚ's integers. Cite it
 // with `[using model(IntRatsAreInt) integer.<thm>]`. (There is NO new arithmetic
@@ -1253,14 +1261,72 @@ qed
 
 sort IntRats = Rat where isInteger
 
+// -- facts the model names ----------------------------------------------------------------
+
+// x + (y + 1) = (x + y) + 1, reassociated.
+lemma addSuccRight: forall x, y: Rat; add(x, succ(y)) = succ(add(x, y))
+proof
+  @conclusion |
+    forall x, y: Rat; add(x, succ(y)) = succ(add(x, y))
+    [using simplify_quantified definitionOfSucc addIsAssociative]
+qed
+
+// x + (y − 1) = (x + y) − 1, reassociated.
+lemma addPrevRight: forall x, y: Rat; add(x, prev(y)) = prev(add(x, y))
+proof
+  @conclusion |
+    forall x, y: Rat; add(x, prev(y)) = prev(add(x, y))
+    [using simplify_quantified definitionOfPrev addIsAssociative]
+qed
+
+// x·(y + 1) = x·y + x, distributed.
+lemma mulSuccRight: forall x, y: Rat; mul(x, succ(y)) = add(mul(x, y), x)
+proof
+  @conclusion |
+    forall x, y: Rat; mul(x, succ(y)) = add(mul(x, y), x)
+    [using simplify_quantified definitionOfSucc mulDistributesOverAddLeft mulOneRight]
+qed
+
+// Subtraction's defining clause, as a named fact.
+lemma subtractionAddsTheNegation: forall x, y: Rat; sub(x, y) = add(x, neg(y))
+proof
+  @conclusion |
+    forall x, y: Rat; sub(x, y) = add(x, neg(y))
+    [by definition(0) sub]
+qed
+
+model RatIsAnAdditiveGroup {
+  group.Group: Rat
+  group.op: add
+  group.E: ZERO
+  group.inverse: neg
+  group.opIsAssociative <- addIsAssociative
+  group.opIdentityLeft <- addZeroLeft
+  group.opInverseLeft <- addNegLeft
+}
+
+// Cancellation of a common summand, which is a group law.
+lemma addCancelLeft: forall common, x, y: Rat; add(common, x) = add(common, y) -> x = y
+proof
+  @conclusion |
+    forall common, x, y: Rat; add(common, x) = add(common, y) -> x = y
+    [using model(RatIsAnAdditiveGroup) group.cancelLeft]
+qed
+
+// -- ℤ ON THE CUT -------------------------------------------------------------------------
+// The sort maps onto the REFINED sort `IntRats`, so every transferred quantifier carries its
+// `isInteger` guard.
+//
+// The lines below the two order axioms are not further assumptions. Each names a ℤ THEOREM at an
+// alias of it and discharges it by the same fact about all of ℚ, for one of two reasons:
+//   - `integer_divides`: `arithmetic` and `polynomial` steps there cite the name in a certificate
+//     that writes no guard, so only an unguarded statement fits. The lines cover every rule the
+//     two tactics can cite and the file aliases, not just those a run happens to cite: which of
+//     `addNegLeft` and `addNegRight` a certificate uses varies from run to run;
+//   - `integer`: ℤ proves it by a transfer of its own, which does not cross a second model.
 model IntRatsAreInt {
   integer.Int: IntRats
   integer.nonneg: isNatural
-  // MEMBERSHIP DISCHARGERS. The cut sort is refined, so every transferred theorem's binders
-  // relativize to `isInteger(...) ->` and each const/oper owes its membership: a CONST names a
-  // ground fact in parens, an OPER names closure facts after `-|`. Without these NOTHING
-  // transfers — a transferred proof's own `apply_at` leaks the guard it cannot discharge, e.g.
-  // `isInteger(neg(k))` inside integer.negNegNonneg.
   integer.ZERO: ZERO(zeroIsAnInteger)
   integer.ONE: ONE(oneIsAnInteger)
   integer.succ: succ -| succOfAnIntegerIsAnInteger
@@ -1269,6 +1335,7 @@ model IntRatsAreInt {
   integer.mul: mul -| isIntegerMul
   integer.neg: neg -| isIntegerNeg
   integer.sub: sub -| isIntegerSubClosed
+  integer.sub <- sub
   integer.prevSucc <- prevOfSucc
   integer.succPrev <- succOfPrev
   integer.oneIsSuccZero <- oneIsSuccZero
@@ -1286,6 +1353,52 @@ model IntRatsAreInt {
   integer.nonnegSuccNotZero <- isNaturalSuccNotZero
   integer.intCases <- integerCases
   integer.nonnegInduction <- naturalInductionOnInteger
+  integer_ordering.lessThan: lessThan
+  integer_ordering.aGapShowsLessThan <- rational_integer_ordering.aNonnegGapMakesItLess
+  integer_ordering.lessThanHasAGap <- rational_integer_ordering.theIntegersInRationalAreDiscrete
+  integer.addCancelLeft <- addCancelLeft
+  integer.additionPreservesOrder <- lessThanAddLeft
+  integer.lessOrEqualAntisymmetric <- lessOrEqualAntisymmetric
+  integer.lessOrEqualRefl <- lessOrEqualRefl
+  integer.lessOrEqualSplit <- lessOrEqualSplit
+  integer.lessThanAddCancelLeft <- lessThanAddCancelLeft
+  integer.lessThanIrreflexive <- lessThanIrreflexive
+  integer.lessThanToLessOrEqual <- lessThanToLessOrEqual
+  integer.lessThanTransitive <- lessThanTransitive
+  integer.mulNegLeft <- mulNegLeft
+  integer.negativeNegIsPositive <- negOfNegativeIsPositive
+  integer.trichotomy <- lessThanTrichotomy
+  integer_divides.addIsAssociative <- addIsAssociative
+  integer_divides.addIsCommutative <- addIsCommutative
+  integer_divides.addLeftSwap <- addLeftSwap
+  integer_divides.addNegLeft <- addNegLeft
+  integer_divides.addNegRight <- addNegRight
+  integer_divides.addPrevLeft <- addPrevLeft
+  integer_divides.addPrevRight <- addPrevRight
+  integer_divides.addSuccLeft <- addSuccLeft
+  integer_divides.addSuccRight <- addSuccRight
+  integer_divides.addZeroLeft <- addZeroLeft
+  integer_divides.addZeroRight <- addZeroRight
+  integer_divides.definitionOfSub <- subtractionAddsTheNegation
+  integer_divides.mulDistributesOverAddLeft <- mulDistributesOverAddLeft
+  integer_divides.mulDistributesOverAddRight <- mulDistributesOverAddRight
+  integer_divides.mulIsAssociative <- mulIsAssociative
+  integer_divides.mulIsCommutative <- mulIsCommutative
+  integer_divides.mulLeftSwap <- mulLeftSwap
+  integer_divides.mulNegRight <- mulNegRight
+  integer_divides.mulOneLeft <- mulOneLeft
+  integer_divides.mulOneRight <- mulOneRight
+  integer_divides.mulSuccLeft <- mulSuccLeft
+  integer_divides.mulSuccRight <- mulSuccRight
+  integer_divides.mulZeroLeft <- mulZeroLeft
+  integer_divides.mulZeroRight <- mulZeroRight
+  integer_divides.negAdd <- negAdd
+  integer_divides.negNeg <- negNeg
+  integer_divides.negSucc <- negSucc
+  integer_divides.negZero <- negZero
+  integer_divides.oneIsSuccZero <- oneIsSuccZero
+  integer_divides.prevSucc <- prevOfSucc
+  integer_divides.succPrev <- succOfPrev
 }
 
 // -- the naturals as a CUT of ℚ + the guarded ℕ transfer model ---------------
@@ -1325,16 +1438,11 @@ fact powerZero = rational_power.powerAtNaturalZero
 fact powerSucc = rational_power.powerAtNaturalSucc
 fact finiteOrderIsPlusOrMinusOne = units.finiteOrderIsPlusOrMinusOne
 fact oneIsNonzero = units.oneIsNonzero
-fact anIntegerDividingOneIsAUnit = integer_ordering.anIntegerDividingOneIsAUnit
-fact aNaturalIsZeroOrPositive = integer_ordering.aNaturalIsZeroOrPositive
-fact aNaturalIsBelowItsSuccessor = integer_ordering.aNaturalIsBelowItsSuccessor
-fact theNaturalSuccSplit = integer_ordering.theNaturalSuccSplit
-fact aPositiveIntegerIsNatural = integer_ordering.aPositiveIntegerIsNatural
-fact aPositiveIsNonzeroPredicate = integer_ordering.aPositiveIsNonzeroPredicate
-fact aPositiveNonUnitExceedsOne = integer_ordering.aPositiveNonUnitExceedsOne
-fact aProperFactorShrinksTheQuotient = integer_ordering.aProperFactorShrinksTheQuotient
-fact aPositiveIntegerIsAtLeastOne = integer_ordering.aPositiveIntegerIsAtLeastOne
-fact isNaturalMul = integer_ordering.isNaturalMul
+fact anIntegerDividingOneIsAUnit = rational_integer_ordering.anIntegerDividingOneIsAUnit
+fact aPositiveIntegerIsNatural = rational_integer_ordering.aPositiveIntegerIsNatural
+fact aPositiveIsNonzeroPredicate = rational_integer_ordering.aPositiveIsNonzeroPredicate
+fact aPositiveNonUnitExceedsOne = rational_integer_ordering.aPositiveNonUnitExceedsOne
+fact aProperFactorShrinksTheQuotient = rational_integer_ordering.aProperFactorShrinksTheQuotient
 fact naturalWellOrdering = natural_wellordering.naturalWellOrdering
 fact powerAtNaturalOfProduct = rational_power.powerAtNaturalOfProduct
 fact powerAtNaturalCancelsThePowerOfTheReciprocal = rational_power.powerAtNaturalCancelsThePowerOfTheReciprocal

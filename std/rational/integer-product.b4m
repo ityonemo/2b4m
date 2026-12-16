@@ -6,11 +6,11 @@
 // coefficient's denominator cancel.
 //
 // `std/integer/product.b4m` has exactly this over ℤ (`productUpTo`, `everyEntryDividesProduct`),
-// but its statements are over ℤ's own sorts. Reaching them at ℚ's `isInteger` cut would mean a
-// guarded transfer whose source proofs are nonneg-ℤ inductions; since the fact is a short
-// induction, it is proved DIRECTLY here instead — the same choice, for the same reason, as
-// `std/rational/integer-ordering.b4m`'s `anIntegerDividingOneIsAUnit`.
+// but over ℤ's own `Seq`, whose index is a nonneg integer. The fold here is indexed by ℕ, as a
+// polynomial's coefficients are, so the short induction is stated over that index.
 //
+// Divisibility itself is ℤ's: Euclid's lemma arrives through `IntRatsAreInt`
+// (`std/rational.b4m`).
 
 theory rational <<< "std/rational.b4m"
 theory peano <<< "std/peano.b4m"
@@ -18,6 +18,8 @@ theory ordering <<< "std/peano/ordering.b4m"
 theory rat_poly <<< "std/rational/polynomial.b4m"
 theory field_ordering <<< "std/field/ordering.b4m"
 theory integer_division <<< "std/rational/integer-division.b4m"
+theory integer <<< "std/integer.b4m"
+theory primes <<< "std/primes.b4m"
 
 sort Rat = rational.Rat
 sort Nat = peano.Nat
@@ -74,11 +76,6 @@ intheory theNumeratorDividesTheConstantTerm
 intheory theDenominatorDividesTheLeadingCoefficient
 intheory aPrimeDividingAProductDividesAFactor
 intheory thePrimeMissesOneConstantFactor
-
-axiom definitionOfDividesIntegrally:
-  forall d, n: Rat;
-    dividesIntegrally(d, n) iff
-    (exists cofactor: Rat; isInteger(cofactor) and n = rational.mul(d, cofactor))
 
 axiom definitionOfIsADenominatorFor:
   forall i: Nat; forall denominator: Rat;
@@ -227,11 +224,38 @@ qed
 // The one-entry product, from the shared fold theory.
 
 // -- divisibility on the cut --------------------------------------------------------------
-// `dividesOnTheCut(d, n)`: an integer quotient exists. Same reading as
-// `std/rational/polynomial.b4m`'s, written out here because a `define` is a macro and cannot
-// be imported.
+// An integer quotient exists: ℤ's `divides`, as it reads on the cut.
 
-pred dividesIntegrally(d: Rat, n: Rat)
+define dividesIntegrally(d, n) =
+  exists cofactor: Rat; isInteger(cofactor) and n = rational.mul(d, cofactor)
+
+// The definition read as a biconditional.
+lemma definitionOfDividesIntegrally:
+  forall d, n: Rat;
+    dividesIntegrally(d, n) iff
+    (exists cofactor: Rat; isInteger(cofactor) and n = rational.mul(d, cofactor))
+proof
+  @generalize-d |
+    fix d: Rat {
+      @generalize-n |
+        fix n: Rat {
+          @conclusion-unfolds |
+            dividesIntegrally(d, n) iff
+            (exists cofactor: Rat; isInteger(cofactor) and n = rational.mul(d, cofactor))
+            [using tautology]
+        }
+      @discharge-n |
+        forall n2: Rat;
+          dividesIntegrally(d, n2) iff
+          (exists cofactor: Rat; isInteger(cofactor) and n2 = rational.mul(d, cofactor))
+        [by generalize generalize-n]
+    }
+  @conclusion |
+    forall d, n: Rat;
+      dividesIntegrally(d, n) iff
+      (exists cofactor: Rat; isInteger(cofactor) and n = rational.mul(d, cofactor))
+    [by generalize generalize-d]
+qed
 
 // A product of integers is an integer: induction on the bound, using ℚ's `isIntegerMul`.
 lemma theProductOfIntegersIsAnInteger:
@@ -1549,14 +1573,8 @@ qed
 // a quantification over common divisors — "every integer dividing all of them divides ONE" —
 // so what must be produced is a divisor `d` of every entry such that the quotients have no
 // common factor beyond a unit. That is a weaker, purely relational obligation, and it is
-// stated and proved here on the cut, exactly as `std/rational/polynomial.b4m` states
-// divisibility and coprimality on the cut rather than transferring ℤ's.
-//
-// (Transferring ℤ's `lattice.gcdExists` was tried and does NOT work: its proof routes through
-// wellordering into `peano.zeroOrSucc`, whose own proof is a model transfer, so the chain
-// ℕ → ℤ's NonNegInts → ℚ's isInteger hits the nested-composition limit —
-// `std/peano.b4m:857: expected sort 'Int', got 'Rat'`. Same wall as `dividesOneImpliesUnit`,
-// same answer: prove it on the cut.)
+// stated and proved here directly. ℤ's `gcd` is an `oper` the cut does not interpret, so a fold
+// of gcds is not available.
 
 // `isACommonDivisorUpTo(d, s, n)` — d divides every entry below n.
 
@@ -10861,413 +10879,21 @@ proof
     [by generalize generalize-n]
 qed
 
-// -- A SUM OF MULTIPLES IS A MULTIPLE ------------------------------------------------------
-// `dividesAdd` on the cut: d | a and d | b give d | a + b, by distributing over the two
-// quotients. Needed by Euclid's Lemma below, which splits b into two d-multiples.
-lemma theSumOfMultiplesIsAMultiple:
-  forall d, a, b: Rat;
-    dividesIntegrally(d, a) -> dividesIntegrally(d, b) -> dividesIntegrally(d, rational.add(a, b))
-proof
-  @generalize-d |
-    fix d: Rat {
-      @generalize-a |
-        fix a: Rat {
-          @generalize-b |
-            fix b: Rat {
-              @given-both |
-                assume dividesIntegrally(d, a) and dividesIntegrally(d, b) {
-                  @both |
-                    dividesIntegrally(d, a) and dividesIntegrally(d, b)
-                    [by hypothesis given-both]
-                  @d-divides-a |
-                    dividesIntegrally(d, a)
-                    [by and_lhs both]
-                  @d-divides-b |
-                    dividesIntegrally(d, b)
-                    [by and_rhs both]
-                  @the-a-meaning |
-                    dividesIntegrally(d, a) iff
-                    (exists cofactor: Rat; isInteger(cofactor) and a = rational.mul(d, cofactor))
-                    [using specialize definitionOfDividesIntegrally(d, a)]
-                  @an-a-quotient-exists |
-                    exists cofactor: Rat; isInteger(cofactor) and a = rational.mul(d, cofactor)
-                    [using tautology the-a-meaning d-divides-a]
-                  @the-b-meaning |
-                    dividesIntegrally(d, b) iff
-                    (exists cofactor: Rat; isInteger(cofactor) and b = rational.mul(d, cofactor))
-                    [using specialize definitionOfDividesIntegrally(d, b)]
-                  @a-b-quotient-exists |
-                    exists cofactor: Rat; isInteger(cofactor) and b = rational.mul(d, cofactor)
-                    [using tautology the-b-meaning d-divides-b]
-                  @the-sum-divides |
-                    unpack cofactor_a: Rat from an-a-quotient-exists {
-                      @the-a-quotient |
-                        isInteger(cofactor_a) and a = rational.mul(d, cofactor_a)
-                        [by hypothesis the-sum-divides]
-                      @cofactor-a-is-an-integer |
-                        isInteger(cofactor_a)
-                        [by and_lhs the-a-quotient]
-                      @a-factors |
-                        a = rational.mul(d, cofactor_a)
-                        [by and_rhs the-a-quotient]
-                      @the-sum-divides-inner |
-                        unpack cofactor_b: Rat from a-b-quotient-exists {
-                          @the-b-quotient |
-                            isInteger(cofactor_b) and b = rational.mul(d, cofactor_b)
-                            [by hypothesis the-sum-divides-inner]
-                          @cofactor-b-is-an-integer |
-                            isInteger(cofactor_b)
-                            [by and_lhs the-b-quotient]
-                          @b-factors |
-                            b = rational.mul(d, cofactor_b)
-                            [by and_rhs the-b-quotient]
-                          @the-quotient-sum-is-an-integer |
-                            isInteger(rational.add(cofactor_a, cofactor_b))
-                            [using specialize rational.isIntegerAdd(cofactor_a, cofactor_b)
-                              cofactor-a-is-an-integer cofactor-b-is-an-integer]
-                          @the-sum-at-a |
-                            rational.add(a, b) = rational.add(rational.mul(d, cofactor_a), b)
-                            [by rewrite a-factors]
-                          @the-sum-factored |
-                            rational.add(a, b) =
-                              rational.add(rational.mul(d, cofactor_a), rational.mul(d, cofactor_b))
-                            [by rewrite b-factors the-sum-at-a]
-                          @the-distribution |
-                            rational.add(rational.mul(d, cofactor_a), rational.mul(d, cofactor_b)) =
-                              rational.mul(d, rational.add(cofactor_a, cofactor_b))
-                            [using polynomial(rational)]
-                          @the-sum-is-a-multiple |
-                            rational.add(a, b) =
-                              rational.mul(d, rational.add(cofactor_a, cofactor_b))
-                            [by rewrite the-distribution the-sum-factored]
-                          @the-sum-quotient-works |
-                            isInteger(rational.add(cofactor_a, cofactor_b)) and
-                            rational.add(a, b) =
-                              rational.mul(d, rational.add(cofactor_a, cofactor_b))
-                            [by both the-quotient-sum-is-an-integer the-sum-is-a-multiple]
-                          @a-sum-quotient-exists |
-                            exists cofactor: Rat;
-                              isInteger(cofactor) and rational.add(a, b) = rational.mul(d, cofactor)
-                            [by witness(rational.add(cofactor_a, cofactor_b))
-                              the-sum-quotient-works]
-                          @the-sum-meaning |
-                            dividesIntegrally(d, rational.add(a, b)) iff
-                            (exists cofactor: Rat;
-                               isInteger(cofactor) and
-                               rational.add(a, b) = rational.mul(d, cofactor))
-                            [using specialize definitionOfDividesIntegrally(d, rational.add(a, b))]
-                          @conclusion-the-sum-divides |
-                            dividesIntegrally(d, rational.add(a, b))
-                            [using tautology the-sum-meaning a-sum-quotient-exists]
-                        }
-                      @the-inner-exported |
-                        dividesIntegrally(d, rational.add(a, b))
-                        [by unpacked the-sum-divides-inner]
-                    }
-                  @conclusion-sum |
-                    dividesIntegrally(d, rational.add(a, b))
-                    [by unpacked the-sum-divides]
-                }
-              @the-implication |
-                (dividesIntegrally(d, a) and dividesIntegrally(d, b)) ->
-                dividesIntegrally(d, rational.add(a, b))
-                [by discharge given-both]
-              @curried |
-                dividesIntegrally(d, a) ->
-                dividesIntegrally(d, b) ->
-                dividesIntegrally(d, rational.add(a, b))
-                [using tautology the-implication]
-            }
-          @discharge-b |
-            forall b2: Rat;
-              dividesIntegrally(d, a) ->
-              dividesIntegrally(d, b2) ->
-              dividesIntegrally(d, rational.add(a, b2))
-            [by generalize generalize-b]
-        }
-      @discharge-a |
-        forall a2, b2: Rat;
-          dividesIntegrally(d, a2) ->
-          dividesIntegrally(d, b2) ->
-          dividesIntegrally(d, rational.add(a2, b2))
-        [by generalize generalize-a]
-    }
-  @conclusion |
-    forall d, a, b: Rat;
-      dividesIntegrally(d, a) -> dividesIntegrally(d, b) -> dividesIntegrally(d, rational.add(a, b))
-    [by generalize generalize-d]
-qed
-
 // -- EUCLID'S LEMMA ON THE CUT -------------------------------------------------------------
-// The Rational Root Theorem's two halves each need exactly this: from `d | a·b` and a Bézout
-// certificate for (d, a), conclude `d | b`.
-//
-// PROVED NATIVELY rather than transferred. ℤ has `euclidFromBezout` on 15 axioms that
-// `IntRatsAreInt` all maps — but its proof uses bare `[using polynomial]`, whose
-// hardcoded rule set cites ring lemmas by well-known name with SOURCE-SPACE formulas, so
-// under a transfer the cite's claim is guard-free while the resolved theorem is relativized:
-//   step claims 'forall b1,b2,b3; mul(b1, add(b2, b3)) = …'
-//   but the theorem derives 'forall a; isInteger(a) -> … '
-// ℚ has all this ring algebra natively, so `polynomial(rational)` resolves locally and the
-// three rearrangements cost nothing.
-//
-// The Bézout CERTIFICATE is a hypothesis, not a construction — which is the whole point: it
-// keeps this off `gcd`/`div`/`mod`, none of which the cut has.
+
+// From `d | a·b` and a Bézout certificate for (d, a), conclude `d | b`: ℤ's `euclidFromBezout`.
 lemma euclidFromBezoutOnTheCut:
-  forall d, a, b, x, y: Rat;
-    isInteger(d) ->
-    isInteger(a) ->
-    isInteger(b) ->
-    isInteger(x) ->
-    isInteger(y) ->
+  forall d, a, b, x, y: rational.IntRats;
     rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE ->
     dividesIntegrally(d, rational.mul(a, b)) ->
     dividesIntegrally(d, b)
 proof
-  @generalize-d |
-    fix d: Rat {
-      @generalize-a |
-        fix a: Rat {
-          @generalize-b |
-            fix b: Rat {
-              @generalize-x |
-                fix x: Rat {
-                  @generalize-y |
-                    fix y: Rat {
-                      @given-the-setup |
-                        assume isInteger(d) and
-                          isInteger(a) and
-                          isInteger(b) and
-                          isInteger(x) and
-                          isInteger(y) and
-                          rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE and
-                          dividesIntegrally(d, rational.mul(a, b)) {
-                          @the-setup |
-                            isInteger(d) and
-                            isInteger(a) and
-                            isInteger(b) and
-                            isInteger(x) and
-                            isInteger(y) and
-                            rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE and
-                            dividesIntegrally(d, rational.mul(a, b))
-                            [by hypothesis given-the-setup]
-                          @b-is-an-integer |
-                            isInteger(b)
-                            [using tautology the-setup]
-                          @x-is-an-integer |
-                            isInteger(x)
-                            [using tautology the-setup]
-                          @y-is-an-integer |
-                            isInteger(y)
-                            [using tautology the-setup]
-                          @bezout |
-                            rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE
-                            [using tautology the-setup]
-                          @d-divides-ab |
-                            dividesIntegrally(d, rational.mul(a, b))
-                            [using tautology the-setup]
-                          // b = b·1 = b·(dx + ay) = b·d·x + b·a·y
-                          @one-is-bezout |
-                            ONE = rational.add(rational.mul(d, x), rational.mul(a, y))
-                            [by symmetry bezout]
-                          @b-is-mul-one |
-                            b = rational.mul(b, ONE)
-                            [using polynomial(rational)]
-                          @b-times-bezout |
-                            b =
-                              rational.mul(b, rational.add(rational.mul(d, x), rational.mul(a, y)))
-                            [by rewrite one-is-bezout b-is-mul-one]
-                          @b-distributes |
-                            rational.mul(b, rational.add(rational.mul(d, x), rational.mul(a, y))) =
-                              rational.add(rational.mul(d, rational.mul(b, x)),
-                                rational.mul(rational.mul(a, b), y))
-                            [using polynomial(rational)]
-                          @b-expands |
-                            b =
-                              rational.add(rational.mul(d, rational.mul(b, x)),
-                                rational.mul(rational.mul(a, b), y))
-                            [by rewrite b-distributes b-times-bezout]
-                          // d divides the first summand: it IS d · (b·x)
-                          @wr-is-an-integer |
-                            isInteger(rational.mul(b, x))
-                            [using specialize rational.isIntegerMul(b, x) b-is-an-integer
-                              x-is-an-integer]
-                          @the-first-divides-meaning |
-                            dividesIntegrally(d, rational.mul(d, rational.mul(b, x))) iff
-                            (exists cofactor: Rat;
-                               isInteger(cofactor) and
-                               rational.mul(d, rational.mul(b, x)) = rational.mul(d, cofactor))
-                            [using specialize definitionOfDividesIntegrally(d,
-                              rational.mul(d, rational.mul(b, x)))]
-                          @the-first-is-itself |
-                            rational.mul(d, rational.mul(b, x)) =
-                              rational.mul(d, rational.mul(b, x))
-                            [by reflexivity]
-                          @the-first-quotient-works |
-                            isInteger(rational.mul(b, x)) and
-                            rational.mul(d, rational.mul(b, x)) =
-                              rational.mul(d, rational.mul(b, x))
-                            [by both wr-is-an-integer the-first-is-itself]
-                          @a-first-quotient-exists |
-                            exists cofactor: Rat;
-                              isInteger(cofactor) and
-                              rational.mul(d, rational.mul(b, x)) = rational.mul(d, cofactor)
-                            [by witness(rational.mul(b, x)) the-first-quotient-works]
-                          @d-divides-first |
-                            dividesIntegrally(d, rational.mul(d, rational.mul(b, x)))
-                            [using tautology the-first-divides-meaning a-first-quotient-exists]
-                          // d divides the second summand: d | a·b, so d | (a·b)·y
-                          @the-vw-divides-meaning |
-                            dividesIntegrally(d, rational.mul(a, b)) iff
-                            (exists cofactor: Rat;
-                               isInteger(cofactor) and
-                               rational.mul(a, b) = rational.mul(d, cofactor))
-                            [using specialize definitionOfDividesIntegrally(d, rational.mul(a, b))]
-                          @a-vw-quotient-exists |
-                            exists cofactor: Rat;
-                              isInteger(cofactor) and rational.mul(a, b) = rational.mul(d, cofactor)
-                            [using tautology the-vw-divides-meaning d-divides-ab]
-                          @d-divides-second-unpacked |
-                            unpack cofactor: Rat from a-vw-quotient-exists {
-                              @the-vw-quotient |
-                                isInteger(cofactor) and
-                                rational.mul(a, b) = rational.mul(d, cofactor)
-                                [by hypothesis d-divides-second-unpacked]
-                              @cofactor-is-an-integer |
-                                isInteger(cofactor)
-                                [by and_lhs the-vw-quotient]
-                              @vw-factors |
-                                rational.mul(a, b) = rational.mul(d, cofactor)
-                                [by and_rhs the-vw-quotient]
-                              @ks-is-an-integer |
-                                isInteger(rational.mul(cofactor, y))
-                                [using specialize rational.isIntegerMul(cofactor, y)
-                                  cofactor-is-an-integer y-is-an-integer]
-                              @the-second-regrouped |
-                                rational.mul(rational.mul(d, cofactor), y) =
-                                  rational.mul(d, rational.mul(cofactor, y))
-                                [using polynomial(rational)]
-                              @the-second-factors |
-                                rational.mul(rational.mul(a, b), y) =
-                                  rational.mul(d, rational.mul(cofactor, y))
-                                [by rewrite vw-factors the-second-regrouped]
-                              @the-second-quotient-works |
-                                isInteger(rational.mul(cofactor, y)) and
-                                rational.mul(rational.mul(a, b), y) =
-                                  rational.mul(d, rational.mul(cofactor, y))
-                                [by both ks-is-an-integer the-second-factors]
-                              @a-second-quotient-exists |
-                                exists cofactor2: Rat;
-                                  isInteger(cofactor2) and
-                                  rational.mul(rational.mul(a, b), y) = rational.mul(d, cofactor2)
-                                [by witness(rational.mul(cofactor, y)) the-second-quotient-works]
-                              @the-second-divides-meaning |
-                                dividesIntegrally(d, rational.mul(rational.mul(a, b), y)) iff
-                                (exists cofactor2: Rat;
-                                   isInteger(cofactor2) and
-                                   rational.mul(rational.mul(a, b), y) = rational.mul(d, cofactor2))
-                                [using specialize definitionOfDividesIntegrally(d,
-                                  rational.mul(rational.mul(a, b), y))]
-                              @conclusion-d-divides-second |
-                                dividesIntegrally(d, rational.mul(rational.mul(a, b), y))
-                                [using tautology the-second-divides-meaning
-                                  a-second-quotient-exists]
-                            }
-                          @d-divides-second |
-                            dividesIntegrally(d, rational.mul(rational.mul(a, b), y))
-                            [by unpacked d-divides-second-unpacked]
-                          // d divides the sum, which IS b
-                          @d-divides-sum |
-                            dividesIntegrally(d,
-                              rational.add(rational.mul(d, rational.mul(b, x)),
-                                rational.mul(rational.mul(a, b), y)))
-                            [using specialize theSumOfMultiplesIsAMultiple(d,
-                              rational.mul(d, rational.mul(b, x)),
-                              rational.mul(rational.mul(a, b), y)) d-divides-first d-divides-second]
-                          @conclusion-d-divides-b |
-                            dividesIntegrally(d, b)
-                            [by rewrite b-expands d-divides-sum]
-                        }
-                      @the-implication |
-                        (isInteger(d) and
-                         isInteger(a) and
-                         isInteger(b) and
-                         isInteger(x) and
-                         isInteger(y) and
-                         rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE and
-                         dividesIntegrally(d, rational.mul(a, b))) ->
-                        dividesIntegrally(d, b)
-                        [by discharge given-the-setup]
-                      @curried |
-                        isInteger(d) ->
-                        isInteger(a) ->
-                        isInteger(b) ->
-                        isInteger(x) ->
-                        isInteger(y) ->
-                        rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE ->
-                        dividesIntegrally(d, rational.mul(a, b)) ->
-                        dividesIntegrally(d, b)
-                        [using tautology the-implication]
-                    }
-                  @discharge-y |
-                    forall y2: Rat;
-                      isInteger(d) ->
-                      isInteger(a) ->
-                      isInteger(b) ->
-                      isInteger(x) ->
-                      isInteger(y2) ->
-                      rational.add(rational.mul(d, x), rational.mul(a, y2)) = ONE ->
-                      dividesIntegrally(d, rational.mul(a, b)) ->
-                      dividesIntegrally(d, b)
-                    [by generalize generalize-y]
-                }
-              @discharge-x |
-                forall x2, y2: Rat;
-                  isInteger(d) ->
-                  isInteger(a) ->
-                  isInteger(b) ->
-                  isInteger(x2) ->
-                  isInteger(y2) ->
-                  rational.add(rational.mul(d, x2), rational.mul(a, y2)) = ONE ->
-                  dividesIntegrally(d, rational.mul(a, b)) ->
-                  dividesIntegrally(d, b)
-                [by generalize generalize-x]
-            }
-          @discharge-b |
-            forall b2: Rat; forall x2, y2: Rat;
-              isInteger(d) ->
-              isInteger(a) ->
-              isInteger(b2) ->
-              isInteger(x2) ->
-              isInteger(y2) ->
-              rational.add(rational.mul(d, x2), rational.mul(a, y2)) = ONE ->
-              dividesIntegrally(d, rational.mul(a, b2)) ->
-              dividesIntegrally(d, b2)
-            [by generalize generalize-b]
-        }
-      @discharge-a |
-        forall a2, b2: Rat; forall x2, y2: Rat;
-          isInteger(d) ->
-          isInteger(a2) ->
-          isInteger(b2) ->
-          isInteger(x2) ->
-          isInteger(y2) ->
-          rational.add(rational.mul(d, x2), rational.mul(a2, y2)) = ONE ->
-          dividesIntegrally(d, rational.mul(a2, b2)) ->
-          dividesIntegrally(d, b2)
-        [by generalize generalize-a]
-    }
   @conclusion |
-    forall d, a, b, x, y: Rat;
-      isInteger(d) ->
-      isInteger(a) ->
-      isInteger(b) ->
-      isInteger(x) ->
-      isInteger(y) ->
+    forall d, a, b, x, y: rational.IntRats;
       rational.add(rational.mul(d, x), rational.mul(a, y)) = ONE ->
       dividesIntegrally(d, rational.mul(a, b)) ->
       dividesIntegrally(d, b)
-    [by generalize generalize-d]
+    [using model(rational.IntRatsAreInt) integer.euclidFromBezout]
 qed
 
 // -- COPRIME TO A POWER --------------------------------------------------------------------
@@ -11840,6 +11466,13 @@ proof
                       @the-cleared-sum-vanishes |
                         rat_poly.clearedSum(p, numerator, denominator, succNat(n)) = ZERO
                         [using tautology the-setup]
+                      @numerator-is-nonzero |
+                        rational.nonzero(numerator)
+                        [using specialize rational.aPositiveIsNonzeroPredicate(numerator)
+                          numerator-is-positive]
+                      @denominator-is-nonzero |
+                        rational.nonzero(denominator)
+                        [using tautology the-setup]
                       // Bézout for (numerator, denominator), from the quantified coprimality
                       @the-certificate-exists |
                         exists numerator2, denominator2: Rat;
@@ -11849,8 +11482,8 @@ proof
                             rational.mul(denominator, denominator2)) =
                             ONE
                         [using specialize integer_division.bezoutOnTheCut(numerator, denominator)
-                          numerator-is-an-integer denominator-is-an-integer numerator-is-positive
-                          the-coprimality]
+                          numerator-is-an-integer denominator-is-an-integer numerator-is-nonzero
+                          denominator-is-nonzero the-coprimality]
                       // the constant-term split
                       @the-split-exists |
                         exists quotient: Rat;
@@ -12524,35 +12157,37 @@ proof
                         dividesIntegrally(denominator,
                           rational.mul(rat_poly.power(numerator, n), rat_poly.coeff(p, n)))
                         [by rewrite the-commuted-product denominator-divides-the-leading-term]
-                      // Bézout for (denominator, numerator): the coprimality is symmetric in the
-                      // quantified reading, so it feeds with the roles swapped
+                      @numerator-is-nonzero |
+                        rational.nonzero(numerator)
+                        [using specialize rational.aPositiveIsNonzeroPredicate(numerator)
+                          numerator-is-positive]
                       @the-certificate-exists |
-                        exists denominator2, numerator2: Rat;
-                          isInteger(denominator2) and
+                        exists numerator2, denominator2: Rat;
                           isInteger(numerator2) and
-                          rational.add(rational.mul(denominator, denominator2),
-                            rational.mul(numerator, numerator2)) =
+                          isInteger(denominator2) and
+                          rational.add(rational.mul(numerator, numerator2),
+                            rational.mul(denominator, denominator2)) =
                             ONE
-                        [using specialize integer_division.bezoutOnTheCutSwapped(denominator,
-                          numerator) denominator-is-an-integer numerator-is-an-integer
-                          numerator-is-positive the-coprimality]
+                        [using specialize integer_division.bezoutOnTheCut(numerator, denominator)
+                          numerator-is-an-integer denominator-is-an-integer numerator-is-nonzero
+                          denominator-is-nonzero the-coprimality]
                       @conclusion-with-the-certificate |
-                        unpack denominator_coefficient: Rat from the-certificate-exists {
-                          @the-numerator-coefficient-exists |
-                            exists numerator2: Rat;
-                              isInteger(denominator_coefficient) and
-                              isInteger(numerator2) and
-                              rational.add(rational.mul(denominator, denominator_coefficient),
-                                rational.mul(numerator, numerator2)) =
+                        unpack numerator_coefficient: Rat from the-certificate-exists {
+                          @the-denominator-coefficient-exists |
+                            exists denominator2: Rat;
+                              isInteger(numerator_coefficient) and
+                              isInteger(denominator2) and
+                              rational.add(rational.mul(numerator, numerator_coefficient),
+                                rational.mul(denominator, denominator2)) =
                                 ONE
                             [by hypothesis conclusion-with-the-certificate]
                           @conclusion-with-both |
-                            unpack numerator_coefficient: Rat from the-numerator-coefficient-exists {
+                            unpack denominator_coefficient: Rat from the-denominator-coefficient-exists {
                               @the-certificate-parts |
-                                isInteger(denominator_coefficient) and
                                 isInteger(numerator_coefficient) and
-                                rational.add(rational.mul(denominator, denominator_coefficient),
-                                  rational.mul(numerator, numerator_coefficient)) =
+                                isInteger(denominator_coefficient) and
+                                rational.add(rational.mul(numerator, numerator_coefficient),
+                                  rational.mul(denominator, denominator_coefficient)) =
                                   ONE
                                 [by hypothesis conclusion-with-both]
                               @denominator-coefficient-is-an-integer |
@@ -12561,11 +12196,24 @@ proof
                               @numerator-coefficient-is-an-integer |
                                 isInteger(numerator_coefficient)
                                 [using tautology the-certificate-parts]
+                              @the-numerator-first |
+                                rational.add(rational.mul(numerator, numerator_coefficient),
+                                  rational.mul(denominator, denominator_coefficient)) =
+                                  ONE
+                                [using tautology the-certificate-parts]
+                              @the-summands-commute |
+                                rational.add(rational.mul(numerator, numerator_coefficient),
+                                  rational.mul(denominator, denominator_coefficient)) =
+                                  rational.add(rational.mul(denominator, denominator_coefficient),
+                                    rational.mul(numerator, numerator_coefficient))
+                                [using specialize rational.addIsCommutative(
+                                  rational.mul(numerator, numerator_coefficient),
+                                  rational.mul(denominator, denominator_coefficient))]
                               @the-certificate |
                                 rational.add(rational.mul(denominator, denominator_coefficient),
                                   rational.mul(numerator, numerator_coefficient)) =
                                   ONE
-                                [using tautology the-certificate-parts]
+                                [using chain the-summands-commute the-numerator-first]
                               @the-stripping |
                                 forall k: Nat; forall b: Rat;
                                   isInteger(b) ->
@@ -12665,207 +12313,28 @@ proof
 qed
 
 // -- EUCLID'S LEMMA FOR A PRIME ------------------------------------------------------------
-// "p prime and p | a·b implies p | a or p | b." The standard route: if p misses a, then p and
-// a are coprime (`coprimalityFromPrimalityOnTheCut`), Bézout gives a certificate, and
-// `euclidFromBezoutOnTheCut` strips a to leave p | b.
-//
-// This is what Eisenstein's sign argument turns on, and it is why primality on the cut was
-// worth defining the irreducibility way: the product property is a THEOREM here, not an axiom.
+
+// `isPrime` of `std/primes.b4m`, read on the cut: above one, with no positive integer divisor
+// but one and itself.
+
+define isPrimeOnTheCut(p) =
+  lessThan(ONE, p) and
+  (forall d: rational.IntRats; lessThan(ZERO, d) -> dividesIntegrally(d, p) -> (d = ONE or d = p))
+
+// "p prime and p | a·b implies p | a or p | b": ℤ's `euclidsLemma`. This is what Eisenstein's
+// sign argument turns on.
 theorem aPrimeDividingAProductDividesAFactor:
-  forall p, a, b: Rat;
-    isInteger(p) ->
-    isInteger(a) ->
-    isInteger(b) ->
-    lessThan(ZERO, p) ->
-    integer_division.isPrimeOnTheCut(p) ->
+  forall a, b, p: rational.IntRats;
+    isPrimeOnTheCut(p) ->
     dividesIntegrally(p, rational.mul(a, b)) ->
     (dividesIntegrally(p, a) or dividesIntegrally(p, b))
 proof
-  @generalize-p |
-    fix p: Rat {
-      @generalize-a |
-        fix a: Rat {
-          @generalize-b |
-            fix b: Rat {
-              @given-the-setup |
-                assume isInteger(p) and
-                  isInteger(a) and
-                  isInteger(b) and
-                  lessThan(ZERO, p) and
-                  integer_division.isPrimeOnTheCut(p) and
-                  dividesIntegrally(p, rational.mul(a, b)) {
-                  @the-setup |
-                    isInteger(p) and
-                    isInteger(a) and
-                    isInteger(b) and
-                    lessThan(ZERO, p) and
-                    integer_division.isPrimeOnTheCut(p) and
-                    dividesIntegrally(p, rational.mul(a, b))
-                    [by hypothesis given-the-setup]
-                  @p-is-an-integer |
-                    isInteger(p)
-                    [using tautology the-setup]
-                  @a-is-an-integer |
-                    isInteger(a)
-                    [using tautology the-setup]
-                  @b-is-an-integer |
-                    isInteger(b)
-                    [using tautology the-setup]
-                  @p-is-positive |
-                    lessThan(ZERO, p)
-                    [using tautology the-setup]
-                  @p-is-prime |
-                    integer_division.isPrimeOnTheCut(p)
-                    [using tautology the-setup]
-                  @p-divides-the-product |
-                    dividesIntegrally(p, rational.mul(a, b))
-                    [using tautology the-setup]
-                  // either p divides a, or it misses a and then divides b
-                  @the-division-split |
-                    dividesIntegrally(p, a) or (not dividesIntegrally(p, a))
-                    [using tautology]
-                  @conclusion-one-or-the-other |
-                    dividesIntegrally(p, a) or dividesIntegrally(p, b)
-                    case the-division-split {
-                      @when-p-divides-a |
-                        assume dividesIntegrally(p, a) {
-                          @p-divides-a |
-                            dividesIntegrally(p, a)
-                            [by hypothesis when-p-divides-a]
-                          @conclusion-left |
-                            dividesIntegrally(p, a) or dividesIntegrally(p, b)
-                            [using tautology p-divides-a]
-                        }
-                      // p misses a: coprime, so Bézout, so Euclid strips a
-                      @when-p-misses-a |
-                        assume not dividesIntegrally(p, a) {
-                          @p-misses-a |
-                            not dividesIntegrally(p, a)
-                            [by hypothesis when-p-misses-a]
-                          // unfold to the raw existential the primality
-                          // layer speaks in
-                          @the-a-divides-meaning |
-                            dividesIntegrally(p, a) iff
-                            (exists cofactor: Rat;
-                               isInteger(cofactor) and a = rational.mul(p, cofactor))
-                            [using specialize definitionOfDividesIntegrally(p, a)]
-                          @p-misses-a-raw |
-                            not (exists cofactor: Rat;
-                               isInteger(cofactor) and a = rational.mul(p, cofactor))
-                            [using tautology the-a-divides-meaning p-misses-a]
-                          @the-coprimality |
-                            forall e: Rat;
-                              isInteger(e) ->
-                              (exists cofactor: Rat;
-                                 isInteger(cofactor) and p = rational.mul(e, cofactor)) ->
-                              (exists cofactor: Rat;
-                                 isInteger(cofactor) and a = rational.mul(e, cofactor)) ->
-                              (exists cofactor: Rat;
-                                 isInteger(cofactor) and ONE = rational.mul(e, cofactor))
-                            [using specialize integer_division.coprimalityFromPrimalityOnTheCut(p,
-                              a) p-is-an-integer a-is-an-integer p-is-prime p-misses-a-raw]
-                          @the-certificate-exists |
-                            exists x, y: Rat;
-                              isInteger(x) and
-                              isInteger(y) and
-                              rational.add(rational.mul(p, x), rational.mul(a, y)) = ONE
-                            [using specialize integer_division.bezoutOnTheCut(p, a) p-is-an-integer
-                              a-is-an-integer p-is-positive the-coprimality]
-                          @with-the-certificate |
-                            unpack x: Rat from the-certificate-exists {
-                              @the-y-exists |
-                                exists y: Rat;
-                                  isInteger(x) and
-                                  isInteger(y) and
-                                  rational.add(rational.mul(p, x), rational.mul(a, y)) = ONE
-                                [by hypothesis with-the-certificate]
-                              @with-both |
-                                unpack y: Rat from the-y-exists {
-                                  @the-certificate-parts |
-                                    isInteger(x) and
-                                    isInteger(y) and
-                                    rational.add(rational.mul(p, x), rational.mul(a, y)) = ONE
-                                    [by hypothesis with-both]
-                                  @x-is-an-integer |
-                                    isInteger(x)
-                                    [using tautology the-certificate-parts]
-                                  @y-is-an-integer |
-                                    isInteger(y)
-                                    [using tautology the-certificate-parts]
-                                  @the-certificate |
-                                    rational.add(rational.mul(p, x), rational.mul(a, y)) = ONE
-                                    [using tautology the-certificate-parts]
-                                  @conclusion-p-divides-b |
-                                    dividesIntegrally(p, b)
-                                    [using specialize euclidFromBezoutOnTheCut(p, a, b, x, y)
-                                      p-is-an-integer a-is-an-integer b-is-an-integer
-                                      x-is-an-integer y-is-an-integer the-certificate
-                                      p-divides-the-product]
-                                }
-                              @the-inner-exported |
-                                dividesIntegrally(p, b)
-                                [by unpacked with-both]
-                            }
-                          @p-divides-b |
-                            dividesIntegrally(p, b)
-                            [by unpacked with-the-certificate]
-                          @conclusion-right |
-                            dividesIntegrally(p, a) or dividesIntegrally(p, b)
-                            [using tautology p-divides-b]
-                        }
-                    }
-                }
-              @the-implication |
-                (isInteger(p) and
-                 isInteger(a) and
-                 isInteger(b) and
-                 lessThan(ZERO, p) and
-                 integer_division.isPrimeOnTheCut(p) and
-                 dividesIntegrally(p, rational.mul(a, b))) ->
-                (dividesIntegrally(p, a) or dividesIntegrally(p, b))
-                [by discharge given-the-setup]
-              @curried |
-                isInteger(p) ->
-                isInteger(a) ->
-                isInteger(b) ->
-                lessThan(ZERO, p) ->
-                integer_division.isPrimeOnTheCut(p) ->
-                dividesIntegrally(p, rational.mul(a, b)) ->
-                (dividesIntegrally(p, a) or dividesIntegrally(p, b))
-                [using tautology the-implication]
-            }
-          @discharge-b |
-            forall b2: Rat;
-              isInteger(p) ->
-              isInteger(a) ->
-              isInteger(b2) ->
-              lessThan(ZERO, p) ->
-              integer_division.isPrimeOnTheCut(p) ->
-              dividesIntegrally(p, rational.mul(a, b2)) ->
-              (dividesIntegrally(p, a) or dividesIntegrally(p, b2))
-            [by generalize generalize-b]
-        }
-      @discharge-a |
-        forall a2, b2: Rat;
-          isInteger(p) ->
-          isInteger(a2) ->
-          isInteger(b2) ->
-          lessThan(ZERO, p) ->
-          integer_division.isPrimeOnTheCut(p) ->
-          dividesIntegrally(p, rational.mul(a2, b2)) ->
-          (dividesIntegrally(p, a2) or dividesIntegrally(p, b2))
-        [by generalize generalize-a]
-    }
   @conclusion |
-    forall p, a, b: Rat;
-      isInteger(p) ->
-      isInteger(a) ->
-      isInteger(b) ->
-      lessThan(ZERO, p) ->
-      integer_division.isPrimeOnTheCut(p) ->
+    forall a, b, p: rational.IntRats;
+      isPrimeOnTheCut(p) ->
       dividesIntegrally(p, rational.mul(a, b)) ->
       (dividesIntegrally(p, a) or dividesIntegrally(p, b))
-    [by generalize generalize-p]
+    [using model(rational.IntRatsAreInt) primes.euclidsLemma]
 qed
 
 // A product of divisors divides the product: d | m and e | n give d·e | m·n, by multiplying
@@ -13039,7 +12508,7 @@ theorem thePrimeMissesOneConstantFactor:
     isInteger(b) ->
     isInteger(c) ->
     lessThan(ZERO, p) ->
-    integer_division.isPrimeOnTheCut(p) ->
+    isPrimeOnTheCut(p) ->
     dividesIntegrally(p, rational.mul(b, c)) ->
     (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c))) ->
     ((not dividesIntegrally(p, b)) or (not dividesIntegrally(p, c)))
@@ -13055,7 +12524,7 @@ proof
                   isInteger(b) and
                   isInteger(c) and
                   lessThan(ZERO, p) and
-                  integer_division.isPrimeOnTheCut(p) and
+                  isPrimeOnTheCut(p) and
                   dividesIntegrally(p, rational.mul(b, c)) and
                   (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c))) {
                   @the-setup |
@@ -13063,7 +12532,7 @@ proof
                     isInteger(b) and
                     isInteger(c) and
                     lessThan(ZERO, p) and
-                    integer_division.isPrimeOnTheCut(p) and
+                    isPrimeOnTheCut(p) and
                     dividesIntegrally(p, rational.mul(b, c)) and
                     (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c)))
                     [by hypothesis given-the-setup]
@@ -13099,7 +12568,7 @@ proof
                  isInteger(b) and
                  isInteger(c) and
                  lessThan(ZERO, p) and
-                 integer_division.isPrimeOnTheCut(p) and
+                 isPrimeOnTheCut(p) and
                  dividesIntegrally(p, rational.mul(b, c)) and
                  (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c)))) ->
                 ((not dividesIntegrally(p, b)) or (not dividesIntegrally(p, c)))
@@ -13109,7 +12578,7 @@ proof
                 isInteger(b) ->
                 isInteger(c) ->
                 lessThan(ZERO, p) ->
-                integer_division.isPrimeOnTheCut(p) ->
+                isPrimeOnTheCut(p) ->
                 dividesIntegrally(p, rational.mul(b, c)) ->
                 (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c))) ->
                 ((not dividesIntegrally(p, b)) or (not dividesIntegrally(p, c)))
@@ -13121,7 +12590,7 @@ proof
               isInteger(b) ->
               isInteger(c2) ->
               lessThan(ZERO, p) ->
-              integer_division.isPrimeOnTheCut(p) ->
+              isPrimeOnTheCut(p) ->
               dividesIntegrally(p, rational.mul(b, c2)) ->
               (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c2))) ->
               ((not dividesIntegrally(p, b)) or (not dividesIntegrally(p, c2)))
@@ -13133,7 +12602,7 @@ proof
           isInteger(b2) ->
           isInteger(c2) ->
           lessThan(ZERO, p) ->
-          integer_division.isPrimeOnTheCut(p) ->
+          isPrimeOnTheCut(p) ->
           dividesIntegrally(p, rational.mul(b2, c2)) ->
           (not dividesIntegrally(rational.mul(p, p), rational.mul(b2, c2))) ->
           ((not dividesIntegrally(p, b2)) or (not dividesIntegrally(p, c2)))
@@ -13145,7 +12614,7 @@ proof
       isInteger(b) ->
       isInteger(c) ->
       lessThan(ZERO, p) ->
-      integer_division.isPrimeOnTheCut(p) ->
+      isPrimeOnTheCut(p) ->
       dividesIntegrally(p, rational.mul(b, c)) ->
       (not dividesIntegrally(rational.mul(p, p), rational.mul(b, c))) ->
       ((not dividesIntegrally(p, b)) or (not dividesIntegrally(p, c)))
