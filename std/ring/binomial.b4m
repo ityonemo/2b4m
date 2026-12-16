@@ -5,7 +5,7 @@
 //
 // THE COEFFICIENTS ENTER BY REPEATED ADDITION. `scale(count, a)` is `a` added to itself `count` times,
 // so a ℕ binomial coefficient multiplies a ring element without a homomorphism from ℕ being
-// assumed; `embedNat` is that homomorphism, built by the same recursion, and `scaleIsProduct`
+// assumed (`std/ring/scaling.b4m`); `embedNat` is that homomorphism, and `scaleIsProduct`
 // rewrites `scale(count, a)` as `embedNat(count)·a` wherever a product form is wanted.
 //
 // THE EXPONENT `n − k` IS TRUNCATED (`monus`), which is what makes the summand writable at
@@ -20,6 +20,10 @@ theory peano <<< "std/peano.b4m"
 theory binomial <<< "std/peano/binomial.b4m"
 theory commutative <<< "std/ring/commutative.b4m"
 theory ring_power <<< "std/ring/power.b4m"
+
+// The natural multiples are stated over `commutative`'s sort, as this file is; the root `ring` does not carry it.
+
+theory scaling <<< "std/ring/scaling.b4m"
 
 sort Nat = peano.Nat
 
@@ -42,21 +46,16 @@ oper mul = commutative.mul
 
 // -- the ℕ-indexed operations on the ring --------------------------------------------------------
 //
-// THE NATURALS EMBED by repeated addition of the unit; `scale(count, a)` is `a` added to itself `count`
-// times; both are this theory's own folds, so a carrier discharges each pair of recursion axioms from
-// its own (ℝ: `toReal` and `std/real/scaling.b4m`'s `scale`). `power` is the ring's.
+// `embedNat` and `scale` are `std/ring/scaling.b4m`'s folds, so a carrier discharges their recursion
+// clauses from its own (ℝ: `toReal` and `std/real/scaling.b4m`'s `scale`). `power` is the ring's.
 
-oper embedNat(n: Nat) => Ring
+oper embedNat = scaling.embedNat
+oper scale = scaling.scale
 
-axiom natEmbedZero: embedNat(ZERO_NAT) = ZERO
-
-axiom natEmbedSucc: forall n: Nat; embedNat(succ(n)) = add(embedNat(n), ONE)
-
-oper scale(n: Nat, a: Ring) => Ring
-
-axiom scaleZero: forall a: Ring; scale(ZERO_NAT, a) = ZERO
-
-axiom scaleSucc: forall n: Nat; forall a: Ring; scale(succ(n), a) = add(scale(n, a), a)
+fact scaleZero = scaling.scaleZero
+fact scaleIsProduct = scaling.scaleIsProduct
+fact scaleIsAdditiveInTheCount = scaling.scaleIsAdditiveInTheCount
+fact aSingleTermIsItsOwnScaling = scaling.aSingleTermIsItsOwnScaling
 
 oper power = ring_power.power
 
@@ -113,248 +112,9 @@ axiom raisedSumSucc:
 
 // What this file proves:
 
-intheory aSingleTermIsItsOwnScaling
 intheory theBinomialSumAtZeroExponent
 intheory theExpansionIsStationaryPastTheDiagonal
 intheory binomialTheorem
-intheory scaleIsProduct
-intheory scaleIsAdditiveInTheCount
-
-// -- scaling by a natural is multiplication by its image --------------------------------------------
-
-// n·a = natEmbed(n)·a, by induction on the count.
-theorem scaleIsProduct: forall a: Ring; forall n: Nat; scale(n, a) = mul(embedNat(n), a)
-proof
-  @zero-times-anything |
-    forall a2: Ring; mul(ZERO, a2) = ZERO
-    [using import(commutative) mulZeroLeft]
-  @one-times-anything |
-    forall a2: Ring; mul(ONE, a2) = a2
-    [using import(commutative) mulOneLeft]
-  @a-sum-distributes-on-the-right |
-    forall a2, b2, c2: Ring; mul(add(a2, b2), c2) = add(mul(a2, c2), mul(b2, c2))
-    [using import(commutative) mulDistributesOverAddRight]
-  @generalize-a |
-    fix a: Ring {
-      @zero-scale |
-        scale(ZERO_NAT, a) = ZERO
-        [using specialize scaleZero(a)]
-      @zero-image |
-        embedNat(ZERO_NAT) = ZERO
-        [by cite natEmbedZero]
-      @zero-times-a |
-        mul(ZERO, a) = ZERO
-        [using specialize zero-times-anything(a)]
-      @base-case |
-        scale(ZERO_NAT, a) = mul(embedNat(ZERO_NAT), a)
-        [using simplify zero-scale zero-image zero-times-a]
-      @induction-step |
-        fix k: Nat {
-          @given-inductive-hypothesis |
-            assume scale(k, a) = mul(embedNat(k), a) {
-              @inductive-hypothesis |
-                scale(k, a) = mul(embedNat(k), a)
-                [by hypothesis given-inductive-hypothesis]
-              @next-scale |
-                scale(succ(k), a) = add(scale(k, a), a)
-                [using specialize scaleSucc(k, a)]
-              @next-image |
-                embedNat(succ(k)) = add(embedNat(k), ONE)
-                [using specialize natEmbedSucc(k)]
-              @next-scale-with-hypothesis |
-                scale(succ(k), a) = add(mul(embedNat(k), a), a)
-                [by rewrite inductive-hypothesis next-scale]
-              @distributed |
-                mul(add(embedNat(k), ONE), a) = add(mul(embedNat(k), a), mul(ONE, a))
-                [using specialize a-sum-distributes-on-the-right(embedNat(k), ONE, a)]
-              @one-times-a |
-                mul(ONE, a) = a
-                [using specialize one-times-anything(a)]
-              @distributed-plain |
-                mul(add(embedNat(k), ONE), a) = add(mul(embedNat(k), a), a)
-                [by rewrite one-times-a distributed]
-              @distributed-flipped |
-                add(mul(embedNat(k), a), a) = mul(add(embedNat(k), ONE), a)
-                [by symmetry distributed-plain]
-              @next-scale-as-product |
-                scale(succ(k), a) = mul(add(embedNat(k), ONE), a)
-                [using chain next-scale-with-hypothesis distributed-flipped]
-              @conclusion-step |
-                scale(succ(k), a) = mul(embedNat(succ(k)), a)
-                [by rewrite next-image next-scale-as-product]
-            }
-          @induction-step-at-k |
-            scale(k, a) = mul(embedNat(k), a) -> scale(succ(k), a) = mul(embedNat(succ(k)), a)
-            [by discharge given-inductive-hypothesis]
-        }
-      @induction-step-for-all-k |
-        forall k: Nat;
-          scale(k, a) = mul(embedNat(k), a) -> scale(succ(k), a) = mul(embedNat(succ(k)), a)
-        [by generalize induction-step]
-      @conclusion-all-n |
-        forall n: Nat; scale(n, a) = mul(embedNat(n), a)
-        [using instantiation peano.induction((fun k: Nat => scale(k, a) = mul(embedNat(k), a)))
-          base-case induction-step-for-all-k]
-    }
-  @conclusion |
-    forall a: Ring; forall n: Nat; scale(n, a) = mul(embedNat(n), a)
-    [by generalize generalize-a]
-qed
-
-// (m + n)·a = m·a + n·a, by induction on the second count.
-theorem scaleIsAdditiveInTheCount:
-  forall a: Ring; forall m, n: Nat; scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a))
-proof
-  @scale-steps |
-    forall k: Nat; forall a2: Ring; scale(succ(k), a2) = add(scale(k, a2), a2)
-    [by cite scaleSucc]
-  @scale-none |
-    forall a2: Ring; scale(ZERO_NAT, a2) = ZERO
-    [by cite scaleZero]
-  @add-zero-right |
-    forall k: Nat; peano.add(k, ZERO_NAT) = k
-    [using import(peano) addZeroRight]
-  @add-succ-right |
-    forall k, j: Nat; peano.add(k, succ(j)) = succ(peano.add(k, j))
-    [using import(peano) addSuccRight]
-  @generalize-a |
-    fix a: Ring {
-      @generalize-m |
-        fix m: Nat {
-          @the-count-collapses |
-            peano.add(m, ZERO_NAT) = m
-            [using specialize add-zero-right(m)]
-          @the-right-summand-vanishes |
-            scale(ZERO_NAT, a) = ZERO
-            [using specialize scale-none(a)]
-          @reflexivity-of-the-left |
-            scale(peano.add(m, ZERO_NAT), a) = scale(peano.add(m, ZERO_NAT), a)
-            [by reflexivity]
-          @the-left-at-zero |
-            scale(peano.add(m, ZERO_NAT), a) = scale(m, a)
-            [by rewrite the-count-collapses reflexivity-of-the-left]
-          @adding-nothing |
-            add(scale(m, a), ZERO) = scale(m, a)
-            [using polynomial(commutative)]
-          @adding-nothing-flipped |
-            scale(m, a) = add(scale(m, a), ZERO)
-            [by symmetry adding-nothing]
-          @reflexivity-of-the-right |
-            add(scale(m, a), scale(ZERO_NAT, a)) = add(scale(m, a), scale(ZERO_NAT, a))
-            [by reflexivity]
-          @the-right-at-zero |
-            add(scale(m, a), scale(ZERO_NAT, a)) = add(scale(m, a), ZERO)
-            [by rewrite the-right-summand-vanishes reflexivity-of-the-right]
-          @the-right-at-zero-flipped |
-            add(scale(m, a), ZERO) = add(scale(m, a), scale(ZERO_NAT, a))
-            [by symmetry the-right-at-zero]
-          @base-case |
-            scale(peano.add(m, ZERO_NAT), a) = add(scale(m, a), scale(ZERO_NAT, a))
-            [using chain the-left-at-zero adding-nothing-flipped the-right-at-zero-flipped]
-          @induction-step |
-            fix n: Nat {
-              @given-the-hypothesis |
-                assume scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a)) {
-                  @the-hypothesis |
-                    scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a))
-                    [by hypothesis given-the-hypothesis]
-                  @the-count-advances |
-                    peano.add(m, succ(n)) = succ(peano.add(m, n))
-                    [using specialize add-succ-right(m, n)]
-                  @reflexivity-of-the-stepped-left |
-                    scale(peano.add(m, succ(n)), a) = scale(peano.add(m, succ(n)), a)
-                    [by reflexivity]
-                  @the-left-steps |
-                    scale(peano.add(m, succ(n)), a) = scale(succ(peano.add(m, n)), a)
-                    [by rewrite the-count-advances reflexivity-of-the-stepped-left]
-                  @the-scaling-peels |
-                    scale(succ(peano.add(m, n)), a) = add(scale(peano.add(m, n), a), a)
-                    [using specialize scale-steps(peano.add(m, n), a)]
-                  @the-left-peeled |
-                    scale(peano.add(m, succ(n)), a) = add(scale(peano.add(m, n), a), a)
-                    [using chain the-left-steps the-scaling-peels]
-                  @the-left-with-the-hypothesis |
-                    scale(peano.add(m, succ(n)), a) = add(add(scale(m, a), scale(n, a)), a)
-                    [by rewrite the-hypothesis the-left-peeled]
-                  @the-right-peels |
-                    scale(succ(n), a) = add(scale(n, a), a)
-                    [using specialize scale-steps(n, a)]
-                  @reflexivity-of-the-stepped-right |
-                    add(scale(m, a), scale(succ(n), a)) = add(scale(m, a), scale(succ(n), a))
-                    [by reflexivity]
-                  @the-right-steps |
-                    add(scale(m, a), scale(succ(n), a)) = add(scale(m, a), add(scale(n, a), a))
-                    [by rewrite the-right-peels reflexivity-of-the-stepped-right]
-                  @the-regrouping |
-                    add(add(scale(m, a), scale(n, a)), a) = add(scale(m, a), add(scale(n, a), a))
-                    [using polynomial(commutative)]
-                  @the-left-regrouped |
-                    scale(peano.add(m, succ(n)), a) = add(scale(m, a), add(scale(n, a), a))
-                    [using chain the-left-with-the-hypothesis the-regrouping]
-                  @the-right-flipped |
-                    add(scale(m, a), add(scale(n, a), a)) = add(scale(m, a), scale(succ(n), a))
-                    [by symmetry the-right-steps]
-                  @conclusion-step |
-                    scale(peano.add(m, succ(n)), a) = add(scale(m, a), scale(succ(n), a))
-                    [using chain the-left-regrouped the-right-flipped]
-                }
-              @conclusion-at-n |
-                scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a)) ->
-                scale(peano.add(m, succ(n)), a) = add(scale(m, a), scale(succ(n), a))
-                [by discharge given-the-hypothesis]
-            }
-          @induction-step-for-all-n |
-            forall n: Nat;
-              scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a)) ->
-              scale(peano.add(m, succ(n)), a) = add(scale(m, a), scale(succ(n), a))
-            [by generalize induction-step]
-          @conclusion-for-all-n |
-            forall n: Nat; scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a))
-            [using instantiation peano.induction(
-              (fun n: Nat => scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a)))) base-case
-              induction-step-for-all-n]
-        }
-      @discharge-m |
-        forall m, n: Nat; scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a))
-        [by generalize generalize-m]
-    }
-  @conclusion |
-    forall a: Ring; forall m, n: Nat; scale(peano.add(m, n), a) = add(scale(m, a), scale(n, a))
-    [by generalize generalize-a]
-qed
-
-// `scale(1, a) = a` — one copy of `a`. Used wherever a coefficient is 1, which is both ends of
-// every expansion.
-theorem aSingleTermIsItsOwnScaling: forall a: Ring; scale(succ(ZERO_NAT), a) = a
-proof
-  @scale-steps |
-    forall n: Nat; forall a2: Ring; scale(succ(n), a2) = add(scale(n, a2), a2)
-    [by cite scaleSucc]
-  @scale-none |
-    forall a2: Ring; scale(ZERO_NAT, a2) = ZERO
-    [by cite scaleZero]
-  @generalize-a |
-    fix a: Ring {
-      @unfolds |
-        scale(succ(ZERO_NAT), a) = add(scale(ZERO_NAT, a), a)
-        [using specialize scale-steps(ZERO_NAT, a)]
-      @the-inner-vanishes |
-        scale(ZERO_NAT, a) = ZERO
-        [using specialize scale-none(a)]
-      @with-the-inner-gone |
-        scale(succ(ZERO_NAT), a) = add(ZERO, a)
-        [by rewrite the-inner-vanishes unfolds]
-      @zero-plus |
-        add(ZERO, a) = a
-        [using specialize commutative.addZeroLeft(a)]
-      @conclusion-at-a |
-        scale(succ(ZERO_NAT), a) = a
-        [using chain with-the-inner-gone zero-plus]
-    }
-  @conclusion |
-    forall a: Ring; scale(succ(ZERO_NAT), a) = a
-    [by generalize generalize-a]
-qed
 
 // AT EXPONENT ZERO the expansion is the single term 1: `C(0,0) = 1`, `a⁰ = 1`, `b⁰ = 1`.
 theorem theBinomialSumAtZeroExponent:
