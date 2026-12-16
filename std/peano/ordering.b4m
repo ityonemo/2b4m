@@ -91,12 +91,12 @@ intheory lessThanSuccSplit
 intheory strongInduction
 intheory mulCancelLeft
 intheory lessOrEqualIsGapExistential
-intheory aValueIsAtMostItselfPlusAnything
 
 // What this file proves:
 
 intheory wellOrdering
 intheory zeroBelowSucc
+intheory zeroOrPositive
 intheory zeroIsNotSucc
 intheory succIsNotSuccSucc
 intheory natDisequalityIsSymmetric
@@ -106,7 +106,6 @@ intheory atMostThenBelowIsBelow
 intheory aSummandIsAtMostTheSum
 intheory belowOneMeansZero
 intheory belowTwoMeansZeroOrOne
-intheory zeroIsBelowAnySuccessor
 intheory theBoundIsBelowAnythingNotBelowIt
 intheory lessOrEqualBlocksTheConverse
 intheory zeroIsAtMostAnything
@@ -116,8 +115,6 @@ intheory multiplicationPreservesAtMost
 intheory theSummandBoundReordered
 intheory succPreservesAtMost
 intheory succReflectsAtMost
-intheory aStrictBoundRaisesToAnAtMostBound
-intheory anAtMostSuccessorBoundIsStrict
 intheory additionReflectsAtMostRight
 intheory multiplicationReflectsAtMost
 intheory aNatIsAtMostItsSuccessor
@@ -1234,44 +1231,6 @@ qed
 // disjunction — a strict gap becomes a (succ gap) gap via lessThanHasAGap; equality
 // is the ZERO gap. Backward: split the gap on zeroOrSucc — a ZERO gap forces
 // n = m, a succ gap gives less_than via aGapShowsLessThan.
-
-// A VALUE IS AT MOST ITSELF PLUS ANYTHING: `n <= add(n, distance)`. Immediate from the gap
-// characterization with `distance` as the witness, and used wherever an induction indexes by a GAP
-// rather than by the index itself (which is how `monus` is kept out of a tail bound).
-theorem aValueIsAtMostItselfPlusAnything: forall n, distance: Nat; lessOrEqual(n, add(n, distance))
-proof
-  @gap-characterization |
-    forall n, m: Nat; lessOrEqual(n, m) iff (exists gap: Nat; add(n, gap) = m)
-    [by cite lessOrEqualIsGapExistential]
-  @generalize-n |
-    fix n: Nat {
-      @generalize-distance |
-        fix distance: Nat {
-          @the-witness |
-            add(n, distance) = add(n, distance)
-            [by reflexivity]
-          @gap-exists |
-            exists gap: Nat; add(n, gap) = add(n, distance)
-            [by witness(distance) the-witness]
-          @gap-at-n |
-            lessOrEqual(n, add(n, distance)) iff (exists gap: Nat; add(n, gap) = add(n, distance))
-            [using specialize gap-characterization(n, add(n, distance))]
-          @gap-backward |
-            (exists gap: Nat; add(n, gap) = add(n, distance)) -> lessOrEqual(n, add(n, distance))
-            [by equiv_converse gap-at-n]
-          @conclusion-at-distance |
-            lessOrEqual(n, add(n, distance))
-            [by modus_ponens gap-backward gap-exists]
-        }
-      @discharge-distance |
-        forall distance: Nat; lessOrEqual(n, add(n, distance))
-        [by generalize generalize-distance]
-    }
-  @conclusion |
-    forall n, distance: Nat; lessOrEqual(n, add(n, distance))
-    [by generalize generalize-n]
-qed
-
 theorem lessOrEqualIsGapExistential:
   forall n1, n2: Nat; lessOrEqual(n1, n2) iff (exists gap: Nat; add(n1, gap) = n2)
 proof
@@ -1947,6 +1906,57 @@ proof
     [by generalize generalize-k]
 qed
 
+// Every natural is zero or above it.
+theorem zeroOrPositive: forall n: Nat; n = ZERO or lessThan(ZERO, n)
+proof
+  @generalize-n |
+    fix n: Nat {
+      @cases |
+        n = ZERO or (exists m: Nat; n = succ(m))
+        [using specialize zeroOrSucc(n)]
+      @conclusion-split |
+        n = ZERO or lessThan(ZERO, n)
+        case cases {
+          @when-zero |
+            assume n = ZERO {
+              @is-zero |
+                n = ZERO
+                [by hypothesis when-zero]
+              @conclusion-zero |
+                n = ZERO or lessThan(ZERO, n)
+                [by either_lhs is-zero]
+            }
+          @when-successor |
+            assume exists m: Nat; n = succ(m) {
+              @is-a-successor |
+                exists m: Nat; n = succ(m)
+                [by hypothesis when-successor]
+              @with-predecessor-m |
+                unpack m: Nat from is-a-successor {
+                  @is-succ-m |
+                    n = succ(m)
+                    [by hypothesis with-predecessor-m]
+                  @zero-below-succ |
+                    lessThan(ZERO, succ(m))
+                    [using specialize zeroBelowSucc(m)]
+                  @zero-below-n |
+                    lessThan(ZERO, n)
+                    [by rewrite is-succ-m zero-below-succ]
+                  @conclusion-positive-from-the-predecessor |
+                    n = ZERO or lessThan(ZERO, n)
+                    [by either_rhs zero-below-n]
+                }
+              @conclusion-positive |
+                n = ZERO or lessThan(ZERO, n)
+                [by unpacked with-predecessor-m]
+            }
+        }
+    }
+  @conclusion |
+    forall n: Nat; n = ZERO or lessThan(ZERO, n)
+    [by generalize generalize-n]
+qed
+
 theorem zeroIsNotSucc: forall k: Nat; not (ZERO = succ(k))
 proof
   @generalize-k |
@@ -2546,23 +2556,6 @@ proof
     [by generalize generalize-i]
 qed
 
-// And the converses, so a consumer can discharge the bound at each enumerated index.
-theorem zeroIsBelowAnySuccessor: forall k: Nat; lessThan(ZERO, succ(k))
-proof
-  @generalize-k |
-    fix k: Nat {
-      @zero-plus-succ-k |
-        add(ZERO, succ(k)) = succ(k)
-        [using specialize peano.addZeroLeft(succ(k))]
-      @conclusion-zero-below |
-        lessThan(ZERO, succ(k))
-        [using specialize aGapShowsLessThan(ZERO, k, succ(k)) zero-plus-succ-k]
-    }
-  @conclusion |
-    forall k: Nat; lessThan(ZERO, succ(k))
-    [by generalize generalize-k]
-qed
-
 // If a bound is below n and m is NOT below n, the bound is below m. Pure order plumbing, but
 // `tautology` cannot see it — a `lessThan` atom carries no arithmetic — so it needs the
 // trichotomy split written out. Used by the degree arguments in Eisenstein's Criterion, where
@@ -3086,121 +3079,6 @@ proof
   @conclusion |
     forall n, m: Nat; lessOrEqual(succ(n), succ(m)) -> lessOrEqual(n, m)
     [by generalize generalize-n]
-qed
-
-// m < n is exactly succ(m) <= n — ℕ's discreteness, in the shape a guarded `sub(n, succ(m))`
-// needs. `aGapShowsLessThan`/`lessThanHasAGap` relate `lessThan` to the gap existential; this reads
-// that gap as a successor bound.
-theorem aStrictBoundRaisesToAnAtMostBound:
-  forall m, n: Nat; lessThan(m, n) -> lessOrEqual(succ(m), n)
-proof
-  @generalize-m |
-    fix m: Nat {
-      @generalize-n |
-        fix n: Nat {
-          @given-m-below-n |
-            assume lessThan(m, n) {
-              @m-below-n |
-                lessThan(m, n)
-                [by hypothesis given-m-below-n]
-              // the successor of m is at most n: otherwise n < succ(m), i.e. n <= m,
-              // contradicting m < n
-              @suppose-not |
-                assume not lessOrEqual(succ(m), n) {
-                  @not-at-most |
-                    not lessOrEqual(succ(m), n)
-                    [by hypothesis suppose-not]
-                  // not (succ(m) <= n) rules out both succ(m) < n and succ(m) = n, so by
-                  // trichotomy n < succ(m)
-                  @the-three-cases |
-                    lessThan(succ(m), n) or succ(m) = n or lessThan(n, succ(m))
-                    [using specialize trichotomy(succ(m), n)]
-                  @n-is-below-the-successor |
-                    lessThan(n, succ(m))
-                    [using tautology the-three-cases not-at-most]
-                  @n-is-at-most-m |
-                    lessOrEqual(n, m)
-                    [using specialize lessThanSuccToLessOrEqual(n, m) n-is-below-the-successor]
-                  @m-is-not-below-n |
-                    not lessThan(m, n)
-                    [using specialize lessOrEqualBlocksTheConverse(n, m) n-is-at-most-m]
-                }
-              @not-not-at-most |
-                not not lessOrEqual(succ(m), n)
-                [by contradiction suppose-not m-below-n m-is-not-below-n]
-              @conclusion-the-successor-is-at-most-n |
-                lessOrEqual(succ(m), n)
-                [by double_negation not-not-at-most]
-            }
-          @conclusion-strict-raises |
-            lessThan(m, n) -> lessOrEqual(succ(m), n)
-            [by discharge given-m-below-n]
-        }
-      @conclusion-for-all-n |
-        forall n: Nat; lessThan(m, n) -> lessOrEqual(succ(m), n)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall m, n: Nat; lessThan(m, n) -> lessOrEqual(succ(m), n)
-    [by generalize generalize-m]
-qed
-
-// succ(m) <= n implies m < n — the converse of `aStrictBoundRaisesToAnAtMostBound`, and the
-// other half of ℕ's discreteness.
-theorem anAtMostSuccessorBoundIsStrict: forall m, n: Nat; lessOrEqual(succ(m), n) -> lessThan(m, n)
-proof
-  @generalize-m |
-    fix m: Nat {
-      @generalize-n |
-        fix n: Nat {
-          @given-the-successor-bound |
-            assume lessOrEqual(succ(m), n) {
-              @the-successor-bound |
-                lessOrEqual(succ(m), n)
-                [by hypothesis given-the-successor-bound]
-              @the-cases |
-                lessThan(succ(m), n) or succ(m) = n
-                [using tautology the-successor-bound]
-              @m-is-below-n |
-                lessThan(m, n)
-                [by common_conclusion the-cases when-strict when-equal]
-              @when-strict |
-                assume lessThan(succ(m), n) {
-                  @the-successor-is-below |
-                    lessThan(succ(m), n)
-                    [by hypothesis when-strict]
-                  @m-is-below-its-successor |
-                    lessThan(m, succ(m))
-                    [using specialize lessThanSelf(m)]
-                  @conclusion-strict-case |
-                    lessThan(m, n)
-                    [using specialize lessThanTransitive(m, succ(m), n) m-is-below-its-successor
-                      the-successor-is-below]
-                }
-              @when-equal |
-                assume succ(m) = n {
-                  @they-agree |
-                    succ(m) = n
-                    [by hypothesis when-equal]
-                  @m-is-below-its-successor-here |
-                    lessThan(m, succ(m))
-                    [using specialize lessThanSelf(m)]
-                  @conclusion-equal-case |
-                    lessThan(m, n)
-                    [by rewrite they-agree m-is-below-its-successor-here]
-                }
-            }
-          @conclusion-the-bound-is-strict |
-            lessOrEqual(succ(m), n) -> lessThan(m, n)
-            [by discharge given-the-successor-bound]
-        }
-      @conclusion-for-all-n |
-        forall n: Nat; lessOrEqual(succ(m), n) -> lessThan(m, n)
-        [by generalize generalize-n]
-    }
-  @conclusion |
-    forall m, n: Nat; lessOrEqual(succ(m), n) -> lessThan(m, n)
-    [by generalize generalize-m]
 qed
 
 // The converse of `additionPreservesAtMostRight`: n + common <= m + common implies n <= m.
