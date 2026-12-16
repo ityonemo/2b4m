@@ -35,7 +35,7 @@ THE CHAIN:
   5. GOURSAT, on midpoint sums round a triangle                            DONE
   5b. the integral along a segment, and Goursat for it                     DONE
   6. a primitive on a closed convex region; it evaluates every integral    DONE
-  6b. Cauchy's integral formula                                            not started
+  6b. Cauchy's integral formula                                            DONE
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
 
 WHERE THINGS LIVE. `std/real/vector.b4m` is the abstract normed real vector space at a `Value`
@@ -69,19 +69,17 @@ WHAT STEP 6 SAYS. `std/complex/goursat/primitive.b4m`: a function differentiable
 has a primitive there, and along any segment whose points are interior the integral is the change in ANY
 primitive. Round a closed chain of segments the changes cancel, which is Cauchy's theorem.
 
-THE ROUTE TO THE FORMULA (6b) needs no circle. Put `z = a + exp(u)`: the circle of radius `exp(rho)`
-becomes the segment from `rho` to `rho + 2 pi i`, and `dz / (z - a)` becomes `du`. So
+WHAT STEP 6b SAYS. `cauchysIntegralFormula` (`std/complex/goursat/integral-formula.b4m`): for `f` differentiable
+in a disc round `a`, and `w` inside a circle round `a` in the disc, the integral of `f(z) / (z - w)` round
+the circle is `2 pi i f(w)`. The circle is `z = a + exp(u)`, with `u` along the segment from `rho` to
+`rho + 2 pi i`, so the theorem is about a segment integral and its integrand carries the factor `exp(u)`.
 
-  - the SHIFT: where `h` is differentiable on a strip and has period `2 pi i`, its integral from `rho` to
-    `rho + 2 pi i` does not depend on `rho`: two detours, the two horizontal sides cancelling by period
-  - the CENTRE: `h(u) = f(a + exp(u))` tends to `f(a)` as `rho` falls, so the integral is `2 pi i f(a)`
-  - OFF CENTRE, at `w`: `(f(z) - f(w)) / (z - w)` is continuous, and differentiable except at `w`. It still
-    has a primitive: for a triangle with a corner at `w`, halving toward `w` leaves the defect of a
-    detour unchanged, while its size falls to zero. What is left is the integral of `z / (z - w)`,
-    a shift to large `rho`, where it tends to `2 pi i`
+The proof finds an antiderivative, in two parts:
 
-`exp` has its derivative (`std/complex/exp/derivative.b4m`), and the quotient above is differentiable off `w`
-(`std/complex/continuity/difference-quotient.b4m`). Next is its primitive.
+  - the difference quotient of `f` at `w` is continuous, and differentiable off `w`, so it has a primitive
+    in the disc (`std/complex/goursat/punctured.b4m`). The circle closes, so its change is zero
+  - `exp(u) / (exp(u) + c)` is the derivative of a logarithm that gains `2 pi i` over a period
+    (`std/complex/exp/shifted-logarithm.b4m`). With `c = a - w`, `f(w)` times it is the rest
 
 Whether the segment integral agrees with `contourIntegratesTo` (`std/complex/contour.b4m`) is a
 separate theorem. Nothing in this chain needs it. The scaling half of `integratesTo`'s linearity exists for a NONZERO

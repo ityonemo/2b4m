@@ -1,0 +1,1743 @@
+// std/complex/exp/shifted-logarithm.b4m — A LOGARITHM OF A SHIFTED EXPONENTIAL.
+//
+// Where `exp(exponent)` is large beside `shift`, the function `add(exp(exponent), shift)` has a logarithm:
+// a function whose derivative is `exp(exponent)` over it. It gains a full turn when `exponent` does, so
+// its change over a period is the whole turn, whatever `shift` is.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+
+sort Nat = peano.Nat
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+
+oper addReal = real.add
+oper subReal = real.sub
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+
+sort Complex = complex.Complex
+
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+
+oper add = complex.add
+oper sub = complex.sub
+oper mul = complex.mul
+oper neg = complex.neg
+oper recip = complex.recip
+oper abs = complex.abs
+
+pred nonzero = complex.nonzero
+
+sort Seq = complex.Seq
+
+oper at = complex.at
+
+pred convergesTo = complex.convergesTo
+
+oper exp = complex.exp
+oper fullTurn = complex.fullTurn
+
+sort Fn = complex.Fn
+
+oper apply = complex.apply
+oper pointAlong = complex.pointAlong
+
+pred isDerivativeAt = complex.isDerivativeAt
+pred isDifferentiableAt = complex.isDifferentiableAt
+pred integratesAlong = complex.integratesAlong
+
+// What this file proves:
+
+intheory aShiftedLogarithmExists
+
+lemma anInverseIsUnique: forall z, x, y: Complex; mul(z, x) = ONE -> mul(z, y) = ONE -> x = y
+proof
+  @generalize-z |
+    fix z: Complex {
+      @generalize-x |
+        fix x: Complex {
+          @generalize-y |
+            fix y: Complex {
+              @given-x-undoes-z |
+                assume mul(z, x) = ONE {
+                  @x-undoes-z |
+                    mul(z, x) = ONE
+                    [by hypothesis given-x-undoes-z]
+                  @given-y-undoes-z |
+                    assume mul(z, y) = ONE {
+                      @y-undoes-z |
+                        mul(z, y) = ONE
+                        [by hypothesis given-y-undoes-z]
+                      @x-with-one |
+                        x = mul(x, ONE)
+                        [using polynomial(complex)]
+                      @regroup |
+                        mul(x, mul(z, y)) = mul(mul(z, x), y)
+                        [using polynomial(complex)]
+                      @x-by-y |
+                        mul(x, ONE) = mul(mul(z, x), y)
+                        [by rewrite y-undoes-z regroup]
+                      @y-by-one |
+                        mul(x, ONE) = mul(ONE, y)
+                        [by rewrite x-undoes-z x-by-y]
+                      @one-drops |
+                        mul(ONE, y) = y
+                        [using polynomial(complex)]
+                      @they-agree |
+                        x = y
+                        [using chain x-with-one y-by-one one-drops]
+                    }
+                  @y-undoes-z-implies-they-agree |
+                    mul(z, y) = ONE -> x = y
+                    [by discharge given-y-undoes-z]
+                }
+              @hypotheses-imply-they-agree |
+                mul(z, x) = ONE -> mul(z, y) = ONE -> x = y
+                [by discharge given-x-undoes-z]
+            }
+          @discharge-y |
+            forall y: Complex; mul(z, x) = ONE -> mul(z, y) = ONE -> x = y
+            [by generalize generalize-y]
+        }
+      @discharge-x |
+        forall x, y: Complex; mul(z, x) = ONE -> mul(z, y) = ONE -> x = y
+        [by generalize generalize-x]
+    }
+  @conclusion |
+    forall z, x, y: Complex; mul(z, x) = ONE -> mul(z, y) = ONE -> x = y
+    [by generalize generalize-z]
+qed
+
+// NEAR ONE THERE IS A FUNCTION WHOSE DERIVATIVE IS THE RECIPROCAL: the ball misses zero and is convex, so
+// the reciprocal has a primitive there. `inverse` stands for the reciprocal of `z`.
+lemma aLogarithmNearOneExists:
+  forall bound: Real;
+    lessOrEqualReal(ZERO_REAL, bound) ->
+    lessThanReal(bound, ONE_REAL) ->
+    (exists logarithm: Fn; forall z, inverse: Complex;
+       lessThanReal(abs(sub(z, ONE)), bound) ->
+       mul(z, inverse) = ONE ->
+       isDerivativeAt(logarithm, z, inverse))
+proof
+  @an-equal-gap-keeps-at-most |
+    forall x1, y1, x2, y2: Real;
+      lessOrEqualReal(x1, y1) -> subReal(y1, x1) = subReal(y2, x2) -> lessOrEqualReal(x2, y2)
+    [using import(real) anEqualGapKeepsAtMost]
+  @an-equal-gap-keeps-below |
+    forall x1, y1, x2, y2: Real;
+      lessThanReal(x1, y1) -> subReal(y1, x1) = subReal(y2, x2) -> lessThanReal(x2, y2)
+    [using import(real) anEqualGapKeepsBelow]
+  @at-most-adds |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessOrEqualReal(y1, y2) ->
+      lessOrEqualReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualAddBoth]
+  @at-most-and-below-add |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessThanReal(y1, y2) ->
+      lessThanReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualPlusLessThanAdds]
+  @below-is-at-most |
+    forall x, y: Real; lessThanReal(x, y) -> lessOrEqualReal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @distances-chain |
+    forall z1, z2, z3: Complex;
+      lessOrEqualReal(abs(sub(z1, z3)), addReal(abs(sub(z1, z2)), abs(sub(z2, z3))))
+    [using import(complex) triangleInequalityForDistances]
+  @distance-is-symmetric |
+    forall z, w: Complex; abs(sub(z, w)) = abs(sub(w, z))
+    [using import(complex) theDistanceIsSymmetric]
+  @reciprocals-cancel |
+    forall z: Complex; nonzero(z) -> mul(z, recip(z)) = ONE
+    [using import(complex) recipMulRight]
+  @the-size-of-zero |
+    abs(ZERO) = ZERO_REAL
+    [using import(complex) theModulusOfZeroIsZero]
+  @one-inverse |
+    forall z, x, y: Complex; mul(z, x) = ONE -> mul(z, y) = ONE -> x = y
+    [by cite anInverseIsUnique]
+  @the-size-of-one |
+    abs(ONE) = ONE_REAL
+    [using import(complex) theModulusOfOneIsOne]
+  @nonzero-means-a-positive-size |
+    forall z: Complex; nonzero(z) iff lessThanReal(ZERO_REAL, abs(z))
+    [using import(complex) aComplexNumberIsNonzeroExactlyWhenItsModulusIsPositive]
+  @balls-are-convex |
+    forall center: Complex; forall radius: Real; forall start, end: Complex; forall t: Real;
+      lessOrEqualReal(abs(sub(start, center)), radius) ->
+      lessOrEqualReal(abs(sub(end, center)), radius) ->
+      lessOrEqualReal(ZERO_REAL, t) ->
+      lessOrEqualReal(t, ONE_REAL) ->
+      lessOrEqualReal(abs(sub(pointAlong(start, end, t), center)), radius)
+    [using import(complex) aBallIsConvex]
+  @balls-keep-limits |
+    forall center: Complex; forall radius: Real; forall s: Seq; forall limit_value: Complex;
+      (forall i: Nat; lessOrEqualReal(abs(sub(at(s, i), center)), radius)) ->
+      convergesTo(s, limit_value) ->
+      lessOrEqualReal(abs(sub(limit_value, center)), radius)
+    [using import(complex) aBallIsClosedUnderLimits]
+  @reciprocals-differentiate |
+    forall f: Fn; forall p: Complex;
+      (forall z: Complex; nonzero(z) -> apply(f, z) = recip(z)) ->
+      nonzero(p) ->
+      isDerivativeAt(f, p, neg(mul(recip(p), recip(p))))
+    [using import(complex) theReciprocalRule]
+  @a-derivative-differentiates |
+    forall f: Fn; forall p, derivative: Complex;
+      isDerivativeAt(f, p, derivative) -> isDifferentiableAt(f, p)
+    [using import(complex) aComplexFunctionWithADerivativeHasOne]
+  @a-reciprocal-exists |
+    exists f: Fn; forall z: Complex; nonzero(z) -> apply(f, z) = recip(z)
+    [using import(complex) aReciprocalFunctionExists]
+  @generalize-bound |
+    fix bound: Real {
+      @given-the-bound-is-nonnegative |
+        assume lessOrEqualReal(ZERO_REAL, bound) {
+          @the-bound-is-nonnegative |
+            lessOrEqualReal(ZERO_REAL, bound)
+            [by hypothesis given-the-bound-is-nonnegative]
+          @given-the-bound-is-below-one |
+            assume lessThanReal(bound, ONE_REAL) {
+              @the-bound-is-below-one |
+                lessThanReal(bound, ONE_REAL)
+                [by hypothesis given-the-bound-is-below-one]
+              @primitives-in-the-ball |
+                forall f: Fn; forall base_point: Complex;
+                  (forall start, end: Complex;
+                     lessOrEqualReal(abs(sub(start, ONE)), bound) ->
+                     lessOrEqualReal(abs(sub(end, ONE)), bound) ->
+                     (forall t: Real;
+                        lessOrEqualReal(ZERO_REAL, t) ->
+                        lessOrEqualReal(t, ONE_REAL) ->
+                        lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound))) ->
+                  (forall s: Seq; forall limit_value: Complex;
+                     (forall i: Nat; lessOrEqualReal(abs(sub(at(s, i), ONE)), bound)) ->
+                     convergesTo(s, limit_value) ->
+                     lessOrEqualReal(abs(sub(limit_value, ONE)), bound)) ->
+                  (forall x: Complex;
+                     lessOrEqualReal(abs(sub(x, ONE)), bound) -> isDifferentiableAt(f, x)) ->
+                  lessOrEqualReal(abs(sub(base_point, ONE)), bound) ->
+                  (exists primitive: Fn;
+                     (forall z: Complex;
+                        lessOrEqualReal(abs(sub(z, ONE)), bound) ->
+                        integratesAlong(f, base_point, z, apply(primitive, z))) and
+                     (forall w: Complex; forall radius: Real;
+                        lessThanReal(ZERO_REAL, radius) ->
+                        lessOrEqualReal(abs(sub(w, ONE)), bound) ->
+                        (forall z: Complex;
+                           lessThanReal(abs(sub(z, w)), radius) ->
+                           lessOrEqualReal(abs(sub(z, ONE)), bound)) ->
+                        isDerivativeAt(primitive, w, apply(f, w))))
+                [using instantiation complex.aDifferentiableFunctionHasAPrimitive(
+                  (fun x: Complex => lessOrEqualReal(abs(sub(x, ONE)), bound)))]
+              @nonzero-at-x |
+                fix x: Complex {
+                  @given-x-is-near |
+                    assume lessOrEqualReal(abs(sub(x, ONE)), bound) {
+                      @x-is-near |
+                        lessOrEqualReal(abs(sub(x, ONE)), bound)
+                        [by hypothesis given-x-is-near]
+                      @through-x |
+                        lessOrEqualReal(abs(sub(ONE, ZERO)),
+                          addReal(abs(sub(ONE, x)), abs(sub(x, ZERO))))
+                        [using specialize distances-chain(ONE, x, ZERO)]
+                      @one-alone |
+                        sub(ONE, ZERO) = ONE
+                        [using polynomial(complex)]
+                      @x-alone |
+                        sub(x, ZERO) = x
+                        [using polynomial(complex)]
+                      @one-through-x |
+                        lessOrEqualReal(abs(ONE), addReal(abs(sub(ONE, x)), abs(sub(x, ZERO))))
+                        [by rewrite one-alone through-x]
+                      @one-through-x-alone |
+                        lessOrEqualReal(abs(ONE), addReal(abs(sub(ONE, x)), abs(x)))
+                        [by rewrite x-alone one-through-x]
+                      @the-size-of-one-through-x |
+                        lessOrEqualReal(ONE_REAL, addReal(abs(sub(ONE, x)), abs(x)))
+                        [by rewrite the-size-of-one one-through-x-alone]
+                      @the-distance-turns |
+                        abs(sub(ONE, x)) = abs(sub(x, ONE))
+                        [using specialize distance-is-symmetric(ONE, x)]
+                      @one-is-bounded |
+                        lessOrEqualReal(ONE_REAL, addReal(abs(sub(x, ONE)), abs(x)))
+                        [by rewrite the-distance-turns the-size-of-one-through-x]
+                      @x-has-size-adding-x-is-near |
+                        lessOrEqualReal(addReal(ONE_REAL, abs(sub(x, ONE))),
+                          addReal(addReal(abs(sub(x, ONE)), abs(x)), bound))
+                        [using specialize at-most-adds(ONE_REAL, addReal(abs(sub(x, ONE)), abs(x)),
+                          abs(sub(x, ONE)), bound) one-is-bounded x-is-near]
+                      @x-has-size-adding-the-bound-is-below-one |
+                        lessThanReal(addReal(addReal(ONE_REAL, abs(sub(x, ONE))), bound),
+                          addReal(addReal(addReal(abs(sub(x, ONE)), abs(x)), bound), ONE_REAL))
+                        [using specialize at-most-and-below-add(addReal(ONE_REAL, abs(sub(x, ONE))),
+                          addReal(addReal(abs(sub(x, ONE)), abs(x)), bound), bound, ONE_REAL)
+                          x-has-size-adding-x-is-near the-bound-is-below-one]
+                      @x-has-size-has-the-same-gap |
+                        subReal(
+                          addReal(addReal(addReal(abs(sub(x, ONE)), abs(x)), bound), ONE_REAL),
+                          addReal(addReal(ONE_REAL, abs(sub(x, ONE))), bound)) =
+                          subReal(abs(x), ZERO_REAL)
+                        [using polynomial(real)]
+                      @x-has-size |
+                        lessThanReal(ZERO_REAL, abs(x))
+                        [using specialize an-equal-gap-keeps-below(
+                          addReal(addReal(ONE_REAL, abs(sub(x, ONE))), bound),
+                          addReal(addReal(addReal(abs(sub(x, ONE)), abs(x)), bound), ONE_REAL),
+                          ZERO_REAL, abs(x)) x-has-size-adding-the-bound-is-below-one
+                          x-has-size-has-the-same-gap]
+                      @the-criterion |
+                        nonzero(x) iff lessThanReal(ZERO_REAL, abs(x))
+                        [using specialize nonzero-means-a-positive-size(x)]
+                      @x-is-nonzero |
+                        nonzero(x)
+                        [using tautology the-criterion x-has-size]
+                    }
+                  @near-implies-nonzero |
+                    lessOrEqualReal(abs(sub(x, ONE)), bound) -> nonzero(x)
+                    [by discharge given-x-is-near]
+                }
+              @points-are-nonzero |
+                forall x: Complex; lessOrEqualReal(abs(sub(x, ONE)), bound) -> nonzero(x)
+                [by generalize nonzero-at-x]
+              @generalize-start |
+                fix start: Complex {
+                  @generalize-end |
+                    fix end: Complex {
+                      @given-start-is-inside |
+                        assume lessOrEqualReal(abs(sub(start, ONE)), bound) {
+                          @start-is-inside |
+                            lessOrEqualReal(abs(sub(start, ONE)), bound)
+                            [by hypothesis given-start-is-inside]
+                          @given-end-is-inside |
+                            assume lessOrEqualReal(abs(sub(end, ONE)), bound) {
+                              @end-is-inside |
+                                lessOrEqualReal(abs(sub(end, ONE)), bound)
+                                [by hypothesis given-end-is-inside]
+                              @generalize-t |
+                                fix t: Real {
+                                  @the-point-stays |
+                                    lessOrEqualReal(ZERO_REAL, t) ->
+                                    lessOrEqualReal(t, ONE_REAL) ->
+                                    lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound)
+                                    [using specialize balls-are-convex(ONE, bound, start, end, t)
+                                      start-is-inside end-is-inside]
+                                }
+                              @points-stay |
+                                forall t: Real;
+                                  lessOrEqualReal(ZERO_REAL, t) ->
+                                  lessOrEqualReal(t, ONE_REAL) ->
+                                  lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound)
+                                [by generalize generalize-t]
+                            }
+                          @the-end-implies |
+                            lessOrEqualReal(abs(sub(end, ONE)), bound) ->
+                            (forall t: Real;
+                               lessOrEqualReal(ZERO_REAL, t) ->
+                               lessOrEqualReal(t, ONE_REAL) ->
+                               lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound))
+                            [by discharge given-end-is-inside]
+                        }
+                      @both-imply |
+                        lessOrEqualReal(abs(sub(start, ONE)), bound) ->
+                        lessOrEqualReal(abs(sub(end, ONE)), bound) ->
+                        (forall t: Real;
+                           lessOrEqualReal(ZERO_REAL, t) ->
+                           lessOrEqualReal(t, ONE_REAL) ->
+                           lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound))
+                        [by discharge given-start-is-inside]
+                    }
+                  @discharge-end |
+                    forall end: Complex;
+                      lessOrEqualReal(abs(sub(start, ONE)), bound) ->
+                      lessOrEqualReal(abs(sub(end, ONE)), bound) ->
+                      (forall t: Real;
+                         lessOrEqualReal(ZERO_REAL, t) ->
+                         lessOrEqualReal(t, ONE_REAL) ->
+                         lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound))
+                    [by generalize generalize-end]
+                }
+              @segments-stay |
+                forall start, end: Complex;
+                  lessOrEqualReal(abs(sub(start, ONE)), bound) ->
+                  lessOrEqualReal(abs(sub(end, ONE)), bound) ->
+                  (forall t: Real;
+                     lessOrEqualReal(ZERO_REAL, t) ->
+                     lessOrEqualReal(t, ONE_REAL) ->
+                     lessOrEqualReal(abs(sub(pointAlong(start, end, t), ONE)), bound))
+                [by generalize generalize-start]
+              @generalize-s |
+                fix s: Seq {
+                  @generalize-limit-value |
+                    fix limit_value: Complex {
+                      @the-limit-stays |
+                        (forall i: Nat; lessOrEqualReal(abs(sub(at(s, i), ONE)), bound)) ->
+                        convergesTo(s, limit_value) ->
+                        lessOrEqualReal(abs(sub(limit_value, ONE)), bound)
+                        [using specialize balls-keep-limits(ONE, bound, s, limit_value)]
+                    }
+                  @discharge-limit-value |
+                    forall limit_value: Complex;
+                      (forall i: Nat; lessOrEqualReal(abs(sub(at(s, i), ONE)), bound)) ->
+                      convergesTo(s, limit_value) ->
+                      lessOrEqualReal(abs(sub(limit_value, ONE)), bound)
+                    [by generalize generalize-limit-value]
+                }
+              @limits-stay |
+                forall s: Seq; forall limit_value: Complex;
+                  (forall i: Nat; lessOrEqualReal(abs(sub(at(s, i), ONE)), bound)) ->
+                  convergesTo(s, limit_value) ->
+                  lessOrEqualReal(abs(sub(limit_value, ONE)), bound)
+                [by generalize generalize-s]
+              @one-from-one |
+                sub(ONE, ONE) = ZERO
+                [using polynomial(complex)]
+              @one-is-no-distance |
+                abs(sub(ONE, ONE)) = ZERO_REAL
+                [by rewrite one-from-one the-size-of-zero]
+              @one-is-inside |
+                lessOrEqualReal(abs(sub(ONE, ONE)), bound)
+                [by rewrite one-is-no-distance the-bound-is-nonnegative]
+              @with-the-reciprocal |
+                unpack g: Fn from a-reciprocal-exists {
+                  @g-is-the-reciprocal |
+                    forall z: Complex; nonzero(z) -> apply(g, z) = recip(z)
+                    [by hypothesis with-the-reciprocal]
+                  @differentiate-at-x |
+                    fix x: Complex {
+                      @given-x-is-near |
+                        assume lessOrEqualReal(abs(sub(x, ONE)), bound) {
+                          @x-is-near |
+                            lessOrEqualReal(abs(sub(x, ONE)), bound)
+                            [by hypothesis given-x-is-near]
+                          @x-is-nonzero |
+                            nonzero(x)
+                            [using specialize points-are-nonzero(x) x-is-near]
+                          @the-reciprocal-differentiates |
+                            isDerivativeAt(g, x, neg(mul(recip(x), recip(x))))
+                            [using specialize reciprocals-differentiate(g, x) g-is-the-reciprocal
+                              x-is-nonzero]
+                          @differentiable-here |
+                            isDifferentiableAt(g, x)
+                            [using specialize a-derivative-differentiates(g, x,
+                              neg(mul(recip(x), recip(x)))) the-reciprocal-differentiates]
+                        }
+                      @near-implies-differentiable |
+                        lessOrEqualReal(abs(sub(x, ONE)), bound) -> isDifferentiableAt(g, x)
+                        [by discharge given-x-is-near]
+                    }
+                  @g-is-differentiable |
+                    forall x: Complex;
+                      lessOrEqualReal(abs(sub(x, ONE)), bound) -> isDifferentiableAt(g, x)
+                    [by generalize differentiate-at-x]
+                  @a-primitive-exists |
+                    exists primitive: Fn;
+                      (forall z: Complex;
+                         lessOrEqualReal(abs(sub(z, ONE)), bound) ->
+                         integratesAlong(g, ONE, z, apply(primitive, z))) and
+                      (forall w: Complex; forall radius: Real;
+                         lessThanReal(ZERO_REAL, radius) ->
+                         lessOrEqualReal(abs(sub(w, ONE)), bound) ->
+                         (forall z: Complex;
+                            lessThanReal(abs(sub(z, w)), radius) ->
+                            lessOrEqualReal(abs(sub(z, ONE)), bound)) ->
+                         isDerivativeAt(primitive, w, apply(g, w)))
+                    [using specialize primitives-in-the-ball(g, ONE) segments-stay limits-stay
+                      g-is-differentiable one-is-inside]
+                  @with-the-primitive |
+                    unpack primitive: Fn from a-primitive-exists {
+                      @the-primitive-works |
+                        (forall z: Complex;
+                           lessOrEqualReal(abs(sub(z, ONE)), bound) ->
+                           integratesAlong(g, ONE, z, apply(primitive, z))) and
+                        (forall w: Complex; forall radius: Real;
+                           lessThanReal(ZERO_REAL, radius) ->
+                           lessOrEqualReal(abs(sub(w, ONE)), bound) ->
+                           (forall z: Complex;
+                              lessThanReal(abs(sub(z, w)), radius) ->
+                              lessOrEqualReal(abs(sub(z, ONE)), bound)) ->
+                           isDerivativeAt(primitive, w, apply(g, w)))
+                        [by hypothesis with-the-primitive]
+                      @the-primitive-differentiates |
+                        forall w: Complex; forall radius: Real;
+                          lessThanReal(ZERO_REAL, radius) ->
+                          lessOrEqualReal(abs(sub(w, ONE)), bound) ->
+                          (forall z: Complex;
+                             lessThanReal(abs(sub(z, w)), radius) ->
+                             lessOrEqualReal(abs(sub(z, ONE)), bound)) ->
+                          isDerivativeAt(primitive, w, apply(g, w))
+                        [by and_rhs the-primitive-works]
+                      @generalize-z |
+                        fix z: Complex {
+                          @generalize-inverse |
+                            fix inverse: Complex {
+                              @given-z-is-near |
+                                assume lessThanReal(abs(sub(z, ONE)), bound) {
+                                  @z-is-near |
+                                    lessThanReal(abs(sub(z, ONE)), bound)
+                                    [by hypothesis given-z-is-near]
+                                  @given-inverse-undoes-z |
+                                    assume mul(z, inverse) = ONE {
+                                      @inverse-undoes-z |
+                                        mul(z, inverse) = ONE
+                                        [by hypothesis given-inverse-undoes-z]
+                                      @the-margin-is-positive-has-the-same-gap |
+                                        subReal(bound, abs(sub(z, ONE))) =
+                                          subReal(subReal(bound, abs(sub(z, ONE))), ZERO_REAL)
+                                        [using polynomial(real)]
+                                      @the-margin-is-positive |
+                                        lessThanReal(ZERO_REAL, subReal(bound, abs(sub(z, ONE))))
+                                        [using specialize an-equal-gap-keeps-below(abs(sub(z, ONE)),
+                                          bound, ZERO_REAL, subReal(bound, abs(sub(z, ONE))))
+                                          z-is-near the-margin-is-positive-has-the-same-gap]
+                                      @z-is-inside-weakened |
+                                        lessOrEqualReal(abs(sub(z, ONE)), bound)
+                                        [using specialize below-is-at-most(abs(sub(z, ONE)), bound)
+                                          z-is-near]
+                                      @z-is-inside-has-the-same-gap |
+                                        subReal(bound, abs(sub(z, ONE))) =
+                                          subReal(bound, abs(sub(z, ONE)))
+                                        [using polynomial(real)]
+                                      @z-is-inside |
+                                        lessOrEqualReal(abs(sub(z, ONE)), bound)
+                                        [using specialize an-equal-gap-keeps-at-most(
+                                          abs(sub(z, ONE)), bound, abs(sub(z, ONE)), bound)
+                                          z-is-inside-weakened z-is-inside-has-the-same-gap]
+                                      @close-to-z |
+                                        fix x: Complex {
+                                          @given-x-is-close |
+                                            assume lessThanReal(abs(sub(x, z)),
+                                                subReal(bound, abs(sub(z, ONE)))) {
+                                              @x-is-close |
+                                                lessThanReal(abs(sub(x, z)),
+                                                  subReal(bound, abs(sub(z, ONE))))
+                                                [by hypothesis given-x-is-close]
+                                              @through-z |
+                                                lessOrEqualReal(abs(sub(x, ONE)),
+                                                  addReal(abs(sub(x, z)), abs(sub(z, ONE))))
+                                                [using specialize distances-chain(x, z, ONE)]
+                                              @x-is-inside-adding-x-is-close |
+                                                lessThanReal(addReal(abs(sub(x, ONE)), abs(sub(x, z))),
+                                                  addReal(addReal(abs(sub(x, z)), abs(sub(z, ONE))),
+                                                    subReal(bound, abs(sub(z, ONE)))))
+                                                [using specialize at-most-and-below-add(abs(sub(x, ONE)),
+                                                  addReal(abs(sub(x, z)), abs(sub(z, ONE))), abs(sub(x, z)),
+                                                  subReal(bound, abs(sub(z, ONE)))) through-z x-is-close]
+                                              @x-is-inside-weakened |
+                                                lessOrEqualReal(addReal(abs(sub(x, ONE)), abs(sub(x, z))),
+                                                  addReal(addReal(abs(sub(x, z)), abs(sub(z, ONE))),
+                                                    subReal(bound, abs(sub(z, ONE)))))
+                                                [using specialize below-is-at-most(
+                                                  addReal(abs(sub(x, ONE)), abs(sub(x, z))),
+                                                  addReal(addReal(abs(sub(x, z)), abs(sub(z, ONE))),
+                                                    subReal(bound, abs(sub(z, ONE)))))
+                                                  x-is-inside-adding-x-is-close]
+                                              @x-is-inside-has-the-same-gap |
+                                                subReal(
+                                                  addReal(addReal(abs(sub(x, z)), abs(sub(z, ONE))),
+                                                    subReal(bound, abs(sub(z, ONE)))),
+                                                  addReal(abs(sub(x, ONE)), abs(sub(x, z)))) =
+                                                  subReal(bound, abs(sub(x, ONE)))
+                                                [using polynomial(real)]
+                                              @x-is-inside |
+                                                lessOrEqualReal(abs(sub(x, ONE)), bound)
+                                                [using specialize an-equal-gap-keeps-at-most(
+                                                  addReal(abs(sub(x, ONE)), abs(sub(x, z))),
+                                                  addReal(addReal(abs(sub(x, z)), abs(sub(z, ONE))),
+                                                    subReal(bound, abs(sub(z, ONE)))), abs(sub(x, ONE)), bound)
+                                                  x-is-inside-weakened x-is-inside-has-the-same-gap]
+                                            }
+                                          @close-implies-inside |
+                                            lessThanReal(abs(sub(x, z)),
+                                              subReal(bound, abs(sub(z, ONE)))) ->
+                                            lessOrEqualReal(abs(sub(x, ONE)), bound)
+                                            [by discharge given-x-is-close]
+                                        }
+                                      @the-ball-is-inside |
+                                        forall x: Complex;
+                                          lessThanReal(abs(sub(x, z)),
+                                            subReal(bound, abs(sub(z, ONE)))) ->
+                                          lessOrEqualReal(abs(sub(x, ONE)), bound)
+                                        [by generalize close-to-z]
+                                      @the-value-is-the-derivative |
+                                        isDerivativeAt(primitive, z, apply(g, z))
+                                        [using specialize the-primitive-differentiates(z,
+                                          subReal(bound, abs(sub(z, ONE)))) the-margin-is-positive
+                                          z-is-inside the-ball-is-inside]
+                                      @z-is-nonzero |
+                                        nonzero(z)
+                                        [using specialize points-are-nonzero(z) z-is-inside]
+                                      @the-value |
+                                        apply(g, z) = recip(z)
+                                        [using specialize g-is-the-reciprocal(z) z-is-nonzero]
+                                      @z-cancels |
+                                        mul(z, recip(z)) = ONE
+                                        [using specialize reciprocals-cancel(z) z-is-nonzero]
+                                      @the-value-undoes-z |
+                                        mul(z, apply(g, z)) = ONE
+                                        [by rewrite the-value z-cancels]
+                                      @the-value-is-inverse |
+                                        apply(g, z) = inverse
+                                        [using specialize one-inverse(z, apply(g, z), inverse)
+                                          the-value-undoes-z inverse-undoes-z]
+                                      @inverse-is-the-derivative |
+                                        isDerivativeAt(primitive, z, inverse)
+                                        [by rewrite the-value-is-inverse
+                                          the-value-is-the-derivative]
+                                    }
+                                  @undoing-implies |
+                                    mul(z, inverse) = ONE -> isDerivativeAt(primitive, z, inverse)
+                                    [by discharge given-inverse-undoes-z]
+                                }
+                              @near-implies |
+                                lessThanReal(abs(sub(z, ONE)), bound) ->
+                                mul(z, inverse) = ONE ->
+                                isDerivativeAt(primitive, z, inverse)
+                                [by discharge given-z-is-near]
+                            }
+                          @discharge-inverse |
+                            forall inverse: Complex;
+                              lessThanReal(abs(sub(z, ONE)), bound) ->
+                              mul(z, inverse) = ONE ->
+                              isDerivativeAt(primitive, z, inverse)
+                            [by generalize generalize-inverse]
+                        }
+                      @the-primitive-works-near-one |
+                        forall z, inverse: Complex;
+                          lessThanReal(abs(sub(z, ONE)), bound) ->
+                          mul(z, inverse) = ONE ->
+                          isDerivativeAt(primitive, z, inverse)
+                        [by generalize generalize-z]
+                      @a-logarithm-here |
+                        exists h: Fn; forall z, inverse: Complex;
+                          lessThanReal(abs(sub(z, ONE)), bound) ->
+                          mul(z, inverse) = ONE ->
+                          isDerivativeAt(h, z, inverse)
+                        [by witness(primitive) the-primitive-works-near-one]
+                    }
+                  @a-logarithm-from-the-primitive |
+                    exists h: Fn; forall z, inverse: Complex;
+                      lessThanReal(abs(sub(z, ONE)), bound) ->
+                      mul(z, inverse) = ONE ->
+                      isDerivativeAt(h, z, inverse)
+                    [by unpacked with-the-primitive]
+                }
+              @a-logarithm-exists |
+                exists logarithm: Fn; forall z, inverse: Complex;
+                  lessThanReal(abs(sub(z, ONE)), bound) ->
+                  mul(z, inverse) = ONE ->
+                  isDerivativeAt(logarithm, z, inverse)
+                [by unpacked with-the-reciprocal]
+            }
+          @the-bound-is-below-one-implies-a-logarithm-exists |
+            lessThanReal(bound, ONE_REAL) ->
+            (exists logarithm: Fn; forall z, inverse: Complex;
+               lessThanReal(abs(sub(z, ONE)), bound) ->
+               mul(z, inverse) = ONE ->
+               isDerivativeAt(logarithm, z, inverse))
+            [by discharge given-the-bound-is-below-one]
+        }
+      @hypotheses-imply-a-logarithm-exists |
+        lessOrEqualReal(ZERO_REAL, bound) ->
+        lessThanReal(bound, ONE_REAL) ->
+        (exists logarithm: Fn; forall z, inverse: Complex;
+           lessThanReal(abs(sub(z, ONE)), bound) ->
+           mul(z, inverse) = ONE ->
+           isDerivativeAt(logarithm, z, inverse))
+        [by discharge given-the-bound-is-nonnegative]
+    }
+  @conclusion |
+    forall bound: Real;
+      lessOrEqualReal(ZERO_REAL, bound) ->
+      lessThanReal(bound, ONE_REAL) ->
+      (exists logarithm: Fn; forall z, inverse: Complex;
+         lessThanReal(abs(sub(z, ONE)), bound) ->
+         mul(z, inverse) = ONE ->
+         isDerivativeAt(logarithm, z, inverse))
+    [by generalize generalize-bound]
+qed
+
+// With `growth` for `exp(exponent)`, `decay` for its reciprocal and `inverse` for that of
+// `add(growth, shift)`: `mul(growth, inverse)` undoes the logarithm's argument, and is the derivative the
+// chain rule gives.
+lemma theShiftedReciprocalAlgebra:
+  forall growth, decay, shift, inverse: Complex;
+    mul(growth, decay) = ONE ->
+    mul(add(growth, shift), inverse) = ONE ->
+    (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+     add(ONE,
+       mul(mul(growth, inverse), add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+       mul(growth, inverse))
+proof
+  @generalize-growth |
+    fix growth: Complex {
+      @generalize-decay |
+        fix decay: Complex {
+          @generalize-shift |
+            fix shift: Complex {
+              @generalize-inverse |
+                fix inverse: Complex {
+                  @given-m-undoes-e |
+                    assume mul(growth, decay) = ONE {
+                      @m-undoes-e |
+                        mul(growth, decay) = ONE
+                        [by hypothesis given-m-undoes-e]
+                      @given-inverse-undoes-the-shift |
+                        assume mul(add(growth, shift), inverse) = ONE {
+                          @inverse-undoes-the-shift |
+                            mul(add(growth, shift), inverse) = ONE
+                            [by hypothesis given-inverse-undoes-the-shift]
+                          @the-first-regrouped |
+                            mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) =
+                              mul(add(growth, mul(shift, mul(growth, decay))), inverse)
+                            [using polynomial(complex)]
+                          @the-first-with-one |
+                            mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) =
+                              mul(add(growth, mul(shift, ONE)), inverse)
+                            [by rewrite m-undoes-e the-first-regrouped]
+                          @one-drops |
+                            mul(add(growth, mul(shift, ONE)), inverse) =
+                              mul(add(growth, shift), inverse)
+                            [using polynomial(complex)]
+                          @the-first |
+                            mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE
+                            [using chain the-first-with-one one-drops inverse-undoes-the-shift]
+                          @the-second-regrouped |
+                            add(ONE,
+                              mul(mul(growth, inverse),
+                                add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                              sub(ONE, mul(mul(growth, decay), mul(shift, inverse)))
+                            [using polynomial(complex)]
+                          @the-second-with-one |
+                            add(ONE,
+                              mul(mul(growth, inverse),
+                                add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                              sub(ONE, mul(ONE, mul(shift, inverse)))
+                            [by rewrite m-undoes-e the-second-regrouped]
+                          @the-target-regrouped |
+                            sub(mul(add(growth, shift), inverse), mul(ONE, mul(shift, inverse))) =
+                              mul(growth, inverse)
+                            [using polynomial(complex)]
+                          @the-target-with-one |
+                            sub(ONE, mul(ONE, mul(shift, inverse))) = mul(growth, inverse)
+                            [by rewrite inverse-undoes-the-shift the-target-regrouped]
+                          @the-second |
+                            add(ONE,
+                              mul(mul(growth, inverse),
+                                add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                              mul(growth, inverse)
+                            [using chain the-second-with-one the-target-with-one]
+                          @both-hold |
+                            mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+                            add(ONE,
+                              mul(mul(growth, inverse),
+                                add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                              mul(growth, inverse)
+                            [by both the-first the-second]
+                        }
+                      @inverse-undoes-the-shift-implies-both-hold |
+                        mul(add(growth, shift), inverse) = ONE ->
+                        (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+                         add(ONE,
+                           mul(mul(growth, inverse),
+                             add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                           mul(growth, inverse))
+                        [by discharge given-inverse-undoes-the-shift]
+                    }
+                  @hypotheses-imply-both-hold |
+                    mul(growth, decay) = ONE ->
+                    mul(add(growth, shift), inverse) = ONE ->
+                    (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+                     add(ONE,
+                       mul(mul(growth, inverse),
+                         add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                       mul(growth, inverse))
+                    [by discharge given-m-undoes-e]
+                }
+              @discharge-inverse |
+                forall inverse: Complex;
+                  mul(growth, decay) = ONE ->
+                  mul(add(growth, shift), inverse) = ONE ->
+                  (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+                   add(ONE,
+                     mul(mul(growth, inverse),
+                       add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                     mul(growth, inverse))
+                [by generalize generalize-inverse]
+            }
+          @discharge-shift |
+            forall shift, inverse: Complex;
+              mul(growth, decay) = ONE ->
+              mul(add(growth, shift), inverse) = ONE ->
+              (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+               add(ONE,
+                 mul(mul(growth, inverse),
+                   add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+                 mul(growth, inverse))
+            [by generalize generalize-shift]
+        }
+      @discharge-decay |
+        forall decay, shift, inverse: Complex;
+          mul(growth, decay) = ONE ->
+          mul(add(growth, shift), inverse) = ONE ->
+          (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+           add(ONE,
+             mul(mul(growth, inverse),
+               add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+             mul(growth, inverse))
+        [by generalize generalize-decay]
+    }
+  @conclusion |
+    forall growth, decay, shift, inverse: Complex;
+      mul(growth, decay) = ONE ->
+      mul(add(growth, shift), inverse) = ONE ->
+      (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+       add(ONE,
+         mul(mul(growth, inverse), add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+         mul(growth, inverse))
+    [by generalize generalize-growth]
+qed
+
+// A LOGARITHM OF `add(exp(exponent), shift)`, where `exp(exponent)` is large beside `shift`: `exponent`
+// plus the logarithm near one of `add(ONE, mul(shift, exp(sub(ZERO, exponent))))`. A full turn adds a
+// full turn, because the second part repeats.
+theorem aShiftedLogarithmExists:
+  forall shift: Complex; forall size: Real;
+    lessOrEqualReal(ZERO_REAL, size) ->
+    lessThanReal(size, ONE_REAL) ->
+    (exists logarithm: Fn;
+       (forall exponent, inverse: Complex;
+          lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+          mul(add(exp(exponent), shift), inverse) = ONE ->
+          isDerivativeAt(logarithm, exponent, mul(exp(exponent), inverse))) and
+       (forall exponent: Complex;
+          apply(logarithm, add(exponent, fullTurn())) =
+            add(apply(logarithm, exponent), fullTurn())))
+proof
+  @at-most-then-below |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @near-logarithms-exist |
+    forall bound: Real;
+      lessOrEqualReal(ZERO_REAL, bound) ->
+      lessThanReal(bound, ONE_REAL) ->
+      (exists near: Fn; forall z, inverse: Complex;
+         lessThanReal(abs(sub(z, ONE)), bound) ->
+         mul(z, inverse) = ONE ->
+         isDerivativeAt(near, z, inverse))
+    [by cite aLogarithmNearOneExists]
+  @the-shifted-algebra |
+    forall growth, decay, shift, inverse: Complex;
+      mul(growth, decay) = ONE ->
+      mul(add(growth, shift), inverse) = ONE ->
+      (mul(add(ONE, mul(shift, decay)), mul(growth, inverse)) = ONE and
+       add(ONE,
+         mul(mul(growth, inverse), add(ZERO, mul(shift, mul(decay, mul(sub(ZERO, ONE), ONE)))))) =
+         mul(growth, inverse))
+    [by cite theShiftedReciprocalAlgebra]
+  @a-real-lies-between |
+    forall x, y: Real;
+      lessThanReal(x, y) ->
+      (exists middle: Real; lessThanReal(x, middle) and lessThanReal(middle, y))
+    [using import(real) aRealLiesStrictlyBetween]
+  @exponentials-multiply |
+    forall z, w: Complex; mul(exp(w), exp(z)) = exp(add(z, w))
+    [using import(complex) theExponentialIsMultiplicative]
+  @the-exponential-of-zero |
+    exp(ZERO) = ONE
+    [using import(complex) theExponentialAtZeroIsOne]
+  @exponentials-repeat |
+    forall exponent: Complex; exp(add(exponent, fullTurn())) = exp(exponent)
+    [using import(complex) theExponentialRepeatsAfterAFullTurn]
+  @shifts-differentiate |
+    forall f: Fn; forall w, p: Complex;
+      (forall z: Complex; apply(f, z) = sub(z, w)) -> isDerivativeAt(f, p, ONE)
+    [using import(complex) aShiftHasDerivativeOne]
+  @multiples-differentiate |
+    forall f, multiple: Fn; forall factor, p, derivative: Complex;
+      (forall z: Complex; apply(multiple, z) = mul(factor, apply(f, z))) ->
+      isDerivativeAt(f, p, derivative) ->
+      isDerivativeAt(multiple, p, mul(factor, derivative))
+    [using import(complex) aMultipleHasTheMultipleOfTheDerivative]
+  @sums-differentiate |
+    forall f, g, total: Fn; forall p, derivative1, derivative2: Complex;
+      (forall z: Complex; apply(total, z) = add(apply(f, z), apply(g, z))) ->
+      isDerivativeAt(f, p, derivative1) ->
+      isDerivativeAt(g, p, derivative2) ->
+      isDerivativeAt(total, p, add(derivative1, derivative2))
+    [using import(complex) aSumHasTheSumOfDerivatives]
+  @constants-differentiate |
+    forall f: Fn; forall value, p: Complex;
+      (forall z: Complex; apply(f, z) = value) -> isDerivativeAt(f, p, ZERO)
+    [using import(complex) aConstantFunctionHasDerivativeZero]
+  @exponentials-differentiate |
+    forall g: Fn; forall p: Complex;
+      (forall z: Complex; apply(g, z) = exp(z)) -> isDerivativeAt(g, p, exp(p))
+    [using import(complex) theExponentialIsItsOwnDerivative]
+  @the-chain-rule |
+    forall outer, inner, composite: Fn;
+    forall base_point, outer_derivative, inner_derivative: Complex;
+      (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isDerivativeAt(inner, base_point, inner_derivative) ->
+      isDerivativeAt(outer, apply(inner, base_point), outer_derivative) ->
+      isDerivativeAt(composite, base_point, mul(outer_derivative, inner_derivative))
+    [using import(complex) theComplexChainRule]
+  @below-means-at-most |
+    forall x, y: Real; lessThanReal(x, y) -> lessOrEqualReal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @generalize-shift |
+    fix shift: Complex {
+      @generalize-size |
+        fix size: Real {
+          @given-the-size-is-nonnegative |
+            assume lessOrEqualReal(ZERO_REAL, size) {
+              @the-size-is-nonnegative |
+                lessOrEqualReal(ZERO_REAL, size)
+                [by hypothesis given-the-size-is-nonnegative]
+              @given-the-size-is-below-one |
+                assume lessThanReal(size, ONE_REAL) {
+                  @the-size-is-below-one |
+                    lessThanReal(size, ONE_REAL)
+                    [by hypothesis given-the-size-is-below-one]
+                  @a-bound-exists |
+                    exists bound: Real; lessThanReal(size, bound) and lessThanReal(bound, ONE_REAL)
+                    [using specialize a-real-lies-between(size, ONE_REAL) the-size-is-below-one]
+                  @with-the-bound |
+                    unpack bound: Real from a-bound-exists {
+                      @the-bound-works |
+                        lessThanReal(size, bound) and lessThanReal(bound, ONE_REAL)
+                        [by hypothesis with-the-bound]
+                      @the-size-is-below-the-bound |
+                        lessThanReal(size, bound)
+                        [by and_lhs the-bound-works]
+                      @the-bound-is-below-one |
+                        lessThanReal(bound, ONE_REAL)
+                        [by and_rhs the-bound-works]
+                      @the-bound-is-positive |
+                        lessThanReal(ZERO_REAL, bound)
+                        [using specialize at-most-then-below(ZERO_REAL, size, bound)
+                          the-size-is-nonnegative the-size-is-below-the-bound]
+                      @the-bound-is-nonnegative |
+                        lessOrEqualReal(ZERO_REAL, bound)
+                        [using specialize below-means-at-most(ZERO_REAL, bound)
+                          the-bound-is-positive]
+                      @a-near-logarithm-exists |
+                        exists near: Fn; forall z, inverse: Complex;
+                          lessThanReal(abs(sub(z, ONE)), bound) ->
+                          mul(z, inverse) = ONE ->
+                          isDerivativeAt(near, z, inverse)
+                        [using specialize near-logarithms-exist(bound) the-bound-is-nonnegative
+                          the-bound-is-below-one]
+                      @with-the-near-logarithm |
+                        unpack near: Fn from a-near-logarithm-exists {
+                          @near-differentiates |
+                            forall z, inverse: Complex;
+                              lessThanReal(abs(sub(z, ONE)), bound) ->
+                              mul(z, inverse) = ONE ->
+                              isDerivativeAt(near, z, inverse)
+                            [by hypothesis with-the-near-logarithm]
+                          @a-identity-function-exists |
+                            exists identity: Fn; forall z: Complex;
+                              apply(identity, z) = sub(z, ZERO)
+                            [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                              (fun z: Complex => sub(z, ZERO)))]
+                          @with-the-identity-function |
+                            unpack identity: Fn from a-identity-function-exists {
+                              @identity-values |
+                                forall z: Complex; apply(identity, z) = sub(z, ZERO)
+                                [by hypothesis with-the-identity-function]
+                              @a-negative-function-exists |
+                                exists negative: Fn; forall z: Complex;
+                                  apply(negative, z) = mul(sub(ZERO, ONE), apply(identity, z))
+                                [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                  (fun z: Complex => mul(sub(ZERO, ONE), apply(identity, z))))]
+                              @with-the-negative-function |
+                                unpack negative: Fn from a-negative-function-exists {
+                                  @negative-values |
+                                    forall z: Complex;
+                                      apply(negative, z) = mul(sub(ZERO, ONE), apply(identity, z))
+                                    [by hypothesis with-the-negative-function]
+                                  @a-exponential-function-exists |
+                                    exists exponential: Fn; forall z: Complex;
+                                      apply(exponential, z) = exp(z)
+                                    [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                      (fun z: Complex => exp(z)))]
+                                  @with-the-exponential-function |
+                                    unpack exponential: Fn from a-exponential-function-exists {
+                                      @exponential-values |
+                                        forall z: Complex; apply(exponential, z) = exp(z)
+                                        [by hypothesis with-the-exponential-function]
+                                      @a-decay-function-exists |
+                                        exists decay: Fn; forall z: Complex;
+                                          apply(decay, z) = apply(exponential, apply(negative, z))
+                                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                          (fun z: Complex => apply(exponential, apply(negative, z))))]
+                                      @with-the-decay-function |
+                                        unpack decay: Fn from a-decay-function-exists {
+                                          @decay-values |
+                                            forall z: Complex;
+                                              apply(decay, z) = apply(exponential, apply(negative, z))
+                                            [by hypothesis with-the-decay-function]
+                                          @a-one-everywhere-function-exists |
+                                            exists one_everywhere: Fn; forall z: Complex;
+                                              apply(one_everywhere, z) = ONE
+                                            [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                              (fun z: Complex => ONE))]
+                                          @with-the-one-everywhere-function |
+                                            unpack one_everywhere: Fn from a-one-everywhere-function-exists {
+                                              @one-everywhere-values |
+                                                forall z: Complex; apply(one_everywhere, z) = ONE
+                                                [by hypothesis with-the-one-everywhere-function]
+                                              @a-scaled-function-exists |
+                                                exists scaled: Fn; forall z: Complex;
+                                                  apply(scaled, z) = mul(shift, apply(decay, z))
+                                                [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                  (fun z: Complex => mul(shift, apply(decay, z))))]
+                                              @with-the-scaled-function |
+                                                unpack scaled: Fn from a-scaled-function-exists {
+                                                  @scaled-values |
+                                                    forall z: Complex;
+                                                      apply(scaled, z) = mul(shift, apply(decay, z))
+                                                    [by hypothesis with-the-scaled-function]
+                                                  @a-argument-function-exists |
+                                                    exists argument: Fn; forall z: Complex;
+                                                      apply(argument, z) =
+                                                        add(apply(one_everywhere, z), apply(scaled, z))
+                                                    [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                      (fun z: Complex =>
+                                                         add(apply(one_everywhere, z), apply(scaled, z))))]
+                                                  @with-the-argument-function |
+                                                    unpack argument: Fn from a-argument-function-exists {
+                                                      @argument-values |
+                                                        forall z: Complex;
+                                                          apply(argument, z) =
+                                                            add(apply(one_everywhere, z), apply(scaled, z))
+                                                        [by hypothesis with-the-argument-function]
+                                                      @a-outer-function-exists |
+                                                        exists outer: Fn; forall z: Complex;
+                                                          apply(outer, z) = apply(near, apply(argument, z))
+                                                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                          (fun z: Complex => apply(near, apply(argument, z))))]
+                                                      @with-the-outer-function |
+                                                        unpack outer: Fn from a-outer-function-exists {
+                                                          @outer-values |
+                                                            forall z: Complex;
+                                                              apply(outer, z) = apply(near, apply(argument, z))
+                                                            [by hypothesis with-the-outer-function]
+                                                          @a-total-function-exists |
+                                                            exists total: Fn; forall z: Complex;
+                                                              apply(total, z) = add(apply(identity, z), apply(outer, z))
+                                                            [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                              (fun z: Complex =>
+                                                                 add(apply(identity, z), apply(outer, z))))]
+                                                          @with-the-total-function |
+                                                            unpack total: Fn from a-total-function-exists {
+                                                              @total-values |
+                                                                forall z: Complex;
+                                                                  apply(total, z) = add(apply(identity, z), apply(outer, z))
+                                                                [by hypothesis with-the-total-function]
+                                                              @closed-forms-at-z |
+                                                                fix z: Complex {
+                                                                  @the-identity-at-z |
+                                                                    apply(identity, z) = sub(z, ZERO)
+                                                                    [using specialize identity-values(z)]
+                                                                  @the-negative-at-z |
+                                                                    apply(negative, z) = mul(sub(ZERO, ONE), apply(identity, z))
+                                                                    [using specialize negative-values(z)]
+                                                                  @the-decay-at-z |
+                                                                    apply(decay, z) = apply(exponential, apply(negative, z))
+                                                                    [using specialize decay-values(z)]
+                                                                  @the-one-everywhere-at-z |
+                                                                    apply(one_everywhere, z) = ONE
+                                                                    [using specialize one-everywhere-values(z)]
+                                                                  @the-scaled-at-z |
+                                                                    apply(scaled, z) = mul(shift, apply(decay, z))
+                                                                    [using specialize scaled-values(z)]
+                                                                  @the-argument-at-z |
+                                                                    apply(argument, z) =
+                                                                      add(apply(one_everywhere, z), apply(scaled, z))
+                                                                    [using specialize argument-values(z)]
+                                                                  @the-outer-at-z |
+                                                                    apply(outer, z) = apply(near, apply(argument, z))
+                                                                    [using specialize outer-values(z)]
+                                                                  @the-total-at-z |
+                                                                    apply(total, z) = add(apply(identity, z), apply(outer, z))
+                                                                    [using specialize total-values(z)]
+                                                                  @the-negative-opened |
+                                                                    apply(negative, z) = mul(sub(ZERO, ONE), sub(z, ZERO))
+                                                                    [by rewrite the-identity-at-z the-negative-at-z]
+                                                                  @the-decay-opened |
+                                                                    apply(decay, z) =
+                                                                      apply(exponential, mul(sub(ZERO, ONE), sub(z, ZERO)))
+                                                                    [by rewrite the-negative-opened the-decay-at-z]
+                                                                  @the-exponential-there |
+                                                                    apply(exponential, mul(sub(ZERO, ONE), sub(z, ZERO))) =
+                                                                      exp(mul(sub(ZERO, ONE), sub(z, ZERO)))
+                                                                    [using specialize exponential-values(
+                                                                      mul(sub(ZERO, ONE), sub(z, ZERO)))]
+                                                                  @the-decay-closed |
+                                                                    apply(decay, z) = exp(mul(sub(ZERO, ONE), sub(z, ZERO)))
+                                                                    [using chain the-decay-opened the-exponential-there]
+                                                                  @the-scaled-closed |
+                                                                    apply(scaled, z) =
+                                                                      mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO))))
+                                                                    [by rewrite the-decay-closed the-scaled-at-z]
+                                                                  @the-argument-opened |
+                                                                    apply(argument, z) = add(ONE, apply(scaled, z))
+                                                                    [by rewrite the-one-everywhere-at-z the-argument-at-z]
+                                                                  @the-argument-closed |
+                                                                    apply(argument, z) =
+                                                                      add(ONE, mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO)))))
+                                                                    [by rewrite the-scaled-closed the-argument-opened]
+                                                                  @the-outer-closed |
+                                                                    apply(outer, z) =
+                                                                      apply(near,
+                                                                        add(ONE,
+                                                                          mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO))))))
+                                                                    [by rewrite the-argument-closed the-outer-at-z]
+                                                                  @the-total-opened |
+                                                                    apply(total, z) = add(sub(z, ZERO), apply(outer, z))
+                                                                    [by rewrite the-identity-at-z the-total-at-z]
+                                                                  @the-total-closed |
+                                                                    apply(total, z) =
+                                                                      add(sub(z, ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO)))))))
+                                                                    [by rewrite the-outer-closed the-total-opened]
+                                                                  @the-negative-and-argument |
+                                                                    apply(negative, z) = mul(sub(ZERO, ONE), sub(z, ZERO)) and
+                                                                    apply(argument, z) =
+                                                                      add(ONE, mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO)))))
+                                                                    [by both the-negative-opened the-argument-closed]
+                                                                  @both-forms |
+                                                                    apply(negative, z) = mul(sub(ZERO, ONE), sub(z, ZERO)) and
+                                                                    apply(argument, z) =
+                                                                      add(ONE,
+                                                                        mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO))))) and
+                                                                    apply(total, z) =
+                                                                      add(sub(z, ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO)))))))
+                                                                    [by both the-negative-and-argument the-total-closed]
+                                                                }
+                                                              @the-closed-forms |
+                                                                forall z: Complex;
+                                                                  apply(negative, z) = mul(sub(ZERO, ONE), sub(z, ZERO)) and
+                                                                  apply(argument, z) =
+                                                                    add(ONE,
+                                                                      mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO))))) and
+                                                                  apply(total, z) =
+                                                                    add(sub(z, ZERO),
+                                                                      apply(near,
+                                                                        add(ONE,
+                                                                          mul(shift, exp(mul(sub(ZERO, ONE), sub(z, ZERO)))))))
+                                                                [by generalize closed-forms-at-z]
+                                                              @differentiate-at-exponent |
+                                                                fix exponent: Complex {
+                                                                  @generalize-inverse |
+                                                                    fix inverse: Complex {
+                                                                      @given-the-decay-is-small |
+                                                                        assume lessOrEqualReal(
+                                                                            abs(mul(shift, exp(sub(ZERO, exponent)))), size) {
+                                                                          @the-decay-is-small |
+                                                                            lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                              size)
+                                                                            [by hypothesis given-the-decay-is-small]
+                                                                          @given-inverse-undoes-the-shift |
+                                                                            assume mul(add(exp(exponent), shift), inverse) = ONE {
+                                                                              @inverse-undoes-the-shift |
+                                                                                mul(add(exp(exponent), shift), inverse) = ONE
+                                                                                [by hypothesis given-inverse-undoes-the-shift]
+                                                                              @the-forms-at-exponent |
+                                                                                apply(negative, exponent) =
+                                                                                  mul(sub(ZERO, ONE), sub(exponent, ZERO)) and
+                                                                                apply(argument, exponent) =
+                                                                                  add(ONE,
+                                                                                    mul(shift,
+                                                                                      exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))) and
+                                                                                apply(total, exponent) =
+                                                                                  add(sub(exponent, ZERO),
+                                                                                    apply(near,
+                                                                                      add(ONE,
+                                                                                        mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))))))
+                                                                                [using specialize the-closed-forms(exponent)]
+                                                                              @the-negative-at-exponent |
+                                                                                apply(negative, exponent) =
+                                                                                  mul(sub(ZERO, ONE), sub(exponent, ZERO))
+                                                                                [using tautology the-forms-at-exponent]
+                                                                              @the-argument-at-exponent |
+                                                                                apply(argument, exponent) =
+                                                                                  add(ONE,
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))))
+                                                                                [using tautology the-forms-at-exponent]
+                                                                              @the-negative-is-the-negative |
+                                                                                sub(ZERO, exponent) =
+                                                                                  mul(sub(ZERO, ONE), sub(exponent, ZERO))
+                                                                                [using polynomial(complex)]
+                                                                              @the-small-decay |
+                                                                                lessOrEqualReal(
+                                                                                  abs(
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                  size)
+                                                                                [by rewrite the-negative-is-the-negative the-decay-is-small]
+                                                                              @the-argument-less-one |
+                                                                                sub(
+                                                                                  add(ONE,
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                  ONE) =
+                                                                                  mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))
+                                                                                [using polynomial(complex)]
+                                                                              @the-argument-is-near-one |
+                                                                                lessOrEqualReal(
+                                                                                  abs(
+                                                                                    sub(
+                                                                                      add(ONE,
+                                                                                        mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                      ONE)), size)
+                                                                                [by rewrite the-argument-less-one the-small-decay]
+                                                                              @the-argument-is-inside |
+                                                                                lessThanReal(
+                                                                                  abs(
+                                                                                    sub(
+                                                                                      add(ONE,
+                                                                                        mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                      ONE)), bound)
+                                                                                [using specialize at-most-then-below(
+                                                                                  abs(
+                                                                                    sub(
+                                                                                      add(ONE,
+                                                                                        mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                      ONE)), size, bound) the-argument-is-near-one
+                                                                                  the-size-is-below-the-bound]
+                                                                              @the-product |
+                                                                                mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                  exp(exponent)) =
+                                                                                  exp(add(exponent, mul(sub(ZERO, ONE), sub(exponent, ZERO))))
+                                                                                [using specialize exponentials-multiply(exponent,
+                                                                                  mul(sub(ZERO, ONE), sub(exponent, ZERO)))]
+                                                                              @they-cancel |
+                                                                                add(exponent, mul(sub(ZERO, ONE), sub(exponent, ZERO))) =
+                                                                                  ZERO
+                                                                                [using polynomial(complex)]
+                                                                              @the-product-at-zero |
+                                                                                mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                  exp(exponent)) =
+                                                                                  exp(ZERO)
+                                                                                [by rewrite they-cancel the-product]
+                                                                              @the-product-turns |
+                                                                                mul(exp(exponent),
+                                                                                  exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))) =
+                                                                                  mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                    exp(exponent))
+                                                                                [using polynomial(complex)]
+                                                                              @the-decay-undoes |
+                                                                                mul(exp(exponent),
+                                                                                  exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))) =
+                                                                                  ONE
+                                                                                [using chain the-product-turns the-product-at-zero
+                                                                                  the-exponential-of-zero]
+                                                                              @the-algebra |
+                                                                                mul(
+                                                                                  add(ONE,
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                  mul(exp(exponent), inverse)) =
+                                                                                  ONE and
+                                                                                add(ONE,
+                                                                                  mul(mul(exp(exponent), inverse),
+                                                                                    add(ZERO,
+                                                                                      mul(shift,
+                                                                                        mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                          mul(sub(ZERO, ONE), ONE)))))) =
+                                                                                  mul(exp(exponent), inverse)
+                                                                                [using specialize the-shifted-algebra(exp(exponent),
+                                                                                  exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))), shift,
+                                                                                  inverse) the-decay-undoes inverse-undoes-the-shift]
+                                                                              @the-argument-is-undone |
+                                                                                mul(
+                                                                                  add(ONE,
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                  mul(exp(exponent), inverse)) =
+                                                                                  ONE
+                                                                                [using tautology the-algebra]
+                                                                              @the-derivative-simplifies |
+                                                                                add(ONE,
+                                                                                  mul(mul(exp(exponent), inverse),
+                                                                                    add(ZERO,
+                                                                                      mul(shift,
+                                                                                        mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                          mul(sub(ZERO, ONE), ONE)))))) =
+                                                                                  mul(exp(exponent), inverse)
+                                                                                [using tautology the-algebra]
+                                                                              @the-identity-differentiates |
+                                                                                isDerivativeAt(identity, exponent, ONE)
+                                                                                [using specialize shifts-differentiate(identity, ZERO,
+                                                                                  exponent) identity-values]
+                                                                              @the-negative-differentiates |
+                                                                                isDerivativeAt(negative, exponent, mul(sub(ZERO, ONE), ONE))
+                                                                                [using specialize multiples-differentiate(identity,
+                                                                                  negative, sub(ZERO, ONE), exponent, ONE) negative-values
+                                                                                  the-identity-differentiates]
+                                                                              @the-exponential-differentiates |
+                                                                                isDerivativeAt(exponential,
+                                                                                  mul(sub(ZERO, ONE), sub(exponent, ZERO)),
+                                                                                  exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))
+                                                                                [using specialize exponentials-differentiate(exponential,
+                                                                                  mul(sub(ZERO, ONE), sub(exponent, ZERO)))
+                                                                                  exponential-values]
+                                                                              @the-exponential-differentiates-there |
+                                                                                isDerivativeAt(exponential, apply(negative, exponent),
+                                                                                  exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))
+                                                                                [by rewrite the-negative-at-exponent
+                                                                                  the-exponential-differentiates]
+                                                                              @the-decay-differentiates |
+                                                                                isDerivativeAt(decay, exponent,
+                                                                                  mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                    mul(sub(ZERO, ONE), ONE)))
+                                                                                [using specialize the-chain-rule(exponential, negative,
+                                                                                  decay, exponent,
+                                                                                  exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                  mul(sub(ZERO, ONE), ONE)) decay-values
+                                                                                  the-negative-differentiates
+                                                                                  the-exponential-differentiates-there]
+                                                                              @the-scaled-differentiates |
+                                                                                isDerivativeAt(scaled, exponent,
+                                                                                  mul(shift,
+                                                                                    mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                      mul(sub(ZERO, ONE), ONE))))
+                                                                                [using specialize multiples-differentiate(decay, scaled,
+                                                                                  shift, exponent,
+                                                                                  mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                    mul(sub(ZERO, ONE), ONE))) scaled-values
+                                                                                  the-decay-differentiates]
+                                                                              @the-constant-differentiates |
+                                                                                isDerivativeAt(one_everywhere, exponent, ZERO)
+                                                                                [using specialize constants-differentiate(one_everywhere,
+                                                                                  ONE, exponent) one-everywhere-values]
+                                                                              @the-argument-differentiates |
+                                                                                isDerivativeAt(argument, exponent,
+                                                                                  add(ZERO,
+                                                                                    mul(shift,
+                                                                                      mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                        mul(sub(ZERO, ONE), ONE)))))
+                                                                                [using specialize sums-differentiate(one_everywhere, scaled,
+                                                                                  argument, exponent, ZERO,
+                                                                                  mul(shift,
+                                                                                    mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                      mul(sub(ZERO, ONE), ONE)))) argument-values
+                                                                                  the-constant-differentiates the-scaled-differentiates]
+                                                                              @the-near-logarithm-differentiates |
+                                                                                isDerivativeAt(near,
+                                                                                  add(ONE,
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                  mul(exp(exponent), inverse))
+                                                                                [using specialize near-differentiates(
+                                                                                  add(ONE,
+                                                                                    mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))),
+                                                                                  mul(exp(exponent), inverse)) the-argument-is-inside
+                                                                                  the-argument-is-undone]
+                                                                              @the-near-logarithm-differentiates-there |
+                                                                                isDerivativeAt(near, apply(argument, exponent),
+                                                                                  mul(exp(exponent), inverse))
+                                                                                [by rewrite the-argument-at-exponent
+                                                                                  the-near-logarithm-differentiates]
+                                                                              @the-outer-differentiates |
+                                                                                isDerivativeAt(outer, exponent,
+                                                                                  mul(mul(exp(exponent), inverse),
+                                                                                    add(ZERO,
+                                                                                      mul(shift,
+                                                                                        mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                          mul(sub(ZERO, ONE), ONE))))))
+                                                                                [using specialize the-chain-rule(near, argument, outer,
+                                                                                  exponent, mul(exp(exponent), inverse),
+                                                                                  add(ZERO,
+                                                                                    mul(shift,
+                                                                                      mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                        mul(sub(ZERO, ONE), ONE))))) outer-values
+                                                                                  the-argument-differentiates
+                                                                                  the-near-logarithm-differentiates-there]
+                                                                              @the-total-differentiates |
+                                                                                isDerivativeAt(total, exponent,
+                                                                                  add(ONE,
+                                                                                    mul(mul(exp(exponent), inverse),
+                                                                                      add(ZERO,
+                                                                                        mul(shift,
+                                                                                          mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                            mul(sub(ZERO, ONE), ONE)))))))
+                                                                                [using specialize sums-differentiate(identity, outer, total,
+                                                                                  exponent, ONE,
+                                                                                  mul(mul(exp(exponent), inverse),
+                                                                                    add(ZERO,
+                                                                                      mul(shift,
+                                                                                        mul(exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))),
+                                                                                          mul(sub(ZERO, ONE), ONE)))))) total-values
+                                                                                  the-identity-differentiates the-outer-differentiates]
+                                                                              @the-total-has-the-derivative |
+                                                                                isDerivativeAt(total, exponent, mul(exp(exponent), inverse))
+                                                                                [by rewrite the-derivative-simplifies
+                                                                                  the-total-differentiates]
+                                                                            }
+                                                                          @undoing-implies |
+                                                                            mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                            isDerivativeAt(total, exponent, mul(exp(exponent), inverse))
+                                                                            [by discharge given-inverse-undoes-the-shift]
+                                                                        }
+                                                                      @small-implies |
+                                                                        lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                          size) ->
+                                                                        mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                        isDerivativeAt(total, exponent, mul(exp(exponent), inverse))
+                                                                        [by discharge given-the-decay-is-small]
+                                                                    }
+                                                                  @discharge-inverse |
+                                                                    forall inverse: Complex;
+                                                                      lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                        size) ->
+                                                                      mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                      isDerivativeAt(total, exponent, mul(exp(exponent), inverse))
+                                                                    [by generalize generalize-inverse]
+                                                                }
+                                                              @the-total-differentiates-everywhere |
+                                                                forall exponent, inverse: Complex;
+                                                                  lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                    size) ->
+                                                                  mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                  isDerivativeAt(total, exponent, mul(exp(exponent), inverse))
+                                                                [by generalize differentiate-at-exponent]
+                                                              @turn-at-exponent |
+                                                                fix exponent: Complex {
+                                                                  @the-forms-before |
+                                                                    apply(negative, exponent) =
+                                                                      mul(sub(ZERO, ONE), sub(exponent, ZERO)) and
+                                                                    apply(argument, exponent) =
+                                                                      add(ONE,
+                                                                        mul(shift,
+                                                                          exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))) and
+                                                                    apply(total, exponent) =
+                                                                      add(sub(exponent, ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))))))
+                                                                    [using specialize the-closed-forms(exponent)]
+                                                                  @the-forms-after |
+                                                                    apply(negative, add(exponent, fullTurn())) =
+                                                                      mul(sub(ZERO, ONE),
+                                                                        sub(add(exponent, fullTurn()), ZERO)) and
+                                                                    apply(argument, add(exponent, fullTurn())) =
+                                                                      add(ONE,
+                                                                        mul(shift,
+                                                                          exp(
+                                                                            mul(sub(ZERO, ONE),
+                                                                              sub(add(exponent, fullTurn()), ZERO))))) and
+                                                                    apply(total, add(exponent, fullTurn())) =
+                                                                      add(sub(add(exponent, fullTurn()), ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift,
+                                                                              exp(
+                                                                                mul(sub(ZERO, ONE),
+                                                                                  sub(add(exponent, fullTurn()), ZERO)))))))
+                                                                    [using specialize the-closed-forms(
+                                                                      add(exponent, fullTurn()))]
+                                                                  @the-total-before |
+                                                                    apply(total, exponent) =
+                                                                      add(sub(exponent, ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))))))
+                                                                    [using tautology the-forms-before]
+                                                                  @the-total-after |
+                                                                    apply(total, add(exponent, fullTurn())) =
+                                                                      add(sub(add(exponent, fullTurn()), ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift,
+                                                                              exp(
+                                                                                mul(sub(ZERO, ONE),
+                                                                                  sub(add(exponent, fullTurn()), ZERO)))))))
+                                                                    [using tautology the-forms-after]
+                                                                  @the-negatives-differ-by-a-turn |
+                                                                    add(
+                                                                      mul(sub(ZERO, ONE), sub(add(exponent, fullTurn()), ZERO)),
+                                                                      fullTurn()) =
+                                                                      mul(sub(ZERO, ONE), sub(exponent, ZERO))
+                                                                    [using polynomial(complex)]
+                                                                  @a-turn-later |
+                                                                    exp(
+                                                                      add(
+                                                                        mul(sub(ZERO, ONE), sub(add(exponent, fullTurn()), ZERO)),
+                                                                        fullTurn())) =
+                                                                      exp(
+                                                                        mul(sub(ZERO, ONE), sub(add(exponent, fullTurn()), ZERO)))
+                                                                    [using specialize exponentials-repeat(
+                                                                      mul(sub(ZERO, ONE), sub(add(exponent, fullTurn()), ZERO)))]
+                                                                  @the-decays-agree |
+                                                                    exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))) =
+                                                                      exp(
+                                                                        mul(sub(ZERO, ONE), sub(add(exponent, fullTurn()), ZERO)))
+                                                                    [by rewrite the-negatives-differ-by-a-turn a-turn-later]
+                                                                  @the-total-after-by-the-decay |
+                                                                    apply(total, add(exponent, fullTurn())) =
+                                                                      add(sub(add(exponent, fullTurn()), ZERO),
+                                                                        apply(near,
+                                                                          add(ONE,
+                                                                            mul(shift, exp(mul(sub(ZERO, ONE), sub(exponent, ZERO)))))))
+                                                                    [by rewrite the-decays-agree the-total-after]
+                                                                  @the-turn-comes-out |
+                                                                    add(sub(add(exponent, fullTurn()), ZERO),
+                                                                      apply(near,
+                                                                        add(ONE,
+                                                                          mul(shift,
+                                                                            exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))))) =
+                                                                      add(
+                                                                        add(sub(exponent, ZERO),
+                                                                          apply(near,
+                                                                            add(ONE,
+                                                                              mul(shift,
+                                                                                exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))))),
+                                                                        fullTurn())
+                                                                    [using polynomial(complex)]
+                                                                  @the-total-after-the-turn |
+                                                                    apply(total, add(exponent, fullTurn())) =
+                                                                      add(
+                                                                        add(sub(exponent, ZERO),
+                                                                          apply(near,
+                                                                            add(ONE,
+                                                                              mul(shift,
+                                                                                exp(mul(sub(ZERO, ONE), sub(exponent, ZERO))))))),
+                                                                        fullTurn())
+                                                                    [using chain the-total-after-by-the-decay
+                                                                      the-turn-comes-out]
+                                                                  @the-total-turns |
+                                                                    apply(total, add(exponent, fullTurn())) =
+                                                                      add(apply(total, exponent), fullTurn())
+                                                                    [by rewrite the-total-before the-total-after-the-turn]
+                                                                }
+                                                              @the-total-turns-everywhere |
+                                                                forall exponent: Complex;
+                                                                  apply(total, add(exponent, fullTurn())) =
+                                                                    add(apply(total, exponent), fullTurn())
+                                                                [by generalize turn-at-exponent]
+                                                              @the-total-works |
+                                                                (forall exponent, inverse: Complex;
+                                                                   lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                     size) ->
+                                                                   mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                   isDerivativeAt(total, exponent,
+                                                                     mul(exp(exponent), inverse))) and
+                                                                (forall exponent: Complex;
+                                                                   apply(total, add(exponent, fullTurn())) =
+                                                                     add(apply(total, exponent), fullTurn()))
+                                                                [by both the-total-differentiates-everywhere
+                                                                  the-total-turns-everywhere]
+                                                              @a-logarithm-here |
+                                                                exists g: Fn;
+                                                                  (forall exponent, inverse: Complex;
+                                                                     lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                       size) ->
+                                                                     mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                     isDerivativeAt(g, exponent,
+                                                                       mul(exp(exponent), inverse))) and
+                                                                  (forall exponent: Complex;
+                                                                     apply(g, add(exponent, fullTurn())) =
+                                                                       add(apply(g, exponent), fullTurn()))
+                                                                [by witness(total) the-total-works]
+                                                            }
+                                                          @from-the-total-function |
+                                                            exists g: Fn;
+                                                              (forall exponent, inverse: Complex;
+                                                                 lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                                   size) ->
+                                                                 mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                                 isDerivativeAt(g, exponent,
+                                                                   mul(exp(exponent), inverse))) and
+                                                              (forall exponent: Complex;
+                                                                 apply(g, add(exponent, fullTurn())) =
+                                                                   add(apply(g, exponent), fullTurn()))
+                                                            [by unpacked with-the-total-function]
+                                                        }
+                                                      @from-the-outer-function |
+                                                        exists g: Fn;
+                                                          (forall exponent, inverse: Complex;
+                                                             lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                               size) ->
+                                                             mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                             isDerivativeAt(g, exponent,
+                                                               mul(exp(exponent), inverse))) and
+                                                          (forall exponent: Complex;
+                                                             apply(g, add(exponent, fullTurn())) =
+                                                               add(apply(g, exponent), fullTurn()))
+                                                        [by unpacked with-the-outer-function]
+                                                    }
+                                                  @from-the-argument-function |
+                                                    exists g: Fn;
+                                                      (forall exponent, inverse: Complex;
+                                                         lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                           size) ->
+                                                         mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                         isDerivativeAt(g, exponent,
+                                                           mul(exp(exponent), inverse))) and
+                                                      (forall exponent: Complex;
+                                                         apply(g, add(exponent, fullTurn())) =
+                                                           add(apply(g, exponent), fullTurn()))
+                                                    [by unpacked with-the-argument-function]
+                                                }
+                                              @from-the-scaled-function |
+                                                exists g: Fn;
+                                                  (forall exponent, inverse: Complex;
+                                                     lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                       size) ->
+                                                     mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                     isDerivativeAt(g, exponent,
+                                                       mul(exp(exponent), inverse))) and
+                                                  (forall exponent: Complex;
+                                                     apply(g, add(exponent, fullTurn())) =
+                                                       add(apply(g, exponent), fullTurn()))
+                                                [by unpacked with-the-scaled-function]
+                                            }
+                                          @from-the-one-everywhere-function |
+                                            exists g: Fn;
+                                              (forall exponent, inverse: Complex;
+                                                 lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                                   size) ->
+                                                 mul(add(exp(exponent), shift), inverse) = ONE ->
+                                                 isDerivativeAt(g, exponent,
+                                                   mul(exp(exponent), inverse))) and
+                                              (forall exponent: Complex;
+                                                 apply(g, add(exponent, fullTurn())) =
+                                                   add(apply(g, exponent), fullTurn()))
+                                            [by unpacked with-the-one-everywhere-function]
+                                        }
+                                      @from-the-decay-function |
+                                        exists g: Fn;
+                                          (forall exponent, inverse: Complex;
+                                             lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                               size) ->
+                                             mul(add(exp(exponent), shift), inverse) = ONE ->
+                                             isDerivativeAt(g, exponent,
+                                               mul(exp(exponent), inverse))) and
+                                          (forall exponent: Complex;
+                                             apply(g, add(exponent, fullTurn())) =
+                                               add(apply(g, exponent), fullTurn()))
+                                        [by unpacked with-the-decay-function]
+                                    }
+                                  @from-the-exponential-function |
+                                    exists g: Fn;
+                                      (forall exponent, inverse: Complex;
+                                         lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                           size) ->
+                                         mul(add(exp(exponent), shift), inverse) = ONE ->
+                                         isDerivativeAt(g, exponent,
+                                           mul(exp(exponent), inverse))) and
+                                      (forall exponent: Complex;
+                                         apply(g, add(exponent, fullTurn())) =
+                                           add(apply(g, exponent), fullTurn()))
+                                    [by unpacked with-the-exponential-function]
+                                }
+                              @from-the-negative-function |
+                                exists g: Fn;
+                                  (forall exponent, inverse: Complex;
+                                     lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))),
+                                       size) ->
+                                     mul(add(exp(exponent), shift), inverse) = ONE ->
+                                     isDerivativeAt(g, exponent, mul(exp(exponent), inverse))) and
+                                  (forall exponent: Complex;
+                                     apply(g, add(exponent, fullTurn())) =
+                                       add(apply(g, exponent), fullTurn()))
+                                [by unpacked with-the-negative-function]
+                            }
+                          @from-the-identity-function |
+                            exists g: Fn;
+                              (forall exponent, inverse: Complex;
+                                 lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+                                 mul(add(exp(exponent), shift), inverse) = ONE ->
+                                 isDerivativeAt(g, exponent, mul(exp(exponent), inverse))) and
+                              (forall exponent: Complex;
+                                 apply(g, add(exponent, fullTurn())) =
+                                   add(apply(g, exponent), fullTurn()))
+                            [by unpacked with-the-identity-function]
+                        }
+                      @from-the-near-logarithm |
+                        exists g: Fn;
+                          (forall exponent, inverse: Complex;
+                             lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+                             mul(add(exp(exponent), shift), inverse) = ONE ->
+                             isDerivativeAt(g, exponent, mul(exp(exponent), inverse))) and
+                          (forall exponent: Complex;
+                             apply(g, add(exponent, fullTurn())) =
+                               add(apply(g, exponent), fullTurn()))
+                        [by unpacked with-the-near-logarithm]
+                    }
+                  @a-logarithm-exists |
+                    exists logarithm: Fn;
+                      (forall exponent, inverse: Complex;
+                         lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+                         mul(add(exp(exponent), shift), inverse) = ONE ->
+                         isDerivativeAt(logarithm, exponent, mul(exp(exponent), inverse))) and
+                      (forall exponent: Complex;
+                         apply(logarithm, add(exponent, fullTurn())) =
+                           add(apply(logarithm, exponent), fullTurn()))
+                    [by unpacked with-the-bound]
+                }
+              @the-size-is-below-one-implies-a-logarithm-exists |
+                lessThanReal(size, ONE_REAL) ->
+                (exists logarithm: Fn;
+                   (forall exponent, inverse: Complex;
+                      lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+                      mul(add(exp(exponent), shift), inverse) = ONE ->
+                      isDerivativeAt(logarithm, exponent, mul(exp(exponent), inverse))) and
+                   (forall exponent: Complex;
+                      apply(logarithm, add(exponent, fullTurn())) =
+                        add(apply(logarithm, exponent), fullTurn())))
+                [by discharge given-the-size-is-below-one]
+            }
+          @hypotheses-imply-a-logarithm-exists |
+            lessOrEqualReal(ZERO_REAL, size) ->
+            lessThanReal(size, ONE_REAL) ->
+            (exists logarithm: Fn;
+               (forall exponent, inverse: Complex;
+                  lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+                  mul(add(exp(exponent), shift), inverse) = ONE ->
+                  isDerivativeAt(logarithm, exponent, mul(exp(exponent), inverse))) and
+               (forall exponent: Complex;
+                  apply(logarithm, add(exponent, fullTurn())) =
+                    add(apply(logarithm, exponent), fullTurn())))
+            [by discharge given-the-size-is-nonnegative]
+        }
+      @discharge-size |
+        forall size: Real;
+          lessOrEqualReal(ZERO_REAL, size) ->
+          lessThanReal(size, ONE_REAL) ->
+          (exists logarithm: Fn;
+             (forall exponent, inverse: Complex;
+                lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+                mul(add(exp(exponent), shift), inverse) = ONE ->
+                isDerivativeAt(logarithm, exponent, mul(exp(exponent), inverse))) and
+             (forall exponent: Complex;
+                apply(logarithm, add(exponent, fullTurn())) =
+                  add(apply(logarithm, exponent), fullTurn())))
+        [by generalize generalize-size]
+    }
+  @conclusion |
+    forall shift: Complex; forall size: Real;
+      lessOrEqualReal(ZERO_REAL, size) ->
+      lessThanReal(size, ONE_REAL) ->
+      (exists logarithm: Fn;
+         (forall exponent, inverse: Complex;
+            lessOrEqualReal(abs(mul(shift, exp(sub(ZERO, exponent)))), size) ->
+            mul(add(exp(exponent), shift), inverse) = ONE ->
+            isDerivativeAt(logarithm, exponent, mul(exp(exponent), inverse))) and
+         (forall exponent: Complex;
+            apply(logarithm, add(exponent, fullTurn())) =
+              add(apply(logarithm, exponent), fullTurn())))
+    [by generalize generalize-shift]
+qed
