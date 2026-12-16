@@ -1,0 +1,1190 @@
+// std/complex/continuity/linear-approximation.b4m — THE DERIVATIVE AS A LINEAR APPROXIMATION.
+//
+// The definition speaks of a quotient's limit. An estimate wants no quotient: the change in `f` is the
+// derivative times the step, with an error that is any given fraction of the step once the step is
+// short. The two say the same thing, and this file proves each from the other.
+
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+const TWO_REAL = real.TWO
+
+oper mulReal = real.mul
+oper divReal = real.div
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+
+sort Complex = complex.Complex
+
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+
+oper sub = complex.sub
+oper mul = complex.mul
+oper recip = complex.recip
+oper abs = complex.abs
+
+pred nonzero = complex.nonzero
+
+sort Fn = complex.Fn
+
+oper apply = complex.apply
+
+pred isContinuousAt = complex.isContinuousAt
+pred tendsTo = complex.tendsTo
+pred isDerivativeAt = complex.isDerivativeAt
+
+// What this file proves:
+
+intheory aDerivativeApproximatesLinearly
+intheory aLinearApproximationIsTheDerivative
+
+// A positive factor may be dropped from a bound.
+lemma aPositiveFactorReflectsAtMost:
+  forall x, y, z: Real;
+    lessThanReal(ZERO_REAL, z) ->
+    lessOrEqualReal(mulReal(x, z), mulReal(y, z)) ->
+    lessOrEqualReal(x, y)
+proof
+  @not-greater |
+    forall x, y: Real; lessOrEqualReal(x, y) iff (not lessThanReal(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @a-positive-factor-keeps-below |
+    forall x, y, z: Real;
+      lessThanReal(x, y) -> lessThanReal(ZERO_REAL, z) -> lessThanReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessThanMulPositiveRight]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-z |
+            fix z: Real {
+              @given-z-is-positive |
+                assume lessThanReal(ZERO_REAL, z) {
+                  @z-is-positive |
+                    lessThanReal(ZERO_REAL, z)
+                    [by hypothesis given-z-is-positive]
+                  @given-products-are-ordered |
+                    assume lessOrEqualReal(mulReal(x, z), mulReal(y, z)) {
+                      @products-are-ordered |
+                        lessOrEqualReal(mulReal(x, z), mulReal(y, z))
+                        [by hypothesis given-products-are-ordered]
+                      @the-order-criterion |
+                        lessOrEqualReal(x, y) iff (not lessThanReal(y, x))
+                        [using specialize not-greater(x, y)]
+                      @the-products-criterion |
+                        lessOrEqualReal(mulReal(x, z), mulReal(y, z)) iff
+                        (not lessThanReal(mulReal(y, z), mulReal(x, z)))
+                        [using specialize not-greater(mulReal(x, z), mulReal(y, z))]
+                      @scaling-keeps-the-order |
+                        lessThanReal(y, x) ->
+                        lessThanReal(ZERO_REAL, z) ->
+                        lessThanReal(mulReal(y, z), mulReal(x, z))
+                        [using specialize a-positive-factor-keeps-below(y, x, z)]
+                      @x-is-at-most-y |
+                        lessOrEqualReal(x, y)
+                        [using tautology the-order-criterion the-products-criterion
+                          scaling-keeps-the-order z-is-positive products-are-ordered]
+                    }
+                  @products-are-ordered-implies-x-is-at-most-y |
+                    lessOrEqualReal(mulReal(x, z), mulReal(y, z)) -> lessOrEqualReal(x, y)
+                    [by discharge given-products-are-ordered]
+                }
+              @hypotheses-imply-x-is-at-most-y |
+                lessThanReal(ZERO_REAL, z) ->
+                lessOrEqualReal(mulReal(x, z), mulReal(y, z)) ->
+                lessOrEqualReal(x, y)
+                [by discharge given-z-is-positive]
+            }
+          @discharge-z |
+            forall z: Real;
+              lessThanReal(ZERO_REAL, z) ->
+              lessOrEqualReal(mulReal(x, z), mulReal(y, z)) ->
+              lessOrEqualReal(x, y)
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y, z: Real;
+          lessThanReal(ZERO_REAL, z) ->
+          lessOrEqualReal(mulReal(x, z), mulReal(y, z)) ->
+          lessOrEqualReal(x, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, z: Real;
+      lessThanReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(x, z), mulReal(y, z)) ->
+      lessOrEqualReal(x, y)
+    [by generalize generalize-x]
+qed
+
+// THE DERIVATIVE IS THE BEST LINEAR APPROXIMATION: near `p`, the change in `f` is the derivative times
+// the step, up to any given fraction of the step.
+theorem aDerivativeApproximatesLinearly:
+  forall f: Fn; forall p, derivative: Complex; forall epsilon: Real;
+    isDerivativeAt(f, p, derivative) ->
+    lessThanReal(ZERO_REAL, epsilon) ->
+    (exists delta: Real;
+       lessThanReal(ZERO_REAL, delta) and
+       (forall z: Complex;
+          lessThanReal(abs(sub(z, p)), delta) ->
+          lessOrEqualReal(abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+            mulReal(epsilon, abs(sub(z, p))))))
+proof
+  @a-derivative-is-a-factor |
+    forall f: Fn; forall p, derivative: Complex;
+      isDerivativeAt(f, p, derivative) iff
+      (exists factor: Fn;
+         (forall z: Complex; sub(apply(f, z), apply(f, p)) = mul(apply(factor, z), sub(z, p))) and
+         isContinuousAt(factor, p) and
+         apply(factor, p) = derivative)
+    [using import(complex) aComplexDerivativeIsTheValueOfAContinuousFactor]
+  @weakens |
+    forall x, y: Real; lessThanReal(x, y) -> lessOrEqualReal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @sizes-are-nonnegative |
+    forall z: Complex; lessOrEqualReal(ZERO_REAL, abs(z))
+    [using import(complex) absNonneg]
+  @sizes-multiply |
+    forall z, w: Complex; abs(mul(z, w)) = mulReal(abs(z), abs(w))
+    [using import(complex) absMul]
+  @a-nonnegative-factor-keeps-at-most |
+    forall x, y, z: Real;
+      lessOrEqualReal(x, y) ->
+      lessOrEqualReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @near-its-value |
+    forall f: Fn; forall p: Complex; forall epsilon: Real;
+      isContinuousAt(f, p) ->
+      lessThanReal(ZERO_REAL, epsilon) ->
+      (exists delta: Real;
+         lessThanReal(ZERO_REAL, delta) and
+         (forall z: Complex;
+            lessThanReal(abs(sub(z, p)), delta) ->
+            lessThanReal(abs(sub(apply(f, z), apply(f, p))), epsilon)))
+    [using import(complex) aComplexContinuousFunctionIsNearItsValue]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-derivative |
+            fix derivative: Complex {
+              @generalize-epsilon |
+                fix epsilon: Real {
+                  @given-it-is-the-derivative |
+                    assume isDerivativeAt(f, p, derivative) {
+                      @it-is-the-derivative |
+                        isDerivativeAt(f, p, derivative)
+                        [by hypothesis given-it-is-the-derivative]
+                      @given-epsilon-is-positive |
+                        assume lessThanReal(ZERO_REAL, epsilon) {
+                          @epsilon-is-positive |
+                            lessThanReal(ZERO_REAL, epsilon)
+                            [by hypothesis given-epsilon-is-positive]
+                          @the-criterion |
+                            isDerivativeAt(f, p, derivative) iff
+                            (exists factor: Fn;
+                               (forall z: Complex;
+                                  sub(apply(f, z), apply(f, p)) =
+                                    mul(apply(factor, z), sub(z, p))) and
+                               isContinuousAt(factor, p) and
+                               apply(factor, p) = derivative)
+                            [using specialize a-derivative-is-a-factor(f, p, derivative)]
+                          @a-factor-exists |
+                            exists factor: Fn;
+                              (forall z: Complex;
+                                 sub(apply(f, z), apply(f, p)) =
+                                   mul(apply(factor, z), sub(z, p))) and
+                              isContinuousAt(factor, p) and
+                              apply(factor, p) = derivative
+                            [using tautology the-criterion it-is-the-derivative]
+                          @with-the-factor |
+                            unpack factor: Fn from a-factor-exists {
+                              @the-factor-works |
+                                (forall z: Complex;
+                                   sub(apply(f, z), apply(f, p)) =
+                                     mul(apply(factor, z), sub(z, p))) and
+                                isContinuousAt(factor, p) and
+                                apply(factor, p) = derivative
+                                [by hypothesis with-the-factor]
+                              @the-factorization |
+                                forall z: Complex;
+                                  sub(apply(f, z), apply(f, p)) = mul(apply(factor, z), sub(z, p))
+                                [using tautology the-factor-works]
+                              @the-factor-is-continuous |
+                                isContinuousAt(factor, p)
+                                [using tautology the-factor-works]
+                              @the-factor-starts-at-the-derivative |
+                                apply(factor, p) = derivative
+                                [using tautology the-factor-works]
+                              @a-radius-exists |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (forall z: Complex;
+                                     lessThanReal(abs(sub(z, p)), delta) ->
+                                     lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                       epsilon))
+                                [using specialize near-its-value(factor, p, epsilon)
+                                  the-factor-is-continuous epsilon-is-positive]
+                              @with-the-radius |
+                                unpack delta: Real from a-radius-exists {
+                                  @the-radius-works |
+                                    lessThanReal(ZERO_REAL, delta) and
+                                    (forall z: Complex;
+                                       lessThanReal(abs(sub(z, p)), delta) ->
+                                       lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                         epsilon))
+                                    [by hypothesis with-the-radius]
+                                  @delta-is-positive |
+                                    lessThanReal(ZERO_REAL, delta)
+                                    [by and_lhs the-radius-works]
+                                  @the-factor-is-near |
+                                    forall z: Complex;
+                                      lessThanReal(abs(sub(z, p)), delta) ->
+                                      lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                        epsilon)
+                                    [by and_rhs the-radius-works]
+                                  @generalize-z |
+                                    fix z: Complex {
+                                      @given-z-is-near |
+                                        assume lessThanReal(abs(sub(z, p)), delta) {
+                                          @z-is-near |
+                                            lessThanReal(abs(sub(z, p)), delta)
+                                            [by hypothesis given-z-is-near]
+                                          @the-factor-is-near-here |
+                                            lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                              epsilon)
+                                            [using specialize the-factor-is-near(z) z-is-near]
+                                          @the-factor-is-near-the-derivative |
+                                            lessThanReal(abs(sub(apply(factor, z), derivative)),
+                                              epsilon)
+                                            [by rewrite the-factor-starts-at-the-derivative
+                                              the-factor-is-near-here]
+                                          @within-epsilon |
+                                            lessOrEqualReal(abs(sub(apply(factor, z), derivative)),
+                                              epsilon)
+                                            [using specialize weakens(
+                                              abs(sub(apply(factor, z), derivative)), epsilon)
+                                              the-factor-is-near-the-derivative]
+                                          @the-step-is-nonnegative |
+                                            lessOrEqualReal(ZERO_REAL, abs(sub(z, p)))
+                                            [using specialize sizes-are-nonnegative(sub(z, p))]
+                                          @scaled-by-the-step |
+                                            lessOrEqualReal(
+                                              mulReal(abs(sub(apply(factor, z), derivative)),
+                                                abs(sub(z, p))), mulReal(epsilon, abs(sub(z, p))))
+                                            [using specialize a-nonnegative-factor-keeps-at-most(
+                                              abs(sub(apply(factor, z), derivative)), epsilon,
+                                              abs(sub(z, p))) within-epsilon the-step-is-nonnegative]
+                                          @the-change-here |
+                                            sub(apply(f, z), apply(f, p)) =
+                                              mul(apply(factor, z), sub(z, p))
+                                            [using specialize the-factorization(z)]
+                                          @the-error-factors |
+                                            sub(mul(apply(factor, z), sub(z, p)),
+                                              mul(derivative, sub(z, p))) =
+                                              mul(sub(apply(factor, z), derivative), sub(z, p))
+                                            [using polynomial(complex)]
+                                          @the-error-is-a-product |
+                                            sub(sub(apply(f, z), apply(f, p)),
+                                              mul(derivative, sub(z, p))) =
+                                              mul(sub(apply(factor, z), derivative), sub(z, p))
+                                            [by rewrite the-change-here the-error-factors]
+                                          @the-size-splits |
+                                            abs(mul(sub(apply(factor, z), derivative), sub(z, p))) =
+                                              mulReal(abs(sub(apply(factor, z), derivative)),
+                                                abs(sub(z, p)))
+                                            [using specialize sizes-multiply(
+                                              sub(apply(factor, z), derivative), sub(z, p))]
+                                          @the-errors-size |
+                                            abs(
+                                              sub(sub(apply(f, z), apply(f, p)),
+                                                mul(derivative, sub(z, p)))) =
+                                              mulReal(abs(sub(apply(factor, z), derivative)),
+                                                abs(sub(z, p)))
+                                            [by rewrite the-error-is-a-product the-size-splits]
+                                          @the-error-is-small |
+                                            lessOrEqualReal(
+                                              abs(
+                                                sub(sub(apply(f, z), apply(f, p)),
+                                                  mul(derivative, sub(z, p)))),
+                                              mulReal(epsilon, abs(sub(z, p))))
+                                            [by rewrite the-errors-size scaled-by-the-step]
+                                        }
+                                      @near-implies-small |
+                                        lessThanReal(abs(sub(z, p)), delta) ->
+                                        lessOrEqualReal(
+                                          abs(
+                                            sub(sub(apply(f, z), apply(f, p)),
+                                              mul(derivative, sub(z, p)))),
+                                          mulReal(epsilon, abs(sub(z, p))))
+                                        [by discharge given-z-is-near]
+                                    }
+                                  @the-error-is-small-nearby |
+                                    forall z: Complex;
+                                      lessThanReal(abs(sub(z, p)), delta) ->
+                                      lessOrEqualReal(
+                                        abs(
+                                          sub(sub(apply(f, z), apply(f, p)),
+                                            mul(derivative, sub(z, p)))),
+                                        mulReal(epsilon, abs(sub(z, p))))
+                                    [by generalize generalize-z]
+                                  @delta-serves |
+                                    lessThanReal(ZERO_REAL, delta) and
+                                    (forall z: Complex;
+                                       lessThanReal(abs(sub(z, p)), delta) ->
+                                       lessOrEqualReal(
+                                         abs(
+                                           sub(sub(apply(f, z), apply(f, p)),
+                                             mul(derivative, sub(z, p)))),
+                                         mulReal(epsilon, abs(sub(z, p)))))
+                                    [by both delta-is-positive the-error-is-small-nearby]
+                                  @a-radius-here |
+                                    exists radius: Real;
+                                      lessThanReal(ZERO_REAL, radius) and
+                                      (forall z: Complex;
+                                         lessThanReal(abs(sub(z, p)), radius) ->
+                                         lessOrEqualReal(
+                                           abs(
+                                             sub(sub(apply(f, z), apply(f, p)),
+                                               mul(derivative, sub(z, p)))),
+                                           mulReal(epsilon, abs(sub(z, p)))))
+                                    [by witness(delta) delta-serves]
+                                }
+                              @a-radius-from-the-factor |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (forall z: Complex;
+                                     lessThanReal(abs(sub(z, p)), delta) ->
+                                     lessOrEqualReal(
+                                       abs(
+                                         sub(sub(apply(f, z), apply(f, p)),
+                                           mul(derivative, sub(z, p)))),
+                                       mulReal(epsilon, abs(sub(z, p)))))
+                                [by unpacked with-the-radius]
+                            }
+                          @a-linear-radius |
+                            exists delta: Real;
+                              lessThanReal(ZERO_REAL, delta) and
+                              (forall z: Complex;
+                                 lessThanReal(abs(sub(z, p)), delta) ->
+                                 lessOrEqualReal(
+                                   abs(
+                                     sub(sub(apply(f, z), apply(f, p)),
+                                       mul(derivative, sub(z, p)))),
+                                   mulReal(epsilon, abs(sub(z, p)))))
+                            [by unpacked with-the-factor]
+                        }
+                      @epsilon-is-positive-implies-a-linear-radius |
+                        lessThanReal(ZERO_REAL, epsilon) ->
+                        (exists delta: Real;
+                           lessThanReal(ZERO_REAL, delta) and
+                           (forall z: Complex;
+                              lessThanReal(abs(sub(z, p)), delta) ->
+                              lessOrEqualReal(
+                                abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                                mulReal(epsilon, abs(sub(z, p))))))
+                        [by discharge given-epsilon-is-positive]
+                    }
+                  @hypotheses-imply-a-linear-radius |
+                    isDerivativeAt(f, p, derivative) ->
+                    lessThanReal(ZERO_REAL, epsilon) ->
+                    (exists delta: Real;
+                       lessThanReal(ZERO_REAL, delta) and
+                       (forall z: Complex;
+                          lessThanReal(abs(sub(z, p)), delta) ->
+                          lessOrEqualReal(
+                            abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                            mulReal(epsilon, abs(sub(z, p))))))
+                    [by discharge given-it-is-the-derivative]
+                }
+              @discharge-epsilon |
+                forall epsilon: Real;
+                  isDerivativeAt(f, p, derivative) ->
+                  lessThanReal(ZERO_REAL, epsilon) ->
+                  (exists delta: Real;
+                     lessThanReal(ZERO_REAL, delta) and
+                     (forall z: Complex;
+                        lessThanReal(abs(sub(z, p)), delta) ->
+                        lessOrEqualReal(
+                          abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                          mulReal(epsilon, abs(sub(z, p))))))
+                [by generalize generalize-epsilon]
+            }
+          @discharge-derivative |
+            forall derivative: Complex; forall epsilon: Real;
+              isDerivativeAt(f, p, derivative) ->
+              lessThanReal(ZERO_REAL, epsilon) ->
+              (exists delta: Real;
+                 lessThanReal(ZERO_REAL, delta) and
+                 (forall z: Complex;
+                    lessThanReal(abs(sub(z, p)), delta) ->
+                    lessOrEqualReal(
+                      abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                      mulReal(epsilon, abs(sub(z, p))))))
+            [by generalize generalize-derivative]
+        }
+      @discharge-p |
+        forall p, derivative: Complex; forall epsilon: Real;
+          isDerivativeAt(f, p, derivative) ->
+          lessThanReal(ZERO_REAL, epsilon) ->
+          (exists delta: Real;
+             lessThanReal(ZERO_REAL, delta) and
+             (forall z: Complex;
+                lessThanReal(abs(sub(z, p)), delta) ->
+                lessOrEqualReal(abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                  mulReal(epsilon, abs(sub(z, p))))))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, derivative: Complex; forall epsilon: Real;
+      isDerivativeAt(f, p, derivative) ->
+      lessThanReal(ZERO_REAL, epsilon) ->
+      (exists delta: Real;
+         lessThanReal(ZERO_REAL, delta) and
+         (forall z: Complex;
+            lessThanReal(abs(sub(z, p)), delta) ->
+            lessOrEqualReal(abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+              mulReal(epsilon, abs(sub(z, p))))))
+    [by generalize generalize-f]
+qed
+
+// AND CONVERSELY, the quotient being filled in with the derivative at `p` itself.
+theorem aLinearApproximationIsTheDerivative:
+  forall f: Fn; forall p, derivative: Complex;
+    (forall epsilon: Real;
+       lessThanReal(ZERO_REAL, epsilon) ->
+       (exists delta: Real;
+          lessThanReal(ZERO_REAL, delta) and
+          (forall z: Complex;
+             lessThanReal(abs(sub(z, p)), delta) ->
+             lessOrEqualReal(abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+               mulReal(epsilon, abs(sub(z, p))))))) ->
+    isDerivativeAt(f, p, derivative)
+proof
+  @a-factor-moves-in-at-a |
+    fix a: Complex {
+      @a-factor-moves-in-at-s |
+        fix s: Complex {
+          @a-factor-moves-in-at-r |
+            fix r: Complex {
+              @a-factor-moves-in-here |
+                mul(mul(a, r), s) = mul(a, mul(s, r))
+                [using polynomial(complex)]
+            }
+          @a-factor-moves-in-over-r |
+            forall r: Complex; mul(mul(a, r), s) = mul(a, mul(s, r))
+            [by generalize a-factor-moves-in-at-r]
+        }
+      @a-factor-moves-in-over-s |
+        forall s, r: Complex; mul(mul(a, r), s) = mul(a, mul(s, r))
+        [by generalize a-factor-moves-in-at-s]
+    }
+  @a-factor-moves-in |
+    forall a, s, r: Complex; mul(mul(a, r), s) = mul(a, mul(s, r))
+    [by generalize a-factor-moves-in-at-a]
+  @factors-associate-at-a |
+    fix a: Complex {
+      @factors-associate-at-s |
+        fix s: Complex {
+          @factors-associate-at-r |
+            fix r: Complex {
+              @factors-associate-here |
+                mul(mul(a, s), r) = mul(a, mul(s, r))
+                [using polynomial(complex)]
+            }
+          @factors-associate-over-r |
+            forall r: Complex; mul(mul(a, s), r) = mul(a, mul(s, r))
+            [by generalize factors-associate-at-r]
+        }
+      @factors-associate-over-s |
+        forall s, r: Complex; mul(mul(a, s), r) = mul(a, mul(s, r))
+        [by generalize factors-associate-at-s]
+    }
+  @factors-associate |
+    forall a, s, r: Complex; mul(mul(a, s), r) = mul(a, mul(s, r))
+    [by generalize factors-associate-at-a]
+  @a-derivative-is-a-factor |
+    forall f: Fn; forall p, derivative: Complex;
+      isDerivativeAt(f, p, derivative) iff
+      (exists factor: Fn;
+         (forall z: Complex; sub(apply(f, z), apply(f, p)) = mul(apply(factor, z), sub(z, p))) and
+         isContinuousAt(factor, p) and
+         apply(factor, p) = derivative)
+    [using import(complex) aComplexDerivativeIsTheValueOfAContinuousFactor]
+  @two-is-nonzero |
+    real.nonzero(TWO_REAL)
+    [using import(real) twoIsNonzero]
+  @half-is-positive |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> lessThanReal(ZERO_REAL, divReal(x, TWO_REAL))
+    [using import(real) halfOfAPositiveIsPositive]
+  @half-is-smaller |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> lessThanReal(divReal(x, TWO_REAL), x)
+    [using import(real) aHalfIsBelowTheWhole]
+  @at-most-then-below |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @sizes-multiply |
+    forall z, w: Complex; abs(mul(z, w)) = mulReal(abs(z), abs(w))
+    [using import(complex) absMul]
+  @distinct-means-nonzero |
+    forall z1, z2: Complex; z1 != z2 -> nonzero(sub(z1, z2))
+    [using import(complex) aDifferenceOfDistinctComplexNumbersIsNonzero]
+  @reciprocals-cancel |
+    forall z: Complex; nonzero(z) -> mul(z, recip(z)) = ONE
+    [using import(complex) recipMulRight]
+  @a-positive-factor-may-be-dropped |
+    forall x, y, z: Real;
+      lessThanReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(x, z), mulReal(y, z)) ->
+      lessOrEqualReal(x, y)
+    [by cite aPositiveFactorReflectsAtMost]
+  @limits-mean |
+    forall f: Fn; forall p, limit_value: Complex;
+      tendsTo(f, p, limit_value) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists delta: Real;
+           lessThanReal(ZERO_REAL, delta) and
+           (forall z: Complex;
+              lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+              lessThanReal(abs(sub(z, p)), delta) ->
+              lessThanReal(abs(sub(apply(f, z), limit_value)), epsilon)))
+    [using import(complex) definitionOfTendsTo]
+  @continuity-means |
+    forall f: Fn; forall p: Complex; isContinuousAt(f, p) iff tendsTo(f, p, apply(f, p))
+    [using import(complex) definitionOfIsContinuousAt]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-derivative |
+            fix derivative: Complex {
+              @given-errors-are-small |
+                assume forall epsilon: Real;
+                    lessThanReal(ZERO_REAL, epsilon) ->
+                    (exists delta: Real;
+                       lessThanReal(ZERO_REAL, delta) and
+                       (forall z: Complex;
+                          lessThanReal(abs(sub(z, p)), delta) ->
+                          lessOrEqualReal(
+                            abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                            mulReal(epsilon, abs(sub(z, p)))))) {
+                  @errors-are-small |
+                    forall epsilon: Real;
+                      lessThanReal(ZERO_REAL, epsilon) ->
+                      (exists delta: Real;
+                         lessThanReal(ZERO_REAL, delta) and
+                         (forall z: Complex;
+                            lessThanReal(abs(sub(z, p)), delta) ->
+                            lessOrEqualReal(
+                              abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                              mulReal(epsilon, abs(sub(z, p))))))
+                    [by hypothesis given-errors-are-small]
+                  @a-value-at-z |
+                    fix z: Complex {
+                      @given-z-is-p |
+                        assume z = p {
+                          @z-is-p |
+                            z = p
+                            [by hypothesis given-z-is-p]
+                          @the-change-is-itself |
+                            sub(apply(f, z), apply(f, p)) = sub(apply(f, z), apply(f, p))
+                            [by reflexivity]
+                          @the-change-from-p |
+                            sub(apply(f, z), apply(f, p)) = sub(apply(f, p), apply(f, p))
+                            [by rewrite z-is-p the-change-is-itself]
+                          @no-change |
+                            sub(apply(f, p), apply(f, p)) = ZERO
+                            [using polynomial(complex)]
+                          @the-change-vanishes |
+                            sub(apply(f, z), apply(f, p)) = ZERO
+                            [using chain the-change-from-p no-change]
+                          @the-step-is-itself |
+                            sub(z, p) = sub(z, p)
+                            [by reflexivity]
+                          @the-step-from-p |
+                            sub(z, p) = sub(p, p)
+                            [by rewrite z-is-p the-step-is-itself]
+                          @no-step |
+                            mul(derivative, sub(p, p)) = ZERO
+                            [using polynomial(complex)]
+                          @the-empty-step-is-the-step |
+                            sub(p, p) = sub(z, p)
+                            [by symmetry the-step-from-p]
+                          @no-step-here |
+                            mul(derivative, sub(z, p)) = ZERO
+                            [by rewrite the-empty-step-is-the-step no-step]
+                          @zero-is-the-change |
+                            ZERO = sub(apply(f, z), apply(f, p))
+                            [by symmetry the-change-vanishes]
+                          @the-derivative-fits |
+                            mul(derivative, sub(z, p)) = sub(apply(f, z), apply(f, p))
+                            [using chain no-step-here zero-is-the-change]
+                          @the-derivative-is-itself |
+                            derivative = derivative
+                            [by reflexivity]
+                          @the-derivative-serves |
+                            mul(derivative, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                            (z = p -> derivative = derivative)
+                            [using tautology the-derivative-fits the-derivative-is-itself]
+                          @generalize-w2 |
+                            fix w2: Complex {
+                              @given-w2-fits |
+                                assume mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                  (z = p -> w2 = derivative) {
+                                  @w2-fits |
+                                    mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                    (z = p -> w2 = derivative)
+                                    [by hypothesis given-w2-fits]
+                                  @w2-is-the-derivative |
+                                    w2 = derivative
+                                    [using tautology w2-fits z-is-p]
+                                  @the-derivative-is-w2 |
+                                    derivative = w2
+                                    [by symmetry w2-is-the-derivative]
+                                }
+                              @fitting-implies-the-derivative |
+                                (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                 (z = p -> w2 = derivative)) ->
+                                derivative = w2
+                                [by discharge given-w2-fits]
+                            }
+                          @only-the-derivative |
+                            forall w2: Complex;
+                              (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                               (z = p -> w2 = derivative)) ->
+                              derivative = w2
+                            [by generalize generalize-w2]
+                          @the-derivative-is-the-one |
+                            (mul(derivative, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                             (z = p -> derivative = derivative)) and
+                            (forall w2: Complex;
+                               (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                (z = p -> w2 = derivative)) ->
+                               derivative = w2)
+                            [by both the-derivative-serves only-the-derivative]
+                          @a-value-at-p |
+                            exists w1: Complex;
+                              (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                               (z = p -> w1 = derivative)) and
+                              (forall w2: Complex;
+                                 (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                  (z = p -> w2 = derivative)) ->
+                                 w1 = w2)
+                            [by witness(derivative) the-derivative-is-the-one]
+                        }
+                      @at-p-implies-a-value |
+                        z = p ->
+                        (exists w1: Complex;
+                           (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                            (z = p -> w1 = derivative)) and
+                           (forall w2: Complex;
+                              (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                               (z = p -> w2 = derivative)) ->
+                              w1 = w2))
+                        [by discharge given-z-is-p]
+                      @given-z-is-not-p |
+                        assume z != p {
+                          @z-is-not-p |
+                            z != p
+                            [by hypothesis given-z-is-not-p]
+                          @the-step-is-nonzero |
+                            nonzero(sub(z, p))
+                            [using specialize distinct-means-nonzero(z, p) z-is-not-p]
+                          @the-step-cancels |
+                            mul(sub(z, p), recip(sub(z, p))) = ONE
+                            [using specialize reciprocals-cancel(sub(z, p)) the-step-is-nonzero]
+                          @the-quotient-regroups |
+                            mul(mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))), sub(z, p)) =
+                              mul(sub(apply(f, z), apply(f, p)), mul(sub(z, p), recip(sub(z, p))))
+                            [using specialize a-factor-moves-in(sub(apply(f, z), apply(f, p)),
+                              sub(z, p), recip(sub(z, p)))]
+                          @the-quotient-with-one |
+                            mul(mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))), sub(z, p)) =
+                              mul(sub(apply(f, z), apply(f, p)), ONE)
+                            [by rewrite the-step-cancels the-quotient-regroups]
+                          @the-change-times-one |
+                            mul(sub(apply(f, z), apply(f, p)), ONE) = sub(apply(f, z), apply(f, p))
+                            [using polynomial(complex)]
+                          @the-quotient-fits |
+                            mul(mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))), sub(z, p)) =
+                              sub(apply(f, z), apply(f, p))
+                            [using chain the-quotient-with-one the-change-times-one]
+                          @the-quotient-serves |
+                            mul(mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))), sub(z, p)) =
+                              sub(apply(f, z), apply(f, p)) and
+                            (z = p ->
+                             mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) = derivative)
+                            [using tautology the-quotient-fits z-is-not-p]
+                          @generalize-w2-away |
+                            fix w2: Complex {
+                              @given-w2-fits |
+                                assume mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                  (z = p -> w2 = derivative) {
+                                  @w2-fits |
+                                    mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                    (z = p -> w2 = derivative)
+                                    [by hypothesis given-w2-fits]
+                                  @w2-times-the-step |
+                                    mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p))
+                                    [using tautology w2-fits]
+                                  @the-quotient-is-itself |
+                                    mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) =
+                                      mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p)))
+                                    [by reflexivity]
+                                  @the-change-is-w2-times-the-step |
+                                    sub(apply(f, z), apply(f, p)) = mul(w2, sub(z, p))
+                                    [by symmetry w2-times-the-step]
+                                  @the-quotient-of-w2 |
+                                    mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) =
+                                      mul(mul(w2, sub(z, p)), recip(sub(z, p)))
+                                    [by rewrite the-change-is-w2-times-the-step
+                                      the-quotient-is-itself]
+                                  @w2-regroups |
+                                    mul(mul(w2, sub(z, p)), recip(sub(z, p))) =
+                                      mul(w2, mul(sub(z, p), recip(sub(z, p))))
+                                    [using specialize factors-associate(w2, sub(z, p),
+                                      recip(sub(z, p)))]
+                                  @w2-with-one |
+                                    mul(mul(w2, sub(z, p)), recip(sub(z, p))) = mul(w2, ONE)
+                                    [by rewrite the-step-cancels w2-regroups]
+                                  @w2-times-one |
+                                    mul(w2, ONE) = w2
+                                    [using polynomial(complex)]
+                                  @the-quotient-is-w2 |
+                                    mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) = w2
+                                    [using chain the-quotient-of-w2 w2-with-one w2-times-one]
+                                }
+                              @fitting-implies-the-quotient |
+                                (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                 (z = p -> w2 = derivative)) ->
+                                mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) = w2
+                                [by discharge given-w2-fits]
+                            }
+                          @only-the-quotient |
+                            forall w2: Complex;
+                              (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                               (z = p -> w2 = derivative)) ->
+                              mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) = w2
+                            [by generalize generalize-w2-away]
+                          @the-quotient-is-the-one |
+                            (mul(mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))), sub(z, p)) =
+                               sub(apply(f, z), apply(f, p)) and
+                             (z = p ->
+                              mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) =
+                                derivative)) and
+                            (forall w2: Complex;
+                               (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                (z = p -> w2 = derivative)) ->
+                               mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))) = w2)
+                            [by both the-quotient-serves only-the-quotient]
+                          @a-value-away-from-p |
+                            exists w1: Complex;
+                              (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                               (z = p -> w1 = derivative)) and
+                              (forall w2: Complex;
+                                 (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                                  (z = p -> w2 = derivative)) ->
+                                 w1 = w2)
+                            [by witness(mul(sub(apply(f, z), apply(f, p)), recip(sub(z, p))))
+                              the-quotient-is-the-one]
+                        }
+                      @away-from-p-implies-a-value |
+                        z != p ->
+                        (exists w1: Complex;
+                           (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                            (z = p -> w1 = derivative)) and
+                           (forall w2: Complex;
+                              (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                               (z = p -> w2 = derivative)) ->
+                              w1 = w2))
+                        [by discharge given-z-is-not-p]
+                      @a-value-here |
+                        exists w1: Complex;
+                          (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                           (z = p -> w1 = derivative)) and
+                          (forall w2: Complex;
+                             (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                              (z = p -> w2 = derivative)) ->
+                             w1 = w2)
+                        [using tautology at-p-implies-a-value away-from-p-implies-a-value]
+                    }
+                  @a-value-everywhere |
+                    forall z: Complex; exists w1: Complex;
+                      (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                       (z = p -> w1 = derivative)) and
+                      (forall w2: Complex;
+                         (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                          (z = p -> w2 = derivative)) ->
+                         w1 = w2)
+                    [by generalize a-value-at-z]
+                  @enough-for-a-function |
+                    (forall z: Complex; exists w1: Complex;
+                       (mul(w1, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                        (z = p -> w1 = derivative)) and
+                       (forall w2: Complex;
+                          (mul(w2, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                           (z = p -> w2 = derivative)) ->
+                          w1 = w2)) ->
+                    (exists factor: Fn; forall z: Complex;
+                       mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                       (z = p -> apply(factor, z) = derivative))
+                    [using instantiation complex.functionFromSpec(
+                      (fun z: Complex, w: Complex =>
+                         mul(w, sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                         (z = p -> w = derivative)))]
+                  @a-factor-function |
+                    exists factor: Fn; forall z: Complex;
+                      mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                      (z = p -> apply(factor, z) = derivative)
+                    [by modus_ponens enough-for-a-function a-value-everywhere]
+                  @with-the-factor |
+                    unpack factor: Fn from a-factor-function {
+                      @the-factor-fits |
+                        forall z: Complex;
+                          mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                          (z = p -> apply(factor, z) = derivative)
+                        [by hypothesis with-the-factor]
+                      @the-factor-at-p |
+                        mul(apply(factor, p), sub(p, p)) = sub(apply(f, p), apply(f, p)) and
+                        (p = p -> apply(factor, p) = derivative)
+                        [using specialize the-factor-fits(p)]
+                      @p-is-itself |
+                        p = p
+                        [by reflexivity]
+                      @the-value-is-the-derivative |
+                        apply(factor, p) = derivative
+                        [using tautology the-factor-at-p p-is-itself]
+                      @the-derivative-is-the-value |
+                        derivative = apply(factor, p)
+                        [by symmetry the-value-is-the-derivative]
+                      @factorize-z |
+                        fix z: Complex {
+                          @the-factor-fits-here |
+                            mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p)) and
+                            (z = p -> apply(factor, z) = derivative)
+                            [using specialize the-factor-fits(z)]
+                          @the-product-here |
+                            mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p))
+                            [using tautology the-factor-fits-here]
+                        }
+                      @the-factorization |
+                        forall z: Complex;
+                          mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p))
+                        [by generalize factorize-z]
+                      @reverse-at-z |
+                        fix z: Complex {
+                          @the-product-at-z |
+                            mul(apply(factor, z), sub(z, p)) = sub(apply(f, z), apply(f, p))
+                            [using specialize the-factorization(z)]
+                          @the-change-at-z |
+                            sub(apply(f, z), apply(f, p)) = mul(apply(factor, z), sub(z, p))
+                            [by symmetry the-product-at-z]
+                        }
+                      @the-changes-factor |
+                        forall z: Complex;
+                          sub(apply(f, z), apply(f, p)) = mul(apply(factor, z), sub(z, p))
+                        [by generalize reverse-at-z]
+                      @generalize-epsilon |
+                        fix epsilon: Real {
+                          @given-epsilon-is-positive |
+                            assume lessThanReal(ZERO_REAL, epsilon) {
+                              @epsilon-is-positive |
+                                lessThanReal(ZERO_REAL, epsilon)
+                                [by hypothesis given-epsilon-is-positive]
+                              @the-half-is-positive |
+                                lessThanReal(ZERO_REAL, divReal(epsilon, TWO_REAL))
+                                [using specialize half-is-positive(epsilon) epsilon-is-positive]
+                              @the-half-is-below |
+                                lessThanReal(divReal(epsilon, TWO_REAL), epsilon)
+                                [using specialize half-is-smaller(epsilon) epsilon-is-positive]
+                              @a-radius-exists |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (forall z: Complex;
+                                     lessThanReal(abs(sub(z, p)), delta) ->
+                                     lessOrEqualReal(
+                                       abs(
+                                         sub(sub(apply(f, z), apply(f, p)),
+                                           mul(derivative, sub(z, p)))),
+                                       mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p)))))
+                                [using specialize errors-are-small(divReal(epsilon, TWO_REAL))
+                                  the-half-is-positive]
+                              @with-the-radius |
+                                unpack delta: Real from a-radius-exists {
+                                  @the-radius-works |
+                                    lessThanReal(ZERO_REAL, delta) and
+                                    (forall z: Complex;
+                                       lessThanReal(abs(sub(z, p)), delta) ->
+                                       lessOrEqualReal(
+                                         abs(
+                                           sub(sub(apply(f, z), apply(f, p)),
+                                             mul(derivative, sub(z, p)))),
+                                         mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p)))))
+                                    [by hypothesis with-the-radius]
+                                  @delta-is-positive |
+                                    lessThanReal(ZERO_REAL, delta)
+                                    [by and_lhs the-radius-works]
+                                  @the-error-is-small-nearby |
+                                    forall z: Complex;
+                                      lessThanReal(abs(sub(z, p)), delta) ->
+                                      lessOrEqualReal(
+                                        abs(
+                                          sub(sub(apply(f, z), apply(f, p)),
+                                            mul(derivative, sub(z, p)))),
+                                        mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p))))
+                                    [by and_rhs the-radius-works]
+                                  @generalize-z |
+                                    fix z: Complex {
+                                      @given-z-is-off-p |
+                                        assume lessThanReal(ZERO_REAL, abs(sub(z, p))) {
+                                          @z-is-off-p |
+                                            lessThanReal(ZERO_REAL, abs(sub(z, p)))
+                                            [by hypothesis given-z-is-off-p]
+                                          @given-z-is-near |
+                                            assume lessThanReal(abs(sub(z, p)), delta) {
+                                              @z-is-near |
+                                                lessThanReal(abs(sub(z, p)), delta)
+                                                [by hypothesis given-z-is-near]
+                                              @the-error-is-small |
+                                                lessOrEqualReal(
+                                                  abs(
+                                                    sub(sub(apply(f, z), apply(f, p)),
+                                                      mul(derivative, sub(z, p)))),
+                                                  mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p))))
+                                                [using specialize the-error-is-small-nearby(z) z-is-near]
+                                              @the-change-here |
+                                                mul(apply(factor, z), sub(z, p)) =
+                                                  sub(apply(f, z), apply(f, p))
+                                                [using specialize the-factorization(z)]
+                                              @the-change-is-a-product |
+                                                sub(apply(f, z), apply(f, p)) =
+                                                  mul(apply(factor, z), sub(z, p))
+                                                [by symmetry the-change-here]
+                                              @the-product-error-is-small |
+                                                lessOrEqualReal(
+                                                  abs(
+                                                    sub(mul(apply(factor, z), sub(z, p)),
+                                                      mul(derivative, sub(z, p)))),
+                                                  mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p))))
+                                                [by rewrite the-change-is-a-product the-error-is-small]
+                                              @the-error-factors |
+                                                sub(mul(apply(factor, z), sub(z, p)),
+                                                  mul(derivative, sub(z, p))) =
+                                                  mul(sub(apply(factor, z), derivative), sub(z, p))
+                                                [using polynomial(complex)]
+                                              @the-factored-error-is-small |
+                                                lessOrEqualReal(
+                                                  abs(mul(sub(apply(factor, z), derivative), sub(z, p))),
+                                                  mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p))))
+                                                [by rewrite the-error-factors the-product-error-is-small]
+                                              @the-size-splits |
+                                                abs(mul(sub(apply(factor, z), derivative), sub(z, p))) =
+                                                  mulReal(abs(sub(apply(factor, z), derivative)),
+                                                    abs(sub(z, p)))
+                                                [using specialize sizes-multiply(
+                                                  sub(apply(factor, z), derivative), sub(z, p))]
+                                              @the-scaled-distance-is-small |
+                                                lessOrEqualReal(
+                                                  mulReal(abs(sub(apply(factor, z), derivative)),
+                                                    abs(sub(z, p))),
+                                                  mulReal(divReal(epsilon, TWO_REAL), abs(sub(z, p))))
+                                                [by rewrite the-size-splits the-factored-error-is-small]
+                                              @the-distance-is-small |
+                                                lessOrEqualReal(abs(sub(apply(factor, z), derivative)),
+                                                  divReal(epsilon, TWO_REAL))
+                                                [using specialize a-positive-factor-may-be-dropped(
+                                                  abs(sub(apply(factor, z), derivative)),
+                                                  divReal(epsilon, TWO_REAL), abs(sub(z, p))) z-is-off-p
+                                                  the-scaled-distance-is-small]
+                                              @the-distance-is-below |
+                                                lessThanReal(abs(sub(apply(factor, z), derivative)),
+                                                  epsilon)
+                                                [using specialize at-most-then-below(
+                                                  abs(sub(apply(factor, z), derivative)),
+                                                  divReal(epsilon, TWO_REAL), epsilon) the-distance-is-small
+                                                  the-half-is-below]
+                                              @the-factor-is-near |
+                                                lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                                  epsilon)
+                                                [by rewrite the-derivative-is-the-value
+                                                  the-distance-is-below]
+                                            }
+                                          @near-implies-small |
+                                            lessThanReal(abs(sub(z, p)), delta) ->
+                                            lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                              epsilon)
+                                            [by discharge given-z-is-near]
+                                        }
+                                      @off-p-implies-small |
+                                        lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                        lessThanReal(abs(sub(z, p)), delta) ->
+                                        lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                          epsilon)
+                                        [by discharge given-z-is-off-p]
+                                    }
+                                  @the-factor-is-near-nearby |
+                                    forall z: Complex;
+                                      lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                      lessThanReal(abs(sub(z, p)), delta) ->
+                                      lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                        epsilon)
+                                    [by generalize generalize-z]
+                                  @delta-serves |
+                                    lessThanReal(ZERO_REAL, delta) and
+                                    (forall z: Complex;
+                                       lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                       lessThanReal(abs(sub(z, p)), delta) ->
+                                       lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                         epsilon))
+                                    [by both delta-is-positive the-factor-is-near-nearby]
+                                  @a-radius-here |
+                                    exists radius: Real;
+                                      lessThanReal(ZERO_REAL, radius) and
+                                      (forall z: Complex;
+                                         lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                         lessThanReal(abs(sub(z, p)), radius) ->
+                                         lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                           epsilon))
+                                    [by witness(delta) delta-serves]
+                                }
+                              @a-radius |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (forall z: Complex;
+                                     lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                     lessThanReal(abs(sub(z, p)), delta) ->
+                                     lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                       epsilon))
+                                [by unpacked with-the-radius]
+                            }
+                          @positive-implies-a-radius |
+                            lessThanReal(ZERO_REAL, epsilon) ->
+                            (exists delta: Real;
+                               lessThanReal(ZERO_REAL, delta) and
+                               (forall z: Complex;
+                                  lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                  lessThanReal(abs(sub(z, p)), delta) ->
+                                  lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                    epsilon)))
+                            [by discharge given-epsilon-is-positive]
+                        }
+                      @the-factor-approaches |
+                        forall epsilon: Real;
+                          lessThanReal(ZERO_REAL, epsilon) ->
+                          exists delta: Real;
+                            lessThanReal(ZERO_REAL, delta) and
+                            (forall z: Complex;
+                               lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                               lessThanReal(abs(sub(z, p)), delta) ->
+                               lessThanReal(abs(sub(apply(factor, z), apply(factor, p))), epsilon))
+                        [by generalize generalize-epsilon]
+                      @the-limit-criterion |
+                        tendsTo(factor, p, apply(factor, p)) iff
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (forall z: Complex;
+                                lessThanReal(ZERO_REAL, abs(sub(z, p))) ->
+                                lessThanReal(abs(sub(z, p)), delta) ->
+                                lessThanReal(abs(sub(apply(factor, z), apply(factor, p))),
+                                  epsilon)))
+                        [using specialize limits-mean(factor, p, apply(factor, p))]
+                      @the-continuity-criterion |
+                        isContinuousAt(factor, p) iff tendsTo(factor, p, apply(factor, p))
+                        [using specialize continuity-means(factor, p)]
+                      @the-factor-is-continuous |
+                        isContinuousAt(factor, p)
+                        [using tautology the-limit-criterion the-continuity-criterion
+                          the-factor-approaches]
+                      @the-factor-works |
+                        (forall z: Complex;
+                           sub(apply(f, z), apply(f, p)) = mul(apply(factor, z), sub(z, p))) and
+                        isContinuousAt(factor, p) and
+                        apply(factor, p) = derivative
+                        [using tautology the-changes-factor the-factor-is-continuous
+                          the-value-is-the-derivative]
+                      @a-factor-exists |
+                        exists g: Fn;
+                          (forall z: Complex;
+                             sub(apply(f, z), apply(f, p)) = mul(apply(g, z), sub(z, p))) and
+                          isContinuousAt(g, p) and
+                          apply(g, p) = derivative
+                        [by witness(factor) the-factor-works]
+                      @the-criterion |
+                        isDerivativeAt(f, p, derivative) iff
+                        (exists g: Fn;
+                           (forall z: Complex;
+                              sub(apply(f, z), apply(f, p)) = mul(apply(g, z), sub(z, p))) and
+                           isContinuousAt(g, p) and
+                           apply(g, p) = derivative)
+                        [using specialize a-derivative-is-a-factor(f, p, derivative)]
+                      @it-is-the-derivative-here |
+                        isDerivativeAt(f, p, derivative)
+                        [using tautology the-criterion a-factor-exists]
+                    }
+                  @it-is-the-derivative |
+                    isDerivativeAt(f, p, derivative)
+                    [by unpacked with-the-factor]
+                }
+              @errors-are-small-implies-it-is-the-derivative |
+                (forall epsilon: Real;
+                   lessThanReal(ZERO_REAL, epsilon) ->
+                   (exists delta: Real;
+                      lessThanReal(ZERO_REAL, delta) and
+                      (forall z: Complex;
+                         lessThanReal(abs(sub(z, p)), delta) ->
+                         lessOrEqualReal(
+                           abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                           mulReal(epsilon, abs(sub(z, p))))))) ->
+                isDerivativeAt(f, p, derivative)
+                [by discharge given-errors-are-small]
+            }
+          @discharge-derivative |
+            forall derivative: Complex;
+              (forall epsilon: Real;
+                 lessThanReal(ZERO_REAL, epsilon) ->
+                 (exists delta: Real;
+                    lessThanReal(ZERO_REAL, delta) and
+                    (forall z: Complex;
+                       lessThanReal(abs(sub(z, p)), delta) ->
+                       lessOrEqualReal(
+                         abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                         mulReal(epsilon, abs(sub(z, p))))))) ->
+              isDerivativeAt(f, p, derivative)
+            [by generalize generalize-derivative]
+        }
+      @discharge-p |
+        forall p, derivative: Complex;
+          (forall epsilon: Real;
+             lessThanReal(ZERO_REAL, epsilon) ->
+             (exists delta: Real;
+                lessThanReal(ZERO_REAL, delta) and
+                (forall z: Complex;
+                   lessThanReal(abs(sub(z, p)), delta) ->
+                   lessOrEqualReal(
+                     abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                     mulReal(epsilon, abs(sub(z, p))))))) ->
+          isDerivativeAt(f, p, derivative)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, derivative: Complex;
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         (exists delta: Real;
+            lessThanReal(ZERO_REAL, delta) and
+            (forall z: Complex;
+               lessThanReal(abs(sub(z, p)), delta) ->
+               lessOrEqualReal(abs(sub(sub(apply(f, z), apply(f, p)), mul(derivative, sub(z, p)))),
+                 mulReal(epsilon, abs(sub(z, p))))))) ->
+      isDerivativeAt(f, p, derivative)
+    [by generalize generalize-f]
+qed

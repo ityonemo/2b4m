@@ -34,7 +34,8 @@ THE CHAIN:
   4. the contour integral, int f(gamma(t)) gamma'(t) dt                   DONE
   5. GOURSAT, on midpoint sums round a triangle                            DONE
   5b. the integral along a segment, and Goursat for it                     DONE
-  6. Cauchy integral theorem, then the formula                            not started
+  6. a primitive on a closed convex region; it evaluates every integral    DONE
+  6b. Cauchy's integral formula                                            not started
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
 
 WHERE THINGS LIVE. `std/real/vector.b4m` is the abstract normed real vector space at a `Value`
@@ -64,14 +65,26 @@ the bound times the length of the constant times the step.
 a region closed under midpoints and limits, the integrals from `a` to `b` and `b` to `c` add to the one
 from `a` to `c`.
 
-WHAT STEP 6 STARTS WITH. The PRIMITIVE: `F(z)` is the integral from a fixed `c` to `z`. The detour gives
-`F(z) - F(w)` as the integral from `w` to `z`, and `aSteadyFunctionsIntegralIsNearItsStep` on a small
-ball round `w` puts that near `f(w) (z - w)`, so `f(w)` is the derivative. `isDerivativeAt` quantifies
-over every nearby point of the plane, so `w` must be interior to the region or the region the plane.
+WHAT STEP 6 SAYS. `std/complex/goursat/primitive.b4m`: a function differentiable on a closed convex region
+has a primitive there, and along any segment whose points are interior the integral is the change in ANY
+primitive. Round a closed chain of segments the changes cancel, which is Cauchy's theorem.
+
+THE ROUTE TO THE FORMULA (6b) needs no circle. Put `z = a + exp(u)`: the circle of radius `exp(rho)`
+becomes the segment from `rho` to `rho + 2 pi i`, and `dz / (z - a)` becomes `du`. So
+
+  - the SHIFT: where `h` is differentiable on a strip and has period `2 pi i`, its integral from `rho` to
+    `rho + 2 pi i` does not depend on `rho`: two detours, the two horizontal sides cancelling by period
+  - the CENTRE: `h(u) = f(a + exp(u))` tends to `f(a)` as `rho` falls, so the integral is `2 pi i f(a)`
+  - OFF CENTRE, at `w`: `(f(z) - f(w)) / (z - w)` is continuous, and differentiable except at `w`. It still
+    has a primitive: for a triangle with a corner at `w`, halving toward `w` leaves the defect of a
+    detour unchanged, while its size falls to zero. What is left is the integral of `z / (z - w)`,
+    a shift to large `rho`, where it tends to `2 pi i`
+
+This wants the derivative of `exp` over the plane, and products and quotients of derivatives
+(`std/complex/continuity/derivative-rules.b4m` has differences).
 
 Whether the segment integral agrees with `contourIntegratesTo` (`std/complex/contour.b4m`) is a
-separate theorem. Step 6 needs it only where a contour that is not a polygon appears, which the
-circle in the formula is. The scaling half of `integratesTo`'s linearity exists for a NONZERO
+separate theorem. Nothing in this chain needs it. The scaling half of `integratesTo`'s linearity exists for a NONZERO
 constant (`aConstantMultipleIntegratesToTheMultiple`, `std/complex/integral.b4m`).
 
 ## B. Heine-Borel: state it over a collection of sets, then prove it
