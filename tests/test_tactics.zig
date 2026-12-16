@@ -49,7 +49,7 @@ pub fn addTests(
     // sides with different expansions → located error, exit 1 (not accelerated)
     ctx.fail(&.{ "check", "tests/cases/tactics/polynomial/polynomial_bad.b4m" }, "tests/cases/tactics/polynomial/polynomial_bad.b4m:21:12: error: polynomial: sides expand differently: 'add(mul(a, a), add(mul(a, b), add(mul(a, b), mul(b, b))))' vs 'add(mul(a, a), mul(b, b))'\n");
 
-    // `polynomial` expands sub/neg (definitionOfSub + neg-folds push neg
+    // `polynomial` expands sub/neg (`sub`'s clause + neg-folds push neg
     // to the leaves), cancels additive inverses (t + neg(t) → 0), and folds
     // numeral coefficients (q+q → 2·q, 2q+2q → 4q) — strict cert + --fast parity.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });
@@ -1133,7 +1133,10 @@ pub fn addTests(
     // additive-inverse cancellation across a separated summand: `add(a, sub(b,a))
     // = b` normalizes to a {a, b, neg(a)} multiset that reduces to {b} — the
     // equation certifier must cancel a with neg(a) (a `neg`-leaf tower).
+    // Its `sub` is an alias of an alias, and the certificate cites the clause through both.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_cert_neg_cancel.b4m" });
+    // ...and a `sub` with no definition clause leaves no rule to cite: an ordinary refusal.
+    ctx.failContains(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_sub_without_clause_bad.b4m" }, "error: 'arithmetic' is valid but no certifier could prove it here:");
 
     // numeral summand: `add(ONE, sub(b, ONE)) = b` — the ONE / neg(ONE) inverse
     // pair must cancel even though ONE is a `succ(ZERO)` tower sitting as an inner
@@ -1147,7 +1150,7 @@ pub fn addTests(
     // and hides the one-alias fix). Guards the equation certifier's decline reason.
     ctx.fail(
         &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m" },
-        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:50:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`fact addLeftSwap = <module>.addLeftSwap`)\n",
+        "tests/cases/tactics/arithmetic/arithmetic_missing_lemma_diagnostic.b4m:45:20: error: the generated proof of this step cites 'addLeftSwap', which is not in scope here; alias it from the theory that states it (`fact addLeftSwap = <module>.addLeftSwap`)\n",
     );
 
     // opaque compound leaves: `add(f(x), sub(g(y), f(x))) = g(y)` — foreign

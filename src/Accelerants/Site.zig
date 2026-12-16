@@ -138,6 +138,37 @@ pub fn citationDeclared(self: *const Site, t: lexer.Token) bool {
     return self.ctx.declOf(fid, tokName(t)) != null;
 }
 
+/// The name under which this file can cite definition clause `arm` of its symbol `symbol`, or
+/// null when it can cite none: the symbol must be declared here, and either carry the block
+/// itself or be an alias that ends at one (`ProveTask.factAlias` binds the clause either way).
+pub fn localClause(self: *const Site, symbol: StrId, arm: usize) Error!?StrId {
+    var fid = self.ctx.fileOf(self.file) orelse return null;
+    var ns = self.ns;
+    var name = symbol;
+    var hops: usize = 0;
+    while (hops < 64) : (hops += 1) {
+        const decl = self.ctx.declOf(fid, name) orelse return null;
+        const alias: ast.Alias = switch (decl.*) {
+            .oper => |o| if (o == .alias) o.alias else break,
+            .pred => |p| if (p == .alias) p.alias else break,
+            else => return null,
+        };
+        name = tokName(alias.target);
+        if (alias.target.qualifier == InternPool.Index.none) continue;
+        const st = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = ns, .name = alias.target.qualifier }) orelse return null;
+        const import = switch (st) {
+            .done => |d| self.ctx.interner.keyOf(d.index),
+            .in_flight => return null,
+        };
+        if (import != .import) return null;
+        ns = import.import.namespace;
+        fid = self.ctx.fileOf(self.ctx.interner.keyOf(ns).namespace.file) orelse return null;
+    } else return null;
+    const origin = self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(name), arm) catch return error.OutOfMemory;
+    if (self.ctx.declOf(fid, origin) == null) return null;
+    return self.ctx.interner.definitionClauseName(self.ctx.arena, self.ctx.interner.stringBytes(symbol), arm) catch return error.OutOfMemory;
+}
+
 /// The formula of a cited local step AS AN ACCELERANT PRODUCER'S INPUT: source space. Under a
 /// model transfer the lowered formula (`low_steps[..].formula`) is relativized to the target;
 /// a producer must not mix that with its source-space goal, so it reads the source-space twin

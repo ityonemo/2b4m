@@ -2579,13 +2579,19 @@ pub fn pushAdditiveElim(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites:
             try pushQualified(site, rules, cites, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = bb.name, .sort = sort } }, lhs, rhs, "mulSuccRight", qualifier, loc);
         }
     };
-    // definitionOfSub: sub(a,b) = add(a, neg(b))
-    if (symbols.sub != null and symbols.neg != null) {
+    // `sub`'s definition clause: sub(a,b) = add(a, neg(b)). Cited by its published name, which an
+    // alias of `sub` carries into its own file; a file whose `sub` has no clause has no rule.
+    if (symbols.sub != null and symbols.neg != null) clause: {
+        const sub_name = site.ctx.interner.internString("sub") catch return error.OutOfMemory;
+        const clause = if (qualifier == InternPool.Index.none)
+            (try site.localClause(sub_name, 0)) orelse break :clause
+        else
+            site.ctx.interner.definitionClauseName(site.ctx.arena, "sub", 0) catch return error.OutOfMemory;
         const a = try ac.freshACFvar(site, sort);
         const bb = try ac.freshACFvar(site, sort);
         const lhs = try site.pool.addApp(.app, symbols.sub.?, &.{ a.t, bb.t });
         const rhs = try site.pool.addApp(.app, add, &.{ a.t, try site.pool.addApp(.app, symbols.neg.?, &.{bb.t}) });
-        try pushQualified(site, rules, cites, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = bb.name, .sort = sort } }, lhs, rhs, "definitionOfSub", qualifier, loc);
+        try pushNamed(site, rules, cites, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = bb.name, .sort = sort } }, lhs, rhs, clause, qualifier, loc);
     }
     if (symbols.neg) |neg| {
         // negAdd: neg(add(a,b)) = add(neg(a), neg(b))
@@ -2681,6 +2687,11 @@ fn pushQualified(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.A
         const fid = site.ctx.fileOf(site.file).?;
         if (site.ctx.declOf(fid, name) == null) return;
     }
+    try pushNamed(site, rules, cites, binders_in, lhs, rhs, name, qualifier, loc);
+}
+
+/// Push the rule `forall binders; lhs = rhs`, cited as `name` in `qualifier`'s theory.
+fn pushNamed(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.ArrayList(EqCert.RuleCite), binders_in: []const rewrite.Binder, lhs: TermId, rhs: TermId, name: StrId, qualifier: StrId, loc: u32) Error!void {
     // dupe onto the arena — callers pass inline `&.{…}` literals (stack temporaries).
     const binders = try site.ctx.arena.dupe(rewrite.Binder, binders_in);
     var formula = try site.pool.add(.{ .eq = .{ .lhs = lhs, .rhs = rhs } });

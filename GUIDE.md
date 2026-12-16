@@ -2296,7 +2296,9 @@ independent of local aliases; bare `polynomial` resolves against local scope.
 
 In a **ring theory** (`neg`/`sub` and their lemmas in scope, e.g. `integer`),
 `polynomial` also:
-- **expands `sub`/`neg`** — `sub(a,b)` unfolds to `add(a, neg(b))` and `neg`
+- **expands `sub`/`neg`** — `sub(a,b)` unfolds to `add(a, neg(b))` by `sub`'s own definition
+  clause (as `arithmetic` unfolds it too, so a `sub` needs its definition block, here or at the
+  end of its alias, and no separate lemma) and `neg`
   pushes to the leaves (`neg(a·b) = neg(a)·b`, `neg(neg x) = x`), so
   `a·(b−c) = a·b − a·c` certifies in one step;
 - **cancels additive inverses** — `t + neg(t) → 0`, so `a·r + neg(a·r) = 0`;

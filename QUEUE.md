@@ -14,50 +14,7 @@ reader actually needs.
 
 ---
 
-## 1. Cleanup
-
-**Blocked by: nothing. In progress.** The user's "refactor" in this queue means CLEANUP — recorded because
-the word invites the wrong reading: the engine rebuild (landed; design/lazy-eval.md) was a
-different, much larger effort that is NOT this entry.
-
-**ORDER:** (m) first; (i) goes LAST, since it is the one piece that touches an accelerant's generated certificate and wants a quiet tree.
-
-### 1(i). Remove `definitionOfSub`: `polycanon` must cite the clause via `import(I)`
-
-**Route established 2026-12-01; the surface is now settled, the accelerant work is not.**
-
-The goal: delete the `definitionOfSub` declarations (eight files) so `sub`'s definition block is the
-only source of truth.
-
-Pointing `polycanon.zig` at the published clause name `definition{sub}{0}` through
-`RuleCite.global` makes a shim-free fixture certify — measured. It fails on files that reach
-`sub` by ALIAS (33 of them), because the plain `definition` rule resolves in LOCAL scope, and
-`polycanon` passes either no qualifier (bare `polynomial`) or the selector's.
-
-I first concluded the clause was "reachable only in its declaring theory". That was WRONG:
-`[using import(I) definition(N) sym]` resolves it cross-file and always did. The qualified form
-`[by definition(N) ns.f]` is now REJECTED on purpose (user's call — one way to do it), with a
-diagnostic naming the import form; see `tests/cases/definition/clause_cite_*`.
-
-So what remains is: have the generated certificate cite the clause the way the import path
-does, i.e. resolve it in the DECLARING theory's namespace. `polycanon` holds `ops.sub`'s
-InternPool index, so the declaring file should be recoverable from it; the question is whether
-`RuleCite.global`'s token can carry that namespace, or whether a new `RuleCite` variant is
-wanted that emits the `import(I) definition(N)` shape.
-
-Gotcha for any token-based approach: the plain-`definition` rule reads its arm from the token's
-SOURCE SPAN (`Prove.zig:3163`, `self.text(a)`), so a synthetic token carries no numeral — that
-path needs a real AST field (`definition_arm`), not a fabricated `.number` token.
-
-Second gotcha, and it bites any NEW reader of a clause: the name is MANGLED
-(`definition{sub}{0}`), and every path that resolves one has to re-derive it — the bare symbol
-names the `oper`, whose decl states no formula. There are now four such re-derivations
-(`RefScan`'s `.definition` and `.import` arms, `Prove.resolveFactIn`'s import path, and the two
-admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 2026-12-10 and
-made `[using import(I) definition(N) f]` pass strict while failing `--fast`. The admit readers now cover it.
-A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
-
-## 2. Carathéodory / the chain rule
+## 1. Carathéodory / the chain rule
 
 **Blocked by: nothing.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
 

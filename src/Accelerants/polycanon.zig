@@ -166,7 +166,7 @@ pub fn polyRules(self: *Site, ops: Ops, qualifier: StrId, loc: u32) Error!PolyRu
 
     // -- OPTIONAL ring folds (gated on goal-present operators) -----------------------
     if (ops.sub != null and ops.neg != null and ops.add != null) {
-        // definitionOfSub: sub(a, b) = add(a, neg(b))
+        // sub(a, b) = add(a, neg(b))
         const a = try freshFvar(self, ops);
         const b = try freshFvar(self, ops);
         const binders = try self.ctx.arena.dupe(rewrite.Binder, &.{ binder(a.name, ops), binder(b.name, ops) });
