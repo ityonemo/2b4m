@@ -1,0 +1,799 @@
+// std/function/sequence/series/arithmetic.b4m — SUMS AND MULTIPLES OF SERIES, over a `Value`
+// whose addition and product obey the usual laws and whose limits respect both.
+//
+// The two limit rules are INPUTS, as `limitsAreUnique` is in `std/function/sequence/series.b4m`:
+// a series argument applies them to partial sums and never asks why they hold. A carrier has
+// them from its limit layer.
+
+theory peano <<< "std/peano.b4m"
+theory monoid <<< "std/monoid.b4m"
+theory series <<< "std/function/sequence/series.b4m"
+
+sort Nat = peano.Nat
+
+const ZERO_NAT = peano.ZERO
+
+oper succ = peano.succ
+
+sort Value = series.Value
+sort Seq = series.Seq
+sort Series = series.Series
+
+const ZERO = series.ZERO
+
+oper add = series.add
+oper at = series.at
+oper term = series.term
+oper sumUpTo = series.sumUpTo
+
+pred convergesTo = series.convergesTo
+pred sumsTo = series.sumsTo
+
+// What this file proves:
+
+intheory thePartialSumsOfASumSplit
+intheory aPointwiseSumOfSummableSeriesSumsToTheSum
+intheory thePartialSumsOfAMultipleScale
+intheory aPointwiseMultipleOfASeriesSumsToTheMultiple
+
+// -- what the carrier supplies ------------------------------------------------------------------
+axiom addIsAssociative: forall a, b, c: Value; add(add(a, b), c) = add(a, add(b, c))
+
+axiom addIsCommutative: forall a, b: Value; add(a, b) = add(b, a)
+
+axiom addZeroLeft: forall a: Value; add(ZERO, a) = a
+
+axiom addZeroRight: forall a: Value; add(a, ZERO) = a
+
+oper mul(a: Value, b: Value) => Value
+
+axiom mulZeroRight: forall a: Value; mul(a, ZERO) = ZERO
+
+axiom mulDistributesOverAddLeft:
+  forall a, b, c: Value; mul(a, add(b, c)) = add(mul(a, b), mul(a, c))
+
+axiom aPointwiseSumConvergesToTheSum:
+  forall s, t, sum_sequence: Seq; forall limit1, limit2: Value;
+    (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+    convergesTo(s, limit1) ->
+    convergesTo(t, limit2) ->
+    convergesTo(sum_sequence, add(limit1, limit2))
+
+axiom aPointwiseMultipleConvergesToTheMultiple:
+  forall s, multiple: Seq; forall constant, limit_value: Value;
+    (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+    convergesTo(s, limit_value) ->
+    convergesTo(multiple, mul(constant, limit_value))
+
+// The values under addition are a commutative monoid, which is where regrouping comes from.
+model ValuesAddAsAMonoid {
+  monoid.Monoid: Value
+  monoid.E: ZERO
+  monoid.op: add
+  monoid.opIsAssociative <- addIsAssociative
+  monoid.opIdentityLeft <- addZeroLeft
+  monoid.opIdentityRight <- addZeroRight
+  monoid.opIsCommutative <- addIsCommutative
+}
+
+// -- sums ---------------------------------------------------------------------------------------
+
+// THE PARTIAL SUMS OF A POINTWISE SUM SPLIT. Induction on k, regrouping four terms.
+theorem thePartialSumsOfASumSplit:
+  forall s, t, sum_series: Series;
+    (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+    (forall k: Nat; sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)))
+proof
+  @appends |
+    forall s2: Series; forall k2: Nat; sumUpTo(s2, succ(k2)) = add(sumUpTo(s2, k2), term(s2, k2))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @empty-sum |
+    forall s2: Series; sumUpTo(s2, ZERO_NAT) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @regrouping |
+    forall a, b, c, d: Value; add(add(a, b), add(c, d)) = add(add(a, c), add(b, d))
+    [using model(ValuesAddAsAMonoid) monoid.opMiddleSwap]
+  @generalize-s |
+    fix s: Series {
+      @generalize-t |
+        fix t: Series {
+          @generalize-sum-series |
+            fix sum_series: Series {
+              @given-pointwise |
+                assume forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i)) {
+                  @pointwise |
+                    forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))
+                    [by hypothesis given-pointwise]
+                  // base: all three empty sums are ZERO, and ZERO = ZERO + ZERO
+                  @sum-series-empty |
+                    sumUpTo(sum_series, ZERO_NAT) = ZERO
+                    [using specialize empty-sum(sum_series)]
+                  @s-empty |
+                    sumUpTo(s, ZERO_NAT) = ZERO
+                    [using specialize empty-sum(s)]
+                  @t-empty |
+                    sumUpTo(t, ZERO_NAT) = ZERO
+                    [using specialize empty-sum(t)]
+                  @zero-plus-zero |
+                    add(ZERO, ZERO) = ZERO
+                    [using specialize addZeroLeft(ZERO)]
+                  @zero-splits |
+                    ZERO = add(ZERO, ZERO)
+                    [by symmetry zero-plus-zero]
+                  @the-empty-sum-is-two-zeros |
+                    sumUpTo(sum_series, ZERO_NAT) = add(ZERO, ZERO)
+                    [by rewrite zero-splits sum-series-empty]
+                  @s-zero-is-sum |
+                    ZERO = sumUpTo(s, ZERO_NAT)
+                    [by symmetry s-empty]
+                  @t-zero-is-sum |
+                    ZERO = sumUpTo(t, ZERO_NAT)
+                    [by symmetry t-empty]
+                  @the-empty-sum-with-s |
+                    sumUpTo(sum_series, ZERO_NAT) = add(sumUpTo(s, ZERO_NAT), ZERO)
+                    [by rewrite s-zero-is-sum the-empty-sum-is-two-zeros]
+                  @base-case |
+                    sumUpTo(sum_series, ZERO_NAT) = add(sumUpTo(s, ZERO_NAT), sumUpTo(t, ZERO_NAT))
+                    [by rewrite t-zero-is-sum the-empty-sum-with-s]
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-hypothesis |
+                        assume sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)) {
+                          @hypothesis-at-k |
+                            sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k))
+                            [by hypothesis given-hypothesis]
+                          @sum-series-at-succ |
+                            sumUpTo(sum_series, succ(k)) =
+                              add(sumUpTo(sum_series, k), term(sum_series, k))
+                            [using specialize appends(sum_series, k)]
+                          @term-at-k |
+                            term(sum_series, k) = add(term(s, k), term(t, k))
+                            [using specialize pointwise(k)]
+                          @s-at-succ |
+                            sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+                            [using specialize appends(s, k)]
+                          @t-at-succ |
+                            sumUpTo(t, succ(k)) = add(sumUpTo(t, k), term(t, k))
+                            [using specialize appends(t, k)]
+                          // substitute, then regroup: (A+B) + (x+y) = (A+x) + (B+y)
+                          @the-next-sum-by-the-hypothesis |
+                            sumUpTo(sum_series, succ(k)) =
+                              add(add(sumUpTo(s, k), sumUpTo(t, k)), term(sum_series, k))
+                            [by rewrite hypothesis-at-k sum-series-at-succ]
+                          @the-next-sum-with-the-term-split |
+                            sumUpTo(sum_series, succ(k)) =
+                              add(add(sumUpTo(s, k), sumUpTo(t, k)), add(term(s, k), term(t, k)))
+                            [by rewrite term-at-k the-next-sum-by-the-hypothesis]
+                          @regroups |
+                            add(add(sumUpTo(s, k), sumUpTo(t, k)), add(term(s, k), term(t, k))) =
+                              add(add(sumUpTo(s, k), term(s, k)), add(sumUpTo(t, k), term(t, k)))
+                            [using specialize regrouping(sumUpTo(s, k), sumUpTo(t, k), term(s, k),
+                              term(t, k))]
+                          @the-next-sum-regrouped |
+                            sumUpTo(sum_series, succ(k)) =
+                              add(add(sumUpTo(s, k), term(s, k)), add(sumUpTo(t, k), term(t, k)))
+                            [by rewrite regroups the-next-sum-with-the-term-split]
+                          @s-sum-is-succ |
+                            add(sumUpTo(s, k), term(s, k)) = sumUpTo(s, succ(k))
+                            [by symmetry s-at-succ]
+                          @t-sum-is-succ |
+                            add(sumUpTo(t, k), term(t, k)) = sumUpTo(t, succ(k))
+                            [by symmetry t-at-succ]
+                          @the-next-sum-with-s-collected |
+                            sumUpTo(sum_series, succ(k)) =
+                              add(sumUpTo(s, succ(k)), add(sumUpTo(t, k), term(t, k)))
+                            [by rewrite s-sum-is-succ the-next-sum-regrouped]
+                          @conclusion-the-next-sum-splits |
+                            sumUpTo(sum_series, succ(k)) =
+                              add(sumUpTo(s, succ(k)), sumUpTo(t, succ(k)))
+                            [by rewrite t-sum-is-succ the-next-sum-with-s-collected]
+                        }
+                      @conclusion-at-k |
+                        sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)) ->
+                        sumUpTo(sum_series, succ(k)) = add(sumUpTo(s, succ(k)), sumUpTo(t, succ(k)))
+                        [by discharge given-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)) ->
+                      sumUpTo(sum_series, succ(k)) = add(sumUpTo(s, succ(k)), sumUpTo(t, succ(k)))
+                    [by generalize generalize-k]
+                  @all-k |
+                    forall k: Nat; sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k))
+                    [using instantiation peano.induction(
+                      (fun k: Nat => sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k))))
+                      base-case induction-step-for-all-k]
+                }
+              @conclusion-at-sum-series |
+                (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+                (forall k: Nat; sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)))
+                [by discharge given-pointwise]
+            }
+          @discharge-sum-series |
+            forall sum_series: Series;
+              (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+              (forall k: Nat; sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)))
+            [by generalize generalize-sum-series]
+        }
+      @discharge-t |
+        forall t, sum_series: Series;
+          (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+          (forall k: Nat; sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_series: Series;
+      (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+      (forall k: Nat; sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k)))
+    [by generalize generalize-s]
+qed
+
+// A POINTWISE SUM OF SUMMABLE SERIES SUMS TO THE SUM of the totals: the partial sums split, so
+// the sum series' partial-sum sequence is the pointwise sum of the other two, and the limit rule
+// finishes it.
+theorem aPointwiseSumOfSummableSeriesSumsToTheSum:
+  forall s, t, sum_series: Series; forall total1, total2: Value;
+    (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+    sumsTo(s, total1) ->
+    sumsTo(t, total2) ->
+    sumsTo(sum_series, add(total1, total2))
+proof
+  @sums-split |
+    forall s1, s3, s4: Series;
+      (forall i: Nat; term(s4, i) = add(term(s1, i), term(s3, i))) ->
+      (forall k: Nat; sumUpTo(s4, k) = add(sumUpTo(s1, k), sumUpTo(s3, k)))
+    [by cite thePartialSumsOfASumSplit]
+  @summable-to-unfolds |
+    forall s2: Series; forall total: Value;
+      sumsTo(s2, total) iff
+      (exists partial_sums: Seq;
+         (forall k: Nat; at(partial_sums, k) = sumUpTo(s2, k)) and convergesTo(partial_sums, total))
+    [using import(series) theMeaningOfSummableTo]
+  @limit-sum-rule |
+    forall partial_sums, partial_sums2, partial_sums3: Seq; forall limit1, limit2: Value;
+      (forall i: Nat; at(partial_sums3, i) = add(at(partial_sums, i), at(partial_sums2, i))) ->
+      convergesTo(partial_sums, limit1) ->
+      convergesTo(partial_sums2, limit2) ->
+      convergesTo(partial_sums3, add(limit1, limit2))
+    [by cite aPointwiseSumConvergesToTheSum]
+  @the-partial-sums-exist |
+    forall s2: Series; exists partial_sums: Seq; forall k: Nat; at(partial_sums, k) = sumUpTo(s2, k)
+    [using import(series) thePartialSumSequenceExists]
+  @generalize-s |
+    fix s: Series {
+      @generalize-t |
+        fix t: Series {
+          @generalize-sum-series |
+            fix sum_series: Series {
+              @generalize-total1 |
+                fix total1: Value {
+                  @generalize-total2 |
+                    fix total2: Value {
+                      @given-pointwise |
+                        assume forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i)) {
+                          @given-s-sums |
+                            assume sumsTo(s, total1) {
+                              @given-t-sums |
+                                assume sumsTo(t, total2) {
+                                  @pointwise |
+                                    forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))
+                                    [by hypothesis given-pointwise]
+                                  @s-sums |
+                                    sumsTo(s, total1)
+                                    [by hypothesis given-s-sums]
+                                  @t-sums |
+                                    sumsTo(t, total2)
+                                    [by hypothesis given-t-sums]
+                                  @sum-series-sums-split |
+                                    forall k: Nat;
+                                      sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k))
+                                    [using specialize sums-split(s, t, sum_series) pointwise]
+                                  @s-unfolds |
+                                    sumsTo(s, total1) iff
+                                    (exists partial_sums: Seq;
+                                       (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                       convergesTo(partial_sums, total1))
+                                    [using specialize summable-to-unfolds(s, total1)]
+                                  @t-unfolds |
+                                    sumsTo(t, total2) iff
+                                    (exists partial_sums: Seq;
+                                       (forall k: Nat; at(partial_sums, k) = sumUpTo(t, k)) and
+                                       convergesTo(partial_sums, total2))
+                                    [using specialize summable-to-unfolds(t, total2)]
+                                  @sum-series-unfolds |
+                                    sumsTo(sum_series, add(total1, total2)) iff
+                                    (exists partial_sums: Seq;
+                                       (forall k: Nat;
+                                          at(partial_sums, k) = sumUpTo(sum_series, k)) and
+                                       convergesTo(partial_sums, add(total1, total2)))
+                                    [using specialize summable-to-unfolds(sum_series,
+                                      add(total1, total2))]
+                                  @s-witness |
+                                    exists partial_sums: Seq;
+                                      (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                      convergesTo(partial_sums, total1)
+                                    [using tautology s-sums s-unfolds]
+                                  @t-witness |
+                                    exists partial_sums: Seq;
+                                      (forall k: Nat; at(partial_sums, k) = sumUpTo(t, k)) and
+                                      convergesTo(partial_sums, total2)
+                                    [using tautology t-sums t-unfolds]
+                                  @sum-series-partial-sums |
+                                    exists partial_sums: Seq; forall k: Nat;
+                                      at(partial_sums, k) = sumUpTo(sum_series, k)
+                                    [using specialize the-partial-sums-exist(sum_series)]
+                                  @with-first-partials |
+                                    unpack first_partials: Seq from s-witness {
+                                      @s-facts |
+                                        (forall k: Nat; at(first_partials, k) = sumUpTo(s, k)) and
+                                        convergesTo(first_partials, total1)
+                                        [by hypothesis with-first-partials]
+                                      @first-entries |
+                                        forall k: Nat; at(first_partials, k) = sumUpTo(s, k)
+                                        [by and_lhs s-facts]
+                                      @first-converges |
+                                        convergesTo(first_partials, total1)
+                                        [by and_rhs s-facts]
+                                      @with-second-partials |
+                                        unpack second_partials: Seq from t-witness {
+                                          @t-facts |
+                                            (forall k: Nat; at(second_partials, k) = sumUpTo(t, k)) and
+                                            convergesTo(second_partials, total2)
+                                            [by hypothesis with-second-partials]
+                                          @second-entries |
+                                            forall k: Nat; at(second_partials, k) = sumUpTo(t, k)
+                                            [by and_lhs t-facts]
+                                          @second-converges |
+                                            convergesTo(second_partials, total2)
+                                            [by and_rhs t-facts]
+                                          @with-sum-partials |
+                                            unpack sum_partials: Seq from sum-series-partial-sums {
+                                              @sum-entries |
+                                                forall k: Nat; at(sum_partials, k) = sumUpTo(sum_series, k)
+                                                [by hypothesis with-sum-partials]
+                                              // sum_partials is the pointwise sum of first_partials and second_partials
+                                              @generalize-k |
+                                                fix k: Nat {
+                                                  @sum-at-k |
+                                                    at(sum_partials, k) = sumUpTo(sum_series, k)
+                                                    [using specialize sum-entries(k)]
+                                                  @split-at-k |
+                                                    sumUpTo(sum_series, k) = add(sumUpTo(s, k), sumUpTo(t, k))
+                                                    [using specialize sum-series-sums-split(k)]
+                                                  @first-at-k |
+                                                    at(first_partials, k) = sumUpTo(s, k)
+                                                    [using specialize first-entries(k)]
+                                                  @second-at-k |
+                                                    at(second_partials, k) = sumUpTo(t, k)
+                                                    [using specialize second-entries(k)]
+                                                  @sum-s-is-first |
+                                                    sumUpTo(s, k) = at(first_partials, k)
+                                                    [by symmetry first-at-k]
+                                                  @sum-t-is-second |
+                                                    sumUpTo(t, k) = at(second_partials, k)
+                                                    [by symmetry second-at-k]
+                                                  @the-entry-is-a-sum-of-partial-sums |
+                                                    at(sum_partials, k) = add(sumUpTo(s, k), sumUpTo(t, k))
+                                                    [by rewrite split-at-k sum-at-k]
+                                                  @the-entry-with-the-first-read-off |
+                                                    at(sum_partials, k) =
+                                                      add(at(first_partials, k), sumUpTo(t, k))
+                                                    [by rewrite sum-s-is-first
+                                                      the-entry-is-a-sum-of-partial-sums]
+                                                  @conclusion-sum-at-k |
+                                                    at(sum_partials, k) =
+                                                      add(at(first_partials, k), at(second_partials, k))
+                                                    [by rewrite sum-t-is-second
+                                                      the-entry-with-the-first-read-off]
+                                                }
+                                              @sum-is-the-sum |
+                                                forall k: Nat;
+                                                  at(sum_partials, k) =
+                                                    add(at(first_partials, k), at(second_partials, k))
+                                                [by generalize generalize-k]
+                                              @sum-converges |
+                                                convergesTo(sum_partials, add(total1, total2))
+                                                [using specialize limit-sum-rule(first_partials,
+                                                  second_partials, sum_partials, total1, total2)
+                                                  sum-is-the-sum first-converges second-converges]
+                                              @both-halves |
+                                                (forall k: Nat;
+                                                   at(sum_partials, k) = sumUpTo(sum_series, k)) and
+                                                convergesTo(sum_partials, add(total1, total2))
+                                                [by both sum-entries sum-converges]
+                                              @a-sum-series-witness |
+                                                exists partial_sums: Seq;
+                                                  (forall k: Nat;
+                                                     at(partial_sums, k) = sumUpTo(sum_series, k)) and
+                                                  convergesTo(partial_sums, add(total1, total2))
+                                                [by witness(sum_partials) both-halves]
+                                              @conclusion-sum-series-sums-by-witness |
+                                                sumsTo(sum_series, add(total1, total2))
+                                                [using tautology a-sum-series-witness sum-series-unfolds]
+                                            }
+                                          @conclusion-sum-series-sums-t |
+                                            sumsTo(sum_series, add(total1, total2))
+                                            [by unpacked with-sum-partials]
+                                        }
+                                      @conclusion-sum-series-sums-s |
+                                        sumsTo(sum_series, add(total1, total2))
+                                        [by unpacked with-second-partials]
+                                    }
+                                  @conclusion-sum-series-sums |
+                                    sumsTo(sum_series, add(total1, total2))
+                                    [by unpacked with-first-partials]
+                                }
+                              @conclusion-t |
+                                sumsTo(t, total2) -> sumsTo(sum_series, add(total1, total2))
+                                [by discharge given-t-sums]
+                            }
+                          @conclusion-s |
+                            sumsTo(s, total1) ->
+                            sumsTo(t, total2) ->
+                            sumsTo(sum_series, add(total1, total2))
+                            [by discharge given-s-sums]
+                        }
+                      @conclusion-at-total2 |
+                        (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+                        sumsTo(s, total1) ->
+                        sumsTo(t, total2) ->
+                        sumsTo(sum_series, add(total1, total2))
+                        [by discharge given-pointwise]
+                    }
+                  @discharge-total2 |
+                    forall total2: Value;
+                      (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+                      sumsTo(s, total1) ->
+                      sumsTo(t, total2) ->
+                      sumsTo(sum_series, add(total1, total2))
+                    [by generalize generalize-total2]
+                }
+              @discharge-total1 |
+                forall total1, total2: Value;
+                  (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+                  sumsTo(s, total1) ->
+                  sumsTo(t, total2) ->
+                  sumsTo(sum_series, add(total1, total2))
+                [by generalize generalize-total1]
+            }
+          @discharge-sum-series |
+            forall sum_series: Series; forall total1, total2: Value;
+              (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+              sumsTo(s, total1) ->
+              sumsTo(t, total2) ->
+              sumsTo(sum_series, add(total1, total2))
+            [by generalize generalize-sum-series]
+        }
+      @discharge-t |
+        forall t, sum_series: Series; forall total1, total2: Value;
+          (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+          sumsTo(s, total1) ->
+          sumsTo(t, total2) ->
+          sumsTo(sum_series, add(total1, total2))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_series: Series; forall total1, total2: Value;
+      (forall i: Nat; term(sum_series, i) = add(term(s, i), term(t, i))) ->
+      sumsTo(s, total1) ->
+      sumsTo(t, total2) ->
+      sumsTo(sum_series, add(total1, total2))
+    [by generalize generalize-s]
+qed
+
+// -- multiples ----------------------------------------------------------------------------------
+
+// THE PARTIAL SUMS OF A MULTIPLE ARE THE MULTIPLES. Induction on k, distributing the factor over
+// the appended term.
+theorem thePartialSumsOfAMultipleScale:
+  forall s, multiple: Series; forall constant: Value;
+    (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+    (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+proof
+  @appends |
+    forall s2: Series; forall k2: Nat; sumUpTo(s2, succ(k2)) = add(sumUpTo(s2, k2), term(s2, k2))
+    [using import(series) aPartialSumAppendsTheNextTerm]
+  @empty-sum |
+    forall s2: Series; sumUpTo(s2, ZERO_NAT) = ZERO
+    [using import(series) theEmptySumIsZero]
+  @generalize-s |
+    fix s: Series {
+      @generalize-multiple |
+        fix multiple: Series {
+          @generalize-constant |
+            fix constant: Value {
+              @given-scaled |
+                assume forall i: Nat; term(multiple, i) = mul(constant, term(s, i)) {
+                  @scaled |
+                    forall i: Nat; term(multiple, i) = mul(constant, term(s, i))
+                    [by hypothesis given-scaled]
+                  // base: both empty sums are ZERO, and constant · 0 = 0
+                  @multiple-empty |
+                    sumUpTo(multiple, ZERO_NAT) = ZERO
+                    [using specialize empty-sum(multiple)]
+                  @s-empty |
+                    sumUpTo(s, ZERO_NAT) = ZERO
+                    [using specialize empty-sum(s)]
+                  @times-zero |
+                    mul(constant, ZERO) = ZERO
+                    [using specialize mulZeroRight(constant)]
+                  @zero-scales |
+                    ZERO = mul(constant, ZERO)
+                    [by symmetry times-zero]
+                  @the-empty-sum-is-a-multiple-of-zero |
+                    sumUpTo(multiple, ZERO_NAT) = mul(constant, ZERO)
+                    [by rewrite zero-scales multiple-empty]
+                  @s-zero-is-sum |
+                    ZERO = sumUpTo(s, ZERO_NAT)
+                    [by symmetry s-empty]
+                  @base-case |
+                    sumUpTo(multiple, ZERO_NAT) = mul(constant, sumUpTo(s, ZERO_NAT))
+                    [by rewrite s-zero-is-sum the-empty-sum-is-a-multiple-of-zero]
+                  @generalize-k |
+                    fix k: Nat {
+                      @given-hypothesis |
+                        assume sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)) {
+                          @hypothesis-at-k |
+                            sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                            [by hypothesis given-hypothesis]
+                          @multiple-at-succ |
+                            sumUpTo(multiple, succ(k)) =
+                              add(sumUpTo(multiple, k), term(multiple, k))
+                            [using specialize appends(multiple, k)]
+                          @term-at-k |
+                            term(multiple, k) = mul(constant, term(s, k))
+                            [using specialize scaled(k)]
+                          @s-at-succ |
+                            sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+                            [using specialize appends(s, k)]
+                          @the-next-sum-by-the-hypothesis |
+                            sumUpTo(multiple, succ(k)) =
+                              add(mul(constant, sumUpTo(s, k)), term(multiple, k))
+                            [by rewrite hypothesis-at-k multiple-at-succ]
+                          @the-next-sum-with-the-term-scaled |
+                            sumUpTo(multiple, succ(k)) =
+                              add(mul(constant, sumUpTo(s, k)), mul(constant, term(s, k)))
+                            [by rewrite term-at-k the-next-sum-by-the-hypothesis]
+                          @the-factor-distributes |
+                            mul(constant, add(sumUpTo(s, k), term(s, k))) =
+                              add(mul(constant, sumUpTo(s, k)), mul(constant, term(s, k)))
+                            [using specialize mulDistributesOverAddLeft(constant, sumUpTo(s, k),
+                              term(s, k))]
+                          @the-factor-collects |
+                            add(mul(constant, sumUpTo(s, k)), mul(constant, term(s, k))) =
+                              mul(constant, add(sumUpTo(s, k), term(s, k)))
+                            [by symmetry the-factor-distributes]
+                          @the-next-sum-factored |
+                            sumUpTo(multiple, succ(k)) =
+                              mul(constant, add(sumUpTo(s, k), term(s, k)))
+                            [by rewrite the-factor-collects the-next-sum-with-the-term-scaled]
+                          @s-sum-is-succ |
+                            add(sumUpTo(s, k), term(s, k)) = sumUpTo(s, succ(k))
+                            [by symmetry s-at-succ]
+                          @conclusion-the-next-sum-scales |
+                            sumUpTo(multiple, succ(k)) = mul(constant, sumUpTo(s, succ(k)))
+                            [by rewrite s-sum-is-succ the-next-sum-factored]
+                        }
+                      @conclusion-at-k |
+                        sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)) ->
+                        sumUpTo(multiple, succ(k)) = mul(constant, sumUpTo(s, succ(k)))
+                        [by discharge given-hypothesis]
+                    }
+                  @induction-step-for-all-k |
+                    forall k: Nat;
+                      sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)) ->
+                      sumUpTo(multiple, succ(k)) = mul(constant, sumUpTo(s, succ(k)))
+                    [by generalize generalize-k]
+                  @all-k |
+                    forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                    [using instantiation peano.induction(
+                      (fun k: Nat => sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))) base-case
+                      induction-step-for-all-k]
+                }
+              @conclusion-at-constant |
+                (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+                [by discharge given-scaled]
+            }
+          @discharge-constant |
+            forall constant: Value;
+              (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+              (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: Series; forall constant: Value;
+          (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+          (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall s, multiple: Series; forall constant: Value;
+      (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+      (forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k)))
+    [by generalize generalize-s]
+qed
+
+// A MULTIPLE OF A SUMMABLE SERIES SUMS TO THE MULTIPLE of the total: the partial sums scale, and
+// the limit rule carries the factor through.
+theorem aPointwiseMultipleOfASeriesSumsToTheMultiple:
+  forall s, multiple: Series; forall constant, total: Value;
+    (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+    sumsTo(s, total) ->
+    sumsTo(multiple, mul(constant, total))
+proof
+  @partial-sums-scale |
+    forall t1, t2: Series; forall constant2: Value;
+      (forall i: Nat; term(t2, i) = mul(constant2, term(t1, i))) ->
+      (forall k: Nat; sumUpTo(t2, k) = mul(constant2, sumUpTo(t1, k)))
+    [by cite thePartialSumsOfAMultipleScale]
+  @summable-to-unfolds |
+    forall s2: Series; forall total2: Value;
+      sumsTo(s2, total2) iff
+      (exists partial_sums: Seq;
+         (forall k: Nat; at(partial_sums, k) = sumUpTo(s2, k)) and
+         convergesTo(partial_sums, total2))
+    [using import(series) theMeaningOfSummableTo]
+  @limit-multiple-rule |
+    forall partial_sums, partial_sums2: Seq; forall constant2, limit_value: Value;
+      (forall i: Nat; at(partial_sums2, i) = mul(constant2, at(partial_sums, i))) ->
+      convergesTo(partial_sums, limit_value) ->
+      convergesTo(partial_sums2, mul(constant2, limit_value))
+    [by cite aPointwiseMultipleConvergesToTheMultiple]
+  @the-partial-sums-exist |
+    forall s2: Series; exists partial_sums: Seq; forall k: Nat; at(partial_sums, k) = sumUpTo(s2, k)
+    [using import(series) thePartialSumSequenceExists]
+  @generalize-s |
+    fix s: Series {
+      @generalize-multiple |
+        fix multiple: Series {
+          @generalize-constant |
+            fix constant: Value {
+              @generalize-total |
+                fix total: Value {
+                  @given-scaled |
+                    assume forall i: Nat; term(multiple, i) = mul(constant, term(s, i)) {
+                      @given-s-sums |
+                        assume sumsTo(s, total) {
+                          @scaled |
+                            forall i: Nat; term(multiple, i) = mul(constant, term(s, i))
+                            [by hypothesis given-scaled]
+                          @s-sums |
+                            sumsTo(s, total)
+                            [by hypothesis given-s-sums]
+                          @multiple-sums-scale |
+                            forall k: Nat; sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                            [using specialize partial-sums-scale(s, multiple, constant) scaled]
+                          @s-unfolds |
+                            sumsTo(s, total) iff
+                            (exists partial_sums: Seq;
+                               (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                               convergesTo(partial_sums, total))
+                            [using specialize summable-to-unfolds(s, total)]
+                          @multiple-unfolds |
+                            sumsTo(multiple, mul(constant, total)) iff
+                            (exists partial_sums: Seq;
+                               (forall k: Nat; at(partial_sums, k) = sumUpTo(multiple, k)) and
+                               convergesTo(partial_sums, mul(constant, total)))
+                            [using specialize summable-to-unfolds(multiple, mul(constant, total))]
+                          @s-witness |
+                            exists partial_sums: Seq;
+                              (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                              convergesTo(partial_sums, total)
+                            [using tautology s-sums s-unfolds]
+                          @multiple-partial-sums |
+                            exists partial_sums: Seq; forall k: Nat;
+                              at(partial_sums, k) = sumUpTo(multiple, k)
+                            [using specialize the-partial-sums-exist(multiple)]
+                          @with-first-partials |
+                            unpack first_partials: Seq from s-witness {
+                              @s-facts |
+                                (forall k: Nat; at(first_partials, k) = sumUpTo(s, k)) and
+                                convergesTo(first_partials, total)
+                                [by hypothesis with-first-partials]
+                              @first-entries |
+                                forall k: Nat; at(first_partials, k) = sumUpTo(s, k)
+                                [by and_lhs s-facts]
+                              @first-converges |
+                                convergesTo(first_partials, total)
+                                [by and_rhs s-facts]
+                              @with-multiple-partials |
+                                unpack multiple_partials: Seq from multiple-partial-sums {
+                                  @multiple-partials-entries |
+                                    forall k: Nat; at(multiple_partials, k) = sumUpTo(multiple, k)
+                                    [by hypothesis with-multiple-partials]
+                                  // multiple_partials is constant times first_partials, entry by entry
+                                  @generalize-k |
+                                    fix k: Nat {
+                                      @multiple-partials-at-k |
+                                        at(multiple_partials, k) = sumUpTo(multiple, k)
+                                        [using specialize multiple-partials-entries(k)]
+                                      @scale-at-k |
+                                        sumUpTo(multiple, k) = mul(constant, sumUpTo(s, k))
+                                        [using specialize multiple-sums-scale(k)]
+                                      @first-at-k |
+                                        at(first_partials, k) = sumUpTo(s, k)
+                                        [using specialize first-entries(k)]
+                                      @sum-s-is-first |
+                                        sumUpTo(s, k) = at(first_partials, k)
+                                        [by symmetry first-at-k]
+                                      @the-entry-is-a-multiple-of-the-partial-sum |
+                                        at(multiple_partials, k) = mul(constant, sumUpTo(s, k))
+                                        [by rewrite scale-at-k multiple-partials-at-k]
+                                      @conclusion-multiple-partials-at-k |
+                                        at(multiple_partials, k) =
+                                          mul(constant, at(first_partials, k))
+                                        [by rewrite sum-s-is-first
+                                          the-entry-is-a-multiple-of-the-partial-sum]
+                                    }
+                                  @partials-are-the-multiple |
+                                    forall k: Nat;
+                                      at(multiple_partials, k) =
+                                        mul(constant, at(first_partials, k))
+                                    [by generalize generalize-k]
+                                  @multiple-partials-converges |
+                                    convergesTo(multiple_partials, mul(constant, total))
+                                    [using specialize limit-multiple-rule(first_partials,
+                                      multiple_partials, constant, total) partials-are-the-multiple
+                                      first-converges]
+                                  @both-halves |
+                                    (forall k: Nat;
+                                       at(multiple_partials, k) = sumUpTo(multiple, k)) and
+                                    convergesTo(multiple_partials, mul(constant, total))
+                                    [by both multiple-partials-entries multiple-partials-converges]
+                                  @a-multiple-witness |
+                                    exists partial_sums: Seq;
+                                      (forall k: Nat;
+                                         at(partial_sums, k) = sumUpTo(multiple, k)) and
+                                      convergesTo(partial_sums, mul(constant, total))
+                                    [by witness(multiple_partials) both-halves]
+                                  @conclusion-multiple-sums-by-witness |
+                                    sumsTo(multiple, mul(constant, total))
+                                    [using tautology a-multiple-witness multiple-unfolds]
+                                }
+                              @conclusion-multiple-sums-s |
+                                sumsTo(multiple, mul(constant, total))
+                                [by unpacked with-multiple-partials]
+                            }
+                          @conclusion-multiple-sums |
+                            sumsTo(multiple, mul(constant, total))
+                            [by unpacked with-first-partials]
+                        }
+                      @conclusion-s |
+                        sumsTo(s, total) -> sumsTo(multiple, mul(constant, total))
+                        [by discharge given-s-sums]
+                    }
+                  @conclusion-scaled |
+                    (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                    sumsTo(s, total) ->
+                    sumsTo(multiple, mul(constant, total))
+                    [by discharge given-scaled]
+                }
+              @discharge-total |
+                forall total: Value;
+                  (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+                  sumsTo(s, total) ->
+                  sumsTo(multiple, mul(constant, total))
+                [by generalize generalize-total]
+            }
+          @discharge-constant |
+            forall constant, total: Value;
+              (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+              sumsTo(s, total) ->
+              sumsTo(multiple, mul(constant, total))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: Series; forall constant, total: Value;
+          (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+          sumsTo(s, total) ->
+          sumsTo(multiple, mul(constant, total))
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall s, multiple: Series; forall constant, total: Value;
+      (forall i: Nat; term(multiple, i) = mul(constant, term(s, i))) ->
+      sumsTo(s, total) ->
+      sumsTo(multiple, mul(constant, total))
+    [by generalize generalize-s]
+qed

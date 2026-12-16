@@ -27,6 +27,7 @@ theory real <<< "std/real.b4m"
 theory real_abs <<< "std/real/abs.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory metric <<< "std/real/metric.b4m"
+theory metric_arithmetic <<< "std/real/metric/arithmetic.b4m"
 
 sort Nat = peano.Nat
 
@@ -90,6 +91,7 @@ intheory aCauchySequenceConverges
 intheory aConvergentSequenceHasConvergentSubsequences
 intheory aConstantSequenceConvergesToItsValue
 intheory aPointwiseSumConvergesToTheSum
+intheory aPointwiseMultipleConvergesToTheMultiple
 intheory twoConvergentSequencesHaveAConvergentSum
 intheory everyEntryUpToIsAtMostTheRunningMaximum
 intheory twoConvergentSequencesHaveAConvergentProduct
@@ -304,6 +306,98 @@ proof
     [by generalize generalize-x]
 qed
 
+// SHIFTING BOTH POINTS KEEPS THE DISTANCE: the shift cancels in the difference.
+lemma aShiftKeepsTheDistance: forall x, y, z: Real; dist(add(x, z), add(y, z)) = dist(x, y)
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-z |
+            fix z: Real {
+              @the-shift-cancels |
+                sub(add(x, z), add(y, z)) = sub(x, y)
+                [using polynomial(real)]
+              @the-shifted-distance |
+                dist(add(x, z), add(y, z)) = abs(sub(add(x, z), add(y, z)))
+                [by reflexivity]
+              @conclusion-at-z |
+                dist(add(x, z), add(y, z)) = dist(x, y)
+                [by rewrite the-shift-cancels the-shifted-distance]
+            }
+          @discharge-z |
+            forall z: Real; dist(add(x, z), add(y, z)) = dist(x, y)
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y, z: Real; dist(add(x, z), add(y, z)) = dist(x, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, z: Real; dist(add(x, z), add(y, z)) = dist(x, y)
+    [by generalize generalize-x]
+qed
+
+// MULTIPLYING BOTH POINTS SCALES THE DISTANCE BY THE MAGNITUDE: the factor comes out of the
+// difference, and the magnitude is multiplicative.
+lemma theDistanceBetweenMultiplesScalesByTheMagnitude:
+  forall constant, z1, z2: Real;
+    dist(mul(constant, z1), mul(constant, z2)) = mul(abs(constant), dist(z1, z2))
+proof
+  @the-distance |
+    forall z, w: Real; dist(z, w) = abs(sub(z, w))
+    [using polynomial_quantified(real)]
+  @magnitude-is-multiplicative |
+    forall z, w: Real; abs(mul(z, w)) = mul(abs(z), abs(w))
+    [using import(real_abs) absOfAProduct]
+  @generalize-constant |
+    fix constant: Real {
+      @generalize-z1 |
+        fix z1: Real {
+          @generalize-z2 |
+            fix z2: Real {
+              @the-factor-comes-out |
+                sub(mul(constant, z1), mul(constant, z2)) = mul(constant, sub(z1, z2))
+                [using polynomial(real)]
+              @the-multiple-distance |
+                dist(mul(constant, z1), mul(constant, z2)) =
+                  abs(sub(mul(constant, z1), mul(constant, z2)))
+                [using specialize the-distance(mul(constant, z1), mul(constant, z2))]
+              @the-multiple-distance-factored |
+                dist(mul(constant, z1), mul(constant, z2)) = abs(mul(constant, sub(z1, z2)))
+                [by rewrite the-factor-comes-out the-multiple-distance]
+              @the-magnitude-splits |
+                abs(mul(constant, sub(z1, z2))) = mul(abs(constant), abs(sub(z1, z2)))
+                [using specialize magnitude-is-multiplicative(constant, sub(z1, z2))]
+              @the-plain-distance |
+                dist(z1, z2) = abs(sub(z1, z2))
+                [using specialize the-distance(z1, z2)]
+              @the-plain-distance-reversed |
+                abs(sub(z1, z2)) = dist(z1, z2)
+                [by symmetry the-plain-distance]
+              @the-magnitude-splits-to-the-distance |
+                abs(mul(constant, sub(z1, z2))) = mul(abs(constant), dist(z1, z2))
+                [by rewrite the-plain-distance-reversed the-magnitude-splits]
+              @conclusion-at-z2 |
+                dist(mul(constant, z1), mul(constant, z2)) = mul(abs(constant), dist(z1, z2))
+                [using chain the-multiple-distance-factored the-magnitude-splits-to-the-distance]
+            }
+          @discharge-z2 |
+            forall z2: Real;
+              dist(mul(constant, z1), mul(constant, z2)) = mul(abs(constant), dist(z1, z2))
+            [by generalize generalize-z2]
+        }
+      @discharge-z1 |
+        forall z1, z2: Real;
+          dist(mul(constant, z1), mul(constant, z2)) = mul(abs(constant), dist(z1, z2))
+        [by generalize generalize-z1]
+    }
+  @conclusion |
+    forall constant, z1, z2: Real;
+      dist(mul(constant, z1), mul(constant, z2)) = mul(abs(constant), dist(z1, z2))
+    [by generalize generalize-constant]
+qed
+
 model RealIsAMetricSpace {
   metric.Point: Real
   metric.dist: dist
@@ -321,6 +415,13 @@ model RealIsAMetricSpace {
   metric.theLimitConvergesTo <- limConvergesTo
   metric.isCauchy: isCauchy
   metric.theMeaningOfCauchy <- theMeaningOfCauchy
+  metric_arithmetic.add: add
+  metric_arithmetic.mul: mul
+  metric_arithmetic.size: abs
+  metric_arithmetic.addIsCommutative <- real.addIsCommutative
+  metric_arithmetic.aShiftKeepsTheDistance <- aShiftKeepsTheDistance
+  metric_arithmetic.theSizeIsNonnegative <- real_abs.absIsAtLeastZero
+  metric_arithmetic.aFactorStretchesTheDistanceByItsSize <- theDistanceBetweenMultiplesScalesByTheMagnitude
 }
 
 // -- what convergence gives a consumer --------------------------------------------------------
@@ -370,372 +471,38 @@ qed
 
 // -- limit algebra ----------------------------------------------------------------------------
 
-// THE SUM RULE, stated over the pointwise WITNESS rather than a `sum` operation: the sequence
-// sort is observe-only, so `sum_sequence` arrives as "some sequence whose entries are the sums" and this
-// says such a `sum_sequence` converges to the sum of the limits. A consumer unpacks
-// `sequence.pointwiseSumExists` and applies this.
-//
-// THE ε/2 SHAPE. Each sequence is driven within ε/2 of its own limit past its own threshold;
-// `max` fuses the two thresholds, and the regrouped difference
-// (x1+y1) - (x2+y2) = (x1-x2) + (y1-y2) lets the triangle inequality split the error in two.
+// THE SUM RULE, over a pointwise witness: a sequence whose entries are the sums converges to the
+// sum of the limits.
 theorem aPointwiseSumConvergesToTheSum:
-  forall s, t, sum_sequence: Seq; forall s_limit, t_limit: Real;
+  forall s, t, sum_sequence: Seq; forall limit1, limit2: Real;
     (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-    convergesTo(s, s_limit) ->
-    convergesTo(t, t_limit) ->
-    convergesTo(sum_sequence, add(s_limit, t_limit))
+    convergesTo(s, limit1) ->
+    convergesTo(t, limit2) ->
+    convergesTo(sum_sequence, add(limit1, limit2))
 proof
-  @converges-unfolds |
-    forall s2: Seq; forall limit_value: Real;
-      convergesTo(s2, limit_value) iff
-      (forall epsilon: Real;
-         lessThan(ZERO, epsilon) ->
-         exists N: Nat; forall i: Nat;
-           lessThanNat(N, i) -> lessThan(abs(sub(at(s2, i), limit_value)), epsilon))
-    [by cite definitionOfConvergesTo]
-  @two-nonzero |
-    real.nonzero(TWO)
-    [using import(real) twoIsNonzero]
-  @half-positive |
-    forall epsilon: Real; lessThan(ZERO, epsilon) -> lessThan(ZERO, div(epsilon, TWO))
-    [using import(real) halfOfAPositiveIsPositive]
-  @halves-make-whole |
-    forall epsilon: Real; add(div(epsilon, TWO), div(epsilon, TWO)) = epsilon
-    [using import(real) twoHalvesMakeAWhole]
-  @add-both |
-    forall x1, y1, x2, y2: Real;
-      lessThan(x1, y1) -> lessThan(x2, y2) -> lessThan(add(x1, x2), add(y1, y2))
-    [using import(real) lessThanAddBoth]
-  @triangle |
-    forall x, y: Real; lessOrEqual(abs(add(x, y)), add(abs(x), abs(y)))
-    [using import(real_abs) triangleInequality]
-  @le-then-lt |
-    forall x, y, z: Real; lessOrEqual(x, y) -> lessThan(y, z) -> lessThan(x, z)
-    [using import(real) lessOrEqualThenLessThan]
-  @max-left |
-    forall i, j: Nat; lessOrEqualNat(i, maxNat(i, j))
-    [using import(peano) maxIsAtLeastTheLeft]
-  @max-right |
-    forall i, j: Nat; lessOrEqualNat(j, maxNat(i, j))
-    [using import(peano) maxIsAtLeastTheRight]
-  // `m <= max(m,n)` composed with `max(m,n) < i` gives `m < i`. ℕ calls the mixed
-  // transitivity `atMostThenBelowIsBelow`.
-  @at-most-then-below |
-    forall i, j, k: Nat; lessOrEqualNat(i, j) -> lessThanNat(j, k) -> lessThanNat(i, k)
-    [using import(peano) atMostThenBelowIsBelow]
-  @regroups |
-    forall x1, y1, x2, y2: Real; sub(add(x1, y1), add(x2, y2)) = add(sub(x1, x2), sub(y1, y2))
-    [using polynomial_quantified(real)]
-  @generalize-s |
-    fix s: Seq {
-      @generalize-t |
-        fix t: Seq {
-          @generalize-sum-sequence |
-            fix sum_sequence: Seq {
-              @generalize-s-limit |
-                fix s_limit: Real {
-                  @generalize-t-limit |
-                    fix t_limit: Real {
-                      @given-pointwise |
-                        assume forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i)) {
-                          @given-s-converges |
-                            assume convergesTo(s, s_limit) {
-                              @given-t-converges |
-                                assume convergesTo(t, t_limit) {
-                                  @entries-are-sums |
-                                    forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))
-                                    [by hypothesis given-pointwise]
-                                  @s-converges |
-                                    convergesTo(s, s_limit)
-                                    [by hypothesis given-s-converges]
-                                  @t-converges |
-                                    convergesTo(t, t_limit)
-                                    [by hypothesis given-t-converges]
-                                  @s-unfolds |
-                                    convergesTo(s, s_limit) iff
-                                    (forall epsilon: Real;
-                                       lessThan(ZERO, epsilon) ->
-                                       exists N: Nat; forall i: Nat;
-                                         lessThanNat(N, i) ->
-                                         lessThan(abs(sub(at(s, i), s_limit)), epsilon))
-                                    [using specialize converges-unfolds(s, s_limit)]
-                                  @t-unfolds |
-                                    convergesTo(t, t_limit) iff
-                                    (forall epsilon: Real;
-                                       lessThan(ZERO, epsilon) ->
-                                       exists N: Nat; forall i: Nat;
-                                         lessThanNat(N, i) ->
-                                         lessThan(abs(sub(at(t, i), t_limit)), epsilon))
-                                    [using specialize converges-unfolds(t, t_limit)]
-                                  @sum-unfolds |
-                                    convergesTo(sum_sequence, add(s_limit, t_limit)) iff
-                                    (forall epsilon: Real;
-                                       lessThan(ZERO, epsilon) ->
-                                       exists N: Nat; forall i: Nat;
-                                         lessThanNat(N, i) ->
-                                         lessThan(
-                                           abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                           epsilon))
-                                    [using specialize converges-unfolds(sum_sequence,
-                                      add(s_limit, t_limit))]
-                                  @s-epsilon-n |
-                                    forall epsilon: Real;
-                                      lessThan(ZERO, epsilon) ->
-                                      exists N: Nat; forall i: Nat;
-                                        lessThanNat(N, i) ->
-                                        lessThan(abs(sub(at(s, i), s_limit)), epsilon)
-                                    [using tautology s-converges s-unfolds]
-                                  @t-epsilon-n |
-                                    forall epsilon: Real;
-                                      lessThan(ZERO, epsilon) ->
-                                      exists N: Nat; forall i: Nat;
-                                        lessThanNat(N, i) ->
-                                        lessThan(abs(sub(at(t, i), t_limit)), epsilon)
-                                    [using tautology t-converges t-unfolds]
-                                  @generalize-epsilon |
-                                    fix epsilon: Real {
-                                      @given-epsilon-positive |
-                                        assume lessThan(ZERO, epsilon) {
-                                          @epsilon-positive |
-                                            lessThan(ZERO, epsilon)
-                                            [by hypothesis given-epsilon-positive]
-                                          @half-epsilon-positive |
-                                            lessThan(ZERO, div(epsilon, TWO))
-                                            [using specialize half-positive(epsilon) epsilon-positive]
-                                          @s-threshold-exists |
-                                            exists N: Nat; forall i: Nat;
-                                              lessThanNat(N, i) ->
-                                              lessThan(abs(sub(at(s, i), s_limit)), div(epsilon, TWO))
-                                            [using specialize s-epsilon-n(div(epsilon, TWO))
-                                              half-epsilon-positive]
-                                          @t-threshold-exists |
-                                            exists N: Nat; forall i: Nat;
-                                              lessThanNat(N, i) ->
-                                              lessThan(abs(sub(at(t, i), t_limit)), div(epsilon, TWO))
-                                            [using specialize t-epsilon-n(div(epsilon, TWO))
-                                              half-epsilon-positive]
-                                          @with-s-threshold-n1 |
-                                            unpack N1: Nat from s-threshold-exists {
-                                              @past-n1 |
-                                                forall i: Nat;
-                                                  lessThanNat(N1, i) ->
-                                                  lessThan(abs(sub(at(s, i), s_limit)), div(epsilon, TWO))
-                                                [by hypothesis with-s-threshold-n1]
-                                              @with-t-threshold-n2 |
-                                                unpack N2: Nat from t-threshold-exists {
-                                                  @past-n2 |
-                                                    forall i: Nat;
-                                                      lessThanNat(N2, i) ->
-                                                      lessThan(abs(sub(at(t, i), t_limit)), div(epsilon, TWO))
-                                                    [by hypothesis with-t-threshold-n2]
-                                                  // max(n1, n2) is the threshold for the SUM
-                                                  @generalize-i |
-                                                    fix i: Nat {
-                                                      @given-past-max |
-                                                        assume lessThanNat(maxNat(N1, N2), i) {
-                                                          @past-max |
-                                                            lessThanNat(maxNat(N1, N2), i)
-                                                            [by hypothesis given-past-max]
-                                                          @n1-at-most-max |
-                                                            lessOrEqualNat(N1, maxNat(N1, N2))
-                                                            [using specialize max-left(N1, N2)]
-                                                          @n2-at-most-max |
-                                                            lessOrEqualNat(N2, maxNat(N1, N2))
-                                                            [using specialize max-right(N1, N2)]
-                                                          @past-n1-at-i |
-                                                            lessThanNat(N1, i)
-                                                            [using specialize at-most-then-below(N1, maxNat(N1, N2), i)
-                                                              n1-at-most-max past-max]
-                                                          @past-n2-at-i |
-                                                            lessThanNat(N2, i)
-                                                            [using specialize at-most-then-below(N2, maxNat(N1, N2), i)
-                                                              n2-at-most-max past-max]
-                                                          @s-near |
-                                                            lessThan(abs(sub(at(s, i), s_limit)), div(epsilon, TWO))
-                                                            [using specialize past-n1(i) past-n1-at-i]
-                                                          @t-near |
-                                                            lessThan(abs(sub(at(t, i), t_limit)), div(epsilon, TWO))
-                                                            [using specialize past-n2(i) past-n2-at-i]
-                                                          // the two errors beat the two halves
-                                                          @errors-below-halves |
-                                                            lessThan(
-                                                              add(abs(sub(at(s, i), s_limit)),
-                                                                abs(sub(at(t, i), t_limit))),
-                                                              add(div(epsilon, TWO), div(epsilon, TWO)))
-                                                            [using specialize add-both(abs(sub(at(s, i), s_limit)),
-                                                              div(epsilon, TWO), abs(sub(at(t, i), t_limit)),
-                                                              div(epsilon, TWO)) s-near t-near]
-                                                          @halves-are-epsilon |
-                                                            add(div(epsilon, TWO), div(epsilon, TWO)) = epsilon
-                                                            [using specialize halves-make-whole(epsilon)]
-                                                          @errors-below-epsilon |
-                                                            lessThan(
-                                                              add(abs(sub(at(s, i), s_limit)),
-                                                                abs(sub(at(t, i), t_limit))), epsilon)
-                                                            [by rewrite halves-are-epsilon errors-below-halves]
-                                                          // the sum's error regroups into the two errors
-                                                          @sum-at-i |
-                                                            at(sum_sequence, i) = add(at(s, i), at(t, i))
-                                                            [using specialize entries-are-sums(i)]
-                                                          // `rewrite` needs a reflexivity seed: the goal is not yet an
-                                                          // equation ABOUT the term being rewritten
-                                                          @reflexivity-seed |
-                                                            sub(at(sum_sequence, i), add(s_limit, t_limit)) =
-                                                              sub(at(sum_sequence, i), add(s_limit, t_limit))
-                                                            [by reflexivity]
-                                                          @sum-error-is-the-sum-of-errors |
-                                                            sub(at(sum_sequence, i), add(s_limit, t_limit)) =
-                                                              sub(add(at(s, i), at(t, i)), add(s_limit, t_limit))
-                                                            [by rewrite sum-at-i reflexivity-seed]
-                                                          @regrouped |
-                                                            sub(add(at(s, i), at(t, i)), add(s_limit, t_limit)) =
-                                                              add(sub(at(s, i), s_limit), sub(at(t, i), t_limit))
-                                                            [using specialize regroups(at(s, i), at(t, i), s_limit,
-                                                              t_limit)]
-                                                          @sum-error-regrouped |
-                                                            sub(at(sum_sequence, i), add(s_limit, t_limit)) =
-                                                              add(sub(at(s, i), s_limit), sub(at(t, i), t_limit))
-                                                            [by rewrite regrouped sum-error-is-the-sum-of-errors]
-                                                          @triangle-at-the-errors |
-                                                            lessOrEqual(
-                                                              abs(add(sub(at(s, i), s_limit), sub(at(t, i), t_limit))),
-                                                              add(abs(sub(at(s, i), s_limit)),
-                                                                abs(sub(at(t, i), t_limit))))
-                                                            [using specialize triangle(sub(at(s, i), s_limit),
-                                                              sub(at(t, i), t_limit))]
-                                                          @sum-error-at-most-the-errors |
-                                                            lessOrEqual(
-                                                              abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                              add(abs(sub(at(s, i), s_limit)),
-                                                                abs(sub(at(t, i), t_limit))))
-                                                            [by rewrite sum-error-regrouped triangle-at-the-errors]
-                                                          @conclusion-near-at-i |
-                                                            lessThan(
-                                                              abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                              epsilon)
-                                                            [using specialize le-then-lt(
-                                                              abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                              add(abs(sub(at(s, i), s_limit)),
-                                                                abs(sub(at(t, i), t_limit))), epsilon)
-                                                              sum-error-at-most-the-errors errors-below-epsilon]
-                                                        }
-                                                      @conclusion-at-i |
-                                                        lessThanNat(maxNat(N1, N2), i) ->
-                                                        lessThan(
-                                                          abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                          epsilon)
-                                                        [by discharge given-past-max]
-                                                    }
-                                                  @all-past-the-max |
-                                                    forall i: Nat;
-                                                      lessThanNat(maxNat(N1, N2), i) ->
-                                                      lessThan(
-                                                        abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                        epsilon)
-                                                    [by generalize generalize-i]
-                                                  @conclusion-threshold-exists-inner |
-                                                    exists N: Nat; forall i: Nat;
-                                                      lessThanNat(N, i) ->
-                                                      lessThan(
-                                                        abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                        epsilon)
-                                                    [by witness(maxNat(N1, N2)) all-past-the-max]
-                                                }
-                                              @conclusion-with-n1 |
-                                                exists N: Nat; forall i: Nat;
-                                                  lessThanNat(N, i) ->
-                                                  lessThan(
-                                                    abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                    epsilon)
-                                                [by unpacked with-t-threshold-n2]
-                                            }
-                                          @threshold-exists |
-                                            exists N: Nat; forall i: Nat;
-                                              lessThanNat(N, i) ->
-                                              lessThan(
-                                                abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                                epsilon)
-                                            [by unpacked with-s-threshold-n1]
-                                        }
-                                      @conclusion-at-epsilon |
-                                        lessThan(ZERO, epsilon) ->
-                                        (exists N: Nat; forall i: Nat;
-                                           lessThanNat(N, i) ->
-                                           lessThan(
-                                             abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                             epsilon))
-                                        [by discharge given-epsilon-positive]
-                                    }
-                                  @the-epsilon-n-condition |
-                                    forall epsilon: Real;
-                                      lessThan(ZERO, epsilon) ->
-                                      (exists N: Nat; forall i: Nat;
-                                         lessThanNat(N, i) ->
-                                         lessThan(
-                                           abs(sub(at(sum_sequence, i), add(s_limit, t_limit))),
-                                           epsilon))
-                                    [by generalize generalize-epsilon]
-                                  @conclusion-sum-converges |
-                                    convergesTo(sum_sequence, add(s_limit, t_limit))
-                                    [using tautology the-epsilon-n-condition sum-unfolds]
-                                }
-                              @conclusion-t |
-                                convergesTo(t, t_limit) ->
-                                convergesTo(sum_sequence, add(s_limit, t_limit))
-                                [by discharge given-t-converges]
-                            }
-                          @conclusion-s |
-                            convergesTo(s, s_limit) ->
-                            convergesTo(t, t_limit) ->
-                            convergesTo(sum_sequence, add(s_limit, t_limit))
-                            [by discharge given-s-converges]
-                        }
-                      @conclusion-at-t-limit |
-                        (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-                        convergesTo(s, s_limit) ->
-                        convergesTo(t, t_limit) ->
-                        convergesTo(sum_sequence, add(s_limit, t_limit))
-                        [by discharge given-pointwise]
-                    }
-                  @discharge-t-limit |
-                    forall t_limit: Real;
-                      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-                      convergesTo(s, s_limit) ->
-                      convergesTo(t, t_limit) ->
-                      convergesTo(sum_sequence, add(s_limit, t_limit))
-                    [by generalize generalize-t-limit]
-                }
-              @discharge-s-limit |
-                forall s_limit, t_limit: Real;
-                  (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-                  convergesTo(s, s_limit) ->
-                  convergesTo(t, t_limit) ->
-                  convergesTo(sum_sequence, add(s_limit, t_limit))
-                [by generalize generalize-s-limit]
-            }
-          @discharge-sum-sequence |
-            forall sum_sequence: Seq; forall s_limit, t_limit: Real;
-              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-              convergesTo(s, s_limit) ->
-              convergesTo(t, t_limit) ->
-              convergesTo(sum_sequence, add(s_limit, t_limit))
-            [by generalize generalize-sum-sequence]
-        }
-      @discharge-t |
-        forall t, sum_sequence: Seq; forall s_limit, t_limit: Real;
-          (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-          convergesTo(s, s_limit) ->
-          convergesTo(t, t_limit) ->
-          convergesTo(sum_sequence, add(s_limit, t_limit))
-        [by generalize generalize-t]
-    }
   @conclusion |
-    forall s, t, sum_sequence: Seq; forall s_limit, t_limit: Real;
+    forall s, t, sum_sequence: Seq; forall limit1, limit2: Real;
       (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
-      convergesTo(s, s_limit) ->
-      convergesTo(t, t_limit) ->
-      convergesTo(sum_sequence, add(s_limit, t_limit))
-    [by generalize generalize-s]
+      convergesTo(s, limit1) ->
+      convergesTo(t, limit2) ->
+      convergesTo(sum_sequence, add(limit1, limit2))
+    [using model(RealIsAMetricSpace) metric_arithmetic.aPointwiseSumConvergesToTheSum]
+qed
+
+// THE MULTIPLE RULE, over a pointwise witness: a sequence whose entries are `constant` times those
+// of `s` converges to `constant` times the limit.
+theorem aPointwiseMultipleConvergesToTheMultiple:
+  forall s, multiple: Seq; forall constant, limit_value: Real;
+    (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+    convergesTo(s, limit_value) ->
+    convergesTo(multiple, mul(constant, limit_value))
+proof
+  @conclusion |
+    forall s, multiple: Seq; forall constant, limit_value: Real;
+      (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+      convergesTo(s, limit_value) ->
+      convergesTo(multiple, mul(constant, limit_value))
+    [using model(RealIsAMetricSpace) metric_arithmetic.aPointwiseMultipleConvergesToTheMultiple]
 qed
 
 // THE CONSUMER FORM: two convergent sequences HAVE a pointwise sum, and it converges to the sum

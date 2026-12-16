@@ -1,0 +1,917 @@
+// std/real/metric/arithmetic.b4m — LIMITS OF SUMS AND MULTIPLES, in a metric space whose points
+// add and multiply.
+//
+// The points carry an addition the distance is blind to, `dist(x + z, y + z) = dist(x, y)`, and
+// a product with a fixed left factor that stretches the distance by the factor's size. Those
+// two facts are all the sum rule and the multiple rule read, so ℝ and ℂ take both from here.
+
+theory peano <<< "std/peano.b4m"
+theory ordering <<< "std/peano/ordering.b4m"
+theory real <<< "std/real.b4m"
+theory metric <<< "std/real/metric.b4m"
+
+sort Nat = peano.Nat
+
+pred lessThanNat = peano.lessThan
+
+oper maxNat = ordering.max
+
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+const TWO = real.TWO
+
+oper addReal = real.add
+oper mulReal = real.mul
+oper divReal = real.div
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+
+sort Point = metric.Point
+sort Seq = metric.Seq
+
+oper dist = metric.dist
+oper at = metric.at
+
+pred convergesTo = metric.convergesTo
+
+// What this file proves:
+
+intheory aPointwiseSumConvergesToTheSum
+intheory aPointwiseMultipleConvergesToTheMultiple
+
+// -- the points' arithmetic ---------------------------------------------------------------------
+
+oper add(x: Point, y: Point) => Point
+
+axiom addIsCommutative: forall x, y: Point; add(x, y) = add(y, x)
+
+axiom aShiftKeepsTheDistance: forall x, y, z: Point; dist(add(x, z), add(y, z)) = dist(x, y)
+
+oper mul(x: Point, y: Point) => Point
+oper size(x: Point) => Real
+
+axiom theSizeIsNonnegative: forall x: Point; lessOrEqualReal(ZERO_REAL, size(x))
+
+axiom aFactorStretchesTheDistanceByItsSize:
+  forall x, y, z: Point; dist(mul(x, y), mul(x, z)) = mulReal(size(x), dist(y, z))
+
+// -- sums ---------------------------------------------------------------------------------------
+
+// THE DISTANCE BETWEEN TWO SUMS is at most the sum of the distances: go from x1 + x2 to y1 + y2
+// through y1 + x2, each leg being a shift of one of the two distances.
+lemma theDistanceBetweenSumsIsAtMostTheSumOfDistances:
+  forall x1, x2, y1, y2: Point;
+    lessOrEqualReal(dist(add(x1, x2), add(y1, y2)), addReal(dist(x1, y1), dist(x2, y2)))
+proof
+  @the-triangle-inequality |
+    forall x, y, z: Point; lessOrEqualReal(dist(x, z), addReal(dist(x, y), dist(y, z)))
+    [using import(metric) theTriangleInequality]
+  @generalize-x1 |
+    fix x1: Point {
+      @generalize-x2 |
+        fix x2: Point {
+          @generalize-y1 |
+            fix y1: Point {
+              @generalize-y2 |
+                fix y2: Point {
+                  @through-the-mixed-sum |
+                    lessOrEqualReal(dist(add(x1, x2), add(y1, y2)),
+                      addReal(dist(add(x1, x2), add(y1, x2)), dist(add(y1, x2), add(y1, y2))))
+                    [using specialize the-triangle-inequality(add(x1, x2), add(y1, x2),
+                      add(y1, y2))]
+                  @the-first-leg |
+                    dist(add(x1, x2), add(y1, x2)) = dist(x1, y1)
+                    [using specialize aShiftKeepsTheDistance(x1, y1, x2)]
+                  @the-second-leg-shifted-on-the-right |
+                    dist(add(x2, y1), add(y2, y1)) = dist(x2, y2)
+                    [using specialize aShiftKeepsTheDistance(x2, y2, y1)]
+                  @x2-commutes |
+                    add(x2, y1) = add(y1, x2)
+                    [using specialize addIsCommutative(x2, y1)]
+                  @y2-commutes |
+                    add(y2, y1) = add(y1, y2)
+                    [using specialize addIsCommutative(y2, y1)]
+                  @the-second-leg-half-commuted |
+                    dist(add(y1, x2), add(y2, y1)) = dist(x2, y2)
+                    [by rewrite x2-commutes the-second-leg-shifted-on-the-right]
+                  @the-second-leg |
+                    dist(add(y1, x2), add(y1, y2)) = dist(x2, y2)
+                    [by rewrite y2-commutes the-second-leg-half-commuted]
+                  @with-the-first-leg |
+                    lessOrEqualReal(dist(add(x1, x2), add(y1, y2)),
+                      addReal(dist(x1, y1), dist(add(y1, x2), add(y1, y2))))
+                    [by rewrite the-first-leg through-the-mixed-sum]
+                  @conclusion-at-y2 |
+                    lessOrEqualReal(dist(add(x1, x2), add(y1, y2)),
+                      addReal(dist(x1, y1), dist(x2, y2)))
+                    [by rewrite the-second-leg with-the-first-leg]
+                }
+              @discharge-y2 |
+                forall y2: Point;
+                  lessOrEqualReal(dist(add(x1, x2), add(y1, y2)),
+                    addReal(dist(x1, y1), dist(x2, y2)))
+                [by generalize generalize-y2]
+            }
+          @discharge-y1 |
+            forall y1, y2: Point;
+              lessOrEqualReal(dist(add(x1, x2), add(y1, y2)), addReal(dist(x1, y1), dist(x2, y2)))
+            [by generalize generalize-y1]
+        }
+      @discharge-x2 |
+        forall x2, y1, y2: Point;
+          lessOrEqualReal(dist(add(x1, x2), add(y1, y2)), addReal(dist(x1, y1), dist(x2, y2)))
+        [by generalize generalize-x2]
+    }
+  @conclusion |
+    forall x1, x2, y1, y2: Point;
+      lessOrEqualReal(dist(add(x1, x2), add(y1, y2)), addReal(dist(x1, y1), dist(x2, y2)))
+    [by generalize generalize-x1]
+qed
+
+// THE SUM RULE, stated over the pointwise WITNESS rather than a `sum` operation: `Seq` is
+// observe-only, so `sum_sequence` arrives as some sequence whose entries are the sums.
+//
+// THE ε/2 SHAPE: each sequence is driven within ε/2 of its own limit past its own threshold,
+// `max` fuses the two thresholds, and the lemma above splits the error in two.
+theorem aPointwiseSumConvergesToTheSum:
+  forall s, t, sum_sequence: Seq; forall limit1, limit2: Point;
+    (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+    convergesTo(s, limit1) ->
+    convergesTo(t, limit2) ->
+    convergesTo(sum_sequence, add(limit1, limit2))
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall limit_value: Point;
+      convergesTo(s2, limit_value) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(dist(at(s2, i), limit_value), epsilon))
+    [using import(metric) theMeaningOfConvergence]
+  @two-is-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @a-half-is-positive |
+    forall epsilon: Real;
+      lessThanReal(ZERO_REAL, epsilon) -> lessThanReal(ZERO_REAL, divReal(epsilon, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @two-halves-make-a-whole |
+    forall epsilon: Real; addReal(divReal(epsilon, TWO), divReal(epsilon, TWO)) = epsilon
+    [using import(real) twoHalvesMakeAWhole]
+  @add-both-sides |
+    forall x1, x2, y1, y2: Real;
+      lessThanReal(x1, x2) -> lessThanReal(y1, y2) -> lessThanReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessThanAddBoth]
+  @at-most-then-below-real |
+    forall x1, x2, y1: Real; lessOrEqualReal(x1, x2) -> lessThanReal(x2, y1) -> lessThanReal(x1, y1)
+    [using import(real) lessOrEqualThenLessThan]
+  @the-distance-splits |
+    forall z1, z2, w1, w2: Point;
+      lessOrEqualReal(dist(add(z1, z2), add(w1, w2)), addReal(dist(z1, w1), dist(z2, w2)))
+    [by cite theDistanceBetweenSumsIsAtMostTheSumOfDistances]
+  @max-at-least-left |
+    forall m, N: Nat; peano.lessOrEqual(m, maxNat(m, N))
+    [using import(ordering) maxIsAtLeastTheLeft]
+  @max-at-least-right |
+    forall m, N: Nat; peano.lessOrEqual(N, maxNat(m, N))
+    [using import(ordering) maxIsAtLeastTheRight]
+  @at-most-then-below |
+    forall m, N, k: Nat; peano.lessOrEqual(m, N) -> lessThanNat(N, k) -> lessThanNat(m, k)
+    [using import(ordering) atMostThenBelowIsBelow]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-t |
+        fix t: Seq {
+          @generalize-sum-sequence |
+            fix sum_sequence: Seq {
+              @generalize-limit1 |
+                fix limit1: Point {
+                  @generalize-limit2 |
+                    fix limit2: Point {
+                      @given-pointwise |
+                        assume forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i)) {
+                          @given-s-converges |
+                            assume convergesTo(s, limit1) {
+                              @given-t-converges |
+                                assume convergesTo(t, limit2) {
+                                  @entries-are-sums |
+                                    forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))
+                                    [by hypothesis given-pointwise]
+                                  @s-converges |
+                                    convergesTo(s, limit1)
+                                    [by hypothesis given-s-converges]
+                                  @t-converges |
+                                    convergesTo(t, limit2)
+                                    [by hypothesis given-t-converges]
+                                  @s-unfolds |
+                                    convergesTo(s, limit1) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         lessThanReal(dist(at(s, i), limit1), epsilon))
+                                    [using specialize converges-unfolds(s, limit1)]
+                                  @t-unfolds |
+                                    convergesTo(t, limit2) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         lessThanReal(dist(at(t, i), limit2), epsilon))
+                                    [using specialize converges-unfolds(t, limit2)]
+                                  @sum-sequence-unfolds |
+                                    convergesTo(sum_sequence, add(limit1, limit2)) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                           epsilon))
+                                    [using specialize converges-unfolds(sum_sequence,
+                                      add(limit1, limit2))]
+                                  @s-epsilon-N |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      exists N: Nat; forall i: Nat;
+                                        lessThanNat(N, i) ->
+                                        lessThanReal(dist(at(s, i), limit1), epsilon)
+                                    [using tautology s-converges s-unfolds]
+                                  @t-epsilon-N |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      exists N: Nat; forall i: Nat;
+                                        lessThanNat(N, i) ->
+                                        lessThanReal(dist(at(t, i), limit2), epsilon)
+                                    [using tautology t-converges t-unfolds]
+                                  @generalize-epsilon |
+                                    fix epsilon: Real {
+                                      @given-epsilon-positive |
+                                        assume lessThanReal(ZERO_REAL, epsilon) {
+                                          @epsilon-positive |
+                                            lessThanReal(ZERO_REAL, epsilon)
+                                            [by hypothesis given-epsilon-positive]
+                                          @half-epsilon-positive |
+                                            lessThanReal(ZERO_REAL, divReal(epsilon, TWO))
+                                            [using specialize a-half-is-positive(epsilon)
+                                              epsilon-positive]
+                                          @s-threshold-exists |
+                                            exists N: Nat; forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              lessThanReal(dist(at(s, i), limit1), divReal(epsilon, TWO))
+                                            [using specialize s-epsilon-N(divReal(epsilon, TWO))
+                                              half-epsilon-positive]
+                                          @t-threshold-exists |
+                                            exists N: Nat; forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              lessThanReal(dist(at(t, i), limit2), divReal(epsilon, TWO))
+                                            [using specialize t-epsilon-N(divReal(epsilon, TWO))
+                                              half-epsilon-positive]
+                                          @with-s-threshold-N1 |
+                                            unpack N1: Nat from s-threshold-exists {
+                                              @past-N1 |
+                                                forall i: Nat;
+                                                  lessThanNat(N1, i) ->
+                                                  lessThanReal(dist(at(s, i), limit1), divReal(epsilon, TWO))
+                                                [by hypothesis with-s-threshold-N1]
+                                              @with-t-threshold-N2 |
+                                                unpack N2: Nat from t-threshold-exists {
+                                                  @past-N2 |
+                                                    forall i: Nat;
+                                                      lessThanNat(N2, i) ->
+                                                      lessThanReal(dist(at(t, i), limit2), divReal(epsilon, TWO))
+                                                    [by hypothesis with-t-threshold-N2]
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @given-past-max |
+                                                        assume lessThanNat(maxNat(N1, N2), i) {
+                                                          @past-max |
+                                                            lessThanNat(maxNat(N1, N2), i)
+                                                            [by hypothesis given-past-max]
+                                                          @N1-at-most-max |
+                                                            peano.lessOrEqual(N1, maxNat(N1, N2))
+                                                            [using specialize max-at-least-left(N1, N2)]
+                                                          @N2-at-most-max |
+                                                            peano.lessOrEqual(N2, maxNat(N1, N2))
+                                                            [using specialize max-at-least-right(N1, N2)]
+                                                          @past-N1-at-i |
+                                                            lessThanNat(N1, i)
+                                                            [using specialize at-most-then-below(N1, maxNat(N1, N2), i)
+                                                              N1-at-most-max past-max]
+                                                          @past-N2-at-i |
+                                                            lessThanNat(N2, i)
+                                                            [using specialize at-most-then-below(N2, maxNat(N1, N2), i)
+                                                              N2-at-most-max past-max]
+                                                          @s-near |
+                                                            lessThanReal(dist(at(s, i), limit1), divReal(epsilon, TWO))
+                                                            [using specialize past-N1(i) past-N1-at-i]
+                                                          @t-near |
+                                                            lessThanReal(dist(at(t, i), limit2), divReal(epsilon, TWO))
+                                                            [using specialize past-N2(i) past-N2-at-i]
+                                                          // the two errors beat the two halves
+                                                          @errors-below-halves |
+                                                            lessThanReal(
+                                                              addReal(dist(at(s, i), limit1), dist(at(t, i), limit2)),
+                                                              addReal(divReal(epsilon, TWO), divReal(epsilon, TWO)))
+                                                            [using specialize add-both-sides(dist(at(s, i), limit1),
+                                                              divReal(epsilon, TWO), dist(at(t, i), limit2),
+                                                              divReal(epsilon, TWO)) s-near t-near]
+                                                          @halves-are-epsilon |
+                                                            addReal(divReal(epsilon, TWO), divReal(epsilon, TWO)) =
+                                                              epsilon
+                                                            [using specialize two-halves-make-a-whole(epsilon)]
+                                                          @errors-below-epsilon |
+                                                            lessThanReal(
+                                                              addReal(dist(at(s, i), limit1), dist(at(t, i), limit2)),
+                                                              epsilon)
+                                                            [by rewrite halves-are-epsilon errors-below-halves]
+                                                          // the sum's distance is at most the two distances
+                                                          @sum-sequence-at-i |
+                                                            at(sum_sequence, i) = add(at(s, i), at(t, i))
+                                                            [using specialize entries-are-sums(i)]
+                                                          @the-split-here |
+                                                            lessOrEqualReal(
+                                                              dist(add(at(s, i), at(t, i)), add(limit1, limit2)),
+                                                              addReal(dist(at(s, i), limit1), dist(at(t, i), limit2)))
+                                                            [using specialize the-distance-splits(at(s, i), at(t, i),
+                                                              limit1, limit2)]
+                                                          @sum-sequence-distance-at-most-the-errors |
+                                                            lessOrEqualReal(
+                                                              dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                              addReal(dist(at(s, i), limit1), dist(at(t, i), limit2)))
+                                                            [by rewrite sum-sequence-at-i the-split-here]
+                                                          @conclusion-near-at-i |
+                                                            lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                              epsilon)
+                                                            [using specialize at-most-then-below-real(
+                                                              dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                              addReal(dist(at(s, i), limit1), dist(at(t, i), limit2)),
+                                                              epsilon) sum-sequence-distance-at-most-the-errors
+                                                              errors-below-epsilon]
+                                                        }
+                                                      @conclusion-at-i |
+                                                        lessThanNat(maxNat(N1, N2), i) ->
+                                                        lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                          epsilon)
+                                                        [by discharge given-past-max]
+                                                    }
+                                                  @all-past-the-max |
+                                                    forall i: Nat;
+                                                      lessThanNat(maxNat(N1, N2), i) ->
+                                                      lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                        epsilon)
+                                                    [by generalize generalize-i]
+                                                  @conclusion-the-larger-threshold-serves |
+                                                    exists N: Nat; forall i: Nat;
+                                                      lessThanNat(N, i) ->
+                                                      lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                        epsilon)
+                                                    [by witness(maxNat(N1, N2)) all-past-the-max]
+                                                }
+                                              @conclusion-with-N1 |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                    epsilon)
+                                                [by unpacked with-t-threshold-N2]
+                                            }
+                                          @conclusion-at-epsilon |
+                                            exists N: Nat; forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                                epsilon)
+                                            [by unpacked with-s-threshold-N1]
+                                        }
+                                      @conclusion-epsilon |
+                                        lessThanReal(ZERO_REAL, epsilon) ->
+                                        (exists N: Nat; forall i: Nat;
+                                           lessThanNat(N, i) ->
+                                           lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                             epsilon))
+                                        [by discharge given-epsilon-positive]
+                                    }
+                                  @the-epsilon-condition |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      (exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         lessThanReal(dist(at(sum_sequence, i), add(limit1, limit2)),
+                                           epsilon))
+                                    [by generalize generalize-epsilon]
+                                  @conclusion-sum-sequence-converges |
+                                    convergesTo(sum_sequence, add(limit1, limit2))
+                                    [using tautology the-epsilon-condition sum-sequence-unfolds]
+                                }
+                              @conclusion-t |
+                                convergesTo(t, limit2) ->
+                                convergesTo(sum_sequence, add(limit1, limit2))
+                                [by discharge given-t-converges]
+                            }
+                          @conclusion-s |
+                            convergesTo(s, limit1) ->
+                            convergesTo(t, limit2) ->
+                            convergesTo(sum_sequence, add(limit1, limit2))
+                            [by discharge given-s-converges]
+                        }
+                      @conclusion-pointwise |
+                        (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                        convergesTo(s, limit1) ->
+                        convergesTo(t, limit2) ->
+                        convergesTo(sum_sequence, add(limit1, limit2))
+                        [by discharge given-pointwise]
+                    }
+                  @discharge-limit2 |
+                    forall limit2: Point;
+                      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                      convergesTo(s, limit1) ->
+                      convergesTo(t, limit2) ->
+                      convergesTo(sum_sequence, add(limit1, limit2))
+                    [by generalize generalize-limit2]
+                }
+              @discharge-limit1 |
+                forall limit1, limit2: Point;
+                  (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+                  convergesTo(s, limit1) ->
+                  convergesTo(t, limit2) ->
+                  convergesTo(sum_sequence, add(limit1, limit2))
+                [by generalize generalize-limit1]
+            }
+          @discharge-sum-sequence |
+            forall sum_sequence: Seq; forall limit1, limit2: Point;
+              (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+              convergesTo(s, limit1) ->
+              convergesTo(t, limit2) ->
+              convergesTo(sum_sequence, add(limit1, limit2))
+            [by generalize generalize-sum-sequence]
+        }
+      @discharge-t |
+        forall t, sum_sequence: Seq; forall limit1, limit2: Point;
+          (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+          convergesTo(s, limit1) ->
+          convergesTo(t, limit2) ->
+          convergesTo(sum_sequence, add(limit1, limit2))
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall s, t, sum_sequence: Seq; forall limit1, limit2: Point;
+      (forall i: Nat; at(sum_sequence, i) = add(at(s, i), at(t, i))) ->
+      convergesTo(s, limit1) ->
+      convergesTo(t, limit2) ->
+      convergesTo(sum_sequence, add(limit1, limit2))
+    [by generalize generalize-s]
+qed
+
+// -- multiples ----------------------------------------------------------------------------------
+
+// A FACTOR UNDER A POSITIVE BOUND keeps a distance below ε, when the distance is below ε over
+// the bound.
+lemma aFactorUnderTheBoundKeepsTheProductBelow:
+  forall factor, bound, distance, epsilon: Real;
+    real.nonzero(bound) ->
+    lessThanReal(ZERO_REAL, bound) ->
+    lessOrEqualReal(factor, bound) ->
+    lessOrEqualReal(ZERO_REAL, distance) ->
+    lessThanReal(distance, divReal(epsilon, bound)) ->
+    lessThanReal(mulReal(factor, distance), epsilon)
+proof
+  @scaling-keeps-below |
+    forall x, y, z: Real;
+      lessThanReal(x, y) -> lessThanReal(ZERO_REAL, z) -> lessThanReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessThanMulPositiveRight]
+  @scaling-keeps-at-most |
+    forall x, y, z: Real;
+      lessOrEqualReal(x, y) ->
+      lessOrEqualReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @the-divisor-cancels |
+    forall x, y: Real; real.nonzero(y) -> mulReal(divReal(x, y), y) = x
+    [using import(real) aQuotientTimesItsDivisorIsTheDividend]
+  @at-most-then-below |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-factor |
+    fix factor: Real {
+      @generalize-bound |
+        fix bound: Real {
+          @generalize-distance |
+            fix distance: Real {
+              @generalize-epsilon |
+                fix epsilon: Real {
+                  @given-bound-nonzero |
+                    assume real.nonzero(bound) {
+                      @bound-nonzero |
+                        real.nonzero(bound)
+                        [by hypothesis given-bound-nonzero]
+                      @given-bound-positive |
+                        assume lessThanReal(ZERO_REAL, bound) {
+                          @bound-positive |
+                            lessThanReal(ZERO_REAL, bound)
+                            [by hypothesis given-bound-positive]
+                          @given-factor-bounded |
+                            assume lessOrEqualReal(factor, bound) {
+                              @factor-bounded |
+                                lessOrEqualReal(factor, bound)
+                                [by hypothesis given-factor-bounded]
+                              @given-distance-nonnegative |
+                                assume lessOrEqualReal(ZERO_REAL, distance) {
+                                  @distance-nonnegative |
+                                    lessOrEqualReal(ZERO_REAL, distance)
+                                    [by hypothesis given-distance-nonnegative]
+                                  @given-near |
+                                    assume lessThanReal(distance, divReal(epsilon, bound)) {
+                                      @near |
+                                        lessThanReal(distance, divReal(epsilon, bound))
+                                        [by hypothesis given-near]
+                                      @scaled-by-the-bound |
+                                        lessThanReal(mulReal(distance, bound),
+                                          mulReal(divReal(epsilon, bound), bound))
+                                        [using specialize scaling-keeps-below(distance,
+                                          divReal(epsilon, bound), bound) near bound-positive]
+                                      @the-bound-cancels |
+                                        mulReal(divReal(epsilon, bound), bound) = epsilon
+                                        [using specialize the-divisor-cancels(epsilon, bound)
+                                          bound-nonzero]
+                                      @below-epsilon |
+                                        lessThanReal(mulReal(distance, bound), epsilon)
+                                        [by rewrite the-bound-cancels scaled-by-the-bound]
+                                      @the-product-commutes |
+                                        mulReal(distance, bound) = mulReal(bound, distance)
+                                        [using polynomial(real)]
+                                      @the-bound-times-the-distance-is-below |
+                                        lessThanReal(mulReal(bound, distance), epsilon)
+                                        [by rewrite the-product-commutes below-epsilon]
+                                      @the-factor-gives-at-most |
+                                        lessOrEqualReal(mulReal(factor, distance),
+                                          mulReal(bound, distance))
+                                        [using specialize scaling-keeps-at-most(factor, bound,
+                                          distance) factor-bounded distance-nonnegative]
+                                      @conclusion-below |
+                                        lessThanReal(mulReal(factor, distance), epsilon)
+                                        [using specialize at-most-then-below(
+                                          mulReal(factor, distance), mulReal(bound, distance),
+                                          epsilon) the-factor-gives-at-most
+                                          the-bound-times-the-distance-is-below]
+                                    }
+                                  @conclusion-near |
+                                    lessThanReal(distance, divReal(epsilon, bound)) ->
+                                    lessThanReal(mulReal(factor, distance), epsilon)
+                                    [by discharge given-near]
+                                }
+                              @conclusion-distance-nonnegative |
+                                lessOrEqualReal(ZERO_REAL, distance) ->
+                                lessThanReal(distance, divReal(epsilon, bound)) ->
+                                lessThanReal(mulReal(factor, distance), epsilon)
+                                [by discharge given-distance-nonnegative]
+                            }
+                          @conclusion-factor-bounded |
+                            lessOrEqualReal(factor, bound) ->
+                            lessOrEqualReal(ZERO_REAL, distance) ->
+                            lessThanReal(distance, divReal(epsilon, bound)) ->
+                            lessThanReal(mulReal(factor, distance), epsilon)
+                            [by discharge given-factor-bounded]
+                        }
+                      @conclusion-bound-positive |
+                        lessThanReal(ZERO_REAL, bound) ->
+                        lessOrEqualReal(factor, bound) ->
+                        lessOrEqualReal(ZERO_REAL, distance) ->
+                        lessThanReal(distance, divReal(epsilon, bound)) ->
+                        lessThanReal(mulReal(factor, distance), epsilon)
+                        [by discharge given-bound-positive]
+                    }
+                  @conclusion-at-epsilon |
+                    real.nonzero(bound) ->
+                    lessThanReal(ZERO_REAL, bound) ->
+                    lessOrEqualReal(factor, bound) ->
+                    lessOrEqualReal(ZERO_REAL, distance) ->
+                    lessThanReal(distance, divReal(epsilon, bound)) ->
+                    lessThanReal(mulReal(factor, distance), epsilon)
+                    [by discharge given-bound-nonzero]
+                }
+              @discharge-epsilon |
+                forall epsilon: Real;
+                  real.nonzero(bound) ->
+                  lessThanReal(ZERO_REAL, bound) ->
+                  lessOrEqualReal(factor, bound) ->
+                  lessOrEqualReal(ZERO_REAL, distance) ->
+                  lessThanReal(distance, divReal(epsilon, bound)) ->
+                  lessThanReal(mulReal(factor, distance), epsilon)
+                [by generalize generalize-epsilon]
+            }
+          @discharge-distance |
+            forall distance, epsilon: Real;
+              real.nonzero(bound) ->
+              lessThanReal(ZERO_REAL, bound) ->
+              lessOrEqualReal(factor, bound) ->
+              lessOrEqualReal(ZERO_REAL, distance) ->
+              lessThanReal(distance, divReal(epsilon, bound)) ->
+              lessThanReal(mulReal(factor, distance), epsilon)
+            [by generalize generalize-distance]
+        }
+      @discharge-bound |
+        forall bound, distance, epsilon: Real;
+          real.nonzero(bound) ->
+          lessThanReal(ZERO_REAL, bound) ->
+          lessOrEqualReal(factor, bound) ->
+          lessOrEqualReal(ZERO_REAL, distance) ->
+          lessThanReal(distance, divReal(epsilon, bound)) ->
+          lessThanReal(mulReal(factor, distance), epsilon)
+        [by generalize generalize-bound]
+    }
+  @conclusion |
+    forall factor, bound, distance, epsilon: Real;
+      real.nonzero(bound) ->
+      lessThanReal(ZERO_REAL, bound) ->
+      lessOrEqualReal(factor, bound) ->
+      lessOrEqualReal(ZERO_REAL, distance) ->
+      lessThanReal(distance, divReal(epsilon, bound)) ->
+      lessThanReal(mulReal(factor, distance), epsilon)
+    [by generalize generalize-factor]
+qed
+
+// A MULTIPLE CONVERGES TO THE MULTIPLE. Multiplying by `constant` stretches every distance by
+// its size, so the threshold that puts `s` within ε/(size + 1) puts the multiple within ε. The
+// added one keeps the divisor positive, so a zero factor needs no branch of its own.
+theorem aPointwiseMultipleConvergesToTheMultiple:
+  forall s, multiple: Seq; forall constant, limit_value: Point;
+    (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+    convergesTo(s, limit_value) ->
+    convergesTo(multiple, mul(constant, limit_value))
+proof
+  @converges-unfolds |
+    forall s2: Seq; forall other_limit: Point;
+      convergesTo(s2, other_limit) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(dist(at(s2, i), other_limit), epsilon))
+    [using import(metric) theMeaningOfConvergence]
+  @the-distance-scales |
+    forall z1, z2, z3: Point; dist(mul(z1, z2), mul(z1, z3)) = mulReal(size(z1), dist(z2, z3))
+    [by cite aFactorStretchesTheDistanceByItsSize]
+  @one-is-positive |
+    lessThanReal(ZERO_REAL, ONE_REAL)
+    [using import(real) zeroLessThanOne]
+  @shifting-keeps-at-most |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(addReal(x, z), addReal(y, z))
+    [using import(real) lessOrEqualAddRight]
+  @shifting-on-the-left-keeps-at-most |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(addReal(z, x), addReal(z, y))
+    [using import(real) lessOrEqualAddLeft]
+  @below-then-at-most |
+    forall x, y, z: Real; lessThanReal(x, y) -> lessOrEqualReal(y, z) -> lessThanReal(x, z)
+    [using import(real) lessThanThenLessOrEqual]
+  @zero-at-most-one |
+    lessOrEqualReal(ZERO_REAL, ONE_REAL)
+    [using import(real) zeroLessOrEqualOne]
+  @a-positive-is-nonzero |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> real.nonzero(x)
+    [using import(real) aPositiveIsNonzero]
+  @a-quotient-of-positives-is-positive |
+    forall x, y: Real;
+      real.nonzero(y) ->
+      lessThanReal(ZERO_REAL, x) ->
+      lessThanReal(ZERO_REAL, y) ->
+      lessThanReal(ZERO_REAL, divReal(x, y))
+    [using import(real) aPositiveQuotientOfPositivesIsPositive]
+  @the-distance-is-nonnegative |
+    forall x, y: Point; lessOrEqualReal(ZERO_REAL, dist(x, y))
+    [using import(metric) theDistanceIsNonnegative]
+  @generalize-s |
+    fix s: Seq {
+      @generalize-multiple |
+        fix multiple: Seq {
+          @generalize-constant |
+            fix constant: Point {
+              @generalize-limit-value |
+                fix limit_value: Point {
+                  @given-entries |
+                    assume forall i: Nat; at(multiple, i) = mul(constant, at(s, i)) {
+                      @given-s-converges |
+                        assume convergesTo(s, limit_value) {
+                          @entries-are-multiples |
+                            forall i: Nat; at(multiple, i) = mul(constant, at(s, i))
+                            [by hypothesis given-entries]
+                          @s-converges |
+                            convergesTo(s, limit_value)
+                            [by hypothesis given-s-converges]
+                          @s-unfolds |
+                            convergesTo(s, limit_value) iff
+                            (forall epsilon: Real;
+                               lessThanReal(ZERO_REAL, epsilon) ->
+                               exists N: Nat; forall i: Nat;
+                                 lessThanNat(N, i) ->
+                                 lessThanReal(dist(at(s, i), limit_value), epsilon))
+                            [using specialize converges-unfolds(s, limit_value)]
+                          @multiple-unfolds |
+                            convergesTo(multiple, mul(constant, limit_value)) iff
+                            (forall epsilon: Real;
+                               lessThanReal(ZERO_REAL, epsilon) ->
+                               exists N: Nat; forall i: Nat;
+                                 lessThanNat(N, i) ->
+                                 lessThanReal(dist(at(multiple, i), mul(constant, limit_value)),
+                                   epsilon))
+                            [using specialize converges-unfolds(multiple,
+                              mul(constant, limit_value))]
+                          @s-epsilon-N |
+                            forall epsilon: Real;
+                              lessThanReal(ZERO_REAL, epsilon) ->
+                              exists N: Nat; forall i: Nat;
+                                lessThanNat(N, i) ->
+                                lessThanReal(dist(at(s, i), limit_value), epsilon)
+                            [using tautology s-converges s-unfolds]
+                          @size-nonnegative |
+                            lessOrEqualReal(ZERO_REAL, size(constant))
+                            [using specialize theSizeIsNonnegative(constant)]
+                          @one-shifted |
+                            lessOrEqualReal(addReal(ZERO_REAL, ONE_REAL),
+                              addReal(size(constant), ONE_REAL))
+                            [using specialize shifting-keeps-at-most(ZERO_REAL, size(constant),
+                              ONE_REAL) size-nonnegative]
+                          @zero-plus-one |
+                            addReal(ZERO_REAL, ONE_REAL) = ONE_REAL
+                            [using polynomial(real)]
+                          @one-at-most-the-bound |
+                            lessOrEqualReal(ONE_REAL, addReal(size(constant), ONE_REAL))
+                            [by rewrite zero-plus-one one-shifted]
+                          @bound-positive |
+                            lessThanReal(ZERO_REAL, addReal(size(constant), ONE_REAL))
+                            [using specialize below-then-at-most(ZERO_REAL, ONE_REAL,
+                              addReal(size(constant), ONE_REAL)) one-is-positive
+                              one-at-most-the-bound]
+                          @bound-nonzero |
+                            real.nonzero(addReal(size(constant), ONE_REAL))
+                            [using specialize a-positive-is-nonzero(
+                              addReal(size(constant), ONE_REAL)) bound-positive]
+                          @size-shifted |
+                            lessOrEqualReal(addReal(size(constant), ZERO_REAL),
+                              addReal(size(constant), ONE_REAL))
+                            [using specialize shifting-on-the-left-keeps-at-most(ZERO_REAL,
+                              ONE_REAL, size(constant)) zero-at-most-one]
+                          @size-plus-zero |
+                            addReal(size(constant), ZERO_REAL) = size(constant)
+                            [using polynomial(real)]
+                          @size-at-most-the-bound |
+                            lessOrEqualReal(size(constant), addReal(size(constant), ONE_REAL))
+                            [by rewrite size-plus-zero size-shifted]
+                          @generalize-epsilon |
+                            fix epsilon: Real {
+                              @given-epsilon-positive |
+                                assume lessThanReal(ZERO_REAL, epsilon) {
+                                  @epsilon-positive |
+                                    lessThanReal(ZERO_REAL, epsilon)
+                                    [by hypothesis given-epsilon-positive]
+                                  @shrunk-epsilon-positive |
+                                    lessThanReal(ZERO_REAL,
+                                      divReal(epsilon, addReal(size(constant), ONE_REAL)))
+                                    [using specialize a-quotient-of-positives-is-positive(epsilon,
+                                      addReal(size(constant), ONE_REAL)) bound-nonzero
+                                      epsilon-positive bound-positive]
+                                  @s-threshold-exists |
+                                    exists N: Nat; forall i: Nat;
+                                      lessThanNat(N, i) ->
+                                      lessThanReal(dist(at(s, i), limit_value),
+                                        divReal(epsilon, addReal(size(constant), ONE_REAL)))
+                                    [using specialize s-epsilon-N(
+                                      divReal(epsilon, addReal(size(constant), ONE_REAL)))
+                                      shrunk-epsilon-positive]
+                                  @with-s-threshold-N1 |
+                                    unpack N1: Nat from s-threshold-exists {
+                                      @past-N1 |
+                                        forall i: Nat;
+                                          lessThanNat(N1, i) ->
+                                          lessThanReal(dist(at(s, i), limit_value),
+                                            divReal(epsilon, addReal(size(constant), ONE_REAL)))
+                                        [by hypothesis with-s-threshold-N1]
+                                      @generalize-i |
+                                        fix i: Nat {
+                                          @given-past-N1 |
+                                            assume lessThanNat(N1, i) {
+                                              @past-N1-at-i |
+                                                lessThanNat(N1, i)
+                                                [by hypothesis given-past-N1]
+                                              @s-near |
+                                                lessThanReal(dist(at(s, i), limit_value),
+                                                  divReal(epsilon, addReal(size(constant), ONE_REAL)))
+                                                [using specialize past-N1(i) past-N1-at-i]
+                                              @multiple-at-i |
+                                                at(multiple, i) = mul(constant, at(s, i))
+                                                [using specialize entries-are-multiples(i)]
+                                              @the-multiple-distance |
+                                                dist(mul(constant, at(s, i)), mul(constant, limit_value)) =
+                                                  mulReal(size(constant), dist(at(s, i), limit_value))
+                                                [using specialize the-distance-scales(constant, at(s, i),
+                                                  limit_value)]
+                                              @s-distance-nonnegative |
+                                                lessOrEqualReal(ZERO_REAL, dist(at(s, i), limit_value))
+                                                [using specialize the-distance-is-nonnegative(at(s, i),
+                                                  limit_value)]
+                                              @the-stretched-distance-is-below |
+                                                lessThanReal(
+                                                  mulReal(size(constant), dist(at(s, i), limit_value)),
+                                                  epsilon)
+                                                [using specialize aFactorUnderTheBoundKeepsTheProductBelow(
+                                                  size(constant), addReal(size(constant), ONE_REAL),
+                                                  dist(at(s, i), limit_value), epsilon) bound-nonzero
+                                                  bound-positive size-at-most-the-bound s-distance-nonnegative
+                                                  s-near]
+                                              @the-multiple-is-multiple |
+                                                mul(constant, at(s, i)) = at(multiple, i)
+                                                [by symmetry multiple-at-i]
+                                              @the-multiple-distance-stretches |
+                                                dist(at(multiple, i), mul(constant, limit_value)) =
+                                                  mulReal(size(constant), dist(at(s, i), limit_value))
+                                                [by rewrite the-multiple-is-multiple the-multiple-distance]
+                                              @conclusion-at-i |
+                                                lessThanReal(
+                                                  dist(at(multiple, i), mul(constant, limit_value)), epsilon)
+                                                [by rewrite the-multiple-distance-stretches
+                                                  the-stretched-distance-is-below]
+                                            }
+                                          @conclusion-implication |
+                                            lessThanNat(N1, i) ->
+                                            lessThanReal(
+                                              dist(at(multiple, i), mul(constant, limit_value)), epsilon)
+                                            [by discharge given-past-N1]
+                                        }
+                                      @past-N1-the-multiple-is-near |
+                                        forall i: Nat;
+                                          lessThanNat(N1, i) ->
+                                          lessThanReal(
+                                            dist(at(multiple, i), mul(constant, limit_value)), epsilon)
+                                        [by generalize generalize-i]
+                                      @conclusion-the-same-threshold-serves |
+                                        exists N: Nat; forall i: Nat;
+                                          lessThanNat(N, i) ->
+                                          lessThanReal(
+                                            dist(at(multiple, i), mul(constant, limit_value)), epsilon)
+                                        [by witness(N1) past-N1-the-multiple-is-near]
+                                    }
+                                  @a-threshold |
+                                    exists N: Nat; forall i: Nat;
+                                      lessThanNat(N, i) ->
+                                      lessThanReal(
+                                        dist(at(multiple, i), mul(constant, limit_value)), epsilon)
+                                    [by unpacked with-s-threshold-N1]
+                                }
+                              @conclusion-at-epsilon |
+                                lessThanReal(ZERO_REAL, epsilon) ->
+                                exists N: Nat; forall i: Nat;
+                                  lessThanNat(N, i) ->
+                                  lessThanReal(dist(at(multiple, i), mul(constant, limit_value)),
+                                    epsilon)
+                                [by discharge given-epsilon-positive]
+                            }
+                          @multiple-epsilon-N |
+                            forall epsilon: Real;
+                              lessThanReal(ZERO_REAL, epsilon) ->
+                              exists N: Nat; forall i: Nat;
+                                lessThanNat(N, i) ->
+                                lessThanReal(dist(at(multiple, i), mul(constant, limit_value)),
+                                  epsilon)
+                            [by generalize generalize-epsilon]
+                          @conclusion-multiple-converges |
+                            convergesTo(multiple, mul(constant, limit_value))
+                            [using tautology multiple-epsilon-N multiple-unfolds]
+                        }
+                      @conclusion-s |
+                        convergesTo(s, limit_value) ->
+                        convergesTo(multiple, mul(constant, limit_value))
+                        [by discharge given-s-converges]
+                    }
+                  @conclusion-entries |
+                    (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+                    convergesTo(s, limit_value) ->
+                    convergesTo(multiple, mul(constant, limit_value))
+                    [by discharge given-entries]
+                }
+              @discharge-limit-value |
+                forall limit_value: Point;
+                  (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+                  convergesTo(s, limit_value) ->
+                  convergesTo(multiple, mul(constant, limit_value))
+                [by generalize generalize-limit-value]
+            }
+          @discharge-constant |
+            forall constant, limit_value: Point;
+              (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+              convergesTo(s, limit_value) ->
+              convergesTo(multiple, mul(constant, limit_value))
+            [by generalize generalize-constant]
+        }
+      @discharge-multiple |
+        forall multiple: Seq; forall constant, limit_value: Point;
+          (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+          convergesTo(s, limit_value) ->
+          convergesTo(multiple, mul(constant, limit_value))
+        [by generalize generalize-multiple]
+    }
+  @conclusion |
+    forall s, multiple: Seq; forall constant, limit_value: Point;
+      (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+      convergesTo(s, limit_value) ->
+      convergesTo(multiple, mul(constant, limit_value))
+    [by generalize generalize-s]
+qed
