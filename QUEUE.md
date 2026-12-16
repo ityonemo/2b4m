@@ -16,7 +16,7 @@ reader actually needs.
 
 ## Next: A, then B
 
-Goursat comes first.
+The Cauchy chain comes first.
 
 ## A. Goursat/Cauchy — holomorphic implies analytic
 
@@ -32,7 +32,8 @@ THE CHAIN:
   2b. the ML BOUND, |int| <= M(b-a)                                       DONE
   3. paths [0,1] -> C and their derivatives                               DONE
   4. the contour integral, int f(gamma(t)) gamma'(t) dt                   DONE
-  5. GOURSAT: int over a triangle boundary = 0                            not started
+  5. GOURSAT, on midpoint sums round a triangle                            DONE
+  5b. a continuous function's midpoint sums along a segment CONVERGE       not started
   6. Cauchy integral theorem, then the formula                            not started
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
 
@@ -48,24 +49,28 @@ epsilon principle the ML bound ends on.
 no partition met the mesh, every value would be an integral. `theIntegralIsUnique` needs `a < b`
 for the same reason.
 
-WHAT STEP 5 STILL NEEDS. Goursat subdivides a triangle into 4, keeps the one whose boundary
-integral is at least a quarter of the whole, and iterates; the nested triangles shrink to a point
-where differentiability makes `f` affine, and an affine function's integral over a closed
-contour vanishes. Three pieces are absent:
+WHAT STEP 5 SAYS. `goursatsTheorem` (`std/complex/goursat.b4m`): for `f` differentiable at every
+point of a region closed under midpoints and limits, the midpoint sums round any triangle in the
+region tend to zero. It is about SUMS (`std/complex/midpoint-sum.b4m`), because their algebra is
+exact at every level: reversal, the four-way split, and affine functions all hold with no limit
+taken, so the descent owes no integrability.
 
-  - the integral of an AFFINE function over a closed contour is zero. This needs integral
-    linearity: the SUM half exists (`aPointwiseSumIntegratesToTheSum`), the SCALING half does not.
-  - NESTED INTERVALS / shrinking sets converge to a point (nothing in std does this)
-  - the triangle SUBDIVISION geometry, and the 4-way split of the boundary integral
+WHAT STEP 5b STILL NEEDS. Cauchy's theorem and formula speak of an integral, so the sums along a
+segment need a limit to name.
 
-The scaling half of integral linearity is the one to build next: Goursat needs it, and so does
-every other integration argument.
+  - UNIFORM CONTINUITY on a segment, from Bolzano-Weierstrass (`std/real/bolzano-weierstrass.b4m`)
+    or a bisection; nothing in std states it
+  - the midpoint sums of a continuous function are then CAUCHY: refining one level changes each
+    piece by the oscillation times its length. `aCauchySequenceConverges` gives the limit
+  - the SEGMENT INTEGRAL as that limit, inheriting additivity, reversal and the length bound from
+    the sums, and Goursat by uniqueness of limits
+  - additivity at an ARBITRARY point of the segment, not only its midpoint, which the primitive
+    `F(z) = int_[c,z] f` in step 6 reads through a thin triangle
 
-STEP 5'S RECURSION IS NOT A BLOCKER. `std/function/iterate.b4m` gives `iterate(f, n, x)` with
-`iterateZero`/`iterateSucc`, a closed form `sequenceFromSpec` accepts, so the bisection sequence
-`at(s, i) = iterate(pick, i, t0)` exists and obeys `at(s, n+1) = pick(at(s, n))` with no
-recursive-construction schema. GENERAL LESSON: before concluding that recursion blocks a
-construction, check for an iterate operator.
+Whether the segment integral agrees with `contourIntegratesTo` (`std/complex/contour.b4m`) is a
+separate theorem. Step 6 needs it only where a contour that is not a polygon appears, which the
+circle in the formula is. The scaling half of `integratesTo`'s linearity exists for a NONZERO
+constant (`aConstantMultipleIntegratesToTheMultiple`, `std/complex/integral.b4m`).
 
 ## B. Heine-Borel: state it over a collection of sets, then prove it
 

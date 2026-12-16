@@ -1,0 +1,1658 @@
+// std/complex/midpoint-sum.b4m — MIDPOINT SUMS of a complex function along a segment.
+//
+// `midpointSum(f, n, p, q)` approximates the integral of `f` along the segment from `p` to `q` by
+// halving it `n` times and sampling each piece at its middle:
+//
+//     midpointSum(f, 0, p, q)      = f(midpoint) * (q - p)
+//     midpointSum(f, n + 1, p, q)  = the sum from p to the midpoint + the sum from there to q
+//
+// SAMPLING AT THE MIDDLE MAKES THE ALGEBRA EXACT AT EVERY LEVEL, not only in the limit: reversing a
+// segment flips the sign, an affine function sums to the difference of its antiderivative, and a
+// bound on `f` bounds the sum by the length. An argument that cancels interior edges or removes an
+// affine part therefore runs on the sums themselves and never asks whether an integral exists.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory complex <<< "std/complex.b4m"
+theory modulus <<< "std/complex/modulus.b4m"
+theory continuity <<< "std/complex/continuity.b4m"
+
+sort Nat = peano.Nat
+
+oper succ = peano.succ
+
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+const TWO = real.TWO
+
+oper addReal = real.add
+oper subReal = real.sub
+oper mulReal = real.mul
+oper divReal = real.div
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+
+sort Complex = complex.Complex
+
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+
+oper add = complex.add
+oper sub = complex.sub
+oper mul = complex.mul
+oper neg = complex.neg
+oper fromReal = complex.fromReal
+oper abs = complex.abs
+
+sort Fn = continuity.Fn
+
+oper apply = continuity.apply
+
+// -- the midpoint -------------------------------------------------------------------------------
+
+// One half, as the number that doubles to one.
+
+const HALF: Complex
+
+axiom twoHalvesMakeOne: add(HALF, HALF) = ONE
+
+oper midpoint(p: Complex, q: Complex) => Complex:
+  midpoint(p, q) = mul(HALF, add(p, q)).
+
+// -- the sums -----------------------------------------------------------------------------------
+
+oper midpointSum(f: Fn, n: Nat, p: Complex, q: Complex) => Complex
+
+axiom theCoarsestMidpointSum:
+  forall f: Fn; forall p, q: Complex;
+    midpointSum(f, peano.ZERO, p, q) = mul(apply(f, midpoint(p, q)), sub(q, p))
+
+axiom aFinerMidpointSumSplits:
+  forall f: Fn; forall n: Nat; forall p, q: Complex;
+    midpointSum(f, succ(n), p, q) =
+      add(midpointSum(f, n, p, midpoint(p, q)), midpointSum(f, n, midpoint(p, q), q))
+
+// What this file proves:
+
+intheory theMidpointIsSymmetric
+intheory theFirstHalfIsHalfTheStep
+intheory theSecondHalfIsHalfTheStep
+intheory theSizeOfTheHalfDoublesToOne
+intheory theHalvesMeasureTheWhole
+intheory reversingASegmentNegatesItsMidpointSum
+intheory theMidpointSumOfASumIsTheSum
+intheory anAffineFunctionsMidpointSumIsExact
+intheory aBoundedFunctionsMidpointSumIsBounded
+intheory aBallIsClosedUnderMidpoints
+
+// The midpoint does not know which end came first.
+theorem theMidpointIsSymmetric: forall p, q: Complex; midpoint(p, q) = midpoint(q, p)
+proof
+  @midpoint-means |
+    forall p, q: Complex; midpoint(p, q) = mul(HALF, add(p, q))
+    [by definition(0) midpoint]
+  @generalize-p |
+    fix p: Complex {
+      @generalize-q |
+        fix q: Complex {
+          @from-p |
+            midpoint(p, q) = mul(HALF, add(p, q))
+            [using specialize midpoint-means(p, q)]
+          @from-q |
+            midpoint(q, p) = mul(HALF, add(q, p))
+            [using specialize midpoint-means(q, p)]
+          @the-sum-commutes |
+            mul(HALF, add(p, q)) = mul(HALF, add(q, p))
+            [using polynomial(complex)]
+          @conclusion-symmetric |
+            midpoint(p, q) = midpoint(q, p)
+            [using simplify from-p from-q the-sum-commutes]
+        }
+      @discharge-q |
+        forall q: Complex; midpoint(p, q) = midpoint(q, p)
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Complex; midpoint(p, q) = midpoint(q, p)
+    [by generalize generalize-p]
+qed
+
+// The step from one end to the midpoint is half the whole step.
+theorem theFirstHalfIsHalfTheStep:
+  forall p, q: Complex; sub(midpoint(p, q), p) = mul(HALF, sub(q, p))
+proof
+  @midpoint-means |
+    forall p, q: Complex; midpoint(p, q) = mul(HALF, add(p, q))
+    [by definition(0) midpoint]
+  @two-halves |
+    add(HALF, HALF) = ONE
+    [by cite twoHalvesMakeOne]
+  @the-unit-less-itself |
+    sub(ONE, ONE) = ZERO
+    [using polynomial(complex)]
+  @the-half-relation |
+    sub(add(HALF, HALF), ONE) = ZERO
+    [by rewrite two-halves the-unit-less-itself]
+  @generalize-p |
+    fix p: Complex {
+      @generalize-q |
+        fix q: Complex {
+          @the-unfolded-step-up-to-the-half-relation |
+            sub(mul(HALF, add(p, q)), p) =
+              add(mul(HALF, sub(q, p)), mul(sub(add(HALF, HALF), ONE), p))
+            [using polynomial(complex)]
+          @the-unfolded-step-with-the-relation |
+            sub(mul(HALF, add(p, q)), p) = add(mul(HALF, sub(q, p)), mul(ZERO, p))
+            [by rewrite the-half-relation the-unfolded-step-up-to-the-half-relation]
+          @the-unfolded-step-drops-the-remainder |
+            add(mul(HALF, sub(q, p)), mul(ZERO, p)) = mul(HALF, sub(q, p))
+            [using polynomial(complex)]
+          @the-unfolded-step |
+            sub(mul(HALF, add(p, q)), p) = mul(HALF, sub(q, p))
+            [using chain the-unfolded-step-with-the-relation the-unfolded-step-drops-the-remainder]
+          @the-midpoint-unfolds |
+            midpoint(p, q) = mul(HALF, add(p, q))
+            [using specialize midpoint-means(p, q)]
+          @conclusion-half-the-step |
+            sub(midpoint(p, q), p) = mul(HALF, sub(q, p))
+            [by rewrite the-midpoint-unfolds the-unfolded-step]
+        }
+      @discharge-q |
+        forall q: Complex; sub(midpoint(p, q), p) = mul(HALF, sub(q, p))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Complex; sub(midpoint(p, q), p) = mul(HALF, sub(q, p))
+    [by generalize generalize-p]
+qed
+
+// And so is the step from the midpoint to the other end.
+theorem theSecondHalfIsHalfTheStep:
+  forall p, q: Complex; sub(q, midpoint(p, q)) = mul(HALF, sub(q, p))
+proof
+  @midpoint-means |
+    forall p, q: Complex; midpoint(p, q) = mul(HALF, add(p, q))
+    [by definition(0) midpoint]
+  @two-halves |
+    add(HALF, HALF) = ONE
+    [by cite twoHalvesMakeOne]
+  @the-unit-less-itself |
+    sub(ONE, ONE) = ZERO
+    [using polynomial(complex)]
+  @the-half-relation |
+    sub(add(HALF, HALF), ONE) = ZERO
+    [by rewrite two-halves the-unit-less-itself]
+  @generalize-p |
+    fix p: Complex {
+      @generalize-q |
+        fix q: Complex {
+          @the-unfolded-step-up-to-the-half-relation |
+            sub(q, mul(HALF, add(p, q))) =
+              add(mul(HALF, sub(q, p)), mul(sub(add(HALF, HALF), ONE), neg(q)))
+            [using polynomial(complex)]
+          @the-unfolded-step-with-the-relation |
+            sub(q, mul(HALF, add(p, q))) = add(mul(HALF, sub(q, p)), mul(ZERO, neg(q)))
+            [by rewrite the-half-relation the-unfolded-step-up-to-the-half-relation]
+          @the-unfolded-step-drops-the-remainder |
+            add(mul(HALF, sub(q, p)), mul(ZERO, neg(q))) = mul(HALF, sub(q, p))
+            [using polynomial(complex)]
+          @the-unfolded-step |
+            sub(q, mul(HALF, add(p, q))) = mul(HALF, sub(q, p))
+            [using chain the-unfolded-step-with-the-relation the-unfolded-step-drops-the-remainder]
+          @the-midpoint-unfolds |
+            midpoint(p, q) = mul(HALF, add(p, q))
+            [using specialize midpoint-means(p, q)]
+          @conclusion-half-the-step |
+            sub(q, midpoint(p, q)) = mul(HALF, sub(q, p))
+            [by rewrite the-midpoint-unfolds the-unfolded-step]
+        }
+      @discharge-q |
+        forall q: Complex; sub(q, midpoint(p, q)) = mul(HALF, sub(q, p))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Complex; sub(q, midpoint(p, q)) = mul(HALF, sub(q, p))
+    [by generalize generalize-p]
+qed
+
+// HALF is the embedded real one half, since both double to one, and an embedded nonnegative real is
+// its own size.
+theorem theSizeOfTheHalfDoublesToOne: addReal(abs(HALF), abs(HALF)) = ONE_REAL
+proof
+  @two-is-nonzero |
+    real.nonzero(TWO)
+    [using import(real) twoIsNonzero]
+  @two-halves |
+    add(HALF, HALF) = ONE
+    [by cite twoHalvesMakeOne]
+  @halves-make-a-whole |
+    forall x: Real; addReal(divReal(x, TWO), divReal(x, TWO)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @the-real-halves-add |
+    addReal(divReal(ONE_REAL, TWO), divReal(ONE_REAL, TWO)) = ONE_REAL
+    [using specialize halves-make-a-whole(ONE_REAL)]
+  @the-embedding-adds |
+    forall x, y: Real; fromReal(addReal(x, y)) = add(fromReal(x), fromReal(y))
+    [using import(complex) fromRealAdd]
+  @the-embedded-halves |
+    fromReal(addReal(divReal(ONE_REAL, TWO), divReal(ONE_REAL, TWO))) =
+      add(fromReal(divReal(ONE_REAL, TWO)), fromReal(divReal(ONE_REAL, TWO)))
+    [using specialize the-embedding-adds(divReal(ONE_REAL, TWO), divReal(ONE_REAL, TWO))]
+  @the-embedded-one |
+    fromReal(ONE_REAL) = ONE
+    [using import(complex) fromRealOne]
+  @the-embedded-sum-of-halves |
+    fromReal(ONE_REAL) = add(fromReal(divReal(ONE_REAL, TWO)), fromReal(divReal(ONE_REAL, TWO)))
+    [by rewrite the-real-halves-add the-embedded-halves]
+  @one-is-the-embedded-sum |
+    ONE = add(fromReal(divReal(ONE_REAL, TWO)), fromReal(divReal(ONE_REAL, TWO)))
+    [by rewrite the-embedded-one the-embedded-sum-of-halves]
+  @the-embedded-halves-add |
+    add(fromReal(divReal(ONE_REAL, TWO)), fromReal(divReal(ONE_REAL, TWO))) = ONE
+    [by symmetry one-is-the-embedded-sum]
+  @one-half-times-the-other-doubled |
+    mul(HALF, add(fromReal(divReal(ONE_REAL, TWO)), fromReal(divReal(ONE_REAL, TWO)))) =
+      mul(fromReal(divReal(ONE_REAL, TWO)), add(HALF, HALF))
+    [using polynomial(complex)]
+  @with-the-embedded-sum |
+    mul(HALF, ONE) = mul(fromReal(divReal(ONE_REAL, TWO)), add(HALF, HALF))
+    [by rewrite the-embedded-halves-add one-half-times-the-other-doubled]
+  @with-both-sums |
+    mul(HALF, ONE) = mul(fromReal(divReal(ONE_REAL, TWO)), ONE)
+    [by rewrite two-halves with-the-embedded-sum]
+  @half-times-one |
+    mul(HALF, ONE) = HALF
+    [using polynomial(complex)]
+  @embedded-times-one |
+    mul(fromReal(divReal(ONE_REAL, TWO)), ONE) = fromReal(divReal(ONE_REAL, TWO))
+    [using polynomial(complex)]
+  @the-half-is-embedded-times-one |
+    HALF = mul(fromReal(divReal(ONE_REAL, TWO)), ONE)
+    [by rewrite half-times-one with-both-sums]
+  @the-half-is-embedded |
+    HALF = fromReal(divReal(ONE_REAL, TWO))
+    [by rewrite embedded-times-one the-half-is-embedded-times-one]
+  @one-is-positive |
+    lessThanReal(ZERO_REAL, ONE_REAL)
+    [using import(real) zeroLessThanOne]
+  @halves-are-positive |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> lessThanReal(ZERO_REAL, divReal(x, TWO))
+    [using import(real) halfOfAPositiveIsPositive]
+  @the-real-half-is-positive |
+    lessThanReal(ZERO_REAL, divReal(ONE_REAL, TWO))
+    [using specialize halves-are-positive(ONE_REAL) one-is-positive]
+  @below-is-at-most |
+    forall x, y: Real; lessThanReal(x, y) -> lessOrEqualReal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @the-real-half-is-nonnegative |
+    lessOrEqualReal(ZERO_REAL, divReal(ONE_REAL, TWO))
+    [using specialize below-is-at-most(ZERO_REAL, divReal(ONE_REAL, TWO)) the-real-half-is-positive]
+  @embedded-sizes |
+    forall x: Real; lessOrEqualReal(ZERO_REAL, x) -> abs(fromReal(x)) = x
+    [using import(modulus) theModulusOfANonnegativeRealIsItself]
+  @the-embedded-halfs-size |
+    abs(fromReal(divReal(ONE_REAL, TWO))) = divReal(ONE_REAL, TWO)
+    [using specialize embedded-sizes(divReal(ONE_REAL, TWO)) the-real-half-is-nonnegative]
+  @the-halfs-size |
+    abs(HALF) = divReal(ONE_REAL, TWO)
+    [by rewrite the-half-is-embedded the-embedded-halfs-size]
+  @conclusion |
+    addReal(abs(HALF), abs(HALF)) = ONE_REAL
+    [by rewrite the-halfs-size the-real-halves-add]
+qed
+
+// The two halves of a segment have its length between them.
+theorem theHalvesMeasureTheWhole:
+  forall p, q: Complex;
+    addReal(abs(sub(midpoint(p, q), p)), abs(sub(q, midpoint(p, q)))) = abs(sub(q, p))
+proof
+  @half-size-doubles |
+    addReal(abs(HALF), abs(HALF)) = ONE_REAL
+    [by cite theSizeOfTheHalfDoublesToOne]
+  @sizes-multiply |
+    forall z, w: Complex; abs(mul(z, w)) = mulReal(abs(z), abs(w))
+    [using import(modulus) absMul]
+  @generalize-p |
+    fix p: Complex {
+      @generalize-q |
+        fix q: Complex {
+          @the-first-half |
+            sub(midpoint(p, q), p) = mul(HALF, sub(q, p))
+            [using specialize theFirstHalfIsHalfTheStep(p, q)]
+          @the-second-half |
+            sub(q, midpoint(p, q)) = mul(HALF, sub(q, p))
+            [using specialize theSecondHalfIsHalfTheStep(p, q)]
+          @half-the-step-has-half-the-size |
+            abs(mul(HALF, sub(q, p))) = mulReal(abs(HALF), abs(sub(q, p)))
+            [using specialize sizes-multiply(HALF, sub(q, p))]
+          @the-common-size-factors |
+            addReal(mulReal(abs(HALF), abs(sub(q, p))), mulReal(abs(HALF), abs(sub(q, p)))) =
+              mulReal(addReal(abs(HALF), abs(HALF)), abs(sub(q, p)))
+            [using polynomial(real)]
+          @with-the-doubled-half |
+            addReal(mulReal(abs(HALF), abs(sub(q, p))), mulReal(abs(HALF), abs(sub(q, p)))) =
+              mulReal(ONE_REAL, abs(sub(q, p)))
+            [by rewrite half-size-doubles the-common-size-factors]
+          @one-times-the-size |
+            mulReal(ONE_REAL, abs(sub(q, p))) = abs(sub(q, p))
+            [using polynomial(real)]
+          @the-sizes-add |
+            addReal(mulReal(abs(HALF), abs(sub(q, p))), mulReal(abs(HALF), abs(sub(q, p)))) =
+              abs(sub(q, p))
+            [using chain with-the-doubled-half one-times-the-size]
+          @with-the-sizes |
+            addReal(abs(mul(HALF, sub(q, p))), abs(mul(HALF, sub(q, p)))) = abs(sub(q, p))
+            [by rewrite half-the-step-has-half-the-size the-sizes-add]
+          @conclusion-the-halves-measure-the-whole |
+            addReal(abs(sub(midpoint(p, q), p)), abs(sub(q, midpoint(p, q)))) = abs(sub(q, p))
+            [using simplify the-first-half the-second-half with-the-sizes]
+        }
+      @discharge-q |
+        forall q: Complex;
+          addReal(abs(sub(midpoint(p, q), p)), abs(sub(q, midpoint(p, q)))) = abs(sub(q, p))
+        [by generalize generalize-q]
+    }
+  @conclusion |
+    forall p, q: Complex;
+      addReal(abs(sub(midpoint(p, q), p)), abs(sub(q, midpoint(p, q)))) = abs(sub(q, p))
+    [by generalize generalize-p]
+qed
+
+// REVERSAL FLIPS THE SIGN. Both directions sample the same points and step oppositely.
+theorem reversingASegmentNegatesItsMidpointSum:
+  forall f: Fn; forall n: Nat; forall p, q: Complex;
+    midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))
+proof
+  @coarsest |
+    forall f: Fn; forall p, q: Complex;
+      midpointSum(f, peano.ZERO, p, q) = mul(apply(f, midpoint(p, q)), sub(q, p))
+    [by cite theCoarsestMidpointSum]
+  @finer-splits |
+    forall f: Fn; forall n: Nat; forall p, q: Complex;
+      midpointSum(f, succ(n), p, q) =
+        add(midpointSum(f, n, p, midpoint(p, q)), midpointSum(f, n, midpoint(p, q), q))
+    [by cite aFinerMidpointSumSplits]
+  @midpoints-are-symmetric |
+    forall p, q: Complex; midpoint(p, q) = midpoint(q, p)
+    [by cite theMidpointIsSymmetric]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p-coarsest |
+        fix p: Complex {
+          @generalize-q |
+            fix q: Complex {
+              @backward |
+                midpointSum(f, peano.ZERO, q, p) = mul(apply(f, midpoint(q, p)), sub(p, q))
+                [using specialize coarsest(f, q, p)]
+              @forward |
+                midpointSum(f, peano.ZERO, p, q) = mul(apply(f, midpoint(p, q)), sub(q, p))
+                [using specialize coarsest(f, p, q)]
+              @one-midpoint |
+                midpoint(q, p) = midpoint(p, q)
+                [using specialize midpoints-are-symmetric(q, p)]
+              @the-step-flips |
+                mul(apply(f, midpoint(p, q)), sub(p, q)) =
+                  neg(mul(apply(f, midpoint(p, q)), sub(q, p)))
+                [using polynomial(complex)]
+              @conclusion-coarsest-reversal |
+                midpointSum(f, peano.ZERO, q, p) = neg(midpointSum(f, peano.ZERO, p, q))
+                [using simplify backward forward one-midpoint the-step-flips]
+            }
+          @discharge-q |
+            forall q: Complex;
+              midpointSum(f, peano.ZERO, q, p) = neg(midpointSum(f, peano.ZERO, p, q))
+            [by generalize generalize-q]
+        }
+      @base-case |
+        forall p, q: Complex;
+          midpointSum(f, peano.ZERO, q, p) = neg(midpointSum(f, peano.ZERO, p, q))
+        [by generalize generalize-p-coarsest]
+      @induction-step |
+        fix n: Nat {
+          @given-inductive-hypothesis |
+            assume forall p, q: Complex; midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q)) {
+              @inductive-hypothesis |
+                forall p, q: Complex; midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))
+                [by hypothesis given-inductive-hypothesis]
+              @generalize-p |
+                fix p: Complex {
+                  @generalize-q |
+                    fix q: Complex {
+                      @backward-splits |
+                        midpointSum(f, succ(n), q, p) =
+                          add(midpointSum(f, n, q, midpoint(q, p)),
+                            midpointSum(f, n, midpoint(q, p), p))
+                        [using specialize finer-splits(f, n, q, p)]
+                      @one-midpoint |
+                        midpoint(q, p) = midpoint(p, q)
+                        [using specialize midpoints-are-symmetric(q, p)]
+                      @backward-splits-at-the-midpoint |
+                        midpointSum(f, succ(n), q, p) =
+                          add(midpointSum(f, n, q, midpoint(p, q)),
+                            midpointSum(f, n, midpoint(p, q), p))
+                        [by rewrite one-midpoint backward-splits]
+                      @forward-splits |
+                        midpointSum(f, succ(n), p, q) =
+                          add(midpointSum(f, n, p, midpoint(p, q)),
+                            midpointSum(f, n, midpoint(p, q), q))
+                        [using specialize finer-splits(f, n, p, q)]
+                      @the-far-half-reverses |
+                        midpointSum(f, n, q, midpoint(p, q)) =
+                          neg(midpointSum(f, n, midpoint(p, q), q))
+                        [using specialize inductive-hypothesis(midpoint(p, q), q)]
+                      @the-near-half-reverses |
+                        midpointSum(f, n, midpoint(p, q), p) =
+                          neg(midpointSum(f, n, p, midpoint(p, q)))
+                        [using specialize inductive-hypothesis(p, midpoint(p, q))]
+                      @the-signs-collect |
+                        add(neg(midpointSum(f, n, midpoint(p, q), q)),
+                          neg(midpointSum(f, n, p, midpoint(p, q)))) =
+                          neg(
+                            add(midpointSum(f, n, p, midpoint(p, q)),
+                              midpointSum(f, n, midpoint(p, q), q)))
+                        [using polynomial(complex)]
+                      @conclusion-finer-reversal |
+                        midpointSum(f, succ(n), q, p) = neg(midpointSum(f, succ(n), p, q))
+                        [using simplify backward-splits-at-the-midpoint forward-splits
+                          the-far-half-reverses the-near-half-reverses the-signs-collect]
+                    }
+                  @discharge-q |
+                    forall q: Complex;
+                      midpointSum(f, succ(n), q, p) = neg(midpointSum(f, succ(n), p, q))
+                    [by generalize generalize-q]
+                }
+              @conclusion-reversal-at-the-successor |
+                forall p, q: Complex;
+                  midpointSum(f, succ(n), q, p) = neg(midpointSum(f, succ(n), p, q))
+                [by generalize generalize-p]
+            }
+          @induction-step-at-n |
+            (forall p, q: Complex; midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))) ->
+            (forall p, q: Complex;
+               midpointSum(f, succ(n), q, p) = neg(midpointSum(f, succ(n), p, q)))
+            [by discharge given-inductive-hypothesis]
+        }
+      @induction-step-for-all-n |
+        forall n: Nat;
+          (forall p, q: Complex; midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))) ->
+          (forall p, q: Complex; midpointSum(f, succ(n), q, p) = neg(midpointSum(f, succ(n), p, q)))
+        [by generalize induction-step]
+      @conclusion-reversal |
+        forall n: Nat; forall p, q: Complex; midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))
+        [using instantiation peano.induction(
+          (fun n: Nat => forall p, q: Complex;
+             midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q)))) base-case
+          induction-step-for-all-n]
+    }
+  @conclusion |
+    forall f: Fn; forall n: Nat; forall p, q: Complex;
+      midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))
+    [by generalize generalize-f]
+qed
+
+// ADDITIVE IN THE FUNCTION, sample by sample.
+theorem theMidpointSumOfASumIsTheSum:
+  forall f, g, h: Fn;
+    (forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))) ->
+    (forall n: Nat; forall p, q: Complex;
+       midpointSum(h, n, p, q) = add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)))
+proof
+  @coarsest |
+    forall f: Fn; forall p, q: Complex;
+      midpointSum(f, peano.ZERO, p, q) = mul(apply(f, midpoint(p, q)), sub(q, p))
+    [by cite theCoarsestMidpointSum]
+  @finer-splits |
+    forall f: Fn; forall n: Nat; forall p, q: Complex;
+      midpointSum(f, succ(n), p, q) =
+        add(midpointSum(f, n, p, midpoint(p, q)), midpointSum(f, n, midpoint(p, q), q))
+    [by cite aFinerMidpointSumSplits]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-h |
+            fix h: Fn {
+              @given-h-is-the-sum |
+                assume forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z)) {
+                  @h-is-the-sum |
+                    forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))
+                    [by hypothesis given-h-is-the-sum]
+                  @generalize-p-coarsest |
+                    fix p: Complex {
+                      @generalize-q |
+                        fix q: Complex {
+                          @f-coarsest |
+                            midpointSum(f, peano.ZERO, p, q) =
+                              mul(apply(f, midpoint(p, q)), sub(q, p))
+                            [using specialize coarsest(f, p, q)]
+                          @g-coarsest |
+                            midpointSum(g, peano.ZERO, p, q) =
+                              mul(apply(g, midpoint(p, q)), sub(q, p))
+                            [using specialize coarsest(g, p, q)]
+                          @h-coarsest |
+                            midpointSum(h, peano.ZERO, p, q) =
+                              mul(apply(h, midpoint(p, q)), sub(q, p))
+                            [using specialize coarsest(h, p, q)]
+                          @h-at-the-midpoint |
+                            apply(h, midpoint(p, q)) =
+                              add(apply(f, midpoint(p, q)), apply(g, midpoint(p, q)))
+                            [using specialize h-is-the-sum(midpoint(p, q))]
+                          @the-step-distributes |
+                            mul(add(apply(f, midpoint(p, q)), apply(g, midpoint(p, q))),
+                              sub(q, p)) =
+                              add(mul(apply(f, midpoint(p, q)), sub(q, p)),
+                                mul(apply(g, midpoint(p, q)), sub(q, p)))
+                            [using polynomial(complex)]
+                          @h-coarsest-summed |
+                            midpointSum(h, peano.ZERO, p, q) =
+                              mul(add(apply(f, midpoint(p, q)), apply(g, midpoint(p, q))),
+                                sub(q, p))
+                            [by rewrite h-at-the-midpoint h-coarsest]
+                          @h-coarsest-distributed |
+                            midpointSum(h, peano.ZERO, p, q) =
+                              add(mul(apply(f, midpoint(p, q)), sub(q, p)),
+                                mul(apply(g, midpoint(p, q)), sub(q, p)))
+                            [using chain h-coarsest-summed the-step-distributes]
+                          @with-the-sum-of-f |
+                            midpointSum(h, peano.ZERO, p, q) =
+                              add(midpointSum(f, peano.ZERO, p, q),
+                                mul(apply(g, midpoint(p, q)), sub(q, p)))
+                            [by rewrite f-coarsest h-coarsest-distributed]
+                          @conclusion-coarsest-sums-add |
+                            midpointSum(h, peano.ZERO, p, q) =
+                              add(midpointSum(f, peano.ZERO, p, q),
+                                midpointSum(g, peano.ZERO, p, q))
+                            [by rewrite g-coarsest with-the-sum-of-f]
+                        }
+                      @discharge-q |
+                        forall q: Complex;
+                          midpointSum(h, peano.ZERO, p, q) =
+                            add(midpointSum(f, peano.ZERO, p, q), midpointSum(g, peano.ZERO, p, q))
+                        [by generalize generalize-q]
+                    }
+                  @base-case |
+                    forall p, q: Complex;
+                      midpointSum(h, peano.ZERO, p, q) =
+                        add(midpointSum(f, peano.ZERO, p, q), midpointSum(g, peano.ZERO, p, q))
+                    [by generalize generalize-p-coarsest]
+                  @induction-step |
+                    fix n: Nat {
+                      @given-inductive-hypothesis |
+                        assume forall p, q: Complex;
+                            midpointSum(h, n, p, q) =
+                              add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)) {
+                          @inductive-hypothesis |
+                            forall p, q: Complex;
+                              midpointSum(h, n, p, q) =
+                                add(midpointSum(f, n, p, q), midpointSum(g, n, p, q))
+                            [by hypothesis given-inductive-hypothesis]
+                          @generalize-p |
+                            fix p: Complex {
+                              @generalize-q |
+                                fix q: Complex {
+                                  @f-splits |
+                                    midpointSum(f, succ(n), p, q) =
+                                      add(midpointSum(f, n, p, midpoint(p, q)),
+                                        midpointSum(f, n, midpoint(p, q), q))
+                                    [using specialize finer-splits(f, n, p, q)]
+                                  @g-splits |
+                                    midpointSum(g, succ(n), p, q) =
+                                      add(midpointSum(g, n, p, midpoint(p, q)),
+                                        midpointSum(g, n, midpoint(p, q), q))
+                                    [using specialize finer-splits(g, n, p, q)]
+                                  @h-splits |
+                                    midpointSum(h, succ(n), p, q) =
+                                      add(midpointSum(h, n, p, midpoint(p, q)),
+                                        midpointSum(h, n, midpoint(p, q), q))
+                                    [using specialize finer-splits(h, n, p, q)]
+                                  @the-first-half-adds |
+                                    midpointSum(h, n, p, midpoint(p, q)) =
+                                      add(midpointSum(f, n, p, midpoint(p, q)),
+                                        midpointSum(g, n, p, midpoint(p, q)))
+                                    [using specialize inductive-hypothesis(p, midpoint(p, q))]
+                                  @the-second-half-adds |
+                                    midpointSum(h, n, midpoint(p, q), q) =
+                                      add(midpointSum(f, n, midpoint(p, q), q),
+                                        midpointSum(g, n, midpoint(p, q), q))
+                                    [using specialize inductive-hypothesis(midpoint(p, q), q)]
+                                  @h-splits-with-the-first-half |
+                                    midpointSum(h, succ(n), p, q) =
+                                      add(
+                                        add(midpointSum(f, n, p, midpoint(p, q)),
+                                          midpointSum(g, n, p, midpoint(p, q))),
+                                        midpointSum(h, n, midpoint(p, q), q))
+                                    [by rewrite the-first-half-adds h-splits]
+                                  @h-splits-with-both-halves |
+                                    midpointSum(h, succ(n), p, q) =
+                                      add(
+                                        add(midpointSum(f, n, p, midpoint(p, q)),
+                                          midpointSum(g, n, p, midpoint(p, q))),
+                                        add(midpointSum(f, n, midpoint(p, q), q),
+                                          midpointSum(g, n, midpoint(p, q), q)))
+                                    [by rewrite the-second-half-adds h-splits-with-the-first-half]
+                                  @the-four-pieces-regroup |
+                                    add(
+                                      add(midpointSum(f, n, p, midpoint(p, q)),
+                                        midpointSum(g, n, p, midpoint(p, q))),
+                                      add(midpointSum(f, n, midpoint(p, q), q),
+                                        midpointSum(g, n, midpoint(p, q), q))) =
+                                      add(
+                                        add(midpointSum(f, n, p, midpoint(p, q)),
+                                          midpointSum(f, n, midpoint(p, q), q)),
+                                        add(midpointSum(g, n, p, midpoint(p, q)),
+                                          midpointSum(g, n, midpoint(p, q), q)))
+                                    [using polynomial(complex)]
+                                  @h-regrouped |
+                                    midpointSum(h, succ(n), p, q) =
+                                      add(
+                                        add(midpointSum(f, n, p, midpoint(p, q)),
+                                          midpointSum(f, n, midpoint(p, q), q)),
+                                        add(midpointSum(g, n, p, midpoint(p, q)),
+                                          midpointSum(g, n, midpoint(p, q), q)))
+                                    [using chain h-splits-with-both-halves the-four-pieces-regroup]
+                                  @with-the-finer-sum-of-f |
+                                    midpointSum(h, succ(n), p, q) =
+                                      add(midpointSum(f, succ(n), p, q),
+                                        add(midpointSum(g, n, p, midpoint(p, q)),
+                                          midpointSum(g, n, midpoint(p, q), q)))
+                                    [by rewrite f-splits h-regrouped]
+                                  @conclusion-finer-sums-add |
+                                    midpointSum(h, succ(n), p, q) =
+                                      add(midpointSum(f, succ(n), p, q),
+                                        midpointSum(g, succ(n), p, q))
+                                    [by rewrite g-splits with-the-finer-sum-of-f]
+                                }
+                              @discharge-q |
+                                forall q: Complex;
+                                  midpointSum(h, succ(n), p, q) =
+                                    add(midpointSum(f, succ(n), p, q),
+                                      midpointSum(g, succ(n), p, q))
+                                [by generalize generalize-q]
+                            }
+                          @conclusion-sums-add-at-the-successor |
+                            forall p, q: Complex;
+                              midpointSum(h, succ(n), p, q) =
+                                add(midpointSum(f, succ(n), p, q), midpointSum(g, succ(n), p, q))
+                            [by generalize generalize-p]
+                        }
+                      @induction-step-at-n |
+                        (forall p, q: Complex;
+                           midpointSum(h, n, p, q) =
+                             add(midpointSum(f, n, p, q), midpointSum(g, n, p, q))) ->
+                        (forall p, q: Complex;
+                           midpointSum(h, succ(n), p, q) =
+                             add(midpointSum(f, succ(n), p, q), midpointSum(g, succ(n), p, q)))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-n |
+                    forall n: Nat;
+                      (forall p, q: Complex;
+                         midpointSum(h, n, p, q) =
+                           add(midpointSum(f, n, p, q), midpointSum(g, n, p, q))) ->
+                      (forall p, q: Complex;
+                         midpointSum(h, succ(n), p, q) =
+                           add(midpointSum(f, succ(n), p, q), midpointSum(g, succ(n), p, q)))
+                    [by generalize induction-step]
+                  @conclusion-sums-add |
+                    forall n: Nat; forall p, q: Complex;
+                      midpointSum(h, n, p, q) =
+                        add(midpointSum(f, n, p, q), midpointSum(g, n, p, q))
+                    [using instantiation peano.induction(
+                      (fun n: Nat => forall p, q: Complex;
+                         midpointSum(h, n, p, q) =
+                           add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)))) base-case
+                      induction-step-for-all-n]
+                }
+              @h-is-the-sum-implies-the-sums-add |
+                (forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))) ->
+                (forall n: Nat; forall p, q: Complex;
+                   midpointSum(h, n, p, q) = add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)))
+                [by discharge given-h-is-the-sum]
+            }
+          @discharge-h |
+            forall h: Fn;
+              (forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))) ->
+              (forall n: Nat; forall p, q: Complex;
+                 midpointSum(h, n, p, q) = add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)))
+            [by generalize generalize-h]
+        }
+      @discharge-g |
+        forall g, h: Fn;
+          (forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))) ->
+          (forall n: Nat; forall p, q: Complex;
+             midpointSum(h, n, p, q) = add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)))
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g, h: Fn;
+      (forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))) ->
+      (forall n: Nat; forall p, q: Complex;
+         midpointSum(h, n, p, q) = add(midpointSum(f, n, p, q), midpointSum(g, n, p, q)))
+    [by generalize generalize-f]
+qed
+
+// AFFINE FUNCTIONS ARE SUMMED EXACTLY. The middle value times the step is the difference of
+// `slope * z^2 / 2 + shift * z`, and differences telescope through the midpoint.
+theorem anAffineFunctionsMidpointSumIsExact:
+  forall f: Fn; forall slope, shift: Complex;
+    (forall z: Complex; apply(f, z) = add(mul(slope, z), shift)) ->
+    (forall n: Nat; forall p, q: Complex;
+       midpointSum(f, n, p, q) =
+         sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+           add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+proof
+  @coarsest |
+    forall f: Fn; forall p, q: Complex;
+      midpointSum(f, peano.ZERO, p, q) = mul(apply(f, midpoint(p, q)), sub(q, p))
+    [by cite theCoarsestMidpointSum]
+  @finer-splits |
+    forall f: Fn; forall n: Nat; forall p, q: Complex;
+      midpointSum(f, succ(n), p, q) =
+        add(midpointSum(f, n, p, midpoint(p, q)), midpointSum(f, n, midpoint(p, q), q))
+    [by cite aFinerMidpointSumSplits]
+  @midpoint-means |
+    forall p, q: Complex; midpoint(p, q) = mul(HALF, add(p, q))
+    [by definition(0) midpoint]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-slope |
+        fix slope: Complex {
+          @generalize-shift |
+            fix shift: Complex {
+              @given-f-is-affine |
+                assume forall z: Complex; apply(f, z) = add(mul(slope, z), shift) {
+                  @f-is-affine |
+                    forall z: Complex; apply(f, z) = add(mul(slope, z), shift)
+                    [by hypothesis given-f-is-affine]
+                  @generalize-p-coarsest |
+                    fix p: Complex {
+                      @generalize-q |
+                        fix q: Complex {
+                          @f-coarsest |
+                            midpointSum(f, peano.ZERO, p, q) =
+                              mul(apply(f, midpoint(p, q)), sub(q, p))
+                            [using specialize coarsest(f, p, q)]
+                          @f-at-the-midpoint |
+                            apply(f, midpoint(p, q)) = add(mul(slope, midpoint(p, q)), shift)
+                            [using specialize f-is-affine(midpoint(p, q))]
+                          @the-midpoint-unfolds |
+                            midpoint(p, q) = mul(HALF, add(p, q))
+                            [using specialize midpoint-means(p, q)]
+                          @with-the-value |
+                            midpointSum(f, peano.ZERO, p, q) =
+                              mul(add(mul(slope, midpoint(p, q)), shift), sub(q, p))
+                            [by rewrite f-at-the-midpoint f-coarsest]
+                          @unfolded-value |
+                            add(mul(slope, midpoint(p, q)), shift) =
+                              add(mul(slope, mul(HALF, add(p, q))), shift)
+                            [using simplify the-midpoint-unfolds]
+                          @with-the-midpoint-unfolded |
+                            midpointSum(f, peano.ZERO, p, q) =
+                              mul(add(mul(slope, mul(HALF, add(p, q))), shift), sub(q, p))
+                            [by rewrite unfolded-value with-the-value]
+                          @the-antiderivative-appears |
+                            mul(add(mul(slope, mul(HALF, add(p, q))), shift), sub(q, p)) =
+                              sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                            [using polynomial(complex)]
+                          @conclusion-coarsest-exact |
+                            midpointSum(f, peano.ZERO, p, q) =
+                              sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                            [using chain with-the-midpoint-unfolded the-antiderivative-appears]
+                        }
+                      @discharge-q |
+                        forall q: Complex;
+                          midpointSum(f, peano.ZERO, p, q) =
+                            sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                              add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                        [by generalize generalize-q]
+                    }
+                  @base-case |
+                    forall p, q: Complex;
+                      midpointSum(f, peano.ZERO, p, q) =
+                        sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                          add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                    [by generalize generalize-p-coarsest]
+                  @induction-step |
+                    fix n: Nat {
+                      @given-inductive-hypothesis |
+                        assume forall p, q: Complex;
+                            midpointSum(f, n, p, q) =
+                              sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))) {
+                          @inductive-hypothesis |
+                            forall p, q: Complex;
+                              midpointSum(f, n, p, q) =
+                                sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                  add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                            [by hypothesis given-inductive-hypothesis]
+                          @generalize-p |
+                            fix p: Complex {
+                              @generalize-q |
+                                fix q: Complex {
+                                  @f-splits |
+                                    midpointSum(f, succ(n), p, q) =
+                                      add(midpointSum(f, n, p, midpoint(p, q)),
+                                        midpointSum(f, n, midpoint(p, q), q))
+                                    [using specialize finer-splits(f, n, p, q)]
+                                  @the-first-half-is-exact |
+                                    midpointSum(f, n, p, midpoint(p, q)) =
+                                      sub(
+                                        add(
+                                          mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                          mul(shift, midpoint(p, q))),
+                                        add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                                    [using specialize inductive-hypothesis(p, midpoint(p, q))]
+                                  @the-second-half-is-exact |
+                                    midpointSum(f, n, midpoint(p, q), q) =
+                                      sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                        add(
+                                          mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                          mul(shift, midpoint(p, q))))
+                                    [using specialize inductive-hypothesis(midpoint(p, q), q)]
+                                  @with-the-first-half |
+                                    midpointSum(f, succ(n), p, q) =
+                                      add(
+                                        sub(
+                                          add(
+                                            mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                            mul(shift, midpoint(p, q))),
+                                          add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))),
+                                        midpointSum(f, n, midpoint(p, q), q))
+                                    [by rewrite the-first-half-is-exact f-splits]
+                                  @with-both-halves |
+                                    midpointSum(f, succ(n), p, q) =
+                                      add(
+                                        sub(
+                                          add(
+                                            mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                            mul(shift, midpoint(p, q))),
+                                          add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))),
+                                        sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                          add(
+                                            mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                            mul(shift, midpoint(p, q)))))
+                                    [by rewrite the-second-half-is-exact with-the-first-half]
+                                  @the-midpoint-telescopes |
+                                    add(
+                                      sub(
+                                        add(
+                                          mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                          mul(shift, midpoint(p, q))),
+                                        add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))),
+                                      sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                        add(
+                                          mul(HALF, mul(slope, mul(midpoint(p, q), midpoint(p, q)))),
+                                          mul(shift, midpoint(p, q))))) =
+                                      sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                        add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                                    [using polynomial(complex)]
+                                  @conclusion-finer-exact |
+                                    midpointSum(f, succ(n), p, q) =
+                                      sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                        add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                                    [using chain with-both-halves the-midpoint-telescopes]
+                                }
+                              @discharge-q |
+                                forall q: Complex;
+                                  midpointSum(f, succ(n), p, q) =
+                                    sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                      add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                                [by generalize generalize-q]
+                            }
+                          @conclusion-exact-at-the-successor |
+                            forall p, q: Complex;
+                              midpointSum(f, succ(n), p, q) =
+                                sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                                  add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                            [by generalize generalize-p]
+                        }
+                      @induction-step-at-n |
+                        (forall p, q: Complex;
+                           midpointSum(f, n, p, q) =
+                             sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                               add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))) ->
+                        (forall p, q: Complex;
+                           midpointSum(f, succ(n), p, q) =
+                             sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                               add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-n |
+                    forall n: Nat;
+                      (forall p, q: Complex;
+                         midpointSum(f, n, p, q) =
+                           sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                             add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))) ->
+                      (forall p, q: Complex;
+                         midpointSum(f, succ(n), p, q) =
+                           sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                             add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+                    [by generalize induction-step]
+                  @conclusion-exact |
+                    forall n: Nat; forall p, q: Complex;
+                      midpointSum(f, n, p, q) =
+                        sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                          add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p)))
+                    [using instantiation peano.induction(
+                      (fun n: Nat => forall p, q: Complex;
+                         midpointSum(f, n, p, q) =
+                           sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                             add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))) base-case
+                      induction-step-for-all-n]
+                }
+              @f-is-affine-implies-exactness |
+                (forall z: Complex; apply(f, z) = add(mul(slope, z), shift)) ->
+                (forall n: Nat; forall p, q: Complex;
+                   midpointSum(f, n, p, q) =
+                     sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                       add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+                [by discharge given-f-is-affine]
+            }
+          @discharge-shift |
+            forall shift: Complex;
+              (forall z: Complex; apply(f, z) = add(mul(slope, z), shift)) ->
+              (forall n: Nat; forall p, q: Complex;
+                 midpointSum(f, n, p, q) =
+                   sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                     add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+            [by generalize generalize-shift]
+        }
+      @discharge-slope |
+        forall slope, shift: Complex;
+          (forall z: Complex; apply(f, z) = add(mul(slope, z), shift)) ->
+          (forall n: Nat; forall p, q: Complex;
+             midpointSum(f, n, p, q) =
+               sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+                 add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+        [by generalize generalize-slope]
+    }
+  @conclusion |
+    forall f: Fn; forall slope, shift: Complex;
+      (forall z: Complex; apply(f, z) = add(mul(slope, z), shift)) ->
+      (forall n: Nat; forall p, q: Complex;
+         midpointSum(f, n, p, q) =
+           sub(add(mul(HALF, mul(slope, mul(q, q))), mul(shift, q)),
+             add(mul(HALF, mul(slope, mul(p, p))), mul(shift, p))))
+    [by generalize generalize-f]
+qed
+
+// A BOUND ON THE VALUES BOUNDS THE SUM by the bound times the length. The bound need only hold on a
+// region closed under midpoints, since every sample is a midpoint of earlier points.
+theorem aBoundedFunctionsMidpointSumIsBounded(region(Complex)):
+  forall f: Fn; forall bound: Real;
+    (forall p, q: Complex; region(p) -> region(q) -> region(midpoint(p, q))) ->
+    (forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound)) ->
+    (forall n: Nat; forall p, q: Complex;
+       region(p) ->
+       region(q) ->
+       lessOrEqualReal(abs(midpointSum(f, n, p, q)), mulReal(bound, abs(sub(q, p)))))
+proof
+  @coarsest |
+    forall f: Fn; forall p, q: Complex;
+      midpointSum(f, peano.ZERO, p, q) = mul(apply(f, midpoint(p, q)), sub(q, p))
+    [by cite theCoarsestMidpointSum]
+  @finer-splits |
+    forall f: Fn; forall n: Nat; forall p, q: Complex;
+      midpointSum(f, succ(n), p, q) =
+        add(midpointSum(f, n, p, midpoint(p, q)), midpointSum(f, n, midpoint(p, q), q))
+    [by cite aFinerMidpointSumSplits]
+  @an-equal-gap-keeps-at-most |
+    forall x1, y1, x2, y2: Real;
+      lessOrEqualReal(x1, y1) -> subReal(y1, x1) = subReal(y2, x2) -> lessOrEqualReal(x2, y2)
+    [using import(real) anEqualGapKeepsAtMost]
+  @at-most-adds |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessOrEqualReal(y1, y2) ->
+      lessOrEqualReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualAddBoth]
+  @halves-measure |
+    forall p, q: Complex;
+      addReal(abs(sub(midpoint(p, q), p)), abs(sub(q, midpoint(p, q)))) = abs(sub(q, p))
+    [by cite theHalvesMeasureTheWhole]
+  @the-triangle-inequality |
+    forall z, w: Complex; lessOrEqualReal(abs(add(z, w)), addReal(abs(z), abs(w)))
+    [using import(modulus) triangleInequality]
+  @sizes-multiply |
+    forall z, w: Complex; abs(mul(z, w)) = mulReal(abs(z), abs(w))
+    [using import(modulus) absMul]
+  @sizes-are-nonnegative |
+    forall z: Complex; lessOrEqualReal(ZERO_REAL, abs(z))
+    [using import(modulus) absNonneg]
+  @a-nonnegative-factor-keeps-at-most |
+    forall x, y, z: Real;
+      lessOrEqualReal(x, y) ->
+      lessOrEqualReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-bound |
+        fix bound: Real {
+          @given-closed-under-midpoints |
+            assume forall p, q: Complex; region(p) -> region(q) -> region(midpoint(p, q)) {
+              @closed-under-midpoints |
+                forall p, q: Complex; region(p) -> region(q) -> region(midpoint(p, q))
+                [by hypothesis given-closed-under-midpoints]
+              @given-f-is-bounded |
+                assume forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound) {
+                  @f-is-bounded |
+                    forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound)
+                    [by hypothesis given-f-is-bounded]
+                  @generalize-p-coarsest |
+                    fix p: Complex {
+                      @generalize-q |
+                        fix q: Complex {
+                          @given-p-in-the-region |
+                            assume region(p) {
+                              @p-in-the-region |
+                                region(p)
+                                [by hypothesis given-p-in-the-region]
+                              @given-q-in-the-region |
+                                assume region(q) {
+                                  @q-in-the-region |
+                                    region(q)
+                                    [by hypothesis given-q-in-the-region]
+                                  @the-midpoint-stays |
+                                    region(midpoint(p, q))
+                                    [using specialize closed-under-midpoints(p, q) p-in-the-region
+                                      q-in-the-region]
+                                  @f-coarsest |
+                                    midpointSum(f, peano.ZERO, p, q) =
+                                      mul(apply(f, midpoint(p, q)), sub(q, p))
+                                    [using specialize coarsest(f, p, q)]
+                                  @the-value-is-bounded |
+                                    lessOrEqualReal(abs(apply(f, midpoint(p, q))), bound)
+                                    [using specialize f-is-bounded(midpoint(p, q))
+                                      the-midpoint-stays]
+                                  @the-step-size-is-nonnegative |
+                                    lessOrEqualReal(ZERO_REAL, abs(sub(q, p)))
+                                    [using specialize sizes-are-nonnegative(sub(q, p))]
+                                  @the-product-of-sizes-is-bounded |
+                                    lessOrEqualReal(
+                                      mulReal(abs(apply(f, midpoint(p, q))), abs(sub(q, p))),
+                                      mulReal(bound, abs(sub(q, p))))
+                                    [using specialize a-nonnegative-factor-keeps-at-most(
+                                      abs(apply(f, midpoint(p, q))), bound, abs(sub(q, p)))
+                                      the-value-is-bounded the-step-size-is-nonnegative]
+                                  @the-size-of-the-product |
+                                    abs(mul(apply(f, midpoint(p, q)), sub(q, p))) =
+                                      mulReal(abs(apply(f, midpoint(p, q))), abs(sub(q, p)))
+                                    [using specialize sizes-multiply(apply(f, midpoint(p, q)),
+                                      sub(q, p))]
+                                  @the-sampled-product-is-bounded |
+                                    lessOrEqualReal(abs(mul(apply(f, midpoint(p, q)), sub(q, p))),
+                                      mulReal(bound, abs(sub(q, p))))
+                                    [by rewrite the-size-of-the-product
+                                      the-product-of-sizes-is-bounded]
+                                  @conclusion-coarsest-bound |
+                                    lessOrEqualReal(abs(midpointSum(f, peano.ZERO, p, q)),
+                                      mulReal(bound, abs(sub(q, p))))
+                                    [by rewrite f-coarsest the-sampled-product-is-bounded]
+                                }
+                              @q-in-the-region-implies-bounded |
+                                region(q) ->
+                                lessOrEqualReal(abs(midpointSum(f, peano.ZERO, p, q)),
+                                  mulReal(bound, abs(sub(q, p))))
+                                [by discharge given-q-in-the-region]
+                            }
+                          @the-ends-in-the-region-imply-bounded |
+                            region(p) ->
+                            region(q) ->
+                            lessOrEqualReal(abs(midpointSum(f, peano.ZERO, p, q)),
+                              mulReal(bound, abs(sub(q, p))))
+                            [by discharge given-p-in-the-region]
+                        }
+                      @discharge-q |
+                        forall q: Complex;
+                          region(p) ->
+                          region(q) ->
+                          lessOrEqualReal(abs(midpointSum(f, peano.ZERO, p, q)),
+                            mulReal(bound, abs(sub(q, p))))
+                        [by generalize generalize-q]
+                    }
+                  @base-case |
+                    forall p, q: Complex;
+                      region(p) ->
+                      region(q) ->
+                      lessOrEqualReal(abs(midpointSum(f, peano.ZERO, p, q)),
+                        mulReal(bound, abs(sub(q, p))))
+                    [by generalize generalize-p-coarsest]
+                  @induction-step |
+                    fix n: Nat {
+                      @given-inductive-hypothesis |
+                        assume forall p, q: Complex;
+                            region(p) ->
+                            region(q) ->
+                            lessOrEqualReal(abs(midpointSum(f, n, p, q)),
+                              mulReal(bound, abs(sub(q, p)))) {
+                          @inductive-hypothesis |
+                            forall p, q: Complex;
+                              region(p) ->
+                              region(q) ->
+                              lessOrEqualReal(abs(midpointSum(f, n, p, q)),
+                                mulReal(bound, abs(sub(q, p))))
+                            [by hypothesis given-inductive-hypothesis]
+                          @generalize-p |
+                            fix p: Complex {
+                              @generalize-q |
+                                fix q: Complex {
+                                  @given-p-in-the-region |
+                                    assume region(p) {
+                                      @p-in-the-region |
+                                        region(p)
+                                        [by hypothesis given-p-in-the-region]
+                                      @given-q-in-the-region |
+                                        assume region(q) {
+                                          @q-in-the-region |
+                                            region(q)
+                                            [by hypothesis given-q-in-the-region]
+                                          @the-midpoint-stays |
+                                            region(midpoint(p, q))
+                                            [using specialize closed-under-midpoints(p, q)
+                                              p-in-the-region q-in-the-region]
+                                          @f-splits |
+                                            midpointSum(f, succ(n), p, q) =
+                                              add(midpointSum(f, n, p, midpoint(p, q)),
+                                                midpointSum(f, n, midpoint(p, q), q))
+                                            [using specialize finer-splits(f, n, p, q)]
+                                          @the-sizes-add |
+                                            lessOrEqualReal(
+                                              abs(
+                                                add(midpointSum(f, n, p, midpoint(p, q)),
+                                                  midpointSum(f, n, midpoint(p, q), q))),
+                                              addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                abs(midpointSum(f, n, midpoint(p, q), q))))
+                                            [using specialize the-triangle-inequality(
+                                              midpointSum(f, n, p, midpoint(p, q)),
+                                              midpointSum(f, n, midpoint(p, q), q))]
+                                          @the-first-half-is-bounded |
+                                            lessOrEqualReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                              mulReal(bound, abs(sub(midpoint(p, q), p))))
+                                            [using specialize inductive-hypothesis(p, midpoint(p, q))
+                                              p-in-the-region the-midpoint-stays]
+                                          @the-second-half-is-bounded |
+                                            lessOrEqualReal(abs(midpointSum(f, n, midpoint(p, q), q)),
+                                              mulReal(bound, abs(sub(q, midpoint(p, q)))))
+                                            [using specialize inductive-hypothesis(midpoint(p, q), q)
+                                              the-midpoint-stays q-in-the-region]
+                                          @bounded-by-the-two-halves-adding-the-first-half-is-bounded |
+                                            lessOrEqualReal(
+                                              addReal(
+                                                abs(
+                                                  add(midpointSum(f, n, p, midpoint(p, q)),
+                                                    midpointSum(f, n, midpoint(p, q), q))),
+                                                abs(midpointSum(f, n, p, midpoint(p, q)))),
+                                              addReal(
+                                                addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                  abs(midpointSum(f, n, midpoint(p, q), q))),
+                                                mulReal(bound, abs(sub(midpoint(p, q), p)))))
+                                            [using specialize at-most-adds(
+                                              abs(
+                                                add(midpointSum(f, n, p, midpoint(p, q)),
+                                                  midpointSum(f, n, midpoint(p, q), q))),
+                                              addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                abs(midpointSum(f, n, midpoint(p, q), q))),
+                                              abs(midpointSum(f, n, p, midpoint(p, q))),
+                                              mulReal(bound, abs(sub(midpoint(p, q), p)))) the-sizes-add
+                                              the-first-half-is-bounded]
+                                          @bounded-by-the-two-halves-adding-the-second-half-is-bounded |
+                                            lessOrEqualReal(
+                                              addReal(
+                                                addReal(
+                                                  abs(
+                                                    add(midpointSum(f, n, p, midpoint(p, q)),
+                                                      midpointSum(f, n, midpoint(p, q), q))),
+                                                  abs(midpointSum(f, n, p, midpoint(p, q)))),
+                                                abs(midpointSum(f, n, midpoint(p, q), q))),
+                                              addReal(
+                                                addReal(
+                                                  addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                    abs(midpointSum(f, n, midpoint(p, q), q))),
+                                                  mulReal(bound, abs(sub(midpoint(p, q), p)))),
+                                                mulReal(bound, abs(sub(q, midpoint(p, q))))))
+                                            [using specialize at-most-adds(
+                                              addReal(
+                                                abs(
+                                                  add(midpointSum(f, n, p, midpoint(p, q)),
+                                                    midpointSum(f, n, midpoint(p, q), q))),
+                                                abs(midpointSum(f, n, p, midpoint(p, q)))),
+                                              addReal(
+                                                addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                  abs(midpointSum(f, n, midpoint(p, q), q))),
+                                                mulReal(bound, abs(sub(midpoint(p, q), p)))),
+                                              abs(midpointSum(f, n, midpoint(p, q), q)),
+                                              mulReal(bound, abs(sub(q, midpoint(p, q)))))
+                                              bounded-by-the-two-halves-adding-the-first-half-is-bounded
+                                              the-second-half-is-bounded]
+                                          @bounded-by-the-two-halves-has-the-same-gap |
+                                            subReal(
+                                              addReal(
+                                                addReal(
+                                                  addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                    abs(midpointSum(f, n, midpoint(p, q), q))),
+                                                  mulReal(bound, abs(sub(midpoint(p, q), p)))),
+                                                mulReal(bound, abs(sub(q, midpoint(p, q))))),
+                                              addReal(
+                                                addReal(
+                                                  abs(
+                                                    add(midpointSum(f, n, p, midpoint(p, q)),
+                                                      midpointSum(f, n, midpoint(p, q), q))),
+                                                  abs(midpointSum(f, n, p, midpoint(p, q)))),
+                                                abs(midpointSum(f, n, midpoint(p, q), q)))) =
+                                              subReal(
+                                                mulReal(bound,
+                                                  addReal(abs(sub(midpoint(p, q), p)),
+                                                    abs(sub(q, midpoint(p, q))))),
+                                                abs(
+                                                  add(midpointSum(f, n, p, midpoint(p, q)),
+                                                    midpointSum(f, n, midpoint(p, q), q))))
+                                            [using polynomial(real)]
+                                          @bounded-by-the-two-halves |
+                                            lessOrEqualReal(
+                                              abs(
+                                                add(midpointSum(f, n, p, midpoint(p, q)),
+                                                  midpointSum(f, n, midpoint(p, q), q))),
+                                              mulReal(bound,
+                                                addReal(abs(sub(midpoint(p, q), p)),
+                                                  abs(sub(q, midpoint(p, q))))))
+                                            [using specialize an-equal-gap-keeps-at-most(
+                                              addReal(
+                                                addReal(
+                                                  abs(
+                                                    add(midpointSum(f, n, p, midpoint(p, q)),
+                                                      midpointSum(f, n, midpoint(p, q), q))),
+                                                  abs(midpointSum(f, n, p, midpoint(p, q)))),
+                                                abs(midpointSum(f, n, midpoint(p, q), q))),
+                                              addReal(
+                                                addReal(
+                                                  addReal(abs(midpointSum(f, n, p, midpoint(p, q))),
+                                                    abs(midpointSum(f, n, midpoint(p, q), q))),
+                                                  mulReal(bound, abs(sub(midpoint(p, q), p)))),
+                                                mulReal(bound, abs(sub(q, midpoint(p, q))))),
+                                              abs(
+                                                add(midpointSum(f, n, p, midpoint(p, q)),
+                                                  midpointSum(f, n, midpoint(p, q), q))),
+                                              mulReal(bound,
+                                                addReal(abs(sub(midpoint(p, q), p)),
+                                                  abs(sub(q, midpoint(p, q))))))
+                                              bounded-by-the-two-halves-adding-the-second-half-is-bounded
+                                              bounded-by-the-two-halves-has-the-same-gap]
+                                          @the-halves-measure-the-whole |
+                                            addReal(abs(sub(midpoint(p, q), p)),
+                                              abs(sub(q, midpoint(p, q)))) =
+                                              abs(sub(q, p))
+                                            [using specialize halves-measure(p, q)]
+                                          @bounded-by-the-whole |
+                                            lessOrEqualReal(
+                                              abs(
+                                                add(midpointSum(f, n, p, midpoint(p, q)),
+                                                  midpointSum(f, n, midpoint(p, q), q))),
+                                              mulReal(bound, abs(sub(q, p))))
+                                            [by rewrite the-halves-measure-the-whole
+                                              bounded-by-the-two-halves]
+                                          @conclusion-finer-bound |
+                                            lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                                              mulReal(bound, abs(sub(q, p))))
+                                            [by rewrite f-splits bounded-by-the-whole]
+                                        }
+                                      @q-in-the-region-implies-bounded |
+                                        region(q) ->
+                                        lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                                          mulReal(bound, abs(sub(q, p))))
+                                        [by discharge given-q-in-the-region]
+                                    }
+                                  @the-ends-in-the-region-imply-bounded |
+                                    region(p) ->
+                                    region(q) ->
+                                    lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                                      mulReal(bound, abs(sub(q, p))))
+                                    [by discharge given-p-in-the-region]
+                                }
+                              @discharge-q |
+                                forall q: Complex;
+                                  region(p) ->
+                                  region(q) ->
+                                  lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                                    mulReal(bound, abs(sub(q, p))))
+                                [by generalize generalize-q]
+                            }
+                          @conclusion-bounded-at-the-successor |
+                            forall p, q: Complex;
+                              region(p) ->
+                              region(q) ->
+                              lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                                mulReal(bound, abs(sub(q, p))))
+                            [by generalize generalize-p]
+                        }
+                      @induction-step-at-n |
+                        (forall p, q: Complex;
+                           region(p) ->
+                           region(q) ->
+                           lessOrEqualReal(abs(midpointSum(f, n, p, q)),
+                             mulReal(bound, abs(sub(q, p))))) ->
+                        (forall p, q: Complex;
+                           region(p) ->
+                           region(q) ->
+                           lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                             mulReal(bound, abs(sub(q, p)))))
+                        [by discharge given-inductive-hypothesis]
+                    }
+                  @induction-step-for-all-n |
+                    forall n: Nat;
+                      (forall p, q: Complex;
+                         region(p) ->
+                         region(q) ->
+                         lessOrEqualReal(abs(midpointSum(f, n, p, q)),
+                           mulReal(bound, abs(sub(q, p))))) ->
+                      (forall p, q: Complex;
+                         region(p) ->
+                         region(q) ->
+                         lessOrEqualReal(abs(midpointSum(f, succ(n), p, q)),
+                           mulReal(bound, abs(sub(q, p)))))
+                    [by generalize induction-step]
+                  @conclusion-bounded |
+                    forall n: Nat; forall p, q: Complex;
+                      region(p) ->
+                      region(q) ->
+                      lessOrEqualReal(abs(midpointSum(f, n, p, q)), mulReal(bound, abs(sub(q, p))))
+                    [using instantiation peano.induction(
+                      (fun n: Nat => forall p, q: Complex;
+                         region(p) ->
+                         region(q) ->
+                         lessOrEqualReal(abs(midpointSum(f, n, p, q)),
+                           mulReal(bound, abs(sub(q, p)))))) base-case induction-step-for-all-n]
+                }
+              @f-is-bounded-implies-the-bound |
+                (forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound)) ->
+                (forall n: Nat; forall p, q: Complex;
+                   region(p) ->
+                   region(q) ->
+                   lessOrEqualReal(abs(midpointSum(f, n, p, q)), mulReal(bound, abs(sub(q, p)))))
+                [by discharge given-f-is-bounded]
+            }
+          @hypotheses-imply-the-bound |
+            (forall p, q: Complex; region(p) -> region(q) -> region(midpoint(p, q))) ->
+            (forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound)) ->
+            (forall n: Nat; forall p, q: Complex;
+               region(p) ->
+               region(q) ->
+               lessOrEqualReal(abs(midpointSum(f, n, p, q)), mulReal(bound, abs(sub(q, p)))))
+            [by discharge given-closed-under-midpoints]
+        }
+      @discharge-bound |
+        forall bound: Real;
+          (forall p, q: Complex; region(p) -> region(q) -> region(midpoint(p, q))) ->
+          (forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound)) ->
+          (forall n: Nat; forall p, q: Complex;
+             region(p) ->
+             region(q) ->
+             lessOrEqualReal(abs(midpointSum(f, n, p, q)), mulReal(bound, abs(sub(q, p)))))
+        [by generalize generalize-bound]
+    }
+  @conclusion |
+    forall f: Fn; forall bound: Real;
+      (forall p, q: Complex; region(p) -> region(q) -> region(midpoint(p, q))) ->
+      (forall z: Complex; region(z) -> lessOrEqualReal(abs(apply(f, z)), bound)) ->
+      (forall n: Nat; forall p, q: Complex;
+         region(p) ->
+         region(q) ->
+         lessOrEqualReal(abs(midpointSum(f, n, p, q)), mulReal(bound, abs(sub(q, p)))))
+    [by generalize generalize-f]
+qed
+
+// A BALL IS CLOSED UNDER MIDPOINTS, the offset of a midpoint being the mean of the two offsets.
+theorem aBallIsClosedUnderMidpoints:
+  forall center: Complex; forall radius: Real; forall p, q: Complex;
+    lessOrEqualReal(abs(sub(p, center)), radius) ->
+    lessOrEqualReal(abs(sub(q, center)), radius) ->
+    lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+proof
+  @midpoint-means |
+    forall p, q: Complex; midpoint(p, q) = mul(HALF, add(p, q))
+    [by definition(0) midpoint]
+  @two-halves |
+    add(HALF, HALF) = ONE
+    [by cite twoHalvesMakeOne]
+  @the-unit-less-itself |
+    sub(ONE, ONE) = ZERO
+    [using polynomial(complex)]
+  @the-half-relation |
+    sub(add(HALF, HALF), ONE) = ZERO
+    [by rewrite two-halves the-unit-less-itself]
+  @half-size-doubles |
+    addReal(abs(HALF), abs(HALF)) = ONE_REAL
+    [by cite theSizeOfTheHalfDoublesToOne]
+  @the-triangle-inequality |
+    forall z, w: Complex; lessOrEqualReal(abs(add(z, w)), addReal(abs(z), abs(w)))
+    [using import(modulus) triangleInequality]
+  @sizes-multiply |
+    forall z, w: Complex; abs(mul(z, w)) = mulReal(abs(z), abs(w))
+    [using import(modulus) absMul]
+  @sizes-are-nonnegative |
+    forall z: Complex; lessOrEqualReal(ZERO_REAL, abs(z))
+    [using import(modulus) absNonneg]
+  @a-nonnegative-factor-keeps-at-most |
+    forall x, y, z: Real;
+      lessOrEqualReal(x, y) ->
+      lessOrEqualReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(z, x), mulReal(z, y))
+    [using import(real) lessOrEqualMulNonnegativeLeft]
+  @an-equal-gap-keeps-at-most |
+    forall x1, y1, x2, y2: Real;
+      lessOrEqualReal(x1, y1) -> subReal(y1, x1) = subReal(y2, x2) -> lessOrEqualReal(x2, y2)
+    [using import(real) anEqualGapKeepsAtMost]
+  @at-most-adds |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessOrEqualReal(y1, y2) ->
+      lessOrEqualReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualAddBoth]
+  @generalize-center |
+    fix center: Complex {
+      @generalize-radius |
+        fix radius: Real {
+          @generalize-p |
+            fix p: Complex {
+              @generalize-q |
+                fix q: Complex {
+                  @given-p-is-near |
+                    assume lessOrEqualReal(abs(sub(p, center)), radius) {
+                      @p-is-near |
+                        lessOrEqualReal(abs(sub(p, center)), radius)
+                        [by hypothesis given-p-is-near]
+                      @given-q-is-near |
+                        assume lessOrEqualReal(abs(sub(q, center)), radius) {
+                          @q-is-near |
+                            lessOrEqualReal(abs(sub(q, center)), radius)
+                            [by hypothesis given-q-is-near]
+                          @the-offset-is-the-mean-up-to-the-half-relation |
+                            sub(mul(HALF, add(p, q)), center) =
+                              add(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center))),
+                                mul(sub(add(HALF, HALF), ONE), center))
+                            [using polynomial(complex)]
+                          @the-offset-is-the-mean-with-the-relation |
+                            sub(mul(HALF, add(p, q)), center) =
+                              add(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center))),
+                                mul(ZERO, center))
+                            [by rewrite the-half-relation
+                              the-offset-is-the-mean-up-to-the-half-relation]
+                          @the-offset-is-the-mean-drops-the-remainder |
+                            add(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center))),
+                              mul(ZERO, center)) =
+                              add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))
+                            [using polynomial(complex)]
+                          @the-offset-is-the-mean |
+                            sub(mul(HALF, add(p, q)), center) =
+                              add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))
+                            [using chain the-offset-is-the-mean-with-the-relation
+                              the-offset-is-the-mean-drops-the-remainder]
+                          @the-midpoint-unfolds |
+                            midpoint(p, q) = mul(HALF, add(p, q))
+                            [using specialize midpoint-means(p, q)]
+                          @the-midpoint-offset |
+                            sub(midpoint(p, q), center) =
+                              add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))
+                            [by rewrite the-midpoint-unfolds the-offset-is-the-mean]
+                          @the-half-has-a-size |
+                            lessOrEqualReal(ZERO_REAL, abs(HALF))
+                            [using specialize sizes-are-nonnegative(HALF)]
+                          @half-of-p-splits |
+                            abs(mul(HALF, sub(p, center))) = mulReal(abs(HALF), abs(sub(p, center)))
+                            [using specialize sizes-multiply(HALF, sub(p, center))]
+                          @half-of-p-is-bounded |
+                            lessOrEqualReal(mulReal(abs(HALF), abs(sub(p, center))),
+                              mulReal(abs(HALF), radius))
+                            [using specialize a-nonnegative-factor-keeps-at-most(
+                              abs(sub(p, center)), radius, abs(HALF)) p-is-near the-half-has-a-size]
+                          @the-p-part-is-bounded |
+                            lessOrEqualReal(abs(mul(HALF, sub(p, center))),
+                              mulReal(abs(HALF), radius))
+                            [by rewrite half-of-p-splits half-of-p-is-bounded]
+                          @half-of-q-splits |
+                            abs(mul(HALF, sub(q, center))) = mulReal(abs(HALF), abs(sub(q, center)))
+                            [using specialize sizes-multiply(HALF, sub(q, center))]
+                          @half-of-q-is-bounded |
+                            lessOrEqualReal(mulReal(abs(HALF), abs(sub(q, center))),
+                              mulReal(abs(HALF), radius))
+                            [using specialize a-nonnegative-factor-keeps-at-most(
+                              abs(sub(q, center)), radius, abs(HALF)) q-is-near the-half-has-a-size]
+                          @the-q-part-is-bounded |
+                            lessOrEqualReal(abs(mul(HALF, sub(q, center))),
+                              mulReal(abs(HALF), radius))
+                            [by rewrite half-of-q-splits half-of-q-is-bounded]
+                          @the-parts-add |
+                            lessOrEqualReal(
+                              abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                              addReal(abs(mul(HALF, sub(p, center))),
+                                abs(mul(HALF, sub(q, center)))))
+                            [using specialize the-triangle-inequality(mul(HALF, sub(p, center)),
+                              mul(HALF, sub(q, center)))]
+                          @within-the-doubled-half-adding-the-p-part-is-bounded |
+                            lessOrEqualReal(
+                              addReal(
+                                abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                                abs(mul(HALF, sub(p, center)))),
+                              addReal(
+                                addReal(abs(mul(HALF, sub(p, center))),
+                                  abs(mul(HALF, sub(q, center)))), mulReal(abs(HALF), radius)))
+                            [using specialize at-most-adds(
+                              abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                              addReal(abs(mul(HALF, sub(p, center))),
+                                abs(mul(HALF, sub(q, center)))), abs(mul(HALF, sub(p, center))),
+                              mulReal(abs(HALF), radius)) the-parts-add the-p-part-is-bounded]
+                          @within-the-doubled-half-adding-the-q-part-is-bounded |
+                            lessOrEqualReal(
+                              addReal(
+                                addReal(
+                                  abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                                  abs(mul(HALF, sub(p, center)))), abs(mul(HALF, sub(q, center)))),
+                              addReal(
+                                addReal(
+                                  addReal(abs(mul(HALF, sub(p, center))),
+                                    abs(mul(HALF, sub(q, center)))), mulReal(abs(HALF), radius)),
+                                mulReal(abs(HALF), radius)))
+                            [using specialize at-most-adds(
+                              addReal(
+                                abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                                abs(mul(HALF, sub(p, center)))),
+                              addReal(
+                                addReal(abs(mul(HALF, sub(p, center))),
+                                  abs(mul(HALF, sub(q, center)))), mulReal(abs(HALF), radius)),
+                              abs(mul(HALF, sub(q, center))), mulReal(abs(HALF), radius))
+                              within-the-doubled-half-adding-the-p-part-is-bounded
+                              the-q-part-is-bounded]
+                          @within-the-doubled-half-has-the-same-gap |
+                            subReal(
+                              addReal(
+                                addReal(
+                                  addReal(abs(mul(HALF, sub(p, center))),
+                                    abs(mul(HALF, sub(q, center)))), mulReal(abs(HALF), radius)),
+                                mulReal(abs(HALF), radius)),
+                              addReal(
+                                addReal(
+                                  abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                                  abs(mul(HALF, sub(p, center)))),
+                                abs(mul(HALF, sub(q, center))))) =
+                              subReal(mulReal(addReal(abs(HALF), abs(HALF)), radius),
+                                abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))))
+                            [using polynomial(real)]
+                          @within-the-doubled-half |
+                            lessOrEqualReal(
+                              abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                              mulReal(addReal(abs(HALF), abs(HALF)), radius))
+                            [using specialize an-equal-gap-keeps-at-most(
+                              addReal(
+                                addReal(
+                                  abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                                  abs(mul(HALF, sub(p, center)))), abs(mul(HALF, sub(q, center)))),
+                              addReal(
+                                addReal(
+                                  addReal(abs(mul(HALF, sub(p, center))),
+                                    abs(mul(HALF, sub(q, center)))), mulReal(abs(HALF), radius)),
+                                mulReal(abs(HALF), radius)),
+                              abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                              mulReal(addReal(abs(HALF), abs(HALF)), radius))
+                              within-the-doubled-half-adding-the-q-part-is-bounded
+                              within-the-doubled-half-has-the-same-gap]
+                          @within-one-radius |
+                            lessOrEqualReal(
+                              abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                              mulReal(ONE_REAL, radius))
+                            [by rewrite half-size-doubles within-the-doubled-half]
+                          @one-times-the-radius |
+                            mulReal(ONE_REAL, radius) = radius
+                            [using polynomial(real)]
+                          @the-mean-is-near |
+                            lessOrEqualReal(
+                              abs(add(mul(HALF, sub(p, center)), mul(HALF, sub(q, center)))),
+                              radius)
+                            [by rewrite one-times-the-radius within-one-radius]
+                          @the-midpoint-is-near |
+                            lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+                            [by rewrite the-midpoint-offset the-mean-is-near]
+                        }
+                      @q-is-near-implies-the-midpoint-is-near |
+                        lessOrEqualReal(abs(sub(q, center)), radius) ->
+                        lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+                        [by discharge given-q-is-near]
+                    }
+                  @hypotheses-imply-the-midpoint-is-near |
+                    lessOrEqualReal(abs(sub(p, center)), radius) ->
+                    lessOrEqualReal(abs(sub(q, center)), radius) ->
+                    lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+                    [by discharge given-p-is-near]
+                }
+              @discharge-q |
+                forall q: Complex;
+                  lessOrEqualReal(abs(sub(p, center)), radius) ->
+                  lessOrEqualReal(abs(sub(q, center)), radius) ->
+                  lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+                [by generalize generalize-q]
+            }
+          @discharge-p |
+            forall p, q: Complex;
+              lessOrEqualReal(abs(sub(p, center)), radius) ->
+              lessOrEqualReal(abs(sub(q, center)), radius) ->
+              lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+            [by generalize generalize-p]
+        }
+      @discharge-radius |
+        forall radius: Real; forall p, q: Complex;
+          lessOrEqualReal(abs(sub(p, center)), radius) ->
+          lessOrEqualReal(abs(sub(q, center)), radius) ->
+          lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+        [by generalize generalize-radius]
+    }
+  @conclusion |
+    forall center: Complex; forall radius: Real; forall p, q: Complex;
+      lessOrEqualReal(abs(sub(p, center)), radius) ->
+      lessOrEqualReal(abs(sub(q, center)), radius) ->
+      lessOrEqualReal(abs(sub(midpoint(p, q), center)), radius)
+    [by generalize generalize-center]
+qed
