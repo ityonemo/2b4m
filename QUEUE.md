@@ -80,8 +80,8 @@ becomes the segment from `rho` to `rho + 2 pi i`, and `dz / (z - a)` becomes `du
     detour unchanged, while its size falls to zero. What is left is the integral of `z / (z - w)`,
     a shift to large `rho`, where it tends to `2 pi i`
 
-`exp` has its derivative (`std/complex/exp/derivative.b4m`). Still wanted: products and quotients of
-derivatives (`std/complex/continuity/derivative-rules.b4m` has differences).
+`exp` has its derivative (`std/complex/exp/derivative.b4m`), and the quotient above is differentiable off `w`
+(`std/complex/continuity/difference-quotient.b4m`). Next is its primitive.
 
 Whether the segment integral agrees with `contourIntegratesTo` (`std/complex/contour.b4m`) is a
 separate theorem. Nothing in this chain needs it. The scaling half of `integratesTo`'s linearity exists for a NONZERO
