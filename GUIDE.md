@@ -1265,12 +1265,12 @@ it is not mappable. The obligation itself is, read through the model that owes i
 // std/rational/polynomial.b4m — F[x] models a ring, and its ring axioms are theorems
 model RatPolyIsAFieldPoly {
   …
-  field_poly.PolyIsARing@general_ring.addZeroLeft <- addZeroLeft
+  field_poly.PolyIsARing@ring.addZeroLeft <- addZeroLeft
 }
 ```
 
 Write what follows the `@` as the left side of a `<-` in THAT model's block; it is resolved in that
-model's file, so this file need not import `general_ring`. The path nests, one model per layer,
+model's file, so this file need not import `ring`. The path nests, one model per layer,
 outermost first: `two.TwoIsOne@one.OneIsBase@base.opAssoc`. It is always a `<-`, and the fact is
 checked where the source proof cites the axiom, like any other discharge. Fixtures:
 `tests/cases/model/through/`.

@@ -57,25 +57,6 @@ admit readers `trustedCiteName`/`admitImport`). The last two were MISSING until 
 made `[using import(I) definition(N) f]` pass strict while failing `--fast`. The admit readers now cover it.
 A fifth re-derivation in `polycanon` is what this item needs, so expect the same trap.
 
-### 1(m). A follow-on from the monoid power
-
-- **A theorem used as a discharge does not cross a second model.** `std/ring/power.b4m` discharges
-  the monoid's right unit law with `mulOneRight`, a theorem. Under a model of the ring the engine
-  leaves that theorem in the ring's own sorts, and the source proof fails with "cites a fact the
-  model does not discharge"; mapping the theorem is refused as "model maps only axioms". The way
-  through in use is a `fact` alias at each layer, which the outer model may map. Where the
-  fact can be an AXIOM of the carrier instead, that is the better fix: the sequence carriers assume
-  only the entries of a built sequence and prove its product, so `std/peano/indexed.b4m` is modelled
-  axiom for axiom and composes. See whether `mulOneRight` has such a form before touching the engine
-  (`Context.composeModel`, `ByName.image`).
-
-  The second case: `std/ring/polynomial.b4m` proves by hand what any ring has (`addZeroRight`,
-  `addNegRight`, `negNeg`, `negAdd`, `addCancelRight`, `aSumCancelsItsRightSummand`,
-  `mulZeroRight`, the three negation-and-product laws). A model of `std/ring.b4m` at `Poly` gives
-  them inside that file, and then `std/field/polynomial.b4m` and `std/rational/polynomial.b4m` fail
-  with the same message, since the ring axioms of `R[x]` are theorems. `addLeftSwap` in
-  `std/field/polynomial.b4m` waits on the same thing.
-
 ## 2. Carathéodory / the chain rule
 
 **Blocked by: nothing.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
