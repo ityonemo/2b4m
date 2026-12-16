@@ -56,11 +56,10 @@ exact at every level: reversal, the four-way split, and affine functions all hol
 taken, so the descent owes no integrability.
 
 WHAT STEP 5b STILL NEEDS. Cauchy's theorem and formula speak of an integral, so the sums along a
-segment need a limit to name.
+segment need a limit to name. Uniform continuity along a segment is in `std/complex/segment.b4m`, whose
+`pointAlong(p, q, t)` parametrizes it: one delta serves every point of the segment.
 
-  - UNIFORM CONTINUITY on a segment, from Bolzano-Weierstrass (`std/real/bolzano-weierstrass.b4m`)
-    or a bisection; nothing in std states it
-  - the midpoint sums of a continuous function are then CAUCHY: refining one level changes each
+  - the midpoint sums of a continuous function are CAUCHY: refining one level changes each
     piece by the oscillation times its length. `aCauchySequenceConverges` gives the limit
   - the SEGMENT INTEGRAL as that limit, inheriting additivity, reversal and the length bound from
     the sums, and Goursat by uniqueness of limits
@@ -78,11 +77,11 @@ constant (`aConstantMultipleIntegratesToTheMultiple`, `std/complex/integral.b4m`
 monotonicity facts; the theorem is not proved, and should not be proved over that encoding,
 which does not recover the uncountable case.
 
-THE PROOF IS UNBLOCKED: the midpoint ordering is ℝ arithmetic; the recursive interval choice is
-two mutually recursive `oper`s (the state is a PAIR of reals, so Bolzano-Weierstrass's
-single-`Nat`-state `chain` does not transfer); the widths vanish by `aLimitFixedByAFactorIsZero`;
-the contradiction at the shared point reads `isOpen` once, for a ball, which
-`std/real/metric/open.b4m` has.
+THE PROOF IS AN INSTANCE of `aLocalPropertyHoldsOnTheInterval` (`std/real/interval-induction.b4m`): a
+property of intervals that joins and holds locally holds on the whole interval. "Finitely many members
+of the cover contain `[a, b]`" joins by taking both families, and holds locally because the member
+containing a point contains a ball round it (`isOpen`, `std/real/metric/open.b4m`). No bisection and no
+sequence of intervals is needed.
 
 THE STATEMENT'S VOCABULARY EXISTS. A cover is a set of open sets, and `std/collection.b4m` has
 the sort of sets of sets (`Collection`) with its union (`bigUnion`), over `std/set.b4m`'s
@@ -90,8 +89,7 @@ the sort of sets of sets (`Collection`) with its union (`bigUnion`), over `std/s
 open step is reaching `collection.b4m` at ℝ's points and restating the cover vocabulary over it;
 that route is untried.
 
-ORDER OF WORK: the cover vocabulary over `collection.b4m`, then the theorem. Proving the indexed
-version first would mean writing the bisection twice.
+ORDER OF WORK: the cover vocabulary over `collection.b4m`, then the theorem.
 
 WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
 from Bolzano-Weierstrass with no cover machinery at all.
