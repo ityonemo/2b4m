@@ -688,8 +688,56 @@ pub fn addTests(
     // symbol — rather than falling through to a bare sort mismatch in a file the author
     // never opened (PAINPOINTS.md).
     ctx.okSilent(&.{ "check", "tests/cases/model/composed/composed_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/model/composed/composed_missing_axiom_bad.b4m" }, "tests/cases/model/composed/inner.b4m:19:39: error: this step cites a fact the model does not discharge: it arrives over 'Mid', the model's SOURCE sort, while the proof is in 'Top'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges.\n");
+    ctx.fail(&.{ "check", "tests/cases/model/composed/composed_missing_axiom_bad.b4m" }, "tests/cases/model/composed/inner.b4m:19:39: error: this step cites a fact the model does not discharge: it arrives over 'Mid', the model's SOURCE sort, while the proof is in 'Top'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges. If it is a THEOREM that another model `N` discharges an axiom with, the obligation is `N@<that axiom> <- <local fact>`.\n");
     ctx.fail(&.{ "check", "tests/cases/model/composed/composed_missing_symbol_bad.b4m" }, "tests/cases/model/composed/middle.b4m:22:50: error: 'mop' is not mapped by the model: it still takes 'Mid', the model's SOURCE sort, while the proof is in 'Top'. Add its `:` mapping to the model block — a transferred proof may only mention symbols the model interprets.\n");
+    // AN OBLIGATION NAMED THROUGH THE MODEL THAT OWES IT (`Model@axiom <- fact`): a middle layer
+    // that discharges an axiom with a THEOREM leaves the outer model nothing to map, so the outer
+    // block names the obligation. One model deep, then nested two and three deep.
+    ctx.okSilent(&.{ "check", "tests/cases/model/through/one.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/through/two.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/through/three.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/through/four.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/through/schema_one.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/through/schema_two.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/model/through/three_missing_bad.b4m" },
+        \\tests/cases/model/through/three_missing_bad.b4m:16:7: error: lemma 'threeOpAssoc' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)
+        \\tests/cases/model/through/base.b4m:25:47: error: this step cites a fact the model does not discharge: it arrives over 'Two', the model's SOURCE sort, while the proof is in 'Three'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges. If it is a THEOREM that another model `N` discharges an axiom with, the obligation is `N@<that axiom> <- <local fact>`.
+
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/model/through/three_skips_a_model_bad.b4m" },
+        \\tests/cases/model/through/three_skips_a_model_bad.b4m:47:16: error: 'base' is not a theory imported by tests/cases/model/through/two.b4m
+
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/model/through/three_wrong_fact_bad.b4m" },
+        \\tests/cases/model/through/three_wrong_fact_bad.b4m:15:7: error: lemma 'threeOpAssoc' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)
+        \\tests/cases/model/through/base.b4m:23:20: error: regroupFour: step claims 'threeOp(threeOp(threeOp(a, b), c), d) = threeOp(threeOp(a, b), threeOp(c, d))' but instantiate derives 'threeOp(threeOp(a, b), threeOp(c, d)) = threeOp(threeOp(threeOp(a, b), c), d)'
+
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/model/through/two_colon_bad.b4m" },
+        \\tests/cases/model/through/two_colon_bad.b4m:11:7: error: lemma 'twoOpAssoc' is never cited in this file — a lemma is not exported, so nothing can reach it; cite it, make it a `theorem` (and add its `intheory` entry), or delete it (--draft relaxes this)
+        \\tests/cases/model/through/two_colon_bad.b4m:45:29: error: a 'Model@axiom' names an obligation, so it is discharged with '<-', not mapped with ':'
+        \\tests/cases/model/through/two_colon_bad.b4m:52:18: error: reference not found: model 'TwoIsOne'
+
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/model/through/two_not_a_model_bad.b4m" },
+        \\tests/cases/model/through/two_not_a_model_bad.b4m:46:3: error: 'one.oneOpRegroupFour' is not a model, so it owes no obligation
+
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/model/through/two_symbol_bad.b4m" },
+        \\tests/cases/model/through/two_symbol_bad.b4m:46:17: error: the model 'one.OneIsBase' discharges no 'base.op' — after the '@', write an obligation as the left side of a `<-` in that model's block spells it
+
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/model/through/schema_two_bad.b4m" },
+        \\tests/cases/model/through/schema_two_bad.b4m:31:53: error: 'twoStartIsMarked' discharges a schema, so it must itself be a schema (with a matching predicate parameter)
+
+        \\
+    );
     // ...and the case the above does NOT cover: the leaked guard sits on the accelerant's own
     // ABSTRACTED PARAM, not on a composite term, so closure recursion dead-ends. `paramGuards`
     // must emit it as an outermost antecedent — and must decide that by the param's sort UNDER

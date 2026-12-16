@@ -631,8 +631,8 @@ pub const Parser = struct {
         const ip = self.interner orelse return t;
         var tok = t;
         switch (t.tag) {
-            .identifier, .kebab_identifier, .at_label => {
-                const chars = self.source[t.start + @intFromBool(t.tag == .at_label) .. t.end];
+            .identifier, .kebab_identifier, .at_label, .at_path => {
+                const chars = self.source[t.start + @intFromBool(t.tag == .at_label or t.tag == .at_path) .. t.end];
                 if (std.mem.indexOfScalar(u8, chars, '.')) |i| {
                     if (std.mem.indexOfScalar(u8, chars[i + 1 ..], '.') != null) {
                         // diagnosed here (parse time) so resolution never has to re-inspect
@@ -647,7 +647,8 @@ pub const Parser = struct {
                         return tok;
                     };
                     // this token USES that namespace — whatever it resolves to downstream.
-                    _ = self.unused_imports.swapRemove(tok.qualifier);
+                    // (An `@ns.name` is spelled in the MODEL's file, so it uses no import here.)
+                    if (t.tag != .at_path) _ = self.unused_imports.swapRemove(tok.qualifier);
                     tok.name = ip.internString(chars[i + 1 ..]) catch {
                         self.intern_oom = true;
                         return tok;
@@ -2259,6 +2260,8 @@ pub const Parser = struct {
     ///   `<source> : <target> -| <closure>`   — OPER→refined-result: closure discharger
     ///                                           (`closed_operation`; single fact for now)
     ///   `<source> <- <localThm>`             — an axiom-obligation discharge (→ `obligations`)
+    ///   `<model>@<source> <- <localThm>`     — the same, for an obligation of the source theory's
+    ///                                           own model; `<source>` may itself be such a path
     /// A `<-` whose SOURCE is a definition block's symbol discharges its whole clause set
     /// arm-for-arm, and its TARGET must likewise be a definition block (see ModelTask).
     /// The PARENS/`- |` witness clauses are only valid on the `:` form (a symbol map); which of
@@ -2271,18 +2274,26 @@ pub const Parser = struct {
         var identifiers: std.ArrayList(ast.IdentMapping) = .empty;
         var obligations: std.ArrayList(ast.Mapping) = .empty;
         while (self.tok.tag != .r_brace) {
-            const source = try self.expect(.identifier);
+            var source = try self.expect(.identifier);
+            var through: std.ArrayList(Token) = .empty;
+            while (self.tok.tag == .at_path or self.tok.tag == .at_label) {
+                try through.append(self.arena, source);
+                const at = self.advance();
+                source = .{ .tag = .identifier, .start = at.start + 1, .end = at.end, .name = at.name, .qualifier = at.qualifier };
+            }
             const is_symbol = switch (self.tok.tag) {
                 .colon => true,
                 .obligation_arrow => false,
                 else => return self.fail("expected ':' (symbol/sort map) or '<-' (axiom-obligation discharge)", .{}),
             };
+            if (is_symbol and through.items.len != 0)
+                return self.fail("a 'Model@axiom' names an obligation, so it is discharged with '<-', not mapped with ':'", .{});
             _ = self.advance();
             const target = try self.expect(.identifier);
 
             if (!is_symbol) {
                 // OBLIGATION: `src <- localThm`.
-                try obligations.append(self.arena, .{ .source = source, .target = target });
+                try obligations.append(self.arena, .{ .through = try through.toOwnedSlice(self.arena), .source = source, .target = target });
                 continue;
             }
 

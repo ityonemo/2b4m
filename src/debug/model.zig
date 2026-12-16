@@ -128,7 +128,7 @@ const Query = struct {
         // declared surface is the file we already have.
         var theories: std.ArrayList([]const u8) = .empty;
         for (m.identifiers) |im| try self.noteQualifier(&theories, self.mappingOf(im).source);
-        for (m.obligations) |ob| try self.noteQualifier(&theories, ob.source);
+        for (m.obligations) |ob| try self.noteQualifier(&theories, obligationHead(ob));
 
         if (theories.items.len == 0) {
             try self.out.writeAll("  (maps nothing)\n");
@@ -141,7 +141,8 @@ const Query = struct {
         var mapped_idents: std.ArrayList([]const u8) = .empty;
         var mapped_facts: std.ArrayList([]const u8) = .empty;
         for (m.identifiers) |im| try mapped_idents.append(self.arena, self.text(self.mappingOf(im).source));
-        for (m.obligations) |ob| try mapped_facts.append(self.arena, self.text(ob.source));
+        // (a `Model@axiom` is an obligation of the theory's model, not a fact the theory declares)
+        for (m.obligations) |ob| if (ob.through.len == 0) try mapped_facts.append(self.arena, self.text(ob.source));
 
         // Everything the model names as a TARGET, plus the guard dischargers it nominates.
         // These are the model's own vocabulary, not source entities awaiting a mapping — and
@@ -192,8 +193,10 @@ const Query = struct {
                 try self.out.writeAll("\n");
             }
             for (m.obligations) |ob| {
-                const tail = self.qualifiedTail(ob.source, ns) orelse continue;
-                try self.out.print("    {s} <- {s}\n", .{ tail, self.text(ob.target) });
+                const head = obligationHead(ob);
+                const tail = self.qualifiedTail(head, ns) orelse continue;
+                const rest = if (ob.through.len == 0) "" else self.source[head.end..ob.source.end];
+                try self.out.print("    {s}{s} <- {s}\n", .{ tail, rest, self.text(ob.target) });
             }
 
             // The checklist: what the theory declares that this model never mentions.
@@ -269,6 +272,11 @@ const Query = struct {
             try self.out.print("{s} {s}", .{ if (i == 0) "" else ",", self.text(f) });
         }
         try self.out.writeAll("]");
+    }
+
+    /// The token that names the source theory: the axiom, or the outermost model of a `Model@axiom`.
+    fn obligationHead(ob: ast.Mapping) Token {
+        return if (ob.through.len == 0) ob.source else ob.through[0];
     }
 
     fn mappingOf(self: *Query, im: ast.IdentMapping) ast.Mapping {

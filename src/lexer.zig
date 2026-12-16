@@ -29,6 +29,8 @@ pub const Token = struct {
         /// `@` immediately followed by a (kebab-capable) name, no space. Marks a
         /// step DEFINITION; citations of the label stay bare (no `@`).
         at_label,
+        /// `@ns.name`: an obligation read through a model (`Model@ring.axiom` in a model block).
+        at_path,
         /// A SYNTHETIC token (never lexed) whose `.name` is a resolved SYMBOL's InternPool
         /// Index — a sort/const/oper/pred IDENTITY, not a name to look up. Delaboration
         /// (kernel term → AST) emits these so a term's symbols survive re-elaboration in any
@@ -117,6 +119,7 @@ pub const Token = struct {
                 .identifier => "identifier",
                 .kebab_identifier => "identifier",
                 .at_label => "@label",
+                .at_path => "@namespace.name",
                 .symbol => "symbol",
                 .keyword_theory => "theory",
                 .keyword_forward => "intheory",
@@ -334,6 +337,18 @@ pub const Lexer = struct {
                         else => break,
                     }
                 }
+                // a `.` before a name makes it a qualified `@ns.name`, which no label is.
+                if (self.index + 1 < src.len and src[self.index] == '.') switch (src[self.index + 1]) {
+                    'a'...'z', 'A'...'Z', '_' => {
+                        self.index += 1;
+                        while (self.index < src.len) : (self.index += 1) switch (src[self.index]) {
+                            'a'...'z', 'A'...'Z', '0'...'9', '_', '.' => {},
+                            else => break,
+                        };
+                        break :blk .at_path;
+                    },
+                    else => {},
+                };
                 break :blk .at_label;
             },
             '0'...'9' => blk: {
@@ -518,6 +533,8 @@ test "@label step-label sigil lexes as one token; lone @ is invalid" {
     const tok = lex.next();
     try std.testing.expectEqual(Token.Tag.at_label, tok.tag);
     try std.testing.expectEqualStrings("@case-lt", lex.source[tok.start..tok.end]);
+    // a qualified `@ns.name` is its own tag, so it can never be read as a step label
+    try expectTags("M@ring.assoc <-", &.{ .identifier, .at_path, .obligation_arrow });
     // a lone '@' with no following identifier is invalid
     try expectTags("@ x", &.{ .invalid, .identifier });
 }

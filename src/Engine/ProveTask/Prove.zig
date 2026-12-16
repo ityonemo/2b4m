@@ -1801,7 +1801,7 @@ fn bindSchemaArgsUnder(self: *Prove, e: *Elab, rs: ResolvedSchema, c: ast.Step.C
                 if (self.model != InternPool.Index.none and self.model != .universe) {
                     const want_ix: InternPool.Index = @enumFromInt(@intFromEnum(want));
                     if (@intFromEnum(self.ctx.interner.applyModel(self.model, want_ix)) == got_carrier) {
-                        return self.fail(Elab.exprLoc(arg_expr), "this step cites a fact the model does not discharge: it arrives over '{s}', the model's SOURCE sort, while the proof is in '{s}'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges.", .{
+                        return self.fail(Elab.exprLoc(arg_expr), "this step cites a fact the model does not discharge: it arrives over '{s}', the model's SOURCE sort, while the proof is in '{s}'. Add that fact's `<-` obligation to the model block — a transferred theorem may only cite source axioms the model discharges. If it is a THEOREM that another model `N` discharges an axiom with, the obligation is `N@<that axiom> <- <local fact>`.", .{
                             self.ctx.interner.sortName(@enumFromInt(@intFromEnum(want))), self.sortName(typed.sort),
                         });
                     }

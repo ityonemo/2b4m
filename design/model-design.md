@@ -51,6 +51,22 @@ per-instance proof with nothing to materialize from; and a `fact` ALIAS of a the
 supply lets each carrier's model pay it directly. Keeping them distinct means the block
 says which lines are *definitions of meaning* and which are *debts being paid*.
 
+### `Model@axiom` — an obligation the source theory's own model owes
+
+When the source theory `B` models `A` and discharges `A`'s axiom with a theorem, an outer model of
+`B` has nothing to map: the theorem is not mappable, yet a proof of `A` transferred through both
+models cites the axiom. The outer block names the obligation through the model that owes it,
+`b.BIsA@a.axiom <- fact`.
+
+The key is the one a transferred fact already has. A mapping is keyed by `(namespace, name)`, and
+`InternPool.namespaceThrough` gives the axiom's namespace as seen through `BIsA`; a longer path
+nests the models. Composing `outer ∘ inner` (`composeModelWith`) asks `outer` for that key first and
+follows `inner`'s own discharger only when there is none. `ModelTask.obligationThrough` resolves
+the path: each step in the file of the model before it, each model required to discharge the rest.
+The entry is keyed as an alias spelling, so `applyModel` never reads it as a mapping of the axiom
+itself. Guard witnesses (`tgt(f)`, `tgt -| f`) are not obligations with a name, so a path cannot
+reach them. Fixtures: `tests/cases/model/through/`.
+
 ### `definition` — a definition block discharges a definition block, arm for arm
 
 A multi-clause `oper f(…) => U: f(…) = …; f(…) = …` publishes one obligation per clause,

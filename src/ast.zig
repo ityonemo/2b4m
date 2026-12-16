@@ -1183,11 +1183,19 @@ pub const IdentMapping = union(enum) {
 ///                       sort or function/predicate to a local one.
 ///   `src <- localThm` — an AXIOM OBLIGATION discharge (`.obligation`): the local
 ///                       fact `localThm` discharges the source axiom `src`.
+///   `M@src <- localFact` — the same, for an axiom the source theory's OWN model `M` discharges:
+///                       `through` holds the models, outermost first, and `source` is the axiom
+///                       as the last model's block spells it.
 pub const Mapping = struct {
+    through: []const Token = &.{},
     source: Token,
     target: Token,
 
     fn render(self: Mapping, out: *Canvas, separator: []const u8) Error!void {
+        for (self.through) |model| {
+            try out.token(model);
+            try out.text("@");
+        }
         try out.token(self.source);
         try out.text(separator);
         try out.token(self.target);

@@ -146,6 +146,21 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         };
     }
     for (m.obligations) |mapping| {
+        if (mapping.through.len != 0) {
+            const owed = (try obligationThrough(self, h, task, task.file, mapping.through, mapping.source, &blocker)) orelse {
+                if (blocker) |b| return h.suspendOn(b);
+                return; // diagnosed
+            };
+            const tgt = (try resolveEntity(self, h, task.file, source, mapping.target, .fact, &blocker)) orelse continue;
+            if (self.interner.keyOf(owed.src) == .schema and self.interner.keyOf(tgt) != .schema)
+                return diagAt(self, task, mapping.target.start, "'{s}' discharges a schema, so it must itself be a schema (with a matching predicate parameter)", .{try tokText(self, mapping.target)});
+            const ts = try targetSpelling(self, h, task, mapping.target, &blocker);
+            // `.alias`: the entry answers for this obligation alone, never for the axiom's own
+            // declaration, which this model may not touch (`InternPool.applyModel`).
+            try lexical.append(self.arena, .{ .ns = owed.ns, .name = owed.name, .src = owed.src, .tgt = tgt, .tgt_ns = ts.ns, .tgt_name = ts.name, .src_root = .alias });
+            try self.recordModelDischarged(tgt);
+            continue;
+        }
         // the SHAPE of a `<-` discharge, likewise read off the declarations.
         // Non-zero once the SOURCE is known to be a definition block's symbol (set by the shape
         // check below, which already has the declaration in hand). Left zero for every other
@@ -268,6 +283,71 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
     // publish its Index into IdentKV under M's name; then record its define targets.
     const model_ix = try self.idents.publish(self.io, key, .{ .model = .{ .parent = .universe, .dischargers = try dischargers.toOwnedSlice(self.arena), .home = task.file, .lexical = try lexical.toOwnedSlice(self.arena) } });
     try self.recordModelDefineTargets(model_ix, define_targets.items);
+}
+
+/// The obligation a `Model@axiom` path names: the axiom, and the namespace it has as seen from
+/// the file the path starts in (`InternPool.namespaceThrough`).
+const Obligation = struct { ns: InternPool.Index, name: StrId, src: InternPool.Index };
+
+/// Resolve a path: `models[0]` is spelled in `file`, and everything after its `@` is spelled as
+/// that model's own block spells it, so it resolves in the model's file. Each model along the way
+/// must itself discharge the rest of the path. Null = blocked (see `blocker`) or diagnosed.
+fn obligationThrough(self: *Context, h: *Engine.Handle, task: ModelTask, file: InternPool.Index, models: []const Token, axiom: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?Obligation {
+    const spelled = models[0];
+    const decl = (try declaredAt(self, h, task, file, spelled, blocker)) orelse return null;
+    if (decl.decl.* != .model) {
+        try diagAt(self, task, spelled.start, "'{s}' is not a model, so it owes no obligation", .{try tokText(self, spelled)});
+        return null;
+    }
+    const published = self.idents.lookup(self.io, .{ .namespace = try self.interner.namespace(.universe, decl.file), .name = spelled.name }) orelse {
+        blocker.* = try h.rackIndexed(try ModelTask.new(self.arena, .{ .file = decl.file, .name = spelled.name, .loc = spelled.start, .loc_file = task.file }));
+        return null;
+    };
+    const model = switch (published) {
+        .done => |d| d.index,
+        .in_flight => |owner| {
+            if (owner == h.self_index) {
+                try diagAt(self, task, spelled.start, "the model '{s}' cannot name its own obligations", .{try tokText(self, spelled)});
+            } else blocker.* = owner;
+            return null;
+        },
+    };
+
+    var ns: InternPool.Index = undefined;
+    const rest = if (models.len > 1) models[1] else axiom;
+    if (models.len > 1) {
+        ns = ((try obligationThrough(self, h, task, decl.file, models[1..], axiom, blocker)) orelse return null).ns;
+    } else {
+        const ad = (try declaredAt(self, h, task, decl.file, axiom, blocker)) orelse return null;
+        ns = try self.interner.namespace(.universe, ad.file);
+    }
+    for (self.interner.keyOf(model).model.lexical) |e| {
+        if (e.ns != ns or e.name != axiom.name) continue;
+        switch (self.interner.keyOf(e.src)) {
+            .fact, .schema => return .{ .ns = try self.interner.namespaceThrough(model, ns), .name = e.name, .src = e.src },
+            else => {},
+        }
+    }
+    try diagAt(self, task, rest.start, "the model '{s}' discharges no '{s}' — after the '@', write an obligation as the left side of a `<-` in that model's block spells it", .{
+        try tokText(self, spelled), self.files.get(@intFromEnum(self.fileOf(task.file).?)).source[rest.start..axiom.end],
+    });
+    return null;
+}
+
+/// `mappingDecl`, with a missing import or name diagnosed at the token (which is always in the
+/// task's own file, even when it resolves in another one).
+fn declaredAt(self: *Context, h: *Engine.Handle, task: ModelTask, file: InternPool.Index, tok: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?MappingDecl {
+    if (tok.qualifier != InternPool.Index.none) {
+        const fid = self.fileOf(file) orelse return null;
+        const imported = self.declOf(fid, tok.qualifier);
+        if (imported == null or imported.?.* != .import) {
+            try diagAt(self, task, tok.start, "'{s}' is not a theory imported by {s}", .{ self.interner.stringBytes(tok.qualifier), self.files.get(@intFromEnum(fid)).path });
+            return null;
+        }
+    }
+    if (try mappingDecl(self, h, file, tok, blocker)) |d| return d;
+    if (blocker.* == null) try diagAt(self, task, tok.start, "reference not found: '{s}'", .{try tokText(self, tok)});
+    return null;
 }
 
 /// How many definition clauses the symbol `name` declares in `file` — found by probing the

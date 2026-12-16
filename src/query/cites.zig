@@ -358,8 +358,10 @@ fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Par
         .model => |m| {
             const owner = tokText(f.source, m.name);
             for (m.obligations) |o| {
-                const detail = tokText(f.source, o.source);
-                try note(arena, &out, o.source, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
+                const head = if (o.through.len == 0) o.source else o.through[0];
+                const detail = f.source[head.start..o.source.end];
+                // a `Model@axiom` is spelled in that model's file, whose own block is the citation.
+                if (o.through.len == 0) try note(arena, &out, o.source, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
                 try note(arena, &out, o.target, null, null, .{ .path = f.path, .line = 0, .kind = "model", .owner = owner, .detail = detail });
             }
             for (m.identifiers) |im| switch (im) {

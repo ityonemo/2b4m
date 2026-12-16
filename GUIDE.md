@@ -1163,7 +1163,8 @@ overloads. Two line forms, distinguished by operator:
 Using `:` on an axiom (or `<-` on a symbol) is a hard error — the two relations
 are distinct (interpretation vs. verification) and the syntax must say which you
 mean. A source *theorem* is not mappable at all (it materializes through the
-mapped axioms). To discharge an obligation with a theorem transferred through ANOTHER
+mapped axioms) — when the source theory uses such a theorem to discharge ANOTHER model's
+axiom, name that obligation instead, with `Model@axiom` (below). To discharge an obligation with a theorem transferred through ANOTHER
 model, forward it by hand: a one-line `lemma t: <stmt> [using model(Other) src.thm]`,
 then `src.ax <- t`.
 
@@ -1254,6 +1255,25 @@ model HGroup {
 This is the composition that layers `subgroup`-is-a-group onto `group`-is-a-group (see
 `tests/cases/model/model_subgroup_transfer.b4m`). The transfer stays a citable,
 greppable fact rather than being hidden inside the model block.
+
+**An obligation the source theory's own model discharged: `Model@axiom`.** Suppose `B` models
+`A` and pays `A`'s axiom with a THEOREM of `B`. A model of `B` that re-proves one of `A`'s
+theorems needs that axiom at its own sort, and has no name for it: `B`'s fact is a theorem, so
+it is not mappable. The obligation itself is, read through the model that owes it:
+
+```2b4m
+// std/rational/polynomial.b4m — F[x] models a ring, and its ring axioms are theorems
+model RatPolyIsAFieldPoly {
+  …
+  field_poly.PolyIsARing@general_ring.addZeroLeft <- addZeroLeft
+}
+```
+
+Write what follows the `@` as the left side of a `<-` in THAT model's block; it is resolved in that
+model's file, so this file need not import `general_ring`. The path nests, one model per layer,
+outermost first: `two.TwoIsOne@one.OneIsBase@base.opAssoc`. It is always a `<-`, and the fact is
+checked where the source proof cites the axiom, like any other discharge. Fixtures:
+`tests/cases/model/through/`.
 
 A model **may leave some axioms unmapped**. Citing a transferred theorem whose
 proof depends on an unmapped axiom is **rejected**: under the transfer the unmapped

@@ -1064,6 +1064,16 @@ pub fn namespace(self: *InternPool, model: Index, file: Index) std.mem.Allocator
     return self.intern(.{ .namespace = .{ .model = model, .file = file } });
 }
 
+/// `ns` SEEN THROUGH `model`: the namespace of an obligation that `model`'s block spells in `ns`,
+/// as an outer model names it (`Model@ring.axiom`). For a plain `ns` that is `(model, file)`,
+/// the namespace the model's transfers publish in. For an `ns` already seen through a model the
+/// two nest, outermost first; the nested pair is only an identity, and no name resolves in it.
+pub fn namespaceThrough(self: *InternPool, model: Index, ns: Index) std.mem.Allocator.Error!Index {
+    const inner = self.keyOf(ns).namespace;
+    const path = if (inner.model == .universe) model else try self.intern(.{ .model = .{ .parent = model, .home = inner.model } });
+    return self.namespace(path, inner.file);
+}
+
 /// The image this model gives the EXACT name `name` in namespace `ns`, or null if it says
 /// nothing about that spelling. THE resolution rule, in full: a model maps the `(namespace,
 /// name)` pairs its block writes, and nothing else — a spelling it never names resolves to
@@ -1179,7 +1189,7 @@ pub fn composeModelWith(self: *InternPool, io: std.Io, outer: Index, inner: Inde
             const seen = for (lexical.items) |have| {
                 if (have.ns == e.ns and have.name == e.name and have.src == e.src) break true;
             } else false;
-            if (!seen) try lexical.append(self.arena, .{ .ns = e.ns, .name = e.name, .src = e.src, .tgt = resolver.image(outer, e), .tgt_ns = .none, .tgt_name = .none, .src_root = e.src_root });
+            if (!seen) try lexical.append(self.arena, .{ .ns = e.ns, .name = e.name, .src = e.src, .tgt = try self.obligationImage(outer, inner, e) orelse resolver.image(outer, e), .tgt_ns = .none, .tgt_name = .none, .src_root = e.src_root });
         }
         if (cur == m.parent) break; // universe fixpoint
         cur = m.parent;
@@ -1187,6 +1197,13 @@ pub fn composeModelWith(self: *InternPool, io: std.Io, outer: Index, inner: Inde
     // `intern` synchronizes itself; no caller-held lock (see `write_lock`).
     _ = io;
     return self.intern(.{ .model = .{ .parent = outer, .dischargers = dischargers.items, .home = home, .lexical = lexical.items } });
+}
+
+/// What `outer` discharges the obligation `e` of `inner` with, when its block names that
+/// obligation (`Inner@ring.axiom <- fact`). Null when it does not: the image is then whatever
+/// `outer` makes of the fact `inner` itself discharged it with.
+fn obligationImage(self: *InternPool, outer: Index, inner: Index, e: Key.Lexical) std.mem.Allocator.Error!?Index {
+    return self.lexicalImageOf(outer, try self.namespaceThrough(inner, e.ns), e.name, e.src);
 }
 
 // -- model encoding (`[parent, home, discharger_count, …pairs, mapping_count, …quadruples]`) --
@@ -1542,7 +1559,8 @@ test "composeModel is exact function composition, at any depth, through a parent
     // symbols: any distinct Indexes serve (applyModel only compares sources). Each mapping
     // is written at some `(namespace, name)`; here one namespace and the source's own string
     // as its name.
-    const ns = try pool.internString("ns");
+    const file = try pool.intern(.{ .file = .{ .path = try pool.internString("ns") } });
+    const ns = try pool.namespace(.universe, file);
     const a = try pool.internString("a");
     const b = try pool.internString("b");
     const c = try pool.internString("c");
@@ -1593,6 +1611,12 @@ test "composeModel is exact function composition, at any depth, through a parent
 
     // structural interning: the same composition is the same model (stable namespace identity).
     try std.testing.expectEqual(composed, try pool.composeModel(io, outer, inner));
+    // AN OBLIGATION NAMED BY THE OUTER MODEL wins over the image of the inner's own discharger,
+    // and only under composition with the model it names.
+    const naming = try pool.intern(.{ .model = .{ .parent = outer, .lexical = &.{.{ .ns = try pool.namespaceThrough(inner, ns), .name = a, .src = a, .tgt = g, .tgt_ns = ns, .tgt_name = g, .src_root = .alias }} } });
+    try std.testing.expectEqual(g, pool.lexicalImageOf(try pool.composeModel(io, naming, inner), ns, a, a).?);
+    try std.testing.expectEqual(e, pool.lexicalImageOf(composed, ns, a, a).?);
+    try std.testing.expectEqual(a, pool.applyModel(naming, a));
     // composing with the universe on either side is the identity on the other.
     try std.testing.expectEqual(pool.applyModel(inner, c), pool.applyModel(try pool.composeModel(io, .universe, inner), c));
 }
