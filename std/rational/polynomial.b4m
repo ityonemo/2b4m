@@ -38,6 +38,8 @@ theory leading <<< "std/ring/polynomial/leading.b4m"
 sort Rat = rational.Rat
 sort Nat = peano.Nat
 
+oper monus = peano.monus
+
 const ZERO_NAT = peano.ZERO
 const ZERO_RAT = rational.ZERO
 
@@ -742,8 +744,6 @@ model RatPolyIsARingPoly {
   ring_poly.ZERO: ZERO
   ring_poly.ONE: ONE
   ring_mono.monomial <- monomial
-  ring_poly.monus <- monus
-  ring_poly.theCofactorIndex <- theCofactorIndex
   ring_poly.cappedRun <- cappedRun
   ring_poly.tripleTerm <- tripleTerm
   ring_poly.tripleRow <- tripleRow
@@ -1895,28 +1895,10 @@ proof
 qed
 
 // -- THE TRIPLE-PRODUCT HELPERS, FOR THE ASSOCIATIVITY TRANSFER ----------------------------
-// `std/field/polynomial-associativity.b4m` proves `polyMulIsAssociative` by a double-sum
-// exchange at the concrete triple family, and it inducts on five helper opers of its own. A
-// transfer RE-CHECKS the source proof, so ℚ[x] must declare each of them with its defining
-// clauses, exactly as it already does for `tailConvolution` and `segment`.
-//
-// That file uses nothing field-specific — `--axioms` on `polyMulIsAssociative` shows six
-// `std/field.b4m` axioms and every one is a RING axiom. Declaring the helpers here, rather
-// than relocating that development to `std/ring/polynomial*.b4m`, is the cheap route to the
-// same result, and it is the route the corpus already takes for the convolution helpers.
-// The index arithmetic, NAMED rather than subtracted — the ring proof carries a term's three
-// exponents and computes the cofactor index with these, so nothing here writes
-// `sub(sub(i,j),k)` and nothing owes a subtraction guard.
-
-oper monus(i: Nat, j: Nat) => Nat:
-  monus(i, ZERO_NAT) = i;
-  monus(i, j) = monus(peano.prev(i), peano.prev(j)) when i != ZERO_NAT and j != ZERO_NAT;
-  monus(ZERO_NAT, j) = ZERO_NAT when j != ZERO_NAT.
-  termination(peano): _, {monusIsGrounded, qmonusGrounded}, _
-oper theCofactorIndex(i: Nat, j: Nat, k: Nat) => Nat:
-  theCofactorIndex(i, j, ZERO_NAT) = monus(i, j);
-  theCofactorIndex(i, j, peano.succ(k)) = monus(monus(i, j), peano.succ(k)).
-  totality(peano): theCofactorIndexCovers
+// `std/ring/polynomial.b4m` proves `mulIsAssociative` by a double-sum exchange over a family of
+// triple sums. A transfer RE-CHECKS the source proof, so ℚ[x] declares each helper with its defining
+// clauses, as it does for `tailConvolution` and `segment`. The index arithmetic is `monus`, which is
+// total, so nothing here owes a subtraction guard.
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which the
 // l-value rule requires of a recursive definition — the descent must be readable on the RIGHT.
@@ -1934,7 +1916,7 @@ oper cappedRun(q: RatPoly, r: RatPoly, total: Nat, n: Nat) => Rat:
   termination(peano): _, {cappedRunIsGrounded, qcappedRunGrounded}
 oper tripleTerm(p: RatPoly, q: RatPoly, r: RatPoly, i: Nat, j: Nat, k: Nat) => Rat:
   tripleTerm(p, q, r, i, j, k) =
-      rational.mul(rational.mul(coeff(p, j), coeff(q, k)), coeff(r, theCofactorIndex(i, j, k))).
+      rational.mul(rational.mul(coeff(p, j), coeff(q, k)), coeff(r, monus(monus(i, j), k))).
 
 // The recursion descends by `peano.prev` rather than matching `peano.succ` on the left, which
 // the l-value rule requires of a recursive definition — the descent must be readable on the
@@ -2383,156 +2365,18 @@ proof
     [by generalize generalize-p]
 qed
 
-// The `succ` step: the definition descends by `prev` (the l-value rule keeps patterns off the
-// left), so this restates it at a successor, where `prevOfSucc` collapses the `prev`. Every
-// call site cites this theorem, not the clause, so the clause's `j != ZERO_NAT` guard never
-// reaches them.
-
-// The step: groundedness below `peano.succ(n)` gives it at `peano.succ(n)`. Either the predecessor `n`
-// is itself the base (the right disjunct fires) or the inductive hypothesis supplies it. The
-// riding exponents `j` and `k` take no part — the generated predicate does not mention them.
-lemma segmentReachesABaseFromAPredecessor:
-  forall n: Nat;
-    (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qsegmentGrounded(n)) ->
-    (forall q, r: RatPoly; forall j, k: Nat;
-       peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n)))
-proof
-  @the-generated-clause |
-    forall n3: Nat;
-      qsegmentGrounded(n3) iff (qsegmentGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
-    [by definition qsegmentGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-n |
-    fix n: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qsegmentGrounded(n) {
-          @inductive-hypothesis |
-            forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `peano.prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(n))`.
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @prev-of-succ-n-is-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @generalize-q |
-            fix q: RatPoly {
-              @generalize-r |
-                fix r: RatPoly {
-                  @generalize-j |
-                    fix j: Nat {
-                      @generalize-k |
-                        fix k: Nat {
-                          @given-succ-n-nonzero |
-                            assume peano.succ(n) != ZERO_NAT {
-                              @clause-at-the-successor |
-                                qsegmentGrounded(peano.succ(n)) iff
-                                (qsegmentGrounded(peano.prev(peano.succ(n))) or
-                                 peano.prev(peano.succ(n)) = ZERO_NAT)
-                                [using specialize the-generated-clause(peano.succ(n))]
-                              @clause-with-the-predecessor-collapsed |
-                                qsegmentGrounded(peano.succ(n)) iff
-                                (qsegmentGrounded(n) or n = ZERO_NAT)
-                                [by rewrite prev-of-succ-n-is-n clause-at-the-successor]
-                              @the-inductive-hypothesis-here |
-                                n != ZERO_NAT -> qsegmentGrounded(n)
-                                [using specialize inductive-hypothesis(q, r, j, k)]
-                              @conclusion-grounded-at-succ-n |
-                                qsegmentGrounded(peano.succ(n))
-                                [using tautology clause-with-the-predecessor-collapsed
-                                  the-inductive-hypothesis-here]
-                            }
-                          @conclusion-nonzero-gives-grounded |
-                            peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n))
-                            [by discharge given-succ-n-nonzero]
-                        }
-                      @discharge-k |
-                        forall k: Nat; peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n))
-                        [by generalize generalize-k]
-                    }
-                  @discharge-j |
-                    forall j, k: Nat; peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n))
-                    [by generalize generalize-j]
-                }
-              @discharge-r |
-                forall r: RatPoly; forall j, k: Nat;
-                  peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n))
-                [by generalize generalize-r]
-            }
-          @conclusion-grounded-for-every-argument |
-            forall q, r: RatPoly; forall j, k: Nat;
-              peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n))
-            [by generalize generalize-q]
-        }
-      @conclusion-the-step-at-n |
-        (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qsegmentGrounded(n)) ->
-        (forall q, r: RatPoly; forall j, k: Nat;
-           peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qsegmentGrounded(n)) ->
-      (forall q, r: RatPoly; forall j, k: Nat;
-         peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n)))
-    [by generalize generalize-n]
-qed
-
-// THE OBLIGATION. Induction on `n` — the length, and the only descent. The base is VACUOUS,
-// its antecedent `ZERO_NAT != ZERO_NAT` being false, and the step is the theorem above.
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma segmentIsGrounded:
   forall q, r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix q: RatPoly {
-      @generalize-r-at-zero |
-        fix r: RatPoly {
-          @generalize-j-at-zero |
-            fix j: Nat {
-              @generalize-k-at-zero |
-                fix k: Nat {
-                  @conclusion-vacuously-grounded |
-                    ZERO_NAT != ZERO_NAT -> qsegmentGrounded(ZERO_NAT)
-                    [using tautology zero-is-itself]
-                }
-              @discharge-k-at-zero |
-                forall k: Nat; ZERO_NAT != ZERO_NAT -> qsegmentGrounded(ZERO_NAT)
-                [by generalize generalize-k-at-zero]
-            }
-          @discharge-j-at-zero |
-            forall j, k: Nat; ZERO_NAT != ZERO_NAT -> qsegmentGrounded(ZERO_NAT)
-            [by generalize generalize-j-at-zero]
-        }
-      @discharge-r-at-zero |
-        forall r: RatPoly; forall j, k: Nat; ZERO_NAT != ZERO_NAT -> qsegmentGrounded(ZERO_NAT)
-        [by generalize generalize-r-at-zero]
-    }
-  @base-case |
-    forall q, r: RatPoly; forall j, k: Nat; ZERO_NAT != ZERO_NAT -> qsegmentGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-n |
+  @the-generated-clause |
     forall n: Nat;
-      (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qsegmentGrounded(n)) ->
-      (forall q, r: RatPoly; forall j, k: Nat;
-         peano.succ(n) != ZERO_NAT -> qsegmentGrounded(peano.succ(n)))
-    [by cite segmentReachesABaseFromAPredecessor]
-  @grounded-for-every-run-length |
-    forall n: Nat; forall q, r: RatPoly; forall j, k: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-    [using instantiation peano.induction(
-      (fun n: Nat =>
-         (forall q, r: RatPoly; forall j, k: Nat; n != ZERO_NAT -> qsegmentGrounded(n)))) base-case
-      induction-step-for-all-n]
+      qsegmentGrounded(n) iff (qsegmentGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition qsegmentGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => qsegmentGrounded(index)))
+      the-generated-clause]
   @generalize-q |
     fix q: RatPoly {
       @generalize-r |
@@ -2541,182 +2385,39 @@ proof
             fix j: Nat {
               @generalize-k |
                 fix k: Nat {
-                  @generalize-n |
-                    fix n: Nat {
-                      @grounded-at-n |
-                        forall q4, r4: RatPoly; forall j4, k4: Nat;
-                          n != ZERO_NAT -> qsegmentGrounded(n)
-                        [using specialize grounded-for-every-run-length(n)]
-                      @conclusion-grounded-here |
-                        n != ZERO_NAT -> qsegmentGrounded(n)
-                        [using specialize grounded-at-n(q, r, j, k)]
-                    }
-                  @discharge-n |
+                  @grounded-at-every-n |
                     forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
-                    [by generalize generalize-n]
+                    [using tautology grounded]
                 }
               @discharge-k |
-                forall k: Nat; forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
+                forall k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
                 [by generalize generalize-k]
             }
           @discharge-j |
-            forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
+            forall j, k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
             [by generalize generalize-j]
         }
       @discharge-r |
-        forall r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
+        forall r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
         [by generalize generalize-r]
     }
   @conclusion |
-    forall q, r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
+    forall q, r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qsegmentGrounded(n)
     [by generalize generalize-q]
 qed
 
-// The step: groundedness below `peano.succ(n)` gives it at `peano.succ(n)`. Either the predecessor `n`
-// is itself the base (the right disjunct fires) or the inductive hypothesis supplies it. The
-// riding exponents `j` and `k` take no part — the generated predicate does not mention them.
-lemma rsegmentReachesABaseFromAPredecessor:
-  forall n: Nat;
-    (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)) ->
-    (forall q, r: RatPoly; forall j, k: Nat;
-       peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n)))
-proof
-  @the-generated-clause |
-    forall n3: Nat;
-      qrsegmentGrounded(n3) iff (qrsegmentGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
-    [by definition qrsegmentGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-n |
-    fix n: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qrsegmentGrounded(n) {
-          @inductive-hypothesis |
-            forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `peano.prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(n))`.
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @prev-of-succ-n-is-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @generalize-q |
-            fix q: RatPoly {
-              @generalize-r |
-                fix r: RatPoly {
-                  @generalize-j |
-                    fix j: Nat {
-                      @generalize-k |
-                        fix k: Nat {
-                          @given-succ-n-nonzero |
-                            assume peano.succ(n) != ZERO_NAT {
-                              @clause-at-the-successor |
-                                qrsegmentGrounded(peano.succ(n)) iff
-                                (qrsegmentGrounded(peano.prev(peano.succ(n))) or
-                                 peano.prev(peano.succ(n)) = ZERO_NAT)
-                                [using specialize the-generated-clause(peano.succ(n))]
-                              @clause-with-the-predecessor-collapsed |
-                                qrsegmentGrounded(peano.succ(n)) iff
-                                (qrsegmentGrounded(n) or n = ZERO_NAT)
-                                [by rewrite prev-of-succ-n-is-n clause-at-the-successor]
-                              @the-inductive-hypothesis-here |
-                                n != ZERO_NAT -> qrsegmentGrounded(n)
-                                [using specialize inductive-hypothesis(q, r, j, k)]
-                              @conclusion-grounded-at-succ-n |
-                                qrsegmentGrounded(peano.succ(n))
-                                [using tautology clause-with-the-predecessor-collapsed
-                                  the-inductive-hypothesis-here]
-                            }
-                          @conclusion-nonzero-gives-grounded |
-                            peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n))
-                            [by discharge given-succ-n-nonzero]
-                        }
-                      @discharge-k |
-                        forall k: Nat; peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n))
-                        [by generalize generalize-k]
-                    }
-                  @discharge-j |
-                    forall j, k: Nat; peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n))
-                    [by generalize generalize-j]
-                }
-              @discharge-r |
-                forall r: RatPoly; forall j, k: Nat;
-                  peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n))
-                [by generalize generalize-r]
-            }
-          @conclusion-grounded-for-every-argument |
-            forall q, r: RatPoly; forall j, k: Nat;
-              peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n))
-            [by generalize generalize-q]
-        }
-      @conclusion-the-step-at-n |
-        (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)) ->
-        (forall q, r: RatPoly; forall j, k: Nat;
-           peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)) ->
-      (forall q, r: RatPoly; forall j, k: Nat;
-         peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n)))
-    [by generalize generalize-n]
-qed
-
-// THE OBLIGATION. Induction on `n` — the length, and the only descent. The base is VACUOUS,
-// its antecedent `ZERO_NAT != ZERO_NAT` being false, and the step is the theorem above.
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma rsegmentIsGrounded:
   forall q, r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix q: RatPoly {
-      @generalize-r-at-zero |
-        fix r: RatPoly {
-          @generalize-j-at-zero |
-            fix j: Nat {
-              @generalize-k-at-zero |
-                fix k: Nat {
-                  @conclusion-vacuously-grounded |
-                    ZERO_NAT != ZERO_NAT -> qrsegmentGrounded(ZERO_NAT)
-                    [using tautology zero-is-itself]
-                }
-              @discharge-k-at-zero |
-                forall k: Nat; ZERO_NAT != ZERO_NAT -> qrsegmentGrounded(ZERO_NAT)
-                [by generalize generalize-k-at-zero]
-            }
-          @discharge-j-at-zero |
-            forall j, k: Nat; ZERO_NAT != ZERO_NAT -> qrsegmentGrounded(ZERO_NAT)
-            [by generalize generalize-j-at-zero]
-        }
-      @discharge-r-at-zero |
-        forall r: RatPoly; forall j, k: Nat; ZERO_NAT != ZERO_NAT -> qrsegmentGrounded(ZERO_NAT)
-        [by generalize generalize-r-at-zero]
-    }
-  @base-case |
-    forall q, r: RatPoly; forall j, k: Nat; ZERO_NAT != ZERO_NAT -> qrsegmentGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-n |
+  @the-generated-clause |
     forall n: Nat;
-      (forall q2, r2: RatPoly; forall j2, k2: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)) ->
-      (forall q, r: RatPoly; forall j, k: Nat;
-         peano.succ(n) != ZERO_NAT -> qrsegmentGrounded(peano.succ(n)))
-    [by cite rsegmentReachesABaseFromAPredecessor]
-  @grounded-for-every-run-length |
-    forall n: Nat; forall q, r: RatPoly; forall j, k: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-    [using instantiation peano.induction(
-      (fun n: Nat =>
-         (forall q, r: RatPoly; forall j, k: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)))) base-case
-      induction-step-for-all-n]
+      qrsegmentGrounded(n) iff (qrsegmentGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition qrsegmentGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded((fun index: Nat => qrsegmentGrounded(index)))
+      the-generated-clause]
   @generalize-q |
     fix q: RatPoly {
       @generalize-r |
@@ -2725,196 +2426,48 @@ proof
             fix j: Nat {
               @generalize-k |
                 fix k: Nat {
-                  @generalize-n |
-                    fix n: Nat {
-                      @grounded-at-n |
-                        forall q4, r4: RatPoly; forall j4, k4: Nat;
-                          n != ZERO_NAT -> qrsegmentGrounded(n)
-                        [using specialize grounded-for-every-run-length(n)]
-                      @conclusion-grounded-here |
-                        n != ZERO_NAT -> qrsegmentGrounded(n)
-                        [using specialize grounded-at-n(q, r, j, k)]
-                    }
-                  @discharge-n |
+                  @grounded-at-every-n |
                     forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
-                    [by generalize generalize-n]
+                    [using tautology grounded]
                 }
               @discharge-k |
-                forall k: Nat; forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
+                forall k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
                 [by generalize generalize-k]
             }
           @discharge-j |
-            forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
+            forall j, k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
             [by generalize generalize-j]
         }
       @discharge-r |
-        forall r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
+        forall r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
         [by generalize generalize-r]
     }
   @conclusion |
-    forall q, r: RatPoly; forall j, k: Nat; forall n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
+    forall q, r: RatPoly; forall j, k, n: Nat; n != ZERO_NAT -> qrsegmentGrounded(n)
     [by generalize generalize-q]
 qed
 
-// The successor step: the definition descends by `peano.prev`, so this restates it at a
-// successor, where `prevOfSucc` collapses all three `peano.prev`s at once — one rewrite, since
-// they are the same term. Every call site cites this theorem rather than the clause, so the
-// clause's `k != peano.ZERO_RAT` guard never reaches them.
-
-// -- the TERMINATION obligation for `evalUpTo` ------------------------------------------------
-//
-// `termination(peano):` names `evalUpToIsGrounded`, and the checker SYNTHESIZES the statement it
-// must have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall p: RatPoly; forall x: Rat; forall k: peano.Nat;
-//       k != peano.ZERO -> evalUpToRatPolyGrounded(k)
-//
-// `evalUpToRatPolyGrounded` is GENERATED from the arm's one recursive call site, a disjunction of that
-// call grounded with its argument hitting the terminating arm's pattern:
-//
-//     evalUpToRatPolyGrounded(k) iff
-//       (evalUpToRatPolyGrounded(peano.prev(k)) or peano.prev(k) = peano.ZERO)
-//
-// The two non-descending binders (`p`, `x`) ride along untouched; only `k` descends.
-
-// Strategy: the step of an induction on the term count. At `peano.succ(k)` the predecessor is `k`,
-// so either `k = peano.ZERO_RAT` and the base disjunct fires outright, or the inductive hypothesis
-// applies at `k`. `tautology` picks whichever holds.
-lemma evalUpToReachesABaseFromAPredecessor:
-  forall k: peano.Nat;
-    (forall p2: RatPoly; forall x2: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)) ->
-    (forall p: RatPoly; forall x: Rat;
-       peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k)))
-proof
-  @the-generated-clause |
-    forall k3: peano.Nat;
-      evalUpToRatPolyGrounded(k3) iff
-      (evalUpToRatPolyGrounded(peano.prev(k3)) or peano.prev(k3) = peano.ZERO)
-    [by definition evalUpToRatPolyGrounded]
-  @prev-undoes-successor |
-    forall n: peano.Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: peano.Nat; peano.succ(n) != peano.ZERO
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: peano.Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2: RatPoly; forall x2: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k) {
-          @inductive-hypothesis |
-            forall p2: RatPoly; forall x2: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `peano.prev` is guarded, so this must precede every term writing
-          // `peano.prev(peano.succ(k))`.
-          @succ-k-is-nonzero |
-            peano.succ(k) != peano.ZERO
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-successor(k)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-x |
-                fix x: Rat {
-                  @given-succ-k-nonzero |
-                    assume peano.succ(k) != peano.ZERO {
-                      @clause-at-p-x-and-succ-k |
-                        evalUpToRatPolyGrounded(peano.succ(k)) iff
-                        (evalUpToRatPolyGrounded(peano.prev(peano.succ(k))) or
-                         peano.prev(peano.succ(k)) = peano.ZERO)
-                        [using specialize the-generated-clause(peano.succ(k))]
-                      @clause-with-the-predecessor-collapsed |
-                        evalUpToRatPolyGrounded(peano.succ(k)) iff
-                        (evalUpToRatPolyGrounded(k) or k = peano.ZERO)
-                        [by rewrite prev-of-succ-k-is-k clause-at-p-x-and-succ-k]
-                      @the-inductive-hypothesis-at-p-and-x |
-                        k != peano.ZERO -> evalUpToRatPolyGrounded(k)
-                        [using specialize inductive-hypothesis(p, x)]
-                      @conclusion-grounded-at-succ-k |
-                        evalUpToRatPolyGrounded(peano.succ(k))
-                        [using tautology clause-with-the-predecessor-collapsed
-                          the-inductive-hypothesis-at-p-and-x]
-                    }
-                  @nonzero-implies-grounded-at-succ-k |
-                    peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k))
-                    [by discharge given-succ-k-nonzero]
-                }
-              @discharge-x |
-                forall x: Rat; peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k))
-                [by generalize generalize-x]
-            }
-          @conclusion-for-all-p-and-x |
-            forall p: RatPoly; forall x: Rat;
-              peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2: RatPoly; forall x2: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)) ->
-        (forall p: RatPoly; forall x: Rat;
-           peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: peano.Nat;
-      (forall p2: RatPoly; forall x2: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)) ->
-      (forall p: RatPoly; forall x: Rat;
-         peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k)))
-    [by generalize generalize-k]
-qed
-
-// Strategy: `peano.induction` on the term count. The base is VACUOUS — at k = peano.ZERO the
-// antecedent demands `peano.ZERO_RAT != peano.ZERO_RAT` — so every bit of content is in the step above.
+// `termination(peano)`: the recursion descends by one on `k`; every other argument rides along.
 lemma evalUpToIsGrounded:
   forall p: RatPoly; forall x: Rat; forall k: peano.Nat;
     k != peano.ZERO -> evalUpToRatPolyGrounded(k)
 proof
-  @zero-is-itself |
-    peano.ZERO = peano.ZERO
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-x-at-zero |
-        fix x: Rat {
-          @conclusion-vacuously-grounded-at-zero |
-            peano.ZERO != peano.ZERO -> evalUpToRatPolyGrounded(peano.ZERO)
-            [using tautology zero-is-itself]
-        }
-      @discharge-x-at-zero |
-        forall x: Rat; peano.ZERO != peano.ZERO -> evalUpToRatPolyGrounded(peano.ZERO)
-        [by generalize generalize-x-at-zero]
-    }
-  @base-case |
-    forall p: RatPoly; forall x: Rat;
-      peano.ZERO != peano.ZERO -> evalUpToRatPolyGrounded(peano.ZERO)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
+  @the-generated-clause |
     forall k: peano.Nat;
-      (forall p2: RatPoly; forall x2: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)) ->
-      (forall p: RatPoly; forall x: Rat;
-         peano.succ(k) != peano.ZERO -> evalUpToRatPolyGrounded(peano.succ(k)))
-    [by cite evalUpToReachesABaseFromAPredecessor]
-  @grounded-for-every-term-count |
-    forall k: peano.Nat; forall p: RatPoly; forall x: Rat;
-      k != peano.ZERO -> evalUpToRatPolyGrounded(k)
-    [using instantiation peano.induction(
-      (fun k: peano.Nat =>
-         (forall p: RatPoly; forall x: Rat; k != peano.ZERO -> evalUpToRatPolyGrounded(k))))
-      base-case induction-step-for-all-k]
+      evalUpToRatPolyGrounded(k) iff
+      (evalUpToRatPolyGrounded(peano.prev(k)) or peano.prev(k) = peano.ZERO)
+    [by definition evalUpToRatPolyGrounded]
+  @grounded |
+    forall k: peano.Nat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: peano.Nat => evalUpToRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-x |
         fix x: Rat {
-          @generalize-k |
-            fix k: peano.Nat {
-              @grounded-at-p-x-and-k |
-                k != peano.ZERO -> evalUpToRatPolyGrounded(k)
-                [using specialize grounded-for-every-term-count(k, p, x)]
-            }
-          @discharge-k |
+          @grounded-at-every-k |
             forall k: peano.Nat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)
-            [by generalize generalize-k]
+            [using tautology grounded]
         }
       @discharge-x |
         forall x: Rat; forall k: peano.Nat; k != peano.ZERO -> evalUpToRatPolyGrounded(k)
@@ -3021,176 +2574,29 @@ proof
     [by generalize generalize-p]
 qed
 
-// TERMINATION for `clearedSum`. The generated predicate transcribes the one recursive call
-// site, with the terminating arm's pattern as its base alternative:
-//
-//     clearedSumRatPolyGrounded(k) iff (clearedSumRatPolyGrounded(peano.prev(k)) or peano.prev(k) = NAT_ZERO)
-//
-// `p`, `numerator` and `denominator` ride through — only the bound `k` descends — so the induction is on `k`.
-
-// The step: groundedness below `peano.succ(k)` gives it at `peano.succ(k)`. Either the predecessor `k` is
-// itself the base (the right disjunct fires) or the inductive hypothesis supplies it.
-lemma clearedSumReachesABaseFromAPredecessor:
-  forall k: peano.Nat;
-    (forall p2: RatPoly; forall numerator2, denominator2: Rat;
-       k != ZERO_NAT -> clearedSumRatPolyGrounded(k)) ->
-    (forall p: RatPoly; forall numerator, denominator: Rat;
-       peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k)))
-proof
-  @the-generated-clause |
-    forall k3: peano.Nat;
-      clearedSumRatPolyGrounded(k3) iff
-      (clearedSumRatPolyGrounded(peano.prev(k3)) or peano.prev(k3) = ZERO_NAT)
-    [by definition clearedSumRatPolyGrounded]
-  @prev-undoes-succ |
-    forall n: peano.Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: peano.Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: peano.Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2: RatPoly; forall numerator2, denominator2: Rat;
-            k != ZERO_NAT -> clearedSumRatPolyGrounded(k) {
-          @inductive-hypothesis |
-            forall p2: RatPoly; forall numerator2, denominator2: Rat;
-              k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so these precede every term writing `peano.prev(peano.succ(k))`.
-          @succ-k-is-nonzero |
-            peano.succ(k) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-numerator |
-                fix numerator: Rat {
-                  @generalize-denominator |
-                    fix denominator: Rat {
-                      @given-succ-k-nonzero |
-                        assume peano.succ(k) != ZERO_NAT {
-                          @clause-at-the-successor |
-                            clearedSumRatPolyGrounded(peano.succ(k)) iff
-                            (clearedSumRatPolyGrounded(peano.prev(peano.succ(k))) or
-                             peano.prev(peano.succ(k)) = ZERO_NAT)
-                            [using specialize the-generated-clause(peano.succ(k))]
-                          @clause-with-the-predecessor-collapsed |
-                            clearedSumRatPolyGrounded(peano.succ(k)) iff
-                            (clearedSumRatPolyGrounded(k) or k = ZERO_NAT)
-                            [by rewrite prev-of-succ-k-is-k clause-at-the-successor]
-                          @the-inductive-hypothesis-here |
-                            k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
-                            [using specialize inductive-hypothesis(p, numerator, denominator)]
-                          @conclusion-grounded-at-the-successor |
-                            clearedSumRatPolyGrounded(peano.succ(k))
-                            [using tautology clause-with-the-predecessor-collapsed
-                              the-inductive-hypothesis-here]
-                        }
-                      @conclusion-nonzero-gives-grounded |
-                        peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k))
-                        [by discharge given-succ-k-nonzero]
-                    }
-                  @discharge-denominator |
-                    forall denominator: Rat;
-                      peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k))
-                    [by generalize generalize-denominator]
-                }
-              @discharge-numerator |
-                forall numerator, denominator: Rat;
-                  peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k))
-                [by generalize generalize-numerator]
-            }
-          @conclusion-grounded-for-every-argument |
-            forall p: RatPoly; forall numerator, denominator: Rat;
-              peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k))
-            [by generalize generalize-p]
-        }
-      @conclusion-the-step-at-k |
-        (forall p2: RatPoly; forall numerator2, denominator2: Rat;
-           k != ZERO_NAT -> clearedSumRatPolyGrounded(k)) ->
-        (forall p: RatPoly; forall numerator, denominator: Rat;
-           peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: peano.Nat;
-      (forall p2: RatPoly; forall numerator2, denominator2: Rat;
-         k != ZERO_NAT -> clearedSumRatPolyGrounded(k)) ->
-      (forall p: RatPoly; forall numerator, denominator: Rat;
-         peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k)))
-    [by generalize generalize-k]
-qed
-
-// THE OBLIGATION. Induction on `k`; the base is VACUOUS, its antecedent `ZERO_NAT != ZERO_NAT` being
-// false, and the step is the theorem above.
+// `termination(peano)`: the recursion descends by one on `k`; every other argument rides along.
 lemma clearedSumIsGrounded:
   forall p: RatPoly; forall numerator, denominator: Rat; forall k: peano.Nat;
     k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-numerator-at-zero |
-        fix numerator: Rat {
-          @generalize-denominator-at-zero |
-            fix denominator: Rat {
-              @conclusion-vacuously-grounded |
-                ZERO_NAT != ZERO_NAT -> clearedSumRatPolyGrounded(ZERO_NAT)
-                [using tautology zero-is-itself]
-            }
-          @discharge-denominator-at-zero |
-            forall denominator: Rat; ZERO_NAT != ZERO_NAT -> clearedSumRatPolyGrounded(ZERO_NAT)
-            [by generalize generalize-denominator-at-zero]
-        }
-      @discharge-numerator-at-zero |
-        forall numerator, denominator: Rat;
-          ZERO_NAT != ZERO_NAT -> clearedSumRatPolyGrounded(ZERO_NAT)
-        [by generalize generalize-numerator-at-zero]
-    }
-  @base-case |
-    forall p: RatPoly; forall numerator, denominator: Rat;
-      ZERO_NAT != ZERO_NAT -> clearedSumRatPolyGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
+  @the-generated-clause |
     forall k: peano.Nat;
-      (forall p2: RatPoly; forall numerator2, denominator2: Rat;
-         k != ZERO_NAT -> clearedSumRatPolyGrounded(k)) ->
-      (forall p: RatPoly; forall numerator, denominator: Rat;
-         peano.succ(k) != ZERO_NAT -> clearedSumRatPolyGrounded(peano.succ(k)))
-    [by cite clearedSumReachesABaseFromAPredecessor]
-  @grounded-for-every-bound |
-    forall k: peano.Nat; forall p: RatPoly; forall numerator, denominator: Rat;
-      k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
-    [using instantiation peano.induction(
-      (fun k: peano.Nat =>
-         (forall p: RatPoly; forall numerator, denominator: Rat;
-            k != ZERO_NAT -> clearedSumRatPolyGrounded(k)))) base-case induction-step-for-all-k]
+      clearedSumRatPolyGrounded(k) iff
+      (clearedSumRatPolyGrounded(peano.prev(k)) or peano.prev(k) = ZERO_NAT)
+    [by definition clearedSumRatPolyGrounded]
+  @grounded |
+    forall k: peano.Nat; k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: peano.Nat => clearedSumRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-numerator |
         fix numerator: Rat {
           @generalize-denominator |
             fix denominator: Rat {
-              @generalize-k |
-                fix k: peano.Nat {
-                  @grounded-at-k |
-                    forall p4: RatPoly; forall numerator4, denominator4: Rat;
-                      k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
-                    [using specialize grounded-for-every-bound(k)]
-                  @conclusion-grounded-here |
-                    k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
-                    [using specialize grounded-at-k(p, numerator, denominator)]
-                }
-              @discharge-k |
+              @grounded-at-every-k |
                 forall k: peano.Nat; k != ZERO_NAT -> clearedSumRatPolyGrounded(k)
-                [by generalize generalize-k]
+                [using tautology grounded]
             }
           @discharge-denominator |
             forall denominator: Rat; forall k: peano.Nat;
@@ -3208,174 +2614,27 @@ proof
     [by generalize generalize-p]
 qed
 
-// The `peano.succ` step: the definition descends by `peano.prev`, so this restates it at a
-// successor, where `prevOfSucc` collapses all three `peano.prev(peano.succ(n))` sites in one
-// rewrite. Every call site below cites this theorem, not the clause, so the clause's guard
-// never reaches them.
-
-// -- the capped run's TERMINATION obligation ----------------------------------------------
-//
-// `termination(peano):` names `cappedRunIsGrounded`, and the checker SYNTHESIZES the statement it
-// must have: the recursive arm's own guard at the declaration's parameters. The generated
-// `qcappedRunGrounded` transcribes the single call site, with the terminating arm's pattern as its base
-// alternative:
-//
-//     qcappedRunGrounded(n) iff (qcappedRunGrounded(peano.prev(n)) or peano.prev(n) = NAT_ZERO)
-//
-// `q`, `r` and `total` ride through untouched; only `n` descends, so the induction is on `n` alone.
-
-// The step: groundedness below `peano.succ(n)` gives it at `peano.succ(n)`. Either the predecessor `n` is
-// itself the base (the right disjunct fires) or the inductive hypothesis supplies it.
-lemma cappedRunReachesABaseFromAPredecessor:
-  forall n: Nat;
-    (forall q2, r2: RatPoly; forall total2: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)) ->
-    (forall q, r: RatPoly; forall total: Nat;
-       peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n)))
-proof
-  @the-generated-clause |
-    forall n3: Nat;
-      qcappedRunGrounded(n3) iff (qcappedRunGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
-    [by definition qcappedRunGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-n |
-    fix n: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall q2, r2: RatPoly; forall total2: Nat; n != ZERO_NAT -> qcappedRunGrounded(n) {
-          @inductive-hypothesis |
-            forall q2, r2: RatPoly; forall total2: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `peano.prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(n))`.
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @prev-of-succ-n-is-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @generalize-q |
-            fix q: RatPoly {
-              @generalize-r |
-                fix r: RatPoly {
-                  @generalize-total |
-                    fix total: Nat {
-                      @given-succ-n-nonzero |
-                        assume peano.succ(n) != ZERO_NAT {
-                          @clause-at-the-successor |
-                            qcappedRunGrounded(peano.succ(n)) iff
-                            (qcappedRunGrounded(peano.prev(peano.succ(n))) or
-                             peano.prev(peano.succ(n)) = ZERO_NAT)
-                            [using specialize the-generated-clause(peano.succ(n))]
-                          @clause-with-the-predecessor-collapsed |
-                            qcappedRunGrounded(peano.succ(n)) iff
-                            (qcappedRunGrounded(n) or n = ZERO_NAT)
-                            [by rewrite prev-of-succ-n-is-n clause-at-the-successor]
-                          @the-inductive-hypothesis-here |
-                            n != ZERO_NAT -> qcappedRunGrounded(n)
-                            [using specialize inductive-hypothesis(q, r, total)]
-                          @conclusion-grounded-at-succ-n |
-                            qcappedRunGrounded(peano.succ(n))
-                            [using tautology clause-with-the-predecessor-collapsed
-                              the-inductive-hypothesis-here]
-                        }
-                      @conclusion-nonzero-gives-grounded |
-                        peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n))
-                        [by discharge given-succ-n-nonzero]
-                    }
-                  @discharge-total |
-                    forall total: Nat;
-                      peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n))
-                    [by generalize generalize-total]
-                }
-              @discharge-r |
-                forall r: RatPoly; forall total: Nat;
-                  peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n))
-                [by generalize generalize-r]
-            }
-          @conclusion-grounded-for-every-argument |
-            forall q, r: RatPoly; forall total: Nat;
-              peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n))
-            [by generalize generalize-q]
-        }
-      @conclusion-the-step-at-n |
-        (forall q2, r2: RatPoly; forall total2: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)) ->
-        (forall q, r: RatPoly; forall total: Nat;
-           peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall q2, r2: RatPoly; forall total2: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)) ->
-      (forall q, r: RatPoly; forall total: Nat;
-         peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n)))
-    [by generalize generalize-n]
-qed
-
-// THE OBLIGATION. Induction on `n`; the base is VACUOUS, its antecedent `ZERO_NAT != ZERO_NAT` being
-// false, and the step is the theorem above.
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma cappedRunIsGrounded:
   forall q, r: RatPoly; forall total, n: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix q: RatPoly {
-      @generalize-r-at-zero |
-        fix r: RatPoly {
-          @generalize-total-at-zero |
-            fix total: Nat {
-              @conclusion-vacuously-grounded |
-                ZERO_NAT != ZERO_NAT -> qcappedRunGrounded(ZERO_NAT)
-                [using tautology zero-is-itself]
-            }
-          @discharge-total-at-zero |
-            forall total: Nat; ZERO_NAT != ZERO_NAT -> qcappedRunGrounded(ZERO_NAT)
-            [by generalize generalize-total-at-zero]
-        }
-      @discharge-r-at-zero |
-        forall r: RatPoly; forall total: Nat; ZERO_NAT != ZERO_NAT -> qcappedRunGrounded(ZERO_NAT)
-        [by generalize generalize-r-at-zero]
-    }
-  @base-case |
-    forall q, r: RatPoly; forall total: Nat; ZERO_NAT != ZERO_NAT -> qcappedRunGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-n |
+  @the-generated-clause |
     forall n: Nat;
-      (forall q2, r2: RatPoly; forall total2: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)) ->
-      (forall q, r: RatPoly; forall total: Nat;
-         peano.succ(n) != ZERO_NAT -> qcappedRunGrounded(peano.succ(n)))
-    [by cite cappedRunReachesABaseFromAPredecessor]
-  @grounded-for-every-run-length |
-    forall n: Nat; forall q, r: RatPoly; forall total: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)
-    [using instantiation peano.induction(
-      (fun n: Nat =>
-         (forall q, r: RatPoly; forall total: Nat; n != ZERO_NAT -> qcappedRunGrounded(n))))
-      base-case induction-step-for-all-n]
+      qcappedRunGrounded(n) iff (qcappedRunGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition qcappedRunGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => qcappedRunGrounded(index))) the-generated-clause]
   @generalize-q |
     fix q: RatPoly {
       @generalize-r |
         fix r: RatPoly {
           @generalize-total |
             fix total: Nat {
-              @generalize-n |
-                fix n: Nat {
-                  @grounded-at-n |
-                    forall q4, r4: RatPoly; forall total4: Nat;
-                      n != ZERO_NAT -> qcappedRunGrounded(n)
-                    [using specialize grounded-for-every-run-length(n)]
-                  @conclusion-grounded-here |
-                    n != ZERO_NAT -> qcappedRunGrounded(n)
-                    [using specialize grounded-at-n(q, r, total)]
-                }
-              @discharge-n |
+              @grounded-at-every-n |
                 forall n: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)
-                [by generalize generalize-n]
+                [using tautology grounded]
             }
           @discharge-total |
             forall total, n: Nat; n != ZERO_NAT -> qcappedRunGrounded(n)
@@ -3390,511 +2649,57 @@ proof
     [by generalize generalize-q]
 qed
 
-// The successor step: the definition descends by `prev`, so this restates it at a successor,
-// where `prevOfSucc` collapses both `prev`s in one rewrite (they are the same term). Every
-// call site cites this theorem rather than the clause, so the clause's `n != ZERO_NAT` guard
-// never reaches them.
-
-// The successor step: the definition descends by `prev`, so this restates it at a successor,
-// where `prevOfSucc` collapses all three `prev`s in one rewrite (they are the same term). Every
-// call site cites this theorem rather than the clause.
-
-// The successor step: one `rewrite` collapses the single `peano.prev(peano.succ(n))` the
-// clause writes; the anti-diagonal's length argument is already `peano.succ(n)` in both forms
-// and needs nothing. Every call site cites this theorem rather than the clause.
-
-// The successor step: the definition descends by `prev` on `m`, so this restates it at a
-// successor there, where `prevOfSucc` collapses all three `prev`s in one rewrite. Every call
-// site cites this theorem rather than the clause.
-
-// -- the TERMINATION obligation for `monus` ------------------------------------------------
-//
-// `termination(peano):` names `monusIsGrounded`, and the checker SYNTHESIZES the statement it
-// must have — the recursive arm's own guard implying the generated predicate. The predicate
-// itself is generated from the arm's call sites, one conjunct per site, each a disjunction of
-// that call grounded with its arguments hitting a terminating arm's pattern. Those base
-// disjuncts let the recursion bottom out, and all three are needed: `j` running out fires the
-// third, `i` running out first fires the second.
-
-// Strategy: induction on the SECOND argument. The one subtlety is that `peano.prev(i) != ZERO_NAT`
-// does NOT follow from `i != ZERO_NAT` (take i = 1), so the inductive hypothesis is not
-// applicable at `peano.prev(i)` — and need not be, since that is exactly the case the second
-// disjunct covers. `tautology` picks whichever disjunct holds.
-lemma monusReachesABaseFromAPredecessor:
-  forall k: Nat;
-    (forall i2: Nat; (i2 != ZERO_NAT and k != ZERO_NAT) -> qmonusGrounded(i2, k)) ->
-    (forall i: Nat;
-       (i != ZERO_NAT and peano.succ(k) != ZERO_NAT) -> qmonusGrounded(i, peano.succ(k)))
-proof
-  @the-generated-clause |
-    forall i3: Nat; forall j3: Nat;
-      qmonusGrounded(i3, j3) iff
-      (qmonusGrounded(peano.prev(i3), peano.prev(j3)) or
-       peano.prev(i3) = ZERO_NAT or
-       peano.prev(j3) = ZERO_NAT)
-    [by definition qmonusGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall i2: Nat; (i2 != ZERO_NAT and k != ZERO_NAT) -> qmonusGrounded(i2, k) {
-          @inductive-hypothesis |
-            forall i2: Nat; (i2 != ZERO_NAT and k != ZERO_NAT) -> qmonusGrounded(i2, k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so this must precede every term writing `peano.prev(peano.succ(k))`.
-          @succ-k-is-nonzero |
-            peano.succ(k) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-i |
-            fix i: Nat {
-              @given-i-nonzero-and-succ-k-nonzero |
-                assume i != ZERO_NAT and peano.succ(k) != ZERO_NAT {
-                  @i-is-nonzero-and-so-is-succ-k |
-                    i != ZERO_NAT and peano.succ(k) != ZERO_NAT
-                    [by hypothesis given-i-nonzero-and-succ-k-nonzero]
-                  @i-is-nonzero |
-                    i != ZERO_NAT
-                    [by and_lhs i-is-nonzero-and-so-is-succ-k]
-                  @clause-at-i-and-succ-k |
-                    qmonusGrounded(i, peano.succ(k)) iff
-                    (qmonusGrounded(peano.prev(i), peano.prev(peano.succ(k))) or
-                     peano.prev(i) = ZERO_NAT or
-                     peano.prev(peano.succ(k)) = ZERO_NAT)
-                    [using specialize the-generated-clause(i, peano.succ(k))]
-                  @clause-with-the-predecessor-collapsed |
-                    qmonusGrounded(i, peano.succ(k)) iff
-                    (qmonusGrounded(peano.prev(i), k) or peano.prev(i) = ZERO_NAT or k = ZERO_NAT)
-                    [by rewrite prev-of-succ-k-is-k clause-at-i-and-succ-k]
-                  @the-inductive-hypothesis-at-the-predecessor |
-                    (peano.prev(i) != ZERO_NAT and k != ZERO_NAT) ->
-                    qmonusGrounded(peano.prev(i), k)
-                    [using specialize inductive-hypothesis(peano.prev(i))]
-                  @conclusion-grounded-at-succ-k |
-                    qmonusGrounded(i, peano.succ(k))
-                    [using tautology clause-with-the-predecessor-collapsed
-                      the-inductive-hypothesis-at-the-predecessor]
-                }
-              @nonzero-implies-grounded-at-succ-k |
-                (i != ZERO_NAT and peano.succ(k) != ZERO_NAT) -> qmonusGrounded(i, peano.succ(k))
-                [by discharge given-i-nonzero-and-succ-k-nonzero]
-            }
-          @conclusion-for-all-i |
-            forall i: Nat;
-              (i != ZERO_NAT and peano.succ(k) != ZERO_NAT) -> qmonusGrounded(i, peano.succ(k))
-            [by generalize generalize-i]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall i2: Nat; (i2 != ZERO_NAT and k != ZERO_NAT) -> qmonusGrounded(i2, k)) ->
-        (forall i: Nat;
-           (i != ZERO_NAT and peano.succ(k) != ZERO_NAT) -> qmonusGrounded(i, peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: Nat;
-      (forall i2: Nat; (i2 != ZERO_NAT and k != ZERO_NAT) -> qmonusGrounded(i2, k)) ->
-      (forall i: Nat;
-         (i != ZERO_NAT and peano.succ(k) != ZERO_NAT) -> qmonusGrounded(i, peano.succ(k)))
-    [by generalize generalize-k]
-qed
-
-// Strategy: `peano.induction` on the second argument. The base is VACUOUS — at j = NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so all the content is in the step above.
-lemma monusIsGrounded:
-  forall i: Nat; forall j: Nat; (i != ZERO_NAT and j != ZERO_NAT) -> qmonusGrounded(i, j)
-proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binder is opened before the
-  // vacuous antecedent can be refuted inside it.
-  @base-case-proof |
-    fix i: Nat {
-      @conclusion-vacuously-grounded-at-zero |
-        (i != ZERO_NAT and ZERO_NAT != ZERO_NAT) -> qmonusGrounded(i, ZERO_NAT)
-        [using tautology zero-is-itself]
-    }
-  @base-case |
-    forall i: Nat; (i != ZERO_NAT and ZERO_NAT != ZERO_NAT) -> qmonusGrounded(i, ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall i2: Nat; (i2 != ZERO_NAT and k != ZERO_NAT) -> qmonusGrounded(i2, k)) ->
-      (forall i: Nat;
-         (i != ZERO_NAT and peano.succ(k) != ZERO_NAT) -> qmonusGrounded(i, peano.succ(k)))
-    [by cite monusReachesABaseFromAPredecessor]
-  @grounded-for-every-second-argument |
-    forall j: Nat; forall i: Nat; (i != ZERO_NAT and j != ZERO_NAT) -> qmonusGrounded(i, j)
-    [using instantiation peano.induction(
-      (fun j: Nat => (forall i: Nat; (i != ZERO_NAT and j != ZERO_NAT) -> qmonusGrounded(i, j))))
-      base-case induction-step-for-all-k]
-  @generalize-i |
-    fix i: Nat {
-      @generalize-j |
-        fix j: Nat {
-          @grounded-at-j-and-i |
-            (i != ZERO_NAT and j != ZERO_NAT) -> qmonusGrounded(i, j)
-            [using specialize grounded-for-every-second-argument(j, i)]
-        }
-      @discharge-j |
-        forall j: Nat; (i != ZERO_NAT and j != ZERO_NAT) -> qmonusGrounded(i, j)
-        [by generalize generalize-j]
-    }
-  @conclusion |
-    forall i: Nat; forall j: Nat; (i != ZERO_NAT and j != ZERO_NAT) -> qmonusGrounded(i, j)
-    [by generalize generalize-i]
-qed
-
-// -- convolutionRatPoly's TERMINATION obligation ------------------------------------------
-//
-// The checker GENERATES the predicate from the recursive arm's one call site:
-//
-//     convolutionRatPolyGrounded(m) iff
-//       (convolutionRatPolyGrounded(peano.prev(m))
-//        or peano.prev(m) = NAT_ZERO)
-//
-// The `peano.prev(m) = ZERO_NAT` disjunct is the base — the NAT_ZERO arm is the only terminating
-// one — and it is what lets the recursion bottom out. The ASCENDING `j` costs nothing: it
-// rides along untouched, because termination asks only whether the DESCENT reaches a base.
-
-// Strategy: the inductive step on the descending index. At `succ(k)` the clause's `prev`
-// collapses to `k`, leaving either `k = ZERO_NAT` (base disjunct) or the hypothesis at `k`;
-// `tautology` picks whichever holds. The ascending index is read at `succ(j)`.
-lemma convolutionReachesZeroFromAPredecessor:
-  forall k: Nat;
-    (forall p2: RatPoly; forall q2: RatPoly; forall j2: Nat;
-       k != ZERO_NAT -> convolutionRatPolyGrounded(k)) ->
-    (forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-       peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k)))
-proof
-  @the-generated-clause |
-    forall m3: Nat;
-      convolutionRatPolyGrounded(m3) iff
-      (convolutionRatPolyGrounded(peano.prev(m3)) or peano.prev(m3) = ZERO_NAT)
-    [by definition convolutionRatPolyGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2: RatPoly; forall q2: RatPoly; forall j2: Nat;
-            k != ZERO_NAT -> convolutionRatPolyGrounded(k) {
-          @inductive-hypothesis |
-            forall p2: RatPoly; forall q2: RatPoly; forall j2: Nat;
-              k != ZERO_NAT -> convolutionRatPolyGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so the guard fact precedes every term writing `peano.prev(succ(k))`.
-          @succ-k-is-nonzero |
-            peano.succ(k) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-q |
-                fix q: RatPoly {
-                  @generalize-j |
-                    fix j: Nat {
-                      @clause-at-succ-k |
-                        convolutionRatPolyGrounded(peano.succ(k)) iff
-                        (convolutionRatPolyGrounded(peano.prev(peano.succ(k))) or
-                         peano.prev(peano.succ(k)) = ZERO_NAT)
-                        [using specialize the-generated-clause(peano.succ(k))]
-                      @clause-with-the-predecessor-collapsed |
-                        convolutionRatPolyGrounded(peano.succ(k)) iff
-                        (convolutionRatPolyGrounded(k) or k = ZERO_NAT)
-                        [by rewrite prev-of-succ-k-is-k clause-at-succ-k]
-                      @the-inductive-hypothesis-at-the-raised-index |
-                        k != ZERO_NAT -> convolutionRatPolyGrounded(k)
-                        [using specialize inductive-hypothesis(p, q, peano.succ(j))]
-                      @grounded-at-succ-k |
-                        convolutionRatPolyGrounded(peano.succ(k))
-                        [using tautology clause-with-the-predecessor-collapsed
-                          the-inductive-hypothesis-at-the-raised-index]
-                      @conclusion-nonzero-implies-grounded |
-                        peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k))
-                        [using tautology grounded-at-succ-k]
-                    }
-                  @discharge-j |
-                    forall j: Nat;
-                      peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k))
-                    [by generalize generalize-j]
-                }
-              @discharge-q |
-                forall q: RatPoly; forall j: Nat;
-                  peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k))
-                [by generalize generalize-q]
-            }
-          @conclusion-for-all-polynomials |
-            forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-              peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2: RatPoly; forall q2: RatPoly; forall j2: Nat;
-           k != ZERO_NAT -> convolutionRatPolyGrounded(k)) ->
-        (forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-           peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: Nat;
-      (forall p2: RatPoly; forall q2: RatPoly; forall j2: Nat;
-         k != ZERO_NAT -> convolutionRatPolyGrounded(k)) ->
-      (forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-         peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k)))
-    [by generalize generalize-k]
-qed
-
-// Strategy: `peano.induction` on the descending index. The base is VACUOUS — at NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so all the content is in the step above.
+// `termination(peano)`: the recursion descends by one on `m`; every other argument rides along.
 lemma convolutionIsGrounded:
   forall p: RatPoly; forall q: RatPoly; forall j: Nat; forall m: Nat;
     m != ZERO_NAT -> convolutionRatPolyGrounded(m)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-q-at-zero |
-        fix q: RatPoly {
-          @generalize-j-at-zero |
-            fix j: Nat {
-              @conclusion-vacuously-grounded-at-zero |
-                ZERO_NAT != ZERO_NAT -> convolutionRatPolyGrounded(ZERO_NAT)
-                [using tautology zero-is-itself]
-            }
-          @discharge-j-at-zero |
-            forall j: Nat; ZERO_NAT != ZERO_NAT -> convolutionRatPolyGrounded(ZERO_NAT)
-            [by generalize generalize-j-at-zero]
-        }
-      @discharge-q-at-zero |
-        forall q: RatPoly; forall j: Nat;
-          ZERO_NAT != ZERO_NAT -> convolutionRatPolyGrounded(ZERO_NAT)
-        [by generalize generalize-q-at-zero]
-    }
-  @base-case |
-    forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-      ZERO_NAT != ZERO_NAT -> convolutionRatPolyGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall p2: RatPoly; forall q2: RatPoly; forall j2: Nat;
-         k != ZERO_NAT -> convolutionRatPolyGrounded(k)) ->
-      (forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-         peano.succ(k) != ZERO_NAT -> convolutionRatPolyGrounded(peano.succ(k)))
-    [by cite convolutionReachesZeroFromAPredecessor]
-  @grounded-for-every-descending-index |
-    forall m: Nat; forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-      m != ZERO_NAT -> convolutionRatPolyGrounded(m)
-    [using instantiation peano.induction(
-      (fun m: Nat =>
-         (forall p: RatPoly; forall q: RatPoly; forall j: Nat;
-            m != ZERO_NAT -> convolutionRatPolyGrounded(m)))) base-case induction-step-for-all-k]
+  @the-generated-clause |
+    forall m: Nat;
+      convolutionRatPolyGrounded(m) iff
+      (convolutionRatPolyGrounded(peano.prev(m)) or peano.prev(m) = ZERO_NAT)
+    [by definition convolutionRatPolyGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => convolutionRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-q |
         fix q: RatPoly {
           @generalize-j |
             fix j: Nat {
-              @generalize-m |
-                fix m: Nat {
-                  @grounded-at-these-indices |
-                    m != ZERO_NAT -> convolutionRatPolyGrounded(m)
-                    [using specialize grounded-for-every-descending-index(m, p, q, j)]
-                }
-              @discharge-m |
+              @grounded-at-every-m |
                 forall m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
-                [by generalize generalize-m]
+                [using tautology grounded]
             }
           @discharge-j |
-            forall j: Nat; forall m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
+            forall j, m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
             [by generalize generalize-j]
         }
       @discharge-q |
-        forall q: RatPoly; forall j: Nat; forall m: Nat;
-          m != ZERO_NAT -> convolutionRatPolyGrounded(m)
+        forall q: RatPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p: RatPoly; forall q: RatPoly; forall j: Nat; forall m: Nat;
-      m != ZERO_NAT -> convolutionRatPolyGrounded(m)
+    forall p, q: RatPoly; forall j, m: Nat; m != ZERO_NAT -> convolutionRatPolyGrounded(m)
     [by generalize generalize-p]
 qed
 
-// -- qtailConvolution's TERMINATION obligation ---------------------------------------------
-//
-// The generated predicate transcribes the recursive arm's one call site, with the NAT_ZERO arm's
-// pattern as its base alternative:
-//
-//   qtailConvolutionGrounded(j) iff
-//     (qtailConvolutionGrounded(peano.prev(j)) or peano.prev(j) = NAT_ZERO)
-//
-// The `peano.prev(j) = ZERO_NAT` disjunct is the base — the NAT_ZERO arm is the only terminating one, and it
-// narrows the THIRD slot — and it is what lets the recursion bottom out.
-//
-// Note what the ASCENDING `m` costs: nothing, exactly as `convolution`'s ascending `j` cost
-// nothing. It rides along in both the predicate and the obligation, because termination asks
-// only whether the DESCENT reaches a base.
-
-// Strategy: the inductive step on the descending index. At `peano.succ(k)` the generated clause's
-// `prev` collapses to `k`, leaving either `k = ZERO_NAT` (the base disjunct fires) or the
-// inductive hypothesis at `k`. `tautology` picks whichever holds. The ascending `m` is
-// specialized at `peano.succ(m)`, which is where the hypothesis has to be read.
-lemma tailConvolutionReachesZeroFromAPredecessor:
-  forall k: Nat;
-    (forall p2: RatPoly; forall q2: RatPoly; forall m2: Nat;
-       k != ZERO_NAT -> qtailConvolutionGrounded(k)) ->
-    (forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-       peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k)))
-proof
-  @the-generated-clause |
-    forall j3: Nat;
-      qtailConvolutionGrounded(j3) iff
-      (qtailConvolutionGrounded(peano.prev(j3)) or peano.prev(j3) = ZERO_NAT)
-    [by definition qtailConvolutionGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-k |
-    fix k: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2: RatPoly; forall q2: RatPoly; forall m2: Nat;
-            k != ZERO_NAT -> qtailConvolutionGrounded(k) {
-          @inductive-hypothesis |
-            forall p2: RatPoly; forall q2: RatPoly; forall m2: Nat;
-              k != ZERO_NAT -> qtailConvolutionGrounded(k)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so BOTH of these precede every term writing `peano.prev(peano.succ(k))`:
-          // the guard fact first, then the collapse.
-          @succ-k-is-nonzero |
-            peano.succ(k) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(k)]
-          @prev-of-succ-k-is-k |
-            peano.prev(peano.succ(k)) = k
-            [using specialize prev-undoes-succ(k)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-q |
-                fix q: RatPoly {
-                  @generalize-m |
-                    fix m: Nat {
-                      @clause-at-succ-k |
-                        qtailConvolutionGrounded(peano.succ(k)) iff
-                        (qtailConvolutionGrounded(peano.prev(peano.succ(k))) or
-                         peano.prev(peano.succ(k)) = ZERO_NAT)
-                        [using specialize the-generated-clause(peano.succ(k))]
-                      @clause-with-the-predecessor-collapsed |
-                        qtailConvolutionGrounded(peano.succ(k)) iff
-                        (qtailConvolutionGrounded(k) or k = ZERO_NAT)
-                        [by rewrite prev-of-succ-k-is-k clause-at-succ-k]
-                      @the-inductive-hypothesis-at-the-raised-index |
-                        k != ZERO_NAT -> qtailConvolutionGrounded(k)
-                        [using specialize inductive-hypothesis(p, q, peano.succ(m))]
-                      @grounded-at-succ-k |
-                        qtailConvolutionGrounded(peano.succ(k))
-                        [using tautology clause-with-the-predecessor-collapsed
-                          the-inductive-hypothesis-at-the-raised-index]
-                      @conclusion-nonzero-implies-grounded |
-                        peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k))
-                        [using tautology grounded-at-succ-k]
-                    }
-                  @discharge-m |
-                    forall m: Nat;
-                      peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k))
-                    [by generalize generalize-m]
-                }
-              @discharge-q |
-                forall q: RatPoly; forall m: Nat;
-                  peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k))
-                [by generalize generalize-q]
-            }
-          @conclusion-for-all-polynomials |
-            forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-              peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2: RatPoly; forall q2: RatPoly; forall m2: Nat;
-           k != ZERO_NAT -> qtailConvolutionGrounded(k)) ->
-        (forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-           peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall k: Nat;
-      (forall p2: RatPoly; forall q2: RatPoly; forall m2: Nat;
-         k != ZERO_NAT -> qtailConvolutionGrounded(k)) ->
-      (forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-         peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k)))
-    [by generalize generalize-k]
-qed
-
-// Strategy: `peano.induction` on the descending index. The base is VACUOUS — at j = NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so all the content is in the step above.
+// `termination(peano)`: the recursion descends by one on `j`; every other argument rides along.
 lemma tailConvolutionIsGrounded:
   forall p: RatPoly; forall q: RatPoly; forall j: Nat; forall m: Nat;
     j != ZERO_NAT -> qtailConvolutionGrounded(j)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-q-at-zero |
-        fix q: RatPoly {
-          @generalize-m-at-zero |
-            fix m: Nat {
-              @conclusion-vacuously-grounded-at-zero |
-                ZERO_NAT != ZERO_NAT -> qtailConvolutionGrounded(ZERO_NAT)
-                [using tautology zero-is-itself]
-            }
-          @discharge-m-at-zero |
-            forall m: Nat; ZERO_NAT != ZERO_NAT -> qtailConvolutionGrounded(ZERO_NAT)
-            [by generalize generalize-m-at-zero]
-        }
-      @discharge-q-at-zero |
-        forall q: RatPoly; forall m: Nat; ZERO_NAT != ZERO_NAT -> qtailConvolutionGrounded(ZERO_NAT)
-        [by generalize generalize-q-at-zero]
-    }
-  @base-case |
-    forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-      ZERO_NAT != ZERO_NAT -> qtailConvolutionGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-k |
-    forall k: Nat;
-      (forall p2: RatPoly; forall q2: RatPoly; forall m2: Nat;
-         k != ZERO_NAT -> qtailConvolutionGrounded(k)) ->
-      (forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-         peano.succ(k) != ZERO_NAT -> qtailConvolutionGrounded(peano.succ(k)))
-    [by cite tailConvolutionReachesZeroFromAPredecessor]
-  @grounded-for-every-descending-index |
-    forall j: Nat; forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-      j != ZERO_NAT -> qtailConvolutionGrounded(j)
-    [using instantiation peano.induction(
-      (fun j: Nat =>
-         (forall p: RatPoly; forall q: RatPoly; forall m: Nat;
-            j != ZERO_NAT -> qtailConvolutionGrounded(j)))) base-case induction-step-for-all-k]
+  @the-generated-clause |
+    forall j: Nat;
+      qtailConvolutionGrounded(j) iff
+      (qtailConvolutionGrounded(peano.prev(j)) or peano.prev(j) = ZERO_NAT)
+    [by definition qtailConvolutionGrounded]
+  @grounded |
+    forall j: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => qtailConvolutionGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-q |
@@ -3903,216 +2708,40 @@ proof
             fix j: Nat {
               @generalize-m |
                 fix m: Nat {
-                  @grounded-at-these-indices |
+                  @grounded-at-j |
                     j != ZERO_NAT -> qtailConvolutionGrounded(j)
-                    [using specialize grounded-for-every-descending-index(j, p, q, m)]
+                    [using specialize grounded(j)]
                 }
               @discharge-m |
                 forall m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
                 [by generalize generalize-m]
             }
           @discharge-j |
-            forall j: Nat; forall m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
+            forall j, m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
             [by generalize generalize-j]
         }
       @discharge-q |
-        forall q: RatPoly; forall j: Nat; forall m: Nat;
-          j != ZERO_NAT -> qtailConvolutionGrounded(j)
+        forall q: RatPoly; forall j, m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
         [by generalize generalize-q]
     }
   @conclusion |
-    forall p: RatPoly; forall q: RatPoly; forall j: Nat; forall m: Nat;
-      j != ZERO_NAT -> qtailConvolutionGrounded(j)
+    forall p, q: RatPoly; forall j, m: Nat; j != ZERO_NAT -> qtailConvolutionGrounded(j)
     [by generalize generalize-p]
 qed
 
-// -- the TERMINATION obligation for `tripleRow` -------------------------------------------
-//
-// `termination(peano):` names `tripleRowIsGrounded`, and the checker SYNTHESIZES the statement
-// it must have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall p, q, r: RatPoly; forall i, j, n: Nat; n != NAT_ZERO -> tripleRowRatPolyGrounded(n)
-//
-// `tripleRowRatPolyGrounded` is GENERATED from the arm's one recursive call site, a disjunction of
-// that call grounded with its argument hitting the terminating arm's pattern:
-//
-//     tripleRowRatPolyGrounded(n) iff
-//       (tripleRowRatPolyGrounded(peano.prev(n)) or peano.prev(n) = NAT_ZERO)
-//
-// Five of the six binders ride along untouched; only `n` descends, so this is `evalUpTo`'s
-// shape with more scaffolding and no more mathematics.
-
-// Strategy: the step of an induction on the row length. At `peano.succ(n)` the predecessor is `n`, so
-// either `n = ZERO_NAT` and the base disjunct fires outright, or the inductive hypothesis applies
-// at `n`. `tautology` picks whichever holds.
-lemma tripleRowReachesABaseFromAPredecessor:
-  forall n: Nat;
-    (forall p2, q2, r2: RatPoly; forall i2, j2: Nat;
-       n != ZERO_NAT -> tripleRowRatPolyGrounded(n)) ->
-    (forall p, q, r: RatPoly; forall i, j: Nat;
-       peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n)))
-proof
-  @the-generated-clause |
-    forall n3: Nat;
-      tripleRowRatPolyGrounded(n3) iff
-      (tripleRowRatPolyGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
-    [by definition tripleRowRatPolyGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-n |
-    fix n: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2, q2, r2: RatPoly; forall i2, j2: Nat;
-            n != ZERO_NAT -> tripleRowRatPolyGrounded(n) {
-          @inductive-hypothesis |
-            forall p2, q2, r2: RatPoly; forall i2, j2: Nat;
-              n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(n))`.
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @prev-of-succ-n-is-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-q |
-                fix q: RatPoly {
-                  @generalize-r |
-                    fix r: RatPoly {
-                      @generalize-i |
-                        fix i: Nat {
-                          @generalize-j |
-                            fix j: Nat {
-                              @given-succ-n-nonzero |
-                                assume peano.succ(n) != ZERO_NAT {
-                                  @clause-at-the-successor |
-                                    tripleRowRatPolyGrounded(peano.succ(n)) iff
-                                    (tripleRowRatPolyGrounded(peano.prev(peano.succ(n))) or
-                                     peano.prev(peano.succ(n)) = ZERO_NAT)
-                                    [using specialize the-generated-clause(peano.succ(n))]
-                                  @clause-with-the-predecessor-collapsed |
-                                    tripleRowRatPolyGrounded(peano.succ(n)) iff
-                                    (tripleRowRatPolyGrounded(n) or n = ZERO_NAT)
-                                    [by rewrite prev-of-succ-n-is-n clause-at-the-successor]
-                                  @the-inductive-hypothesis-here |
-                                    n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
-                                    [using specialize inductive-hypothesis(p, q, r, i, j)]
-                                  @conclusion-grounded-at-succ-n |
-                                    tripleRowRatPolyGrounded(peano.succ(n))
-                                    [using tautology clause-with-the-predecessor-collapsed
-                                      the-inductive-hypothesis-here]
-                                }
-                              @nonzero-implies-grounded |
-                                peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n))
-                                [by discharge given-succ-n-nonzero]
-                            }
-                          @discharge-j |
-                            forall j: Nat;
-                              peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n))
-                            [by generalize generalize-j]
-                        }
-                      @discharge-i |
-                        forall i, j: Nat;
-                          peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n))
-                        [by generalize generalize-i]
-                    }
-                  @discharge-r |
-                    forall r: RatPoly; forall i, j: Nat;
-                      peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n))
-                    [by generalize generalize-r]
-                }
-              @discharge-q |
-                forall q, r: RatPoly; forall i, j: Nat;
-                  peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n))
-                [by generalize generalize-q]
-            }
-          @conclusion-for-all-arguments |
-            forall p, q, r: RatPoly; forall i, j: Nat;
-              peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2, q2, r2: RatPoly; forall i2, j2: Nat;
-           n != ZERO_NAT -> tripleRowRatPolyGrounded(n)) ->
-        (forall p, q, r: RatPoly; forall i, j: Nat;
-           peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2, j2: Nat;
-         n != ZERO_NAT -> tripleRowRatPolyGrounded(n)) ->
-      (forall p, q, r: RatPoly; forall i, j: Nat;
-         peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n)))
-    [by generalize generalize-n]
-qed
-
-// Strategy: `peano.induction` on the row length. The base is VACUOUS — at n = NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so every bit of content is in the step above.
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma tripleRowIsGrounded:
   forall p, q, r: RatPoly; forall i, j, n: Nat; n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-q-at-zero |
-        fix q: RatPoly {
-          @generalize-r-at-zero |
-            fix r: RatPoly {
-              @generalize-i-at-zero |
-                fix i: Nat {
-                  @generalize-j-at-zero |
-                    fix j: Nat {
-                      @conclusion-vacuously-grounded |
-                        ZERO_NAT != ZERO_NAT -> tripleRowRatPolyGrounded(ZERO_NAT)
-                        [using tautology zero-is-itself]
-                    }
-                  @discharge-j-at-zero |
-                    forall j: Nat; ZERO_NAT != ZERO_NAT -> tripleRowRatPolyGrounded(ZERO_NAT)
-                    [by generalize generalize-j-at-zero]
-                }
-              @discharge-i-at-zero |
-                forall i, j: Nat; ZERO_NAT != ZERO_NAT -> tripleRowRatPolyGrounded(ZERO_NAT)
-                [by generalize generalize-i-at-zero]
-            }
-          @discharge-r-at-zero |
-            forall r: RatPoly; forall i, j: Nat;
-              ZERO_NAT != ZERO_NAT -> tripleRowRatPolyGrounded(ZERO_NAT)
-            [by generalize generalize-r-at-zero]
-        }
-      @discharge-q-at-zero |
-        forall q, r: RatPoly; forall i, j: Nat;
-          ZERO_NAT != ZERO_NAT -> tripleRowRatPolyGrounded(ZERO_NAT)
-        [by generalize generalize-q-at-zero]
-    }
-  @base-case |
-    forall p, q, r: RatPoly; forall i, j: Nat;
-      ZERO_NAT != ZERO_NAT -> tripleRowRatPolyGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-n |
+  @the-generated-clause |
     forall n: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2, j2: Nat;
-         n != ZERO_NAT -> tripleRowRatPolyGrounded(n)) ->
-      (forall p, q, r: RatPoly; forall i, j: Nat;
-         peano.succ(n) != ZERO_NAT -> tripleRowRatPolyGrounded(peano.succ(n)))
-    [by cite tripleRowReachesABaseFromAPredecessor]
-  @grounded-for-every-row-length |
-    forall n: Nat; forall p, q, r: RatPoly; forall i, j: Nat;
-      n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
-    [using instantiation peano.induction(
-      (fun n: Nat =>
-         (forall p, q, r: RatPoly; forall i, j: Nat; n != ZERO_NAT -> tripleRowRatPolyGrounded(n))))
-      base-case induction-step-for-all-n]
+      tripleRowRatPolyGrounded(n) iff
+      (tripleRowRatPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleRowRatPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleRowRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-q |
@@ -4123,15 +2752,9 @@ proof
                 fix i: Nat {
                   @generalize-j |
                     fix j: Nat {
-                      @generalize-n |
-                        fix n: Nat {
-                          @grounded-here |
-                            n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
-                            [using specialize grounded-for-every-row-length(n, p, q, r, i, j)]
-                        }
-                      @discharge-n |
+                      @grounded-at-every-n |
                         forall n: Nat; n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
-                        [by generalize generalize-n]
+                        [using tautology grounded]
                     }
                   @discharge-j |
                     forall j, n: Nat; n != ZERO_NAT -> tripleRowRatPolyGrounded(n)
@@ -4154,194 +2777,19 @@ proof
     [by generalize generalize-p]
 qed
 
-// -- the TERMINATION obligation for `tripleDiag` -------------------------------------------
-//
-// `termination(peano):` names `tripleDiagIsGrounded`, and the checker SYNTHESIZES the statement
-// it must have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall p, q, r: RatPoly; forall i, m, n: Nat; n != NAT_ZERO -> tripleDiagRatPolyGrounded(n)
-//
-// `tripleDiagRatPolyGrounded` is GENERATED from the arm's one recursive call site, a disjunction of
-// that call grounded with its argument hitting the terminating arm's pattern:
-//
-//     tripleDiagRatPolyGrounded(n) iff
-//       (tripleDiagRatPolyGrounded(peano.prev(n)) or peano.prev(n) = NAT_ZERO)
-//
-// Five of the six binders ride along untouched; only `n` descends, so this is `evalUpTo`'s
-// shape with more scaffolding and no more mathematics.
-
-// Strategy: the step of an induction on the anti-diagonal length. At `peano.succ(n)` the predecessor is `n`, so
-// either `n = ZERO_NAT` and the base disjunct fires outright, or the inductive hypothesis applies
-// at `n`. `tautology` picks whichever holds.
-lemma tripleDiagReachesABaseFromAPredecessor:
-  forall n: Nat;
-    (forall p2, q2, r2: RatPoly; forall i2, m2: Nat;
-       n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)) ->
-    (forall p, q, r: RatPoly; forall i, m: Nat;
-       peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n)))
-proof
-  @the-generated-clause |
-    forall n3: Nat;
-      tripleDiagRatPolyGrounded(n3) iff
-      (tripleDiagRatPolyGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
-    [by definition tripleDiagRatPolyGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-n |
-    fix n: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2, q2, r2: RatPoly; forall i2, m2: Nat;
-            n != ZERO_NAT -> tripleDiagRatPolyGrounded(n) {
-          @inductive-hypothesis |
-            forall p2, q2, r2: RatPoly; forall i2, m2: Nat;
-              n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(n))`.
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @prev-of-succ-n-is-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-q |
-                fix q: RatPoly {
-                  @generalize-r |
-                    fix r: RatPoly {
-                      @generalize-i |
-                        fix i: Nat {
-                          @generalize-m |
-                            fix m: Nat {
-                              @given-succ-n-nonzero |
-                                assume peano.succ(n) != ZERO_NAT {
-                                  @clause-at-the-successor |
-                                    tripleDiagRatPolyGrounded(peano.succ(n)) iff
-                                    (tripleDiagRatPolyGrounded(peano.prev(peano.succ(n))) or
-                                     peano.prev(peano.succ(n)) = ZERO_NAT)
-                                    [using specialize the-generated-clause(peano.succ(n))]
-                                  @clause-with-the-predecessor-collapsed |
-                                    tripleDiagRatPolyGrounded(peano.succ(n)) iff
-                                    (tripleDiagRatPolyGrounded(n) or n = ZERO_NAT)
-                                    [by rewrite prev-of-succ-n-is-n clause-at-the-successor]
-                                  @the-inductive-hypothesis-here |
-                                    n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
-                                    [using specialize inductive-hypothesis(p, q, r, i, m)]
-                                  @conclusion-grounded-at-succ-n |
-                                    tripleDiagRatPolyGrounded(peano.succ(n))
-                                    [using tautology clause-with-the-predecessor-collapsed
-                                      the-inductive-hypothesis-here]
-                                }
-                              @nonzero-implies-grounded |
-                                peano.succ(n) != ZERO_NAT ->
-                                tripleDiagRatPolyGrounded(peano.succ(n))
-                                [by discharge given-succ-n-nonzero]
-                            }
-                          @discharge-m |
-                            forall m: Nat;
-                              peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n))
-                            [by generalize generalize-m]
-                        }
-                      @discharge-i |
-                        forall i, m: Nat;
-                          peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n))
-                        [by generalize generalize-i]
-                    }
-                  @discharge-r |
-                    forall r: RatPoly; forall i, m: Nat;
-                      peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n))
-                    [by generalize generalize-r]
-                }
-              @discharge-q |
-                forall q, r: RatPoly; forall i, m: Nat;
-                  peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n))
-                [by generalize generalize-q]
-            }
-          @conclusion-for-all-arguments |
-            forall p, q, r: RatPoly; forall i, m: Nat;
-              peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2, q2, r2: RatPoly; forall i2, m2: Nat;
-           n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)) ->
-        (forall p, q, r: RatPoly; forall i, m: Nat;
-           peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2, m2: Nat;
-         n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)) ->
-      (forall p, q, r: RatPoly; forall i, m: Nat;
-         peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n)))
-    [by generalize generalize-n]
-qed
-
-// Strategy: `peano.induction` on the anti-diagonal length. The base is VACUOUS — at n = NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so every bit of content is in the step above.
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma tripleDiagIsGrounded:
   forall p, q, r: RatPoly; forall i, m, n: Nat; n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-q-at-zero |
-        fix q: RatPoly {
-          @generalize-r-at-zero |
-            fix r: RatPoly {
-              @generalize-i-at-zero |
-                fix i: Nat {
-                  @generalize-m-at-zero |
-                    fix m: Nat {
-                      @conclusion-vacuously-grounded |
-                        ZERO_NAT != ZERO_NAT -> tripleDiagRatPolyGrounded(ZERO_NAT)
-                        [using tautology zero-is-itself]
-                    }
-                  @discharge-m-at-zero |
-                    forall m: Nat; ZERO_NAT != ZERO_NAT -> tripleDiagRatPolyGrounded(ZERO_NAT)
-                    [by generalize generalize-m-at-zero]
-                }
-              @discharge-i-at-zero |
-                forall i, m: Nat; ZERO_NAT != ZERO_NAT -> tripleDiagRatPolyGrounded(ZERO_NAT)
-                [by generalize generalize-i-at-zero]
-            }
-          @discharge-r-at-zero |
-            forall r: RatPoly; forall i, m: Nat;
-              ZERO_NAT != ZERO_NAT -> tripleDiagRatPolyGrounded(ZERO_NAT)
-            [by generalize generalize-r-at-zero]
-        }
-      @discharge-q-at-zero |
-        forall q, r: RatPoly; forall i, m: Nat;
-          ZERO_NAT != ZERO_NAT -> tripleDiagRatPolyGrounded(ZERO_NAT)
-        [by generalize generalize-q-at-zero]
-    }
-  @base-case |
-    forall p, q, r: RatPoly; forall i, m: Nat;
-      ZERO_NAT != ZERO_NAT -> tripleDiagRatPolyGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-n |
+  @the-generated-clause |
     forall n: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2, m2: Nat;
-         n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)) ->
-      (forall p, q, r: RatPoly; forall i, m: Nat;
-         peano.succ(n) != ZERO_NAT -> tripleDiagRatPolyGrounded(peano.succ(n)))
-    [by cite tripleDiagReachesABaseFromAPredecessor]
-  @grounded-for-every-length |
-    forall n: Nat; forall p, q, r: RatPoly; forall i, m: Nat;
-      n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
-    [using instantiation peano.induction(
-      (fun n: Nat =>
-         (forall p, q, r: RatPoly; forall i, m: Nat;
-            n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)))) base-case induction-step-for-all-n]
+      tripleDiagRatPolyGrounded(n) iff
+      (tripleDiagRatPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleDiagRatPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleDiagRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-q |
@@ -4352,15 +2800,9 @@ proof
                 fix i: Nat {
                   @generalize-m |
                     fix m: Nat {
-                      @generalize-n |
-                        fix n: Nat {
-                          @grounded-here |
-                            n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
-                            [using specialize grounded-for-every-length(n, p, q, r, i, m)]
-                        }
-                      @discharge-n |
+                      @grounded-at-every-n |
                         forall n: Nat; n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
-                        [by generalize generalize-n]
+                        [using tautology grounded]
                     }
                   @discharge-m |
                     forall m, n: Nat; n != ZERO_NAT -> tripleDiagRatPolyGrounded(n)
@@ -4383,175 +2825,19 @@ proof
     [by generalize generalize-p]
 qed
 
-// -- the TERMINATION obligation for `tripleTri` --------------------------------------------
-//
-// `termination(peano):` names `tripleTriIsGrounded`, and the checker SYNTHESIZES the statement
-// it must have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall p, q, r: RatPoly; forall i, n: Nat; n != NAT_ZERO -> tripleTriRatPolyGrounded(n)
-//
-// `tripleTriRatPolyGrounded` is GENERATED from the arm's one recursive call site, a disjunction of
-// that call grounded with its argument hitting the terminating arm's pattern:
-//
-//     tripleTriRatPolyGrounded(n) iff
-//       (tripleTriRatPolyGrounded(peano.prev(n)) or peano.prev(n) = NAT_ZERO)
-//
-// Four of the five binders ride along untouched; only `n` descends.
-
-// Strategy: the step of an induction on the triangle size. At `peano.succ(n)` the predecessor is `n`,
-// so either `n = ZERO_NAT` and the base disjunct fires outright, or the inductive hypothesis
-// applies at `n`. `tautology` picks whichever holds.
-lemma tripleTriReachesABaseFromAPredecessor:
-  forall n: Nat;
-    (forall p2, q2, r2: RatPoly; forall i2: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)) ->
-    (forall p, q, r: RatPoly; forall i: Nat;
-       peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n)))
-proof
-  @the-generated-clause |
-    forall n3: Nat;
-      tripleTriRatPolyGrounded(n3) iff
-      (tripleTriRatPolyGrounded(peano.prev(n3)) or peano.prev(n3) = ZERO_NAT)
-    [by definition tripleTriRatPolyGrounded]
-  @prev-undoes-succ |
-    forall n: Nat; peano.prev(peano.succ(n)) = n
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-n |
-    fix n: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2, q2, r2: RatPoly; forall i2: Nat;
-            n != ZERO_NAT -> tripleTriRatPolyGrounded(n) {
-          @inductive-hypothesis |
-            forall p2, q2, r2: RatPoly; forall i2: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(n))`.
-          @succ-n-is-nonzero |
-            peano.succ(n) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(n)]
-          @prev-of-succ-n-is-n |
-            peano.prev(peano.succ(n)) = n
-            [using specialize prev-undoes-succ(n)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-q |
-                fix q: RatPoly {
-                  @generalize-r |
-                    fix r: RatPoly {
-                      @generalize-i |
-                        fix i: Nat {
-                          @given-succ-n-nonzero |
-                            assume peano.succ(n) != ZERO_NAT {
-                              @clause-at-the-successor |
-                                tripleTriRatPolyGrounded(peano.succ(n)) iff
-                                (tripleTriRatPolyGrounded(peano.prev(peano.succ(n))) or
-                                 peano.prev(peano.succ(n)) = ZERO_NAT)
-                                [using specialize the-generated-clause(peano.succ(n))]
-                              @clause-with-the-predecessor-collapsed |
-                                tripleTriRatPolyGrounded(peano.succ(n)) iff
-                                (tripleTriRatPolyGrounded(n) or n = ZERO_NAT)
-                                [by rewrite prev-of-succ-n-is-n clause-at-the-successor]
-                              @the-inductive-hypothesis-here |
-                                n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
-                                [using specialize inductive-hypothesis(p, q, r, i)]
-                              @conclusion-grounded-at-succ-n |
-                                tripleTriRatPolyGrounded(peano.succ(n))
-                                [using tautology clause-with-the-predecessor-collapsed
-                                  the-inductive-hypothesis-here]
-                            }
-                          @nonzero-implies-grounded |
-                            peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n))
-                            [by discharge given-succ-n-nonzero]
-                        }
-                      @discharge-i |
-                        forall i: Nat;
-                          peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n))
-                        [by generalize generalize-i]
-                    }
-                  @discharge-r |
-                    forall r: RatPoly; forall i: Nat;
-                      peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n))
-                    [by generalize generalize-r]
-                }
-              @discharge-q |
-                forall q, r: RatPoly; forall i: Nat;
-                  peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n))
-                [by generalize generalize-q]
-            }
-          @conclusion-for-all-arguments |
-            forall p, q, r: RatPoly; forall i: Nat;
-              peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2, q2, r2: RatPoly; forall i2: Nat;
-           n != ZERO_NAT -> tripleTriRatPolyGrounded(n)) ->
-        (forall p, q, r: RatPoly; forall i: Nat;
-           peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall n: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)) ->
-      (forall p, q, r: RatPoly; forall i: Nat;
-         peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n)))
-    [by generalize generalize-n]
-qed
-
-// Strategy: `peano.induction` on the triangle size. The base is VACUOUS — at n = NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so every bit of content is in the step above.
+// `termination(peano)`: the recursion descends by one on `n`; every other argument rides along.
 lemma tripleTriIsGrounded:
   forall p, q, r: RatPoly; forall i, n: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-q-at-zero |
-        fix q: RatPoly {
-          @generalize-r-at-zero |
-            fix r: RatPoly {
-              @generalize-i-at-zero |
-                fix i: Nat {
-                  @conclusion-vacuously-grounded |
-                    ZERO_NAT != ZERO_NAT -> tripleTriRatPolyGrounded(ZERO_NAT)
-                    [using tautology zero-is-itself]
-                }
-              @discharge-i-at-zero |
-                forall i: Nat; ZERO_NAT != ZERO_NAT -> tripleTriRatPolyGrounded(ZERO_NAT)
-                [by generalize generalize-i-at-zero]
-            }
-          @discharge-r-at-zero |
-            forall r: RatPoly; forall i: Nat;
-              ZERO_NAT != ZERO_NAT -> tripleTriRatPolyGrounded(ZERO_NAT)
-            [by generalize generalize-r-at-zero]
-        }
-      @discharge-q-at-zero |
-        forall q, r: RatPoly; forall i: Nat;
-          ZERO_NAT != ZERO_NAT -> tripleTriRatPolyGrounded(ZERO_NAT)
-        [by generalize generalize-q-at-zero]
-    }
-  @base-case |
-    forall p, q, r: RatPoly; forall i: Nat;
-      ZERO_NAT != ZERO_NAT -> tripleTriRatPolyGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-n |
+  @the-generated-clause |
     forall n: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)) ->
-      (forall p, q, r: RatPoly; forall i: Nat;
-         peano.succ(n) != ZERO_NAT -> tripleTriRatPolyGrounded(peano.succ(n)))
-    [by cite tripleTriReachesABaseFromAPredecessor]
-  @grounded-for-every-size |
-    forall n: Nat; forall p, q, r: RatPoly; forall i: Nat;
-      n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
-    [using instantiation peano.induction(
-      (fun n: Nat =>
-         (forall p, q, r: RatPoly; forall i: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n))))
-      base-case induction-step-for-all-n]
+      tripleTriRatPolyGrounded(n) iff
+      (tripleTriRatPolyGrounded(peano.prev(n)) or peano.prev(n) = ZERO_NAT)
+    [by definition tripleTriRatPolyGrounded]
+  @grounded |
+    forall n: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleTriRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-q |
@@ -4560,15 +2846,9 @@ proof
             fix r: RatPoly {
               @generalize-i |
                 fix i: Nat {
-                  @generalize-n |
-                    fix n: Nat {
-                      @grounded-here |
-                        n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
-                        [using specialize grounded-for-every-size(n, p, q, r, i)]
-                    }
-                  @discharge-n |
+                  @grounded-at-every-n |
                     forall n: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
-                    [by generalize generalize-n]
+                    [using tautology grounded]
                 }
               @discharge-i |
                 forall i, n: Nat; n != ZERO_NAT -> tripleTriRatPolyGrounded(n)
@@ -4587,194 +2867,19 @@ proof
     [by generalize generalize-p]
 qed
 
-// -- the TERMINATION obligation for `tripleRows` -------------------------------------------
-//
-// `termination(peano):` names `tripleRowsIsGrounded`, and the checker SYNTHESIZES the statement
-// it must have — the recursive arm's own guard implying the generated predicate:
-//
-//     forall p, q, r: RatPoly; forall i, m, n: Nat; m != NAT_ZERO -> tripleRowsRatPolyGrounded(m)
-//
-// `tripleRowsRatPolyGrounded` is GENERATED from the arm's one recursive call site, a disjunction of
-// that call grounded with its argument hitting the terminating arm's pattern:
-//
-//     tripleRowsRatPolyGrounded(m) iff
-//       (tripleRowsRatPolyGrounded(peano.prev(m)) or peano.prev(m) = NAT_ZERO)
-//
-// The descent is on `m`, the FIFTH of six arguments — `n` rides through AFTER it, which is the
-// only way this differs from the three families above.
-
-// Strategy: the step of an induction on the row count. At `peano.succ(m)` the predecessor is `m`, so
-// either `m = ZERO_NAT` and the base disjunct fires outright, or the inductive hypothesis applies
-// at `m`. `tautology` picks whichever holds.
-lemma tripleRowsReachesABaseFromAPredecessor:
-  forall m: Nat;
-    (forall p2, q2, r2: RatPoly; forall i2, n2: Nat;
-       m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)) ->
-    (forall p, q, r: RatPoly; forall i, n: Nat;
-       peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m)))
-proof
-  @the-generated-clause |
-    forall m3: Nat;
-      tripleRowsRatPolyGrounded(m3) iff
-      (tripleRowsRatPolyGrounded(peano.prev(m3)) or peano.prev(m3) = ZERO_NAT)
-    [by definition tripleRowsRatPolyGrounded]
-  @prev-undoes-succ |
-    forall k: Nat; peano.prev(peano.succ(k)) = k
-    [using import(peano) prevOfSucc]
-  @a-successor-is-never-zero |
-    forall n: Nat; peano.succ(n) != ZERO_NAT
-    [using import(peano) succNotZero]
-  @generalize-m |
-    fix m: Nat {
-      @given-the-inductive-hypothesis |
-        assume forall p2, q2, r2: RatPoly; forall i2, n2: Nat;
-            m != ZERO_NAT -> tripleRowsRatPolyGrounded(m) {
-          @inductive-hypothesis |
-            forall p2, q2, r2: RatPoly; forall i2, n2: Nat;
-              m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
-            [by hypothesis given-the-inductive-hypothesis]
-          // `prev` is guarded, so these precede every term that writes `peano.prev(peano.succ(m))`.
-          @succ-m-is-nonzero |
-            peano.succ(m) != ZERO_NAT
-            [using specialize a-successor-is-never-zero(m)]
-          @prev-of-succ-m-is-m |
-            peano.prev(peano.succ(m)) = m
-            [using specialize prev-undoes-succ(m)]
-          @generalize-p |
-            fix p: RatPoly {
-              @generalize-q |
-                fix q: RatPoly {
-                  @generalize-r |
-                    fix r: RatPoly {
-                      @generalize-i |
-                        fix i: Nat {
-                          @generalize-n |
-                            fix n: Nat {
-                              @given-succ-m-nonzero |
-                                assume peano.succ(m) != ZERO_NAT {
-                                  @clause-at-the-successor |
-                                    tripleRowsRatPolyGrounded(peano.succ(m)) iff
-                                    (tripleRowsRatPolyGrounded(peano.prev(peano.succ(m))) or
-                                     peano.prev(peano.succ(m)) = ZERO_NAT)
-                                    [using specialize the-generated-clause(peano.succ(m))]
-                                  @clause-with-the-predecessor-collapsed |
-                                    tripleRowsRatPolyGrounded(peano.succ(m)) iff
-                                    (tripleRowsRatPolyGrounded(m) or m = ZERO_NAT)
-                                    [by rewrite prev-of-succ-m-is-m clause-at-the-successor]
-                                  @the-inductive-hypothesis-here |
-                                    m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
-                                    [using specialize inductive-hypothesis(p, q, r, i, n)]
-                                  @conclusion-grounded-at-succ-m |
-                                    tripleRowsRatPolyGrounded(peano.succ(m))
-                                    [using tautology clause-with-the-predecessor-collapsed
-                                      the-inductive-hypothesis-here]
-                                }
-                              @nonzero-implies-grounded |
-                                peano.succ(m) != ZERO_NAT ->
-                                tripleRowsRatPolyGrounded(peano.succ(m))
-                                [by discharge given-succ-m-nonzero]
-                            }
-                          @discharge-n |
-                            forall n: Nat;
-                              peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m))
-                            [by generalize generalize-n]
-                        }
-                      @discharge-i |
-                        forall i, n: Nat;
-                          peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m))
-                        [by generalize generalize-i]
-                    }
-                  @discharge-r |
-                    forall r: RatPoly; forall i, n: Nat;
-                      peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m))
-                    [by generalize generalize-r]
-                }
-              @discharge-q |
-                forall q, r: RatPoly; forall i, n: Nat;
-                  peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m))
-                [by generalize generalize-q]
-            }
-          @conclusion-for-all-arguments |
-            forall p, q, r: RatPoly; forall i, n: Nat;
-              peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m))
-            [by generalize generalize-p]
-        }
-      @the-hypothesis-implies-the-step |
-        (forall p2, q2, r2: RatPoly; forall i2, n2: Nat;
-           m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)) ->
-        (forall p, q, r: RatPoly; forall i, n: Nat;
-           peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m)))
-        [by discharge given-the-inductive-hypothesis]
-    }
-  @conclusion |
-    forall m: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2, n2: Nat;
-         m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)) ->
-      (forall p, q, r: RatPoly; forall i, n: Nat;
-         peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m)))
-    [by generalize generalize-m]
-qed
-
-// Strategy: `peano.induction` on the row count. The base is VACUOUS — at m = NAT_ZERO the
-// antecedent demands `ZERO_NAT != ZERO_NAT` — so every bit of content is in the step above.
+// `termination(peano)`: the recursion descends by one on `m`; every other argument rides along.
 lemma tripleRowsIsGrounded:
   forall p, q, r: RatPoly; forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
 proof
-  @zero-is-itself |
-    ZERO_NAT = ZERO_NAT
-    [by reflexivity]
-  // `tautology` reads a `forall` as one opaque atom, so the binders are opened before the
-  // vacuous antecedent can be refuted inside them.
-  @base-case-proof |
-    fix p: RatPoly {
-      @generalize-q-at-zero |
-        fix q: RatPoly {
-          @generalize-r-at-zero |
-            fix r: RatPoly {
-              @generalize-i-at-zero |
-                fix i: Nat {
-                  @generalize-n-at-zero |
-                    fix n: Nat {
-                      @conclusion-vacuously-grounded |
-                        ZERO_NAT != ZERO_NAT -> tripleRowsRatPolyGrounded(ZERO_NAT)
-                        [using tautology zero-is-itself]
-                    }
-                  @discharge-n-at-zero |
-                    forall n: Nat; ZERO_NAT != ZERO_NAT -> tripleRowsRatPolyGrounded(ZERO_NAT)
-                    [by generalize generalize-n-at-zero]
-                }
-              @discharge-i-at-zero |
-                forall i, n: Nat; ZERO_NAT != ZERO_NAT -> tripleRowsRatPolyGrounded(ZERO_NAT)
-                [by generalize generalize-i-at-zero]
-            }
-          @discharge-r-at-zero |
-            forall r: RatPoly; forall i, n: Nat;
-              ZERO_NAT != ZERO_NAT -> tripleRowsRatPolyGrounded(ZERO_NAT)
-            [by generalize generalize-r-at-zero]
-        }
-      @discharge-q-at-zero |
-        forall q, r: RatPoly; forall i, n: Nat;
-          ZERO_NAT != ZERO_NAT -> tripleRowsRatPolyGrounded(ZERO_NAT)
-        [by generalize generalize-q-at-zero]
-    }
-  @base-case |
-    forall p, q, r: RatPoly; forall i, n: Nat;
-      ZERO_NAT != ZERO_NAT -> tripleRowsRatPolyGrounded(ZERO_NAT)
-    [by generalize base-case-proof]
-  @induction-step-for-all-m |
+  @the-generated-clause |
     forall m: Nat;
-      (forall p2, q2, r2: RatPoly; forall i2, n2: Nat;
-         m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)) ->
-      (forall p, q, r: RatPoly; forall i, n: Nat;
-         peano.succ(m) != ZERO_NAT -> tripleRowsRatPolyGrounded(peano.succ(m)))
-    [by cite tripleRowsReachesABaseFromAPredecessor]
-  @grounded-for-every-row-count |
-    forall m: Nat; forall p, q, r: RatPoly; forall i, n: Nat;
-      m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
-    [using instantiation peano.induction(
-      (fun m: Nat =>
-         (forall p, q, r: RatPoly; forall i, n: Nat;
-            m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)))) base-case induction-step-for-all-m]
+      tripleRowsRatPolyGrounded(m) iff
+      (tripleRowsRatPolyGrounded(peano.prev(m)) or peano.prev(m) = ZERO_NAT)
+    [by definition tripleRowsRatPolyGrounded]
+  @grounded |
+    forall m: Nat; m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
+    [using instantiation peano.aDescentByOneIsGrounded(
+      (fun index: Nat => tripleRowsRatPolyGrounded(index))) the-generated-clause]
   @generalize-p |
     fix p: RatPoly {
       @generalize-q |
@@ -4787,9 +2892,9 @@ proof
                     fix m: Nat {
                       @generalize-n |
                         fix n: Nat {
-                          @grounded-here |
+                          @grounded-at-m |
                             m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
-                            [using specialize grounded-for-every-row-count(m, p, q, r, i, n)]
+                            [using specialize grounded(m)]
                         }
                       @discharge-n |
                         forall n: Nat; m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
@@ -4814,41 +2919,6 @@ proof
   @conclusion |
     forall p, q, r: RatPoly; forall i, m, n: Nat; m != ZERO_NAT -> tripleRowsRatPolyGrounded(m)
     [by generalize generalize-p]
-qed
-
-// The arms split on `k` being NAT_ZERO or a successor, which is exactly `peano.zeroOrSucc`. The
-// riding binders `i`/`j` are quantified because the obligation covers the whole parameter list,
-// but neither appears in the condition: only the last slot is narrowed.
-lemma theCofactorIndexCovers:
-  forall i: Nat; forall j: Nat; forall k: Nat;
-    k = ZERO_NAT or (exists predecessor: Nat; k = peano.succ(predecessor))
-proof
-  @every-nat-is-zero-or-a-successor |
-    forall n: Nat; n = ZERO_NAT or (exists m: Nat; n = peano.succ(m))
-    [using import(peano) zeroOrSucc]
-  @generalize-i |
-    fix i: Nat {
-      @generalize-j |
-        fix j: Nat {
-          @generalize-k |
-            fix k: Nat {
-              @conclusion-covered-at-k |
-                k = ZERO_NAT or (exists predecessor: Nat; k = peano.succ(predecessor))
-                [using specialize every-nat-is-zero-or-a-successor(k)]
-            }
-          @discharge-k |
-            forall k: Nat; k = ZERO_NAT or (exists predecessor: Nat; k = peano.succ(predecessor))
-            [by generalize generalize-k]
-        }
-      @discharge-j |
-        forall j: Nat; forall k: Nat;
-          k = ZERO_NAT or (exists predecessor: Nat; k = peano.succ(predecessor))
-        [by generalize generalize-j]
-    }
-  @conclusion |
-    forall i: Nat; forall j: Nat; forall k: Nat;
-      k = ZERO_NAT or (exists predecessor: Nat; k = peano.succ(predecessor))
-    [by generalize generalize-i]
 qed
 
 lemma theRationalNegationIsDeterminedByItsCoefficients:

@@ -77,7 +77,7 @@ Look for: sorts and group or ring axioms declared by hand, two files with the sa
 block, and hand proofs of facts a modeled theory would give (identity and inverse
 preservation, cancellation, one-sided laws, injectivity from a kernel).
 
-### 1(m). Two follow-ons from the monoid power
+### 1(m). A follow-on from the monoid power
 
 - **A theorem used as a discharge does not cross a second model.** `std/ring/power.b4m` discharges
   the monoid's right unit law with `mulOneRight`, a theorem. Under a model of the ring the engine
@@ -88,9 +88,6 @@ preservation, cancellation, one-sided laws, injectivity from a kernel).
   only the entries of a built sequence and prove its product, so `std/peano/indexed.b4m` is modelled
   axiom for axiom and composes. See whether `mulOneRight` has such a form before touching the engine
   (`Context.composeModel`, `ByName.image`).
-- **`peano.aDescentByOneIsGrounded` can replace most hand-written grounding proofs.** Every
-  `power` uses it; the other recursions on `prev` (std has 100 `termination(peano)` blocks in all)
-  still carry their own induction.
 
 ## 2. Carathéodory / the chain rule
 

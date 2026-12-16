@@ -495,7 +495,8 @@ reorders them into the table's order.
 - `termination:` — one entry per CLAUSE: `_` for a terminating arm, `{theorem, predicate}`
   for a recursive one. The predicate is GENERATED and citable with `by definition`; several
   recursive arms SHARE one predicate (a call may cross arms), so every entry names it. The
-  obligation is the arm's own guard; it names no induction principle, so the proof is yours.
+  obligation is the arm's own guard; it names no induction principle. A recursion on `prev(n)` is `peano.aDescentByOneIsGrounded`, whose
+  hypothesis is the generated clause as `by definition` states it.
 - `totality:` — usually AUTODETECTED (complementary conditions, a `p(x)`/`not p(x)` split, or
   a three-way partition owe nothing, and declaring one is rejected as unowed). A `ZERO`/`succ(k)`
   split is NOT propositionally exhaustive and owes one, via `peano.zeroOrSucc`.
