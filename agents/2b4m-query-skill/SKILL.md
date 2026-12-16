@@ -101,7 +101,7 @@ and deterministic (no ML — semantic search is a future, caching-era upgrade).
 ```
 $ 2b4m query search std cancel
 std/complex/power.b4m:537:  theorem powerAtNaturalCancelsThePowerOfTheReciprocal: forall a: Complex; nonzero(a) -> (forall n: Nat; mul(powerAtNatural(a, n), powerAtNatural(recip(a), n)) = ONE)
-std/complex/units.b4m:274:  theorem unitsCancelLeft: forall z1, z2, z3: CStar; mul(z1, z2) = mul(z1, z3) -> z2 = z3
+std/complex/units.b4m:70:  theorem unitsCancelLeft: forall z1, z2, z3: CStar; mul(z1, z2) = mul(z1, z3) -> z2 = z3
 ...
 ```
 

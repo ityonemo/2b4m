@@ -193,9 +193,9 @@ model QStarIsAGroup {
   group.E: ONE(oneIsNonzero)                        // a const names its BASE fact
   group.op: mul -| productOfNonzeroIsNonzero        // an oper names its CLOSURE fact
   group.inverse: recip -| recipOfNonzeroIsNonzero
-  group.opIsAssociative <- unitsAreAssociative      // already guarded by nonzero
-  group.opIdentityLeft <- unitsIdentityLeft
-  group.opInverseLeft <- unitsInverseLeft
+  group.opIsAssociative <- mulIsAssociative         // unguarded: stronger than asked
+  group.opIdentityLeft <- mulOneLeft
+  group.opInverseLeft <- rational.recipMulLeft      // already guarded by nonzero
 }
 ```
 

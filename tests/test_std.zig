@@ -276,10 +276,12 @@ pub fn addTests(
     // product). MODELS std/field.b4m; postulates the order abstractly (opaque pred +
     // axioms, unlike the constructed ℤ order) and derives asymmetry etc. ℚ/ℝ model it.
     ctx.okSilent(&.{ "check", "std/field/ordering.b4m" });
-    // the multiplicative group F* of an ordered field (std/field/units.b4m): the nonzero cut
-    // as a GUARDED model of std/group.b4m, and "the elements of finite order
-    // are ±1" (Judson §4.1 exercise 10 for ℚ* and ℝ*) proved once over the ordered field.
+    // the multiplicative group F* of a field (std/field/units.b4m): the nonzero cut as a
+    // GUARDED model of std/group.b4m.
     ctx.okSilent(&.{ "check", "std/field/units.b4m" });
+    // "the elements of finite order are ±1" (Judson §4.1 exercise 10 for ℚ* and ℝ*),
+    // proved once over an ordered field.
+    ctx.okSilent(&.{ "check", "std/field/ordering/units.b4m" });
 
     // the rationals ℚ (std/rational.b4m): the prime ordered field. MODELS
     // std/field/ordering.b4m (RatIsAnOrderedField, the algebra lens) + a ring embedding
