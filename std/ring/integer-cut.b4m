@@ -1,0 +1,786 @@
+// std/ring/integer-cut.b4m — THE INTEGERS INSIDE A RING: a ring with two marked subsets,
+// `isInteger` and `isNatural`, that are its copies of ℤ and ℕ.
+//
+// ℚ and ℝ both carve ℤ and ℕ out of their own carrier by predicate rather than importing the
+// sorts. What they need in order to model `std/integer.b4m` and `std/peano.b4m` on those cuts
+// is the same for both and uses no inverses and no order: `succ` and `prev` are ± ONE, so ℤ's
+// recursive clauses are ring identities, and ℤ's two-sided induction is the naturals'
+// induction reflected across the sign split. It is proved here once.
+//
+// THE CUT IS PINNED BY INDUCTION. The closure laws alone are satisfied by the whole ring, or
+// by a nonstandard copy of ℤ. `naturalInduction` says the naturals are the least set holding
+// ZERO and closed under `succ`, and `integerCases` says the integers are no more than the
+// naturals and their negations.
+
+theory ring <<< "std/ring.b4m"
+
+sort Ring = ring.Ring
+
+const ZERO = ring.ZERO
+const ONE = ring.ONE
+
+oper add = ring.add
+oper mul = ring.mul
+oper neg = ring.neg
+oper sub = ring.sub
+
+// the discrete step: total on the ring, though only the cuts' theories use it
+
+oper succ(a: Ring) => Ring
+oper prev(a: Ring) => Ring
+
+pred isInteger(a: Ring)
+pred isNatural(a: Ring)
+
+// What this file proves:
+
+intheory naturalInductionOnInteger
+intheory integerInduction
+intheory zeroIsAnInteger
+intheory oneIsAnInteger
+intheory succOfAnIntegerIsAnInteger
+intheory prevOfAnIntegerIsAnInteger
+intheory aDifferenceOfIntegersIsAnInteger
+intheory prevOfSucc
+intheory succOfPrev
+intheory oneIsSuccZero
+intheory addSuccLeft
+intheory addPrevLeft
+intheory negSucc
+intheory negPrev
+intheory mulSuccLeft
+intheory mulPrevLeft
+intheory succInjective
+
+axiom definitionOfSucc: forall a: Ring; succ(a) = add(a, ONE)
+
+axiom definitionOfPrev: forall a: Ring; prev(a) = add(a, neg(ONE))
+
+axiom isIntegerAdd: forall a, b: Ring; isInteger(a) -> isInteger(b) -> isInteger(add(a, b))
+
+axiom isIntegerNeg: forall a: Ring; isInteger(a) -> isInteger(neg(a))
+
+axiom isNaturalZero: isNatural(ZERO)
+
+axiom isNaturalSucc: forall a: Ring; isNatural(a) -> isNatural(succ(a))
+
+axiom isNaturalIsInteger: forall a: Ring; isNatural(a) -> isInteger(a)
+
+// every integer is a natural or the negation of one
+axiom integerCases: forall a: Ring; isInteger(a) -> (isNatural(a) or isNatural(neg(a)))
+
+axiom naturalInduction(prop(Ring)):
+  prop(ZERO) ->
+  (forall k: Ring; isNatural(k) -> prop(k) -> prop(succ(k))) ->
+  forall n: Ring; isNatural(n) -> prop(n)
+
+// Adding ONE and then its negation cancels on the right.
+theorem prevOfSucc: forall a: Ring; prev(succ(a)) = a
+proof
+  @generalize-a |
+    fix a: Ring {
+      @unfold-succ |
+        succ(a) = add(a, ONE)
+        [using specialize definitionOfSucc(a)]
+      @unfold-prev |
+        prev(add(a, ONE)) = add(add(a, ONE), neg(ONE))
+        [using specialize definitionOfPrev(add(a, ONE))]
+      @cancel |
+        add(add(a, ONE), neg(ONE)) = a
+        [using specialize ring.aSumCancelsItsRightSummand(a, ONE)]
+      @conclusion-prev-of-succ |
+        prev(succ(a)) = a
+        [using chain unfold-succ unfold-prev cancel]
+    }
+  @conclusion |
+    forall a: Ring; prev(succ(a)) = a
+    [by generalize generalize-a]
+qed
+
+// The other way round: regroup so that the negation of ONE meets ONE.
+theorem succOfPrev: forall a: Ring; succ(prev(a)) = a
+proof
+  @generalize-a |
+    fix a: Ring {
+      @unfold-prev |
+        prev(a) = add(a, neg(ONE))
+        [using specialize definitionOfPrev(a)]
+      @unfold-succ |
+        succ(add(a, neg(ONE))) = add(add(a, neg(ONE)), ONE)
+        [using specialize definitionOfSucc(add(a, neg(ONE)))]
+      @regroup |
+        add(add(a, neg(ONE)), ONE) = add(a, add(neg(ONE), ONE))
+        [using specialize ring.addIsAssociative(a, neg(ONE), ONE)]
+      @cancel |
+        add(neg(ONE), ONE) = ZERO
+        [using specialize ring.addNegLeft(ONE)]
+      @add-zero |
+        add(a, ZERO) = a
+        [using specialize ring.addZeroRight(a)]
+      @conclusion-succ-of-prev |
+        succ(prev(a)) = a
+        [using chain unfold-prev unfold-succ regroup cancel add-zero]
+    }
+  @conclusion |
+    forall a: Ring; succ(prev(a)) = a
+    [by generalize generalize-a]
+qed
+
+// Both steps add a constant on the right, and a constant added there can be moved past any
+// other summand. `addSuccLeft` and `addPrevLeft` are this at ONE and at neg(ONE).
+lemma aRightSummandMovesOutward: forall a, c, b: Ring; add(add(a, c), b) = add(add(a, b), c)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-c |
+        fix c: Ring {
+          @generalize-b |
+            fix b: Ring {
+              @regroup-right |
+                add(add(a, c), b) = add(a, add(c, b))
+                [using specialize ring.addIsAssociative(a, c, b)]
+              @swap |
+                add(c, b) = add(b, c)
+                [using specialize ring.addIsCommutative(c, b)]
+              @regroup-left |
+                add(add(a, b), c) = add(a, add(b, c))
+                [using specialize ring.addIsAssociative(a, b, c)]
+              @conclusion-moved |
+                add(add(a, c), b) = add(add(a, b), c)
+                [using chain regroup-right swap regroup-left]
+            }
+          @discharge-b |
+            forall b: Ring; add(add(a, c), b) = add(add(a, b), c)
+            [by generalize generalize-b]
+        }
+      @discharge-c |
+        forall c, b: Ring; add(add(a, c), b) = add(add(a, b), c)
+        [by generalize generalize-c]
+    }
+  @conclusion |
+    forall a, c, b: Ring; add(add(a, c), b) = add(add(a, b), c)
+    [by generalize generalize-a]
+qed
+
+// The ONE added to the left summand moves outside the sum.
+theorem addSuccLeft: forall a, b: Ring; add(succ(a), b) = succ(add(a, b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfold-inner |
+            succ(a) = add(a, ONE)
+            [using specialize definitionOfSucc(a)]
+          @move-outward |
+            add(add(a, ONE), b) = add(add(a, b), ONE)
+            [using specialize aRightSummandMovesOutward(a, ONE, b)]
+          @unfold-outer |
+            succ(add(a, b)) = add(add(a, b), ONE)
+            [using specialize definitionOfSucc(add(a, b))]
+          @conclusion-stepped |
+            add(succ(a), b) = succ(add(a, b))
+            [using chain unfold-inner move-outward unfold-outer]
+        }
+      @discharge-b |
+        forall b: Ring; add(succ(a), b) = succ(add(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; add(succ(a), b) = succ(add(a, b))
+    [by generalize generalize-a]
+qed
+
+// The same with the negation of ONE.
+theorem addPrevLeft: forall a, b: Ring; add(prev(a), b) = prev(add(a, b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfold-inner |
+            prev(a) = add(a, neg(ONE))
+            [using specialize definitionOfPrev(a)]
+          @move-outward |
+            add(add(a, neg(ONE)), b) = add(add(a, b), neg(ONE))
+            [using specialize aRightSummandMovesOutward(a, neg(ONE), b)]
+          @unfold-outer |
+            prev(add(a, b)) = add(add(a, b), neg(ONE))
+            [using specialize definitionOfPrev(add(a, b))]
+          @conclusion-stepped |
+            add(prev(a), b) = prev(add(a, b))
+            [using chain unfold-inner move-outward unfold-outer]
+        }
+      @discharge-b |
+        forall b: Ring; add(prev(a), b) = prev(add(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; add(prev(a), b) = prev(add(a, b))
+    [by generalize generalize-a]
+qed
+
+// The step from ZERO adds ONE to nothing.
+theorem oneIsSuccZero: ONE = succ(ZERO)
+proof
+  @unfold-succ |
+    succ(ZERO) = add(ZERO, ONE)
+    [using specialize definitionOfSucc(ZERO)]
+  @add-zero |
+    add(ZERO, ONE) = ONE
+    [using specialize ring.addZeroLeft(ONE)]
+  @succ-zero-is-one |
+    succ(ZERO) = ONE
+    [using chain unfold-succ add-zero]
+  @conclusion |
+    ONE = succ(ZERO)
+    [by symmetry succ-zero-is-one]
+qed
+
+// Negation distributes over the added ONE, which is then the opposite step.
+theorem negSucc: forall a: Ring; neg(succ(a)) = prev(neg(a))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @unfold-succ |
+        succ(a) = add(a, ONE)
+        [using specialize definitionOfSucc(a)]
+      @split-negation |
+        neg(add(a, ONE)) = add(neg(a), neg(ONE))
+        [using specialize ring.negAdd(a, ONE)]
+      @unfold-prev |
+        prev(neg(a)) = add(neg(a), neg(ONE))
+        [using specialize definitionOfPrev(neg(a))]
+      @conclusion-reflected |
+        neg(succ(a)) = prev(neg(a))
+        [using chain unfold-succ split-negation unfold-prev]
+    }
+  @conclusion |
+    forall a: Ring; neg(succ(a)) = prev(neg(a))
+    [by generalize generalize-a]
+qed
+
+// As for `negSucc`, with the double negation of ONE folded away.
+theorem negPrev: forall a: Ring; neg(prev(a)) = succ(neg(a))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @unfold-prev |
+        prev(a) = add(a, neg(ONE))
+        [using specialize definitionOfPrev(a)]
+      @split-negation |
+        neg(add(a, neg(ONE))) = add(neg(a), neg(neg(ONE)))
+        [using specialize ring.negAdd(a, neg(ONE))]
+      @double-negation |
+        neg(neg(ONE)) = ONE
+        [using specialize ring.negNeg(ONE)]
+      @unfold-succ |
+        succ(neg(a)) = add(neg(a), ONE)
+        [using specialize definitionOfSucc(neg(a))]
+      @conclusion-reflected |
+        neg(prev(a)) = succ(neg(a))
+        [using chain unfold-prev split-negation double-negation unfold-succ]
+    }
+  @conclusion |
+    forall a: Ring; neg(prev(a)) = succ(neg(a))
+    [by generalize generalize-a]
+qed
+
+// Distribute over the added ONE, whose product is the factor itself.
+theorem mulSuccLeft: forall a, b: Ring; mul(succ(a), b) = add(mul(a, b), b)
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfold-succ |
+            succ(a) = add(a, ONE)
+            [using specialize definitionOfSucc(a)]
+          @distribute |
+            mul(add(a, ONE), b) = add(mul(a, b), mul(ONE, b))
+            [using specialize ring.mulDistributesOverAddRight(a, ONE, b)]
+          @one-times |
+            mul(ONE, b) = b
+            [using specialize ring.mulOneLeft(b)]
+          @conclusion-stepped |
+            mul(succ(a), b) = add(mul(a, b), b)
+            [using chain unfold-succ distribute one-times]
+        }
+      @discharge-b |
+        forall b: Ring; mul(succ(a), b) = add(mul(a, b), b)
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; mul(succ(a), b) = add(mul(a, b), b)
+    [by generalize generalize-a]
+qed
+
+// Distribute, then take the negation out of the product with ONE.
+theorem mulPrevLeft: forall a, b: Ring; mul(prev(a), b) = add(mul(a, b), neg(b))
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @unfold-prev |
+            prev(a) = add(a, neg(ONE))
+            [using specialize definitionOfPrev(a)]
+          @distribute |
+            mul(add(a, neg(ONE)), b) = add(mul(a, b), mul(neg(ONE), b))
+            [using specialize ring.mulDistributesOverAddRight(a, neg(ONE), b)]
+          @negation-out |
+            mul(neg(ONE), b) = neg(mul(ONE, b))
+            [using specialize ring.mulNegLeft(ONE, b)]
+          @one-times |
+            mul(ONE, b) = b
+            [using specialize ring.mulOneLeft(b)]
+          @conclusion-stepped |
+            mul(prev(a), b) = add(mul(a, b), neg(b))
+            [using chain unfold-prev distribute negation-out one-times]
+        }
+      @discharge-b |
+        forall b: Ring; mul(prev(a), b) = add(mul(a, b), neg(b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; mul(prev(a), b) = add(mul(a, b), neg(b))
+    [by generalize generalize-a]
+qed
+
+// `prev` undoes `succ`, so equal successors have equal predecessors.
+theorem succInjective: forall a, b: Ring; succ(a) = succ(b) -> a = b
+proof
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-successors-agree |
+            assume succ(a) = succ(b) {
+              @successors-agree |
+                succ(a) = succ(b)
+                [by hypothesis given-successors-agree]
+              @a-recovered |
+                prev(succ(a)) = a
+                [using specialize prevOfSucc(a)]
+              @b-recovered |
+                prev(succ(b)) = b
+                [using specialize prevOfSucc(b)]
+              @a-recovered-from-b |
+                prev(succ(b)) = a
+                [by rewrite successors-agree a-recovered]
+              @conclusion-equal |
+                a = b
+                [using chain a-recovered-from-b b-recovered]
+            }
+          @successors-agree-implies-equal |
+            succ(a) = succ(b) -> a = b
+            [by discharge given-successors-agree]
+        }
+      @discharge-b |
+        forall b: Ring; succ(a) = succ(b) -> a = b
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; succ(a) = succ(b) -> a = b
+    [by generalize generalize-a]
+qed
+
+// ZERO is a natural, and every natural is an integer.
+theorem zeroIsAnInteger: isInteger(ZERO)
+proof
+  @zero-is-natural |
+    isNatural(ZERO)
+    [by cite isNaturalZero]
+  @conclusion |
+    isInteger(ZERO)
+    [using specialize isNaturalIsInteger(ZERO) zero-is-natural]
+qed
+
+// ONE is succ(ZERO), and `succ` keeps a natural natural.
+theorem oneIsAnInteger: isInteger(ONE)
+proof
+  @zero-is-natural |
+    isNatural(ZERO)
+    [by cite isNaturalZero]
+  @succ-zero-is-natural |
+    isNatural(succ(ZERO))
+    [using specialize isNaturalSucc(ZERO) zero-is-natural]
+  @one-is-succ-zero |
+    ONE = succ(ZERO)
+    [by cite oneIsSuccZero]
+  @one-is-natural |
+    isNatural(ONE)
+    [by rewrite one-is-succ-zero succ-zero-is-natural]
+  @conclusion |
+    isInteger(ONE)
+    [using specialize isNaturalIsInteger(ONE) one-is-natural]
+qed
+
+// `succ` adds ONE, and the cut is closed under addition.
+theorem succOfAnIntegerIsAnInteger: forall x: Ring; isInteger(x) -> isInteger(succ(x))
+proof
+  @generalize-x |
+    fix x: Ring {
+      @given-x-is-an-integer |
+        assume isInteger(x) {
+          @x-is-an-integer |
+            isInteger(x)
+            [by hypothesis given-x-is-an-integer]
+          @one-is-an-integer |
+            isInteger(ONE)
+            [by cite oneIsAnInteger]
+          @the-sum-is-an-integer |
+            isInteger(add(x, ONE))
+            [using specialize isIntegerAdd(x, ONE) x-is-an-integer one-is-an-integer]
+          @succ-is-the-sum |
+            succ(x) = add(x, ONE)
+            [using specialize definitionOfSucc(x)]
+          @conclusion-the-successor-is-an-integer |
+            isInteger(succ(x))
+            [by rewrite succ-is-the-sum the-sum-is-an-integer]
+        }
+      @integer-implies-successor |
+        isInteger(x) -> isInteger(succ(x))
+        [by discharge given-x-is-an-integer]
+    }
+  @conclusion |
+    forall x: Ring; isInteger(x) -> isInteger(succ(x))
+    [by generalize generalize-x]
+qed
+
+// `prev` adds the negation of ONE, also an integer.
+theorem prevOfAnIntegerIsAnInteger: forall x: Ring; isInteger(x) -> isInteger(prev(x))
+proof
+  @generalize-x |
+    fix x: Ring {
+      @given-x-is-an-integer |
+        assume isInteger(x) {
+          @x-is-an-integer |
+            isInteger(x)
+            [by hypothesis given-x-is-an-integer]
+          @one-is-an-integer |
+            isInteger(ONE)
+            [by cite oneIsAnInteger]
+          @negative-one-is-an-integer |
+            isInteger(neg(ONE))
+            [using specialize isIntegerNeg(ONE) one-is-an-integer]
+          @the-sum-is-an-integer |
+            isInteger(add(x, neg(ONE)))
+            [using specialize isIntegerAdd(x, neg(ONE)) x-is-an-integer negative-one-is-an-integer]
+          @prev-is-the-sum |
+            prev(x) = add(x, neg(ONE))
+            [using specialize definitionOfPrev(x)]
+          @conclusion-the-predecessor-is-an-integer |
+            isInteger(prev(x))
+            [by rewrite prev-is-the-sum the-sum-is-an-integer]
+        }
+      @integer-implies-predecessor |
+        isInteger(x) -> isInteger(prev(x))
+        [by discharge given-x-is-an-integer]
+    }
+  @conclusion |
+    forall x: Ring; isInteger(x) -> isInteger(prev(x))
+    [by generalize generalize-x]
+qed
+
+// Unfold `sub`; the cut is closed under negation and addition.
+theorem aDifferenceOfIntegersIsAnInteger:
+  forall a, b: Ring; isInteger(a) -> isInteger(b) -> isInteger(sub(a, b))
+proof
+  // `sub`'s clause, ahead of the `fix` blocks whose binders its own would shadow
+  @the-subtraction-clause |
+    forall x, y: Ring; sub(x, y) = add(x, neg(y))
+    [using import(ring) definition(0) sub]
+  @generalize-a |
+    fix a: Ring {
+      @generalize-b |
+        fix b: Ring {
+          @given-a-is-an-integer |
+            assume isInteger(a) {
+              @a-is-an-integer |
+                isInteger(a)
+                [by hypothesis given-a-is-an-integer]
+              @given-b-is-an-integer |
+                assume isInteger(b) {
+                  @b-is-an-integer |
+                    isInteger(b)
+                    [by hypothesis given-b-is-an-integer]
+                  @negation-is-an-integer |
+                    isInteger(neg(b))
+                    [using specialize isIntegerNeg(b) b-is-an-integer]
+                  @sum-is-an-integer |
+                    isInteger(add(a, neg(b)))
+                    [using specialize isIntegerAdd(a, neg(b)) a-is-an-integer
+                      negation-is-an-integer]
+                  @difference-is-that-sum |
+                    sub(a, b) = add(a, neg(b))
+                    [using specialize the-subtraction-clause(a, b)]
+                  @conclusion-difference-is-an-integer |
+                    isInteger(sub(a, b))
+                    [by rewrite difference-is-that-sum sum-is-an-integer]
+                }
+              @b-integer-implies-difference-integer |
+                isInteger(b) -> isInteger(sub(a, b))
+                [by discharge given-b-is-an-integer]
+            }
+          @a-integer-implies-rest |
+            isInteger(a) -> isInteger(b) -> isInteger(sub(a, b))
+            [by discharge given-a-is-an-integer]
+        }
+      @discharge-b |
+        forall b: Ring; isInteger(a) -> isInteger(b) -> isInteger(sub(a, b))
+        [by generalize generalize-b]
+    }
+  @conclusion |
+    forall a, b: Ring; isInteger(a) -> isInteger(b) -> isInteger(sub(a, b))
+    [by generalize generalize-a]
+qed
+
+// -- induction over the integer cut --------------------------------------------
+
+// The form a model of ℤ on the cut asks for: relativizing ℤ's `nonnegInduction` guards each
+// binder with `isInteger` as well as `isNatural`. Every natural is an integer, so the extra
+// guard carries nothing.
+theorem naturalInductionOnInteger(prop(Ring)):
+  prop(ZERO) ->
+  (forall k: Ring; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))) ->
+  forall n: Ring; isInteger(n) -> isNatural(n) -> prop(n)
+proof
+  @given-base |
+    assume prop(ZERO) {
+      @given-step |
+        assume forall k: Ring; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k)) {
+          @base-case |
+            prop(ZERO)
+            [by hypothesis given-base]
+          @doubled-step |
+            forall k: Ring; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))
+            [by hypothesis given-step]
+          // drop the isInteger guard: a natural IS an integer, so re-supply it.
+          @generalize-k |
+            fix k: Ring {
+              @given-k-natural |
+                assume isNatural(k) {
+                  @k-natural |
+                    isNatural(k)
+                    [by hypothesis given-k-natural]
+                  @k-integer |
+                    isInteger(k)
+                    [using specialize isNaturalIsInteger(k) k-natural]
+                  @induction-step-at-k |
+                    prop(k) -> prop(succ(k))
+                    [using specialize doubled-step(k) k-integer k-natural]
+                }
+              @k-natural-implies-step |
+                isNatural(k) -> prop(k) -> prop(succ(k))
+                [by discharge given-k-natural]
+            }
+          @induction-step-for-all-k |
+            forall k: Ring; isNatural(k) -> prop(k) -> prop(succ(k))
+            [by generalize generalize-k]
+          @prop-at-every-natural |
+            forall n: Ring; isNatural(n) -> prop(n)
+            [using instantiation naturalInduction((fun m: Ring => prop(m))) base-case
+              induction-step-for-all-k]
+          @generalize-n |
+            fix n: Ring {
+              @given-n-integer |
+                assume isInteger(n) {
+                  @given-n-natural |
+                    assume isNatural(n) {
+                      @n-natural |
+                        isNatural(n)
+                        [by hypothesis given-n-natural]
+                      @prop-at-n |
+                        prop(n)
+                        [using specialize prop-at-every-natural(n) n-natural]
+                    }
+                  @n-natural-implies-prop |
+                    isNatural(n) -> prop(n)
+                    [by discharge given-n-natural]
+                }
+              @n-integer-implies-rest |
+                isInteger(n) -> isNatural(n) -> prop(n)
+                [by discharge given-n-integer]
+            }
+          @conclusion-with-guards |
+            forall n: Ring; isInteger(n) -> isNatural(n) -> prop(n)
+            [by generalize generalize-n]
+        }
+      @step-implies-conclusion |
+        (forall k: Ring; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))) ->
+        forall n: Ring; isInteger(n) -> isNatural(n) -> prop(n)
+        [by discharge given-step]
+    }
+  @conclusion |
+    prop(ZERO) ->
+    (forall k: Ring; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))) ->
+    forall n: Ring; isInteger(n) -> isNatural(n) -> prop(n)
+    [by discharge given-base]
+qed
+
+// TWO-SIDED INDUCTION. `integerCases` splits an integer by sign; the nonnegative half is
+// `naturalInduction` at prop, the other is `naturalInduction` at prop(neg(·)), where `negSucc`
+// turns the successor step into the predecessor hypothesis.
+theorem integerInduction(prop(Ring)):
+  prop(ZERO) ->
+  (forall k: Ring; isInteger(k) -> prop(k) -> prop(succ(k))) ->
+  (forall k: Ring; isInteger(k) -> prop(k) -> prop(prev(k))) ->
+  forall n: Ring; isInteger(n) -> prop(n)
+proof
+  @given-base |
+    assume prop(ZERO) {
+      @base-case |
+        prop(ZERO)
+        [by hypothesis given-base]
+      @given-successor-step |
+        assume forall k: Ring; isInteger(k) -> prop(k) -> prop(succ(k)) {
+          @successor-step |
+            forall k: Ring; isInteger(k) -> prop(k) -> prop(succ(k))
+            [by hypothesis given-successor-step]
+          @given-predecessor-step |
+            assume forall k: Ring; isInteger(k) -> prop(k) -> prop(prev(k)) {
+              @predecessor-step |
+                forall k: Ring; isInteger(k) -> prop(k) -> prop(prev(k))
+                [by hypothesis given-predecessor-step]
+              // sign facts cited once for reuse.
+              @negZero-fact |
+                neg(ZERO) = ZERO
+                [using import(ring) negZero]
+              @negSucc-fact |
+                forall n: Ring; neg(succ(n)) = prev(neg(n))
+                [by cite negSucc]
+              @negNeg-fact |
+                forall n: Ring; neg(neg(n)) = n
+                [using import(ring) negNeg]
+              // -- NONNEG (natural) arm: naturalInduction on prop directly.
+              // Its step needs only isNatural(k) (a natural is an integer).
+              @natural-successor-step |
+                fix k: Ring {
+                  @given-k-natural |
+                    assume isNatural(k) {
+                      @k-natural |
+                        isNatural(k)
+                        [by hypothesis given-k-natural]
+                      @k-integer |
+                        isInteger(k)
+                        [using specialize isNaturalIsInteger(k) k-natural]
+                      @step-at-k |
+                        prop(k) -> prop(succ(k))
+                        [using specialize successor-step(k) k-integer]
+                    }
+                  @natural-k-implies-step |
+                    isNatural(k) -> prop(k) -> prop(succ(k))
+                    [by discharge given-k-natural]
+                }
+              @natural-successor-step-for-all-k |
+                forall k: Ring; isNatural(k) -> prop(k) -> prop(succ(k))
+                [by generalize natural-successor-step]
+              @natural-induction-on-prop |
+                forall n: Ring; isNatural(n) -> prop(n)
+                [using instantiation naturalInduction((fun m: Ring => prop(m))) base-case
+                  natural-successor-step-for-all-k]
+              // -- NONPOSITIVE arm: naturalInduction on Q(m) = prop(neg m).
+              @reflected-base-case |
+                prop(neg(ZERO))
+                [by rewrite negZero-fact base-case]
+              @reflected-successor-step |
+                fix k: Ring {
+                  @given-k-natural-reflected |
+                    assume isNatural(k) {
+                      @k-natural-reflected |
+                        isNatural(k)
+                        [by hypothesis given-k-natural-reflected]
+                      @k-integer-reflected |
+                        isInteger(k)
+                        [using specialize isNaturalIsInteger(k) k-natural-reflected]
+                      @neg-k-integer |
+                        isInteger(neg(k))
+                        [using specialize isIntegerNeg(k) k-integer-reflected]
+                      @predecessor-step-at-neg-k |
+                        prop(neg(k)) -> prop(prev(neg(k)))
+                        [using specialize predecessor-step(neg(k)) neg-k-integer]
+                      @negSucc-at-k |
+                        neg(succ(k)) = prev(neg(k))
+                        [by apply_at(k) negSucc-fact]
+                      @reflected-step-at-k |
+                        prop(neg(k)) -> prop(neg(succ(k)))
+                        [by rewrite negSucc-at-k predecessor-step-at-neg-k]
+                    }
+                  @natural-k-implies-reflected-step |
+                    isNatural(k) -> prop(neg(k)) -> prop(neg(succ(k)))
+                    [by discharge given-k-natural-reflected]
+                }
+              @reflected-successor-step-for-all-k |
+                forall k: Ring; isNatural(k) -> prop(neg(k)) -> prop(neg(succ(k)))
+                [by generalize reflected-successor-step]
+              @reflected-natural-induction |
+                forall n: Ring; isNatural(n) -> prop(neg(n))
+                [using instantiation naturalInduction((fun m: Ring => prop(neg(m))))
+                  reflected-base-case reflected-successor-step-for-all-k]
+              // -- split any integer n by sign and discharge each arm.
+              @generalize-n |
+                fix n: Ring {
+                  @given-n-integer |
+                    assume isInteger(n) {
+                      @n-integer |
+                        isInteger(n)
+                        [by hypothesis given-n-integer]
+                      @sign-split |
+                        isNatural(n) or isNatural(neg(n))
+                        [using specialize integerCases(n) n-integer]
+                      @double-negation-of-n |
+                        neg(neg(n)) = n
+                        [by apply_at(n) negNeg-fact]
+                      @prop-at-n |
+                        prop(n)
+                        case sign-split {
+                          @when-n-natural |
+                            assume isNatural(n) {
+                              @n-natural |
+                                isNatural(n)
+                                [by hypothesis when-n-natural]
+                              @prop-at-n-natural |
+                                prop(n)
+                                [using specialize natural-induction-on-prop(n) n-natural]
+                            }
+                          @when-neg-n-natural |
+                            assume isNatural(neg(n)) {
+                              @neg-n-natural |
+                                isNatural(neg(n))
+                                [by hypothesis when-neg-n-natural]
+                              @prop-at-double-neg |
+                                prop(neg(neg(n)))
+                                [using specialize reflected-natural-induction(neg(n)) neg-n-natural]
+                              @prop-at-n-reflected |
+                                prop(n)
+                                [by rewrite double-negation-of-n prop-at-double-neg]
+                            }
+                        }
+                    }
+                  @n-integer-implies-prop |
+                    isInteger(n) -> prop(n)
+                    [by discharge given-n-integer]
+                }
+              @conclusion-integer-induction |
+                forall n: Ring; isInteger(n) -> prop(n)
+                [by generalize generalize-n]
+            }
+          @conclusion-with-predecessor-step |
+            (forall k: Ring; isInteger(k) -> prop(k) -> prop(prev(k))) ->
+            forall n: Ring; isInteger(n) -> prop(n)
+            [by discharge given-predecessor-step]
+        }
+      @conclusion-with-successor-step |
+        (forall k: Ring; isInteger(k) -> prop(k) -> prop(succ(k))) ->
+        (forall k: Ring; isInteger(k) -> prop(k) -> prop(prev(k))) ->
+        forall n: Ring; isInteger(n) -> prop(n)
+        [by discharge given-successor-step]
+    }
+  @conclusion |
+    prop(ZERO) ->
+    (forall k: Ring; isInteger(k) -> prop(k) -> prop(succ(k))) ->
+    (forall k: Ring; isInteger(k) -> prop(k) -> prop(prev(k))) ->
+    forall n: Ring; isInteger(n) -> prop(n)
+    [by discharge given-base]
+qed

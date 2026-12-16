@@ -21,6 +21,7 @@ theory field <<< "std/field.b4m"
 theory ordering <<< "std/field/ordering.b4m"
 theory ring <<< "std/ring.b4m"
 theory ring_ordering <<< "std/ring/ordering.b4m"
+theory integer_cut <<< "std/real/integer-cut.b4m"
 theory integer <<< "std/integer.b4m"
 theory peano <<< "std/peano.b4m"
 theory rational <<< "std/rational.b4m"
@@ -88,7 +89,6 @@ intheory definitionOfNonzero
 intheory recipOfOneIsOne
 intheory theEmbeddingOfOneIsOne
 intheory zeroLessThanOne
-intheory naturalInductionOnInteger
 intheory mulOneRight
 intheory addZeroRight
 intheory addNegRight
@@ -107,10 +107,7 @@ intheory squareNonneg
 intheory addNonneg
 intheory noZeroDivisors
 intheory isRationalRecipNonzero
-intheory succOfPrev
 intheory negZero
-intheory mulPrevLeft
-intheory integerInduction
 intheory lessOrEqualIsReflexive
 intheory lessOrEqualThenLessThan
 intheory lessThanThenLessOrEqual
@@ -236,10 +233,6 @@ axiom isRationalNeg: forall x: Real; isRational(x) -> isRational(neg(x))
 
 axiom isRationalRecip: forall x: Real; isRational(x) -> nonzero(x) -> isRational(recip(x))
 
-axiom isIntegerZero: isInteger(ZERO)
-
-axiom isIntegerOne: isInteger(ONE)
-
 axiom isIntegerAdd: forall x, y: Real; isInteger(x) -> isInteger(y) -> isInteger(add(x, y))
 
 axiom isIntegerMul: forall x, y: Real; isInteger(x) -> isInteger(y) -> isInteger(mul(x, y))
@@ -261,11 +254,6 @@ axiom isNaturalSuccNotZero: forall x: Real; isNatural(x) -> succ(x) != ZERO
 // every integer is a natural or the negation of one (ℤ = ℕ ∪ −ℕ) — the intCases
 // obligation of the integer model, on the cut.
 axiom integerCases: forall x: Real; isInteger(x) -> (isNatural(x) or isNatural(neg(x)))
-
-// -- integer succ/prev closure ----------------------------------------------
-axiom isIntegerSucc: forall x: Real; isInteger(x) -> isInteger(succ(x))
-
-axiom isIntegerPrev: forall x: Real; isInteger(x) -> isInteger(prev(x))
 
 // -- induction on the cuts (the minimality axioms) --------------------------
 // Neither induction principle is derivable from ℝ's ordered-field axioms — the
@@ -1763,10 +1751,9 @@ qed
 
 // -- the integers inside ℝ (a predicate, NOT an embedding function) ----------
 // `isInteger` marks the integer subring of ℝ — an OPAQUE predicate pinned down by
-// closure axioms: it contains 0 and 1 and is closed under +, ×, and neg. It is
+// closure under +, ×, and neg and by what the naturals below say of it. It is
 // deliberately NOT closed under recip — that is exactly what separates the integers
-// (a subRING) from a subfield. This is the carve a future `sort SomeInt = Real where
-// isInteger` + guarded ℤ-theorem-transfer model would build on.
+// (a subRING) from a subfield. `IntReals` below is the carve.
 
 pred isInteger(x: Real)
 
@@ -1786,96 +1773,6 @@ oper sub(x: Real, y: Real) => Real:
 // integer. This is the source cut for the guarded ℕ (peano) model.
 
 pred isNatural(x: Real)
-
-// The SAME natural induction with a redundant `isInteger` guard on each bound
-// variable — the exact shape the IntRealsAreInt model's remap of ℤ's
-// `nonnegInduction` demands (ℤ's `Int` binder becomes isInteger, its `nonneg`
-// becomes isNatural, so both guards appear). Every natural is an integer, so the
-// isInteger guards carry no content; this discharges the model's induction
-// obligation. Derived from naturalInduction by dropping the extra antecedents.
-theorem naturalInductionOnInteger(prop(Real)):
-  prop(ZERO) ->
-  (forall k: Real; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))) ->
-  forall n: Real; isInteger(n) -> isNatural(n) -> prop(n)
-proof
-  @given-base |
-    assume prop(ZERO) {
-      @given-step |
-        assume forall k: Real; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k)) {
-          @base |
-            prop(ZERO)
-            [by hypothesis given-base]
-          @doubled-step |
-            forall k: Real; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))
-            [by hypothesis given-step]
-          // drop the isInteger guard: a natural IS an integer, so re-supply it.
-          @generalize-k |
-            fix k: Real {
-              @given-k-natural |
-                assume isNatural(k) {
-                  @k-natural |
-                    isNatural(k)
-                    [by hypothesis given-k-natural]
-                  @k-integer |
-                    isInteger(k)
-                    [using specialize isNaturalIsInteger(k) k-natural]
-                  @step-at-k |
-                    prop(k) -> prop(succ(k))
-                    [using specialize doubled-step(k) k-integer k-natural]
-                }
-              @k-natural-implies-step |
-                isNatural(k) -> prop(k) -> prop(succ(k))
-                [by discharge given-k-natural]
-            }
-          @plain-step |
-            forall k: Real; isNatural(k) -> prop(k) -> prop(succ(k))
-            [by generalize generalize-k]
-          @natural-conclusion |
-            forall n: Real; isNatural(n) -> prop(n)
-            [using instantiation naturalInduction((fun m: Real => prop(m))) base plain-step]
-          @generalize-n |
-            fix n: Real {
-              @given-n-integer |
-                assume isInteger(n) {
-                  @given-n-natural |
-                    assume isNatural(n) {
-                      @n-natural |
-                        isNatural(n)
-                        [by hypothesis given-n-natural]
-                      @prop-n |
-                        prop(n)
-                        [using specialize natural-conclusion(n) n-natural]
-                    }
-                  @n-natural-implies-prop |
-                    isNatural(n) -> prop(n)
-                    [by discharge given-n-natural]
-                }
-              @n-integer-implies-rest |
-                isInteger(n) -> isNatural(n) -> prop(n)
-                [by discharge given-n-integer]
-            }
-          @conclusion-with-guards |
-            forall n: Real; isInteger(n) -> isNatural(n) -> prop(n)
-            [by generalize generalize-n]
-        }
-      @step-implies-conclusion |
-        (forall k: Real; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))) ->
-        forall n: Real; isInteger(n) -> isNatural(n) -> prop(n)
-        [by discharge given-step]
-    }
-  @conclusion |
-    prop(ZERO) ->
-    (forall k: Real; isInteger(k) -> isNatural(k) -> prop(k) -> prop(succ(k))) ->
-    forall n: Real; isInteger(n) -> isNatural(n) -> prop(n)
-    [by discharge given-base]
-qed
-
-// integerInduction is DERIVED (a theorem, below) from naturalInduction +
-// integerCases + the sign lemmas — see the "-- integer induction (derived)"
-// section after the discharge theorems. The ℤ minimality is already carried by
-// naturalInduction, and bidirectional integer induction is the reflection of it
-// across the sign split (ℤ = ℕ ∪ −ℕ), exactly as std/integer.b4m derives its own
-// `induction` from nonnegInduction + intCases.
 
 // -- ring-lemma shims for the bare `polynomial` accelerant -------------------
 // `polynomial` (self-scope, no theory arg) resolves its ring vocabulary by BARE
@@ -2496,147 +2393,6 @@ proof
     [by generalize generalize-x]
 qed
 
-// -- discharge theorems for the guarded integer / natural models -------------
-// Each proves an ℤ-theory (or ℕ-theory) axiom in its interpreted-on-ℝ form, so the
-// model below can cite it with `<-`. The recursive-definition axioms become pure
-// ℝ-ring identities once succ/prev/sub are unfolded — bare `polynomial` closes
-// them after the defining rewrites; the nonneg-structure ones are the isNatural /
-// isInteger axioms verbatim.
-
-// succ/prev are mutually inverse: prev(succ x) = x and succ(prev x) = x.
-lemma prevOfSucc: forall x: Real; prev(succ(x)) = x
-proof
-  @generalize-x |
-    fix x: Real {
-      @unfold-succ |
-        succ(x) = add(x, ONE)
-        [using specialize definitionOfSucc(x)]
-      @unfold-prev |
-        prev(add(x, ONE)) = add(add(x, ONE), neg(ONE))
-        [using specialize definitionOfPrev(add(x, ONE))]
-      @prev-succ-expanded |
-        prev(succ(x)) = add(add(x, ONE), neg(ONE))
-        [using chain unfold-succ unfold-prev]
-      @cancel |
-        add(add(x, ONE), neg(ONE)) = x
-        [using polynomial]
-      @conclusion-prev-of-succ |
-        prev(succ(x)) = x
-        [using chain prev-succ-expanded cancel]
-    }
-  @conclusion |
-    forall x: Real; prev(succ(x)) = x
-    [by generalize generalize-x]
-qed
-
-theorem succOfPrev: forall x: Real; succ(prev(x)) = x
-proof
-  @generalize-x |
-    fix x: Real {
-      @unfold-prev |
-        prev(x) = add(x, neg(ONE))
-        [using specialize definitionOfPrev(x)]
-      @unfold-succ |
-        succ(add(x, neg(ONE))) = add(add(x, neg(ONE)), ONE)
-        [using specialize definitionOfSucc(add(x, neg(ONE)))]
-      @succ-prev-expanded |
-        succ(prev(x)) = add(add(x, neg(ONE)), ONE)
-        [using chain unfold-prev unfold-succ]
-      @cancel |
-        add(add(x, neg(ONE)), ONE) = x
-        [using polynomial]
-      @conclusion-succ-of-prev |
-        succ(prev(x)) = x
-        [using chain succ-prev-expanded cancel]
-    }
-  @conclusion |
-    forall x: Real; succ(prev(x)) = x
-    [by generalize generalize-x]
-qed
-
-// ONE = succ(ZERO): succ(ZERO) = add(ZERO, ONE) = ONE.
-lemma oneIsSuccZero: ONE = succ(ZERO)
-proof
-  @unfold-succ |
-    succ(ZERO) = add(ZERO, ONE)
-    [using specialize definitionOfSucc(ZERO)]
-  @add-zero |
-    add(ZERO, ONE) = ONE
-    [using specialize addZeroLeft(ONE)]
-  @succ-zero-is-one |
-    succ(ZERO) = ONE
-    [using chain unfold-succ add-zero]
-  @conclusion |
-    ONE = succ(ZERO)
-    [by symmetry succ-zero-is-one]
-qed
-
-// add(succ x, y) = succ(add x y): (x+1)+y = (x+y)+1.
-lemma addSuccLeft: forall x, y: Real; add(succ(x), y) = succ(add(x, y))
-proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-y |
-        fix y: Real {
-          @unfold-succ-x |
-            succ(x) = add(x, ONE)
-            [using specialize definitionOfSucc(x)]
-          @unfold-succ-sum |
-            succ(add(x, y)) = add(add(x, y), ONE)
-            [using specialize definitionOfSucc(add(x, y))]
-          // (x+1)+y: congruence-rewrite succ(x)→x+1 into a reflexive left side.
-          @left-expanded |
-            add(succ(x), y) = add(add(x, ONE), y)
-            [by rewrite unfold-succ-x]
-          @left-normal |
-            add(add(x, ONE), y) = add(add(x, y), ONE)
-            [using polynomial]
-          @conclusion-add-succ-left |
-            add(succ(x), y) = succ(add(x, y))
-            [using chain left-expanded left-normal unfold-succ-sum]
-        }
-      @discharge-y |
-        forall y: Real; add(succ(x), y) = succ(add(x, y))
-        [by generalize generalize-y]
-    }
-  @conclusion |
-    forall x, y: Real; add(succ(x), y) = succ(add(x, y))
-    [by generalize generalize-x]
-qed
-
-// add(prev x, y) = prev(add x y): (x−1)+y = (x+y)−1.
-lemma addPrevLeft: forall x, y: Real; add(prev(x), y) = prev(add(x, y))
-proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-y |
-        fix y: Real {
-          @unfold-prev-x |
-            prev(x) = add(x, neg(ONE))
-            [using specialize definitionOfPrev(x)]
-          @unfold-prev-sum |
-            prev(add(x, y)) = add(add(x, y), neg(ONE))
-            [using specialize definitionOfPrev(add(x, y))]
-          @left-expanded |
-            add(prev(x), y) = add(add(x, neg(ONE)), y)
-            [by rewrite unfold-prev-x]
-          @left-normal |
-            add(add(x, neg(ONE)), y) = add(add(x, y), neg(ONE))
-            [using polynomial]
-          @conclusion-add-prev-left |
-            add(prev(x), y) = prev(add(x, y))
-            [using chain left-expanded left-normal unfold-prev-sum]
-        }
-      @discharge-y |
-        forall y: Real; add(prev(x), y) = prev(add(x, y))
-        [by generalize generalize-y]
-    }
-  @conclusion |
-    forall x, y: Real; add(prev(x), y) = prev(add(x, y))
-    [by generalize generalize-x]
-qed
-
-// neg(ZERO) = ZERO.
 theorem negZero: neg(ZERO) = ZERO
 proof
   @conclusion |
@@ -2644,335 +2400,24 @@ proof
     [using model(RealIsAField) field.negZero]
 qed
 
-// neg(succ n) = prev(neg n): −(n+1) = −n−1.
-lemma negSucc: forall n: Real; neg(succ(n)) = prev(neg(n))
-proof
-  @generalize-n |
-    fix n: Real {
-      @unfold-succ |
-        succ(n) = add(n, ONE)
-        [using specialize definitionOfSucc(n)]
-      @unfold-prev |
-        prev(neg(n)) = add(neg(n), neg(ONE))
-        [using specialize definitionOfPrev(neg(n))]
-      @neg-expanded |
-        neg(succ(n)) = neg(add(n, ONE))
-        [by rewrite unfold-succ]
-      @neg-normal |
-        neg(add(n, ONE)) = add(neg(n), neg(ONE))
-        [using polynomial]
-      @conclusion-neg-succ |
-        neg(succ(n)) = prev(neg(n))
-        [using chain neg-expanded neg-normal unfold-prev]
-    }
-  @conclusion |
-    forall n: Real; neg(succ(n)) = prev(neg(n))
-    [by generalize generalize-n]
-qed
+// -- the cuts' arithmetic and induction (std/real/integer-cut.b4m) ------------
 
-// neg(prev n) = succ(neg n): −(n−1) = −n+1.
-lemma negPrev: forall n: Real; neg(prev(n)) = succ(neg(n))
-proof
-  @generalize-n |
-    fix n: Real {
-      @unfold-prev |
-        prev(n) = add(n, neg(ONE))
-        [using specialize definitionOfPrev(n)]
-      @unfold-succ |
-        succ(neg(n)) = add(neg(n), ONE)
-        [using specialize definitionOfSucc(neg(n))]
-      @neg-expanded |
-        neg(prev(n)) = neg(add(n, neg(ONE)))
-        [by rewrite unfold-prev]
-      @neg-normal |
-        neg(add(n, neg(ONE))) = add(neg(n), ONE)
-        [using polynomial]
-      @conclusion-neg-prev |
-        neg(prev(n)) = succ(neg(n))
-        [using chain neg-expanded neg-normal unfold-succ]
-    }
-  @conclusion |
-    forall n: Real; neg(prev(n)) = succ(neg(n))
-    [by generalize generalize-n]
-qed
-
-// mul(succ x, y) = add(mul x y, y): (x+1)·y = x·y + y.
-lemma mulSuccLeft: forall x, y: Real; mul(succ(x), y) = add(mul(x, y), y)
-proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-y |
-        fix y: Real {
-          @unfold-succ |
-            succ(x) = add(x, ONE)
-            [using specialize definitionOfSucc(x)]
-          @left-expanded |
-            mul(succ(x), y) = mul(add(x, ONE), y)
-            [by rewrite unfold-succ]
-          @left-normal |
-            mul(add(x, ONE), y) = add(mul(x, y), y)
-            [using polynomial]
-          @conclusion-mul-succ-left |
-            mul(succ(x), y) = add(mul(x, y), y)
-            [using chain left-expanded left-normal]
-        }
-      @discharge-y |
-        forall y: Real; mul(succ(x), y) = add(mul(x, y), y)
-        [by generalize generalize-y]
-    }
-  @conclusion |
-    forall x, y: Real; mul(succ(x), y) = add(mul(x, y), y)
-    [by generalize generalize-x]
-qed
-
-// mul(prev x, y) = add(mul x y, neg y): (x−1)·y = x·y − y.
-theorem mulPrevLeft: forall x, y: Real; mul(prev(x), y) = add(mul(x, y), neg(y))
-proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-y |
-        fix y: Real {
-          @unfold-prev |
-            prev(x) = add(x, neg(ONE))
-            [using specialize definitionOfPrev(x)]
-          @left-expanded |
-            mul(prev(x), y) = mul(add(x, neg(ONE)), y)
-            [by rewrite unfold-prev]
-          @left-normal |
-            mul(add(x, neg(ONE)), y) = add(mul(x, y), neg(y))
-            [using polynomial]
-          @conclusion-mul-prev-left |
-            mul(prev(x), y) = add(mul(x, y), neg(y))
-            [using chain left-expanded left-normal]
-        }
-      @discharge-y |
-        forall y: Real; mul(prev(x), y) = add(mul(x, y), neg(y))
-        [by generalize generalize-y]
-    }
-  @conclusion |
-    forall x, y: Real; mul(prev(x), y) = add(mul(x, y), neg(y))
-    [by generalize generalize-x]
-qed
-
-// succ is injective: succ(x) = succ(y) → x = y. On ℝ, succ(x) = x+1, so cancel the
-// +1 — x = (x+1)−1 = (y+1)−1 = y, the two ±1 cancellations bridged by the premise.
-lemma succInjective: forall x, y: Real; succ(x) = succ(y) -> x = y
-proof
-  @generalize-x |
-    fix x: Real {
-      @generalize-y |
-        fix y: Real {
-          @given-succ-eq |
-            assume succ(x) = succ(y) {
-              @unfold-succ-x |
-                succ(x) = add(x, ONE)
-                [using specialize definitionOfSucc(x)]
-              @unfold-succ-y |
-                succ(y) = add(y, ONE)
-                [using specialize definitionOfSucc(y)]
-              @succ-eq |
-                succ(x) = succ(y)
-                [by hypothesis given-succ-eq]
-              // add(x,ONE) = add(y,ONE), bridging the two unfoldings.
-              @sums-equal |
-                add(x, ONE) = add(y, ONE)
-                [using chain unfold-succ-x succ-eq unfold-succ-y]
-              // x = (x+1)+(−1) = (y+1)+(−1) = y.
-              @x-recovers |
-                x = add(add(x, ONE), neg(ONE))
-                [using polynomial]
-              @y-recovers |
-                add(add(y, ONE), neg(ONE)) = y
-                [using polynomial]
-              @x-as-shifted-y |
-                x = add(add(y, ONE), neg(ONE))
-                [by rewrite sums-equal x-recovers]
-              @conclusion-x-equals-y |
-                x = y
-                [using chain x-as-shifted-y y-recovers]
-            }
-          @succ-eq-implies-equal |
-            succ(x) = succ(y) -> x = y
-            [by discharge given-succ-eq]
-        }
-      @discharge-y |
-        forall y: Real; succ(x) = succ(y) -> x = y
-        [by generalize generalize-y]
-    }
-  @conclusion |
-    forall x, y: Real; succ(x) = succ(y) -> x = y
-    [by generalize generalize-x]
-qed
-
-// -- integer induction (derived) ---------------------------------------------
-// Bidirectional induction over the isInteger cut, DERIVED from naturalInduction +
-// integerCases + the sign lemmas (negZero/negSucc/negNeg). ℤ = ℕ ∪ −ℕ: the nonneg
-// arm is naturalInduction directly; the nonpositive arm reflects it through the
-// predicate prop(neg(·)), using negSucc to turn the successor step into the
-// predecessor step. Mirrors std/integer.b4m's derivation of `induction` from
-// nonnegInduction. This is why integerInduction need not be a separate axiom.
-theorem integerInduction(prop(Real)):
-  prop(ZERO) ->
-  (forall k: Real; isInteger(k) -> prop(k) -> prop(succ(k))) ->
-  (forall k: Real; isInteger(k) -> prop(k) -> prop(prev(k))) ->
-  forall n: Real; isInteger(n) -> prop(n)
-proof
-  @given-base |
-    assume prop(ZERO) {
-      @base-case |
-        prop(ZERO)
-        [by hypothesis given-base]
-      @given-successor-step |
-        assume forall k: Real; isInteger(k) -> prop(k) -> prop(succ(k)) {
-          @successor-step |
-            forall k: Real; isInteger(k) -> prop(k) -> prop(succ(k))
-            [by hypothesis given-successor-step]
-          @given-predecessor-step |
-            assume forall k: Real; isInteger(k) -> prop(k) -> prop(prev(k)) {
-              @predecessor-step |
-                forall k: Real; isInteger(k) -> prop(k) -> prop(prev(k))
-                [by hypothesis given-predecessor-step]
-              // sign facts cited once for reuse.
-              @negZero-fact |
-                neg(ZERO) = ZERO
-                [by cite negZero]
-              @negSucc-fact |
-                forall n: Real; neg(succ(n)) = prev(neg(n))
-                [by cite negSucc]
-              @negNeg-fact |
-                forall n: Real; neg(neg(n)) = n
-                [by cite negNeg]
-              // -- NONNEG (natural) arm: naturalInduction on prop directly.
-              // Its step needs only isNatural(k) (a natural is an integer).
-              @natural-successor-step |
-                fix k: Real {
-                  @given-k-natural |
-                    assume isNatural(k) {
-                      @k-natural |
-                        isNatural(k)
-                        [by hypothesis given-k-natural]
-                      @k-integer |
-                        isInteger(k)
-                        [using specialize isNaturalIsInteger(k) k-natural]
-                      @step-at-k |
-                        prop(k) -> prop(succ(k))
-                        [using specialize successor-step(k) k-integer]
-                    }
-                  @natural-k-implies-step |
-                    isNatural(k) -> prop(k) -> prop(succ(k))
-                    [by discharge given-k-natural]
-                }
-              @natural-successor-step-for-all-k |
-                forall k: Real; isNatural(k) -> prop(k) -> prop(succ(k))
-                [by generalize natural-successor-step]
-              @natural-induction-on-prop |
-                forall n: Real; isNatural(n) -> prop(n)
-                [using instantiation naturalInduction((fun m: Real => prop(m))) base-case
-                  natural-successor-step-for-all-k]
-              // -- NONPOSITIVE arm: naturalInduction on Real(m) = prop(neg m).
-              @reflected-base-case |
-                prop(neg(ZERO))
-                [by rewrite negZero-fact base-case]
-              @reflected-successor-step |
-                fix k: Real {
-                  @given-k-natural-reflected |
-                    assume isNatural(k) {
-                      @k-natural-reflected |
-                        isNatural(k)
-                        [by hypothesis given-k-natural-reflected]
-                      @k-integer-reflected |
-                        isInteger(k)
-                        [using specialize isNaturalIsInteger(k) k-natural-reflected]
-                      @neg-k-integer |
-                        isInteger(neg(k))
-                        [using specialize isIntegerNeg(k) k-integer-reflected]
-                      @predecessor-step-at-neg-k |
-                        prop(neg(k)) -> prop(prev(neg(k)))
-                        [using specialize predecessor-step(neg(k)) neg-k-integer]
-                      @negSucc-at-k |
-                        neg(succ(k)) = prev(neg(k))
-                        [by apply_at(k) negSucc-fact]
-                      @reflected-step-at-k |
-                        prop(neg(k)) -> prop(neg(succ(k)))
-                        [by rewrite negSucc-at-k predecessor-step-at-neg-k]
-                    }
-                  @natural-k-implies-reflected-step |
-                    isNatural(k) -> prop(neg(k)) -> prop(neg(succ(k)))
-                    [by discharge given-k-natural-reflected]
-                }
-              @reflected-successor-step-for-all-k |
-                forall k: Real; isNatural(k) -> prop(neg(k)) -> prop(neg(succ(k)))
-                [by generalize reflected-successor-step]
-              @reflected-natural-induction |
-                forall n: Real; isNatural(n) -> prop(neg(n))
-                [using instantiation naturalInduction((fun m: Real => prop(neg(m))))
-                  reflected-base-case reflected-successor-step-for-all-k]
-              // -- split any integer n by sign and discharge each arm.
-              @generalize-n |
-                fix n: Real {
-                  @given-n-integer |
-                    assume isInteger(n) {
-                      @n-integer |
-                        isInteger(n)
-                        [by hypothesis given-n-integer]
-                      @sign-split |
-                        isNatural(n) or isNatural(neg(n))
-                        [using specialize integerCases(n) n-integer]
-                      @double-negation-of-n |
-                        neg(neg(n)) = n
-                        [by apply_at(n) negNeg-fact]
-                      @prop-at-n |
-                        prop(n)
-                        case sign-split {
-                          @when-n-natural |
-                            assume isNatural(n) {
-                              @n-natural |
-                                isNatural(n)
-                                [by hypothesis when-n-natural]
-                              @prop-at-n-natural |
-                                prop(n)
-                                [using specialize natural-induction-on-prop(n) n-natural]
-                            }
-                          @when-neg-n-natural |
-                            assume isNatural(neg(n)) {
-                              @neg-n-natural |
-                                isNatural(neg(n))
-                                [by hypothesis when-neg-n-natural]
-                              @prop-at-double-neg |
-                                prop(neg(neg(n)))
-                                [using specialize reflected-natural-induction(neg(n)) neg-n-natural]
-                              @prop-at-n-reflected |
-                                prop(n)
-                                [by rewrite double-negation-of-n prop-at-double-neg]
-                            }
-                        }
-                    }
-                  @n-integer-implies-prop |
-                    isInteger(n) -> prop(n)
-                    [by discharge given-n-integer]
-                }
-              @conclusion-integer-induction |
-                forall n: Real; isInteger(n) -> prop(n)
-                [by generalize generalize-n]
-            }
-          @conclusion-with-predecessor-step |
-            (forall k: Real; isInteger(k) -> prop(k) -> prop(prev(k))) ->
-            forall n: Real; isInteger(n) -> prop(n)
-            [by discharge given-predecessor-step]
-        }
-      @conclusion-with-successor-step |
-        (forall k: Real; isInteger(k) -> prop(k) -> prop(succ(k))) ->
-        (forall k: Real; isInteger(k) -> prop(k) -> prop(prev(k))) ->
-        forall n: Real; isInteger(n) -> prop(n)
-        [by discharge given-successor-step]
-    }
-  @conclusion |
-    prop(ZERO) ->
-    (forall k: Real; isInteger(k) -> prop(k) -> prop(succ(k))) ->
-    (forall k: Real; isInteger(k) -> prop(k) -> prop(prev(k))) ->
-    forall n: Real; isInteger(n) -> prop(n)
-    [by discharge given-base]
-qed
+fact prevOfSucc = integer_cut.prevOfSucc
+fact succOfPrev = integer_cut.succOfPrev
+fact oneIsSuccZero = integer_cut.oneIsSuccZero
+fact addSuccLeft = integer_cut.addSuccLeft
+fact addPrevLeft = integer_cut.addPrevLeft
+fact negSucc = integer_cut.negSucc
+fact negPrev = integer_cut.negPrev
+fact mulSuccLeft = integer_cut.mulSuccLeft
+fact mulPrevLeft = integer_cut.mulPrevLeft
+fact succInjective = integer_cut.succInjective
+fact zeroIsAnInteger = integer_cut.zeroIsAnInteger
+fact oneIsAnInteger = integer_cut.oneIsAnInteger
+fact succOfAnIntegerIsAnInteger = integer_cut.succOfAnIntegerIsAnInteger
+fact prevOfAnIntegerIsAnInteger = integer_cut.prevOfAnIntegerIsAnInteger
+fact aDifferenceOfIntegersIsAnInteger = integer_cut.aDifferenceOfIntegersIsAnInteger
+fact integerInduction = integer_cut.integerInduction
 
 // -- the integers as a CUT of ℝ + the guarded ℤ transfer model ---------------
 // `sort IntReals = Real where isInteger` carves the integer subring as a refinement of
@@ -2997,7 +2442,7 @@ model IntRealsAreInt {
   integer.add: add
   integer.mul: mul
   integer.neg: neg
-  integer.sub: sub
+  integer.sub: sub -| aDifferenceOfIntegersIsAnInteger
   integer.prevSucc <- prevOfSucc
   integer.succPrev <- succOfPrev
   integer.oneIsSuccZero <- oneIsSuccZero
@@ -3014,7 +2459,7 @@ model IntRealsAreInt {
   integer.nonnegSucc <- isNaturalSucc
   integer.nonnegSuccNotZero <- isNaturalSuccNotZero
   integer.intCases <- integerCases
-  integer.nonnegInduction <- naturalInductionOnInteger
+  integer.nonnegInduction <- integer_cut.naturalInductionOnInteger
 }
 
 // -- the naturals as a CUT of ℝ + the guarded ℕ transfer model ---------------
