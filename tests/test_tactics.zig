@@ -53,6 +53,7 @@ pub fn addTests(
     // to the leaves), cancels additive inverses (t + neg(t) → 0), and folds
     // numeral coefficients (q+q → 2·q, 2q+2q → 4q) — strict cert + --fast parity.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_other_sort_leaf.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_inverse.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_coeff.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });

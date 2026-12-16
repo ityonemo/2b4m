@@ -752,7 +752,9 @@ pub fn vocabName(site: *Site, ix: InternPool.Index) []const u8 {
     return site.ctx.interner.stringBytes(site.ctx.interner.nameOf(ix));
 }
 
-/// Recursively match each app head's well-known NAME, filling `ops`. Pure goal inspection.
+/// Recursively match each app head's well-known NAME, filling `ops`. Pure goal inspection. Only an
+/// operation VALUED IN THE EQUATION'S SORT counts: a term of another sort can sit inside an opaque
+/// leaf (`abs(sub(z, w))` over ℂ in a goal over ℝ), and its `sub` is not this ring's.
 pub fn collectPolyOps(site: *Site, id: TermId, ops: *Ops, have_add: *bool, have_mul: *bool) Error!void {
     // iterative single-tree collector (was native recursion). Records the polynomial vocabulary
     // ops by well-known name; field-setting is order-independent so a plain work-stack suffices.
@@ -763,7 +765,7 @@ pub fn collectPolyOps(site: *Site, id: TermId, ops: *Ops, have_add: *bool, have_
     try stack.append(wa, id);
     while (stack.pop()) |cur| {
         const node = site.pool.get(cur);
-        if (node == .app) {
+        if (node == .app and @as(u32, @intFromEnum(site.termSort(cur))) == @as(u32, @intFromEnum(ops.sort))) {
             const a = node.app;
             const name = vocabName(site, @enumFromInt(@intFromEnum(a.sym)));
             if (std.mem.eql(u8, name, "add")) {

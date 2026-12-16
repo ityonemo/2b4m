@@ -11,6 +11,9 @@
 //
 // EVERY COMPLEX NUMBER IS A LIMIT POINT: given `d > 0`, the point `base_point + d/2` (the real `d/2`
 // embedded) sits at distance `d/2` from `base_point`.
+//
+// WHAT THE MODELS CARRY OVER: uniqueness of limits and derivatives, continuity of products and
+// compositions, Carathéodory's factoring of the increment, and the chain rule.
 
 theory real <<< "std/real.b4m"
 theory complex <<< "std/complex.b4m"
@@ -24,6 +27,7 @@ sort Real = real.Real
 const ZERO_REAL = real.ZERO
 const TWO = real.TWO
 
+oper addReal = real.add
 oper divReal = real.div
 
 pred lessThanReal = real.lessThan
@@ -35,6 +39,7 @@ const ZERO = complex.ZERO
 
 oper add = complex.add
 oper sub = complex.sub
+oper mul = complex.mul
 oper div = complex.div
 oper fromReal = complex.fromReal
 oper abs = complex.abs
@@ -53,6 +58,12 @@ oper apply(f: Fn, z: Complex) => Complex
 
 axiom functionExtensionality:
   forall f, g: Fn; (forall z: Complex; apply(f, z) = apply(g, z)) -> f = g
+
+// A spec picking exactly one value at each point is realized by a function.
+axiom functionFromSpec(spec(Complex, Complex)):
+  (forall z: Complex; exists w1: Complex;
+     spec(z, w1) and (forall w2: Complex; spec(z, w2) -> w1 = w2)) ->
+  (exists f: Fn; forall z: Complex; spec(z, apply(f, z)))
 
 pred tendsTo(f: Fn, base_point: Complex, limit_value: Complex)
 
@@ -112,6 +123,11 @@ axiom definitionOfDerivativeAt:
 
 // What this file proves:
 
+intheory theComplexChainRule
+intheory aComplexDifferentiableFunctionIsContinuousThere
+intheory aComplexDerivativeIsTheValueOfAContinuousFactor
+intheory aComplexCompositionIsContinuousWhereBothAre
+intheory theComplexProductIsContinuousWhereBothAre
 intheory everyComplexNumberIsALimitPoint
 intheory aDifferenceOfDistinctComplexNumbersIsNonzero
 intheory theLimitOfAComplexFunctionIsUnique
@@ -268,6 +284,81 @@ proof
     [by generalize generalize-z1]
 qed
 
+lemma aComplexNumberLessItselfIsZero: forall z: Complex; sub(z, z) = ZERO
+proof
+  @generalize-z |
+    fix z: Complex {
+      @conclusion-zero |
+        sub(z, z) = ZERO
+        [using polynomial(complex)]
+    }
+  @conclusion |
+    forall z: Complex; sub(z, z) = ZERO
+    [by generalize generalize-z]
+qed
+
+lemma subtractingAComplexNumberKeepsTheDistance:
+  forall x, y, z: Complex; dist(sub(x, z), sub(y, z)) = dist(x, y)
+proof
+  @generalize-x |
+    fix x: Complex {
+      @generalize-y |
+        fix y: Complex {
+          @generalize-z |
+            fix z: Complex {
+              @the-subtracted-number-cancels |
+                sub(sub(x, z), sub(y, z)) = sub(x, y)
+                [using polynomial(complex)]
+              @the-distance-is-itself |
+                dist(x, y) = dist(x, y)
+                [by reflexivity]
+              @conclusion-same-distance |
+                dist(sub(x, z), sub(y, z)) = dist(x, y)
+                [by rewrite the-subtracted-number-cancels the-distance-is-itself]
+            }
+          @discharge-z |
+            forall z: Complex; dist(sub(x, z), sub(y, z)) = dist(x, y)
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y, z: Complex; dist(sub(x, z), sub(y, z)) = dist(x, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, z: Complex; dist(sub(x, z), sub(y, z)) = dist(x, y)
+    [by generalize generalize-x]
+qed
+
+// `x` is the difference plus `y`.
+lemma aModulusIsAtMostTheDistancePlusTheOther:
+  forall x, y: Complex; lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+proof
+  @the-triangle-inequality |
+    forall x, y: Complex; lessOrEqualReal(abs(add(x, y)), addReal(abs(x), abs(y)))
+    [using import(complex) triangleInequality]
+  @generalize-x |
+    fix x: Complex {
+      @generalize-y |
+        fix y: Complex {
+          @the-sum-of-sizes-bounds |
+            lessOrEqualReal(abs(add(sub(x, y), y)), addReal(abs(sub(x, y)), abs(y)))
+            [using specialize the-triangle-inequality(sub(x, y), y)]
+          @the-difference-plus-y |
+            add(sub(x, y), y) = x
+            [using polynomial(complex)]
+          @conclusion-bounded |
+            lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+            [by rewrite the-difference-plus-y the-sum-of-sizes-bounds]
+        }
+      @discharge-y |
+        forall y: Complex; lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Complex; lessOrEqualReal(abs(x), addReal(dist(x, y), abs(y)))
+    [by generalize generalize-x]
+qed
+
 // -- the models ---------------------------------------------------------------------------------
 model ComplexIsLimitable {
   metric.Point: Complex
@@ -276,6 +367,12 @@ model ComplexIsLimitable {
   metric.theDistanceIsSymmetric <- limit.theDistanceIsSymmetric
   metric.theTriangleInequality <- limit.triangleInequalityForDistances
   metric.theDistanceIsNonnegative <- limit.theDistanceIsNonnegative
+  metric.mul: mul
+  metric.size: abs
+  metric.mulIsCommutative <- complex.mulIsCommutative
+  metric.theSizeIsNonnegative <- complex.absNonneg
+  metric.aFactorStretchesTheDistanceByItsSize <- limit.theDistanceBetweenMultiplesScalesByTheModulus
+  metric.theSizeIsAtMostTheDistancePlusTheOthers <- aModulusIsAtMostTheDistancePlusTheOther
   continuity.Fn: Fn
   continuity.apply: apply
   continuity.tendsTo: tendsTo
@@ -297,6 +394,12 @@ model ComplexIsDifferentiable {
   metric.theDistanceIsSymmetric <- limit.theDistanceIsSymmetric
   metric.theTriangleInequality <- limit.triangleInequalityForDistances
   metric.theDistanceIsNonnegative <- limit.theDistanceIsNonnegative
+  metric.mul: mul
+  metric.size: abs
+  metric.mulIsCommutative <- complex.mulIsCommutative
+  metric.theSizeIsNonnegative <- complex.absNonneg
+  metric.aFactorStretchesTheDistanceByItsSize <- limit.theDistanceBetweenMultiplesScalesByTheModulus
+  metric.theSizeIsAtMostTheDistancePlusTheOthers <- aModulusIsAtMostTheDistancePlusTheOther
   continuity.Fn: Fn
   continuity.apply: apply
   continuity.tendsTo: tendsTo
@@ -320,6 +423,13 @@ model ComplexIsDifferentiable {
   differentiable.definitionOfIsDifferentiableAt <- definitionOfIsDifferentiableAt
   differentiable.definitionOfDerivativeAt <- definitionOfDerivativeAt
   differentiable.aDifferenceOfDistinctPointsIsNonzero <- aDifferenceOfDistinctComplexNumbersIsNonzero
+  differentiable.mulIsAssociative <- complex.mulIsAssociative
+  differentiable.mulZeroRight <- complex.mulZeroRight
+  differentiable.aPointLessItselfIsZero <- aComplexNumberLessItselfIsZero
+  differentiable.aQuotientTimesItsDivisorIsTheDividend <- complex.aQuotientTimesItsDivisorIsTheDividend
+  differentiable.aScaledDivisorCancels <- complex.aScaledDivisorCancels
+  differentiable.subtractingAPointKeepsTheDistance <- subtractingAComplexNumberKeepsTheDistance
+  differentiable.functionFromSpec <- functionFromSpec
 }
 
 // -- what the models buy ------------------------------------------------------------------------
@@ -355,4 +465,89 @@ proof
     forall f: Fn; forall base_point, derivative: Complex;
       isDerivativeAt(f, base_point, derivative) -> isDifferentiableAt(f, base_point)
     [using model(ComplexIsDifferentiable) differentiable.aFunctionWithADerivativeHasOne]
+qed
+
+// The product of two continuous functions is continuous.
+theorem theComplexProductIsContinuousWhereBothAre:
+  forall f, h, g: Fn; forall base_point: Complex;
+    ((forall z: Complex; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+     isContinuousAt(f, base_point) and
+     isContinuousAt(h, base_point)) ->
+    isContinuousAt(g, base_point)
+proof
+  @conclusion |
+    forall f, h, g: Fn; forall base_point: Complex;
+      ((forall z: Complex; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+       isContinuousAt(f, base_point) and
+       isContinuousAt(h, base_point)) ->
+      isContinuousAt(g, base_point)
+    [using model(ComplexIsLimitable) continuity.theProductIsContinuousWhereBothAre]
+qed
+
+// A composition is continuous where the inner function is, and the outer one at its image.
+theorem aComplexCompositionIsContinuousWhereBothAre:
+  forall outer, inner, composite: Fn; forall base_point: Complex;
+    (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+    isContinuousAt(inner, base_point) ->
+    isContinuousAt(outer, apply(inner, base_point)) ->
+    isContinuousAt(composite, base_point)
+proof
+  @conclusion |
+    forall outer, inner, composite: Fn; forall base_point: Complex;
+      (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isContinuousAt(inner, base_point) ->
+      isContinuousAt(outer, apply(inner, base_point)) ->
+      isContinuousAt(composite, base_point)
+    [using model(ComplexIsLimitable) continuity.aCompositionIsContinuousWhereBothAre]
+qed
+
+// Carathéodory's derivative: the increment factors through a function continuous at the point.
+theorem aComplexDerivativeIsTheValueOfAContinuousFactor:
+  forall f: Fn; forall base_point, derivative: Complex;
+    isDerivativeAt(f, base_point, derivative) iff
+    (exists factor: Fn;
+       (forall z: Complex;
+          sub(apply(f, z), apply(f, base_point)) = mul(apply(factor, z), sub(z, base_point))) and
+       isContinuousAt(factor, base_point) and
+       apply(factor, base_point) = derivative)
+proof
+  @conclusion |
+    forall f: Fn; forall base_point, derivative: Complex;
+      isDerivativeAt(f, base_point, derivative) iff
+      (exists factor: Fn;
+         (forall z: Complex;
+            sub(apply(f, z), apply(f, base_point)) = mul(apply(factor, z), sub(z, base_point))) and
+         isContinuousAt(factor, base_point) and
+         apply(factor, base_point) = derivative)
+    [using model(ComplexIsDifferentiable) differentiable.aDerivativeIsTheValueOfAContinuousFactor]
+qed
+
+// A complex-differentiable function is continuous at the point.
+theorem aComplexDifferentiableFunctionIsContinuousThere:
+  forall f: Fn; forall base_point, derivative: Complex;
+    isDerivativeAt(f, base_point, derivative) -> isContinuousAt(f, base_point)
+proof
+  @conclusion |
+    forall f: Fn; forall base_point, derivative: Complex;
+      isDerivativeAt(f, base_point, derivative) -> isContinuousAt(f, base_point)
+    [using model(ComplexIsDifferentiable) differentiable.aDifferentiableFunctionIsContinuousThere]
+qed
+
+// The chain rule over ℂ.
+theorem theComplexChainRule:
+  forall outer, inner, composite: Fn;
+  forall base_point, outer_derivative, inner_derivative: Complex;
+    (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+    isDerivativeAt(inner, base_point, inner_derivative) ->
+    isDerivativeAt(outer, apply(inner, base_point), outer_derivative) ->
+    isDerivativeAt(composite, base_point, mul(outer_derivative, inner_derivative))
+proof
+  @conclusion |
+    forall outer, inner, composite: Fn;
+    forall base_point, outer_derivative, inner_derivative: Complex;
+      (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isDerivativeAt(inner, base_point, inner_derivative) ->
+      isDerivativeAt(outer, apply(inner, base_point), outer_derivative) ->
+      isDerivativeAt(composite, base_point, mul(outer_derivative, inner_derivative))
+    [using model(ComplexIsDifferentiable) differentiable.theChainRule]
 qed

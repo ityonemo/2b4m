@@ -19,7 +19,6 @@ theory peano <<< "std/peano.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory bolzano_weierstrass <<< "std/real/bolzano-weierstrass.b4m"
 theory metric <<< "std/real/metric.b4m"
-theory arithmetic <<< "std/real/continuity/arithmetic.b4m"
 theory continuity <<< "std/real/metric/continuity.b4m"
 theory differentiable <<< "std/real/metric/differentiable.b4m"
 theory extreme_value <<< "std/real/continuity/extreme-value.b4m"
@@ -117,6 +116,8 @@ fact theBisectionHalvesTheWidth = extreme_value.theBisectionHalvesTheWidth
 
 // What this file proves:
 
+intheory theProductTendsToTheProduct
+intheory theProductIsContinuousWhereBothAre
 intheory aDerivativeIsTheValueOfAContinuousFactor
 intheory aDifferentiableFunctionIsContinuousThere
 intheory theCompositionsDerivativeIsTheChainRule
@@ -303,6 +304,36 @@ proof
     [by generalize generalize-x]
 qed
 
+// `x` is the difference plus `y`.
+lemma aMagnitudeIsAtMostTheDistancePlusTheOther:
+  forall x, y: Real; real.lessOrEqual(abs(x), add(dist(x, y), abs(y)))
+proof
+  @the-triangle-inequality |
+    forall x, y: Real; real.lessOrEqual(abs(add(x, y)), add(abs(x), abs(y)))
+    [using import(real_abs) triangleInequality]
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @the-sum-of-sizes-bounds |
+            real.lessOrEqual(abs(add(sub(x, y), y)), add(abs(sub(x, y)), abs(y)))
+            [using specialize the-triangle-inequality(sub(x, y), y)]
+          @the-difference-plus-y |
+            add(sub(x, y), y) = x
+            [using polynomial(real)]
+          @conclusion-bounded |
+            real.lessOrEqual(abs(x), add(dist(x, y), abs(y)))
+            [by rewrite the-difference-plus-y the-sum-of-sizes-bounds]
+        }
+      @discharge-y |
+        forall y: Real; real.lessOrEqual(abs(x), add(dist(x, y), abs(y)))
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y: Real; real.lessOrEqual(abs(x), add(dist(x, y), abs(y)))
+    [by generalize generalize-x]
+qed
+
 // -- the models ---------------------------------------------------------------------------------
 model RealIsLimitable {
   metric.Point: Real
@@ -311,6 +342,12 @@ model RealIsLimitable {
   metric.theDistanceIsSymmetric <- limit.theDistanceIsSymmetricOnReals
   metric.theTriangleInequality <- limit.triangleInequalityForDistances
   metric.theDistanceIsNonnegative <- limit.theDistanceIsNonnegativeOnReals
+  metric.mul: mul
+  metric.size: abs
+  metric.mulIsCommutative <- real.mulIsCommutative
+  metric.theSizeIsNonnegative <- real_abs.absIsAtLeastZero
+  metric.aFactorStretchesTheDistanceByItsSize <- limit.theDistanceBetweenMultiplesScalesByTheMagnitude
+  metric.theSizeIsAtMostTheDistancePlusTheOthers <- aMagnitudeIsAtMostTheDistancePlusTheOther
   continuity.Fn: Fn
   continuity.apply: apply
   continuity.tendsTo: tendsTo
@@ -332,6 +369,12 @@ model RealIsDifferentiable {
   metric.theDistanceIsSymmetric <- limit.theDistanceIsSymmetricOnReals
   metric.theTriangleInequality <- limit.triangleInequalityForDistances
   metric.theDistanceIsNonnegative <- limit.theDistanceIsNonnegativeOnReals
+  metric.mul: mul
+  metric.size: abs
+  metric.mulIsCommutative <- real.mulIsCommutative
+  metric.theSizeIsNonnegative <- real_abs.absIsAtLeastZero
+  metric.aFactorStretchesTheDistanceByItsSize <- limit.theDistanceBetweenMultiplesScalesByTheMagnitude
+  metric.theSizeIsAtMostTheDistancePlusTheOthers <- aMagnitudeIsAtMostTheDistancePlusTheOther
   continuity.Fn: Fn
   continuity.apply: apply
   continuity.tendsTo: tendsTo
@@ -355,14 +398,12 @@ model RealIsDifferentiable {
   differentiable.definitionOfIsDifferentiableAt <- definitionOfIsDifferentiableAt
   differentiable.definitionOfDerivativeAt <- definitionOfDerivativeAt
   differentiable.aDifferenceOfDistinctPointsIsNonzero <- aDifferenceOfDistinctRealsIsNonzero
-  differentiable.mul: mul
   differentiable.mulIsAssociative <- real.mulIsAssociative
   differentiable.mulZeroRight <- real.mulZeroRight
   differentiable.aPointLessItselfIsZero <- aRealLessItselfIsZero
   differentiable.aQuotientTimesItsDivisorIsTheDividend <- real.aQuotientTimesItsDivisorIsTheDividend
   differentiable.aScaledDivisorCancels <- real.aScaledDivisorCancels
   differentiable.subtractingAPointKeepsTheDistance <- subtractingARealKeepsTheDistance
-  differentiable.aPointwiseProductIsContinuousWhereBothAre <- arithmetic.theProductIsContinuousWhereBothAre
   differentiable.functionFromSpec <- function.functionFromSpec
 }
 
@@ -375,6 +416,38 @@ proof
     forall f: Fn; forall p, limit1, limit2: Real;
       tendsTo(f, p, limit1) -> tendsTo(f, p, limit2) -> limit1 = limit2
     [using model(RealIsLimitable) continuity.theLimitOfAFunctionIsUnique]
+qed
+
+theorem theProductIsContinuousWhereBothAre:
+  forall f, h, g: Fn; forall p: Real;
+    ((forall z: Real; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+     isContinuousAt(f, p) and
+     isContinuousAt(h, p)) ->
+    isContinuousAt(g, p)
+proof
+  @conclusion |
+    forall f, h, g: Fn; forall p: Real;
+      ((forall z: Real; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+       isContinuousAt(f, p) and
+       isContinuousAt(h, p)) ->
+      isContinuousAt(g, p)
+    [using model(RealIsLimitable) continuity.theProductIsContinuousWhereBothAre]
+qed
+
+theorem theProductTendsToTheProduct:
+  forall f, h, g: Fn; forall p, f_limit, h_limit: Real;
+    ((forall z: Real; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+     tendsTo(f, p, f_limit) and
+     tendsTo(h, p, h_limit)) ->
+    tendsTo(g, p, mul(f_limit, h_limit))
+proof
+  @conclusion |
+    forall f, h, g: Fn; forall p, f_limit, h_limit: Real;
+      ((forall z: Real; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+       tendsTo(f, p, f_limit) and
+       tendsTo(h, p, h_limit)) ->
+      tendsTo(g, p, mul(f_limit, h_limit))
+    [using model(RealIsLimitable) continuity.theProductTendsToTheProduct]
 qed
 
 theorem theDerivativeOfARealFunctionIsUnique:
