@@ -1819,3 +1819,11 @@ fixture AND a negative control, in `tests/cases/sorts/`.
 - **A FIXED-CONSTANT development is reachable only through a model nobody wrote** [ch6] — the
   model got written; see entry 26.
 
+## 64. Aliasing ℤ's `nonneg` makes `--fast` accept false claims about ℤ
+
+`arithmetic` takes a `nonneg` predicate in the proving file as a request to assume every variable of
+the sort nonnegative. ℕ means that; ℤ's `nonneg` is an ordinary predicate that negative integers fail.
+A file with `pred nonneg = integer.nonneg` therefore has
+`forall a: Int; nonneg(a) or lessThan(prev(ZERO), a)` accepted under `--fast`, though it is false at
+`a = -5`. Strict mode rejects it for want of a certificate. The assumption needs a sounder trigger
+than the name, such as a theory that proves `forall n; nonneg(n)`.

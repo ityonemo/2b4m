@@ -27,6 +27,7 @@ const farkas = @import("farkas.zig");
 const FactKV = @import("../FactKV.zig");
 const Site = @import("Site.zig");
 const Demand = @import("../Engine/ProveTask/Demand.zig");
+const FetchTask = @import("../Engine/FetchTask.zig");
 const Error = Site.Error;
 const tokName = Site.tokName;
 const testing = std.testing;
@@ -51,6 +52,7 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     _ = w;
     const loc = c.rule.start;
     const wk = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub", "lessThan", "nonneg" };
+    if (c.schema) |sel| if (try demandSelector(site, sel)) |blocked| return blocked;
     const fid = site.ctx.fileOf(site.file).?;
     var refs: std.ArrayList(RefScan.Ref) = .empty;
     for (wk) |name| {
@@ -72,6 +74,39 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     return Demand.resolveRefs(site.ctx, site.h, site.file, site.ns, site.model, site.self_key, refs.items);
 }
 
+/// The vocabulary a selected theory supplies where the step and its file are silent. Not
+/// `nonneg`: whether variables are constrained is the proving file's own request.
+const selector_vocabulary = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub", "lessThan" };
+
+/// Demand the theory a selector names, and the vocabulary it declares.
+fn demandSelector(site: *Site, sel: lexer.Token) Allocator.Error!?Engine.TaskIndex {
+    const state = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = tokName(sel) }) orelse
+        return try site.h.rackIndexed(try FetchTask.new(site.ctx.arena, .{ .file = site.file, .name = tokName(sel), .loc = sel.start, .loc_file = site.file }));
+    const done = switch (state) {
+        .in_flight => |owner| return owner,
+        .done => |d| d,
+    };
+    const ns = switch (site.ctx.interner.keyOf(done.index)) {
+        .import => |m| m.namespace,
+        else => return null, // not a theory: the certificate's cites report it
+    };
+    const file = site.ctx.interner.keyOf(ns).namespace.file;
+    switch (try site.ctx.demandParse(site.h, file)) {
+        .parsed => {},
+        .parsing => |t| return t,
+        .unparsed => return null,
+    }
+    const fid = site.ctx.fileOf(file).?;
+    var refs: std.ArrayList(RefScan.Ref) = .empty;
+    for (selector_vocabulary) |name| {
+        const nid = try site.ctx.interner.internString(name);
+        const decl = site.ctx.declOf(fid, nid) orelse continue;
+        if (decl.* == .define) continue;
+        try refs.append(site.ctx.arena, .{ .ns = null, .name = nid, .domain = .ident, .loc = sel.start });
+    }
+    return Demand.resolveRefs(site.ctx, site.h, file, ns, site.model, site.self_key, refs.items);
+}
+
 pub fn decide(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim) Error!void {
     return common.decideFused(self, site, w, e, goal, c);
 }
@@ -87,51 +122,139 @@ fn symName(site: *const Site, sym: term.SymId) []const u8 {
 }
 
 /// Build the arithmetic `Symbols` by reading the goal's (and premises') operator head-NAMES
-/// — like `readPolyOps`. An absent symbol stays null (shrinking the fragment), matching the
-/// old `wellKnownSym` semantics. `c.schema` only qualifies the emitted lemma CITES; symbols
-/// come off the terms.
-fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId) Error!Symbols {
-    var s: Symbols = .{};
+/// — like `readPolyOps`. An absent symbol stays null (shrinking the fragment).
+///
+/// THE CARRIER COMES FIRST. One name can belong to two carriers in one step (the `sub` inside
+/// `abs(sub(z, w))` in a goal over ℝ is ℂ's), so the step's own sort is settled from its
+/// conclusion and only operations of that sort are read. `c.schema` qualifies the emitted lemma
+/// CITES and, when given, must name a theory of that same sort.
+fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId, c: ast.Step.Claim) Error!Symbols {
+    var s: Symbols = .{ .interner = site.ctx.interner };
+    s.nat = arithCarrier(site, goal) orelse for (premises) |p| {
+        if (arithCarrier(site, p)) |sort| break sort;
+    } else null;
+    const selected = selectedNamespace(site, c);
+    if (selected) |ns| if (s.nat) |nat| if (theorySort(site, ns)) |sort| if (s.foreign(sort))
+        return site.fail(c.schema.?.start, "arithmetic: the goal is about '{s}', but '{s}' is a theory of '{s}'", .{ sortText(site, nat), site.text(c.schema.?), sortText(site, sort) });
     try collectArithSyms(site, goal, &s);
     for (premises) |p| try collectArithSyms(site, p, &s);
-    // Fill any core operator ABSENT from the goal by IDENT lookup (best-effort, no
-    // fetch/suspend) — the old scope-based `wellKnownSym`. A pure-succ order goal like
-    // `less_than(succ(ZERO), succ(succ(ZERO)))` has no `add`, but the order cert needs it for
-    // `aGapShowsLessThan`'s `add(a, succ(d)) = b`. Absent (not a top-level ident) → stays null.
-    if (s.add == null) s.add = resolveArithSym(site, "add", .oper);
-    if (s.mul == null) s.mul = resolveArithSym(site, "mul", .oper);
-    if (s.succ == null) s.succ = resolveArithSym(site, "succ", .oper);
-    if (s.prev == null) s.prev = resolveArithSym(site, "prev", .oper);
-    if (s.zero == null) s.zero = resolveArithSym(site, "ZERO", .constant);
-    if (s.one == null) s.one = resolveArithSym(site, "ONE", .constant);
-    if (s.neg == null) s.neg = resolveArithSym(site, "neg", .oper);
-    if (s.sub == null) s.sub = resolveArithSym(site, "sub", .oper);
-    if (s.less_than == null) s.less_than = resolveArithSym(site, "lessThan", .pred);
+    // Fill any core operator ABSENT from the goal by IDENT lookup, in the proving file and then
+    // in the selected theory (best-effort, no
+    // fetch/suspend). A pure-succ order goal like `less_than(succ(ZERO), succ(succ(ZERO)))` has
+    // no `add`, but the order cert needs it for `aGapShowsLessThan`'s `add(a, succ(d)) = b`.
+    // Absent (not a top-level ident), or a namesake over another sort → stays null.
+    for ([_]?InternPool.Index{ site.ns, selected }) |maybe_ns| {
+        const ns = maybe_ns orelse continue;
+        if (s.add == null) s.add = resolveArithSym(site, &s, ns, "add", .oper);
+        if (s.mul == null) s.mul = resolveArithSym(site, &s, ns, "mul", .oper);
+        if (s.succ == null) s.succ = resolveArithSym(site, &s, ns, "succ", .oper);
+        if (s.prev == null) s.prev = resolveArithSym(site, &s, ns, "prev", .oper);
+        if (s.zero == null) s.zero = resolveArithSym(site, &s, ns, "ZERO", .constant);
+        if (s.one == null) s.one = resolveArithSym(site, &s, ns, "ONE", .constant);
+        if (s.neg == null) s.neg = resolveArithSym(site, &s, ns, "neg", .oper);
+        if (s.sub == null) s.sub = resolveArithSym(site, &s, ns, "sub", .oper);
+        if (s.less_than == null) s.less_than = resolveArithSym(site, &s, ns, "lessThan", .pred);
+    }
 
-    const anchor = s.succ orelse s.add orelse s.zero orelse s.one orelse s.mul orelse s.sub orelse s.neg;
-    if (anchor) |sym| s.nat = @enumFromInt(@intFromEnum(site.ctx.interner.symResult(@enumFromInt(@intFromEnum(sym)))));
+    // a step with no relation in it at all (a bare `nonneg` goal apart) has no sort of its own:
+    // take the one its vocabulary is about.
+    if (s.nat == null) {
+        const anchor = s.succ orelse s.add orelse s.zero orelse s.one orelse s.mul orelse s.sub orelse s.neg;
+        if (anchor) |sym| s.nat = symSort(site, sym, .oper);
+    }
     // A well-known `nonneg` predicate: its PRESENCE in scope is the theory's request to
     // constrain its variables nonneg (ℕ binds it; ℤ/ℚ don't). Read as x ≥ 0 by the engine +
     // injected per free var below. Resolved by IDENT lookup (best-effort, no fetch/suspend) —
     // it's a top-level alias, resolved in the read pass; absent → pure ℤ.
-    if (resolveArithNonneg(site)) |nn| s.nonneg = nn;
+    if (resolveArithSym(site, &s, site.ns, "nonneg", .pred)) |nn| s.nonneg = nn;
     return s;
 }
 
-/// Resolve the well-known `nonneg` predicate symbol in this proof's namespace, or null.
-fn resolveArithNonneg(site: *Site) ?term.SymId {
-    return resolveArithSym(site, "nonneg", .pred);
+fn sortText(site: *const Site, sort: SortId) []const u8 {
+    return site.ctx.interner.sortName(@enumFromInt(@intFromEnum(sort)));
+}
+
+const SymKind = enum { oper, pred, constant };
+
+/// The sort a vocabulary symbol is ABOUT: an operation's or constant's result, a relation's
+/// first argument. Null for a nullary relation.
+fn symSort(site: *const Site, sym: term.SymId, kind: SymKind) ?SortId {
+    const interner = site.ctx.interner;
+    const ix: InternPool.Index = @enumFromInt(@intFromEnum(sym));
+    if (kind != .pred) return @enumFromInt(@intFromEnum(interner.symResult(ix)));
+    const args = interner.keyOf(interner.keyOf(ix).pred.sig).sig.args;
+    return if (args.len == 0) null else @enumFromInt(@intFromEnum(args[0]));
+}
+
+/// The sort a formula's CONCLUSION is about: past binders and antecedents, the first equation or
+/// `lessThan`/`nonneg` atom, left to right. Null when it holds none.
+fn arithCarrier(site: *const Site, formula: TermId) ?SortId {
+    var fb = std.heap.stackFallback(term.Pool.inline_stack * @sizeOf(TermId), site.ctx.gpa);
+    const a = fb.get();
+    var stack: std.ArrayList(TermId) = .empty;
+    defer stack.deinit(a);
+    stack.append(a, formula) catch return null;
+    while (stack.pop()) |cur| switch (site.pool.get(cur)) {
+        .quant => |q| stack.append(a, q.body) catch return null,
+        .not => |inner| stack.append(a, inner) catch return null,
+        // the conclusion before the antecedent; the left conjunct or disjunct before the right
+        .bin => |b| {
+            stack.append(a, if (b.op == .implies) b.lhs else b.rhs) catch return null;
+            stack.append(a, if (b.op == .implies) b.rhs else b.lhs) catch return null;
+        },
+        .eq => |p| {
+            // either side settles it; a bound variable carries no sort of its own
+            for ([_]TermId{ p.lhs, p.rhs }) |side| switch (site.pool.get(side)) {
+                .fvar, .app => return site.termSort(side),
+                else => {},
+            };
+        },
+        .pred => |ap| {
+            const name = symName(site, ap.sym);
+            if (std.mem.eql(u8, name, "lessThan") or std.mem.eql(u8, name, "nonneg")) {
+                if (symSort(site, ap.sym, .pred)) |sort| return sort;
+            }
+        },
+        else => {},
+    };
+    return null;
+}
+
+/// The namespace the step's `(theory)` selector names, once the read pass has fetched it.
+fn selectedNamespace(site: *const Site, c: ast.Step.Claim) ?InternPool.Index {
+    const sel = c.schema orelse return null;
+    const state = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = tokName(sel) }) orelse return null;
+    if (state != .done) return null;
+    return switch (site.ctx.interner.keyOf(state.done.index)) {
+        .import => |m| m.namespace,
+        else => null,
+    };
+}
+
+/// The sort the theory at `ns` is about: its `add`'s, else its `succ`'s, else its `lessThan`'s.
+fn theorySort(site: *const Site, ns: InternPool.Index) ?SortId {
+    inline for (.{ .{ "add", .oper }, .{ "succ", .oper }, .{ "lessThan", .pred } }) |entry| {
+        if (lookupArithSym(site, ns, entry[0], entry[1])) |sym| if (symSort(site, sym, entry[1])) |sort| return sort;
+    }
+    return null;
 }
 
 /// Resolve a well-known arithmetic symbol by NAME in this proof's namespace (a `done` IdentKV
 /// entry of the given kind), or null. No fetch/suspend — a top-level alias/decl is resolved in
 /// the read pass; an absent name reads as unresolved. This is the demand-framework equivalent
 /// of the old scope-based `wellKnownSym`.
-fn resolveArithSym(site: *Site, name: []const u8, comptime kind: enum { oper, pred, constant }) ?term.SymId {
+/// A namesake over another sort than the carrier is not this step's, and reads as absent.
+fn resolveArithSym(site: *Site, s: *const Symbols, ns: InternPool.Index, name: []const u8, comptime kind: SymKind) ?term.SymId {
+    const sym = lookupArithSym(site, ns, name, kind) orelse return null;
+    if (symSort(site, sym, kind)) |sort| if (s.foreign(sort)) return null;
+    return sym;
+}
+
+fn lookupArithSym(site: *const Site, ns: InternPool.Index, name: []const u8, comptime kind: SymKind) ?term.SymId {
     const nid = site.ctx.interner.internString(name) catch return null;
-    const state = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = nid }) orelse return null;
+    const state = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = ns, .name = nid }) orelse return null;
     const ix = switch (state) {
-        .done => |d| site.ctx.idents.modelImage(site.ctx.io, site.model, .{ .namespace = site.ns, .name = nid }, d),
+        .done => |d| site.ctx.idents.modelImage(site.ctx.io, site.model, .{ .namespace = ns, .name = nid }, d),
         .in_flight => return null,
     };
     return switch (site.ctx.interner.keyOf(ix)) {
@@ -180,7 +303,10 @@ fn collectArithSyms(site: *Site, id: TermId, s: *Symbols) Error!void {
         switch (node) {
             .app, .pred => |a| {
                 const name = symName(site, a.sym);
-                if (std.mem.eql(u8, name, "ZERO")) s.zero = a.sym //
+                const own = if (symSort(site, a.sym, if (node == .pred) .pred else .oper)) |sort| !s.foreign(sort) else false;
+                if (!own) {
+                    // a namesake over another sort, or a name with no sort: not this step's
+                } else if (std.mem.eql(u8, name, "ZERO")) s.zero = a.sym //
                 else if (std.mem.eql(u8, name, "ONE")) s.one = a.sym //
                 else if (std.mem.eql(u8, name, "succ")) s.succ = a.sym //
                 else if (std.mem.eql(u8, name, "prev")) s.prev = a.sym //
@@ -408,7 +534,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
     const prem_formulae = try site.ctx.arena.alloc(TermId, prems.len);
     for (prems, prem_formulae) |p, *out| out.* = p.formula;
 
-    const symbols = try readArithSymbols(site, goal, prem_formulae);
+    const symbols = try readArithSymbols(site, goal, prem_formulae, c);
 
     // ABSTRACT genuinely-free caller-local fvars (an enclosing `fix`) into value params — so
     // the cert steps, premises and schema body all speak the param names. (The ∀-goal's own
@@ -1225,7 +1351,7 @@ const MixedAst = struct {
     /// Is `atom` a theory (linear/order) atom the arithmetic certs can discharge?
     pub fn isTheory(self: *const MixedAst, atom: TermId) bool {
         return switch (self.pool().get(atom)) {
-            .eq => true,
+            .eq => |p| !self.symbols.foreignTerm(self.pool(), p.lhs),
             .pred => |pr| ac.symIs(pr.sym, self.symbols.less_than),
             else => false,
         };
@@ -2180,7 +2306,7 @@ pub fn arithEmitEquation(site: *Site, cert: *ArithCert, block: *std.ArrayList(as
     try pushPremiseRules(site, &rules, &cites, prems);
     const pre_count = rules.items.len;
     const sort: term.SortId = @enumFromInt(@intFromEnum(site.termSort(s)));
-    try ac.pushACTriple(site, &rules, &cites, add_sym, sort, "addIsAssociative", "addIsCommutative", "addLeftSwap", cert.c.rule.start);
+    try ac.pushACTriple(site, &rules, &cites, add_sym, sort, "addIsAssociative", "addIsCommutative", "addLeftSwap", qualifier, cert.c.rule.start);
     const assoc_idx = pre_count;
     const comm_idx = pre_count + 1;
     const swap_idx = pre_count + 2;
@@ -2973,7 +3099,7 @@ fn towerRules(rig: testrig.Rig) !TowerRules {
     var cites: std.ArrayList(EqCert.RuleCite) = .empty;
     try pushAdditiveElim(rig.site, &rules, &cites, symbols, try rig.ctx.interner.internString("T"), 0);
     const pre = rules.items.len;
-    try ac.pushACTriple(rig.site, &rules, &cites, rig.add, rig.int, "addIsAssociative", "addIsCommutative", "addLeftSwap", 0);
+    try ac.pushACTriple(rig.site, &rules, &cites, rig.add, rig.int, "addIsAssociative", "addIsCommutative", "addLeftSwap", .none, 0);
     return .{ .rules = rules.items, .assoc = pre, .comm = pre + 1, .swap = pre + 2, .symbols = symbols };
 }
 

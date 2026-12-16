@@ -1159,6 +1159,18 @@ pub fn addTests(
     // pair cancels (bubbled to the tail so addNeg matches an innermost subterm).
     ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_cert_opaque_leaf.b4m" });
 
+    // Two carriers sharing operator names: the step reasons over the sort its conclusion is about.
+    // Another sort's namesakes are opaque, and a claim about that sort is never read as one about ℤ.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_other_sort_leaf.b4m" });
+    for ([_][]const []const u8{
+        &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_other_sort_quantifier_bad.b4m" },
+        &.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_other_sort_quantifier_bad.b4m" },
+    }) |args| ctx.failContains(args, "arithmetic: false at a := 0, exists v: Other; v != u := false");
+    for ([_][]const []const u8{
+        &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_other_sort_order_bad.b4m" },
+        &.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_other_sort_order_bad.b4m" },
+    }) |args| ctx.failContains(args, "arithmetic: the goal is about 'Other', but 'integer' is a theory of 'Int'");
+
     // Cooper-replay layer 2 (witness direction): a `forall x; exists y; …`
     // goal with a period-1 Cooper trace elaborates fully — the cooper link
     // picks a boundary witness and emits witness over an or-intro arm.

@@ -110,28 +110,10 @@ from Bolzano-Weierstrass with no cover machinery at all.
 
 ### Other, unordered
 
-- **INVESTIGATE: tactics that bind operators by bare NAME pick up another carrier's.** A goal over
-  one sort can hold an opaque leaf with a second carrier's operations inside it: the real-valued
-  `abs(sub(z, w))` at complex `z`, `w`, which is what every distance becomes when a metric theorem
-  transfers to ℂ. A tactic that scans the whole goal for something called `sub` can then bind ℂ's.
-  `polynomial` counts only operations valued in the equation's own sort
-  (`src/Accelerants/polycanon.zig`, `collectPolyOps`; fixture `polynomial_other_sort_leaf.b4m`).
-  `assoc_commut` reads only the head of the left side, so it is not exposed. Two things to settle:
-
-  1. **`arithmetic` scans the same way, with no sort check** (`src/Accelerants/Arithmetic.zig`,
-     `collectArithSyms`), and it reads premises as well as the goal. Build the two-carrier fixture
-     for it. `presburger.zig`'s `linearLeaf` also treats a free variable of any sort as an unknown
-     over ℤ, so check that `--fast` cannot ACCEPT a false mixed-sort goal, not only that strict
-     mode fails to certify a true one.
-  2. **Take the ring from an OVERLAY instead of from names** (user direction, 2026-12-16). A `model`
-     already says which operation plays `add`, `mul`, `sub`, and discharges the ring laws for them,
-     so `polynomial(model(M))` would bind by identity and scan nothing. Two carriers in one goal
-     could not be confused, and a carrier whose operations are `addP`/`mulP` would get the tactic
-     for the first time. PAINPOINTS 22 holds the parked form of the idea with its open questions;
-     PAINPOINTS 14 is the matching problem with the LEMMAS the certificate cites, which an overlay
-     would also settle, since the model names the fact behind each law. Decide whether
-     `polynomial(real)` stays as it is or becomes shorthand for the overlay a theory declares for
-     itself.
+- **`substitute(…)`: say where a transferred accelerant step draws its laws.**
+  `ACCELERANT-SUBSTITUTE-PLAN.md` holds the design and its four steps; steps 2 to 4 are open. It
+  settles PAINPOINTS 14. PAINPOINTS 22 holds the neighbouring idea, a model supplying `polynomial`'s
+  ring in an ordinary proof.
 
 - **Import identity depends on how a path is SPELLED.** `ParseTask.zig` resolves an import path
   lexically (`std.fs.path.resolve`), so one file imported once by an absolute path and once by a

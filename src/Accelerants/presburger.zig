@@ -526,10 +526,8 @@ const Ctx = struct {
     fn linearLeaf(self: *Ctx, t: TermId) Error!Linear {
         switch (self.pool.get(t)) {
             .fvar => |v| {
-                // Sort-blind: any free variable is a linear unknown over ℤ. (The
-                // theory is responsible for only exposing well-typed goals; a
-                // genuinely non-arithmetic term reaches us as an .app/.pred leaf
-                // and is abstracted as an opaque atom there, not rejected.)
+                // A free variable in term position is of the carrier sort (an equation
+                // over another sort was refused above), so it is a linear unknown over ℤ.
                 const gop = self.vars.getOrPut(self.arena, v.name) catch return error.OutOfMemory;
                 if (!gop.found_existing) {
                     gop.value_ptr.* = self.next_var;
@@ -755,6 +753,7 @@ const Ctx = struct {
                     try work.append(a, .{ .t = b.lhs, .neg = lhs_neg, .expanded = false, .kind = .dispatch });
                 },
                 .eq => |p| {
+                    if (self.symbols.foreignTerm(self.pool, p.lhs)) return self.fail(.{ .out_of_fragment = t });
                     const l = try self.linearOf(p.lhs);
                     const diff = try self.combine(l, -1, try self.linearOf(p.rhs));
                     if (neg) {
@@ -788,8 +787,9 @@ const Ctx = struct {
                     }
                 },
                 .quant => |q| {
-                    // Sort-blind: a binder over ANY sort opens as a ℤ-ranging
-                    // variable. Nonnegativity, if the theory wants it, arrives as an
+                    // A binder over another sort ranges over nothing this engine knows.
+                    if (self.symbols.foreign(q.sort)) return self.fail(.{ .out_of_fragment = t });
+                    // A binder over the carrier opens as a ℤ-ranging variable. Nonnegativity, if the theory wants it, arrives as an
                     // injected nonneg(x) conjunct in the body (elaborator's job), NOT
                     // as an engine-supplied guard.
                     const v = self.next_var;

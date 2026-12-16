@@ -230,7 +230,7 @@ fn buildAssocCommut(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, eq
         // generated schema's ProveTask (a missing lemma fails THERE). The operand sort is the
         // goal LHS's sort (the reordered operator's carrier).
         const sort: term.SortId = @enumFromInt(@intFromEnum(site.termSort(gn.lhs)));
-        try ac.pushACTriple(site, &rules, &cites, op_sym, sort, op.assoc, op.comm, op.swap, c.rule.start);
+        try ac.pushACTriple(site, &rules, &cites, op_sym, sort, op.assoc, op.comm, op.swap, .none, c.rule.start);
     }
     const assoc_idx = pre_count;
     const comm_idx = pre_count + 1;
