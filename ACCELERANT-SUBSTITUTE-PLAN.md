@@ -1,6 +1,6 @@
-# `substitute(…)` — where a transferred accelerant step draws its laws
+# `arithmetic(A <- B)` on a model citation — where a transferred accelerant step draws its laws
 
-**Status: step 1 of 4 built.** User design 2026-12-16, on the branch `accelerant-substitute`.
+**Status: steps 1 to 3 of 4 built.** User design 2026-12-16, on the branch `accelerant-substitute`.
 
 ## The idea
 
@@ -12,8 +12,8 @@ matches the unguarded law the certificate states, so the step fails (PAINPOINTS 
 The citation may say where such steps take their operations and laws from instead:
 
 ```
-[using model(IntRatsAreInt) integer.euclidFromBezout substitute(arithmetic(integer <- rational))]
-[using model(M) src.thm substitute(arithmetic(integer <- rational), polynomial(ring <- complex))]
+[using model(IntRatsAreInt) integer.euclidFromBezout arithmetic(integer <- rational)]
+[using model(M) src.thm arithmetic(integer <- rational) polynomial(ring <- complex)]
 ```
 
 `M`'s `:` lines already say what each symbol means. The substitution says only who supplies the
@@ -21,7 +21,7 @@ laws, which is what `<-` says in a `model` block.
 
 ## The rules
 
-1. `substitute(acc(A <- B))` selects the `acc` steps of `thm`, and of every lemma re-proved for it
+1. `acc(A <- B)`, written after the cited theorem, selects the `acc` steps of `thm`, and of every lemma re-proved for it
    under `M`, whose operations ORIGINATE in `A`. Origin decides, not spelling: a step written bare
    (`[using arithmetic gap]`) is selected when its operations are `A`'s. A step about another system
    is untouched at any depth, so ℕ indices inside a theorem about sequences stay ℕ's.
@@ -30,7 +30,7 @@ laws, which is what `<-` says in a `model` block.
    no step in the whole set is selected.
 4. `acc` is `arithmetic` or `polynomial`, each covering its `_quantified` form where it has one.
    `assoc_commut` joins when it can take a namespace. No other accelerant reads a vocabulary by name.
-5. `<-` is legal only inside `substitute(…)`. `[using arithmetic(integer)]` means what it did.
+5. `<-` is legal in a justification only after a model citation's theorem. `[using arithmetic(integer)]` means what it did.
 6. The substitution is part of the transfer's identity, for `thm` and for each lemma re-proved under
    it. What `M` discharges with a fact of its own is left alone.
 
@@ -40,10 +40,15 @@ laws, which is what `<-` says in a `model` block.
    about. Operations, equations, relations and quantifiers over another sort are opaque, a
    `(theory)` selector must name a theory of the carrier, and it supplies missing vocabulary as well
    as laws. Without this, "a step whose operations originate in `A`" has no definite meaning.
-2. `substitute` for `arithmetic` and `polynomial`, with each error case as a fixture.
-3. Delete the `integer_divides.X <- X` lines of `IntRatsAreInt` (`std/rational.b4m`), which exist
-   only to supply these laws. Add a theorem about sequences whose ℕ steps must stay unchanged.
-4. Give `assoc_commut` a namespace, and accept it in `substitute`.
+2. **BUILT. Substitution for `arithmetic` and `polynomial`**, with each error case as a fixture in
+   `tests/cases/model/substitute/`. A model on the right of `<-` is resolved and checked, but no
+   test has a model whose laws a certificate can use, so only its failing path is exercised.
+3. **BUILT. `IntRatsAreInt` (`std/rational.b4m`) holds no laws for `arithmetic` or `polynomial`.**
+   Its citations write `arithmetic(integer <- rational) polynomial(integer <- rational)` instead,
+   and ℚ states `addSuccRight`, `addPrevRight` and `mulSuccRight` as theorems for the certificates
+   to cite. The theorem of `tests/cases/model/substitute/two_systems.b4m` has a ℕ step beside a
+   ℤ step, and the ℕ step keeps ℕ's laws. No std theorem about sequences is transferred this way yet.
+4. Give `assoc_commut` a namespace, and accept `assoc_commut(A <- B)`.
 
 ## Left out until a case needs it
 

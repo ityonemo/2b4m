@@ -289,6 +289,12 @@ pub const Tactic = union(enum) {
             inline else => |a| @TypeOf(a).schema_slot,
         };
     }
+    /// The word a model citation's `word(A <- B)` substitution names this tactic by; null when it names no theory.
+    pub fn substituteName(self: Tactic) ?[]const u8 {
+        return switch (self) {
+            inline else => |a| if (@hasDecl(@TypeOf(a), "substitute_name")) @TypeOf(a).substitute_name else null,
+        };
+    }
     pub fn premiseShape(self: Tactic) PremiseShape {
         return switch (self) {
             inline else => |a| @TypeOf(a).premise_shape,

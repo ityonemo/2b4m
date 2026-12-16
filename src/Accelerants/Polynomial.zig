@@ -31,6 +31,8 @@ pub const schema_slot: Accelerants.SchemaSlot = .theory_selector;
 pub const premise_shape: Accelerants.PremiseShape = .local_refs_kept;
 /// `Claim.args` name LEMMAS (not value terms): demanded as facts, never elaborated as terms
 pub const lemma_args = false;
+/// the word a model citation's `word(A <- B)` substitution names this tactic by
+pub const substitute_name = "polynomial";
 
 /// Phase 1: the vocabulary completion (`completePolyOps`) racks ident FetchTasks for operators
 /// the goal implies the theory has — `ZERO` for a `neg`, `add` for a `mul`+`succ`. Those must be
@@ -41,7 +43,7 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     _ = self;
     _ = w;
     const names = [_][]const u8{ "add", "mul", "succ", "prev", "ZERO", "ONE", "neg", "sub" };
-    var tfile = site.file;
+    var tfile = site.laws.file;
     if (c.schema) |sel| {
         const st = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = tokName(sel) });
         if (st == null) {
@@ -66,9 +68,9 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
         const nid = try site.ctx.interner.internString(nm);
         const d = site.ctx.declOf(fid, nid) orelse continue;
         if (d.* == .define) continue;
-        try refs.append(site.ctx.arena, .{ .ns = null, .name = nid, .domain = .ident, .loc = c.rule.start });
+        try refs.append(site.ctx.arena, .{ .ns = null, .name = nid, .domain = .ident, .loc = c.rule.start, .loc_file = site.file });
     }
-    return Demand.resolveRefs(site.ctx, site.h, tfile, tns, site.model, site.self_key, refs.items);
+    return Demand.resolveRefs(site.ctx, site.h, tfile, tns, site.laws.model, site.self_key, refs.items);
 }
 
 pub fn decide(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim) Error!void {
@@ -170,8 +172,8 @@ fn completePolyOps(site: *Site, selector: ?lexer.Token, goal: polycanon.Ops) Err
     const need_add = ops.add == null and (ops.sub != null or (ops.mul != null and (ops.succ != null or ops.prev != null)));
     if (!need_zero and !need_neg and !need_add) return ops;
     // the theory namespace + file: the selector's import (demanded if unfetched), else ours.
-    var ns = site.ns;
-    var file = site.file;
+    var ns = site.laws.ns;
+    var file = site.laws.file;
     if (selector) |sel| {
         const st = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = Site.tokName(sel) }) orelse {
             site.producer_blocker = try site.h.rackIndexed(try FetchTask.new(site.ctx.arena, .{ .file = site.file, .name = Site.tokName(sel), .loc = sel.start, .loc_file = site.file }));
@@ -208,7 +210,7 @@ fn demandWellKnown(site: *Site, ns: InternPool.Index, file: InternPool.Index, na
         return null;
     };
     const ix = switch (st) {
-        .done => |d| site.ctx.idents.modelImage(site.ctx.io, site.model, .{ .namespace = ns, .name = nid }, d),
+        .done => |d| site.ctx.idents.modelImage(site.ctx.io, site.laws.model, .{ .namespace = ns, .name = nid }, d),
         .in_flight => |owner| {
             site.producer_blocker = owner;
             return null;

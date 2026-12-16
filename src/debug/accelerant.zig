@@ -349,6 +349,7 @@ const Renderer = struct {
         }
         if (c.fallback) |fb| try self.w.print(" fallback({s})", .{self.text(fb)});
         for (c.refs) |r| try self.w.print(" {s}", .{try self.label(r)});
+        for (c.substitutions) |s| try self.w.print(" {s}({s} <- {s})", .{ self.text(s.tactic), self.text(s.source), self.text(s.target) });
     }
 
     /// Two spaces per depth level.

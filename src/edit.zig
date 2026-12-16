@@ -1565,6 +1565,7 @@ fn collectRefs(arena: Allocator, steps: []const ast.Step, out: *std.ArrayList(le
             for (c.refs) |r| try out.append(arena, r);
             if (c.schema) |sc| try out.append(arena, sc);
             if (c.fallback) |fb| try out.append(arena, fb);
+            for (c.substitutions) |s| try out.appendSlice(arena, &.{ s.source, s.target });
         },
         .assume => |b| try collectRefs(arena, b.steps, out),
         .fix => |b| try collectRefs(arena, b.steps, out),

@@ -33,6 +33,9 @@ const Elab = @import("../Engine/ProveTask/Elab.zig");
 const Site = @This();
 
 pub const Error = error{ Recover, OutOfMemory };
+
+/// A place laws are cited from: a file, its universe namespace, and the model it is read through.
+pub const Laws = struct { file: InternPool.Index, ns: InternPool.Index, model: InternPool.Index };
 pub const tokName = lexer.tokName;
 
 ctx: *Context,
@@ -47,6 +50,11 @@ file: InternPool.Index,
 ns: InternPool.Index,
 /// the model this proof runs THROUGH (`.universe` = an ordinary proof)
 model: InternPool.Index,
+/// where the step's LAWS and well-known vocabulary are named: the proving file itself, unless a
+/// transfer`s `arithmetic(A <- B)` sends this step elsewhere (`Prove.lawsFor`)
+laws: Laws,
+/// the file the step's offsets index (a substituted step's generated proof lives in another)
+step_file: InternPool.Index,
 /// the proof's own `(namespace, name)`, inherited as `parent` by every task it demands
 self_key: ?FactKV.Key,
 /// hygienic fresh-name counter, shared with the driver and its Elab
@@ -457,9 +465,9 @@ pub fn internStr(self: *const Site, comptime s: []const u8) Error!StrId {
     return self.ctx.interner.internString(s) catch error.OutOfMemory;
 }
 
-/// The file this proof's offsets index — its own `file`, as a dense FileId. Derived rather
+/// The file this proof's offsets index, as a dense FileId. Derived rather
 /// than tracked on the sink so a diagnostic's file is a value (see diagnostics.zig).
 pub fn diagFile(self: *const Site) u32 {
-    const fid = self.ctx.fileOf(self.file) orelse return 0;
+    const fid = self.ctx.fileOf(self.step_file) orelse return 0;
     return @intFromEnum(fid);
 }

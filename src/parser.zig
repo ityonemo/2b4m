@@ -1015,12 +1015,16 @@ pub const Parser = struct {
         }
 
         const defining = try self.binary(.iff, pred_name, head, body.?);
-        try self.pending.append(self.arena, .{ .pred = .{ .local = .{
-            .name = pred_name,
-            .params = pred_params,
-            // one clause, so no pairs: nothing to declare, exactly as a single-clause block.
-            .consistency = null,
-        } } });
+        try self.pending.append(self.arena, .{
+            .pred = .{
+                .local = .{
+                    .name = pred_name,
+                    .params = pred_params,
+                    // one clause, so no pairs: nothing to declare, exactly as a single-clause block.
+                    .consistency = null,
+                },
+            },
+        });
         try self.stageDefinitionAxiom(pred_name, pred_params, defining, 0);
     }
 
@@ -2468,114 +2472,114 @@ pub const Parser = struct {
             const keyword = self.tok;
             const section = self.text(self.tok);
             if (std.mem.eql(u8, section, "consistency")) {
-            _ = self.advance();
-            // `consistency(<theory>):` — the theory whose VACUITY SCHEMA a `_` entry's staged
-            // proof cites. Optional, because a file owning its own constructors needs none.
-            //
-            // It exists because the alternative is to SNIFF it: `constructorTheory` reads the
-            // theory off whether the author happened to qualify a clause token, so
-            // `nrep(a, peano.ZERO)` found `peano` while the same definition written through
-            // local aliases (`nrep(a, ZERO)`) found nothing and staged a proof that could not
-            // cite the schema. Same mathematics, different behaviour by spelling — the naming
-            // coupling [[accelerator-naming-couplings]] forbids. Stating it is the fix.
-            var selector: ?Token = null;
-            if (self.tok.tag == .l_paren) {
                 _ = self.advance();
-                selector = try self.expect(.identifier);
-                _ = try self.expect(.r_paren);
-            }
-            _ = try self.expect(.colon);
-            var entries: std.ArrayList(?Token) = .empty;
-            while (true) {
-                if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "_")) {
+                // `consistency(<theory>):` — the theory whose VACUITY SCHEMA a `_` entry's staged
+                // proof cites. Optional, because a file owning its own constructors needs none.
+                //
+                // It exists because the alternative is to SNIFF it: `constructorTheory` reads the
+                // theory off whether the author happened to qualify a clause token, so
+                // `nrep(a, peano.ZERO)` found `peano` while the same definition written through
+                // local aliases (`nrep(a, ZERO)`) found nothing and staged a proof that could not
+                // cite the schema. Same mathematics, different behaviour by spelling — the naming
+                // coupling [[accelerator-naming-couplings]] forbids. Stating it is the fix.
+                var selector: ?Token = null;
+                if (self.tok.tag == .l_paren) {
                     _ = self.advance();
-                    try entries.append(self.arena, null);
-                } else {
-                    try entries.append(self.arena, try self.expect(.identifier));
+                    selector = try self.expect(.identifier);
+                    _ = try self.expect(.r_paren);
                 }
-                if (self.tok.tag != .comma) break;
-                _ = self.advance();
-            }
-            try sections.append(self.arena, .{ .keyword = keyword, .theory = selector, .body = .{ .consistency = try self.arena.dupe(?Token, entries.items) } });
-            if (self.settings.surface_only) continue;
-            const want = arms * (arms - 1) / 2;
-            if (entries.items.len != want) {
-                return self.fail("`consistency:` needs one entry per clause pair — {d} clause(s) make {d} pair(s), got {d}", .{ arms, want, entries.items.len });
-            }
-            if (found != null) return self.fail("a definition block declares `consistency:` at most once", .{});
-            const list = try entries.toOwnedSlice(self.arena);
-            const obligations = try self.synthesizeObligations(name, params, clauses);
-            // A `_` entry has no theorem of the author's, so STAGE one: named by the pair's
-            // mangle, stating the synthesized obligation, proved by the one tactic step. That
-            // makes the entry real — `ParseTask` racks a ProveTask for any staged theorem with
-            // no params, so the obligation is actually DISCHARGED rather than just declared.
-            // A NAMED entry stages nothing; its own theorem is checked against the obligation.
-            for (list, 0..) |entry, p| {
-                if (p >= obligations.len) break;
-                if (entry) |named| {
-                    // A NAMED entry stages a citation of the author's theorem under the pair's
-                    // mangle, so the theorem is DEMANDED (proved even as a `lemma`) and its shape
-                    // checked by the citation, as for every other named section.
-                    const ip = self.interner orelse continue;
-                    const pair = (ast.Consistency{ .arms = arms, .entries = &.{} }).pairAt(p);
-                    var mangled = name;
-                    mangled.name = ip.consistencyPairName(self.arena, self.text(name), pair.i, pair.j) catch {
-                        self.intern_oom = true;
+                _ = try self.expect(.colon);
+                var entries: std.ArrayList(?Token) = .empty;
+                while (true) {
+                    if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "_")) {
+                        _ = self.advance();
+                        try entries.append(self.arena, null);
+                    } else {
+                        try entries.append(self.arena, try self.expect(.identifier));
+                    }
+                    if (self.tok.tag != .comma) break;
+                    _ = self.advance();
+                }
+                try sections.append(self.arena, .{ .keyword = keyword, .theory = selector, .body = .{ .consistency = try self.arena.dupe(?Token, entries.items) } });
+                if (self.settings.surface_only) continue;
+                const want = arms * (arms - 1) / 2;
+                if (entries.items.len != want) {
+                    return self.fail("`consistency:` needs one entry per clause pair — {d} clause(s) make {d} pair(s), got {d}", .{ arms, want, entries.items.len });
+                }
+                if (found != null) return self.fail("a definition block declares `consistency:` at most once", .{});
+                const list = try entries.toOwnedSlice(self.arena);
+                const obligations = try self.synthesizeObligations(name, params, clauses);
+                // A `_` entry has no theorem of the author's, so STAGE one: named by the pair's
+                // mangle, stating the synthesized obligation, proved by the one tactic step. That
+                // makes the entry real — `ParseTask` racks a ProveTask for any staged theorem with
+                // no params, so the obligation is actually DISCHARGED rather than just declared.
+                // A NAMED entry stages nothing; its own theorem is checked against the obligation.
+                for (list, 0..) |entry, p| {
+                    if (p >= obligations.len) break;
+                    if (entry) |named| {
+                        // A NAMED entry stages a citation of the author's theorem under the pair's
+                        // mangle, so the theorem is DEMANDED (proved even as a `lemma`) and its shape
+                        // checked by the citation, as for every other named section.
+                        const ip = self.interner orelse continue;
+                        const pair = (ast.Consistency{ .arms = arms, .entries = &.{} }).pairAt(p);
+                        var mangled = name;
+                        mangled.name = ip.consistencyPairName(self.arena, self.text(name), pair.i, pair.j) catch {
+                            self.intern_oom = true;
+                            continue;
+                        };
+                        try self.stageCitation(mangled, obligations[p], named);
                         continue;
-                    };
-                    try self.stageCitation(mangled, obligations[p], named);
-                    continue;
+                    }
+                    // The DECLARED selector wins; `constructorTheory`'s sniff is the fallback so
+                    // existing qualified-pattern blocks keep working unchanged.
+                    try self.stageConsistencyTheorem(name, obligations[p], p, arms, selector orelse constructorTheory(clauses, name));
                 }
-                // The DECLARED selector wins; `constructorTheory`'s sniff is the fallback so
-                // existing qualified-pattern blocks keep working unchanged.
-                try self.stageConsistencyTheorem(name, obligations[p], p, arms, selector orelse constructorTheory(clauses, name));
-            }
-            found = .{ .arms = arms, .entries = list, .obligations = obligations };
+                found = .{ .arms = arms, .entries = list, .obligations = obligations };
             } else if (std.mem.eql(u8, section, "totality")) {
-            // ONE entry, because coverage is a single statement about the whole block rather
-            // than something per arm or per pair.
-            if (tot_theorem != null) return self.fail("a definition block declares `totality:` at most once", .{});
-            _ = self.advance();
-            if (self.tok.tag == .l_paren) {
+                // ONE entry, because coverage is a single statement about the whole block rather
+                // than something per arm or per pair.
+                if (tot_theorem != null) return self.fail("a definition block declares `totality:` at most once", .{});
                 _ = self.advance();
-                tot_theory = try self.expect(.identifier);
-                _ = try self.expect(.r_paren);
-            }
-            _ = try self.expect(.colon);
-            tot_theorem = try self.expect(.identifier);
-            try sections.append(self.arena, .{ .keyword = keyword, .theory = tot_theory, .body = .{ .totality = tot_theorem.? } });
-            } else if (std.mem.eql(u8, section, "termination")) {
-            // positional over the ARMS: `_` marks a terminating arm, a `{thm, pred}` pair marks
-            // a recursive one and names the theorem the author proves plus the predicate the
-            // checker generates.
-            if (saw_termination) return self.fail("a definition block declares `termination:` at most once", .{});
-            saw_termination = true;
-            _ = self.advance();
-            if (self.tok.tag == .l_paren) {
-                _ = self.advance();
-                term_theory = try self.expect(.identifier);
-                _ = try self.expect(.r_paren);
-            }
-            _ = try self.expect(.colon);
-            while (true) {
-                if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "_")) {
+                if (self.tok.tag == .l_paren) {
                     _ = self.advance();
-                    try term_entries.append(self.arena, null);
-                } else {
-                    _ = try self.expect(.l_brace);
-                    const thm = try self.expect(.identifier);
-                    _ = try self.expect(.comma);
-                    const prd = try self.expect(.identifier);
-                    _ = try self.expect(.r_brace);
-                    try term_entries.append(self.arena, .{ .theorem = thm, .predicate = prd });
+                    tot_theory = try self.expect(.identifier);
+                    _ = try self.expect(.r_paren);
                 }
-                if (self.tok.tag != .comma) break;
+                _ = try self.expect(.colon);
+                tot_theorem = try self.expect(.identifier);
+                try sections.append(self.arena, .{ .keyword = keyword, .theory = tot_theory, .body = .{ .totality = tot_theorem.? } });
+            } else if (std.mem.eql(u8, section, "termination")) {
+                // positional over the ARMS: `_` marks a terminating arm, a `{thm, pred}` pair marks
+                // a recursive one and names the theorem the author proves plus the predicate the
+                // checker generates.
+                if (saw_termination) return self.fail("a definition block declares `termination:` at most once", .{});
+                saw_termination = true;
                 _ = self.advance();
-            }
-            try sections.append(self.arena, .{ .keyword = keyword, .theory = term_theory, .body = .{ .termination = try self.arena.dupe(?ast.Termination.Pair, term_entries.items) } });
-            if (term_entries.items.len != arms and !self.settings.surface_only) {
-                return self.fail("`termination:` needs one entry per clause — {d} clause(s), got {d}", .{ arms, term_entries.items.len });
-            }
+                if (self.tok.tag == .l_paren) {
+                    _ = self.advance();
+                    term_theory = try self.expect(.identifier);
+                    _ = try self.expect(.r_paren);
+                }
+                _ = try self.expect(.colon);
+                while (true) {
+                    if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "_")) {
+                        _ = self.advance();
+                        try term_entries.append(self.arena, null);
+                    } else {
+                        _ = try self.expect(.l_brace);
+                        const thm = try self.expect(.identifier);
+                        _ = try self.expect(.comma);
+                        const prd = try self.expect(.identifier);
+                        _ = try self.expect(.r_brace);
+                        try term_entries.append(self.arena, .{ .theorem = thm, .predicate = prd });
+                    }
+                    if (self.tok.tag != .comma) break;
+                    _ = self.advance();
+                }
+                try sections.append(self.arena, .{ .keyword = keyword, .theory = term_theory, .body = .{ .termination = try self.arena.dupe(?ast.Termination.Pair, term_entries.items) } });
+                if (term_entries.items.len != arms and !self.settings.surface_only) {
+                    return self.fail("`termination:` needs one entry per clause — {d} clause(s), got {d}", .{ arms, term_entries.items.len });
+                }
             } else if (std.mem.eql(u8, section, "existence") or std.mem.eql(u8, section, "uniqueness")) {
                 // The IMPLICIT case's pair. Both required, in either order, each once.
                 const is_ex = std.mem.eql(u8, section, "existence");
@@ -3251,8 +3255,16 @@ pub const Parser = struct {
                 }
                 // refs cite proof labels, which may be kebab-case
                 var refs: std.ArrayList(Token) = .empty;
+                var substitutions: []const ast.Step.Claim.Substitution = &.{};
                 while (self.tok.tag == .identifier or self.tok.tag == .kebab_identifier) {
-                    try refs.append(self.arena, self.advance());
+                    const ref = self.advance();
+                    // after a model citation's theorem and its premises: a name with a `(` after
+                    // it, which no premise has, starts the substitutions
+                    if (rule.tag == .keyword_model and refs.items.len != 0 and ref.tag == .identifier and self.tok.tag == .l_paren) {
+                        substitutions = try self.parseSubstitutions(ref);
+                        break;
+                    }
+                    try refs.append(self.arena, ref);
                     // `model(M) src.schema(pred)` / `import(I) sch(pred)`: a model- or
                     // import-cited SCHEMA takes its instantiation arguments right after the
                     // cited name. The rule's own `(M)` already went to `schema`, so these land
@@ -3323,9 +3335,33 @@ pub const Parser = struct {
                     .fallback = fallback,
                     .definition_arm = definition_arm,
                     .definition_number = definition_number,
+                    .substitutions = substitutions,
                 } } };
             },
         }
+    }
+
+    /// `arithmetic(A <- B) polynomial(C <- D)`, the end of a model citation, after its theorem and
+    /// its premises; `first` is the first entry's word, already read. `<-` is legal in a
+    /// justification only here.
+    fn parseSubstitutions(self: *Parser, first: Token) ParseError![]const ast.Step.Claim.Substitution {
+        var list: std.ArrayList(ast.Step.Claim.Substitution) = .empty;
+        var next: ?Token = first;
+        while (next) |tactic| : (next = if (self.tok.tag == .identifier) self.advance() else null) {
+            const name = self.text(tactic);
+            // A SINK NOTE, not `error.Recover`, which would abandon the theorem and add a
+            // "never defined" for it. The entry is parsed and dropped.
+            const known = std.mem.eql(u8, name, "arithmetic") or std.mem.eql(u8, name, "polynomial");
+            if (!known) self.sink.add(self.file, tactic.start, "a model citation ends in `arithmetic(A <- B)` or `polynomial(A <- B)` entries; '{s}' is neither", .{name}) catch return error.OutOfMemory;
+            _ = try self.expect(.l_paren);
+            const source = try self.expect(.identifier);
+            _ = try self.expect(.obligation_arrow);
+            const target = try self.expect(.identifier);
+            _ = try self.expect(.r_paren);
+            for ([_]Token{ source, target }) |t| _ = self.unused_imports.swapRemove(t.name);
+            if (known) try list.append(self.arena, .{ .tactic = tactic, .source = source, .target = target });
+        }
+        return list.toOwnedSlice(self.arena);
     }
 
     fn parseBlock(self: *Parser) ParseError!struct { steps: []const ast.Step, close: Token } {

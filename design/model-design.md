@@ -195,6 +195,27 @@ Under `--fast`, `model` is trustable: the transfer is admitted without re-provin
 source. The decision still runs, so a goal the mapping does not actually yield is still
 refused — see `acceleration.md` for where that boundary falls per word.
 
+### Substituted laws — `arithmetic(A <- B)` on a citation
+
+`[using model(M) src.thm arithmetic(A <- B)]` makes the substitution part of the model the
+transfer runs under. `Prove.substituted` resolves each entry, checks that `M` sends `A`'s
+sort to the sort of `B`'s laws, and wraps the effective model in a child,
+`InternPool.withSubstitutions(model, entries)`: same home, `parent` the effective model,
+carrying `(tactic, A's root sort, laws file, laws model)` per entry. Being a distinct model,
+it keys its own transfer namespace, so the theorem and every lemma re-proved for it
+(they run under `self.model`) inherit the substitutions, and a nested transfer composes
+under it.
+
+Each accelerant step of a proof under such a model asks `Prove.applyLaws` where its laws
+are. The step's goal is elaborated in SOURCE space and `carrier.ofFormula` names the sort it
+is about (from a premise when the goal has no relation). When `substitutionFor(model, tactic,
+root sort)` finds an entry, the step's `Site.laws` points at the entry's file, that file's
+universe namespace and model, and the claim's own `(theory)` selector is dropped. The
+accelerant builds its certificate in the laws' namespace; `demandUsing` declares the
+synthetic decl in the laws' file, and the instance carries `step_file` so its diagnostics
+point at the citing step. `Context.reportUnusedSubstitutions` reports an entry no step used,
+after quiescence, in a run with no other errors and no `model` trust.
+
 ### Relativization — the guarded case
 
 When a source sort maps onto a **predicated** (refined) target sort, the model is

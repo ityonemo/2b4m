@@ -2034,6 +2034,38 @@ OBLIGATION COVERAGE check does not. So a model that leaves some source axioms un
 **rejected** in strict mode when a cited transferred theorem depends on a missing
 obligation (named in the error), while `--fast` passes it provisionally.
 
+**Where a transferred `arithmetic` or `polynomial` step takes its laws.** Re-proving the
+source theorem runs its accelerant steps again, and each cites the laws of the theory it
+names: `[using arithmetic(integer)]` cites ℤ's `addIsAssociative`, `addSuccRight` and so on.
+Under a GUARDED model those laws come back guarded (`isInteger(a) -> …`), which an
+unguarded certificate cannot use. Write after the cited theorem which system's steps take
+their laws from where:
+
+```2b4m
+@the-integer-identity |
+  forall a, b: IntRats; … -> (exists x: IntRats; exists y: IntRats; add(mul(a, x), mul(b, y)) = ONE)
+  [using model(rational.IntRatsAreInt) integer.coprimeBezout
+    arithmetic(integer <- rational) polynomial(integer <- rational)]
+```
+
+`arithmetic(integer <- rational)` sends every `arithmetic` step of `coprimeBezout`, and of
+every lemma re-proved for it, whose goal is about ℤ's sort to `rational`'s laws. A step about
+another system (ℕ exponents, sequence indices) is not touched, at any depth. The entries
+come after the theorem and any premises, one per accelerant and source system:
+
+- `A` is an import naming a theory; `B` is an import or a model in scope (`I.M` for a
+  model of another file). A theory on the right supplies its own laws; a model supplies
+  `A`'s laws read through it.
+- It is an error when the model does not send `A`'s sort to `B`'s, when an entry
+  repeats an accelerant and a system, and when no step of the transfer is about `A`'s sort
+  (that last is a strict-mode check: `--fast` admits the transfer without walking it).
+- A substituted step names its premises by step label, not by fact.
+- Only `arithmetic` and `polynomial` take an entry. `<-` is legal in a justification only
+  here, and `[using arithmetic(integer)]` in an ordinary proof is unchanged.
+
+The substitutions are part of the transfer's identity: the same theorem transferred with
+and without them are two different facts, each proved once.
+
 ### TACTIC: import
 
 `[using import(I) thm]` — cite a theorem `thm` from import `I`'s file across the file

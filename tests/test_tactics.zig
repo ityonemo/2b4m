@@ -350,6 +350,22 @@ pub fn addTests(
     // kernel-checked, no taint.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_source.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded.b4m" });
+
+    // `arithmetic(A <- B)` on a model citation: steps about A's sort cite B's laws, at any depth;
+    // a step about another sort keeps its own.
+    ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute.b4m" });
+    // strict only: `--fast` admits the transfer by its statement, which is true
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_missing_bad.b4m" }, "step claims 'forall b1: Rat; forall b2: Rat; forall b3: Rat; add(add(b1, b2), b3) = add(b1, add(b2, b3))' but the theorem derives 'forall n1: Rat; isInteger(n1) ->");
+    for ([_][2][]const u8{
+        .{ "tests/cases/model/substitute/substitute_wrong_sort_bad.b4m", "the model sends 'Int' to 'Rat', but 'peano' is about 'Nat'" },
+        .{ "tests/cases/model/substitute/substitute_twice_bad.b4m", "`arithmetic` steps about 'Int' are already substituted in this citation" },
+        .{ "tests/cases/model/substitute/substitute_other_tactic_bad.b4m", "a model citation ends in `arithmetic(A <- B)` or `polynomial(A <- B)` entries; 'assoc_commut' is neither" },
+    }) |case| {
+        ctx.failContains(&.{ "check", case[0] }, case[1]);
+        ctx.failContains(&.{ "check", "--fast", case[0] }, case[1]);
+    }
+    // strict only: `--fast` admits the transfer without walking it, so no step is seen at all
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_bad.b4m" }, "no `polynomial` step of this transfer is about the sort of 'integer'; drop the substitution");
     // clean-error boundary: a guarded transfer whose proof instantiates at a term
     // with no closure fact in scope fails with an actionable message (the graceful
     // fallback point for future author-supplied obligations).

@@ -294,6 +294,8 @@ test "every form of justification is written back" {
         "[by definition(1) f]",
         "[using model(M) a.b]",
         "[using model(M) a.sch(fun k: Nat => p(k), q) base]",
+        "[using model(M) a.b arithmetic(i <- r) polynomial(r <- c)]",
+        "[using model(M) a.sch(fun k: Nat => p(k)) base arithmetic(i <- r)]",
         "[using import(I) definition f]",
         "[using instantiation induction((fun k: Nat => p(k))) base step]",
         "[using specialize a-step(a, f(b)) c-1 d]",

@@ -110,10 +110,9 @@ from Bolzano-Weierstrass with no cover machinery at all.
 
 ### Other, unordered
 
-- **`substitute(…)`: say where a transferred accelerant step draws its laws.**
-  `ACCELERANT-SUBSTITUTE-PLAN.md` holds the design and its four steps; steps 2 to 4 are open. It
-  settles PAINPOINTS 14. PAINPOINTS 22 holds the neighbouring idea, a model supplying `polynomial`'s
-  ring in an ordinary proof.
+- **`arithmetic(A <- B)` on a model citation: say where a transferred accelerant step draws its laws.**
+  `ACCELERANT-SUBSTITUTE-PLAN.md` holds the design and its four steps; step 4 is open. PAINPOINTS 22
+  holds the neighbouring idea, a model supplying `polynomial`'s ring in an ordinary proof.
 
 - **Import identity depends on how a path is SPELLED.** `ParseTask.zig` resolves an import path
   lexically (`std.fs.path.resolve`), so one file imported once by an absolute path and once by a

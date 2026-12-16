@@ -140,6 +140,8 @@ schema_args: ?*const Schema.SchemaArgs = null,
 /// theorem in model M's namespace remaps `op`→`add` etc. Null (`.universe` at the call
 /// site) in an ordinary proof = identity. Set by the model ProveTask on its Elab.
 model: InternPool.Index = .universe,
+/// the file this elaboration's offsets index; null = the one its namespace is built over
+step_file: ?InternPool.Index = null,
 /// SOURCE SPACE: this Elab builds the un-remapped term of a formula whose proof runs under a
 /// model transfer (`model` is the universe here; the driving Prove's is not). Proof-local
 /// binders were bound in TARGET space (their fvar sort is the model's image), so in this mode
@@ -1245,10 +1247,9 @@ fn fail(self: *Elab, offset: u32, comptime fmt: []const u8, args: anytype) Error
     return error.Recover;
 }
 
-/// The file this elaboration's offsets index: the one its namespace is built over. Derived
-/// rather than passed so a diagnostic's file is never ambient state (see diagnostics.zig).
+/// The file this elaboration's offsets index, derived so a diagnostic's file is never ambient state (see diagnostics.zig).
 fn diagFile(self: *const Elab) u32 {
-    const home = self.interner.keyOf(self.ns).namespace.file;
+    const home = self.step_file orelse self.interner.keyOf(self.ns).namespace.file;
     const fid = self.ctx.fileOf(home) orelse return 0;
     return @intFromEnum(fid);
 }

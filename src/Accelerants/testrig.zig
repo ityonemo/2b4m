@@ -66,6 +66,8 @@ pub const Rig = struct {
             .file = file,
             .ns = ns,
             .model = .universe,
+            .laws = .{ .file = file, .ns = ns, .model = .universe },
+            .step_file = file,
             .self_key = null,
             .fresh_counter = try arena.create(u32),
             .ordinal_step = try arena.create(std.ArrayList(kernel.StepId)),

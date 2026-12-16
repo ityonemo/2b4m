@@ -62,6 +62,9 @@ name: InternPool.StrId,
 loc: u32 = 0,
 /// the file `loc` indexes into; `null` = relative to `file` (a same-file / root demand).
 loc_file: ?InternPool.Index = null,
+/// the file the PROOF's own offsets index, when it is not `file`: a generated proof declared beside
+/// the laws a substitution sent it to, whose offsets are the citing step's
+step_file: ?InternPool.Index = null,
 /// the MODEL this fact is proved THROUGH (Step 13): `.universe` (default) = an ordinary
 /// proof; a model M = a TRANSFER, where `[by model(M) src.thm]` racks a ProveTask keyed on
 /// `(M, file)` that re-proves `src.thm`'s proof with every global remapped via M's overlay.
@@ -443,6 +446,7 @@ fn elaborateGoalInto(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *S
     scanner.schema_params = st.prove.schema_params;
     scanner.ctx = self;
     scanner.file = task.file;
+    scanner.loc_file = st.prove.step_file;
     const refs = try scanner.scanFormula(formula);
     // resolve in the RESOLUTION ns (st.prove.ns = universe-of-file), not the identity
     // ns — a model transfer's source names resolve there + get overlay-redirected.
@@ -951,6 +955,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     // via prove.model + applyModel (so the monomorphized body is in target terms).
     const resolve_ns = try self.interner.namespace(.universe, task.file);
     const prove = try Prove.init(self, h, source, task.file, resolve_ns);
+    prove.step_file = task.step_file orelse task.file;
     // From here on everything built is THIS task's: the live args, the guard-relativized
     // instance proof, the State and the Walk. On the task arena, freed at conclusion — not on
     // the never-reset `ctx.arena`, where `locate`'s equivalents already were not.
@@ -1110,7 +1115,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     walk.* = Walk.init(ta, self.interner, source, self.sink);
     st.* = .{
         .source = source,
-        .file = @intFromEnum(fid),
+        .file = self.diagFile(prove.step_file),
         .ns = ns,
         .decl = .{ .instance = .{ .formula = inst_formula, .steps = inst_steps } },
         .walk = walk,
