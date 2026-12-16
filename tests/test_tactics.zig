@@ -458,6 +458,8 @@ pub fn addTests(
     // `arg_sorts` say `Thing` while the body's binder said `Elem`, and the rejection landed
     // inside the SOURCE file.
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_transfer.b4m" });
+    // the schema's parameter sort is an ALIAS in its own file, fetched by the citation alone.
+    ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema_aliased_sort.b4m" });
     // WHAT IS NOT A SORT. `Prop` was demoted from a sort (a sort is a domain of individuals;
     // propositions are not), and `pred`/`oper` declare CALLABLES, which have signatures rather
     // than sorts. All three are rejected in binder position, each naming the actual rule —

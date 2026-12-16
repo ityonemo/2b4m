@@ -2462,6 +2462,9 @@ fn demandSchemaTransferUnder(self: *Prove, w: *const Walk, c: ast.Step.Claim, sc
         // the CITING PROOF's walk, so a predicate argument may mention the proof's own
         // `fix`/`unpack` binders. A fresh empty walk here made every such argument die as
         // `unknown identifier`, since Elab resolves locals through the walk before globals.
+        // the schema's PARAM SORT tokens are ITS file's names, and nothing has fetched them
+        // (see `demandInstance`).
+        if (try self.demandSchemaParamSorts(rs, cite_model orelse self.model)) |blocker| return .{ .blocked = blocker };
         var e = self.elab(w);
         const bound = self.bindSchemaArgsUnder(&e, rs, c, false, cite_model) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
