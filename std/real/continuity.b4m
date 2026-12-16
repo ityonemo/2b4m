@@ -19,6 +19,7 @@ theory peano <<< "std/peano.b4m"
 theory sequence <<< "std/real/sequence.b4m"
 theory bolzano_weierstrass <<< "std/real/bolzano-weierstrass.b4m"
 theory metric <<< "std/real/metric.b4m"
+theory arithmetic <<< "std/real/continuity/arithmetic.b4m"
 theory continuity <<< "std/real/metric/continuity.b4m"
 theory differentiable <<< "std/real/metric/differentiable.b4m"
 theory extreme_value <<< "std/real/continuity/extreme-value.b4m"
@@ -30,6 +31,7 @@ const TWO = real.TWO
 
 oper add = real.add
 oper sub = real.sub
+oper mul = real.mul
 oper neg = real.neg
 oper div = real.div
 oper abs = real_abs.abs
@@ -115,6 +117,9 @@ fact theBisectionHalvesTheWidth = extreme_value.theBisectionHalvesTheWidth
 
 // What this file proves:
 
+intheory aDerivativeIsTheValueOfAContinuousFactor
+intheory aDifferentiableFunctionIsContinuousThere
+intheory theCompositionsDerivativeIsTheChainRule
 intheory theValueSetHasALeastUpperBound
 intheory aSequenceInAnIntervalHasAConvergentSubsequenceInIt
 intheory aContinuousFunctionCarriesConvergence
@@ -252,7 +257,51 @@ proof
     [by generalize generalize-x]
 qed
 
-// -- the derived pointwise builders -------------------------------------------------------------
+// -- subtraction, as the derivative reads it ----------------------------------------------------
+lemma aRealLessItselfIsZero: forall x: Real; sub(x, x) = ZERO
+proof
+  @generalize-x |
+    fix x: Real {
+      @conclusion-zero |
+        sub(x, x) = ZERO
+        [using polynomial(real)]
+    }
+  @conclusion |
+    forall x: Real; sub(x, x) = ZERO
+    [by generalize generalize-x]
+qed
+
+lemma subtractingARealKeepsTheDistance:
+  forall x, y, z: Real; dist(sub(x, z), sub(y, z)) = dist(x, y)
+proof
+  @generalize-x |
+    fix x: Real {
+      @generalize-y |
+        fix y: Real {
+          @generalize-z |
+            fix z: Real {
+              @the-subtracted-real-cancels |
+                sub(sub(x, z), sub(y, z)) = sub(x, y)
+                [using polynomial(real)]
+              @the-distance-is-itself |
+                dist(x, y) = dist(x, y)
+                [by reflexivity]
+              @conclusion-same-distance |
+                dist(sub(x, z), sub(y, z)) = dist(x, y)
+                [by rewrite the-subtracted-real-cancels the-distance-is-itself]
+            }
+          @discharge-z |
+            forall z: Real; dist(sub(x, z), sub(y, z)) = dist(x, y)
+            [by generalize generalize-z]
+        }
+      @discharge-y |
+        forall y, z: Real; dist(sub(x, z), sub(y, z)) = dist(x, y)
+        [by generalize generalize-y]
+    }
+  @conclusion |
+    forall x, y, z: Real; dist(sub(x, z), sub(y, z)) = dist(x, y)
+    [by generalize generalize-x]
+qed
 
 // -- the models ---------------------------------------------------------------------------------
 model RealIsLimitable {
@@ -306,6 +355,15 @@ model RealIsDifferentiable {
   differentiable.definitionOfIsDifferentiableAt <- definitionOfIsDifferentiableAt
   differentiable.definitionOfDerivativeAt <- definitionOfDerivativeAt
   differentiable.aDifferenceOfDistinctPointsIsNonzero <- aDifferenceOfDistinctRealsIsNonzero
+  differentiable.mul: mul
+  differentiable.mulIsAssociative <- real.mulIsAssociative
+  differentiable.mulZeroRight <- real.mulZeroRight
+  differentiable.aPointLessItselfIsZero <- aRealLessItselfIsZero
+  differentiable.aQuotientTimesItsDivisorIsTheDividend <- real.aQuotientTimesItsDivisorIsTheDividend
+  differentiable.aScaledDivisorCancels <- real.aScaledDivisorCancels
+  differentiable.subtractingAPointKeepsTheDistance <- subtractingARealKeepsTheDistance
+  differentiable.aPointwiseProductIsContinuousWhereBothAre <- arithmetic.theProductIsContinuousWhereBothAre
+  differentiable.functionFromSpec <- function.functionFromSpec
 }
 
 // -- what the models buy ------------------------------------------------------------------------
@@ -352,6 +410,58 @@ proof
   @conclusion |
     forall f: Fn; forall p, slope: Real; isDerivativeAt(f, p, slope) -> isDifferentiableAt(f, p)
     [using model(RealIsDifferentiable) differentiable.aFunctionWithADerivativeHasOne]
+qed
+
+// CARATHÉODORY'S DERIVATIVE: `slope` is the derivative exactly when the increment is a factor
+// continuous at `point`, with value `slope` there, times the step. Nothing divides.
+theorem aDerivativeIsTheValueOfAContinuousFactor:
+  forall f: Fn; forall point, slope: Real;
+    isDerivativeAt(f, point, slope) iff
+    (exists factor: Fn;
+       (forall z: Real;
+          sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+       isContinuousAt(factor, point) and
+       apply(factor, point) = slope)
+proof
+  @conclusion |
+    forall f: Fn; forall point, slope: Real;
+      isDerivativeAt(f, point, slope) iff
+      (exists factor: Fn;
+         (forall z: Real;
+            sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+         isContinuousAt(factor, point) and
+         apply(factor, point) = slope)
+    [using model(RealIsDifferentiable) differentiable.aDerivativeIsTheValueOfAContinuousFactor]
+qed
+
+// A DIFFERENTIABLE FUNCTION IS CONTINUOUS THERE: its increment is a factor continuous at `point`
+// times the step `sub(z, point)`.
+theorem aDifferentiableFunctionIsContinuousThere:
+  forall f: Fn; forall point, slope: Real;
+    isDerivativeAt(f, point, slope) -> isContinuousAt(f, point)
+proof
+  @conclusion |
+    forall f: Fn; forall point, slope: Real;
+      isDerivativeAt(f, point, slope) -> isContinuousAt(f, point)
+    [using model(RealIsDifferentiable) differentiable.aDifferentiableFunctionIsContinuousThere]
+qed
+
+// THE CHAIN RULE: the composite's slope is the outer slope, taken at the inner value, times the
+// inner slope.
+theorem theCompositionsDerivativeIsTheChainRule:
+  forall outer, inner, composite: Fn; forall point, outer_slope, inner_slope: Real;
+    (forall z: Real; apply(composite, z) = apply(outer, apply(inner, z))) ->
+    isDerivativeAt(inner, point, inner_slope) ->
+    isDerivativeAt(outer, apply(inner, point), outer_slope) ->
+    isDerivativeAt(composite, point, mul(outer_slope, inner_slope))
+proof
+  @conclusion |
+    forall outer, inner, composite: Fn; forall point, outer_slope, inner_slope: Real;
+      (forall z: Real; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isDerivativeAt(inner, point, inner_slope) ->
+      isDerivativeAt(outer, apply(inner, point), outer_slope) ->
+      isDerivativeAt(composite, point, mul(outer_slope, inner_slope))
+    [using model(RealIsDifferentiable) differentiable.theChainRule]
 qed
 
 // -- continuity along a sequence ----------------------------------------------------------------

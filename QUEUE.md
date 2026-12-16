@@ -14,34 +14,9 @@ reader actually needs.
 
 ---
 
-## 1. Carathéodory / the chain rule
+## Next: A, then B
 
-**Blocked by: nothing.** `(f∘g)'(a) = f'(g(a))·g'(a)`.
-
-**THE ROUTE IS DECIDED: Carathéodory** (user, 2026-12-10 — "caratheodory, please"). The
-alternative was the classical quotient-of-quotients argument, which needs a case split where
-`g(z) = g(a)` near `a`; that split is genuinely fiddly formally, and the standard textbook proof
-is subtly wrong without it. Carathéodory characterizes differentiability as "there is a
-CONTINUOUS `φ` with `f(z) − f(a) = φ(z)·(z − a)`", after which the chain rule is
-`φ_f(g(z))·φ_g(z)` with **no split anywhere**. The price, accepted: a second characterization
-plus the theorem that the two agree, so every existing derivative theorem then has two front
-doors.
-
-Needs, in order:
-
-1. **A pointwise COMPOSITION builder — the TENTH.** `std/real/function.b4m` has nine
-   (negation, sum, product, scaling, shift, tilt, identity, constant, power); composition is
-   missing. Like the rest, it instantiates `aFunctionWithPrescribedValuesExists`.
-2. **The Carathéodory characterization** stated, and the equivalence theorem against
-   `isDerivativeAt`.
-3. **The chain rule** as `φ_f(g(z))·φ_g(z)`.
-
----
-
-## Queued behind the above, with no order fixed yet
-
-Order between these two is fixed (Goursat first), but they are not scheduled against entries
-1-4 above.
+Goursat comes first.
 
 ## A. Goursat/Cauchy — holomorphic implies analytic
 

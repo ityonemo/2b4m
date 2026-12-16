@@ -1,0 +1,1602 @@
+// std/real/metric/differentiable/caratheodory.b4m — CARATHÉODORY'S DERIVATIVE, and the CHAIN RULE.
+//
+// `f` has derivative `derivative` at `point` exactly when its increment FACTORS,
+//
+//     sub(f(z), f(point)) = mul(factor(z), sub(z, point))     at every z,
+//
+// through a function `factor` that is continuous at `point` and takes the value `derivative`
+// there. The equation holds at `z = point` too, where both sides vanish, so nothing divides and
+// nothing carries a side condition.
+//
+// THAT IS WHAT THE CHAIN RULE WANTS. The factor of `outer ∘ inner` is
+// `outer_factor(inner(z)) · inner_factor(z)`. The quotient-of-quotients argument divides by
+// `sub(inner(z), inner(point))`, which may vanish arbitrarily close to `point`; here that difference
+// is only ever multiplied by.
+//
+// WHAT A CARRIER OWES is in `std/real/metric/differentiable.b4m`, which also forwards the results
+// here: a comprehension for its functions, a product with the few ring laws the factoring reads, a
+// distance blind to subtracting a fixed point, and the continuity of a pointwise product.
+
+theory pair <<< "std/pair.b4m"
+theory real <<< "std/real.b4m"
+theory function <<< "std/function.b4m"
+theory metric <<< "std/real/metric.b4m"
+theory differentiable <<< "std/real/metric/differentiable.b4m"
+
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+
+pred lessThanReal = real.lessThan
+
+sort Point = metric.Point
+
+oper dist = metric.dist
+
+sort Fn = differentiable.Fn
+
+oper apply = differentiable.apply
+
+pred tendsTo = differentiable.tendsTo
+pred isContinuousAt = differentiable.isContinuousAt
+
+const ZERO = differentiable.ZERO
+
+oper sub = differentiable.sub
+
+pred nonzero = differentiable.nonzero
+
+oper div = differentiable.div
+oper mul = differentiable.mul
+
+pred isDerivativeAt = differentiable.isDerivativeAt
+
+fact mulIsAssociative = differentiable.mulIsAssociative
+fact mulZeroRight = differentiable.mulZeroRight
+fact aPointLessItselfIsZero = differentiable.aPointLessItselfIsZero
+fact aQuotientTimesItsDivisorIsTheDividend = differentiable.aQuotientTimesItsDivisorIsTheDividend
+fact aScaledDivisorCancels = differentiable.aScaledDivisorCancels
+fact subtractingAPointKeepsTheDistance = differentiable.subtractingAPointKeepsTheDistance
+fact aPointwiseProductIsContinuousWhereBothAre = differentiable.aPointwiseProductIsContinuousWhereBothAre
+
+// What this file proves:
+
+intheory aDerivativeIsTheValueOfAContinuousFactor
+intheory aDifferentiableFunctionIsContinuousThere
+intheory theChainRule
+
+model ASelfMapIsAFunction {
+  pair.Left: Point
+  pair.Right: Point
+  function.Fn: Fn
+  function.apply: apply
+  function.functionExtensionality <- differentiable.functionExtensionality
+  function.functionFromSpec <- differentiable.functionFromSpec
+}
+
+// -- the characterization -----------------------------------------------------------------------
+
+// CHANGING ONE VALUE. The difference quotient says nothing at `point`; this is what fills the gap
+// with the derivative.
+lemma aFunctionCanBeGivenAnyValueAtAPoint:
+  forall f: Fn; forall point, value: Point; exists g: Fn;
+    apply(g, point) = value and (forall z: Point; z != point -> apply(f, z) = apply(g, z))
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-point |
+        fix point: Point {
+          @generalize-value |
+            fix value: Point {
+              @generalize-x |
+                fix x: Point {
+                  @at-the-point-or-away |
+                    x = point or x != point
+                    [using tautology]
+                  @conclusion-one-value |
+                    exists y: Point;
+                      ((x != point -> y = apply(f, x)) and (x = point -> y = value)) and
+                      (forall y2: Point;
+                         ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) -> y = y2)
+                    case at-the-point-or-away {
+                      @when-at-the-point |
+                        assume x = point {
+                          @at-the-point |
+                            x = point
+                            [by hypothesis when-at-the-point]
+                          @the-value-is-itself |
+                            value = value
+                            [by reflexivity]
+                          @it-is-prescribed |
+                            ((x != point -> value = apply(f, x)) and (x = point -> value = value))
+                            [using tautology at-the-point the-value-is-itself]
+                          @generalize-y2 |
+                            fix y2: Point {
+                              @given-also-prescribed |
+                                assume ((x != point -> y2 = apply(f, x)) and
+                                   (x = point -> y2 = value)) {
+                                  @also-prescribed |
+                                    ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value))
+                                    [by hypothesis given-also-prescribed]
+                                  @the-other-value |
+                                    y2 = value
+                                    [using tautology also-prescribed at-the-point]
+                                  @conclusion-the-values-agree |
+                                    value = y2
+                                    [by symmetry the-other-value]
+                                }
+                              @conclusion-y2-agrees |
+                                ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                                value = y2
+                                [by discharge given-also-prescribed]
+                            }
+                          @nothing-else-is-prescribed |
+                            forall y2: Point;
+                              ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                              value = y2
+                            [by generalize generalize-y2]
+                          @exactly-this-value |
+                            ((x != point -> value = apply(f, x)) and
+                             (x = point -> value = value)) and
+                            (forall y2: Point;
+                               ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                               value = y2)
+                            [by both it-is-prescribed nothing-else-is-prescribed]
+                          @conclusion-one-value-at-the-point |
+                            exists y: Point;
+                              ((x != point -> y = apply(f, x)) and (x = point -> y = value)) and
+                              (forall y2: Point;
+                                 ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                                 y = y2)
+                            [by witness(value) exactly-this-value]
+                        }
+                      @when-away |
+                        assume x != point {
+                          @away |
+                            x != point
+                            [by hypothesis when-away]
+                          @the-value-is-itself |
+                            apply(f, x) = apply(f, x)
+                            [by reflexivity]
+                          @it-is-prescribed |
+                            ((x != point -> apply(f, x) = apply(f, x)) and
+                             (x = point -> apply(f, x) = value))
+                            [using tautology away the-value-is-itself]
+                          @generalize-y2 |
+                            fix y2: Point {
+                              @given-also-prescribed |
+                                assume ((x != point -> y2 = apply(f, x)) and
+                                   (x = point -> y2 = value)) {
+                                  @also-prescribed |
+                                    ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value))
+                                    [by hypothesis given-also-prescribed]
+                                  @the-other-value |
+                                    y2 = apply(f, x)
+                                    [using tautology also-prescribed away]
+                                  @conclusion-the-values-agree |
+                                    apply(f, x) = y2
+                                    [by symmetry the-other-value]
+                                }
+                              @conclusion-y2-agrees |
+                                ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                                apply(f, x) = y2
+                                [by discharge given-also-prescribed]
+                            }
+                          @nothing-else-is-prescribed |
+                            forall y2: Point;
+                              ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                              apply(f, x) = y2
+                            [by generalize generalize-y2]
+                          @exactly-this-value |
+                            ((x != point -> apply(f, x) = apply(f, x)) and
+                             (x = point -> apply(f, x) = value)) and
+                            (forall y2: Point;
+                               ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                               apply(f, x) = y2)
+                            [by both it-is-prescribed nothing-else-is-prescribed]
+                          @conclusion-one-value-away |
+                            exists y: Point;
+                              ((x != point -> y = apply(f, x)) and (x = point -> y = value)) and
+                              (forall y2: Point;
+                                 ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) ->
+                                 y = y2)
+                            [by witness(apply(f, x)) exactly-this-value]
+                        }
+                    }
+                }
+              @each-point-has-one-value |
+                forall x: Point; exists y: Point;
+                  ((x != point -> y = apply(f, x)) and (x = point -> y = value)) and
+                  (forall y2: Point;
+                     ((x != point -> y2 = apply(f, x)) and (x = point -> y2 = value)) -> y = y2)
+                [by generalize generalize-x]
+              @the-changed-function-exists |
+                exists g: Fn; forall x: Point;
+                  ((x != point -> apply(g, x) = apply(f, x)) and (x = point -> apply(g, x) = value))
+                [using instantiation differentiable.functionFromSpec(
+                  (fun x, y: Point =>
+                     ((x != point -> y = apply(f, x)) and (x = point -> y = value))))
+                  each-point-has-one-value]
+              @with-changed-function |
+                unpack changed: Fn from the-changed-function-exists {
+                  @the-values |
+                    forall x: Point;
+                      ((x != point -> apply(changed, x) = apply(f, x)) and
+                       (x = point -> apply(changed, x) = value))
+                    [by hypothesis with-changed-function]
+                  @the-values-at-the-point |
+                    ((point != point -> apply(changed, point) = apply(f, point)) and
+                     (point = point -> apply(changed, point) = value))
+                    [using specialize the-values(point)]
+                  @the-point-is-itself |
+                    point = point
+                    [by reflexivity]
+                  @the-value-there |
+                    apply(changed, point) = value
+                    [using tautology the-values-at-the-point the-point-is-itself]
+                  @generalize-z |
+                    fix z: Point {
+                      @given-z-is-away |
+                        assume z != point {
+                          @z-is-away |
+                            z != point
+                            [by hypothesis given-z-is-away]
+                          @the-values-at-z |
+                            ((z != point -> apply(changed, z) = apply(f, z)) and
+                             (z = point -> apply(changed, z) = value))
+                            [using specialize the-values(z)]
+                          @the-change-agrees-at-z |
+                            apply(changed, z) = apply(f, z)
+                            [using tautology the-values-at-z z-is-away]
+                          @conclusion-agree-at-z |
+                            apply(f, z) = apply(changed, z)
+                            [by symmetry the-change-agrees-at-z]
+                        }
+                      @conclusion-away-implies-agree |
+                        z != point -> apply(f, z) = apply(changed, z)
+                        [by discharge given-z-is-away]
+                    }
+                  @unchanged-elsewhere |
+                    forall z: Point; z != point -> apply(f, z) = apply(changed, z)
+                    [by generalize generalize-z]
+                  @both-properties |
+                    apply(changed, point) = value and
+                    (forall z: Point; z != point -> apply(f, z) = apply(changed, z))
+                    [by both the-value-there unchanged-elsewhere]
+                  @conclusion-with-changed |
+                    exists g: Fn;
+                      apply(g, point) = value and
+                      (forall z: Point; z != point -> apply(f, z) = apply(g, z))
+                    [by witness(changed) both-properties]
+                }
+              @conclusion-the-change-exists |
+                exists g: Fn;
+                  apply(g, point) = value and
+                  (forall z: Point; z != point -> apply(f, z) = apply(g, z))
+                [by unpacked with-changed-function]
+            }
+          @discharge-value |
+            forall value: Point; exists g: Fn;
+              apply(g, point) = value and (forall z: Point; z != point -> apply(f, z) = apply(g, z))
+            [by generalize generalize-value]
+        }
+      @discharge-point |
+        forall point, value: Point; exists g: Fn;
+          apply(g, point) = value and (forall z: Point; z != point -> apply(f, z) = apply(g, z))
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall f: Fn; forall point, value: Point; exists g: Fn;
+      apply(g, point) = value and (forall z: Point; z != point -> apply(f, z) = apply(g, z))
+    [by generalize generalize-f]
+qed
+
+// THE TWO DEFINITIONS AGREE. Forward, the factor is the difference quotient with the derivative
+// filled in at `point`. Backward, the factor is itself a difference quotient, since the step
+// cancels wherever it is nonzero.
+theorem aDerivativeIsTheValueOfAContinuousFactor:
+  forall f: Fn; forall point, derivative: Point;
+    isDerivativeAt(f, point, derivative) iff
+    (exists factor: Fn;
+       (forall z: Point;
+          sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+       isContinuousAt(factor, point) and
+       apply(factor, point) = derivative)
+proof
+  @derivative-unfolds |
+    forall f: Fn; forall point, derivative: Point;
+      isDerivativeAt(f, point, derivative) iff
+      (exists quotient: Fn;
+         (forall x: Point;
+            nonzero(sub(x, point)) ->
+            apply(quotient, x) = div(sub(apply(f, x), apply(f, point)), sub(x, point))) and
+         tendsTo(quotient, point, derivative))
+    [using import(differentiable) definitionOfIsDerivativeAt]
+  @agreeing-functions-share-limits |
+    forall f, g: Fn; forall p, limit_point: Point;
+      (forall z: Point; z != p -> apply(f, z) = apply(g, z)) ->
+      tendsTo(f, p, limit_point) ->
+      tendsTo(g, p, limit_point)
+    [using import(differentiable) functionsAgreeingAwayFromAPointShareItsLimits]
+  @tending-to-the-value-is-continuity |
+    forall f: Fn; forall p: Point; tendsTo(f, p, apply(f, p)) -> isContinuousAt(f, p)
+    [using import(differentiable) aFunctionTendingToItsValueIsContinuousThere]
+  @continuity-is-tending-to-the-value |
+    forall f: Fn; forall p: Point; isContinuousAt(f, p) -> tendsTo(f, p, apply(f, p))
+    [using import(differentiable) aContinuousFunctionTendsToItsValue]
+  @distinct-points-differ |
+    forall x, y: Point; x != y -> nonzero(sub(x, y))
+    [using import(differentiable) aDifferenceOfDistinctPointsIsNonzero]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-point |
+        fix point: Point {
+          @generalize-derivative |
+            fix derivative: Point {
+              @what-a-derivative-is |
+                isDerivativeAt(f, point, derivative) iff
+                (exists quotient: Fn;
+                   (forall x: Point;
+                      nonzero(sub(x, point)) ->
+                      apply(quotient, x) =
+                        div(sub(apply(f, x), apply(f, point)), sub(x, point))) and
+                   tendsTo(quotient, point, derivative))
+                [using specialize derivative-unfolds(f, point, derivative)]
+              @given-a-derivative |
+                assume isDerivativeAt(f, point, derivative) {
+                  @a-derivative |
+                    isDerivativeAt(f, point, derivative)
+                    [by hypothesis given-a-derivative]
+                  @a-quotient-exists |
+                    exists quotient: Fn;
+                      (forall x: Point;
+                         nonzero(sub(x, point)) ->
+                         apply(quotient, x) =
+                           div(sub(apply(f, x), apply(f, point)), sub(x, point))) and
+                      tendsTo(quotient, point, derivative)
+                    [using tautology what-a-derivative-is a-derivative]
+                  @with-quotient |
+                    unpack quotient: Fn from a-quotient-exists {
+                      @the-quotient-facts |
+                        (forall x: Point;
+                           nonzero(sub(x, point)) ->
+                           apply(quotient, x) =
+                             div(sub(apply(f, x), apply(f, point)), sub(x, point))) and
+                        tendsTo(quotient, point, derivative)
+                        [by hypothesis with-quotient]
+                      @the-quotients-values |
+                        forall x: Point;
+                          nonzero(sub(x, point)) ->
+                          apply(quotient, x) = div(sub(apply(f, x), apply(f, point)), sub(x, point))
+                        [by and_lhs the-quotient-facts]
+                      @the-quotient-tends |
+                        tendsTo(quotient, point, derivative)
+                        [by and_rhs the-quotient-facts]
+                      @the-filled-quotient-exists |
+                        exists g: Fn;
+                          apply(g, point) = derivative and
+                          (forall z: Point; z != point -> apply(quotient, z) = apply(g, z))
+                        [using specialize aFunctionCanBeGivenAnyValueAtAPoint(quotient, point,
+                          derivative)]
+                      @with-factor |
+                        unpack factor: Fn from the-filled-quotient-exists {
+                          @the-factor-facts |
+                            apply(factor, point) = derivative and
+                            (forall z: Point; z != point -> apply(quotient, z) = apply(factor, z))
+                            [by hypothesis with-factor]
+                          @the-factor-at-the-point |
+                            apply(factor, point) = derivative
+                            [by and_lhs the-factor-facts]
+                          @the-factor-is-the-quotient-elsewhere |
+                            forall z: Point; z != point -> apply(quotient, z) = apply(factor, z)
+                            [by and_rhs the-factor-facts]
+                          @the-factor-tends |
+                            tendsTo(factor, point, derivative)
+                            [using specialize agreeing-functions-share-limits(quotient, factor,
+                              point, derivative) the-factor-is-the-quotient-elsewhere
+                              the-quotient-tends]
+                          @the-factor-tends-to-its-value |
+                            tendsTo(factor, point, apply(factor, point))
+                            [by rewrite the-factor-at-the-point the-factor-tends]
+                          @the-factor-is-continuous |
+                            isContinuousAt(factor, point)
+                            [using specialize tending-to-the-value-is-continuity(factor, point)
+                              the-factor-tends-to-its-value]
+                          @generalize-z |
+                            fix z: Point {
+                              @at-the-point-or-away |
+                                z = point or z != point
+                                [using tautology]
+                              @conclusion-the-increment-factors-at-z |
+                                sub(apply(f, z), apply(f, point)) =
+                                  mul(apply(factor, z), sub(z, point))
+                                case at-the-point-or-away {
+                                  @when-at-the-point |
+                                    assume z = point {
+                                      @at-the-point |
+                                        z = point
+                                        [by hypothesis when-at-the-point]
+                                      @the-increment-vanishes |
+                                        sub(apply(f, point), apply(f, point)) = ZERO
+                                        [using specialize aPointLessItselfIsZero(apply(f, point))]
+                                      @the-step-vanishes |
+                                        sub(point, point) = ZERO
+                                        [using specialize aPointLessItselfIsZero(point)]
+                                      @a-multiple-of-zero-vanishes |
+                                        mul(apply(factor, point), ZERO) = ZERO
+                                        [using specialize mulZeroRight(apply(factor, point))]
+                                      @both-sides-vanish |
+                                        sub(apply(f, point), apply(f, point)) =
+                                          mul(apply(factor, point), sub(point, point))
+                                        [using simplify the-increment-vanishes the-step-vanishes
+                                          a-multiple-of-zero-vanishes]
+                                      @conclusion-factors-at-the-point |
+                                        sub(apply(f, z), apply(f, point)) =
+                                          mul(apply(factor, z), sub(z, point))
+                                        [by rewrite at-the-point both-sides-vanish]
+                                    }
+                                  @when-away |
+                                    assume z != point {
+                                      @away |
+                                        z != point
+                                        [by hypothesis when-away]
+                                      @the-step-is-nonzero |
+                                        nonzero(sub(z, point))
+                                        [using specialize distinct-points-differ(z, point) away]
+                                      @the-quotient-at-z |
+                                        apply(quotient, z) =
+                                          div(sub(apply(f, z), apply(f, point)), sub(z, point))
+                                        [using specialize the-quotients-values(z)
+                                          the-step-is-nonzero]
+                                      @the-factor-at-z |
+                                        apply(quotient, z) = apply(factor, z)
+                                        [using specialize the-factor-is-the-quotient-elsewhere(z)
+                                          away]
+                                      @multiplying-back |
+                                        mul(div(sub(apply(f, z), apply(f, point)), sub(z, point)),
+                                          sub(z, point)) =
+                                          sub(apply(f, z), apply(f, point))
+                                        [using specialize aQuotientTimesItsDivisorIsTheDividend(
+                                          sub(apply(f, z), apply(f, point)), sub(z, point))
+                                          the-step-is-nonzero]
+                                      @the-quotient-multiplied-back |
+                                        mul(apply(quotient, z), sub(z, point)) =
+                                          sub(apply(f, z), apply(f, point))
+                                        [by rewrite the-quotient-at-z multiplying-back]
+                                      @the-factor-multiplied-back |
+                                        mul(apply(factor, z), sub(z, point)) =
+                                          sub(apply(f, z), apply(f, point))
+                                        [by rewrite the-factor-at-z the-quotient-multiplied-back]
+                                      @conclusion-factors-away |
+                                        sub(apply(f, z), apply(f, point)) =
+                                          mul(apply(factor, z), sub(z, point))
+                                        [by symmetry the-factor-multiplied-back]
+                                    }
+                                }
+                            }
+                          @the-increment-factors |
+                            forall z: Point;
+                              sub(apply(f, z), apply(f, point)) =
+                                mul(apply(factor, z), sub(z, point))
+                            [by generalize generalize-z]
+                          @a-continuous-factor |
+                            (forall z: Point;
+                               sub(apply(f, z), apply(f, point)) =
+                                 mul(apply(factor, z), sub(z, point))) and
+                            isContinuousAt(factor, point) and
+                            apply(factor, point) = derivative
+                            [using tautology the-increment-factors the-factor-is-continuous
+                              the-factor-at-the-point]
+                          @conclusion-with-factor |
+                            (exists other_factor: Fn;
+                               (forall z: Point;
+                                  sub(apply(f, z), apply(f, point)) =
+                                    mul(apply(other_factor, z), sub(z, point))) and
+                               isContinuousAt(other_factor, point) and
+                               apply(other_factor, point) = derivative)
+                            [by witness(factor) a-continuous-factor]
+                        }
+                      @conclusion-with-quotient |
+                        (exists factor: Fn;
+                           (forall z: Point;
+                              sub(apply(f, z), apply(f, point)) =
+                                mul(apply(factor, z), sub(z, point))) and
+                           isContinuousAt(factor, point) and
+                           apply(factor, point) = derivative)
+                        [by unpacked with-factor]
+                    }
+                  @conclusion-a-factor-exists |
+                    (exists factor: Fn;
+                       (forall z: Point;
+                          sub(apply(f, z), apply(f, point)) =
+                            mul(apply(factor, z), sub(z, point))) and
+                       isContinuousAt(factor, point) and
+                       apply(factor, point) = derivative)
+                    [by unpacked with-quotient]
+                }
+              @a-derivative-implies-a-factor |
+                isDerivativeAt(f, point, derivative) ->
+                (exists factor: Fn;
+                   (forall z: Point;
+                      sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+                   isContinuousAt(factor, point) and
+                   apply(factor, point) = derivative)
+                [by discharge given-a-derivative]
+              @given-a-factor |
+                assume (exists factor: Fn;
+                     (forall z: Point;
+                        sub(apply(f, z), apply(f, point)) =
+                          mul(apply(factor, z), sub(z, point))) and
+                     isContinuousAt(factor, point) and
+                     apply(factor, point) = derivative) {
+                  @a-factor |
+                    (exists factor: Fn;
+                       (forall z: Point;
+                          sub(apply(f, z), apply(f, point)) =
+                            mul(apply(factor, z), sub(z, point))) and
+                       isContinuousAt(factor, point) and
+                       apply(factor, point) = derivative)
+                    [by hypothesis given-a-factor]
+                  @with-factor |
+                    unpack factor: Fn from a-factor {
+                      @the-factor-facts |
+                        (forall z: Point;
+                           sub(apply(f, z), apply(f, point)) =
+                             mul(apply(factor, z), sub(z, point))) and
+                        isContinuousAt(factor, point) and
+                        apply(factor, point) = derivative
+                        [by hypothesis with-factor]
+                      @the-increment-factors |
+                        forall z: Point;
+                          sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))
+                        [using tautology the-factor-facts]
+                      @the-factor-is-continuous |
+                        isContinuousAt(factor, point)
+                        [using tautology the-factor-facts]
+                      @the-factor-at-the-point |
+                        apply(factor, point) = derivative
+                        [using tautology the-factor-facts]
+                      @the-factor-tends-to-its-value |
+                        tendsTo(factor, point, apply(factor, point))
+                        [using specialize continuity-is-tending-to-the-value(factor, point)
+                          the-factor-is-continuous]
+                      @the-factor-tends |
+                        tendsTo(factor, point, derivative)
+                        [by rewrite the-factor-at-the-point the-factor-tends-to-its-value]
+                      @generalize-x |
+                        fix x: Point {
+                          @given-the-step-is-nonzero |
+                            assume nonzero(sub(x, point)) {
+                              @the-step-is-nonzero |
+                                nonzero(sub(x, point))
+                                [by hypothesis given-the-step-is-nonzero]
+                              @the-increment-at-x |
+                                sub(apply(f, x), apply(f, point)) =
+                                  mul(apply(factor, x), sub(x, point))
+                                [using specialize the-increment-factors(x)]
+                              @the-step-cancels |
+                                div(mul(apply(factor, x), sub(x, point)), sub(x, point)) =
+                                  apply(factor, x)
+                                [using specialize aScaledDivisorCancels(apply(factor, x),
+                                  sub(x, point)) the-step-is-nonzero]
+                              @the-quotient-is-the-factor |
+                                div(sub(apply(f, x), apply(f, point)), sub(x, point)) =
+                                  apply(factor, x)
+                                [by rewrite the-increment-at-x the-step-cancels]
+                              @conclusion-the-factor-is-the-quotient |
+                                apply(factor, x) =
+                                  div(sub(apply(f, x), apply(f, point)), sub(x, point))
+                                [by symmetry the-quotient-is-the-factor]
+                            }
+                          @conclusion-nonzero-implies-quotient |
+                            nonzero(sub(x, point)) ->
+                            apply(factor, x) = div(sub(apply(f, x), apply(f, point)), sub(x, point))
+                            [by discharge given-the-step-is-nonzero]
+                        }
+                      @the-factor-is-a-quotient |
+                        forall x: Point;
+                          nonzero(sub(x, point)) ->
+                          apply(factor, x) = div(sub(apply(f, x), apply(f, point)), sub(x, point))
+                        [by generalize generalize-x]
+                      @a-tending-quotient |
+                        (forall x: Point;
+                           nonzero(sub(x, point)) ->
+                           apply(factor, x) =
+                             div(sub(apply(f, x), apply(f, point)), sub(x, point))) and
+                        tendsTo(factor, point, derivative)
+                        [by both the-factor-is-a-quotient the-factor-tends]
+                      @a-quotient-exists |
+                        exists quotient: Fn;
+                          (forall x: Point;
+                             nonzero(sub(x, point)) ->
+                             apply(quotient, x) =
+                               div(sub(apply(f, x), apply(f, point)), sub(x, point))) and
+                          tendsTo(quotient, point, derivative)
+                        [by witness(factor) a-tending-quotient]
+                      @conclusion-with-factor |
+                        isDerivativeAt(f, point, derivative)
+                        [using tautology what-a-derivative-is a-quotient-exists]
+                    }
+                  @conclusion-a-derivative |
+                    isDerivativeAt(f, point, derivative)
+                    [by unpacked with-factor]
+                }
+              @a-factor-implies-a-derivative |
+                (exists factor: Fn;
+                   (forall z: Point;
+                      sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+                   isContinuousAt(factor, point) and
+                   apply(factor, point) = derivative) ->
+                isDerivativeAt(f, point, derivative)
+                [by discharge given-a-factor]
+              @conclusion-the-definitions-agree |
+                isDerivativeAt(f, point, derivative) iff
+                (exists factor: Fn;
+                   (forall z: Point;
+                      sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+                   isContinuousAt(factor, point) and
+                   apply(factor, point) = derivative)
+                [by make_equivalence a-derivative-implies-a-factor a-factor-implies-a-derivative]
+            }
+          @discharge-derivative |
+            forall derivative: Point;
+              isDerivativeAt(f, point, derivative) iff
+              (exists factor: Fn;
+                 (forall z: Point;
+                    sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+                 isContinuousAt(factor, point) and
+                 apply(factor, point) = derivative)
+            [by generalize generalize-derivative]
+        }
+      @discharge-point |
+        forall point, derivative: Point;
+          isDerivativeAt(f, point, derivative) iff
+          (exists factor: Fn;
+             (forall z: Point;
+                sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+             isContinuousAt(factor, point) and
+             apply(factor, point) = derivative)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall f: Fn; forall point, derivative: Point;
+      isDerivativeAt(f, point, derivative) iff
+      (exists factor: Fn;
+         (forall z: Point;
+            sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))) and
+         isContinuousAt(factor, point) and
+         apply(factor, point) = derivative)
+    [by generalize generalize-f]
+qed
+
+// -- continuity from differentiability ----------------------------------------------------------
+
+// Continuity at a point reads only how far the values move from the value there, so a function whose
+// values move as far as a continuous one's is continuous with the same radii.
+lemma movingAsFarAsAContinuousFunctionIsContinuous:
+  forall f, g: Fn; forall point: Point;
+    (forall z: Point; dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point))) ->
+    isContinuousAt(f, point) ->
+    isContinuousAt(g, point)
+proof
+  @tends-unfolds |
+    forall f: Fn; forall p, limit_point: Point;
+      tendsTo(f, p, limit_point) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists delta: Real;
+           lessThanReal(ZERO_REAL, delta) and
+           (forall z: Point;
+              lessThanReal(ZERO_REAL, dist(z, p)) ->
+              lessThanReal(dist(z, p), delta) ->
+              lessThanReal(dist(apply(f, z), limit_point), epsilon)))
+    [using import(differentiable) definitionOfTendsTo]
+  @tending-to-the-value-is-continuity |
+    forall f: Fn; forall p: Point; tendsTo(f, p, apply(f, p)) -> isContinuousAt(f, p)
+    [using import(differentiable) aFunctionTendingToItsValueIsContinuousThere]
+  @continuity-is-tending-to-the-value |
+    forall f: Fn; forall p: Point; isContinuousAt(f, p) -> tendsTo(f, p, apply(f, p))
+    [using import(differentiable) aContinuousFunctionTendsToItsValue]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-point |
+            fix point: Point {
+              @given-they-move-equally-far |
+                assume forall z: Point;
+                    dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point)) {
+                  @they-move-equally-far |
+                    forall z: Point;
+                      dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point))
+                    [by hypothesis given-they-move-equally-far]
+                  @given-f-is-continuous |
+                    assume isContinuousAt(f, point) {
+                      @f-is-continuous |
+                        isContinuousAt(f, point)
+                        [by hypothesis given-f-is-continuous]
+                      @f-tends |
+                        tendsTo(f, point, apply(f, point))
+                        [using specialize continuity-is-tending-to-the-value(f, point)
+                          f-is-continuous]
+                      @f-criterion |
+                        tendsTo(f, point, apply(f, point)) iff
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (forall z: Point;
+                                lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                lessThanReal(dist(z, point), delta) ->
+                                lessThanReal(dist(apply(f, z), apply(f, point)), epsilon)))
+                        [using specialize tends-unfolds(f, point, apply(f, point))]
+                      @f-condition |
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (forall z: Point;
+                                lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                lessThanReal(dist(z, point), delta) ->
+                                lessThanReal(dist(apply(f, z), apply(f, point)), epsilon)))
+                        [using tautology f-criterion f-tends]
+                      @generalize-epsilon |
+                        fix epsilon: Real {
+                          @given-epsilon-positive |
+                            assume lessThanReal(ZERO_REAL, epsilon) {
+                              @epsilon-positive |
+                                lessThanReal(ZERO_REAL, epsilon)
+                                [by hypothesis given-epsilon-positive]
+                              @a-delta-exists |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (forall z: Point;
+                                     lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                     lessThanReal(dist(z, point), delta) ->
+                                     lessThanReal(dist(apply(f, z), apply(f, point)), epsilon))
+                                [using specialize f-condition(epsilon) epsilon-positive]
+                              @with-radius-delta |
+                                unpack delta: Real from a-delta-exists {
+                                  @the-delta-facts |
+                                    lessThanReal(ZERO_REAL, delta) and
+                                    (forall z: Point;
+                                       lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                       lessThanReal(dist(z, point), delta) ->
+                                       lessThanReal(dist(apply(f, z), apply(f, point)), epsilon))
+                                    [by hypothesis with-radius-delta]
+                                  @delta-positive |
+                                    lessThanReal(ZERO_REAL, delta)
+                                    [by and_lhs the-delta-facts]
+                                  @f-near |
+                                    (forall z: Point;
+                                       lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                       lessThanReal(dist(z, point), delta) ->
+                                       lessThanReal(dist(apply(f, z), apply(f, point)), epsilon))
+                                    [by and_rhs the-delta-facts]
+                                  @generalize-z |
+                                    fix z: Point {
+                                      @given-z-apart |
+                                        assume lessThanReal(ZERO_REAL, dist(z, point)) {
+                                          @z-apart |
+                                            lessThanReal(ZERO_REAL, dist(z, point))
+                                            [by hypothesis given-z-apart]
+                                          @given-z-within |
+                                            assume lessThanReal(dist(z, point), delta) {
+                                              @z-within |
+                                                lessThanReal(dist(z, point), delta)
+                                                [by hypothesis given-z-within]
+                                              @f-is-near-at-z |
+                                                lessThanReal(dist(apply(f, z), apply(f, point)), epsilon)
+                                                [using specialize f-near(z) z-apart z-within]
+                                              @equally-far-at-z |
+                                                dist(apply(g, z), apply(g, point)) =
+                                                  dist(apply(f, z), apply(f, point))
+                                                [using specialize they-move-equally-far(z)]
+                                              @conclusion-g-is-near |
+                                                lessThanReal(dist(apply(g, z), apply(g, point)), epsilon)
+                                                [by rewrite equally-far-at-z f-is-near-at-z]
+                                            }
+                                          @conclusion-within-implies-near |
+                                            lessThanReal(dist(z, point), delta) ->
+                                            lessThanReal(dist(apply(g, z), apply(g, point)), epsilon)
+                                            [by discharge given-z-within]
+                                        }
+                                      @conclusion-near-at-z |
+                                        lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                        lessThanReal(dist(z, point), delta) ->
+                                        lessThanReal(dist(apply(g, z), apply(g, point)), epsilon)
+                                        [by discharge given-z-apart]
+                                    }
+                                  @g-near |
+                                    (forall z: Point;
+                                       lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                       lessThanReal(dist(z, point), delta) ->
+                                       lessThanReal(dist(apply(g, z), apply(g, point)), epsilon))
+                                    [by generalize generalize-z]
+                                  @the-same-radius-serves |
+                                    lessThanReal(ZERO_REAL, delta) and
+                                    (forall z: Point;
+                                       lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                       lessThanReal(dist(z, point), delta) ->
+                                       lessThanReal(dist(apply(g, z), apply(g, point)), epsilon))
+                                    [by both delta-positive g-near]
+                                  @conclusion-with-delta |
+                                    exists other_delta: Real;
+                                      lessThanReal(ZERO_REAL, other_delta) and
+                                      (forall z: Point;
+                                         lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                         lessThanReal(dist(z, point), other_delta) ->
+                                         lessThanReal(dist(apply(g, z), apply(g, point)), epsilon))
+                                    [by witness(delta) the-same-radius-serves]
+                                }
+                              @conclusion-g-has-a-delta |
+                                exists delta: Real;
+                                  lessThanReal(ZERO_REAL, delta) and
+                                  (forall z: Point;
+                                     lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                     lessThanReal(dist(z, point), delta) ->
+                                     lessThanReal(dist(apply(g, z), apply(g, point)), epsilon))
+                                [by unpacked with-radius-delta]
+                            }
+                          @conclusion-at-epsilon |
+                            lessThanReal(ZERO_REAL, epsilon) ->
+                            exists delta: Real;
+                              lessThanReal(ZERO_REAL, delta) and
+                              (forall z: Point;
+                                 lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                 lessThanReal(dist(z, point), delta) ->
+                                 lessThanReal(dist(apply(g, z), apply(g, point)), epsilon))
+                            [by discharge given-epsilon-positive]
+                        }
+                      @g-condition |
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (forall z: Point;
+                                lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                lessThanReal(dist(z, point), delta) ->
+                                lessThanReal(dist(apply(g, z), apply(g, point)), epsilon)))
+                        [by generalize generalize-epsilon]
+                      @g-criterion |
+                        tendsTo(g, point, apply(g, point)) iff
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           exists delta: Real;
+                             lessThanReal(ZERO_REAL, delta) and
+                             (forall z: Point;
+                                lessThanReal(ZERO_REAL, dist(z, point)) ->
+                                lessThanReal(dist(z, point), delta) ->
+                                lessThanReal(dist(apply(g, z), apply(g, point)), epsilon)))
+                        [using specialize tends-unfolds(g, point, apply(g, point))]
+                      @g-tends |
+                        tendsTo(g, point, apply(g, point))
+                        [using tautology g-criterion g-condition]
+                      @conclusion-g-is-continuous |
+                        isContinuousAt(g, point)
+                        [using specialize tending-to-the-value-is-continuity(g, point) g-tends]
+                    }
+                  @f-is-continuous-implies-continuity |
+                    isContinuousAt(f, point) -> isContinuousAt(g, point)
+                    [by discharge given-f-is-continuous]
+                }
+              @hypotheses-imply-continuity |
+                (forall z: Point;
+                   dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point))) ->
+                isContinuousAt(f, point) ->
+                isContinuousAt(g, point)
+                [by discharge given-they-move-equally-far]
+            }
+          @discharge-point |
+            forall point: Point;
+              (forall z: Point;
+                 dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point))) ->
+              isContinuousAt(f, point) ->
+              isContinuousAt(g, point)
+            [by generalize generalize-point]
+        }
+      @discharge-g |
+        forall g: Fn; forall point: Point;
+          (forall z: Point;
+             dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point))) ->
+          isContinuousAt(f, point) ->
+          isContinuousAt(g, point)
+        [by generalize generalize-g]
+    }
+  @conclusion |
+    forall f, g: Fn; forall point: Point;
+      (forall z: Point; dist(apply(g, z), apply(g, point)) = dist(apply(f, z), apply(f, point))) ->
+      isContinuousAt(f, point) ->
+      isContinuousAt(g, point)
+    [by generalize generalize-f]
+qed
+
+// `sub(z, point)` moves exactly as far as `z` does, so the tolerance is its own radius.
+lemma theStepFromAPointIsContinuous:
+  forall step: Fn; forall point: Point;
+    (forall z: Point; apply(step, z) = sub(z, point)) -> isContinuousAt(step, point)
+proof
+  @tends-unfolds |
+    forall f: Fn; forall p, limit_point: Point;
+      tendsTo(f, p, limit_point) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists delta: Real;
+           lessThanReal(ZERO_REAL, delta) and
+           (forall z: Point;
+              lessThanReal(ZERO_REAL, dist(z, p)) ->
+              lessThanReal(dist(z, p), delta) ->
+              lessThanReal(dist(apply(f, z), limit_point), epsilon)))
+    [using import(differentiable) definitionOfTendsTo]
+  @tending-to-the-value-is-continuity |
+    forall f: Fn; forall p: Point; tendsTo(f, p, apply(f, p)) -> isContinuousAt(f, p)
+    [using import(differentiable) aFunctionTendingToItsValueIsContinuousThere]
+  @generalize-step |
+    fix step: Fn {
+      @generalize-point |
+        fix point: Point {
+          @given-step-values |
+            assume forall z: Point; apply(step, z) = sub(z, point) {
+              @step-values |
+                forall z: Point; apply(step, z) = sub(z, point)
+                [by hypothesis given-step-values]
+              @step-at-the-point |
+                apply(step, point) = sub(point, point)
+                [using specialize step-values(point)]
+              @generalize-epsilon |
+                fix epsilon: Real {
+                  @given-epsilon-positive |
+                    assume lessThanReal(ZERO_REAL, epsilon) {
+                      @epsilon-positive |
+                        lessThanReal(ZERO_REAL, epsilon)
+                        [by hypothesis given-epsilon-positive]
+                      @generalize-z |
+                        fix z: Point {
+                          @given-z-apart |
+                            assume lessThanReal(ZERO_REAL, dist(z, point)) {
+                              @given-z-within |
+                                assume lessThanReal(dist(z, point), epsilon) {
+                                  @z-within |
+                                    lessThanReal(dist(z, point), epsilon)
+                                    [by hypothesis given-z-within]
+                                  @step-at-z |
+                                    apply(step, z) = sub(z, point)
+                                    [using specialize step-values(z)]
+                                  @the-steps-are-as-far-apart |
+                                    dist(sub(z, point), sub(point, point)) = dist(z, point)
+                                    [using specialize subtractingAPointKeepsTheDistance(z, point,
+                                      point)]
+                                  @the-differences-are-near |
+                                    lessThanReal(dist(sub(z, point), sub(point, point)), epsilon)
+                                    [by rewrite the-steps-are-as-far-apart z-within]
+                                  @near-with-the-step-at-z |
+                                    lessThanReal(dist(apply(step, z), sub(point, point)), epsilon)
+                                    [by rewrite step-at-z the-differences-are-near]
+                                  @conclusion-the-step-is-near |
+                                    lessThanReal(dist(apply(step, z), apply(step, point)), epsilon)
+                                    [by rewrite step-at-the-point near-with-the-step-at-z]
+                                }
+                              @conclusion-within-implies-near |
+                                lessThanReal(dist(z, point), epsilon) ->
+                                lessThanReal(dist(apply(step, z), apply(step, point)), epsilon)
+                                [by discharge given-z-within]
+                            }
+                          @conclusion-near-at-z |
+                            lessThanReal(ZERO_REAL, dist(z, point)) ->
+                            lessThanReal(dist(z, point), epsilon) ->
+                            lessThanReal(dist(apply(step, z), apply(step, point)), epsilon)
+                            [by discharge given-z-apart]
+                        }
+                      @step-near |
+                        (forall z: Point;
+                           lessThanReal(ZERO_REAL, dist(z, point)) ->
+                           lessThanReal(dist(z, point), epsilon) ->
+                           lessThanReal(dist(apply(step, z), apply(step, point)), epsilon))
+                        [by generalize generalize-z]
+                      @the-tolerance-serves-as-radius |
+                        lessThanReal(ZERO_REAL, epsilon) and
+                        (forall z: Point;
+                           lessThanReal(ZERO_REAL, dist(z, point)) ->
+                           lessThanReal(dist(z, point), epsilon) ->
+                           lessThanReal(dist(apply(step, z), apply(step, point)), epsilon))
+                        [by both epsilon-positive step-near]
+                      @conclusion-a-delta-exists |
+                        exists delta: Real;
+                          lessThanReal(ZERO_REAL, delta) and
+                          (forall z: Point;
+                             lessThanReal(ZERO_REAL, dist(z, point)) ->
+                             lessThanReal(dist(z, point), delta) ->
+                             lessThanReal(dist(apply(step, z), apply(step, point)), epsilon))
+                        [by witness(epsilon) the-tolerance-serves-as-radius]
+                    }
+                  @conclusion-at-epsilon |
+                    lessThanReal(ZERO_REAL, epsilon) ->
+                    exists delta: Real;
+                      lessThanReal(ZERO_REAL, delta) and
+                      (forall z: Point;
+                         lessThanReal(ZERO_REAL, dist(z, point)) ->
+                         lessThanReal(dist(z, point), delta) ->
+                         lessThanReal(dist(apply(step, z), apply(step, point)), epsilon))
+                    [by discharge given-epsilon-positive]
+                }
+              @step-condition |
+                (forall epsilon: Real;
+                   lessThanReal(ZERO_REAL, epsilon) ->
+                   exists delta: Real;
+                     lessThanReal(ZERO_REAL, delta) and
+                     (forall z: Point;
+                        lessThanReal(ZERO_REAL, dist(z, point)) ->
+                        lessThanReal(dist(z, point), delta) ->
+                        lessThanReal(dist(apply(step, z), apply(step, point)), epsilon)))
+                [by generalize generalize-epsilon]
+              @step-criterion |
+                tendsTo(step, point, apply(step, point)) iff
+                (forall epsilon: Real;
+                   lessThanReal(ZERO_REAL, epsilon) ->
+                   exists delta: Real;
+                     lessThanReal(ZERO_REAL, delta) and
+                     (forall z: Point;
+                        lessThanReal(ZERO_REAL, dist(z, point)) ->
+                        lessThanReal(dist(z, point), delta) ->
+                        lessThanReal(dist(apply(step, z), apply(step, point)), epsilon)))
+                [using specialize tends-unfolds(step, point, apply(step, point))]
+              @step-tends |
+                tendsTo(step, point, apply(step, point))
+                [using tautology step-criterion step-condition]
+              @conclusion-the-step-is-continuous |
+                isContinuousAt(step, point)
+                [using specialize tending-to-the-value-is-continuity(step, point) step-tends]
+            }
+          @step-values-implies-continuity |
+            (forall z: Point; apply(step, z) = sub(z, point)) -> isContinuousAt(step, point)
+            [by discharge given-step-values]
+        }
+      @discharge-point |
+        forall point: Point;
+          (forall z: Point; apply(step, z) = sub(z, point)) -> isContinuousAt(step, point)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall step: Fn; forall point: Point;
+      (forall z: Point; apply(step, z) = sub(z, point)) -> isContinuousAt(step, point)
+    [by generalize generalize-step]
+qed
+
+// A DIFFERENTIABLE FUNCTION IS CONTINUOUS. Its increment is the factor times the step, a product of
+// two continuous functions, and `f` moves exactly as far as its increment does.
+theorem aDifferentiableFunctionIsContinuousThere:
+  forall f: Fn; forall point, derivative: Point;
+    isDerivativeAt(f, point, derivative) -> isContinuousAt(f, point)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-point |
+        fix point: Point {
+          @generalize-derivative |
+            fix derivative: Point {
+              @given-a-derivative |
+                assume isDerivativeAt(f, point, derivative) {
+                  @a-derivative |
+                    isDerivativeAt(f, point, derivative)
+                    [by hypothesis given-a-derivative]
+                  @what-a-derivative-is |
+                    isDerivativeAt(f, point, derivative) iff
+                    (exists factor: Fn;
+                       (forall z: Point;
+                          sub(apply(f, z), apply(f, point)) =
+                            mul(apply(factor, z), sub(z, point))) and
+                       isContinuousAt(factor, point) and
+                       apply(factor, point) = derivative)
+                    [using specialize aDerivativeIsTheValueOfAContinuousFactor(f, point,
+                      derivative)]
+                  @a-factor-exists |
+                    (exists factor: Fn;
+                       (forall z: Point;
+                          sub(apply(f, z), apply(f, point)) =
+                            mul(apply(factor, z), sub(z, point))) and
+                       isContinuousAt(factor, point) and
+                       apply(factor, point) = derivative)
+                    [using tautology what-a-derivative-is a-derivative]
+                  @with-factor |
+                    unpack factor: Fn from a-factor-exists {
+                      @the-factor-facts |
+                        (forall z: Point;
+                           sub(apply(f, z), apply(f, point)) =
+                             mul(apply(factor, z), sub(z, point))) and
+                        isContinuousAt(factor, point) and
+                        apply(factor, point) = derivative
+                        [by hypothesis with-factor]
+                      @the-increment-factors |
+                        forall z: Point;
+                          sub(apply(f, z), apply(f, point)) = mul(apply(factor, z), sub(z, point))
+                        [using tautology the-factor-facts]
+                      @the-factor-is-continuous |
+                        isContinuousAt(factor, point)
+                        [using tautology the-factor-facts]
+                      @the-step-exists |
+                        exists g: Fn; forall z: Point; apply(g, z) = sub(z, point)
+                        [using model(ASelfMapIsAFunction)
+                          function.aFunctionWithPrescribedValuesExists(
+                            (fun z: Point => sub(z, point)))]
+                      @with-step |
+                        unpack step: Fn from the-step-exists {
+                          @step-values |
+                            forall z: Point; apply(step, z) = sub(z, point)
+                            [by hypothesis with-step]
+                          @the-step-is-continuous |
+                            isContinuousAt(step, point)
+                            [using specialize theStepFromAPointIsContinuous(step, point)
+                              step-values]
+                          @the-increment-exists |
+                            exists g: Fn; forall z: Point;
+                              apply(g, z) = mul(apply(factor, z), apply(step, z))
+                            [using model(ASelfMapIsAFunction)
+                              function.aFunctionWithPrescribedValuesExists(
+                                (fun z: Point => mul(apply(factor, z), apply(step, z))))]
+                          @with-increment |
+                            unpack increment: Fn from the-increment-exists {
+                              @increment-values |
+                                forall z: Point;
+                                  apply(increment, z) = mul(apply(factor, z), apply(step, z))
+                                [by hypothesis with-increment]
+                              @the-increment-premises |
+                                (forall z: Point;
+                                   apply(increment, z) = mul(apply(factor, z), apply(step, z))) and
+                                isContinuousAt(factor, point) and
+                                isContinuousAt(step, point)
+                                [using tautology increment-values the-factor-is-continuous
+                                  the-step-is-continuous]
+                              @the-increment-is-continuous |
+                                isContinuousAt(increment, point)
+                                [using specialize aPointwiseProductIsContinuousWhereBothAre(factor,
+                                  step, increment, point) the-increment-premises]
+                              @generalize-z |
+                                fix z: Point {
+                                  @the-increment-at-z |
+                                    apply(increment, z) = mul(apply(factor, z), apply(step, z))
+                                    [using specialize increment-values(z)]
+                                  @the-step-at-z |
+                                    apply(step, z) = sub(z, point)
+                                    [using specialize step-values(z)]
+                                  @f-factors-at-z |
+                                    sub(apply(f, z), apply(f, point)) =
+                                      mul(apply(factor, z), sub(z, point))
+                                    [using specialize the-increment-factors(z)]
+                                  @conclusion-it-is-the-increment-of-f-at-z |
+                                    apply(increment, z) = sub(apply(f, z), apply(f, point))
+                                    [using simplify the-increment-at-z the-step-at-z f-factors-at-z]
+                                }
+                              @it-is-the-increment-of-f |
+                                forall z: Point;
+                                  apply(increment, z) = sub(apply(f, z), apply(f, point))
+                                [by generalize generalize-z]
+                              @the-increment-of-f-at-the-point |
+                                apply(increment, point) = sub(apply(f, point), apply(f, point))
+                                [using specialize it-is-the-increment-of-f(point)]
+                              @generalize-other |
+                                fix other: Point {
+                                  @the-increment-of-f-at-other |
+                                    apply(increment, other) = sub(apply(f, other), apply(f, point))
+                                    [using specialize it-is-the-increment-of-f(other)]
+                                  @increments-are-as-far-apart |
+                                    dist(sub(apply(f, other), apply(f, point)),
+                                      sub(apply(f, point), apply(f, point))) =
+                                      dist(apply(f, other), apply(f, point))
+                                    [using specialize subtractingAPointKeepsTheDistance(
+                                      apply(f, other), apply(f, point), apply(f, point))]
+                                  @conclusion-equally-far-at-other |
+                                    dist(apply(f, other), apply(f, point)) =
+                                      dist(apply(increment, other), apply(increment, point))
+                                    [using simplify the-increment-of-f-at-other
+                                      the-increment-of-f-at-the-point increments-are-as-far-apart]
+                                }
+                              @f-moves-as-far-as-its-increment |
+                                forall z: Point;
+                                  dist(apply(f, z), apply(f, point)) =
+                                    dist(apply(increment, z), apply(increment, point))
+                                [by generalize generalize-other]
+                              @conclusion-with-increment |
+                                isContinuousAt(f, point)
+                                [using specialize movingAsFarAsAContinuousFunctionIsContinuous(
+                                  increment, f, point) f-moves-as-far-as-its-increment
+                                  the-increment-is-continuous]
+                            }
+                          @conclusion-with-step |
+                            isContinuousAt(f, point)
+                            [by unpacked with-increment]
+                        }
+                      @conclusion-with-factor |
+                        isContinuousAt(f, point)
+                        [by unpacked with-step]
+                    }
+                  @conclusion-continuous |
+                    isContinuousAt(f, point)
+                    [by unpacked with-factor]
+                }
+              @a-derivative-implies-continuity |
+                isDerivativeAt(f, point, derivative) -> isContinuousAt(f, point)
+                [by discharge given-a-derivative]
+            }
+          @discharge-derivative |
+            forall derivative: Point;
+              isDerivativeAt(f, point, derivative) -> isContinuousAt(f, point)
+            [by generalize generalize-derivative]
+        }
+      @discharge-point |
+        forall point, derivative: Point;
+          isDerivativeAt(f, point, derivative) -> isContinuousAt(f, point)
+        [by generalize generalize-point]
+    }
+  @conclusion |
+    forall f: Fn; forall point, derivative: Point;
+      isDerivativeAt(f, point, derivative) -> isContinuousAt(f, point)
+    [by generalize generalize-f]
+qed
+
+// -- the chain rule -----------------------------------------------------------------------------
+
+// THE CHAIN RULE: (outer ∘ inner)'(point) = outer'(inner(point)) · inner'(point). The increment of
+// the composite factors through `outer`'s factor and then `inner`'s, so its own factor is
+// `outer_factor(inner(z)) · inner_factor(z)`, continuous because `inner` is.
+theorem theChainRule:
+  forall outer, inner, composite: Fn; forall point, outer_derivative, inner_derivative: Point;
+    (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+    isDerivativeAt(inner, point, inner_derivative) ->
+    isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+    isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+proof
+  @compositions-are-continuous |
+    forall outer, inner, composite: Fn; forall p: Point;
+      (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isContinuousAt(inner, p) ->
+      isContinuousAt(outer, apply(inner, p)) ->
+      isContinuousAt(composite, p)
+    [using import(differentiable) aCompositionIsContinuousWhereBothAre]
+  @generalize-outer |
+    fix outer: Fn {
+      @generalize-inner |
+        fix inner: Fn {
+          @generalize-composite |
+            fix composite: Fn {
+              @generalize-point |
+                fix point: Point {
+                  @generalize-outer-derivative |
+                    fix outer_derivative: Point {
+                      @generalize-inner-derivative |
+                        fix inner_derivative: Point {
+                          @given-composite-values |
+                            assume forall z: Point;
+                                apply(composite, z) = apply(outer, apply(inner, z)) {
+                              @composite-values |
+                                forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))
+                                [by hypothesis given-composite-values]
+                              @given-inner-has-a-derivative |
+                                assume isDerivativeAt(inner, point, inner_derivative) {
+                                  @inner-has-a-derivative |
+                                    isDerivativeAt(inner, point, inner_derivative)
+                                    [by hypothesis given-inner-has-a-derivative]
+                                  @given-outer-has-a-derivative |
+                                    assume isDerivativeAt(outer, apply(inner, point),
+                                        outer_derivative) {
+                                      @outer-has-a-derivative |
+                                        isDerivativeAt(outer, apply(inner, point), outer_derivative)
+                                        [by hypothesis given-outer-has-a-derivative]
+                                      @what-the-inner-derivative-is |
+                                        isDerivativeAt(inner, point, inner_derivative) iff
+                                        (exists factor: Fn;
+                                           (forall z: Point;
+                                              sub(apply(inner, z), apply(inner, point)) =
+                                                mul(apply(factor, z), sub(z, point))) and
+                                           isContinuousAt(factor, point) and
+                                           apply(factor, point) = inner_derivative)
+                                        [using specialize aDerivativeIsTheValueOfAContinuousFactor(
+                                          inner, point, inner_derivative)]
+                                      @an-inner-factor-exists |
+                                        (exists factor: Fn;
+                                           (forall z: Point;
+                                              sub(apply(inner, z), apply(inner, point)) =
+                                                mul(apply(factor, z), sub(z, point))) and
+                                           isContinuousAt(factor, point) and
+                                           apply(factor, point) = inner_derivative)
+                                        [using tautology what-the-inner-derivative-is
+                                          inner-has-a-derivative]
+                                      @what-the-outer-derivative-is |
+                                        isDerivativeAt(outer, apply(inner, point),
+                                          outer_derivative) iff
+                                        (exists factor: Fn;
+                                           (forall z: Point;
+                                              sub(apply(outer, z), apply(outer, apply(inner, point))) =
+                                                mul(apply(factor, z), sub(z, apply(inner, point)))) and
+                                           isContinuousAt(factor, apply(inner, point)) and
+                                           apply(factor, apply(inner, point)) = outer_derivative)
+                                        [using specialize aDerivativeIsTheValueOfAContinuousFactor(
+                                          outer, apply(inner, point), outer_derivative)]
+                                      @an-outer-factor-exists |
+                                        (exists factor: Fn;
+                                           (forall z: Point;
+                                              sub(apply(outer, z), apply(outer, apply(inner, point))) =
+                                                mul(apply(factor, z), sub(z, apply(inner, point)))) and
+                                           isContinuousAt(factor, apply(inner, point)) and
+                                           apply(factor, apply(inner, point)) = outer_derivative)
+                                        [using tautology what-the-outer-derivative-is
+                                          outer-has-a-derivative]
+                                      @inner-is-continuous |
+                                        isContinuousAt(inner, point)
+                                        [using specialize aDifferentiableFunctionIsContinuousThere(
+                                          inner, point, inner_derivative) inner-has-a-derivative]
+                                      @with-inner-factor |
+                                        unpack inner_factor: Fn from an-inner-factor-exists {
+                                          @inner-factor-facts |
+                                            (forall z: Point;
+                                               sub(apply(inner, z), apply(inner, point)) =
+                                                 mul(apply(inner_factor, z), sub(z, point))) and
+                                            isContinuousAt(inner_factor, point) and
+                                            apply(inner_factor, point) = inner_derivative
+                                            [by hypothesis with-inner-factor]
+                                          @inner-increment-factors |
+                                            forall z: Point;
+                                              sub(apply(inner, z), apply(inner, point)) =
+                                                mul(apply(inner_factor, z), sub(z, point))
+                                            [using tautology inner-factor-facts]
+                                          @inner-factor-is-continuous |
+                                            isContinuousAt(inner_factor, point)
+                                            [using tautology inner-factor-facts]
+                                          @inner-factor-at-the-point |
+                                            apply(inner_factor, point) = inner_derivative
+                                            [using tautology inner-factor-facts]
+                                          @with-outer-factor |
+                                            unpack outer_factor: Fn from an-outer-factor-exists {
+                                              @outer-factor-facts |
+                                                (forall z: Point;
+                                                   sub(apply(outer, z), apply(outer, apply(inner, point))) =
+                                                     mul(apply(outer_factor, z),
+                                                       sub(z, apply(inner, point)))) and
+                                                isContinuousAt(outer_factor, apply(inner, point)) and
+                                                apply(outer_factor, apply(inner, point)) = outer_derivative
+                                                [by hypothesis with-outer-factor]
+                                              @outer-increment-factors |
+                                                forall z: Point;
+                                                  sub(apply(outer, z), apply(outer, apply(inner, point))) =
+                                                    mul(apply(outer_factor, z), sub(z, apply(inner, point)))
+                                                [using tautology outer-factor-facts]
+                                              @outer-factor-is-continuous |
+                                                isContinuousAt(outer_factor, apply(inner, point))
+                                                [using tautology outer-factor-facts]
+                                              @outer-factor-at-the-point |
+                                                apply(outer_factor, apply(inner, point)) = outer_derivative
+                                                [using tautology outer-factor-facts]
+                                              @the-carried-factor-exists |
+                                                exists g: Fn; forall z: Point;
+                                                  apply(g, z) = apply(outer_factor, apply(inner, z))
+                                                [using model(ASelfMapIsAFunction)
+                                                  function.aFunctionWithPrescribedValuesExists(
+                                                    (fun z: Point => apply(outer_factor, apply(inner, z))))]
+                                              @with-carried-factor |
+                                                unpack carried_factor: Fn from the-carried-factor-exists {
+                                                  @carried-values |
+                                                    forall z: Point;
+                                                      apply(carried_factor, z) =
+                                                        apply(outer_factor, apply(inner, z))
+                                                    [by hypothesis with-carried-factor]
+                                                  @the-carried-factor-is-continuous |
+                                                    isContinuousAt(carried_factor, point)
+                                                    [using specialize compositions-are-continuous(outer_factor,
+                                                      inner, carried_factor, point) carried-values
+                                                      inner-is-continuous outer-factor-is-continuous]
+                                                  @the-composite-factor-exists |
+                                                    exists g: Fn; forall z: Point;
+                                                      apply(g, z) =
+                                                        mul(apply(carried_factor, z), apply(inner_factor, z))
+                                                    [using model(ASelfMapIsAFunction)
+                                                      function.aFunctionWithPrescribedValuesExists(
+                                                        (fun z: Point =>
+                                                           mul(apply(carried_factor, z), apply(inner_factor, z))))]
+                                                  @with-composite-factor |
+                                                    unpack factor: Fn from the-composite-factor-exists {
+                                                      @factor-values |
+                                                        forall z: Point;
+                                                          apply(factor, z) =
+                                                            mul(apply(carried_factor, z), apply(inner_factor, z))
+                                                        [by hypothesis with-composite-factor]
+                                                      @the-composite-factor-premises |
+                                                        (forall z: Point;
+                                                           apply(factor, z) =
+                                                             mul(apply(carried_factor, z), apply(inner_factor, z))) and
+                                                        isContinuousAt(carried_factor, point) and
+                                                        isContinuousAt(inner_factor, point)
+                                                        [using tautology factor-values
+                                                          the-carried-factor-is-continuous inner-factor-is-continuous]
+                                                      @the-composite-factor-is-continuous |
+                                                        isContinuousAt(factor, point)
+                                                        [using specialize aPointwiseProductIsContinuousWhereBothAre(
+                                                          carried_factor, inner_factor, factor, point)
+                                                          the-composite-factor-premises]
+                                                      @the-factor-at-the-point-splits |
+                                                        apply(factor, point) =
+                                                          mul(apply(carried_factor, point),
+                                                            apply(inner_factor, point))
+                                                        [using specialize factor-values(point)]
+                                                      @the-carried-factor-at-the-point |
+                                                        apply(carried_factor, point) =
+                                                          apply(outer_factor, apply(inner, point))
+                                                        [using specialize carried-values(point)]
+                                                      @the-factor-at-the-point |
+                                                        apply(factor, point) =
+                                                          mul(outer_derivative, inner_derivative)
+                                                        [using simplify the-factor-at-the-point-splits
+                                                          the-carried-factor-at-the-point outer-factor-at-the-point
+                                                          inner-factor-at-the-point]
+                                                      @the-composite-at-the-point |
+                                                        apply(composite, point) = apply(outer, apply(inner, point))
+                                                        [using specialize composite-values(point)]
+                                                      @generalize-z |
+                                                        fix z: Point {
+                                                          @the-composite-at-z |
+                                                            apply(composite, z) = apply(outer, apply(inner, z))
+                                                            [using specialize composite-values(z)]
+                                                          @outer-increment-at-inner-z |
+                                                            sub(apply(outer, apply(inner, z)),
+                                                              apply(outer, apply(inner, point))) =
+                                                              mul(apply(outer_factor, apply(inner, z)),
+                                                                sub(apply(inner, z), apply(inner, point)))
+                                                            [using specialize outer-increment-factors(apply(inner, z))]
+                                                          @inner-increment-at-z |
+                                                            sub(apply(inner, z), apply(inner, point)) =
+                                                              mul(apply(inner_factor, z), sub(z, point))
+                                                            [using specialize inner-increment-factors(z)]
+                                                          @the-products-regroup |
+                                                            mul(
+                                                              mul(apply(outer_factor, apply(inner, z)),
+                                                                apply(inner_factor, z)), sub(z, point)) =
+                                                              mul(apply(outer_factor, apply(inner, z)),
+                                                                mul(apply(inner_factor, z), sub(z, point)))
+                                                            [using specialize mulIsAssociative(
+                                                              apply(outer_factor, apply(inner, z)),
+                                                              apply(inner_factor, z), sub(z, point))]
+                                                          @the-factor-at-z |
+                                                            apply(factor, z) =
+                                                              mul(apply(carried_factor, z), apply(inner_factor, z))
+                                                            [using specialize factor-values(z)]
+                                                          @the-carried-factor-at-z |
+                                                            apply(carried_factor, z) =
+                                                              apply(outer_factor, apply(inner, z))
+                                                            [using specialize carried-values(z)]
+                                                          @conclusion-the-composite-factors-at-z |
+                                                            sub(apply(composite, z), apply(composite, point)) =
+                                                              mul(apply(factor, z), sub(z, point))
+                                                            [using simplify the-composite-at-z
+                                                              the-composite-at-the-point outer-increment-at-inner-z
+                                                              inner-increment-at-z the-factor-at-z the-carried-factor-at-z
+                                                              the-products-regroup]
+                                                        }
+                                                      @the-composite-increment-factors |
+                                                        forall z: Point;
+                                                          sub(apply(composite, z), apply(composite, point)) =
+                                                            mul(apply(factor, z), sub(z, point))
+                                                        [by generalize generalize-z]
+                                                      @a-continuous-factor |
+                                                        (forall z: Point;
+                                                           sub(apply(composite, z), apply(composite, point)) =
+                                                             mul(apply(factor, z), sub(z, point))) and
+                                                        isContinuousAt(factor, point) and
+                                                        apply(factor, point) =
+                                                          mul(outer_derivative, inner_derivative)
+                                                        [using tautology the-composite-increment-factors
+                                                          the-composite-factor-is-continuous the-factor-at-the-point]
+                                                      @a-factor-exists |
+                                                        (exists other_factor: Fn;
+                                                           (forall z: Point;
+                                                              sub(apply(composite, z), apply(composite, point)) =
+                                                                mul(apply(other_factor, z), sub(z, point))) and
+                                                           isContinuousAt(other_factor, point) and
+                                                           apply(other_factor, point) =
+                                                             mul(outer_derivative, inner_derivative))
+                                                        [by witness(factor) a-continuous-factor]
+                                                      @what-the-composite-derivative-is |
+                                                        isDerivativeAt(composite, point,
+                                                          mul(outer_derivative, inner_derivative)) iff
+                                                        (exists other_factor: Fn;
+                                                           (forall z: Point;
+                                                              sub(apply(composite, z), apply(composite, point)) =
+                                                                mul(apply(other_factor, z), sub(z, point))) and
+                                                           isContinuousAt(other_factor, point) and
+                                                           apply(other_factor, point) =
+                                                             mul(outer_derivative, inner_derivative))
+                                                        [using specialize aDerivativeIsTheValueOfAContinuousFactor(
+                                                          composite, point, mul(outer_derivative, inner_derivative))]
+                                                      @conclusion-with-composite-factor |
+                                                        isDerivativeAt(composite, point,
+                                                          mul(outer_derivative, inner_derivative))
+                                                        [using tautology what-the-composite-derivative-is
+                                                          a-factor-exists]
+                                                    }
+                                                  @conclusion-with-carried-factor |
+                                                    isDerivativeAt(composite, point,
+                                                      mul(outer_derivative, inner_derivative))
+                                                    [by unpacked with-composite-factor]
+                                                }
+                                              @conclusion-with-outer-factor |
+                                                isDerivativeAt(composite, point,
+                                                  mul(outer_derivative, inner_derivative))
+                                                [by unpacked with-carried-factor]
+                                            }
+                                          @conclusion-with-inner-factor |
+                                            isDerivativeAt(composite, point,
+                                              mul(outer_derivative, inner_derivative))
+                                            [by unpacked with-outer-factor]
+                                        }
+                                      @conclusion-the-composite-has-the-derivative |
+                                        isDerivativeAt(composite, point,
+                                          mul(outer_derivative, inner_derivative))
+                                        [by unpacked with-inner-factor]
+                                    }
+                                  @outer-has-a-derivative-implies-the-chain-rule |
+                                    isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+                                    isDerivativeAt(composite, point,
+                                      mul(outer_derivative, inner_derivative))
+                                    [by discharge given-outer-has-a-derivative]
+                                }
+                              @inner-has-a-derivative-implies-the-chain-rule |
+                                isDerivativeAt(inner, point, inner_derivative) ->
+                                isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+                                isDerivativeAt(composite, point,
+                                  mul(outer_derivative, inner_derivative))
+                                [by discharge given-inner-has-a-derivative]
+                            }
+                          @hypotheses-imply-the-chain-rule |
+                            (forall z: Point;
+                               apply(composite, z) = apply(outer, apply(inner, z))) ->
+                            isDerivativeAt(inner, point, inner_derivative) ->
+                            isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+                            isDerivativeAt(composite, point,
+                              mul(outer_derivative, inner_derivative))
+                            [by discharge given-composite-values]
+                        }
+                      @discharge-inner-derivative |
+                        forall inner_derivative: Point;
+                          (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+                          isDerivativeAt(inner, point, inner_derivative) ->
+                          isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+                          isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+                        [by generalize generalize-inner-derivative]
+                    }
+                  @discharge-outer-derivative |
+                    forall outer_derivative, inner_derivative: Point;
+                      (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+                      isDerivativeAt(inner, point, inner_derivative) ->
+                      isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+                      isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+                    [by generalize generalize-outer-derivative]
+                }
+              @discharge-point |
+                forall point, outer_derivative, inner_derivative: Point;
+                  (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+                  isDerivativeAt(inner, point, inner_derivative) ->
+                  isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+                  isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+                [by generalize generalize-point]
+            }
+          @discharge-composite |
+            forall composite: Fn; forall point, outer_derivative, inner_derivative: Point;
+              (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+              isDerivativeAt(inner, point, inner_derivative) ->
+              isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+              isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+            [by generalize generalize-composite]
+        }
+      @discharge-inner |
+        forall inner, composite: Fn; forall point, outer_derivative, inner_derivative: Point;
+          (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+          isDerivativeAt(inner, point, inner_derivative) ->
+          isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+          isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+        [by generalize generalize-inner]
+    }
+  @conclusion |
+    forall outer, inner, composite: Fn; forall point, outer_derivative, inner_derivative: Point;
+      (forall z: Point; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isDerivativeAt(inner, point, inner_derivative) ->
+      isDerivativeAt(outer, apply(inner, point), outer_derivative) ->
+      isDerivativeAt(composite, point, mul(outer_derivative, inner_derivative))
+    [by generalize generalize-outer]
+qed
