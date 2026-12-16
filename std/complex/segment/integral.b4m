@@ -1,0 +1,1444 @@
+// std/complex/segment/integral.b4m — THE INTEGRAL ALONG A SEGMENT, as the limit of midpoint sums.
+//
+// A continuous function's midpoint sums settle down (`std/complex/midpoint-sum/convergence.b4m`), so
+// they are Cauchy and ℂ's completeness names their limit. Whatever the sums satisfy at every level,
+// the integral inherits: reversal, and staying near a constant times the step.
+
+theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
+theory approximation <<< "std/real/approximation.b4m"
+theory complex <<< "std/complex.b4m"
+
+sort Nat = peano.Nat
+
+oper succ = peano.succ
+oper addNat = peano.add
+
+pred lessThanNat = peano.lessThan
+
+sort Real = real.Real
+
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
+const TWO_REAL = real.TWO
+
+oper addReal = real.add
+oper subReal = real.sub
+oper mulReal = real.mul
+oper divReal = real.div
+
+pred lessThanReal = real.lessThan
+pred lessOrEqualReal = real.lessOrEqual
+
+sort Complex = complex.Complex
+
+const ONE = complex.ONE
+
+oper sub = complex.sub
+oper mul = complex.mul
+oper neg = complex.neg
+oper abs = complex.abs
+
+sort Seq = complex.Seq
+
+oper at = complex.at
+
+pred convergesTo = complex.convergesTo
+pred isCauchy = complex.isCauchy
+
+sort Fn = complex.Fn
+
+oper apply = complex.apply
+oper pointAlong = complex.pointAlong
+oper midpoint = complex.midpoint
+oper midpointSum = complex.midpointSum
+
+pred isContinuousAt = complex.isContinuousAt
+
+// `value` is the integral of `f` along the segment from `p` to `q`: the midpoint sums converge to it.
+
+pred integratesAlong(f: Fn, p: Complex, q: Complex, value: Complex):
+  integratesAlong(f, p, q, value) iff
+    (exists s: Seq; (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) and convergesTo(s, value)).
+pred isIntegrableAlong(f: Fn, p: Complex, q: Complex):
+  isIntegrableAlong(f, p, q) iff (exists value: Complex; integratesAlong(f, p, q, value)).
+
+// THE INTEGRAL, guarded by there being one. Uniqueness is proved below, so the guard promises one value.
+
+oper integralAlong(f: Fn, p: Complex, q: Complex) => Complex requires isIntegrableAlong(f, p, q)
+
+axiom theIntegralIsIntegratedTo:
+  forall f: Fn; forall p, q: Complex;
+    isIntegrableAlong(f, p, q) -> integratesAlong(f, p, q, integralAlong(f, p, q))
+
+// What this file proves:
+
+intheory theMidpointSumsConvergeToTheIntegral
+intheory anIntegralAlongASegmentIsUnique
+intheory theIntegralAlongASegmentIsTheValueIntegratedTo
+intheory aContinuousFunctionIsIntegrableAlongASegment
+intheory reversingASegmentNegatesTheIntegral
+intheory aSteadyFunctionsIntegralIsNearItsStep
+
+// ANY LISTING OF THE SUMS CONVERGES TO THE INTEGRAL, since a sequence is its entries.
+theorem theMidpointSumsConvergeToTheIntegral:
+  forall f: Fn; forall p, q, value: Complex; forall s: Seq;
+    integratesAlong(f, p, q, value) ->
+    (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+    convergesTo(s, value)
+proof
+  @integral-means |
+    forall f: Fn; forall p, q, value: Complex;
+      integratesAlong(f, p, q, value) iff
+      (exists s: Seq; (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) and convergesTo(s, value))
+    [by definition(0) integratesAlong]
+  @equal-entries-mean-equal |
+    forall s, t: Seq; (forall i: Nat; at(s, i) = at(t, i)) -> s = t
+    [using import(complex) sequenceExtensionality]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-q |
+            fix q: Complex {
+              @generalize-value |
+                fix value: Complex {
+                  @generalize-s |
+                    fix s: Seq {
+                      @given-value-is-the-integral |
+                        assume integratesAlong(f, p, q, value) {
+                          @value-is-the-integral |
+                            integratesAlong(f, p, q, value)
+                            [by hypothesis given-value-is-the-integral]
+                          @given-s-lists-the-sums |
+                            assume forall i: Nat; at(s, i) = midpointSum(f, i, p, q) {
+                              @s-lists-the-sums |
+                                forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                                [by hypothesis given-s-lists-the-sums]
+                              @the-criterion |
+                                integratesAlong(f, p, q, value) iff
+                                (exists r: Seq;
+                                   (forall i: Nat; at(r, i) = midpointSum(f, i, p, q)) and
+                                   convergesTo(r, value))
+                                [using specialize integral-means(f, p, q, value)]
+                              @a-listing-exists |
+                                exists r: Seq;
+                                  (forall i: Nat; at(r, i) = midpointSum(f, i, p, q)) and
+                                  convergesTo(r, value)
+                                [using tautology the-criterion value-is-the-integral]
+                              @with-a-listing |
+                                unpack r: Seq from a-listing-exists {
+                                  @r-works |
+                                    (forall i: Nat; at(r, i) = midpointSum(f, i, p, q)) and
+                                    convergesTo(r, value)
+                                    [by hypothesis with-a-listing]
+                                  @r-lists-the-sums |
+                                    forall i: Nat; at(r, i) = midpointSum(f, i, p, q)
+                                    [by and_lhs r-works]
+                                  @r-converges |
+                                    convergesTo(r, value)
+                                    [by and_rhs r-works]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @the-entry-of-r |
+                                        at(r, i) = midpointSum(f, i, p, q)
+                                        [using specialize r-lists-the-sums(i)]
+                                      @the-entry-of-s |
+                                        at(s, i) = midpointSum(f, i, p, q)
+                                        [using specialize s-lists-the-sums(i)]
+                                      @the-sum-is-the-entry-of-s |
+                                        midpointSum(f, i, p, q) = at(s, i)
+                                        [by symmetry the-entry-of-s]
+                                      @conclusion-the-entries-agree-here |
+                                        at(r, i) = at(s, i)
+                                        [using chain the-entry-of-r the-sum-is-the-entry-of-s]
+                                    }
+                                  @the-entries-agree |
+                                    forall i: Nat; at(r, i) = at(s, i)
+                                    [by generalize generalize-i]
+                                  @the-listings-agree |
+                                    r = s
+                                    [using specialize equal-entries-mean-equal(r, s)
+                                      the-entries-agree]
+                                  @conclusion-s-converges-here |
+                                    convergesTo(s, value)
+                                    [by rewrite the-listings-agree r-converges]
+                                }
+                              @conclusion-s-converges |
+                                convergesTo(s, value)
+                                [by unpacked with-a-listing]
+                            }
+                          @s-lists-the-sums-implies-s-converges |
+                            (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+                            convergesTo(s, value)
+                            [by discharge given-s-lists-the-sums]
+                        }
+                      @hypotheses-imply-s-converges |
+                        integratesAlong(f, p, q, value) ->
+                        (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+                        convergesTo(s, value)
+                        [by discharge given-value-is-the-integral]
+                    }
+                  @discharge-s |
+                    forall s: Seq;
+                      integratesAlong(f, p, q, value) ->
+                      (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+                      convergesTo(s, value)
+                    [by generalize generalize-s]
+                }
+              @discharge-value |
+                forall value: Complex; forall s: Seq;
+                  integratesAlong(f, p, q, value) ->
+                  (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+                  convergesTo(s, value)
+                [by generalize generalize-value]
+            }
+          @discharge-q |
+            forall q, value: Complex; forall s: Seq;
+              integratesAlong(f, p, q, value) ->
+              (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+              convergesTo(s, value)
+            [by generalize generalize-q]
+        }
+      @discharge-p |
+        forall p, q, value: Complex; forall s: Seq;
+          integratesAlong(f, p, q, value) ->
+          (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+          convergesTo(s, value)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, q, value: Complex; forall s: Seq;
+      integratesAlong(f, p, q, value) ->
+      (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+      convergesTo(s, value)
+    [by generalize generalize-f]
+qed
+
+// ONE SEGMENT, ONE INTEGRAL.
+theorem anIntegralAlongASegmentIsUnique:
+  forall f: Fn; forall p, q, value1, value2: Complex;
+    integratesAlong(f, p, q, value1) -> integratesAlong(f, p, q, value2) -> value1 = value2
+proof
+  @sums-converge |
+    forall f: Fn; forall p, q, value: Complex; forall s: Seq;
+      integratesAlong(f, p, q, value) ->
+      (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+      convergesTo(s, value)
+    [by cite theMidpointSumsConvergeToTheIntegral]
+  @one-limit |
+    forall s: Seq; forall limit1, limit2: Complex;
+      convergesTo(s, limit1) -> convergesTo(s, limit2) -> limit1 = limit2
+    [using import(complex) aConvergentSequenceHasOneLimit]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-q |
+            fix q: Complex {
+              @generalize-value1 |
+                fix value1: Complex {
+                  @generalize-value2 |
+                    fix value2: Complex {
+                      @given-first-value |
+                        assume integratesAlong(f, p, q, value1) {
+                          @first-value |
+                            integratesAlong(f, p, q, value1)
+                            [by hypothesis given-first-value]
+                          @given-second-value |
+                            assume integratesAlong(f, p, q, value2) {
+                              @second-value |
+                                integratesAlong(f, p, q, value2)
+                                [by hypothesis given-second-value]
+                              @a-listing-exists |
+                                exists s: Seq; forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                                [using instantiation complex.aSequenceWithPrescribedEntriesExists(
+                                  (fun i: Nat => midpointSum(f, i, p, q)))]
+                              @with-a-listing |
+                                unpack s: Seq from a-listing-exists {
+                                  @s-lists-the-sums |
+                                    forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                                    [by hypothesis with-a-listing]
+                                  @s-converges-to-the-first |
+                                    convergesTo(s, value1)
+                                    [using specialize sums-converge(f, p, q, value1, s) first-value
+                                      s-lists-the-sums]
+                                  @s-converges-to-the-second |
+                                    convergesTo(s, value2)
+                                    [using specialize sums-converge(f, p, q, value2, s) second-value
+                                      s-lists-the-sums]
+                                  @conclusion-the-limits-agree |
+                                    value1 = value2
+                                    [using specialize one-limit(s, value1, value2)
+                                      s-converges-to-the-first s-converges-to-the-second]
+                                }
+                              @conclusion-the-values-agree |
+                                value1 = value2
+                                [by unpacked with-a-listing]
+                            }
+                          @second-value-implies-the-values-agree |
+                            integratesAlong(f, p, q, value2) -> value1 = value2
+                            [by discharge given-second-value]
+                        }
+                      @hypotheses-imply-the-values-agree |
+                        integratesAlong(f, p, q, value1) ->
+                        integratesAlong(f, p, q, value2) ->
+                        value1 = value2
+                        [by discharge given-first-value]
+                    }
+                  @discharge-value2 |
+                    forall value2: Complex;
+                      integratesAlong(f, p, q, value1) ->
+                      integratesAlong(f, p, q, value2) ->
+                      value1 = value2
+                    [by generalize generalize-value2]
+                }
+              @discharge-value1 |
+                forall value1, value2: Complex;
+                  integratesAlong(f, p, q, value1) ->
+                  integratesAlong(f, p, q, value2) ->
+                  value1 = value2
+                [by generalize generalize-value1]
+            }
+          @discharge-q |
+            forall q, value1, value2: Complex;
+              integratesAlong(f, p, q, value1) ->
+              integratesAlong(f, p, q, value2) ->
+              value1 = value2
+            [by generalize generalize-q]
+        }
+      @discharge-p |
+        forall p, q, value1, value2: Complex;
+          integratesAlong(f, p, q, value1) -> integratesAlong(f, p, q, value2) -> value1 = value2
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, q, value1, value2: Complex;
+      integratesAlong(f, p, q, value1) -> integratesAlong(f, p, q, value2) -> value1 = value2
+    [by generalize generalize-f]
+qed
+
+theorem theIntegralAlongASegmentIsTheValueIntegratedTo:
+  forall f: Fn; forall p, q, value: Complex;
+    isIntegrableAlong(f, p, q) -> integratesAlong(f, p, q, value) -> integralAlong(f, p, q) = value
+proof
+  @the-integral-integrates |
+    forall f: Fn; forall p, q: Complex;
+      isIntegrableAlong(f, p, q) -> integratesAlong(f, p, q, integralAlong(f, p, q))
+    [by cite theIntegralIsIntegratedTo]
+  @values-agree |
+    forall f: Fn; forall p, q, value1, value2: Complex;
+      integratesAlong(f, p, q, value1) -> integratesAlong(f, p, q, value2) -> value1 = value2
+    [by cite anIntegralAlongASegmentIsUnique]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-q |
+            fix q: Complex {
+              @generalize-value |
+                fix value: Complex {
+                  @given-f-is-integrable |
+                    assume isIntegrableAlong(f, p, q) {
+                      @f-is-integrable |
+                        isIntegrableAlong(f, p, q)
+                        [by hypothesis given-f-is-integrable]
+                      @given-value-is-the-integral |
+                        assume integratesAlong(f, p, q, value) {
+                          @value-is-the-integral |
+                            integratesAlong(f, p, q, value)
+                            [by hypothesis given-value-is-the-integral]
+                          @the-named-value-works |
+                            integratesAlong(f, p, q, integralAlong(f, p, q))
+                            [using specialize the-integral-integrates(f, p, q) f-is-integrable]
+                          @conclusion-the-integral-is-the-value |
+                            integralAlong(f, p, q) = value
+                            [using specialize values-agree(f, p, q, integralAlong(f, p, q), value)
+                              the-named-value-works value-is-the-integral]
+                        }
+                      @value-is-the-integral-implies-the-integral-is-the-value |
+                        integratesAlong(f, p, q, value) -> integralAlong(f, p, q) = value
+                        [by discharge given-value-is-the-integral]
+                    }
+                  @hypotheses-imply-the-integral-is-the-value |
+                    isIntegrableAlong(f, p, q) ->
+                    integratesAlong(f, p, q, value) ->
+                    integralAlong(f, p, q) = value
+                    [by discharge given-f-is-integrable]
+                }
+              @discharge-value |
+                forall value: Complex;
+                  isIntegrableAlong(f, p, q) ->
+                  integratesAlong(f, p, q, value) ->
+                  integralAlong(f, p, q) = value
+                [by generalize generalize-value]
+            }
+          @discharge-q |
+            forall q, value: Complex;
+              isIntegrableAlong(f, p, q) ->
+              integratesAlong(f, p, q, value) ->
+              integralAlong(f, p, q) = value
+            [by generalize generalize-q]
+        }
+      @discharge-p |
+        forall p, q, value: Complex;
+          isIntegrableAlong(f, p, q) ->
+          integratesAlong(f, p, q, value) ->
+          integralAlong(f, p, q) = value
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, q, value: Complex;
+      isIntegrableAlong(f, p, q) ->
+      integratesAlong(f, p, q, value) ->
+      integralAlong(f, p, q) = value
+    [by generalize generalize-f]
+qed
+
+// A CONTINUOUS FUNCTION HAS AN INTEGRAL ALONG EVERY SEGMENT, by completeness.
+theorem aContinuousFunctionIsIntegrableAlongASegment:
+  forall f: Fn; forall p, q: Complex;
+    (forall t: Real;
+       lessOrEqualReal(ZERO_REAL, t) ->
+       lessOrEqualReal(t, ONE_REAL) ->
+       isContinuousAt(f, pointAlong(p, q, t))) ->
+    isIntegrableAlong(f, p, q)
+proof
+  @an-equal-gap-keeps-at-most |
+    forall x1, y1, x2, y2: Real;
+      lessOrEqualReal(x1, y1) -> subReal(y1, x1) = subReal(y2, x2) -> lessOrEqualReal(x2, y2)
+    [using import(real) anEqualGapKeepsAtMost]
+  @at-most-adds |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessOrEqualReal(y1, y2) ->
+      lessOrEqualReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualAddBoth]
+  @integral-means |
+    forall f: Fn; forall p, q, value: Complex;
+      integratesAlong(f, p, q, value) iff
+      (exists s: Seq; (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) and convergesTo(s, value))
+    [by definition(0) integratesAlong]
+  @integrable-means |
+    forall f: Fn; forall p, q: Complex;
+      isIntegrableAlong(f, p, q) iff (exists value: Complex; integratesAlong(f, p, q, value))
+    [by definition(0) isIntegrableAlong]
+  @sums-settle |
+    forall f: Fn; forall p, q: Complex; forall epsilon: Real;
+      (forall t: Real;
+         lessOrEqualReal(ZERO_REAL, t) ->
+         lessOrEqualReal(t, ONE_REAL) ->
+         isContinuousAt(f, pointAlong(p, q, t))) ->
+      lessThanReal(ZERO_REAL, epsilon) ->
+      (exists k: Nat; forall n: Nat;
+         lessOrEqualReal(abs(sub(midpointSum(f, addNat(k, n), p, q), midpointSum(f, k, p, q))),
+           epsilon))
+    [using import(complex) theMidpointSumsAlongASegmentSettle]
+  @cauchy-means |
+    forall s: Seq;
+      isCauchy(s) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         (exists N: Nat; forall i, j: Nat;
+            lessThanNat(N, i) ->
+            lessThanNat(N, j) ->
+            lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)))
+    [using import(complex) theMeaningOfCauchy]
+  @cauchy-sequences-converge |
+    forall s: Seq; isCauchy(s) -> exists value: Complex; convergesTo(s, value)
+    [using import(complex) aCauchySequenceConverges]
+  @distance-is-symmetric |
+    forall z, w: Complex; abs(sub(z, w)) = abs(sub(w, z))
+    [using import(complex) theDistanceIsSymmetric]
+  @the-triangle-inequality |
+    forall z1, z2, z3: Complex;
+      lessOrEqualReal(abs(sub(z1, z3)), addReal(abs(sub(z1, z2)), abs(sub(z2, z3))))
+    [using import(complex) triangleInequalityForDistances]
+  @below-has-a-gap |
+    forall n, m: Nat; lessThanNat(n, m) -> exists gap: Nat; addNat(n, succ(gap)) = m
+    [using import(peano) lessThanHasAGap]
+  @two-is-nonzero |
+    real.nonzero(TWO_REAL)
+    [using import(real) twoIsNonzero]
+  @half-is-positive |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> lessThanReal(ZERO_REAL, divReal(x, TWO_REAL))
+    [using import(real) halfOfAPositiveIsPositive]
+  @half-is-smaller |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> lessThanReal(divReal(x, TWO_REAL), x)
+    [using import(real) aHalfIsBelowTheWhole]
+  @halves-make-a-whole |
+    forall x: Real; addReal(divReal(x, TWO_REAL), divReal(x, TWO_REAL)) = x
+    [using import(real) twoHalvesMakeAWhole]
+  @at-most-then-below |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-q |
+            fix q: Complex {
+              @given-f-is-continuous |
+                assume forall t: Real;
+                    lessOrEqualReal(ZERO_REAL, t) ->
+                    lessOrEqualReal(t, ONE_REAL) ->
+                    isContinuousAt(f, pointAlong(p, q, t)) {
+                  @f-is-continuous |
+                    forall t: Real;
+                      lessOrEqualReal(ZERO_REAL, t) ->
+                      lessOrEqualReal(t, ONE_REAL) ->
+                      isContinuousAt(f, pointAlong(p, q, t))
+                    [by hypothesis given-f-is-continuous]
+                  @a-listing-exists |
+                    exists s: Seq; forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                    [using instantiation complex.aSequenceWithPrescribedEntriesExists(
+                      (fun i: Nat => midpointSum(f, i, p, q)))]
+                  @with-a-listing |
+                    unpack s: Seq from a-listing-exists {
+                      @s-lists-the-sums |
+                        forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                        [by hypothesis with-a-listing]
+                      @generalize-epsilon |
+                        fix epsilon: Real {
+                          @given-epsilon-is-positive |
+                            assume lessThanReal(ZERO_REAL, epsilon) {
+                              @epsilon-is-positive |
+                                lessThanReal(ZERO_REAL, epsilon)
+                                [by hypothesis given-epsilon-is-positive]
+                              @the-half-is-positive |
+                                lessThanReal(ZERO_REAL, divReal(epsilon, TWO_REAL))
+                                [using specialize half-is-positive(epsilon) epsilon-is-positive]
+                              @the-quarter-is-positive |
+                                lessThanReal(ZERO_REAL,
+                                  divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                [using specialize half-is-positive(divReal(epsilon, TWO_REAL))
+                                  the-half-is-positive]
+                              @two-quarters-make-a-half |
+                                addReal(divReal(divReal(epsilon, TWO_REAL), TWO_REAL),
+                                  divReal(divReal(epsilon, TWO_REAL), TWO_REAL)) =
+                                  divReal(epsilon, TWO_REAL)
+                                [using specialize halves-make-a-whole(divReal(epsilon, TWO_REAL))]
+                              @a-half-is-below-epsilon |
+                                lessThanReal(divReal(epsilon, TWO_REAL), epsilon)
+                                [using specialize half-is-smaller(epsilon) epsilon-is-positive]
+                              @a-level-exists |
+                                exists k: Nat; forall n: Nat;
+                                  lessOrEqualReal(
+                                    abs(
+                                      sub(midpointSum(f, addNat(k, n), p, q),
+                                        midpointSum(f, k, p, q))),
+                                    divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                [using specialize sums-settle(f, p, q,
+                                  divReal(divReal(epsilon, TWO_REAL), TWO_REAL)) f-is-continuous
+                                  the-quarter-is-positive]
+                              @with-the-level |
+                                unpack k: Nat from a-level-exists {
+                                  @refining-changes-little |
+                                    forall n: Nat;
+                                      lessOrEqualReal(
+                                        abs(
+                                          sub(midpointSum(f, addNat(k, n), p, q),
+                                            midpointSum(f, k, p, q))),
+                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                    [by hypothesis with-the-level]
+                                  @generalize-i |
+                                    fix i: Nat {
+                                      @generalize-j |
+                                        fix j: Nat {
+                                          @given-k-is-below-i |
+                                            assume lessThanNat(k, i) {
+                                              @k-is-below-i |
+                                                lessThanNat(k, i)
+                                                [by hypothesis given-k-is-below-i]
+                                              @given-k-is-below-j |
+                                                assume lessThanNat(k, j) {
+                                                  @k-is-below-j |
+                                                    lessThanNat(k, j)
+                                                    [by hypothesis given-k-is-below-j]
+                                                  @a-gap-to-i |
+                                                    exists gap_i: Nat; addNat(k, succ(gap_i)) = i
+                                                    [using specialize below-has-a-gap(k, i) k-is-below-i]
+                                                  @with-gap-to-i |
+                                                    unpack gap_i: Nat from a-gap-to-i {
+                                                      @the-gap-reaches-i |
+                                                        addNat(k, succ(gap_i)) = i
+                                                        [by hypothesis with-gap-to-i]
+                                                      @the-finer-sum-is-close-to-k-at-i |
+                                                        lessOrEqualReal(
+                                                          abs(
+                                                            sub(midpointSum(f, addNat(k, succ(gap_i)), p, q),
+                                                              midpointSum(f, k, p, q))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                        [using specialize refining-changes-little(succ(gap_i))]
+                                                      @the-sum-at-i-is-close |
+                                                        lessOrEqualReal(
+                                                          abs(sub(midpointSum(f, i, p, q), midpointSum(f, k, p, q))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                        [by rewrite the-gap-reaches-i
+                                                          the-finer-sum-is-close-to-k-at-i]
+                                                      @the-entry-at-i |
+                                                        at(s, i) = midpointSum(f, i, p, q)
+                                                        [using specialize s-lists-the-sums(i)]
+                                                      @conclusion-the-entry-at-i-is-close-here |
+                                                        lessOrEqualReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                        [by rewrite the-entry-at-i the-sum-at-i-is-close]
+                                                    }
+                                                  @the-entry-at-i-is-close |
+                                                    lessOrEqualReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                      divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                    [by unpacked with-gap-to-i]
+                                                  @a-gap-to-j |
+                                                    exists gap_j: Nat; addNat(k, succ(gap_j)) = j
+                                                    [using specialize below-has-a-gap(k, j) k-is-below-j]
+                                                  @with-gap-to-j |
+                                                    unpack gap_j: Nat from a-gap-to-j {
+                                                      @the-gap-reaches-j |
+                                                        addNat(k, succ(gap_j)) = j
+                                                        [by hypothesis with-gap-to-j]
+                                                      @the-finer-sum-is-close-to-k-at-j |
+                                                        lessOrEqualReal(
+                                                          abs(
+                                                            sub(midpointSum(f, addNat(k, succ(gap_j)), p, q),
+                                                              midpointSum(f, k, p, q))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                        [using specialize refining-changes-little(succ(gap_j))]
+                                                      @the-sum-at-j-is-close |
+                                                        lessOrEqualReal(
+                                                          abs(sub(midpointSum(f, j, p, q), midpointSum(f, k, p, q))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                        [by rewrite the-gap-reaches-j
+                                                          the-finer-sum-is-close-to-k-at-j]
+                                                      @the-entry-at-j |
+                                                        at(s, j) = midpointSum(f, j, p, q)
+                                                        [using specialize s-lists-the-sums(j)]
+                                                      @conclusion-the-entry-at-j-is-close-here |
+                                                        lessOrEqualReal(abs(sub(at(s, j), midpointSum(f, k, p, q))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                        [by rewrite the-entry-at-j the-sum-at-j-is-close]
+                                                    }
+                                                  @the-entry-at-j-is-close |
+                                                    lessOrEqualReal(abs(sub(at(s, j), midpointSum(f, k, p, q))),
+                                                      divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                    [by unpacked with-gap-to-j]
+                                                  @the-distance-turns |
+                                                    abs(sub(at(s, j), midpointSum(f, k, p, q))) =
+                                                      abs(sub(midpointSum(f, k, p, q), at(s, j)))
+                                                    [using specialize distance-is-symmetric(at(s, j),
+                                                      midpointSum(f, k, p, q))]
+                                                  @the-level-is-close-to-the-entry-at-j |
+                                                    lessOrEqualReal(abs(sub(midpointSum(f, k, p, q), at(s, j))),
+                                                      divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                    [by rewrite the-distance-turns the-entry-at-j-is-close]
+                                                  @through-the-level |
+                                                    lessOrEqualReal(abs(sub(at(s, i), at(s, j))),
+                                                      addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                        abs(sub(midpointSum(f, k, p, q), at(s, j)))))
+                                                    [using specialize the-triangle-inequality(at(s, i),
+                                                      midpointSum(f, k, p, q), at(s, j))]
+                                                  @within-two-quarters-adding-the-entry-at-i-is-close |
+                                                    lessOrEqualReal(
+                                                      addReal(abs(sub(at(s, i), at(s, j))),
+                                                        abs(sub(at(s, i), midpointSum(f, k, p, q)))),
+                                                      addReal(
+                                                        addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                          abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)))
+                                                    [using specialize at-most-adds(abs(sub(at(s, i), at(s, j))),
+                                                      addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                        abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                      abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                      divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                      through-the-level the-entry-at-i-is-close]
+                                                  @within-two-quarters-adding-the-level-is-close-to-the-entry-at-j |
+                                                    lessOrEqualReal(
+                                                      addReal(
+                                                        addReal(abs(sub(at(s, i), at(s, j))),
+                                                          abs(sub(at(s, i), midpointSum(f, k, p, q)))),
+                                                        abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                      addReal(
+                                                        addReal(
+                                                          addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                            abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)))
+                                                    [using specialize at-most-adds(
+                                                      addReal(abs(sub(at(s, i), at(s, j))),
+                                                        abs(sub(at(s, i), midpointSum(f, k, p, q)))),
+                                                      addReal(
+                                                        addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                          abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                      abs(sub(midpointSum(f, k, p, q), at(s, j))),
+                                                      divReal(divReal(epsilon, TWO_REAL), TWO_REAL))
+                                                      within-two-quarters-adding-the-entry-at-i-is-close
+                                                      the-level-is-close-to-the-entry-at-j]
+                                                  @within-two-quarters-has-the-same-gap |
+                                                    subReal(
+                                                      addReal(
+                                                        addReal(
+                                                          addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                            abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                      addReal(
+                                                        addReal(abs(sub(at(s, i), at(s, j))),
+                                                          abs(sub(at(s, i), midpointSum(f, k, p, q)))),
+                                                        abs(sub(midpointSum(f, k, p, q), at(s, j))))) =
+                                                      subReal(
+                                                        addReal(divReal(divReal(epsilon, TWO_REAL), TWO_REAL),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                        abs(sub(at(s, i), at(s, j))))
+                                                    [using polynomial(real)]
+                                                  @within-two-quarters |
+                                                    lessOrEqualReal(abs(sub(at(s, i), at(s, j))),
+                                                      addReal(divReal(divReal(epsilon, TWO_REAL), TWO_REAL),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)))
+                                                    [using specialize an-equal-gap-keeps-at-most(
+                                                      addReal(
+                                                        addReal(abs(sub(at(s, i), at(s, j))),
+                                                          abs(sub(at(s, i), midpointSum(f, k, p, q)))),
+                                                        abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                      addReal(
+                                                        addReal(
+                                                          addReal(abs(sub(at(s, i), midpointSum(f, k, p, q))),
+                                                            abs(sub(midpointSum(f, k, p, q), at(s, j)))),
+                                                          divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)),
+                                                      abs(sub(at(s, i), at(s, j))),
+                                                      addReal(divReal(divReal(epsilon, TWO_REAL), TWO_REAL),
+                                                        divReal(divReal(epsilon, TWO_REAL), TWO_REAL)))
+                                                      within-two-quarters-adding-the-level-is-close-to-the-entry-at-j
+                                                      within-two-quarters-has-the-same-gap]
+                                                  @within-a-half |
+                                                    lessOrEqualReal(abs(sub(at(s, i), at(s, j))),
+                                                      divReal(epsilon, TWO_REAL))
+                                                    [by rewrite two-quarters-make-a-half within-two-quarters]
+                                                  @conclusion-within-epsilon |
+                                                    lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                                    [using specialize at-most-then-below(
+                                                      abs(sub(at(s, i), at(s, j))), divReal(epsilon, TWO_REAL),
+                                                      epsilon) within-a-half a-half-is-below-epsilon]
+                                                }
+                                              @below-j-implies-close |
+                                                lessThanNat(k, j) ->
+                                                lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                                [by discharge given-k-is-below-j]
+                                            }
+                                          @both-below-imply-close |
+                                            lessThanNat(k, i) ->
+                                            lessThanNat(k, j) ->
+                                            lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                            [by discharge given-k-is-below-i]
+                                        }
+                                      @discharge-j |
+                                        forall j: Nat;
+                                          lessThanNat(k, i) ->
+                                          lessThanNat(k, j) ->
+                                          lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                        [by generalize generalize-j]
+                                    }
+                                  @late-entries-are-close |
+                                    forall i, j: Nat;
+                                      lessThanNat(k, i) ->
+                                      lessThanNat(k, j) ->
+                                      lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                    [by generalize generalize-i]
+                                  @conclusion-an-index-here |
+                                    exists N: Nat; forall i, j: Nat;
+                                      lessThanNat(N, i) ->
+                                      lessThanNat(N, j) ->
+                                      lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                    [by witness(k) late-entries-are-close]
+                                }
+                              @conclusion-an-index |
+                                exists N: Nat; forall i, j: Nat;
+                                  lessThanNat(N, i) ->
+                                  lessThanNat(N, j) ->
+                                  lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)
+                                [by unpacked with-the-level]
+                            }
+                          @positive-implies-an-index |
+                            lessThanReal(ZERO_REAL, epsilon) ->
+                            (exists N: Nat; forall i, j: Nat;
+                               lessThanNat(N, i) ->
+                               lessThanNat(N, j) ->
+                               lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon))
+                            [by discharge given-epsilon-is-positive]
+                        }
+                      @every-epsilon-has-an-index |
+                        forall epsilon: Real;
+                          lessThanReal(ZERO_REAL, epsilon) ->
+                          (exists N: Nat; forall i, j: Nat;
+                             lessThanNat(N, i) ->
+                             lessThanNat(N, j) ->
+                             lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon))
+                        [by generalize generalize-epsilon]
+                      @the-cauchy-criterion |
+                        isCauchy(s) iff
+                        (forall epsilon: Real;
+                           lessThanReal(ZERO_REAL, epsilon) ->
+                           (exists N: Nat; forall i, j: Nat;
+                              lessThanNat(N, i) ->
+                              lessThanNat(N, j) ->
+                              lessThanReal(abs(sub(at(s, i), at(s, j))), epsilon)))
+                        [using specialize cauchy-means(s)]
+                      @s-is-cauchy |
+                        isCauchy(s)
+                        [using tautology the-cauchy-criterion every-epsilon-has-an-index]
+                      @a-limit-exists |
+                        exists value: Complex; convergesTo(s, value)
+                        [using specialize cauchy-sequences-converge(s) s-is-cauchy]
+                      @with-the-limit |
+                        unpack value: Complex from a-limit-exists {
+                          @s-converges |
+                            convergesTo(s, value)
+                            [by hypothesis with-the-limit]
+                          @s-serves |
+                            (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) and
+                            convergesTo(s, value)
+                            [by both s-lists-the-sums s-converges]
+                          @a-listing-converges |
+                            exists r: Seq;
+                              (forall i: Nat; at(r, i) = midpointSum(f, i, p, q)) and
+                              convergesTo(r, value)
+                            [by witness(s) s-serves]
+                          @the-criterion |
+                            integratesAlong(f, p, q, value) iff
+                            (exists r: Seq;
+                               (forall i: Nat; at(r, i) = midpointSum(f, i, p, q)) and
+                               convergesTo(r, value))
+                            [using specialize integral-means(f, p, q, value)]
+                          @value-is-the-integral |
+                            integratesAlong(f, p, q, value)
+                            [using tautology the-criterion a-listing-converges]
+                          @conclusion-an-integral-here |
+                            exists total: Complex; integratesAlong(f, p, q, total)
+                            [by witness(value) value-is-the-integral]
+                        }
+                      @conclusion-an-integral-from-the-limit |
+                        exists value: Complex; integratesAlong(f, p, q, value)
+                        [by unpacked with-the-limit]
+                    }
+                  @an-integral-exists |
+                    exists value: Complex; integratesAlong(f, p, q, value)
+                    [by unpacked with-a-listing]
+                  @the-integrable-criterion |
+                    isIntegrableAlong(f, p, q) iff
+                    (exists value: Complex; integratesAlong(f, p, q, value))
+                    [using specialize integrable-means(f, p, q)]
+                  @conclusion-f-is-integrable |
+                    isIntegrableAlong(f, p, q)
+                    [using tautology the-integrable-criterion an-integral-exists]
+                }
+              @f-is-continuous-implies-f-is-integrable |
+                (forall t: Real;
+                   lessOrEqualReal(ZERO_REAL, t) ->
+                   lessOrEqualReal(t, ONE_REAL) ->
+                   isContinuousAt(f, pointAlong(p, q, t))) ->
+                isIntegrableAlong(f, p, q)
+                [by discharge given-f-is-continuous]
+            }
+          @discharge-q |
+            forall q: Complex;
+              (forall t: Real;
+                 lessOrEqualReal(ZERO_REAL, t) ->
+                 lessOrEqualReal(t, ONE_REAL) ->
+                 isContinuousAt(f, pointAlong(p, q, t))) ->
+              isIntegrableAlong(f, p, q)
+            [by generalize generalize-q]
+        }
+      @discharge-p |
+        forall p, q: Complex;
+          (forall t: Real;
+             lessOrEqualReal(ZERO_REAL, t) ->
+             lessOrEqualReal(t, ONE_REAL) ->
+             isContinuousAt(f, pointAlong(p, q, t))) ->
+          isIntegrableAlong(f, p, q)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, q: Complex;
+      (forall t: Real;
+         lessOrEqualReal(ZERO_REAL, t) ->
+         lessOrEqualReal(t, ONE_REAL) ->
+         isContinuousAt(f, pointAlong(p, q, t))) ->
+      isIntegrableAlong(f, p, q)
+    [by generalize generalize-f]
+qed
+
+// REVERSING THE SEGMENT NEGATES THE INTEGRAL.
+theorem reversingASegmentNegatesTheIntegral:
+  forall f: Fn; forall p, q, value: Complex;
+    integratesAlong(f, p, q, value) -> integratesAlong(f, q, p, neg(value))
+proof
+  @integral-means |
+    forall f: Fn; forall p, q, value: Complex;
+      integratesAlong(f, p, q, value) iff
+      (exists s: Seq; (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) and convergesTo(s, value))
+    [by definition(0) integratesAlong]
+  @sums-converge |
+    forall f: Fn; forall p, q, value: Complex; forall s: Seq;
+      integratesAlong(f, p, q, value) ->
+      (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+      convergesTo(s, value)
+    [by cite theMidpointSumsConvergeToTheIntegral]
+  @sums-reverse |
+    forall f: Fn; forall n: Nat; forall p, q: Complex;
+      midpointSum(f, n, q, p) = neg(midpointSum(f, n, p, q))
+    [using import(complex) reversingASegmentNegatesItsMidpointSum]
+  @multiples-converge |
+    forall s, multiple: Seq; forall constant, limit_value: Complex;
+      (forall i: Nat; at(multiple, i) = mul(constant, at(s, i))) ->
+      convergesTo(s, limit_value) ->
+      convergesTo(multiple, mul(constant, limit_value))
+    [using import(complex) aPointwiseMultipleConvergesToTheMultiple]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Complex {
+          @generalize-q |
+            fix q: Complex {
+              @generalize-value |
+                fix value: Complex {
+                  @given-value-is-the-integral |
+                    assume integratesAlong(f, p, q, value) {
+                      @value-is-the-integral |
+                        integratesAlong(f, p, q, value)
+                        [by hypothesis given-value-is-the-integral]
+                      @a-listing-exists |
+                        exists s: Seq; forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                        [using instantiation complex.aSequenceWithPrescribedEntriesExists(
+                          (fun i: Nat => midpointSum(f, i, p, q)))]
+                      @a-reversed-listing-exists |
+                        exists t: Seq; forall i: Nat; at(t, i) = midpointSum(f, i, q, p)
+                        [using instantiation complex.aSequenceWithPrescribedEntriesExists(
+                          (fun i: Nat => midpointSum(f, i, q, p)))]
+                      @with-a-listing |
+                        unpack s: Seq from a-listing-exists {
+                          @s-lists-the-sums |
+                            forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                            [by hypothesis with-a-listing]
+                          @with-a-reversed-listing |
+                            unpack t: Seq from a-reversed-listing-exists {
+                              @t-lists-the-reversed-sums |
+                                forall i: Nat; at(t, i) = midpointSum(f, i, q, p)
+                                [by hypothesis with-a-reversed-listing]
+                              @s-converges |
+                                convergesTo(s, value)
+                                [using specialize sums-converge(f, p, q, value, s)
+                                  value-is-the-integral s-lists-the-sums]
+                              @generalize-i |
+                                fix i: Nat {
+                                  @the-entry-of-t |
+                                    at(t, i) = midpointSum(f, i, q, p)
+                                    [using specialize t-lists-the-reversed-sums(i)]
+                                  @the-sum-reverses |
+                                    midpointSum(f, i, q, p) = neg(midpointSum(f, i, p, q))
+                                    [using specialize sums-reverse(f, i, p, q)]
+                                  @negation-is-a-multiple |
+                                    neg(midpointSum(f, i, p, q)) =
+                                      mul(neg(ONE), midpointSum(f, i, p, q))
+                                    [using polynomial(complex)]
+                                  @the-entry-as-a-multiple |
+                                    at(t, i) = mul(neg(ONE), midpointSum(f, i, p, q))
+                                    [using chain the-entry-of-t the-sum-reverses
+                                      negation-is-a-multiple]
+                                  @the-entry-of-s |
+                                    at(s, i) = midpointSum(f, i, p, q)
+                                    [using specialize s-lists-the-sums(i)]
+                                  @conclusion-the-entry-is-a-multiple |
+                                    at(t, i) = mul(neg(ONE), at(s, i))
+                                    [by rewrite the-entry-of-s the-entry-as-a-multiple]
+                                }
+                              @the-entries-are-multiples |
+                                forall i: Nat; at(t, i) = mul(neg(ONE), at(s, i))
+                                [by generalize generalize-i]
+                              @t-converges-to-the-multiple |
+                                convergesTo(t, mul(neg(ONE), value))
+                                [using specialize multiples-converge(s, t, neg(ONE), value)
+                                  the-entries-are-multiples s-converges]
+                              @the-multiple-is-the-negation |
+                                mul(neg(ONE), value) = neg(value)
+                                [using polynomial(complex)]
+                              @t-converges |
+                                convergesTo(t, neg(value))
+                                [by rewrite the-multiple-is-the-negation
+                                  t-converges-to-the-multiple]
+                              @t-serves |
+                                (forall i: Nat; at(t, i) = midpointSum(f, i, q, p)) and
+                                convergesTo(t, neg(value))
+                                [by both t-lists-the-reversed-sums t-converges]
+                              @a-listing-converges |
+                                exists r: Seq;
+                                  (forall i: Nat; at(r, i) = midpointSum(f, i, q, p)) and
+                                  convergesTo(r, neg(value))
+                                [by witness(t) t-serves]
+                              @the-criterion |
+                                integratesAlong(f, q, p, neg(value)) iff
+                                (exists r: Seq;
+                                   (forall i: Nat; at(r, i) = midpointSum(f, i, q, p)) and
+                                   convergesTo(r, neg(value)))
+                                [using specialize integral-means(f, q, p, neg(value))]
+                              @conclusion-the-negation-integrates-here |
+                                integratesAlong(f, q, p, neg(value))
+                                [using tautology the-criterion a-listing-converges]
+                            }
+                          @conclusion-the-negation-integrates-from-t |
+                            integratesAlong(f, q, p, neg(value))
+                            [by unpacked with-a-reversed-listing]
+                        }
+                      @conclusion-the-negation-integrates |
+                        integratesAlong(f, q, p, neg(value))
+                        [by unpacked with-a-listing]
+                    }
+                  @value-is-the-integral-implies-the-negation-integrates |
+                    integratesAlong(f, p, q, value) -> integratesAlong(f, q, p, neg(value))
+                    [by discharge given-value-is-the-integral]
+                }
+              @discharge-value |
+                forall value: Complex;
+                  integratesAlong(f, p, q, value) -> integratesAlong(f, q, p, neg(value))
+                [by generalize generalize-value]
+            }
+          @discharge-q |
+            forall q, value: Complex;
+              integratesAlong(f, p, q, value) -> integratesAlong(f, q, p, neg(value))
+            [by generalize generalize-q]
+        }
+      @discharge-p |
+        forall p, q, value: Complex;
+          integratesAlong(f, p, q, value) -> integratesAlong(f, q, p, neg(value))
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p, q, value: Complex;
+      integratesAlong(f, p, q, value) -> integratesAlong(f, q, p, neg(value))
+    [by generalize generalize-f]
+qed
+
+// NEAR A CONSTANT, THE INTEGRAL IS NEAR THE CONSTANT TIMES THE STEP. At the constant zero this is the
+// length bound.
+theorem aSteadyFunctionsIntegralIsNearItsStep(region(Complex)):
+  forall f: Fn; forall value: Complex; forall bound: Real; forall p, q, total: Complex;
+    (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+    (forall z: Complex; region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+    region(p) ->
+    region(q) ->
+    integratesAlong(f, p, q, total) ->
+    lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))), mulReal(bound, abs(sub(q, p))))
+proof
+  @an-equal-gap-keeps-at-most |
+    forall x1, y1, x2, y2: Real;
+      lessOrEqualReal(x1, y1) -> subReal(y1, x1) = subReal(y2, x2) -> lessOrEqualReal(x2, y2)
+    [using import(real) anEqualGapKeepsAtMost]
+  @at-most-and-below-add |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessThanReal(y1, y2) ->
+      lessThanReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualPlusLessThanAdds]
+  @below-is-at-most |
+    forall x, y: Real; lessThanReal(x, y) -> lessOrEqualReal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @steady-sums |
+    forall f: Fn; forall value: Complex; forall bound: Real;
+      (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+      (forall z: Complex; region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+      (forall n: Nat; forall p, q: Complex;
+         region(p) ->
+         region(q) ->
+         lessOrEqualReal(abs(sub(midpointSum(f, n, p, q), mul(value, sub(q, p)))),
+           mulReal(bound, abs(sub(q, p)))))
+    [using instantiation complex.aSteadyFunctionsSumIsNearItsStep((fun z: Complex => region(z)))]
+  @sums-converge |
+    forall f: Fn; forall p, q, value: Complex; forall s: Seq;
+      integratesAlong(f, p, q, value) ->
+      (forall i: Nat; at(s, i) = midpointSum(f, i, p, q)) ->
+      convergesTo(s, value)
+    [by cite theMidpointSumsConvergeToTheIntegral]
+  @convergence-means |
+    forall s: Seq; forall total: Complex;
+      convergesTo(s, total) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(abs(sub(at(s, i), total)), epsilon))
+    [using import(complex) theMeaningOfConvergence]
+  @below-the-successor |
+    forall n: Nat; lessThanNat(n, succ(n))
+    [using import(peano) lessThanSelf]
+  @distance-is-symmetric |
+    forall z, w: Complex; abs(sub(z, w)) = abs(sub(w, z))
+    [using import(complex) theDistanceIsSymmetric]
+  @the-triangle-inequality |
+    forall z1, z2, z3: Complex;
+      lessOrEqualReal(abs(sub(z1, z3)), addReal(abs(sub(z1, z2)), abs(sub(z2, z3))))
+    [using import(complex) triangleInequalityForDistances]
+  @approximations-keep-the-bound |
+    forall value, bound: Real;
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists x: Real;
+           lessOrEqualReal(subReal(value, x), epsilon) and lessOrEqualReal(x, bound)) ->
+      lessOrEqualReal(value, bound)
+    [using import(approximation) aBoundRespectedByEveryApproximationIsRespected]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-value |
+        fix value: Complex {
+          @generalize-bound |
+            fix bound: Real {
+              @generalize-p |
+                fix p: Complex {
+                  @generalize-q |
+                    fix q: Complex {
+                      @generalize-total |
+                        fix total: Complex {
+                          @given-midpoints-stay |
+                            assume forall u, v: Complex;
+                                region(u) -> region(v) -> region(midpoint(u, v)) {
+                              @midpoints-stay |
+                                forall u, v: Complex;
+                                  region(u) -> region(v) -> region(midpoint(u, v))
+                                [by hypothesis given-midpoints-stay]
+                              @given-f-is-near-the-value |
+                                assume forall z: Complex;
+                                    region(z) ->
+                                    lessOrEqualReal(abs(sub(apply(f, z), value)), bound) {
+                                  @f-is-near-the-value |
+                                    forall z: Complex;
+                                      region(z) ->
+                                      lessOrEqualReal(abs(sub(apply(f, z), value)), bound)
+                                    [by hypothesis given-f-is-near-the-value]
+                                  @given-p-is-inside |
+                                    assume region(p) {
+                                      @p-is-inside |
+                                        region(p)
+                                        [by hypothesis given-p-is-inside]
+                                      @given-q-is-inside |
+                                        assume region(q) {
+                                          @q-is-inside |
+                                            region(q)
+                                            [by hypothesis given-q-is-inside]
+                                          @given-total-is-the-integral |
+                                            assume integratesAlong(f, p, q, total) {
+                                              @total-is-the-integral |
+                                                integratesAlong(f, p, q, total)
+                                                [by hypothesis given-total-is-the-integral]
+                                              @sums-are-near-the-step |
+                                                forall n: Nat; forall a, b: Complex;
+                                                  region(a) ->
+                                                  region(b) ->
+                                                  lessOrEqualReal(
+                                                    abs(sub(midpointSum(f, n, a, b), mul(value, sub(b, a)))),
+                                                    mulReal(bound, abs(sub(b, a))))
+                                                [using specialize steady-sums(f, value, bound)
+                                                  midpoints-stay f-is-near-the-value]
+                                              @a-listing-exists |
+                                                exists s: Seq; forall i: Nat;
+                                                  at(s, i) = midpointSum(f, i, p, q)
+                                                [using instantiation complex.aSequenceWithPrescribedEntriesExists(
+                                                  (fun i: Nat => midpointSum(f, i, p, q)))]
+                                              @with-a-listing |
+                                                unpack s: Seq from a-listing-exists {
+                                                  @s-lists-the-sums |
+                                                    forall i: Nat; at(s, i) = midpointSum(f, i, p, q)
+                                                    [by hypothesis with-a-listing]
+                                                  @s-converges |
+                                                    convergesTo(s, total)
+                                                    [using specialize sums-converge(f, p, q, total, s)
+                                                      total-is-the-integral s-lists-the-sums]
+                                                  @the-criterion |
+                                                    convergesTo(s, total) iff
+                                                    (forall epsilon: Real;
+                                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                                       exists N: Nat; forall i: Nat;
+                                                         lessThanNat(N, i) ->
+                                                         lessThanReal(abs(sub(at(s, i), total)), epsilon))
+                                                    [using specialize convergence-means(s, total)]
+                                                  @entries-get-near |
+                                                    forall epsilon: Real;
+                                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                                      exists N: Nat; forall i: Nat;
+                                                        lessThanNat(N, i) ->
+                                                        lessThanReal(abs(sub(at(s, i), total)), epsilon)
+                                                    [using tautology the-criterion s-converges]
+                                                  @generalize-epsilon |
+                                                    fix epsilon: Real {
+                                                      @given-epsilon-is-positive |
+                                                        assume lessThanReal(ZERO_REAL, epsilon) {
+                                                          @epsilon-is-positive |
+                                                            lessThanReal(ZERO_REAL, epsilon)
+                                                            [by hypothesis given-epsilon-is-positive]
+                                                          @an-index-exists |
+                                                            exists N: Nat; forall i: Nat;
+                                                              lessThanNat(N, i) ->
+                                                              lessThanReal(abs(sub(at(s, i), total)), epsilon)
+                                                            [using specialize entries-get-near(epsilon)
+                                                              epsilon-is-positive]
+                                                          @with-the-index |
+                                                            unpack N: Nat from an-index-exists {
+                                                              @late-entries-are-near |
+                                                                forall i: Nat;
+                                                                  lessThanNat(N, i) ->
+                                                                  lessThanReal(abs(sub(at(s, i), total)), epsilon)
+                                                                [by hypothesis with-the-index]
+                                                              @the-next-index-is-later |
+                                                                lessThanNat(N, succ(N))
+                                                                [using specialize below-the-successor(N)]
+                                                              @the-entry-is-near |
+                                                                lessThanReal(abs(sub(at(s, succ(N)), total)), epsilon)
+                                                                [using specialize late-entries-are-near(succ(N))
+                                                                  the-next-index-is-later]
+                                                              @the-distance-turns |
+                                                                abs(sub(at(s, succ(N)), total)) =
+                                                                  abs(sub(total, at(s, succ(N))))
+                                                                [using specialize distance-is-symmetric(at(s, succ(N)),
+                                                                  total)]
+                                                              @the-integral-is-near |
+                                                                lessThanReal(abs(sub(total, at(s, succ(N)))), epsilon)
+                                                                [by rewrite the-distance-turns the-entry-is-near]
+                                                              @through-the-entry |
+                                                                lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                  addReal(abs(sub(total, at(s, succ(N)))),
+                                                                    abs(sub(at(s, succ(N)), mul(value, sub(q, p))))))
+                                                                [using specialize the-triangle-inequality(total,
+                                                                  at(s, succ(N)), mul(value, sub(q, p)))]
+                                                              @the-excess-is-small-adding-the-integral-is-near |
+                                                                lessThanReal(
+                                                                  addReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(total, at(s, succ(N))))),
+                                                                  addReal(
+                                                                    addReal(abs(sub(total, at(s, succ(N)))),
+                                                                      abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon))
+                                                                [using specialize at-most-and-below-add(
+                                                                  abs(sub(total, mul(value, sub(q, p)))),
+                                                                  addReal(abs(sub(total, at(s, succ(N)))),
+                                                                    abs(sub(at(s, succ(N)), mul(value, sub(q, p))))),
+                                                                  abs(sub(total, at(s, succ(N)))), epsilon) through-the-entry
+                                                                  the-integral-is-near]
+                                                              @the-excess-is-small-weakened |
+                                                                lessOrEqualReal(
+                                                                  addReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(total, at(s, succ(N))))),
+                                                                  addReal(
+                                                                    addReal(abs(sub(total, at(s, succ(N)))),
+                                                                      abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon))
+                                                                [using specialize below-is-at-most(
+                                                                  addReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(total, at(s, succ(N))))),
+                                                                  addReal(
+                                                                    addReal(abs(sub(total, at(s, succ(N)))),
+                                                                      abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon))
+                                                                  the-excess-is-small-adding-the-integral-is-near]
+                                                              @the-excess-is-small-has-the-same-gap |
+                                                                subReal(
+                                                                  addReal(
+                                                                    addReal(abs(sub(total, at(s, succ(N)))),
+                                                                      abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon),
+                                                                  addReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(total, at(s, succ(N)))))) =
+                                                                  subReal(epsilon,
+                                                                    subReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                      abs(sub(at(s, succ(N)), mul(value, sub(q, p))))))
+                                                                [using polynomial(real)]
+                                                              @the-excess-is-small |
+                                                                lessOrEqualReal(
+                                                                  subReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon)
+                                                                [using specialize an-equal-gap-keeps-at-most(
+                                                                  addReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(total, at(s, succ(N))))),
+                                                                  addReal(
+                                                                    addReal(abs(sub(total, at(s, succ(N)))),
+                                                                      abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon),
+                                                                  subReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(at(s, succ(N)), mul(value, sub(q, p))))), epsilon)
+                                                                  the-excess-is-small-weakened
+                                                                  the-excess-is-small-has-the-same-gap]
+                                                              @the-sum-is-near-the-step |
+                                                                lessOrEqualReal(
+                                                                  abs(
+                                                                    sub(midpointSum(f, succ(N), p, q), mul(value, sub(q, p)))),
+                                                                  mulReal(bound, abs(sub(q, p))))
+                                                                [using specialize sums-are-near-the-step(succ(N), p, q)
+                                                                  p-is-inside q-is-inside]
+                                                              @the-entry |
+                                                                at(s, succ(N)) = midpointSum(f, succ(N), p, q)
+                                                                [using specialize s-lists-the-sums(succ(N))]
+                                                              @the-entry-is-near-the-step |
+                                                                lessOrEqualReal(
+                                                                  abs(sub(at(s, succ(N)), mul(value, sub(q, p)))),
+                                                                  mulReal(bound, abs(sub(q, p))))
+                                                                [by rewrite the-entry the-sum-is-near-the-step]
+                                                              @the-entry-approximates |
+                                                                lessOrEqualReal(
+                                                                  subReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                                    abs(sub(at(s, succ(N)), mul(value, sub(q, p))))),
+                                                                  epsilon) and
+                                                                lessOrEqualReal(
+                                                                  abs(sub(at(s, succ(N)), mul(value, sub(q, p)))),
+                                                                  mulReal(bound, abs(sub(q, p))))
+                                                                [by both the-excess-is-small the-entry-is-near-the-step]
+                                                              @conclusion-an-approximation-here |
+                                                                exists x: Real;
+                                                                  lessOrEqualReal(
+                                                                    subReal(abs(sub(total, mul(value, sub(q, p)))), x),
+                                                                    epsilon) and
+                                                                  lessOrEqualReal(x, mulReal(bound, abs(sub(q, p))))
+                                                                [by witness(abs(sub(at(s, succ(N)), mul(value, sub(q, p)))))
+                                                                  the-entry-approximates]
+                                                            }
+                                                          @conclusion-an-approximation |
+                                                            exists x: Real;
+                                                              lessOrEqualReal(
+                                                                subReal(abs(sub(total, mul(value, sub(q, p)))), x),
+                                                                epsilon) and
+                                                              lessOrEqualReal(x, mulReal(bound, abs(sub(q, p))))
+                                                            [by unpacked with-the-index]
+                                                        }
+                                                      @positive-implies-an-approximation |
+                                                        lessThanReal(ZERO_REAL, epsilon) ->
+                                                        (exists x: Real;
+                                                           lessOrEqualReal(
+                                                             subReal(abs(sub(total, mul(value, sub(q, p)))), x),
+                                                             epsilon) and
+                                                           lessOrEqualReal(x, mulReal(bound, abs(sub(q, p)))))
+                                                        [by discharge given-epsilon-is-positive]
+                                                    }
+                                                  @every-epsilon-is-approximated |
+                                                    forall epsilon: Real;
+                                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                                      (exists x: Real;
+                                                         lessOrEqualReal(
+                                                           subReal(abs(sub(total, mul(value, sub(q, p)))), x),
+                                                           epsilon) and
+                                                         lessOrEqualReal(x, mulReal(bound, abs(sub(q, p)))))
+                                                    [by generalize generalize-epsilon]
+                                                  @conclusion-the-integral-is-near-the-step-here |
+                                                    lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                      mulReal(bound, abs(sub(q, p))))
+                                                    [using specialize approximations-keep-the-bound(
+                                                      abs(sub(total, mul(value, sub(q, p)))),
+                                                      mulReal(bound, abs(sub(q, p))))
+                                                      every-epsilon-is-approximated]
+                                                }
+                                              @conclusion-the-integral-is-near-the-step |
+                                                lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                                  mulReal(bound, abs(sub(q, p))))
+                                                [by unpacked with-a-listing]
+                                            }
+                                          @total-is-the-integral-implies-the-integral-is-near-the-step |
+                                            integratesAlong(f, p, q, total) ->
+                                            lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                              mulReal(bound, abs(sub(q, p))))
+                                            [by discharge given-total-is-the-integral]
+                                        }
+                                      @q-is-inside-implies-the-integral-is-near-the-step |
+                                        region(q) ->
+                                        integratesAlong(f, p, q, total) ->
+                                        lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                          mulReal(bound, abs(sub(q, p))))
+                                        [by discharge given-q-is-inside]
+                                    }
+                                  @p-is-inside-implies-the-integral-is-near-the-step |
+                                    region(p) ->
+                                    region(q) ->
+                                    integratesAlong(f, p, q, total) ->
+                                    lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                      mulReal(bound, abs(sub(q, p))))
+                                    [by discharge given-p-is-inside]
+                                }
+                              @f-is-near-the-value-implies-the-integral-is-near-the-step |
+                                (forall z: Complex;
+                                   region(z) ->
+                                   lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+                                region(p) ->
+                                region(q) ->
+                                integratesAlong(f, p, q, total) ->
+                                lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                                  mulReal(bound, abs(sub(q, p))))
+                                [by discharge given-f-is-near-the-value]
+                            }
+                          @hypotheses-imply-the-integral-is-near-the-step |
+                            (forall u, v: Complex;
+                               region(u) -> region(v) -> region(midpoint(u, v))) ->
+                            (forall z: Complex;
+                               region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+                            region(p) ->
+                            region(q) ->
+                            integratesAlong(f, p, q, total) ->
+                            lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                              mulReal(bound, abs(sub(q, p))))
+                            [by discharge given-midpoints-stay]
+                        }
+                      @discharge-total |
+                        forall total: Complex;
+                          (forall u, v: Complex;
+                             region(u) -> region(v) -> region(midpoint(u, v))) ->
+                          (forall z: Complex;
+                             region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+                          region(p) ->
+                          region(q) ->
+                          integratesAlong(f, p, q, total) ->
+                          lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                            mulReal(bound, abs(sub(q, p))))
+                        [by generalize generalize-total]
+                    }
+                  @discharge-q |
+                    forall q, total: Complex;
+                      (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+                      (forall z: Complex;
+                         region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+                      region(p) ->
+                      region(q) ->
+                      integratesAlong(f, p, q, total) ->
+                      lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                        mulReal(bound, abs(sub(q, p))))
+                    [by generalize generalize-q]
+                }
+              @discharge-p |
+                forall p, q, total: Complex;
+                  (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+                  (forall z: Complex;
+                     region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+                  region(p) ->
+                  region(q) ->
+                  integratesAlong(f, p, q, total) ->
+                  lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                    mulReal(bound, abs(sub(q, p))))
+                [by generalize generalize-p]
+            }
+          @discharge-bound |
+            forall bound: Real; forall p, q, total: Complex;
+              (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+              (forall z: Complex;
+                 region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+              region(p) ->
+              region(q) ->
+              integratesAlong(f, p, q, total) ->
+              lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))),
+                mulReal(bound, abs(sub(q, p))))
+            [by generalize generalize-bound]
+        }
+      @discharge-value |
+        forall value: Complex; forall bound: Real; forall p, q, total: Complex;
+          (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+          (forall z: Complex; region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+          region(p) ->
+          region(q) ->
+          integratesAlong(f, p, q, total) ->
+          lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))), mulReal(bound, abs(sub(q, p))))
+        [by generalize generalize-value]
+    }
+  @conclusion |
+    forall f: Fn; forall value: Complex; forall bound: Real; forall p, q, total: Complex;
+      (forall u, v: Complex; region(u) -> region(v) -> region(midpoint(u, v))) ->
+      (forall z: Complex; region(z) -> lessOrEqualReal(abs(sub(apply(f, z), value)), bound)) ->
+      region(p) ->
+      region(q) ->
+      integratesAlong(f, p, q, total) ->
+      lessOrEqualReal(abs(sub(total, mul(value, sub(q, p)))), mulReal(bound, abs(sub(q, p))))
+    [by generalize generalize-f]
+qed

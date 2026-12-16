@@ -33,7 +33,7 @@ THE CHAIN:
   3. paths [0,1] -> C and their derivatives                               DONE
   4. the contour integral, int f(gamma(t)) gamma'(t) dt                   DONE
   5. GOURSAT, on midpoint sums round a triangle                            DONE
-  5b. a continuous function's midpoint sums along a segment CONVERGE       not started
+  5b. the integral along a segment, and Goursat for it                     DONE
   6. Cauchy integral theorem, then the formula                            not started
   7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
 
@@ -55,16 +55,19 @@ region tend to zero. It is about SUMS (`std/complex/midpoint-sum.b4m`), because 
 exact at every level: reversal, the four-way split, and affine functions all hold with no limit
 taken, so the descent owes no integrability.
 
-WHAT STEP 5b STILL NEEDS. Cauchy's theorem and formula speak of an integral, so the sums along a
-segment need a limit to name. Uniform continuity along a segment is in `std/complex/segment.b4m`, whose
-`pointAlong(p, q, t)` parametrizes it: one delta serves every point of the segment.
+WHAT STEP 5b SAYS. `integratesAlong(f, p, q, value)` (`std/complex/segment/integral.b4m`): the midpoint
+sums from `p` to `q` converge to `value`. A function continuous along the segment has such a value, it
+is unique, reversing the segment negates it, and where `f` is within a bound of a constant it is within
+the bound times the length of the constant times the step.
 
-  - the midpoint sums of a continuous function are CAUCHY: refining one level changes each
-    piece by the oscillation times its length. `aCauchySequenceConverges` gives the limit
-  - the SEGMENT INTEGRAL as that limit, inheriting additivity, reversal and the length bound from
-    the sums, and Goursat by uniqueness of limits
-  - additivity at an ARBITRARY point of the segment, not only its midpoint, which the primitive
-    `F(z) = int_[c,z] f` in step 6 reads through a thin triangle
+`aDetourKeepsTheIntegral` (`std/complex/goursat/integral.b4m`) is Goursat read with one side reversed: in
+a region closed under midpoints and limits, the integrals from `a` to `b` and `b` to `c` add to the one
+from `a` to `c`.
+
+WHAT STEP 6 STARTS WITH. The PRIMITIVE: `F(z)` is the integral from a fixed `c` to `z`. The detour gives
+`F(z) - F(w)` as the integral from `w` to `z`, and `aSteadyFunctionsIntegralIsNearItsStep` on a small
+ball round `w` puts that near `f(w) (z - w)`, so `f(w)` is the derivative. `isDerivativeAt` quantifies
+over every nearby point of the plane, so `w` must be interior to the region or the region the plane.
 
 Whether the segment integral agrees with `contourIntegratesTo` (`std/complex/contour.b4m`) is a
 separate theorem. Step 6 needs it only where a contour that is not a polygon appears, which the
