@@ -97,6 +97,8 @@ fn newContext(
         .read_fn = read_fn,
         .verify = verify,
         .std_root = std_root,
+        // the identity of a relatively-spelled file is its path against this directory
+        .cwd = std.process.currentPathAlloc(io, arena) catch "",
     };
     return context;
 }

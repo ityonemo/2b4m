@@ -155,6 +155,10 @@ verify: Verify,
 /// the standard library root: import paths beginning "std/" resolve here
 /// (the prefix is reserved) instead of relative to the importing file
 std_root: []const u8,
+/// the absolute working directory: a relative path is keyed against it, so one file spelled
+/// relatively and absolutely is one file. Empty when it could not be read (paths then key as
+/// spelled).
+cwd: []const u8 = "",
 declarations: usize = 0,
 
 /// FILL-ON-PARSE tables, indexed by FileId (grown in lockstep with `files`, so
@@ -326,7 +330,15 @@ pub const ParseState = union(enum) {
 /// Intern a resolved path to its `.file` entity Index — the context-global file
 /// identity. The InternPool dedups: the same path always yields the same Index.
 pub fn fileIndex(self: *Context, resolved_path: []const u8) !InternPool.Index {
-    const path_id = try self.interner.internString(resolved_path);
+    // identity is the ABSOLUTE path: an import spelled relatively and one spelled absolutely
+    // name the same file. The display path (`files[].path`) keeps the caller's spelling.
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    var fixed: std.heap.FixedBufferAllocator = .init(&buffer);
+    const key = if (self.cwd.len == 0 or std.fs.path.isAbsolute(resolved_path))
+        resolved_path
+    else
+        std.fs.path.resolve(fixed.allocator(), &.{ self.cwd, resolved_path }) catch resolved_path;
+    const path_id = try self.interner.internString(key);
     return self.interner.intern(.{ .file = .{ .path = path_id } });
 }
 

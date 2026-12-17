@@ -19,6 +19,11 @@ pub fn addTests(
     // diamond imports + re-export: one lib, two hops, same entities
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/imports/diamond.b4m" });
 
+    // one file imported under a relative and an absolute spelling is one file: checked by its
+    // absolute path, the fixture reaches peano both through the relative std root and through
+    // its own absolute directory
+    ctx.okSilent(&.{ "check", b.pathFromRoot("tests/cases/namespaces/imports/two_spellings.b4m") });
+
     // guards travel across imports
     ctx.fail(&.{ "check", "tests/cases/namespaces/imports/guarded_bad.b4m" }, "tests/cases/namespaces/imports/guarded_bad.b4m:11:5: error: unproved obligation: 'Z != Z'\n");
 

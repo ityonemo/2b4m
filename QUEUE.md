@@ -18,14 +18,6 @@ reader actually needs.
 
 ### Other, unordered
 
-- **Import identity depends on how a path is SPELLED.** `ParseTask.zig` resolves an import path
-  lexically (`std.fs.path.resolve`), so one file imported once by an absolute path and once by a
-  relative one is two namespaces. Repro: `base.b4m`; `mid.b4m` with
-  `theory b <<< "<abs>/base.b4m"` and `fact cIsC = b.cIsC`; `top.b4m` with
-  `theory b <<< "base.b4m"`, `theory m <<< "mid.b4m"`, citing `[using import(m) cIsC]` for
-  `b.C = b.C`. `check top.b4m` from that directory fails `step claims 'C = C' but the axiom
-  derives 'C = C'`; `check <abs>/top.b4m` passes. Identity should key on the canonical file.
-
 - **The l-value rule for recursive definition blocks is unbuilt.** A destructuring l-value
   (`dbl(succ(m)) = succ(succ(dbl(m)))`) is accepted by the parser; only `termination:` stands
   in its way. `src/parser.zig` (~L2662) holds the rule switched off, blocked on telling a
