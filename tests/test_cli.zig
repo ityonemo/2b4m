@@ -122,6 +122,26 @@ pub fn addTests(
         \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:38)  — DEFINITION
         \\
     );
+    // a `definition f(…): clause` declaration: cited `by definition`, specialized through
+    // `definition(f)`, paired by a model, listed as a DEFINITION; each misuse is refused.
+    ctx.okSilent(&.{ "check", "tests/cases/definition/long-form/ok.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/definition/long-form/model.b4m" });
+    ctx.ok(&.{ "check", "--axioms", "tests/cases/definition/long-form/ok.b4m" },
+        \\OK: 17 declarations, 3 facts proved
+        \\  — rests on 4 axiom(s):
+        \\      addZero  (tests/cases/definition/long-form/ok.b4m:15)
+        \\      double (clause 0)  (tests/cases/definition/long-form/ok.b4m:16)  — DEFINITION
+        \\      isZero (clause 0)  (tests/cases/definition/long-form/ok.b4m:17)  — DEFINITION
+        \\      TWO (clause 0)  (tests/cases/definition/long-form/ok.b4m:18)  — DEFINITION
+        \\
+    );
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-undeclared.b4m" }, "tests/cases/definition/long-form/bad-undeclared.b4m:7:12: error: 'nope' is not a pred, oper or const declared above in this file; a definition defines one\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-arity.b4m" }, "tests/cases/definition/long-form/bad-arity.b4m:7:12: error: 'double' is declared with 1 parameter(s); its definition's head binds 2\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-pattern.b4m" }, "tests/cases/definition/long-form/bad-pattern.b4m:7:19: error: 'ZERO' names a declared symbol; a definition's head binds a fresh variable for each parameter\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-unmentioned.b4m" }, "tests/cases/definition/long-form/bad-unmentioned.b4m:7:23: error: a definition of 'double' states what 'double' is, so its clause mentions 'double'\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-block-defined.b4m" }, "tests/cases/definition/long-form/bad-block-defined.b4m:7:12: error: 'add' is already defined in this file; a symbol has one definition\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-twice.b4m" }, "tests/cases/definition/long-form/bad-twice.b4m:8:12: error: 'double' is already defined in this file; a symbol has one definition\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-cite.b4m" }, "tests/cases/definition/long-form/bad-cite.b4m:10:4: error: step claims 'double(ZERO) = add(ZERO, ZERO)' but the axiom derives 'forall m: Nat; double(m) = add(m, m)'\ntests/cases/definition/long-form/bad-cite.b4m:10:57: error: a definition is cited with `[by definition double]`, not `cite`\n");
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/kernel/forall_swap.b4m" });
 

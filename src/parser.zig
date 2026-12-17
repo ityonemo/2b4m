@@ -502,6 +502,13 @@ pub const Parser = struct {
     /// definition block is parsed, everything it mentions is already in this set.
     declared_names: std.AutoArrayHashMapUnmanaged(InternPool.StrId, void) = .empty,
 
+    /// The `pred`, `oper` and `const` symbols this file declares itself (not aliases), so far:
+    /// what a `definition f(…): …` may define. `defined` is set once a definition block or a
+    /// `definition` has defined the symbol.
+    definable: std.AutoArrayHashMapUnmanaged(InternPool.StrId, Definable) = .empty,
+
+    const Definable = struct { params: []const ast.Binder, defined: bool };
+
     /// An `import` awaiting its first qualifier: where it was declared, and the path it
     /// names. The PATH is in the message because the most costly version of this bug is a
     /// MISSPELLED path — "import 'group_lagrange' is never used" sends the author looking
@@ -735,6 +742,13 @@ pub const Parser = struct {
             else => null,
         };
         if (name) |n| try self.declared_names.put(self.arena, n.name, {});
+        const definable: ?struct { name: Token, d: Definable } = switch (decl) {
+            .constant => |c| if (c == .local) .{ .name = c.local.name, .d = .{ .params = &.{}, .defined = false } } else null,
+            .oper => |f| if (f == .local) .{ .name = f.local.name, .d = .{ .params = f.local.params, .defined = f.local.definition != null } } else null,
+            .pred => |p| if (p == .local) .{ .name = p.local.name, .d = .{ .params = p.local.params, .defined = p.local.definition != null } } else null,
+            else => null,
+        };
+        if (definable) |x| try self.definable.put(self.arena, x.name.name, x.d);
     }
 
     /// Note that this file re-exports a `fact` from `ns`. Every alias drawn from `ns` is then
@@ -1938,10 +1952,138 @@ pub const Parser = struct {
     /// A `[by ...]` reference / `unpack from` / `case` citation: a bare name
     /// (plain or kebab). References carry NO `@` — the sigil is for definitions.
     fn expectLabelRef(self: *Parser) ParseError!Token {
+        if (self.atDefinitionRef()) return self.parseDefinitionRef();
         return switch (self.tok.tag) {
             .identifier, .kebab_identifier => self.advance(),
             else => self.fail("expected a label reference, got '{s}'", .{self.describe()}),
         };
+    }
+
+    /// Is the parser at a `definition f…` declaration?
+    fn atDefinitionDecl(self: *Parser) bool {
+        if (self.tok.tag != .identifier or !std.mem.eql(u8, self.text(self.tok), "definition")) return false;
+        var probe = self.lex;
+        return probe.next().tag == .identifier;
+    }
+
+    /// Is the parser at `definition(`? The word is not reserved, so it is recognized by
+    /// text plus the paren that follows it.
+    fn atDefinitionRef(self: *Parser) bool {
+        if (self.tok.tag != .identifier or !std.mem.eql(u8, self.text(self.tok), "definition")) return false;
+        var probe = self.lex;
+        return probe.next().tag == .l_paren;
+    }
+
+    /// Is the parser at `definition(f)` naming a SYMBOL, rather than `definition(N)` selecting a
+    /// clause by number?
+    fn atDefinitionSymbol(self: *Parser) bool {
+        if (!self.atDefinitionRef()) return false;
+        var probe = self.lex;
+        _ = probe.next(); // `(`
+        return probe.next().tag == .identifier;
+    }
+
+    /// `definition(f)` in a reference position: the fact a long-form `definition(f): …`
+    /// declares (or a definition block's clause 0), named by its symbol. The token is one
+    /// reference spanning the whole form, carrying the MANGLED clause name
+    /// (`InternPool.definitionClauseName`) and the symbol's qualifier, so it resolves as a
+    /// fact like any other, through a local alias of the symbol included.
+    fn parseDefinitionRef(self: *Parser) ParseError!Token {
+        const keyword = self.advance();
+        _ = try self.expect(.l_paren);
+        const symbol = try self.expect(.identifier);
+        const close = try self.expect(.r_paren);
+        var ref = symbol;
+        ref.start = keyword.start;
+        ref.end = close.end;
+        if (self.interner) |ip| {
+            ref.name = ip.definitionClauseName(self.arena, ip.stringBytes(lexer.tokName(symbol)), 0) catch {
+                self.intern_oom = true;
+                return ref;
+            };
+        }
+        return ref;
+    }
+
+    /// `definition f(x, y): clause` — a DEFINITION, written apart from `f`'s declaration. It
+    /// states the fact a definition block on `f` would emit, under the same mangled name
+    /// (`InternPool.definitionClauseName`, clause 0), so it is cited `[by definition f]` and
+    /// `--axioms` reports it as a DEFINITION. The head restates `f` applied to fresh variables,
+    /// one per declared parameter, which bind the clause at the declared sorts; a `const` has
+    /// no parentheses. `f` is a `pred`, `oper` or `const` this file declared above, with no
+    /// definition block and no other `definition`, and the clause mentions it.
+    fn parseLongDefinition(self: *Parser) ParseError!ast.Decl {
+        const keyword = self.advance();
+        const symbol = try self.expect(.identifier);
+        var head: std.ArrayList(Token) = .empty;
+        if (self.tok.tag == .l_paren) {
+            _ = self.advance();
+            while (true) {
+                const v = try self.expect(.identifier);
+                if (v.qualifier != InternPool.Index.none or self.declared_names.contains(v.name)) {
+                    self.sink.add(self.file, v.start, "'{s}' names a declared symbol; a definition's head binds a fresh variable for each parameter", .{self.text(v)}) catch return error.OutOfMemory;
+                    return error.Recover;
+                }
+                for (head.items) |h| if (h.name == v.name) {
+                    self.sink.add(self.file, v.start, "'{s}' is bound twice in this definition's head", .{self.text(v)}) catch return error.OutOfMemory;
+                    return error.Recover;
+                };
+                try head.append(self.arena, v);
+                if (self.tok.tag != .comma) break;
+                _ = self.advance();
+            }
+            _ = try self.expect(.r_paren);
+        }
+        _ = try self.expect(.colon);
+        const from = self.tok.start;
+        const clause = try self.parseExpr();
+        const to = self.tok.start;
+        // the symbol and its parameters, from the declaration above (an interner-less parse,
+        // which `fmt` uses, cannot look them up and only needs the AST)
+        var binders: []const ast.Binder = &.{};
+        if (self.interner != null) {
+            const entry = self.definable.getPtr(symbol.name) orelse {
+                self.sink.add(self.file, symbol.start, "'{s}' is not a pred, oper or const declared above in this file; a definition defines one", .{self.text(symbol)}) catch return error.OutOfMemory;
+                return error.Recover;
+            };
+            if (entry.defined) {
+                self.sink.add(self.file, symbol.start, "'{s}' is already defined in this file; a symbol has one definition", .{self.text(symbol)}) catch return error.OutOfMemory;
+                return error.Recover;
+            }
+            if (entry.params.len != head.items.len) {
+                self.sink.add(self.file, symbol.start, "'{s}' is declared with {d} parameter(s); its definition's head binds {d}", .{ self.text(symbol), entry.params.len, head.items.len }) catch return error.OutOfMemory;
+                return error.Recover;
+            }
+            entry.defined = true;
+            const renamed = try self.arena.alloc(ast.Binder, head.items.len);
+            for (renamed, entry.params, head.items) |*r, p, v| r.* = .{ .name = v, .sort = p.sort, .guard = p.guard };
+            binders = renamed;
+        }
+        var lex: lexer.Lexer = .init(self.source[0..to]);
+        lex.index = from;
+        const mentioned = while (true) {
+            const t = lex.next();
+            if (t.tag == .eof) break false;
+            if (t.tag == .identifier and std.mem.eql(u8, self.source[t.start..t.end], self.text(symbol))) break true;
+        };
+        if (!mentioned) {
+            self.sink.add(self.file, from, "a definition of '{s}' states what '{s}' is, so its clause mentions '{s}'", .{ self.text(symbol), self.text(symbol), self.text(symbol) }) catch return error.OutOfMemory;
+            return error.Recover;
+        }
+        var name = symbol;
+        name.start = keyword.start;
+        if (self.interner) |ip| {
+            name.name = ip.definitionClauseName(self.arena, self.text(symbol), 0) catch {
+                self.intern_oom = true;
+                return error.OutOfMemory;
+            };
+        }
+        const formula = if (self.interner != null) try self.quantifyClause(symbol, binders, clause) else clause;
+        return .{ .axiom = .{ .local = .{
+            .name = name,
+            .formula = formula,
+            .defines = .{ .symbol = symbol, .params = try head.toOwnedSlice(self.arena), .clause = clause },
+        } } };
     }
 
     /// Enforce the by/using vocabulary partition at parse time: `by` admits only
@@ -2254,7 +2396,9 @@ pub const Parser = struct {
                 const m = try self.parseModelMappings();
                 return .{ .model = .{ .name = name, .identifiers = m.identifiers, .obligations = m.obligations, .close = m.close } };
             },
-            .identifier => if (std.mem.eql(u8, self.text(self.tok), "define"))
+            .identifier => if (self.atDefinitionDecl())
+                return self.parseLongDefinition()
+            else if (std.mem.eql(u8, self.text(self.tok), "define"))
                 return self.fail("'define' is not a keyword; declare a transparent abbreviation with `macro`", .{})
             else
                 return self.fail("expected a declaration, got '{s}'", .{self.describe()}),
@@ -2889,6 +3033,26 @@ pub const Parser = struct {
     /// Wrap one clause in `forall` over the declaration's params plus any extra free
     /// variables it mentions, and stage it as an axiom.
     fn stageDefinitionAxiom(self: *Parser, name: Token, params: []const ast.Binder, clause: *const ast.Expr, arm: usize) ParseError!void {
+        const formula = try self.quantifyClause(name, params, clause);
+        // The emitted axiom's name is MANGLED — it cannot be the declaration's own, which
+        // already names the pred/oper (that collision is what `definition{…}` avoids). The
+        // mangling is DETERMINISTIC in (symbol, arm), so `[by definition(N) f]` finds the
+        // fact by re-mangling rather than searching, and `{}` cannot occur in a parsed
+        // identifier, so a mangled name can never collide with a user's. `--axioms` reads
+        // the marker to disclose a definition differently from a genuine assumption.
+        var mangled = name;
+        if (self.interner) |ip| {
+            mangled.name = ip.definitionClauseName(self.arena, self.text(name), arm) catch {
+                self.intern_oom = true;
+                return;
+            };
+        }
+        try self.pending.append(self.arena, .{ .axiom = .{ .local = .{ .name = mangled, .formula = formula } } });
+    }
+
+    /// `clause` closed over `params` (at their declared sorts, those it mentions) and any other
+    /// free variable it names (sort inferred): the formula a definition clause states.
+    fn quantifyClause(self: *Parser, name: Token, params: []const ast.Binder, clause: *const ast.Expr) ParseError!*const ast.Expr {
         // The clause's free lower-case names, in FIRST-APPEARANCE order (a function of the
         // text, never of a traversal accident). A declared param among them is quantified at
         // its declared sort — a param the clause does not mention is NOT quantified (the axiom
@@ -2925,20 +3089,7 @@ pub const Parser = struct {
             node.* = .{ .quant = .{ .q = .forall, .tok = name, .binders = one, .body = formula } };
             formula = node;
         }
-        // The emitted axiom's name is MANGLED — it cannot be the declaration's own, which
-        // already names the pred/oper (that collision is what `definition{…}` avoids). The
-        // mangling is DETERMINISTIC in (symbol, arm), so `[by definition(N) f]` finds the
-        // fact by re-mangling rather than searching, and `{}` cannot occur in a parsed
-        // identifier, so a mangled name can never collide with a user's. `--axioms` reads
-        // the marker to disclose a definition differently from a genuine assumption.
-        var mangled = name;
-        if (self.interner) |ip| {
-            mangled.name = ip.definitionClauseName(self.arena, self.text(name), arm) catch {
-                self.intern_oom = true;
-                return;
-            };
-        }
-        try self.pending.append(self.arena, .{ .axiom = .{ .local = .{ .name = mangled, .formula = formula } } });
+        return formula;
     }
 
     /// Append every `.name` leaf of `e` that is not already bound (by an inner quantifier or
@@ -3244,7 +3395,7 @@ pub const Parser = struct {
                 var definition_arm: ?usize = null;
                 var definition_number: ?Token = null;
                 if (isTheoryRule(self.text(rule)) and self.tok.tag == .identifier and
-                    std.mem.eql(u8, self.text(self.tok), "definition"))
+                    std.mem.eql(u8, self.text(self.tok), "definition") and !self.atDefinitionSymbol())
                 {
                     _ = self.advance();
                     var arm: usize = 0;
@@ -3262,7 +3413,7 @@ pub const Parser = struct {
                 var refs: std.ArrayList(Token) = .empty;
                 var substitutions: []const ast.Step.Claim.Substitution = &.{};
                 while (self.tok.tag == .identifier or self.tok.tag == .kebab_identifier) {
-                    const ref = self.advance();
+                    const ref = if (self.atDefinitionRef()) try self.parseDefinitionRef() else self.advance();
                     // after a model citation's theorem and its premises: a name with a `(` after
                     // it, which no premise has, starts the substitutions
                     if (rule.tag == .keyword_model and refs.items.len != 0 and ref.tag == .identifier and self.tok.tag == .l_paren) {
@@ -3318,6 +3469,13 @@ pub const Parser = struct {
                 // 2026-12-15, "ban raw fact citations"), so a qualified `cite` is refused and
                 // the message names the form that works.
                 if (std.mem.eql(u8, self.text(rule), "cite")) {
+                    // A DEFINITION IS CITED AS ONE: `[by definition f]`, never `cite`, so a
+                    // report of what a proof rests on can tell a stipulation from an assumption.
+                    for (out_refs) |r| if (self.interner) |ip| if (InternPool.definitionClauseParts(ip.stringBytes(r.name))) |parts| {
+                        self.sink.add(self.file, r.start, "a definition is cited with `[by definition {s}]`, not `cite`", .{parts.symbol}) catch {
+                            self.intern_oom = true;
+                        };
+                    };
                     for (out_refs) |r| if (r.qualifier != InternPool.Index.none) {
                         self.sink.add(self.file, r.start, "a fact from another file is cited with `[using theory({s}) {s}]`, not `[by cite {s}.{s}]`", .{
                             self.interner.?.stringBytes(r.qualifier),
