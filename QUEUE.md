@@ -14,7 +14,16 @@ reader actually needs.
 
 ---
 
-## Next: nothing ordered
+## Next: one printer of 2b4m source
+
+`2b4m fmt` prints a parsed file through the AST's `render` methods (`src/ast.zig`), which read
+the tree as written, comments included. `debug accelerant` prints a GENERATED certificate through
+its own `Renderer` (`src/debug/accelerant.zig`), because a synthetic declaration's tokens have no
+source text: their names live in the interner, and no parentheses are recorded, so it has to work
+out where they are needed. The same construct can therefore come out in two layouts.
+
+Giving `Canvas` a way to spell a token that has no source, and the `render` methods a way to add
+the parentheses a generated tree needs, would let the certificate printer go.
 
 ### Other, unordered
 

@@ -876,17 +876,6 @@ the fixes above — re-measure first.
 Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
 and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
 
-## 58. Two printers of 2b4m source can disagree
-
-`2b4m fmt` prints a parsed file through the AST's `render` methods (`src/ast.zig`), which read
-the tree as written, comments included. `debug accelerant` prints a GENERATED certificate through
-its own `Renderer` (`src/debug/accelerant.zig`), because a synthetic declaration's tokens have no
-source text: their names live in the interner, and no parentheses are recorded, so it has to work
-out where they are needed. The same construct can therefore come out in two layouts.
-
-Giving `Canvas` a way to spell a token that has no source, and the `render` methods a way to add
-the parentheses a generated tree needs, would let the certificate printer go.
-
 ## 63. A schema's FUNCTION argument cannot say that it stays inside a guarded sort
 
 `std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
@@ -937,6 +926,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **Two printers of 2b4m source can disagree** [58] — moved to `QUEUE.md` as the next ordered item.
 - **An uncited model is never resolved** [57] — `check --library` now FAILS on a model nothing in the library cites, naming its site; each std model is cited, at least by an `exercise` in its `examples.b4m`.
 - **No sort of groups** [1] — SETTLED as not needed. A group can be a VALUE: an `Element`
   satisfying `isGroup`, whose operations take the group as an argument, so a `std/set` Set holds
