@@ -478,7 +478,7 @@ oper add(a: Nat, b: Nat) => Nat:
 
 | section | owed when | asks |
 |---|---|---|
-| `consistency:` | 2+ clauses | do the arms AGREE where they overlap? |
+| `consistency(<theory>):` | 2+ explicit arms, two of whose conditions may hold at once (propositionally); never on an implicit block | do the arms AGREE where they overlap? |
 | `totality(<theory>):` | 2+ explicit arms whose conditions are not propositionally exhaustive | do the arms COVER the domain? |
 | `termination(<theory>):` | any clause recurses | does the recursion REACH A BASE? |
 | `existence:` + `uniqueness:` | the clause is IMPLICIT (left side not headed by the symbol) | does the value EXIST, uniquely? |
@@ -490,7 +490,10 @@ reorders them into the table's order.
   stating something else fails at its entry with both sides printed (`step claims <obligation>
   but the theorem derives <yours>`); read the claimed side to learn the shape.
 - `consistency:` — one entry per unordered clause PAIR, order `(0,1)`, `(0,2)`, … `(1,2)`.
-  `_` discharges with `definition_consistency`; a name points at your theorem.
+  `_` discharges with `definition_consistency`, which closes a constructor split or a
+  condition beside its negation; any other overlap (`n = ZERO` beside `lessThan(ZERO, n)`) needs
+  a named theorem. The statement binds the parameters in order, a pattern-matched one as its
+  slot `argN` in BOTH arms, and puts the `requires` guard first.
 - `termination:` — one entry per CLAUSE: `_` for a terminating arm, `{theorem, predicate}`
   for a recursive one. The predicate is GENERATED and citable with `by definition`; several
   recursive arms SHARE one predicate (a call may cross arms), so every entry names it. The

@@ -144,7 +144,10 @@ pub fn produce(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.
         } } },
         .args = &.{},
         .premises = &.{},
-        .seen = b.seen.items,
+        // nothing for the caller to owe: the goal is a closed statement, and the guards its
+        // arms' terms carry are met inside the generated proof (a vacuous case is a
+        // contradictory block, where every guard holds)
+        .seen = &.{},
         .assumed = b.assumed.items,
         .fvar_binds = &.{},
     };
@@ -245,7 +248,7 @@ fn produceComplementary(site: *Site, b: *Accelerants.Builder, p: Peeled, goal: T
         } } },
         .args = &.{},
         .premises = &.{},
-        .seen = b.seen.items,
+        .seen = &.{}, // as for the constructor route
         .assumed = b.assumed.items,
         .fvar_binds = &.{},
     };
@@ -345,9 +348,12 @@ fn schemaCite(site: *Site, c: ast.Step.Claim) Error!lexer.Token {
     };
 }
 
-/// A re-entry-stable name for the synthetic: the rule's own source offset, which is what
-/// `Context.registerSynthetic` already keys a step by.
+/// A re-entry-stable name for the synthetic: the rule's own source offset and the proof it
+/// serves. Every `_` entry of one `consistency:` list is staged at the same offset, so the
+/// offset alone would hand each pair the first pair's certificate; each pair's staged theorem
+/// has a name of its own.
 fn syntheticName(site: *Site, c: ast.Step.Claim) Error!StrId {
-    const bytes = std.fmt.allocPrint(site.ctx.arena, "definition_consistency{{{d}}}", .{c.rule.start}) catch return error.OutOfMemory;
+    const proof: u32 = if (site.self_key) |k| @intFromEnum(k.name) else 0;
+    const bytes = std.fmt.allocPrint(site.ctx.arena, "definition_consistency{{{d}}}{{{d}}}", .{ c.rule.start, proof }) catch return error.OutOfMemory;
     return site.ctx.interner.internString(bytes) catch return error.OutOfMemory;
 }

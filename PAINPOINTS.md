@@ -1243,64 +1243,6 @@ out where they are needed. The same construct can therefore come out in two layo
 Giving `Canvas` a way to spell a token that has no source, and the `render` methods a way to add
 the parentheses a generated tree needs, would let the certificate printer go.
 
-## 59. A multi-arm definition block owes NO `consistency:` obligation, so its arms may disagree
-
-`consistency:` is checked when written (a mismatching theorem is rejected) but never DEMANDED.
-A block whose arms overlap and disagree is accepted in strict and `--library`:
-
-```2b4m
-sort S
-const A: S
-const B: S
-pred p(a: S)
-axiom tot: forall a: S; p(a) or p(a)
-oper f(a: S) => S:
-  f(a) = A when p(a);
-  f(a) = B when p(a).
-  totality: tot
-```
-
-Both `forall a: S; p(a) -> f(a) = A` (`by definition(0) f`) and the `= B` clause prove, so any
-`p(c)` yields `A = B`. `totality:` IS demanded for the same block (drop it and the block is
-rejected), so the asymmetry is the gap: demand one `consistency:` entry per overlapping arm
-pair, with `_` for the pairs the tactic closes.
-
-## 60. Two `_` entries in one `consistency:` list share one certificate
-
-`syntheticName` in `src/Accelerants/DefinitionConsistency.zig` keys the generated proof on
-`c.rule.start`, which every staged `_` entry shares, so the second `_` reuses the first pair's
-certificate. Repro (`check --draft`):
-
-```2b4m
-sort Element
-hole swapOverlapAgrees: forall x, u, v: Element; (x = u and x = v) -> v = u
-oper swap(x: Element, u: Element, v: Element) => Element:
-  swap(x, u, v) = v when x = u;
-  swap(x, u, v) = u when x = v;
-  swap(x, u, v) = x when x != u and x != v.
-  consistency: swapOverlapAgrees, _, _
-```
-
-The third pair fails with `step claims '…(x = v and (x != u and x != v)) -> u = x' but
-instantiate derives '…(b1 = b2 and (b1 != b2 and b1 != b3)) -> b3 = b1'` — pair (0,2)'s
-statement. One `_` works.
-
-## 61. `consistency:` on an IMPLICIT block loses the sort of a binder
-
-An implicit block (`existence:`/`uniqueness:`, e.g. the `swap` at `std/set/finite.b4m:157`)
-given a `consistency:` list reports `cannot infer the sort of 'x': it fills no argument of a
-declared symbol` on its clauses; the same block without `consistency:` checks. The synthesized
-pair obligation appears to drop the left-hand side, the only place `x` fills an argument.
-
-## 62. A guard in a DISCHARGED conclusion is not found when it is derived from an antecedent
-
-`tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m` (red on purpose): a
-guarded `div` in a discharged conclusion, with its guard `nonzero(sub(z, a))` DERIVED from an
-enclosing `z != a`, fails `unproved obligation: 'nonzero(sub(z, a))'`. The same term as an
-ordinary step, guard derived above it, passes; so does hoisting `assume nonzero(sub(z, a))`
-into its own antecedent. The elaborator could search derived steps here as it does for a
-non-discharged step.
-
 ## 63. A schema's FUNCTION argument cannot say that it stays inside a guarded sort
 
 `std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
@@ -1339,6 +1281,16 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
 - **`edit move` does not rehome another theory's import** [42] — not painful: the move reverts with
   the checker's own diagnostic.
 - **The axiom/definition exerciser** [55] — a rule, in `.claude/rules/std-guide.md`.
+- **A multi-arm block owed no `consistency:`** [59] — FIXED: it is owed wherever two arms'
+  conditions may hold at once, and the pair statement ties a pattern to the other arm's bare
+  parameter and carries the `requires` guard.
+- **Two `_` entries shared one certificate** [60] — FIXED: each pair's certificate is named by its
+  own staged theorem.
+- **`consistency:` on an implicit block lost a binder's sort** [61] — FIXED by rejecting it: the
+  `existence:` obligation already rules out disagreeing arms.
+- **A guard derived inside a discharged block was not found** [62] — FIXED: a `discharge` or
+  `generalize` meets the guards its block's concluding step met, and a contradictory block meets
+  every guard.
 
 **Removed in the 2026-12-15 re-probe** (entry number in brackets; the numbers stay retired):
 

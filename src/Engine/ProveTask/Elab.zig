@@ -68,6 +68,24 @@ pub const Known = struct {
     reachable: std.ArrayList(u32) = .empty,
     /// set by a failed lookup; the driver rejects the step after its formula is elaborated
     missed: bool = false,
+    /// THE EXPORT OF A CHECKED CONCLUSION IS CHECKED. A `discharge` or `generalize` step
+    /// restates its block's concluding step under the block's hypothesis or binder, and that
+    /// step already met its guards where it stood — under the hypothesis, at an arbitrary
+    /// binder. So while a closing step elaborates, `closing` is the concluding step's index and
+    /// the guards it met (`step_met`) are met again (`guardLookup`). Never a citation source —
+    /// a kernel step cannot reach into a closed block — so `lookup`, which `refForKnown` cites
+    /// through, does not see them.
+    closing: ?u32 = null,
+    /// the guards the step being elaborated met from this table
+    met: std.ArrayList(TermId) = .empty,
+    /// step index -> the guards it met (a block's concluding step's, read when it is closed)
+    step_met: std.AutoHashMapUnmanaged(u32, []const TermId) = .empty,
+    /// kernel block -> the index of its latest step so far (at closing time, its conclusion)
+    block_last: std.AutoHashMapUnmanaged(kernel.BlockId, u32) = .empty,
+    /// Blocks in which a proposition and its negation are both known. There `ex_falso` proves
+    /// anything, every guard included, so every guard is met (`guardLookup`) — which is what
+    /// lets a vacuous case conclude a term whose guard the contradiction never states.
+    contradictory: std.AutoHashMapUnmanaged(kernel.BlockId, void) = .empty,
     /// the failed lookups of the current step, for the driver to SETTLE: under a model
     /// transfer the model's nominated dischargers may derive one (a closure fact instantiated
     /// for the term, deterministically from the nomination — `Prove.settleMisses`); what remains
@@ -91,6 +109,19 @@ pub const Known = struct {
             const t = self.entries.items[i];
             if (self.ancestorOrSelf(t.block, kb)) return t;
             cur = t.next;
+        }
+        return null;
+    }
+
+    /// `lookup`, or else a guard the concluding step of the block being closed already met.
+    pub fn guardLookup(self: *const Known, prop: TermId, kb: kernel.BlockId) ?Teach {
+        if (self.lookup(prop, kb)) |t| return t;
+        if (self.closing) |closing| if (self.step_met.get(closing)) |met| {
+            if (std.mem.indexOfScalar(TermId, met, prop) != null) return .{ .prop = prop, .block = kb, .step = closing, .next = null };
+        };
+        var cur: ?kernel.BlockId = kb;
+        while (cur) |c| : (cur = self.blocks.items[@intFromEnum(c)].parent) {
+            if (self.contradictory.contains(c)) return .{ .prop = prop, .block = kb, .step = null, .next = null };
         }
         return null;
     }
@@ -780,7 +811,8 @@ fn requireKnown(self: *Elab, prop: TermId, loc: u32) Error!void {
     // 2026-09-13); the step that uses a specific element — a `fix`-var, a constant — owes it.
     for (self.scope.items) |entry| if (self.scratch.occursFree(prop, entry.fvar)) return;
     for (self.local_known.items) |k| if (self.conjunctOf(k, prop)) return;
-    if (known.lookup(prop, self.known_block)) |t| {
+    if (known.guardLookup(prop, self.known_block)) |t| {
+        known.met.append(self.arena, prop) catch return error.OutOfMemory;
         if (t.step) |s| known.reachable.append(self.arena, s) catch return error.OutOfMemory;
         return;
     }

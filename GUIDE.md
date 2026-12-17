@@ -401,10 +401,13 @@ after accelerant lowering (`Prove.settleMisses`). Two consequences worth holding
 - **Exact match, not entailment.** `z != a` in scope does NOT discharge `nonzero(sub(z,a))`
   even though `nonzero` is definitional (`nonzero(a) iff not (a = ZERO)`). Derive the guard
   in its own step, in the literal form the obligation names.
-- **`discharge` elaborates its conclusion in the block's PARENT.** A guard derived *inside*
-  the block being discharged is out of scope by then; one derived in the parent is visible.
-  When a `discharge` reports a guard you demonstrably proved, this is why — move the
-  derivation up one level.
+- **A `discharge` or `generalize` restates a CHECKED conclusion.** It meets every guard its
+  block's concluding step met where that step stood, under the block's hypothesis or at its
+  arbitrary binder, so a guard derived inside the block is not derived again outside it. A
+  guard the concluding step never owed is still the parent's to meet.
+- **A contradictory block meets every guard.** Where a proposition and its negation are both
+  known, `ex_falso` would prove anything, so no guard is owed there: a vacuous case concludes
+  a term without first stating its guard.
 
 **The practical consequence for `div`-shaped work**: prefer transforming a guarded formula
 WHOLE over rebuilding it element-by-element. A function-level equation (`functionExtensionality`
@@ -511,8 +514,12 @@ catches that unless the block declares the `consistency:` obligation below.
 **Proving the clauses agree** is what a clause-pair CONSISTENCY obligation states:
 where two clauses' conditions both hold, their right-hand sides are equal.
 
-A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`
-(the section is optional — a block without it is accepted with its overlaps unchecked):
+A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`. It
+is OWED when some two arms' conditions may hold at once — a truth table over their atoms, as
+for `totality:`, with `x != t` read as the negation of `x = t`. Arms that exclude each other
+propositionally (`n = ZERO` / `n != ZERO`) owe nothing, and declaring it there is allowed. An
+IMPLICIT block takes no `consistency:`: its `existence:` obligation already asks for one value
+satisfying every arm at once.
 
 ```2b4m
 oper swap(x: Element, u: Element, v: Element) => Element:
@@ -525,9 +532,24 @@ oper swap(x: Element, u: Element, v: Element) => Element:
 One entry per unordered clause PAIR, in canonical order — `(0,1)`, `(0,2)`, … `(1,2)`,
 … A NAME points that pair at a theorem you wrote; `_` discharges it with the tactic.
 Every position is written out even when automatic, so a reader sees how many pairs
-exist and a miscount is an error rather than a silent default. Two `_` entries in one list
-currently share a certificate and the second fails (PAINPOINTS 60). A single-clause block
+exist and a miscount is an error rather than a silent default. A single-clause block
 has no pairs and declares nothing.
+
+The synthesized pair statement binds the declaration's parameters first, in order, then the
+arms' pattern variables. A parameter either arm pattern-matches is bound as its positional
+slot (`arg2`), and the other arm's bare parameter there is renamed to the same slot, so both
+conditions speak of one value. The declaration's `requires` guard is the first condition:
+
+```2b4m
+// power(a, ZERO_INT) = ONE  beside  power(a, n) = … when lessThanInt(ZERO_INT, n)
+forall a: Real; forall arg2: Int;
+  ((nonzero(a) or nonneg(arg2)) and arg2 = ZERO_INT and lessThanInt(ZERO_INT, arg2)) ->
+    ONE = mul(power(a, integer.prev(arg2)), a)
+```
+
+`_` closes a pair whose conditions are a constructor split or contain a condition and its
+negation. Any other overlap, such as `n = ZERO` beside `lessThan(ZERO, n)`, needs a named
+theorem (`std/real/power.b4m` has three).
 
 **Name the sort's theory when a `_` entry needs its vacuity schema**, written
 `consistency(<theory>):`:

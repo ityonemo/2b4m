@@ -189,6 +189,22 @@ pub fn addTests(
 
     ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-consistency" }, "tests/cases/definition/library-consistency/bad.b4m:28:16: error: reference not found: 'noSuchTheorem'\n");
 
+    // Arms whose conditions may hold at once OWE `consistency:`: undeclared, this block would
+    // prove `A = B` wherever `p` holds.
+    ctx.fail(&.{ "check", "tests/cases/definition/consistency_owed_bad.b4m" }, "tests/cases/definition/consistency_owed_bad.b4m:8:6: error: definition 'f' has arms 0 and 1 whose conditions may hold at once, so they must agree there — declare `consistency(<theory>):` with one entry per clause pair (`_` for a pair `definition_consistency` closes)\n");
+
+    // each `_` entry proves its own pair; one shared certificate failed the second
+    ctx.okSilent(&.{ "check", "tests/cases/definition/consistency_pairs_distinct.b4m" });
+
+    // a pattern arm beside a guarded one speaks of one slot, and a vacuous pair meets every guard
+    ctx.okSilent(&.{ "check", "tests/cases/definition/consistency_mixed_pair.b4m" });
+
+    // a `discharge` restates its block's concluding step, so a guard that step met is met again
+    ctx.okSilent(&.{ "check", "tests/cases/accel/guard_in_discharged_conclusion_from_antecedent.b4m" });
+
+    // an implicit block's existence obligation already rules out disagreeing arms
+    ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");
+
     // -- `termination(<theory>):` on a RECURSIVE definition block ----------------------------
     //
     // What the checker GENERATES: `<f>Grounded`, a transcription of the recursive arm's call
@@ -251,18 +267,18 @@ pub fn addTests(
 
     // A HOLE named as the obligation is cited like any fact, so one stating the WRONG
     // obligation is reported with both sides, located at the `termination:` entry.
-    ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "tests/cases/definition/library-termination-hole/wrong.b4m:20:3: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall n: N; gGrounded(n)'\n");
+    ctx.fail(&.{ "check", "--draft", "--library", "tests/cases/definition/library-termination-hole" }, "tests/cases/definition/library-termination-hole/wrong.b4m:21:3: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall n: N; gGrounded(n)'\n");
 
     // The named theorem must STATE the obligation. A theorem that resolves and is true but says
     // something else settles nothing — and both sides are shown, since the author never wrote
     // the obligation. The block stages a citation of the entry, so plain `check` catches it.
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:21:27: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:25:27: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
 
     // A `lemma` may be named in `termination:`/`totality:` or on the right of a model's `<-`:
     // the block stages a citation of it (the model demands it), so it is PROVED, not excused —
     // a broken proof fails where it is written.
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:27:4: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:31:4: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_ok.b4m" });
     ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/model_lemma_bad.b4m:23:4: error: step claims 'forall a: Thing; combine(ZED, a) = a' but the axiom derives 'forall a: Thing; forall b: Thing; combine(a, b) = combine(b, a)'\n");
 

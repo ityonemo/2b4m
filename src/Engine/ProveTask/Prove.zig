@@ -907,6 +907,15 @@ fn processInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
     switch (step.body) {
         .claim => |c| {
             var e = self.elab(w);
+            // a `discharge`/`generalize` restates its block's conclusion, whose guards were
+            // met where it stood (`Known.closing`)
+            self.known.met.clearRetainingCapacity();
+            self.known.closing = null;
+            defer self.known.closing = null;
+            if (c.kind == .by and c.refs.len == 1) if (InternPool.RuleStr.of(c.rule.name)) |rule| switch (rule) {
+                .discharge, .generalize => self.known.closing = self.known.block_last.get((try self.resolveBlockRef(w, c.refs[0])).id),
+                else => {},
+            };
             const f = try e.requireProp(try e.elaborateExpr(c.formula), c.formula);
             const just = try self.lowerJustification(w, &e, kb, f.id, c);
             try self.settleMisses(&e, kb);
@@ -926,7 +935,10 @@ fn processInner(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
             }, f_source);
             // a PROVED step TEACHES its formula (and every conjunct of it) to the rest of its
             // block (appended first, so a step never discharges its own obligation).
-            try self.teachAll(&e, f.id, kb, @intCast(self.low_steps.items.len - 1));
+            const index: u32 = @intCast(self.low_steps.items.len - 1);
+            try self.teachAll(&e, f.id, kb, index);
+            try self.known.block_last.put(self.ta(), kb, index);
+            if (self.known.met.items.len > 0) try self.known.step_met.put(self.ta(), index, try self.ta().dupe(TermId, self.known.met.items));
         },
         .assume => |blk| {
             var e = self.elab(w);
@@ -1026,8 +1038,9 @@ fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
         // This is a pure RE-CHECK against the same visibility rule `requireKnown` uses
         // (`Known.lookup`'s ancestor-or-self test), so it discharges nothing that was not
         // already proved and visible — it just stops asking before the answer exists.
-        if (self.known.lookup(m.prop, kb)) |t| {
+        if (self.known.guardLookup(m.prop, kb)) |t| {
             if (t.step) |st| self.known.reachable.append(self.ta(), st) catch return error.OutOfMemory;
+            try self.known.met.append(self.ta(), m.prop);
             continue;
         }
         if (self.model != InternPool.Index.none and self.model != .universe) {
@@ -1049,7 +1062,14 @@ fn settleMisses(self: *Prove, e: *Elab, kb: kernel.BlockId) Error!void {
 fn teachAll(self: *Prove, e: *Elab, prop: TermId, block: kernel.BlockId, step: ?u32) Error!void {
     var members: std.ArrayList(TermId) = .empty;
     try e.conjuncts(prop, &members);
-    for (members.items) |m| try self.known.teach(self.ta(), m, block, step);
+    for (members.items) |m| {
+        try self.known.teach(self.ta(), m, block, step);
+        // a fact whose negation (or whose positive form) is already known makes the block
+        // contradictory: `Known.contradictory`
+        const node = self.pool.get(m);
+        const partner = if (node == .not) node.not else try self.pool.add(.{ .not = m });
+        if (self.known.lookup(partner, block) != null) try self.known.contradictory.put(self.ta(), block, {});
+    }
 }
 
 /// The kernel block most recently created by `newBlock` (the block a fix/assume/unpack opened).

@@ -104,13 +104,8 @@ JUDGE it against sources rather than assuming — that judgement is what settled
 An operation total and correct on its whole domain is likewise fine and needs no test:
 `sub` on ℤ, `prev` on ℤ/ℚ/ℝ.
 
-**Two traps, both paid for:**
+**A trap, paid for:**
 
-- **A guard in a DISCHARGED CONCLUSION must come from the ANTECEDENT.** The conclusion is
-  elaborated in the PARENT block, outside the `assume` that proves the guard, so it threads
-  through every `generalize`/`discharge` restatement. Where the guard is TOTAL (a partial
-  product of permutations is a permutation), derive it instead inside every `fix` and outside
-  every `assume` — that placement serves the whole nesting with no antecedent.
 - **A GUARD IS OWED PER SPELLING, not per value.** `factorial(add(n, g))`,
   `factorial(add(n, succ(g)))` and `factorial(succ(add(n, g)))` are one index written three
   ways, and each written form owes its own discharge — the obligation is matched on the TERM,
