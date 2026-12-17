@@ -6,9 +6,9 @@
 //
 // A SET IS A TERM, not a predicate: only an axiom or schema header may take a predicate
 // argument, so `isOpen` needs its set as a value. `PointSet` carries `member` and the open ball,
-// which is all an open-set argument reads. Set ALGEBRA — union, intersection, complement — and
-// EXTENSIONALITY come from modelling `std/set.b4m` at this sort, which a consumer wanting them
-// does; openness itself asks only whether a point lies in a set.
+// which is all an open-set argument reads, and is assumed EXTENSIONAL so that `ball` names one set.
+// Set ALGEBRA — union, intersection, complement — comes from modelling `std/set.b4m` at this sort,
+// which a consumer wanting it does; openness itself asks only whether a point lies in a set.
 //
 // WHAT IT IS FOR: `isOpen` plus `isDifferentiableAt` is holomorphy, the notion an analytic
 // continuation is characterised by.
@@ -41,6 +41,17 @@ pred member(p: Point, A: PointSet)
 oper ball(p: Point, r: Real) => PointSet
 
 definition ball(p, r): forall z: Point; member(z, ball(p, r)) iff lessThanReal(dist(z, p), r)
+  existence: thePointsWithinARadiusFormASet,
+  uniqueness: ballIsDetermined
+
+// `PointSet` is primitive, so what a set of points is comes from two assumptions: a set is its
+// members, and the points within a radius of a point are a set. `ball` is defined by both.
+axiom pointSetsWithTheSameMembersAreEqual:
+  forall A, B: PointSet; (forall z: Point; member(z, A) iff member(z, B)) -> A = B
+
+axiom thePointsWithinARadiusFormASet:
+  forall p: Point; forall r: Real; exists A: PointSet; forall z: Point;
+    member(z, A) iff lessThanReal(dist(z, p), r)
 
 // What this file proves:
 
@@ -62,6 +73,93 @@ definition isOpen(A):
        (forall z: Point; lessThanReal(dist(z, p), r) -> member(z, A)))
 
 // -- what a consumer needs ----------------------------------------------------------------------
+
+// `ball`'s UNIQUENESS obligation: two sets with the ball's members have the same members, so
+// extensionality makes them one.
+lemma ballIsDetermined:
+  forall p: Point; forall r: Real; forall A, B: PointSet;
+    (forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)) ->
+    (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) ->
+    A = B
+proof
+  @sets-are-their-members |
+    forall A, B: PointSet; (forall z: Point; member(z, A) iff member(z, B)) -> A = B
+    [by cite pointSetsWithTheSameMembersAreEqual]
+  @generalize-p |
+    fix p: Point {
+      @generalize-r |
+        fix r: Real {
+          @generalize-a |
+            fix A: PointSet {
+              @generalize-b |
+                fix B: PointSet {
+                  @given-a-is-the-ball |
+                    assume forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r) {
+                      @a-is-the-ball |
+                        forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)
+                        [by hypothesis given-a-is-the-ball]
+                      @given-b-is-the-ball |
+                        assume forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r) {
+                          @b-is-the-ball |
+                            forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)
+                            [by hypothesis given-b-is-the-ball]
+                          @generalize-z |
+                            fix z: Point {
+                              @a-at-z |
+                                member(z, A) iff lessThanReal(dist(z, p), r)
+                                [using specialize a-is-the-ball(z)]
+                              @b-at-z |
+                                member(z, B) iff lessThanReal(dist(z, p), r)
+                                [using specialize b-is-the-ball(z)]
+                              @conclusion-same-member-at-z |
+                                member(z, A) iff member(z, B)
+                                [using tautology a-at-z b-at-z]
+                            }
+                          @discharge-z |
+                            forall z: Point; member(z, A) iff member(z, B)
+                            [by generalize generalize-z]
+                          @conclusion-the-sets-are-equal |
+                            A = B
+                            [using specialize sets-are-their-members(A, B) discharge-z]
+                        }
+                      @b-the-ball-implies-equal |
+                        (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) -> A = B
+                        [by discharge given-b-is-the-ball]
+                    }
+                  @a-the-ball-implies-equal |
+                    (forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)) ->
+                    (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) ->
+                    A = B
+                    [by discharge given-a-is-the-ball]
+                }
+              @discharge-b |
+                forall B: PointSet;
+                  (forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)) ->
+                  (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) ->
+                  A = B
+                [by generalize generalize-b]
+            }
+          @discharge-a |
+            forall A, B: PointSet;
+              (forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)) ->
+              (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) ->
+              A = B
+            [by generalize generalize-a]
+        }
+      @discharge-r |
+        forall r: Real; forall A, B: PointSet;
+          (forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)) ->
+          (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) ->
+          A = B
+        [by generalize generalize-r]
+    }
+  @conclusion |
+    forall p: Point; forall r: Real; forall A, B: PointSet;
+      (forall z: Point; member(z, A) iff lessThanReal(dist(z, p), r)) ->
+      (forall z: Point; member(z, B) iff lessThanReal(dist(z, p), r)) ->
+      A = B
+    [by generalize generalize-p]
+qed
 
 // A POINT LIES IN ITS OWN BALL, when the radius is positive — its distance from itself is zero.
 theorem aPointIsInItsOwnBallOfPositiveRadius:
