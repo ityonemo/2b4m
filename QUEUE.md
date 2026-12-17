@@ -36,7 +36,7 @@ THE CHAIN:
   5b. the integral along a segment, and Goursat for it                     DONE
   6. a primitive on a closed convex region; it evaluates every integral    DONE
   6b. Cauchy's integral formula                                            DONE
-  7. geometric expansion of 1/(z-a) inside the formula => analytic        not started
+  7. geometric expansion of 1/(z-a) inside the formula => analytic        in progress
 
 WHERE THINGS LIVE. `std/real/vector.b4m` is the abstract normed real vector space at a `Value`
 carrier plus the Riemann integral over it: partitions and the mesh are real, summands and the
@@ -80,6 +80,23 @@ The proof finds an antiderivative, in two parts:
     in the disc (`std/complex/goursat/punctured.b4m`). The circle closes, so its change is zero
   - `exp(u) / (exp(u) + c)` is the derivative of a logarithm that gains `2 pi i` over a period
     (`std/complex/exp/shifted-logarithm.b4m`). With `c = a - w`, `f(w)` times it is the rest
+
+HOW STEP 7 GOES. On the circle `z = center + exp(u)`, write `E = exp(u)` and `d = w - center`. The finite
+geometric sum is exact:
+
+    E / (E - d) = sum over n < N of d^n / E^n  +  (d / E)^N * E / (E - d)
+
+so the formula's integrand `f(z) E / (z - w)` is `sum over n < N of d^n g_n(u)`, with `g_n(u) = f(z) / E^n`
+independent of `w`, plus a remainder whose modulus is at most `M t^N r / (r - |d|)`, where `M` bounds
+`|f|` on the circle and `t = |d| / r < 1`. The ML bound makes the remainder's integral at most a
+constant times `t^N`, so the partial sums of `d^n (integral of g_n) / (2 pi i)` converge to `f(w)`. No
+sum and integral are interchanged; only finitely many integrals are ever added.
+
+  7a. `integratesAlong` of a sum, of a constant multiple, and of a finite sum
+  7b. a function continuous along a segment is bounded there (`aLocalPropertyHoldsOnTheInterval`)
+  7c. the remainder identity above
+  7d. the theorem: differentiable on a disc of radius `R` => on each smaller disc, a power series
+      whose coefficients do not depend on the point
 
 Whether the segment integral agrees with `contourIntegratesTo` (`std/complex/contour.b4m`) is a
 separate theorem. Nothing in this chain needs it. The scaling half of `integratesTo`'s linearity exists for a NONZERO
