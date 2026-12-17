@@ -710,8 +710,12 @@ the block's other parameters.
 
 #### What the obligations do NOT cover
 
-An `oper` block that satisfies all four cannot be unsound: its clause is an EQUATION, with no
-propositional structure to negate. A `pred` block is different —
+The obligations are checked one definition at a time. Definitions that refer to each other
+(`a(x) = next(b(x))` with `b(x) = a(x)`) owe nothing for the cycle and can be inconsistent, so
+checking that is the reader's part: `--axioms` discloses each definition a result rests on.
+
+On its own, an `oper` or `const` block that satisfies all four cannot be unsound: its clause is
+an EQUATION, with no propositional structure to negate. A `pred` block is different —
 `pred q(n): q(n) iff (not q(n)).` is recursive, so it owes `termination:`, whose generated
 predicate is unprovable; but discharged by an assumed fact (a cited `hole`), it proves
 `q(c) and not q(c)`, and `--axioms` lists only the definition (PAINPOINTS 16g). That is NEGATIVE

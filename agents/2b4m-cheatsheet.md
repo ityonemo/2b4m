@@ -522,7 +522,9 @@ termination check.
 - **NOT `macro`**, which is a macro: invisible to the kernel, so uncitable, un-model-mappable,
   and unusable where a symbol is required.
 - `--axioms` marks a clause `— DEFINITION`; `--library` still fails on an unused one.
-- An `oper` block meeting all four cannot be unsound. A `pred` can:
+- The obligations see one definition at a time: a cycle through several is unchecked and can be
+  inconsistent; `--axioms` discloses the definitions for the reader to judge.
+- On its own, an `oper`/`const` block meeting all four cannot be unsound. A `pred` can:
   `pred q(n): q(n) iff (not q(n)).` proves `q(c) and not q(c)`.
 
 ## Declaration keywords — one-liners; detail at `### KEYWORD: <name>` in GUIDE.md
