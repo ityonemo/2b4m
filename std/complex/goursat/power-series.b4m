@@ -39,6 +39,7 @@ oper powerAtNatural = complex.powerAtNatural
 oper apply = complex.apply
 oper pointAlong = complex.pointAlong
 oper term = complex.term
+oper sumUpTo = complex.sumUpTo
 
 pred lessOrEqualReal = real.lessOrEqual
 pred nonzero = complex.nonzero
@@ -49,8 +50,22 @@ pred isIntegrableAlong = complex.isIntegrableAlong
 
 // the end of the segment from `fromReal(log_radius)` whose image under `center + exp(u)` is the circle of radius
 // `exp(log_radius)`, once round
-
 define turnEnd(log_radius) = add(fromReal(log_radius), fullTurn())
+
+// the gap from `w` to the point `center + exp(x)` of the circle
+
+define circleGap(center, w, x) = sub(add(center, exp(x)), w)
+
+// the `n`th coefficient integrand at `x`
+
+define coefficientIntegrandAt(f, center, x, n) =
+  mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))
+
+// Cauchy's integrand at `x` times the `n`th power of `(w - center) exp(-x)`: what is left after `n` terms
+
+define remainderAt(f, center, w, x, n) =
+  mul(mul(mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))), exp(x)),
+    powerAtNatural(mul(sub(w, center), exp(neg(x))), n))
 
 // The point `center + exp(u)` of the circle moves continuously with `u`: it is a shift of the exponential.
 lemma theCirclePathIsContinuous:
@@ -1362,5 +1377,912 @@ proof
          (forall x: Complex;
             apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
          integratesAlong(g, fromReal(log_radius), turnEnd(log_radius), mul(fullTurn(), term(c, n))))
+    [by generalize generalize-f]
+qed
+
+// THE REMAINDER INTEGRATES TO THE GAP between `f(w)` and the partial sum, times a full turn. By induction on the
+// number of terms: with none taken the remainder is Cauchy's integrand, and taking the next term subtracts
+// `(w - center)^n` times the `n`th coefficient integrand, whose integral is a full turn of the coefficient.
+lemma theRemainderIntegratesToTheGap:
+  forall f: Fn; forall center, w: Complex; forall log_radius: Real; forall c, s: Series;
+    (forall n: Nat; forall g: Fn;
+       (forall x: Complex; apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+       integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+         mul(fullTurn(), term(c, n)))) ->
+    (forall n: Nat; term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+    (forall integrand: Fn;
+       (forall x: Complex;
+          nonzero(circleGap(center, w, x)) ->
+          apply(integrand, x) =
+            mul(mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))), exp(x))) ->
+       integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+         mul(fullTurn(), apply(f, w)))) ->
+    (forall n: Nat; forall remainder: Fn;
+       (forall x: Complex;
+          nonzero(circleGap(center, w, x)) ->
+          apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+       integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+         mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+proof
+  @the-zeroth-power-is-one |
+    forall a: Complex; powerAtNatural(a, ZERO_NAT) = ONE
+    [using import(complex) powerAtNaturalZero]
+  @a-power-steps-up |
+    forall a: Complex; forall n: Nat; powerAtNatural(a, succ(n)) = mul(powerAtNatural(a, n), a)
+    [using import(complex) powerAtNaturalSucc]
+  @a-power-of-a-product |
+    forall a, b: Complex; forall n: Nat;
+      powerAtNatural(mul(a, b), n) = mul(powerAtNatural(a, n), powerAtNatural(b, n))
+    [using import(complex) powerAtNaturalOfProduct]
+  @exponentials-multiply |
+    forall z, w: Complex; mul(exp(w), exp(z)) = exp(add(z, w))
+    [using import(complex) theExponentialIsMultiplicative]
+  @the-exponential-at-zero |
+    exp(ZERO) = ONE
+    [using import(complex) theExponentialAtZeroIsOne]
+  @itself-over |
+    forall z: Complex; nonzero(z) -> mul(recip(z), z) = ONE
+    [using import(complex) recipMulLeft]
+  @the-empty-sum |
+    forall s: Series; sumUpTo(s, ZERO_NAT) = ZERO
+    [using import(complex) theEmptySumIsZero]
+  @a-partial-sum-steps-up |
+    forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+    [using import(complex) aPartialSumAppendsTheNextTerm]
+  @integrals-of-sums |
+    forall f, g, h: Fn; forall p, q, integral_f, integral_g: Complex;
+      (forall z: Complex; apply(h, z) = add(apply(f, z), apply(g, z))) ->
+      integratesAlong(f, p, q, integral_f) ->
+      integratesAlong(g, p, q, integral_g) ->
+      integratesAlong(h, p, q, add(integral_f, integral_g))
+    [using import(complex) anIntegralOfASumIsTheSumOfTheIntegrals]
+  @integrals-of-multiples |
+    forall f, h: Fn; forall p, q, constant, value: Complex;
+      (forall z: Complex; apply(h, z) = mul(constant, apply(f, z))) ->
+      integratesAlong(f, p, q, value) ->
+      integratesAlong(h, p, q, mul(constant, value))
+    [using import(complex) anIntegralOfAMultipleIsTheMultipleOfTheIntegral]
+  @times-one |
+    forall z1: Complex; mul(z1, ONE) = z1
+    [using polynomial_quantified(complex)]
+  @the-ratio-factors |
+    forall z1, z2, z3, z4, z5, z6, z7: Complex;
+      add(mul(mul(mul(z1, z2), z3), mul(mul(z4, z5), mul(z6, z7))), mul(z4, mul(z1, z5))) =
+        mul(mul(z1, mul(z4, z5)), add(mul(mul(z2, z6), mul(z7, z3)), ONE))
+    [using polynomial_quantified(complex)]
+  @a-product-splits-at-the-gap |
+    forall z1, z2, z3, z4: Complex;
+      mul(z1, z2) = add(mul(z1, sub(add(z3, z2), z4)), mul(z1, sub(z4, z3)))
+    [using polynomial_quantified(complex)]
+  @the-one-moves-to-the-front |
+    forall z1, z2: Complex; mul(z1, add(mul(z2, ONE), ONE)) = mul(z1, add(ONE, z2))
+    [using polynomial_quantified(complex)]
+  @the-factors-regroup |
+    forall z1, z2, z3, z4, z5: Complex;
+      mul(mul(z1, mul(z2, z3)), mul(z4, z5)) = mul(mul(mul(z1, z4), z5), mul(z2, z3))
+    [using polynomial_quantified(complex)]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-center |
+        fix center: Complex {
+          @generalize-w |
+            fix w: Complex {
+              @generalize-log-radius |
+                fix log_radius: Real {
+                  @generalize-c |
+                    fix c: Series {
+                      @generalize-s |
+                        fix s: Series {
+                          @given-the-coefficients |
+                            assume forall n: Nat; forall g: Fn;
+                                (forall x: Complex;
+                                   apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                                integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                  mul(fullTurn(), term(c, n))) {
+                              @the-coefficients |
+                                forall n: Nat; forall g: Fn;
+                                  (forall x: Complex;
+                                     apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                                  integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                    mul(fullTurn(), term(c, n)))
+                                [by hypothesis given-the-coefficients]
+                              @given-the-terms |
+                                assume forall n: Nat;
+                                    term(s, n) =
+                                      mul(term(c, n), powerAtNatural(sub(w, center), n)) {
+                                  @the-terms |
+                                    forall n: Nat;
+                                      term(s, n) =
+                                        mul(term(c, n), powerAtNatural(sub(w, center), n))
+                                    [by hypothesis given-the-terms]
+                                  @given-cauchys-formula |
+                                    assume forall integrand: Fn;
+                                        (forall x: Complex;
+                                           nonzero(circleGap(center, w, x)) ->
+                                           apply(integrand, x) =
+                                             mul(
+                                               mul(apply(f, add(center, exp(x))),
+                                                 recip(circleGap(center, w, x))), exp(x))) ->
+                                        integratesAlong(integrand, fromReal(log_radius),
+                                          turnEnd(log_radius), mul(fullTurn(), apply(f, w))) {
+                                      @cauchys-formula |
+                                        forall integrand: Fn;
+                                          (forall x: Complex;
+                                             nonzero(circleGap(center, w, x)) ->
+                                             apply(integrand, x) =
+                                               mul(
+                                                 mul(apply(f, add(center, exp(x))),
+                                                   recip(circleGap(center, w, x))), exp(x))) ->
+                                          integratesAlong(integrand, fromReal(log_radius),
+                                            turnEnd(log_radius), mul(fullTurn(), apply(f, w)))
+                                        [by hypothesis given-cauchys-formula]
+                                      // base case:
+                                      @generalize-remainder |
+                                        fix remainder: Fn {
+                                          @given-the-first-remainder |
+                                            assume forall x: Complex;
+                                                nonzero(circleGap(center, w, x)) ->
+                                                apply(remainder, x) =
+                                                  remainderAt(f, center, w, x, ZERO_NAT) {
+                                              @first-remainder-values |
+                                                forall x: Complex;
+                                                  nonzero(circleGap(center, w, x)) ->
+                                                  apply(remainder, x) = remainderAt(f, center, w, x, ZERO_NAT)
+                                                [by hypothesis given-the-first-remainder]
+                                              @generalize-x |
+                                                fix x: Complex {
+                                                  @given-the-gap-is-nonzero |
+                                                    assume nonzero(circleGap(center, w, x)) {
+                                                      @the-gap-is-nonzero |
+                                                        nonzero(circleGap(center, w, x))
+                                                        [by hypothesis given-the-gap-is-nonzero]
+                                                      @the-first-remainder-at-x |
+                                                        apply(remainder, x) = remainderAt(f, center, w, x, ZERO_NAT)
+                                                        [using specialize first-remainder-values(x)
+                                                          the-gap-is-nonzero]
+                                                      @the-power-is-one |
+                                                        powerAtNatural(mul(sub(w, center), exp(neg(x))), ZERO_NAT) =
+                                                          ONE
+                                                        [using specialize the-zeroth-power-is-one(
+                                                          mul(sub(w, center), exp(neg(x))))]
+                                                      @the-first-remainder-at-x-times-one |
+                                                        apply(remainder, x) =
+                                                          mul(
+                                                            mul(
+                                                              mul(apply(f, add(center, exp(x))),
+                                                                recip(circleGap(center, w, x))), exp(x)), ONE)
+                                                        [by rewrite the-power-is-one the-first-remainder-at-x]
+                                                      @times-one-drops |
+                                                        mul(
+                                                          mul(
+                                                            mul(apply(f, add(center, exp(x))),
+                                                              recip(circleGap(center, w, x))), exp(x)), ONE) =
+                                                          mul(
+                                                            mul(apply(f, add(center, exp(x))),
+                                                              recip(circleGap(center, w, x))), exp(x))
+                                                        [using specialize times-one(
+                                                          mul(
+                                                            mul(apply(f, add(center, exp(x))),
+                                                              recip(circleGap(center, w, x))), exp(x)))]
+                                                      @conclusion-the-first-remainder-is-cauchys-integrand-at-x |
+                                                        apply(remainder, x) =
+                                                          mul(
+                                                            mul(apply(f, add(center, exp(x))),
+                                                              recip(circleGap(center, w, x))), exp(x))
+                                                        [using chain the-first-remainder-at-x-times-one
+                                                          times-one-drops]
+                                                    }
+                                                  @a-nonzero-gap-gives-cauchys-integrand |
+                                                    nonzero(circleGap(center, w, x)) ->
+                                                    apply(remainder, x) =
+                                                      mul(
+                                                        mul(apply(f, add(center, exp(x))),
+                                                          recip(circleGap(center, w, x))), exp(x))
+                                                    [by discharge given-the-gap-is-nonzero]
+                                                }
+                                              @the-first-remainder-is-cauchys-integrand |
+                                                forall x: Complex;
+                                                  nonzero(circleGap(center, w, x)) ->
+                                                  apply(remainder, x) =
+                                                    mul(
+                                                      mul(apply(f, add(center, exp(x))),
+                                                        recip(circleGap(center, w, x))), exp(x))
+                                                [by generalize generalize-x]
+                                              @the-first-remainder-integrates-to-a-turn-of-f |
+                                                integratesAlong(remainder, fromReal(log_radius),
+                                                  turnEnd(log_radius), mul(fullTurn(), apply(f, w)))
+                                                [using specialize cauchys-formula(remainder)
+                                                  the-first-remainder-is-cauchys-integrand]
+                                              @the-empty-sum-here |
+                                                sumUpTo(s, ZERO_NAT) = ZERO
+                                                [using specialize the-empty-sum(s)]
+                                              @taking-nothing-away |
+                                                mul(fullTurn(), sub(apply(f, w), ZERO)) =
+                                                  mul(fullTurn(), apply(f, w))
+                                                [using polynomial(complex)]
+                                              @the-first-gap |
+                                                mul(fullTurn(), sub(apply(f, w), sumUpTo(s, ZERO_NAT))) =
+                                                  mul(fullTurn(), apply(f, w))
+                                                [by rewrite the-empty-sum-here taking-nothing-away]
+                                              @conclusion-the-first-remainder-integrates-to-the-gap |
+                                                integratesAlong(remainder, fromReal(log_radius),
+                                                  turnEnd(log_radius),
+                                                  mul(fullTurn(), sub(apply(f, w), sumUpTo(s, ZERO_NAT))))
+                                                [by rewrite the-first-gap
+                                                  the-first-remainder-integrates-to-a-turn-of-f]
+                                            }
+                                          @the-first-remainder-values-imply-the-gap |
+                                            (forall x: Complex;
+                                               nonzero(circleGap(center, w, x)) ->
+                                               apply(remainder, x) =
+                                                 remainderAt(f, center, w, x, ZERO_NAT)) ->
+                                            integratesAlong(remainder, fromReal(log_radius),
+                                              turnEnd(log_radius),
+                                              mul(fullTurn(), sub(apply(f, w), sumUpTo(s, ZERO_NAT))))
+                                            [by discharge given-the-first-remainder]
+                                        }
+                                      @base-case |
+                                        forall remainder: Fn;
+                                          (forall x: Complex;
+                                             nonzero(circleGap(center, w, x)) ->
+                                             apply(remainder, x) =
+                                               remainderAt(f, center, w, x, ZERO_NAT)) ->
+                                          integratesAlong(remainder, fromReal(log_radius),
+                                            turnEnd(log_radius),
+                                            mul(fullTurn(), sub(apply(f, w), sumUpTo(s, ZERO_NAT))))
+                                        [by generalize generalize-remainder]
+                                      // inductive step:
+                                      @induction-step |
+                                        fix k: Nat {
+                                          @given-inductive-hypothesis |
+                                            assume forall remainder: Fn;
+                                                (forall x: Complex;
+                                                   nonzero(circleGap(center, w, x)) ->
+                                                   apply(remainder, x) = remainderAt(f, center, w, x, k)) ->
+                                                integratesAlong(remainder, fromReal(log_radius),
+                                                  turnEnd(log_radius),
+                                                  mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k)))) {
+                                              @inductive-hypothesis |
+                                                forall remainder: Fn;
+                                                  (forall x: Complex;
+                                                     nonzero(circleGap(center, w, x)) ->
+                                                     apply(remainder, x) = remainderAt(f, center, w, x, k)) ->
+                                                  integratesAlong(remainder, fromReal(log_radius),
+                                                    turnEnd(log_radius),
+                                                    mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))))
+                                                [by hypothesis given-inductive-hypothesis]
+                                              @generalize-remainder2 |
+                                                fix remainder2: Fn {
+                                                  @given-the-next-remainder |
+                                                    assume forall x: Complex;
+                                                        nonzero(circleGap(center, w, x)) ->
+                                                        apply(remainder2, x) =
+                                                          remainderAt(f, center, w, x, succ(k)) {
+                                                      @next-remainder-values |
+                                                        forall x: Complex;
+                                                          nonzero(circleGap(center, w, x)) ->
+                                                          apply(remainder2, x) = remainderAt(f, center, w, x, succ(k))
+                                                        [by hypothesis given-the-next-remainder]
+                                                      @a-coefficient-integrand-exists |
+                                                        exists g: Fn; forall z: Complex;
+                                                          apply(g, z) = coefficientIntegrandAt(f, center, z, k)
+                                                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                          (fun z: Complex =>
+                                                             coefficientIntegrandAt(f, center, z, k)))]
+                                                      @with-the-coefficient-integrand |
+                                                        unpack g: Fn from a-coefficient-integrand-exists {
+                                                          @g-values |
+                                                            forall z: Complex;
+                                                              apply(g, z) = coefficientIntegrandAt(f, center, z, k)
+                                                            [by hypothesis with-the-coefficient-integrand]
+                                                          @g-integrates-to-a-turn-of-the-coefficient |
+                                                            integratesAlong(g, fromReal(log_radius),
+                                                              turnEnd(log_radius), mul(fullTurn(), term(c, k)))
+                                                            [using specialize the-coefficients(k, g) g-values]
+                                                          @a-taken-term-exists |
+                                                            exists h: Fn; forall z: Complex;
+                                                              apply(h, z) =
+                                                                mul(neg(powerAtNatural(sub(w, center), k)), apply(g, z))
+                                                            [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                              (fun z: Complex =>
+                                                                 mul(neg(powerAtNatural(sub(w, center), k)), apply(g, z))))]
+                                                          @with-the-taken-term |
+                                                            unpack h: Fn from a-taken-term-exists {
+                                                              @h-values |
+                                                                forall z: Complex;
+                                                                  apply(h, z) =
+                                                                    mul(neg(powerAtNatural(sub(w, center), k)), apply(g, z))
+                                                                [by hypothesis with-the-taken-term]
+                                                              @h-integrates |
+                                                                integratesAlong(h, fromReal(log_radius),
+                                                                  turnEnd(log_radius),
+                                                                  mul(neg(powerAtNatural(sub(w, center), k)),
+                                                                    mul(fullTurn(), term(c, k))))
+                                                                [using specialize integrals-of-multiples(g, h,
+                                                                  fromReal(log_radius), turnEnd(log_radius),
+                                                                  neg(powerAtNatural(sub(w, center), k)),
+                                                                  mul(fullTurn(), term(c, k))) h-values
+                                                                  g-integrates-to-a-turn-of-the-coefficient]
+                                                              @a-previous-remainder-exists |
+                                                                exists previous: Fn; forall z: Complex;
+                                                                  apply(previous, z) =
+                                                                    add(apply(remainder2, z),
+                                                                      mul(powerAtNatural(sub(w, center), k), apply(g, z)))
+                                                                [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                                                  (fun z: Complex =>
+                                                                     add(apply(remainder2, z),
+                                                                       mul(powerAtNatural(sub(w, center), k), apply(g, z)))))]
+                                                              @with-the-previous-remainder |
+                                                                unpack previous: Fn from a-previous-remainder-exists {
+                                                                  @previous-values |
+                                                                    forall z: Complex;
+                                                                      apply(previous, z) =
+                                                                        add(apply(remainder2, z),
+                                                                          mul(powerAtNatural(sub(w, center), k), apply(g, z)))
+                                                                    [by hypothesis with-the-previous-remainder]
+                                                                  // the previous remainder has the previous form off the puncture
+                                                                  @generalize-x |
+                                                                    fix x: Complex {
+                                                                      @given-the-gap-is-nonzero |
+                                                                        assume nonzero(circleGap(center, w, x)) {
+                                                                          @the-gap-is-nonzero |
+                                                                            nonzero(circleGap(center, w, x))
+                                                                            [by hypothesis given-the-gap-is-nonzero]
+                                                                          @the-previous-at-x |
+                                                                            apply(previous, x) =
+                                                                              add(apply(remainder2, x),
+                                                                                mul(powerAtNatural(sub(w, center), k), apply(g, x)))
+                                                                            [using specialize previous-values(x)]
+                                                                          @the-next-remainder-at-x |
+                                                                            apply(remainder2, x) = remainderAt(f, center, w, x, succ(k))
+                                                                            [using specialize next-remainder-values(x)
+                                                                              the-gap-is-nonzero]
+                                                                          @g-at-x |
+                                                                            apply(g, x) = coefficientIntegrandAt(f, center, x, k)
+                                                                            [using specialize g-values(x)]
+                                                                          @the-previous-at-x-expanded |
+                                                                            apply(previous, x) =
+                                                                              add(remainderAt(f, center, w, x, succ(k)),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  coefficientIntegrandAt(f, center, x, k)))
+                                                                            [using simplify the-previous-at-x the-next-remainder-at-x
+                                                                              g-at-x]
+                                                                          @the-ratio-steps-up |
+                                                                            powerAtNatural(mul(sub(w, center), exp(neg(x))), succ(k)) =
+                                                                              mul(powerAtNatural(mul(sub(w, center), exp(neg(x))), k),
+                                                                                mul(sub(w, center), exp(neg(x))))
+                                                                            [using specialize a-power-steps-up(
+                                                                              mul(sub(w, center), exp(neg(x))), k)]
+                                                                          @the-ratio-power-splits |
+                                                                            powerAtNatural(mul(sub(w, center), exp(neg(x))), k) =
+                                                                              mul(powerAtNatural(sub(w, center), k),
+                                                                                powerAtNatural(exp(neg(x)), k))
+                                                                            [using specialize a-power-of-a-product(sub(w, center),
+                                                                              exp(neg(x)), k)]
+                                                                          @the-previous-at-x-in-powers |
+                                                                            apply(previous, x) =
+                                                                              add(
+                                                                                mul(
+                                                                                  mul(
+                                                                                    mul(apply(f, add(center, exp(x))),
+                                                                                      recip(circleGap(center, w, x))), exp(x)),
+                                                                                  mul(
+                                                                                    mul(powerAtNatural(sub(w, center), k),
+                                                                                      powerAtNatural(exp(neg(x)), k)),
+                                                                                    mul(sub(w, center), exp(neg(x))))),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  mul(apply(f, add(center, exp(x))),
+                                                                                    powerAtNatural(exp(neg(x)), k))))
+                                                                            [using simplify the-previous-at-x-expanded
+                                                                              the-ratio-steps-up the-ratio-power-splits]
+                                                                          @the-previous-at-x-factored |
+                                                                            add(
+                                                                              mul(
+                                                                                mul(
+                                                                                  mul(apply(f, add(center, exp(x))),
+                                                                                    recip(circleGap(center, w, x))), exp(x)),
+                                                                                mul(
+                                                                                  mul(powerAtNatural(sub(w, center), k),
+                                                                                    powerAtNatural(exp(neg(x)), k)),
+                                                                                  mul(sub(w, center), exp(neg(x))))),
+                                                                              mul(powerAtNatural(sub(w, center), k),
+                                                                                mul(apply(f, add(center, exp(x))),
+                                                                                  powerAtNatural(exp(neg(x)), k)))) =
+                                                                              mul(
+                                                                                mul(apply(f, add(center, exp(x))),
+                                                                                  mul(powerAtNatural(sub(w, center), k),
+                                                                                    powerAtNatural(exp(neg(x)), k))),
+                                                                                add(
+                                                                                  mul(mul(recip(circleGap(center, w, x)), sub(w, center)),
+                                                                                    mul(exp(neg(x)), exp(x))), ONE))
+                                                                            [using specialize the-ratio-factors(
+                                                                              apply(f, add(center, exp(x))),
+                                                                              recip(circleGap(center, w, x)), exp(x),
+                                                                              powerAtNatural(sub(w, center), k),
+                                                                              powerAtNatural(exp(neg(x)), k), sub(w, center),
+                                                                              exp(neg(x)))]
+                                                                          @the-exponentials-meet |
+                                                                            mul(exp(neg(x)), exp(x)) = exp(add(x, neg(x)))
+                                                                            [using specialize exponentials-multiply(x, neg(x))]
+                                                                          @the-exponents-cancel |
+                                                                            add(x, neg(x)) = ZERO
+                                                                            [using polynomial(complex)]
+                                                                          @the-exponentials-cancel |
+                                                                            mul(exp(neg(x)), exp(x)) = ONE
+                                                                            [using chain the-exponentials-meet the-exponents-cancel
+                                                                              the-exponential-at-zero]
+                                                                          @the-previous-at-x-simplified |
+                                                                            apply(previous, x) =
+                                                                              mul(
+                                                                                mul(apply(f, add(center, exp(x))),
+                                                                                  mul(powerAtNatural(sub(w, center), k),
+                                                                                    powerAtNatural(exp(neg(x)), k))),
+                                                                                add(
+                                                                                  mul(mul(recip(circleGap(center, w, x)), sub(w, center)),
+                                                                                    ONE), ONE))
+                                                                            [using chain the-previous-at-x-in-powers
+                                                                              the-previous-at-x-factored the-exponentials-cancel]
+                                                                          @the-reciprocal-cancels-the-gap |
+                                                                            mul(recip(circleGap(center, w, x)),
+                                                                              circleGap(center, w, x)) =
+                                                                              ONE
+                                                                            [using specialize itself-over(circleGap(center, w, x))
+                                                                              the-gap-is-nonzero]
+                                                                          @the-exponential-splits |
+                                                                            mul(recip(circleGap(center, w, x)), exp(x)) =
+                                                                              add(
+                                                                                mul(recip(circleGap(center, w, x)),
+                                                                                  circleGap(center, w, x)),
+                                                                                mul(recip(circleGap(center, w, x)), sub(w, center)))
+                                                                            [using specialize a-product-splits-at-the-gap(
+                                                                              recip(circleGap(center, w, x)), exp(x), center, w)]
+                                                                          @the-exponential-over-the-gap |
+                                                                            mul(recip(circleGap(center, w, x)), exp(x)) =
+                                                                              add(ONE,
+                                                                                mul(recip(circleGap(center, w, x)), sub(w, center)))
+                                                                            [by rewrite the-reciprocal-cancels-the-gap
+                                                                              the-exponential-splits]
+                                                                          @the-sum-reorders |
+                                                                            mul(
+                                                                              mul(apply(f, add(center, exp(x))),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  powerAtNatural(exp(neg(x)), k))),
+                                                                              add(
+                                                                                mul(mul(recip(circleGap(center, w, x)), sub(w, center)),
+                                                                                  ONE), ONE)) =
+                                                                              mul(
+                                                                                mul(apply(f, add(center, exp(x))),
+                                                                                  mul(powerAtNatural(sub(w, center), k),
+                                                                                    powerAtNatural(exp(neg(x)), k))),
+                                                                                add(ONE,
+                                                                                  mul(recip(circleGap(center, w, x)), sub(w, center))))
+                                                                            [using specialize the-one-moves-to-the-front(
+                                                                              mul(apply(f, add(center, exp(x))),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  powerAtNatural(exp(neg(x)), k))),
+                                                                              mul(recip(circleGap(center, w, x)), sub(w, center)))]
+                                                                          @the-previous-regroups |
+                                                                            mul(
+                                                                              mul(apply(f, add(center, exp(x))),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  powerAtNatural(exp(neg(x)), k))),
+                                                                              mul(recip(circleGap(center, w, x)), exp(x))) =
+                                                                              mul(
+                                                                                mul(
+                                                                                  mul(apply(f, add(center, exp(x))),
+                                                                                    recip(circleGap(center, w, x))), exp(x)),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  powerAtNatural(exp(neg(x)), k)))
+                                                                            [using specialize the-factors-regroup(
+                                                                              apply(f, add(center, exp(x))),
+                                                                              powerAtNatural(sub(w, center), k),
+                                                                              powerAtNatural(exp(neg(x)), k),
+                                                                              recip(circleGap(center, w, x)), exp(x))]
+                                                                          @the-previous-form |
+                                                                            mul(
+                                                                              mul(apply(f, add(center, exp(x))),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  powerAtNatural(exp(neg(x)), k))),
+                                                                              add(ONE,
+                                                                                mul(recip(circleGap(center, w, x)), sub(w, center)))) =
+                                                                              mul(
+                                                                                mul(
+                                                                                  mul(apply(f, add(center, exp(x))),
+                                                                                    recip(circleGap(center, w, x))), exp(x)),
+                                                                                mul(powerAtNatural(sub(w, center), k),
+                                                                                  powerAtNatural(exp(neg(x)), k)))
+                                                                            [by rewrite the-exponential-over-the-gap
+                                                                              the-previous-regroups]
+                                                                          @conclusion-the-previous-has-the-previous-form-at-x |
+                                                                            apply(previous, x) = remainderAt(f, center, w, x, k)
+                                                                            [using chain the-previous-at-x-simplified the-sum-reorders
+                                                                              the-previous-form the-ratio-power-splits]
+                                                                        }
+                                                                      @a-nonzero-gap-gives-the-previous-form |
+                                                                        nonzero(circleGap(center, w, x)) ->
+                                                                        apply(previous, x) = remainderAt(f, center, w, x, k)
+                                                                        [by discharge given-the-gap-is-nonzero]
+                                                                    }
+                                                                  @the-previous-has-the-previous-form |
+                                                                    forall x: Complex;
+                                                                      nonzero(circleGap(center, w, x)) ->
+                                                                      apply(previous, x) = remainderAt(f, center, w, x, k)
+                                                                    [by generalize generalize-x]
+                                                                  @the-previous-integrates-to-the-previous-gap |
+                                                                    integratesAlong(previous, fromReal(log_radius),
+                                                                      turnEnd(log_radius),
+                                                                      mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))))
+                                                                    [using specialize inductive-hypothesis(previous)
+                                                                      the-previous-has-the-previous-form]
+                                                                  // the next remainder is the previous one less the taken term, everywhere
+                                                                  @generalize-x2 |
+                                                                    fix x2: Complex {
+                                                                      @the-previous-at-x2 |
+                                                                        apply(previous, x2) =
+                                                                          add(apply(remainder2, x2),
+                                                                            mul(powerAtNatural(sub(w, center), k), apply(g, x2)))
+                                                                        [using specialize previous-values(x2)]
+                                                                      @h-at-x2 |
+                                                                        apply(h, x2) =
+                                                                          mul(neg(powerAtNatural(sub(w, center), k)), apply(g, x2))
+                                                                        [using specialize h-values(x2)]
+                                                                      @the-sum-at-x2 |
+                                                                        add(
+                                                                          add(apply(remainder2, x2),
+                                                                            mul(powerAtNatural(sub(w, center), k), apply(g, x2))),
+                                                                          mul(neg(powerAtNatural(sub(w, center), k)), apply(g, x2))) =
+                                                                          apply(remainder2, x2)
+                                                                        [using polynomial(complex)]
+                                                                      @conclusion-the-next-remainder-splits-at-x2 |
+                                                                        apply(remainder2, x2) =
+                                                                          add(apply(previous, x2), apply(h, x2))
+                                                                        [using simplify the-sum-at-x2 the-previous-at-x2 h-at-x2]
+                                                                    }
+                                                                  @the-next-remainder-splits |
+                                                                    forall z: Complex;
+                                                                      apply(remainder2, z) = add(apply(previous, z), apply(h, z))
+                                                                    [by generalize generalize-x2]
+                                                                  @the-next-remainder-integrates |
+                                                                    integratesAlong(remainder2, fromReal(log_radius),
+                                                                      turnEnd(log_radius),
+                                                                      add(mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))),
+                                                                        mul(neg(powerAtNatural(sub(w, center), k)),
+                                                                          mul(fullTurn(), term(c, k)))))
+                                                                    [using specialize integrals-of-sums(previous, h, remainder2,
+                                                                      fromReal(log_radius), turnEnd(log_radius),
+                                                                      mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))),
+                                                                      mul(neg(powerAtNatural(sub(w, center), k)),
+                                                                        mul(fullTurn(), term(c, k)))) the-next-remainder-splits
+                                                                      the-previous-integrates-to-the-previous-gap h-integrates]
+                                                                  @the-next-partial-sum |
+                                                                    sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))
+                                                                    [using specialize a-partial-sum-steps-up(s, k)]
+                                                                  @the-next-term |
+                                                                    term(s, k) =
+                                                                      mul(term(c, k), powerAtNatural(sub(w, center), k))
+                                                                    [using specialize the-terms(k)]
+                                                                  @the-gaps-agree-in-terms |
+                                                                    add(mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))),
+                                                                      mul(neg(powerAtNatural(sub(w, center), k)),
+                                                                        mul(fullTurn(), term(c, k)))) =
+                                                                      mul(fullTurn(),
+                                                                        sub(apply(f, w),
+                                                                          add(sumUpTo(s, k),
+                                                                            mul(term(c, k), powerAtNatural(sub(w, center), k)))))
+                                                                    [using polynomial(complex)]
+                                                                  @the-gaps-agree |
+                                                                    add(mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))),
+                                                                      mul(neg(powerAtNatural(sub(w, center), k)),
+                                                                        mul(fullTurn(), term(c, k)))) =
+                                                                      mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k))))
+                                                                    [using simplify the-gaps-agree-in-terms the-next-partial-sum
+                                                                      the-next-term]
+                                                                  @conclusion-the-next-remainder-integrates-to-the-gap-here |
+                                                                    integratesAlong(remainder2, fromReal(log_radius),
+                                                                      turnEnd(log_radius),
+                                                                      mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k)))))
+                                                                    [by rewrite the-gaps-agree the-next-remainder-integrates]
+                                                                }
+                                                              @conclusion-the-next-remainder-integrates-to-the-gap-with-the-taken-term |
+                                                                integratesAlong(remainder2, fromReal(log_radius),
+                                                                  turnEnd(log_radius),
+                                                                  mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k)))))
+                                                                [by unpacked with-the-previous-remainder]
+                                                            }
+                                                          @conclusion-the-next-remainder-integrates-to-the-gap-with-the-integrand |
+                                                            integratesAlong(remainder2, fromReal(log_radius),
+                                                              turnEnd(log_radius),
+                                                              mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k)))))
+                                                            [by unpacked with-the-taken-term]
+                                                        }
+                                                      @conclusion-the-next-remainder-integrates-to-the-gap |
+                                                        integratesAlong(remainder2, fromReal(log_radius),
+                                                          turnEnd(log_radius),
+                                                          mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k)))))
+                                                        [by unpacked with-the-coefficient-integrand]
+                                                    }
+                                                  @the-next-remainder-values-imply-the-gap |
+                                                    (forall x: Complex;
+                                                       nonzero(circleGap(center, w, x)) ->
+                                                       apply(remainder2, x) =
+                                                         remainderAt(f, center, w, x, succ(k))) ->
+                                                    integratesAlong(remainder2, fromReal(log_radius),
+                                                      turnEnd(log_radius),
+                                                      mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k)))))
+                                                    [by discharge given-the-next-remainder]
+                                                }
+                                              @conclusion-every-next-remainder-integrates-to-the-gap |
+                                                forall remainder: Fn;
+                                                  (forall x: Complex;
+                                                     nonzero(circleGap(center, w, x)) ->
+                                                     apply(remainder, x) =
+                                                       remainderAt(f, center, w, x, succ(k))) ->
+                                                  integratesAlong(remainder, fromReal(log_radius),
+                                                    turnEnd(log_radius),
+                                                    mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k)))))
+                                                [by generalize generalize-remainder2]
+                                            }
+                                          @induction-step-at-k |
+                                            (forall remainder: Fn;
+                                               (forall x: Complex;
+                                                  nonzero(circleGap(center, w, x)) ->
+                                                  apply(remainder, x) = remainderAt(f, center, w, x, k)) ->
+                                               integratesAlong(remainder, fromReal(log_radius),
+                                                 turnEnd(log_radius),
+                                                 mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))))) ->
+                                            (forall remainder: Fn;
+                                               (forall x: Complex;
+                                                  nonzero(circleGap(center, w, x)) ->
+                                                  apply(remainder, x) =
+                                                    remainderAt(f, center, w, x, succ(k))) ->
+                                               integratesAlong(remainder, fromReal(log_radius),
+                                                 turnEnd(log_radius),
+                                                 mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k))))))
+                                            [by discharge given-inductive-hypothesis]
+                                        }
+                                      @induction-step-for-all-k |
+                                        forall k: Nat;
+                                          (forall remainder: Fn;
+                                             (forall x: Complex;
+                                                nonzero(circleGap(center, w, x)) ->
+                                                apply(remainder, x) = remainderAt(f, center, w, x, k)) ->
+                                             integratesAlong(remainder, fromReal(log_radius),
+                                               turnEnd(log_radius),
+                                               mul(fullTurn(), sub(apply(f, w), sumUpTo(s, k))))) ->
+                                          (forall remainder: Fn;
+                                             (forall x: Complex;
+                                                nonzero(circleGap(center, w, x)) ->
+                                                apply(remainder, x) =
+                                                  remainderAt(f, center, w, x, succ(k))) ->
+                                             integratesAlong(remainder, fromReal(log_radius),
+                                               turnEnd(log_radius),
+                                               mul(fullTurn(), sub(apply(f, w), sumUpTo(s, succ(k))))))
+                                        [by generalize induction-step]
+                                      @conclusion-every-remainder-integrates-to-the-gap |
+                                        forall n: Nat; forall remainder: Fn;
+                                          (forall x: Complex;
+                                             nonzero(circleGap(center, w, x)) ->
+                                             apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                                          integratesAlong(remainder, fromReal(log_radius),
+                                            turnEnd(log_radius),
+                                            mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n))))
+                                        [using instantiation peano.induction(
+                                          (fun n: Nat => forall remainder: Fn;
+                                             (forall x: Complex;
+                                                nonzero(circleGap(center, w, x)) ->
+                                                apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                                             integratesAlong(remainder, fromReal(log_radius),
+                                               turnEnd(log_radius),
+                                               mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n))))))
+                                          base-case induction-step-for-all-k]
+                                    }
+                                  @cauchys-formula-implies-the-gaps |
+                                    (forall integrand: Fn;
+                                       (forall x: Complex;
+                                          nonzero(circleGap(center, w, x)) ->
+                                          apply(integrand, x) =
+                                            mul(
+                                              mul(apply(f, add(center, exp(x))),
+                                                recip(circleGap(center, w, x))), exp(x))) ->
+                                       integratesAlong(integrand, fromReal(log_radius),
+                                         turnEnd(log_radius), mul(fullTurn(), apply(f, w)))) ->
+                                    (forall n: Nat; forall remainder: Fn;
+                                       (forall x: Complex;
+                                          nonzero(circleGap(center, w, x)) ->
+                                          apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                                       integratesAlong(remainder, fromReal(log_radius),
+                                         turnEnd(log_radius),
+                                         mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+                                    [by discharge given-cauchys-formula]
+                                }
+                              @the-terms-imply-the-gaps |
+                                (forall n: Nat;
+                                   term(s, n) =
+                                     mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+                                (forall integrand: Fn;
+                                   (forall x: Complex;
+                                      nonzero(circleGap(center, w, x)) ->
+                                      apply(integrand, x) =
+                                        mul(
+                                          mul(apply(f, add(center, exp(x))),
+                                            recip(circleGap(center, w, x))), exp(x))) ->
+                                   integratesAlong(integrand, fromReal(log_radius),
+                                     turnEnd(log_radius), mul(fullTurn(), apply(f, w)))) ->
+                                (forall n: Nat; forall remainder: Fn;
+                                   (forall x: Complex;
+                                      nonzero(circleGap(center, w, x)) ->
+                                      apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                                   integratesAlong(remainder, fromReal(log_radius),
+                                     turnEnd(log_radius),
+                                     mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+                                [by discharge given-the-terms]
+                            }
+                          @the-coefficients-imply-the-gaps |
+                            (forall n: Nat; forall g: Fn;
+                               (forall x: Complex;
+                                  apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                               integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                 mul(fullTurn(), term(c, n)))) ->
+                            (forall n: Nat;
+                               term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+                            (forall integrand: Fn;
+                               (forall x: Complex;
+                                  nonzero(circleGap(center, w, x)) ->
+                                  apply(integrand, x) =
+                                    mul(
+                                      mul(apply(f, add(center, exp(x))),
+                                        recip(circleGap(center, w, x))), exp(x))) ->
+                               integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                                 mul(fullTurn(), apply(f, w)))) ->
+                            (forall n: Nat; forall remainder: Fn;
+                               (forall x: Complex;
+                                  nonzero(circleGap(center, w, x)) ->
+                                  apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                               integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+                                 mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+                            [by discharge given-the-coefficients]
+                        }
+                      @discharge-s |
+                        forall s: Series;
+                          (forall n: Nat; forall g: Fn;
+                             (forall x: Complex;
+                                apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                             integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                               mul(fullTurn(), term(c, n)))) ->
+                          (forall n: Nat;
+                             term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+                          (forall integrand: Fn;
+                             (forall x: Complex;
+                                nonzero(circleGap(center, w, x)) ->
+                                apply(integrand, x) =
+                                  mul(
+                                    mul(apply(f, add(center, exp(x))),
+                                      recip(circleGap(center, w, x))), exp(x))) ->
+                             integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                               mul(fullTurn(), apply(f, w)))) ->
+                          (forall n: Nat; forall remainder: Fn;
+                             (forall x: Complex;
+                                nonzero(circleGap(center, w, x)) ->
+                                apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                             integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+                               mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+                        [by generalize generalize-s]
+                    }
+                  @discharge-c |
+                    forall c, s: Series;
+                      (forall n: Nat; forall g: Fn;
+                         (forall x: Complex;
+                            apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                         integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                           mul(fullTurn(), term(c, n)))) ->
+                      (forall n: Nat;
+                         term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+                      (forall integrand: Fn;
+                         (forall x: Complex;
+                            nonzero(circleGap(center, w, x)) ->
+                            apply(integrand, x) =
+                              mul(
+                                mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))),
+                                exp(x))) ->
+                         integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                           mul(fullTurn(), apply(f, w)))) ->
+                      (forall n: Nat; forall remainder: Fn;
+                         (forall x: Complex;
+                            nonzero(circleGap(center, w, x)) ->
+                            apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                         integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+                           mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+                    [by generalize generalize-c]
+                }
+              @discharge-log-radius |
+                forall log_radius: Real; forall c, s: Series;
+                  (forall n: Nat; forall g: Fn;
+                     (forall x: Complex; apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                     integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                       mul(fullTurn(), term(c, n)))) ->
+                  (forall n: Nat;
+                     term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+                  (forall integrand: Fn;
+                     (forall x: Complex;
+                        nonzero(circleGap(center, w, x)) ->
+                        apply(integrand, x) =
+                          mul(mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))),
+                            exp(x))) ->
+                     integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                       mul(fullTurn(), apply(f, w)))) ->
+                  (forall n: Nat; forall remainder: Fn;
+                     (forall x: Complex;
+                        nonzero(circleGap(center, w, x)) ->
+                        apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                     integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+                       mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+                [by generalize generalize-log-radius]
+            }
+          @discharge-w |
+            forall w: Complex; forall log_radius: Real; forall c, s: Series;
+              (forall n: Nat; forall g: Fn;
+                 (forall x: Complex; apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+                 integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                   mul(fullTurn(), term(c, n)))) ->
+              (forall n: Nat; term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+              (forall integrand: Fn;
+                 (forall x: Complex;
+                    nonzero(circleGap(center, w, x)) ->
+                    apply(integrand, x) =
+                      mul(mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))),
+                        exp(x))) ->
+                 integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                   mul(fullTurn(), apply(f, w)))) ->
+              (forall n: Nat; forall remainder: Fn;
+                 (forall x: Complex;
+                    nonzero(circleGap(center, w, x)) ->
+                    apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+                 integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+                   mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+            [by generalize generalize-w]
+        }
+      @discharge-center |
+        forall center, w: Complex; forall log_radius: Real; forall c, s: Series;
+          (forall n: Nat; forall g: Fn;
+             (forall x: Complex; apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+             integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+               mul(fullTurn(), term(c, n)))) ->
+          (forall n: Nat; term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+          (forall integrand: Fn;
+             (forall x: Complex;
+                nonzero(circleGap(center, w, x)) ->
+                apply(integrand, x) =
+                  mul(mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))),
+                    exp(x))) ->
+             integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+               mul(fullTurn(), apply(f, w)))) ->
+          (forall n: Nat; forall remainder: Fn;
+             (forall x: Complex;
+                nonzero(circleGap(center, w, x)) ->
+                apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+             integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+               mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
+        [by generalize generalize-center]
+    }
+  @conclusion |
+    forall f: Fn; forall center, w: Complex; forall log_radius: Real; forall c, s: Series;
+      (forall n: Nat; forall g: Fn;
+         (forall x: Complex; apply(g, x) = coefficientIntegrandAt(f, center, x, n)) ->
+         integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+           mul(fullTurn(), term(c, n)))) ->
+      (forall n: Nat; term(s, n) = mul(term(c, n), powerAtNatural(sub(w, center), n))) ->
+      (forall integrand: Fn;
+         (forall x: Complex;
+            nonzero(circleGap(center, w, x)) ->
+            apply(integrand, x) =
+              mul(mul(apply(f, add(center, exp(x))), recip(circleGap(center, w, x))), exp(x))) ->
+         integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+           mul(fullTurn(), apply(f, w)))) ->
+      (forall n: Nat; forall remainder: Fn;
+         (forall x: Complex;
+            nonzero(circleGap(center, w, x)) ->
+            apply(remainder, x) = remainderAt(f, center, w, x, n)) ->
+         integratesAlong(remainder, fromReal(log_radius), turnEnd(log_radius),
+           mul(fullTurn(), sub(apply(f, w), sumUpTo(s, n)))))
     [by generalize generalize-f]
 qed
