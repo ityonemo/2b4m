@@ -139,7 +139,10 @@ const State = struct {
     goal_loc: u32,
 
     const Decl = union(enum) {
-        axiom: struct { formula: *const ast.Expr },
+        /// `admitted`: a THEOREM taken at its statement (`Verify.within_roots`). It is a leaf like
+        /// an axiom but publishes as a theorem, so a model transfer that cites it still re-proves
+        /// it under the model rather than demanding the model discharge it.
+        axiom: struct { formula: *const ast.Expr, admitted: bool = false },
         theorem: struct { formula: *const ast.Expr, steps: []const ast.Step },
         /// a schema INSTANCE: the schema's body is the goal, its steps are the proof, both
         /// elaborated with `prove.schema_args` (already installed) resolving the params.
@@ -376,12 +379,12 @@ pub fn run(self: *Context, task: *ProveTask, h: *Engine.Handle) std.mem.Allocato
     };
 
     switch (st.decl) {
-        .axiom => {
+        .axiom => |a| {
             // an axiom is a LEAF: its assertion IS the fact. It SEEDS the axiom taint (it rests
             // on itself), and its declaring file is recorded so `--axioms` can cite file:line.
             const off = try st.prove.pool.reify(st.goal.?, self.interner);
             // mint, record, THEN commit: the fact must not be visible before its taint is.
-            const fact = try self.facts.mint(key, .axiom, off, st.goal_loc);
+            const fact = try self.facts.mint(key, if (a.admitted) .theorem else .axiom, off, st.goal_loc);
             try self.recordAxiomTaint(fact, try self.arena.dupe(InternPool.Index, &.{fact}));
             try self.recordAxiomOrigin(fact, .{ .name = task.name, .file = task.file, .loc = st.goal_loc });
             try self.facts.commit(self.io, key, fact);
@@ -800,7 +803,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
                 if (self.verify.within_roots and
                     (task.model == InternPool.Index.none or task.model == .universe) and
                     !self.isRootFile(fid))
-                    break :blk .{ .axiom = .{ .formula = l.fact.formula } };
+                    break :blk .{ .axiom = .{ .formula = l.fact.formula, .admitted = true } };
                 break :blk .{ .theorem = .{ .formula = l.fact.formula, .steps = l.steps } };
             },
             .alias => {
@@ -851,7 +854,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
     // expanded again.
     const d: State.Decl = switch (raw) {
         .axiom => |a| switch (try Expand.expandFormula(self, h, task.file, a.formula, .{ .model = task.model, .out_arena = ta })) {
-            .ready => |f| .{ .axiom = .{ .formula = f } },
+            .ready => |f| .{ .axiom = .{ .formula = f, .admitted = a.admitted } },
             .suspended, .failed => {
                 prove.deinit();
                 return null;

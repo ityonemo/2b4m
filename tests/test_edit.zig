@@ -102,6 +102,15 @@ pub fn addTests(
         "kept 3 uncited `fact` alias(es)",
     );
 
+    // The strict gate takes other files' theorems at their statements, but a theorem a MODEL
+    // TRANSFER cites is still re-proved under the model. Taken as a leaf in source space, the
+    // transfer reported an obligation the model never owed and prune reverted a good edit.
+    // The pruned copy lands beside the fixture (git-ignored) so its relative imports resolve.
+    ctx.okContains(
+        &.{ "edit", "prune", "tests/cases/edit/prune-through-model/consumer.b4m", "--into", "tests/cases/edit/prune-through-model/pruned.b4m" },
+        "check (strict, within the file): OK",
+    );
+
     // -- replace ----------------------------------------------------------------
     // AMBIGUITY IS AN ERROR — the whole point over `s.replace(old, new)`.
     // `inner` occurs four times in the subject, so this must refuse.
