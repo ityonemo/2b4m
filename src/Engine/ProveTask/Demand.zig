@@ -134,6 +134,8 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
                             ctx.interner.keyOf(src) == .fact and ctx.interner.keyOf(src).fact.kind == .theorem)
                         {
                             const tns = try ctx.interner.namespace(model, target_file);
+                            // a transfer under substitutions records what it cites: `Context.reportUnusedSubstitutions`
+                            if (parent) |from| if (ctx.interner.hasSubstitutions(model)) try ctx.citeUnderSubstitution(from, .{ .namespace = tns, .name = r.name });
                             const tstate = ctx.facts.lookup(ctx.io, .{ .namespace = tns, .name = r.name });
                             if (ctx.verify.trace_facts) {
                                 const what: []const u8 = if (tstate == null) "ABSENT -> racking its ProveTask (blocks)" else switch (tstate.?) {

@@ -345,7 +345,7 @@ fn applyLaws(self: *Prove, w: *const Walk, st: *Site, c: ast.Step.Claim) Error!a
     } else return c;
     const root: InternPool.Index = @enumFromInt(@intFromEnum(rootSort(interner, sort)));
     const found = interner.substitutionFor(self.model, self.ctx.interner.internString(name) catch return error.OutOfMemory, root) orelse return c;
-    try self.ctx.useSubstitution(found.at);
+    if (self.self_key) |fact| try self.ctx.useSubstitution(found.at, fact);
     for (c.refs) |r| if (r.qualifier != InternPool.Index.none or w.findStep(tokName(r)) == null)
         return self.fail(r.start, "a substituted `{s}` step takes its premises from steps, not facts: the fact '{s}' is the source theory's. Cite it in a step of its own first", .{ name, self.text(r) });
     st.substituted = true;
@@ -679,7 +679,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
             try self.ctx.copyModelDefineTargets(composed, self.model, cited);
             break :blk composed;
         };
-        switch (try self.substituted(c, effective)) {
+        switch (try self.substituted(c, effective, null)) {
             .blocked => |t| return t,
             .model, .failed => {}, // diagnosed
         }
@@ -2080,6 +2080,7 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?
     // (an ordinary proof, or a DISCHARGED schema) → the plain (universe, src_file) instance.
     const inst_ns = self.ctx.interner.namespace(inst_model, rs.file) catch return error.OutOfMemory;
     const key = FactKV.Key{ .namespace = inst_ns, .name = inst_name };
+    try self.citeUnderSubstitution(key);
 
     if (self.ctx.facts.lookup(self.ctx.io, key)) |state| switch (state) {
         .proven => |ix| return .{ .proven = ix },
@@ -2337,12 +2338,13 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     // demand the transferred fact in namespace (effective_model, src_file). A distinct ambient
     // model composes to a distinct model → a distinct namespace → a distinct fact (each is its
     // own relativization); the in_flight/proven dedup below keys on that namespace, so it holds.
-    const cited_model = switch (try self.substituted(c, effective_model)) {
+    const cited_model = switch (try self.substituted(c, effective_model, .{ .file = src_file, .name = base })) {
         .model => |m| m,
         .blocked => |t| return .{ .blocked = t },
         .failed => return .failed,
     };
     const tns = self.ctx.interner.namespace(cited_model, src_file) catch return error.OutOfMemory;
+    try self.citeUnderSubstitution(.{ .namespace = tns, .name = base });
     if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = tns, .name = base })) |st| switch (st) {
         .proven => |ix| {
             // a SCHEMA source has no transferred proof of its own: it is the model's obligation
@@ -2439,7 +2441,7 @@ const Substituted = union(enum) { model: InternPool.Index, blocked: Engine.TaskI
 /// The model a transfer runs under once its substitutions are applied: `model` itself when there
 /// is none, else `model` carrying the substitutions, an interpretation with an identity of its own.
 /// Every lemma the transfer re-proves runs under the same model, so it inherits them.
-fn substituted(self: *Prove, c: ast.Step.Claim, model: InternPool.Index) Allocator.Error!Substituted {
+fn substituted(self: *Prove, c: ast.Step.Claim, model: InternPool.Index, cited: ?Cited) Allocator.Error!Substituted {
     if (c.substitutions.len == 0) return .{ .model = model };
     const ctx = self.ctx;
     const entries = try ctx.arena.alloc(InternPool.Key.Substitution, c.substitutions.len);
@@ -2489,8 +2491,10 @@ fn substituted(self: *Prove, c: ast.Step.Claim, model: InternPool.Index) Allocat
         };
     }
     const under = try ctx.interner.withSubstitutions(model, entries);
+    const cited_key: ?FactKV.Key = if (cited) |t| .{ .namespace = try ctx.interner.namespace(under, t.file), .name = t.name } else null;
     for (c.substitutions, 0..) |s, i| try ctx.writeSubstitution(.{
         .id = .{ .model = under, .position = @intCast(i) },
+        .cited = cited_key,
         .file = self.diagFile(),
         .loc = s.tactic.start,
         .tactic = self.text(s.tactic),
@@ -2502,6 +2506,16 @@ fn substituted(self: *Prove, c: ast.Step.Claim, model: InternPool.Index) Allocat
 fn noCarrier(self: *Prove, tok: lexer.Token) Allocator.Error!Substituted {
     self.ctx.sink.add(self.diagFile(), tok.start, "'{s}' declares no `add`, `succ` or `lessThan`, so `substitute` cannot tell which sort it is about", .{self.text(tok)}) catch return error.OutOfMemory;
     return .failed;
+}
+
+/// The theorem a model citation names, before the substitutions fix its namespace.
+const Cited = struct { file: InternPool.Index, name: InternPool.StrId };
+
+/// A transfer under substitutions records what its proof cites, so a citation's unused entry is
+/// judged by its own theorem's proof (`Context.reportUnusedSubstitutions`).
+fn citeUnderSubstitution(self: *Prove, to: FactKV.Key) Allocator.Error!void {
+    if (!self.underModel() or !self.ctx.interner.hasSubstitutions(self.model)) return;
+    if (self.self_key) |from| try self.ctx.citeUnderSubstitution(from, to);
 }
 
 const SubstitutionSide = union(enum) { theory: InternPool.Index, model: InternPool.Index, blocked: Engine.TaskIndex, failed };

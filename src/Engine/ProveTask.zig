@@ -630,6 +630,8 @@ fn bindAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
     {
         const tns = try self.interner.namespace(task.model, target.file);
         const tkey = FactKV.Key{ .namespace = tns, .name = target.name };
+        // a transfer under substitutions records the hop: `Context.reportUnusedSubstitutions`
+        if (self.interner.hasSubstitutions(task.model)) try self.citeUnderSubstitution(key, tkey);
         if (self.facts.lookup(self.io, tkey)) |state| switch (state) {
             .proven => |ix| origin = ix,
             // `pending` has no prover to wait on — fall through to the rack below.
