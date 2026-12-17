@@ -28,14 +28,6 @@ reader actually needs.
   Positivstellensatz certificate) or entailment from polynomial hypotheses (a Gröbner basis).
   Decide whether either is wanted, once a concrete proof needs it.
 
-- **IMPORT HYGIENE: confirm no import kind leaks transitively.** design/namespaces.md states
-  the rule — importing `X` exposes `X.*` only, never `X`'s own imports as bare namespaces —
-  and a probe on 2026-12-10 confirmed it for a sort and a const (a file importing only
-  `std/group/subgroup.b4m` and writing `group.E` fails with `reference not found: 'group'`).
-  What remains is narrow: probe the other reachable kinds (`oper`, `pred`, a `fact`
-  citation, a `model` source name), and record any one that still leaks. Do NOT "implement"
-  the change before checking — there may be nothing to implement.
-
 - **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
   axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
   from an ordinary axiom. Leave the definitions alone, add the marker.
