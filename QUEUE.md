@@ -14,30 +14,7 @@ reader actually needs.
 
 ---
 
-## Next: B
-
-## B. Heine-Borel: state it over a collection of sets, then prove it
-
-`std/real/heine-borel.b4m` carries an ℕ-indexed cover vocabulary (`Family` + `inMember`) and two
-monotonicity facts; the theorem is not proved, and should not be proved over that encoding,
-which does not recover the uncountable case.
-
-THE PROOF IS AN INSTANCE of `aLocalPropertyHoldsOnTheInterval` (`std/real/interval-induction.b4m`): a
-property of intervals that joins and holds locally holds on the whole interval. "Finitely many members
-of the cover contain `[a, b]`" joins by taking both families, and holds locally because the member
-containing a point contains a ball round it (`isOpen`, `std/real/metric/open.b4m`). No bisection and no
-sequence of intervals is needed.
-
-THE STATEMENT'S VOCABULARY EXISTS. A cover is a set of open sets, and `std/collection.b4m` has
-the sort of sets of sets (`Collection`) with its union (`bigUnion`), over `std/set.b4m`'s
-`Element`. std already models `element.Element: Real` elsewhere (`std/real/sequence.b4m`). The
-open step is reaching `collection.b4m` at ℝ's points and restating the cover vocabulary over it;
-that route is untried.
-
-ORDER OF WORK: the cover vocabulary over `collection.b4m`, then the theorem.
-
-WHAT DOES NOT NEED THIS: the EXTREME VALUE THEOREM, which is what the FTC chain wants, follows
-from Bolzano-Weierstrass with no cover machinery at all.
+## Next: nothing ordered
 
 ### Other, unordered
 
