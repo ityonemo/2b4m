@@ -30,6 +30,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 | `KEYWORD: oper` | function symbol; `requires` guards |
 | `KEYWORD: pred` | predicate (function into `Prop`) |
 | `KEYWORD: axiom` | assert a formula without proof |
+| `KEYWORD: definition` | define a declared symbol apart from its declaration |
 | `KEYWORD: theorem` | assert a formula with a checked `proof … qed` |
 | `KEYWORD: lemma` | the same, for a result the file does NOT export |
 | `KEYWORD: exercise` | the same, for a result NOTHING may cite — a file demonstrating its theory |
@@ -364,8 +365,8 @@ work to rediscover, so they are stated as rules with their failure mode.
 
 **1. A STATEMENT owes nothing.** A fact's stated formula is a CLAIM, not a use: `theorem t:
 forall z: Real; z != a -> apply(q, z) = div(n, sub(z, a))` declares fine with no guard in
-sight. Only proof steps carry guards. The same goes for an `axiom` — which is why `definitionOfIsDerivativeAt` can
-write an unguarded `div` in its body.
+sight. Only proof steps carry guards. The same goes for an `axiom` or a `definition` — which is why
+`definition isDerivativeAt` can write an unguarded `div` in its body.
 
 **2. A guard mentioning a STILL-OPEN BINDER is not owed.** While the body of `forall z: …`
 elaborates, `z` is an open scope fvar, so an obligation whose subject mentions `z` is
@@ -723,17 +724,26 @@ authority, which is the `axiom`-vs-`hole` discipline rather than a well-formedne
   [by definition(0) add]
 ```
 
-**This is sugar.** Declaring the symbol and stating its axiom separately stays
-legal and means the same thing:
+**The long form: `definition`.** A one-clause definition may also be written apart from
+the declaration, as a `definition` whose head restates the symbol applied to fresh
+variables:
 
 ```2b4m
 pred isZero(n: Nat)
-axiom isZeroDef: forall n: Nat; isZero(n) iff n = ZERO
+definition isZero(m): isZero(m) iff m = ZERO
 ```
 
-The only difference is the axiom's name — yours in the long form, generated in
-the short one — and therefore how you cite it (`by cite isZeroDef` versus
-`by definition isZero`).
+It states the same fact the block would, under the same generated name, so it is cited
+the same way (`by definition isZero`) and reported the same way. The head binds one
+variable per declared parameter, at that parameter's sort, so its names are the
+clause's own; a `const` takes no parentheses (`definition TWO: TWO = add(ONE, ONE)`).
+The symbol is a `pred`, `oper` or `const` this file declares, anywhere in the file, with
+no definition block and no other `definition`. Like an `axiom`, a `definition` belongs in
+a library file's header. It has no name of its own, so `by cite` cannot reach it.
+
+Where a rule wants a fact rather than a citation — a `specialize` head, a `simplify`
+rewrite, a model's `<-` target — `definition(f)` names it:
+`[using specialize definition(isZero)(ZERO)]`, `src.ax <- definition(f)`.
 
 **`--axioms` tells the two apart.** A definition clause is reported as a
 DEFINITION rather than listed beside genuine assumptions, because it is not
@@ -756,6 +766,17 @@ one with `[by cite NAME]`, and `2b4m query uses` lists every fact a proof cites.
 
 ```2b4m
 axiom addZeroLeft: forall b: Nat; add(ZERO, b) = b
+```
+
+### KEYWORD: definition
+
+Defines a `pred`, `oper` or `const` this file declares, apart from its declaration: the
+head restates the symbol applied to fresh variables, which bind the clause. It is cited
+`[by definition NAME]`, never `by cite`, and `--axioms` reports it as a DEFINITION rather
+than an assumption. See `DEFINITION BLOCKS`, "The long form".
+
+```2b4m
+definition double(n): double(n) = add(n, n)
 ```
 
 ### KEYWORD: theorem
@@ -1701,11 +1722,12 @@ qualified `[by cite I.name]` is an error, and a fact from another file is cited 
 ### RULE: definition
 
 `[by definition NAME]` / `[by definition(N) NAME]` — cite the clause axiom a definition
-block emitted; no refs. A predicate has one clause and cites bare; `(N)` selects a
-function's clause, zero-indexed. `NAME` is unqualified: a block in this file, or a local alias
+block emitted, or a `definition NAME(…): …`; no refs. A predicate has one clause and cites
+bare; `(N)` selects a function's clause, zero-indexed. `NAME` is unqualified: a block in this file, or a local alias
 of an imported symbol (`pred isZero = lib.isZero`), which carries its origin's clauses. A
 qualified `definition(N) lib.f` is an error; without an alias, write
-`[using theory(lib) definition(N) f]`. See `DEFINITION BLOCKS`.
+`[using theory(lib) definition(N) f]`. In any other fact slot, `definition(NAME)` names
+clause 0: `[using specialize definition(isZero)(ZERO)]`. See `DEFINITION BLOCKS`.
 
 ### RULE: hypothesis
 

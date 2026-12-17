@@ -555,6 +555,10 @@ fn factAlias(self: *Context, task: *ProveTask, h: *Engine.Handle, key: FactKV.Ke
                 .alias => |x| x,
                 .local => return .not_alias,
             },
+            .constant => |c| switch (c) {
+                .alias => |x| x,
+                .local => return .not_alias,
+            },
             else => return .not_alias,
         };
         const arm = std.fmt.parseInt(usize, parts.arm, 10) catch return .not_alias;

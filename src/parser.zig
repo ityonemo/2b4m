@@ -455,11 +455,13 @@ pub const Parser = struct {
     /// import is used by a QUALIFIER, an alias by a BARE name), so a common mechanism would
     /// need a mode flag to tell them apart and earn nothing.
     ///
-    /// WHY NON-`fact` ONLY: a `fact` alias is a genuine re-export — a theory's takeaway
-    /// result, meant to be cited from outside, so "unused here" is normal. Sort/const/oper/
-    /// pred aliases are local vocabulary; a consumer should import the theory that OWNS a
-    /// symbol rather than borrow an intermediate file's nickname for it (identity is by
-    /// origin — see `alias-collapse` — so routing through the nickname gains nothing).
+    /// SORT ALIASES ONLY: a `fact` alias is a genuine re-export — a theory's takeaway result,
+    /// meant to be cited from outside, so "unused here" is normal. A `const`/`oper`/`pred`
+    /// alias is a re-export the same way: it carries its origin's definition under this
+    /// file's spelling, so a root forwards a sub-theory's definition by aliasing its symbol
+    /// (`[using theory(real) definition convergesTo]` reaches it). A sort alias carries
+    /// nothing to forward, so it is local vocabulary; a consumer should import the theory that
+    /// OWNS a sort rather than borrow an intermediate file's nickname for it.
     ///
     /// ONE DRAIN SITE SUFFICES: `stamp` runs from the single `advance`, so every token in
     /// the file passes through it. A bare local name is used in ~10 syntactic positions
@@ -2010,8 +2012,8 @@ pub const Parser = struct {
     /// (`InternPool.definitionClauseName`, clause 0), so it is cited `[by definition f]` and
     /// `--axioms` reports it as a DEFINITION. The head restates `f` applied to fresh variables,
     /// one per declared parameter, which bind the clause at the declared sorts; a `const` has
-    /// no parentheses. `f` is a `pred`, `oper` or `const` this file declared above, with no
-    /// definition block and no other `definition`, and the clause mentions it.
+    /// no parentheses. The clause mentions `f`. Parsed here; `resolveLongDefinitions` reads the
+    /// declaration, which may come later in the file, once the whole file is parsed.
     fn parseLongDefinition(self: *Parser) ParseError!ast.Decl {
         const keyword = self.advance();
         const symbol = try self.expect(.identifier);
@@ -2020,11 +2022,7 @@ pub const Parser = struct {
             _ = self.advance();
             while (true) {
                 const v = try self.expect(.identifier);
-                if (v.qualifier != InternPool.Index.none or self.declared_names.contains(v.name)) {
-                    self.sink.add(self.file, v.start, "'{s}' names a declared symbol; a definition's head binds a fresh variable for each parameter", .{self.text(v)}) catch return error.OutOfMemory;
-                    return error.Recover;
-                }
-                for (head.items) |h| if (h.name == v.name) {
+                for (head.items) |h| if (std.mem.eql(u8, self.text(h), self.text(v))) {
                     self.sink.add(self.file, v.start, "'{s}' is bound twice in this definition's head", .{self.text(v)}) catch return error.OutOfMemory;
                     return error.Recover;
                 };
@@ -2038,27 +2036,6 @@ pub const Parser = struct {
         const from = self.tok.start;
         const clause = try self.parseExpr();
         const to = self.tok.start;
-        // the symbol and its parameters, from the declaration above (an interner-less parse,
-        // which `fmt` uses, cannot look them up and only needs the AST)
-        var binders: []const ast.Binder = &.{};
-        if (self.interner != null) {
-            const entry = self.definable.getPtr(symbol.name) orelse {
-                self.sink.add(self.file, symbol.start, "'{s}' is not a pred, oper or const declared above in this file; a definition defines one", .{self.text(symbol)}) catch return error.OutOfMemory;
-                return error.Recover;
-            };
-            if (entry.defined) {
-                self.sink.add(self.file, symbol.start, "'{s}' is already defined in this file; a symbol has one definition", .{self.text(symbol)}) catch return error.OutOfMemory;
-                return error.Recover;
-            }
-            if (entry.params.len != head.items.len) {
-                self.sink.add(self.file, symbol.start, "'{s}' is declared with {d} parameter(s); its definition's head binds {d}", .{ self.text(symbol), entry.params.len, head.items.len }) catch return error.OutOfMemory;
-                return error.Recover;
-            }
-            entry.defined = true;
-            const renamed = try self.arena.alloc(ast.Binder, head.items.len);
-            for (renamed, entry.params, head.items) |*r, p, v| r.* = .{ .name = v, .sort = p.sort, .guard = p.guard };
-            binders = renamed;
-        }
         var lex: lexer.Lexer = .init(self.source[0..to]);
         lex.index = from;
         const mentioned = while (true) {
@@ -2078,12 +2055,63 @@ pub const Parser = struct {
                 return error.OutOfMemory;
             };
         }
-        const formula = if (self.interner != null) try self.quantifyClause(symbol, binders, clause) else clause;
         return .{ .axiom = .{ .local = .{
             .name = name,
-            .formula = formula,
+            .formula = clause,
             .defines = .{ .symbol = symbol, .params = try head.toOwnedSlice(self.arena), .clause = clause },
         } } };
+    }
+
+    /// Close each `definition f(…): clause` over its head, now that every declaration in the
+    /// file is known: `f` is a `pred`, `oper` or `const` this file declares itself, with no
+    /// definition block and no other `definition`, and the head binds one fresh variable per
+    /// declared parameter, at that parameter's sort. A definition that fails is diagnosed and
+    /// dropped.
+    fn resolveLongDefinitions(self: *Parser, decls: *std.ArrayList(ast.Decl)) Allocator.Error!void {
+        if (self.interner == null) return;
+        var keep: usize = 0;
+        for (decls.items) |decl| {
+            const d = if (decl == .axiom and decl.axiom == .local) decl.axiom.local.defines else null;
+            const defines = d orelse {
+                decls.items[keep] = decl;
+                keep += 1;
+                continue;
+            };
+            if (try self.closeLongDefinition(defines)) |formula| {
+                var local = decl.axiom.local;
+                local.formula = formula;
+                decls.items[keep] = .{ .axiom = .{ .local = local } };
+                keep += 1;
+            }
+        }
+        decls.shrinkRetainingCapacity(keep);
+    }
+
+    fn closeLongDefinition(self: *Parser, defines: ast.Fact.Defines) Allocator.Error!?*const ast.Expr {
+        const symbol = defines.symbol;
+        const entry = self.definable.getPtr(symbol.name) orelse {
+            self.sink.add(self.file, symbol.start, "'{s}' is not a pred, oper or const declared in this file; a definition defines one", .{self.text(symbol)}) catch return error.OutOfMemory;
+            return null;
+        };
+        if (entry.defined) {
+            self.sink.add(self.file, symbol.start, "'{s}' is already defined in this file; a symbol has one definition", .{self.text(symbol)}) catch return error.OutOfMemory;
+            return null;
+        }
+        if (entry.params.len != defines.params.len) {
+            self.sink.add(self.file, symbol.start, "'{s}' is declared with {d} parameter(s); its definition's head binds {d}", .{ self.text(symbol), entry.params.len, defines.params.len }) catch return error.OutOfMemory;
+            return null;
+        }
+        for (defines.params) |v| if (self.declared_names.contains(v.name)) {
+            self.sink.add(self.file, v.start, "'{s}' names a declared symbol; a definition's head binds a fresh variable for each parameter", .{self.text(v)}) catch return error.OutOfMemory;
+            return null;
+        };
+        entry.defined = true;
+        const binders = try self.arena.alloc(ast.Binder, defines.params.len);
+        for (binders, entry.params, defines.params) |*b, p, v| b.* = .{ .name = v, .sort = p.sort, .guard = p.guard };
+        return self.quantifyClause(symbol, binders, defines.clause) catch |e| switch (e) {
+            error.OutOfMemory => error.OutOfMemory,
+            else => null,
+        };
     }
 
     /// Enforce the by/using vocabulary partition at parse time: `by` admits only
@@ -2185,6 +2213,7 @@ pub const Parser = struct {
             for (self.pending.items) |extra| try decls.append(self.arena, extra);
             self.pending.clearRetainingCapacity();
         }
+        try self.resolveLongDefinitions(&decls);
         if (self.intern_oom) return error.OutOfMemory;
         // Dead imports are an ERROR, not a warning (`no-warnings-hard-errors`): an import
         // nothing cites is either a leftover or — the case that motivated this — a MISSPELLED
@@ -2252,7 +2281,6 @@ pub const Parser = struct {
                 _ = self.advance();
                 const name = try self.expect(.identifier);
                 if (try self.parseAliasTail()) |target| {
-                    try self.presumeAliasDead(name, "const", target);
                     return .{ .constant = .{ .alias = .{ .name = name, .target = target } } };
                 }
                 _ = try self.expect(.colon);
@@ -2271,7 +2299,6 @@ pub const Parser = struct {
                 _ = self.advance();
                 const name = try self.expect(.identifier);
                 if (try self.parseAliasTail()) |target| {
-                    try self.presumeAliasDead(name, "oper", target);
                     return .{ .oper = .{ .alias = .{ .name = name, .target = target } } };
                 }
                 const params = try self.parseParams(false);
@@ -2294,7 +2321,6 @@ pub const Parser = struct {
                 _ = self.advance();
                 const name = try self.expect(.identifier);
                 if (try self.parseAliasTail()) |target| {
-                    try self.presumeAliasDead(name, "pred", target);
                     return .{ .pred = .{ .alias = .{ .name = name, .target = target } } };
                 }
                 const params = try self.parseParams(true);
@@ -2442,7 +2468,8 @@ pub const Parser = struct {
             if (is_symbol and through.items.len != 0)
                 return self.fail("a 'Model@axiom' names an obligation, so it is discharged with '<-', not mapped with ':'", .{});
             _ = self.advance();
-            const target = try self.expect(.identifier);
+            // an obligation may be discharged by a definition, named `definition(f)`
+            const target = if (!is_symbol and self.atDefinitionRef()) try self.parseDefinitionRef() else try self.expect(.identifier);
 
             if (!is_symbol) {
                 // OBLIGATION: `src <- localThm`.
@@ -4777,4 +4804,38 @@ fn bindsName(e: *const ast.Expr, want: InternPool.StrId) bool {
         },
         else => false,
     };
+}
+
+test "a symbol alias is a forward and may go unused; a sort alias may not" {
+    // A `pred`/`oper`/`const` alias carries its origin's definition under this file's
+    // spelling, so a root forwards a sub-theory's definition by aliasing the symbol alone.
+    const source =
+        \\theory lib <<< "a.b4m"
+        \\sort T = lib.T
+        \\sort Dead = lib.Dead
+        \\pred forwarded = lib.forwarded
+        \\oper forwardedOper = lib.forwardedOper
+        \\const FORWARDED = lib.FORWARDED
+        \\theorem t: forall a: T; a = a
+        \\proof
+        \\  @conclusion |
+        \\    forall a: T; a = a
+        \\    [by cite someFact]
+        \\qed
+    ;
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var ip: InternPool = try .init(arena);
+    var sink: Diagnostics.Sink = .init(arena);
+    var p: Parser = .initInterning(arena, source, &sink, &ip);
+    _ = try p.parseFile();
+
+    var unused: usize = 0;
+    for (sink.list.items) |d| if (std.mem.indexOf(u8, d.message, "never used") != null) {
+        unused += 1;
+        try testing.expect(std.mem.indexOf(u8, d.message, "'Dead'") != null);
+    };
+    try testing.expectEqual(1, unused);
 }

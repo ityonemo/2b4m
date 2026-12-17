@@ -177,7 +177,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                 // (published under mangled names), so the symbol names a whole obligation SET.
                 // `base.f <- tgt.f` pairs them arm-for-arm — see `pairDefinitionClauses`. A
                 // symbol with NO clauses is the old error: nothing to discharge.
-                .oper, .pred => {
+                .oper, .pred, .constant => {
                     // an ALIAS of a definition symbol carries the origin's clauses under its own
                     // spelling (`ProveTask.factAlias`), so count the arms where they are declared.
                     const origin = (try definitionOrigin(self, h, sd.file, mapping.source.name, &blocker)) orelse {
@@ -188,7 +188,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                     if (src_arms == 0)
                         return diagAt(self, task, mapping.source.start, "'{s}' is a symbol with no definition clauses, so there is nothing to discharge — map it with `:` (`{s}: <target>`), not `<-`", .{ t, t });
                 },
-                .sort, .constant => return diagAt(self, task, mapping.source.start, "'{s}' is a sort or symbol, not an axiom — map it with `:` (`{s}: <target>`), not `<-`", .{ t, t }),
+                .sort => return diagAt(self, task, mapping.source.start, "'{s}' is a sort or symbol, not an axiom — map it with `:` (`{s}: <target>`), not `<-`", .{ t, t }),
                 .macro => return diagAt(self, task, mapping.source.start, "'{s}' is a transparent `macro` symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead", .{t}),
                 // A plain THEOREM needs no mapping — it materializes through the mapped axioms.
                 // A theorem SCHEMA does not: an instantiation is per-instance proof, so there is
@@ -388,6 +388,10 @@ fn definitionOrigin(self: *Context, h: *Engine.Handle, file: InternPool.Index, n
                 .local => return .{ .file = cur_file, .name = cur_name },
             },
             .pred => |p| switch (p) {
+                .alias => |x| x.target,
+                .local => return .{ .file = cur_file, .name = cur_name },
+            },
+            .constant => |c| switch (c) {
                 .alias => |x| x.target,
                 .local => return .{ .file = cur_file, .name = cur_name },
             },
