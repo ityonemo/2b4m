@@ -343,6 +343,33 @@ right about interfaces sooner; it does not shrink the mountain.
 **Practical hybrid, and what I would do again:** transcribe the source's own lemmas
 bottom-up; the moment you are inventing a signature, stop and write its consumer first.
 
+## Habits that catch real defects
+
+- **Read the source's PROOF before scoping.** "We lack the machinery" is a claim about the
+  source's argument, so read the argument, not only the statement. It is usually ordinary
+  induction over what the library already has.
+- **Probe before forming a view.** A scratch file, an `--axioms` run or a minimal fixture
+  settles in minutes what reasoning from a declaration's shape gets wrong. An uninterpreted
+  `oper` with no defining axiom, for instance, is a model PARAMETER, not a blocker.
+- **A conclusion weaker than you meant checks green.** The checker proves the stated formula;
+  it cannot tell you the formula is weaker than intended or that the name oversells it. Ask
+  what the conclusion rules out before naming it. An `unused fact` on a hypothesis, and two
+  constants in `--axioms` where one was meant, are the signals.
+- **A hypothesis nothing can discharge checks green too**, and neither `--library` nor
+  `--axioms` sees it. Before writing a theorem's consumer, answer for each hypothesis "which
+  upstream theorem produces this?" with a name. The usual shapes: a representation mismatch (an
+  `oper` on a stage index where the consumer wants a `Seq`), a strict bound that no
+  non-degenerate instance satisfies, and a property of a whole interval that does not descend to
+  its subintervals.
+- **Audit the chain, not the conjuncts.** A predicate whose conjuncts are each provable can
+  still be unreachable, because the proving theorems' hypotheses do not match the producing
+  theorems' conclusions. Match each demanded premise against what the chain supplies. When a
+  producer gives a BOUNDED fact and the consumer wants the unbounded one, the missing premise is
+  usually a degree bound already in the producer's own equation.
+- **An assumed axiom is never exercised by a proof.** Check it against the degenerate instances
+  of everything it quantifies over: the trivial transposition `(a a) = id` makes a parity
+  axiom yield `2 | 1`. `--axioms` shows what is assumed; nothing shows what is inconsistent.
+
 ## Proof skeleton
 
 ```2b4m
