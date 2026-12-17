@@ -655,7 +655,16 @@ pub const Sort = union(enum) {
 };
 
 pub const Constant = union(enum) {
-    local: struct { name: Token, sort: Token },
+    local: struct {
+        name: Token,
+        sort: Token,
+        /// a DEFINITION BLOCK's sections and the block as written; see `Oper`. A const has no
+        /// arguments to descend on, so it never carries `termination:`.
+        consistency: ?Consistency = null,
+        determinacy: ?Determinacy = null,
+        totality: ?Totality = null,
+        definition: ?Definition = null,
+    },
     alias: Alias,
 
     pub fn render(self: Constant, out: *Canvas) Error!void {
@@ -666,6 +675,7 @@ pub const Constant = union(enum) {
                 try out.text(":");
                 out.space();
                 try out.token(l.sort);
+                if (l.definition) |d| try d.render(out);
             },
         }
     }

@@ -676,6 +676,10 @@ fn usedAxioms(arena: std.mem.Allocator, ctx: *Context) !std.AutoHashMapUnmanaged
         const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(ctx.files.get(root_idx).path));
         for (ctx.parsed.get(root_idx).decls) |decl| {
             const det = switch (decl) {
+                .constant => |c| switch (c) {
+                    .local => |l| l.determinacy,
+                    else => null,
+                },
                 .oper => |f| switch (f) {
                     .local => |l| l.determinacy,
                     else => null,

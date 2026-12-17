@@ -301,6 +301,16 @@ Declares an uninterpreted constant of a sort.
 const ZERO: Nat
 ```
 
+A `const` this file defines carries a definition block, as a `pred` or `oper` does, and is cited
+`[by definition NAME]`:
+
+```2b4m
+const TWO: Nat:
+  TWO = succ(succ(ZERO)).
+```
+
+A const cannot recurse: it has no argument to descend on.
+
 ### KEYWORD: macro
 
 Names a term or a proposition.  Expansion is performed transparently at
@@ -425,7 +435,7 @@ clause to MACRO it instead — see **DEFINITION BLOCKS** below.
 
 ### DEFINITION BLOCKS
 
-A `pred` or `oper` declaration may carry the clauses that characterize it: follow
+A `const`, `pred` or `oper` declaration may carry the clauses that characterize it: follow
 the declaration with `:`, then one or more clauses separated by `;`. Each clause
 is written **exactly as the axiom it becomes** — the checker wraps it in the
 declaration's binders and emits an ordinary axiom, so there is nothing to learn

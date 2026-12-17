@@ -377,7 +377,7 @@ spelling alone. One model may map names from several theories; each is named at 
   `// inductive step:`). Comments say *why*; steps say *what* — don't paraphrase
   a step in its comment.
 - **Defining a symbol**: write a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
-  T) => U:` followed by its clauses and sections), never an `axiom`. The long form
+  T) => U:` / `const C: T:` followed by its clauses and sections), never an `axiom`. The long form
   `definition p(x): clause` is a fallback for when the block form was tried and does
   not fit, and every long form carries a `//` comment directly above it saying why
   the block form was inappropriate. Both report as a definition rather than an

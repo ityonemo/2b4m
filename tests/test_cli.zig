@@ -150,6 +150,9 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-implicit-wrong-obligation.b4m" }, "tests/cases/definition/long-form/bad-implicit-wrong-obligation.b4m:11:14: error: step claims 'exists v: Real; v != v' but the axiom derives 'ZERO = ZERO'\ntests/cases/definition/long-form/bad-implicit-wrong-obligation.b4m:12:15: error: step claims 'forall v: Real; forall w: Real; v != v -> w != w -> v = w' but the axiom derives 'ZERO = ZERO'\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-explicit-sections.b4m" }, "tests/cases/definition/long-form/bad-explicit-sections.b4m:9:12: error: \x27double\x27 is defined explicitly, so it owes no `existence:` or `uniqueness:`\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-implicit-pred.b4m" }, "tests/cases/definition/long-form/bad-implicit-pred.b4m:8:12: error: a predicate is defined explicitly, `isZero(m) iff …`\n");
+    ctx.okSilent(&.{ "check", "tests/cases/definition/const/ok.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/definition/const/implicit.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/const/bad-recursive.b4m" }, "tests/cases/definition/const/bad-recursive.b4m:12:14: error: \x27C\x27 appears in its own definition beyond the head; a const cannot recurse\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-recursive.b4m" }, "tests/cases/definition/long-form/bad-recursive.b4m:7:12: error: \x27grow\x27 appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`\n");
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/kernel/forall_swap.b4m" });

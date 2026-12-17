@@ -376,6 +376,10 @@ fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Par
             };
         },
         // A definition block cites the theorems that earn it the right to be a definition.
+        .constant => |co| switch (co) {
+            .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, l.determinacy, null, l.totality),
+            .alias => {},
+        },
         .oper => |fu| switch (fu) {
             .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, l.determinacy, l.termination, l.totality),
             .alias => {},

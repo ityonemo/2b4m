@@ -511,6 +511,7 @@ termination check.
   first-match-wins, and axioms have no precedence.
 - **Cite with `by definition`** — `[by definition isZero]` for a pred, `[by definition(0) add]`
   for a function clause (ZERO-indexed).
+- A `const` takes a block too: `const TWO: Real:` then `TWO = add(ONE, ONE).`. It cannot recurse.
 - **The long form** `definition isZero(m): isZero(m) iff m = ZERO` is a FALLBACK for when the
   block form was tried and does not fit; a `//` comment above it says why. Same fact, same citation
   (`by definition isZero`, never `by cite`); in a fact slot it is `definition(isZero)`, as in

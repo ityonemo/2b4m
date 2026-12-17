@@ -374,6 +374,16 @@ fn stripGuards(e: *const ast.Expr) *const ast.Expr {
     return body;
 }
 
+/// Does an EXPLICIT clause name `symbol` in a guard, its `when` condition or its right side?
+fn mentionsBeyondHead(clause: Parser.Clause, symbol: InternPool.StrId) bool {
+    if (clause.guard) |g| if (mentionsName(g, symbol)) return true;
+    var body = clause.body;
+    while (body.* == .binary and body.binary.op == .implies) : (body = body.binary.rhs) {
+        if (mentionsName(body.binary.lhs, symbol)) return true;
+    }
+    return body.* == .binary and mentionsName(body.binary.rhs, symbol);
+}
+
 fn clauseRhs(e: *const ast.Expr) ?*const ast.Expr {
     return switch (stripGuards(e).*) {
         .binary => |b| switch (b.op) {
@@ -745,7 +755,7 @@ pub const Parser = struct {
         };
         if (name) |n| try self.declared_names.put(self.arena, n.name, {});
         const definable: ?struct { name: Token, d: Definable } = switch (decl) {
-            .constant => |c| if (c == .local) .{ .name = c.local.name, .d = .{ .params = &.{}, .defined = false, .result = c.local.sort } } else null,
+            .constant => |c| if (c == .local) .{ .name = c.local.name, .d = .{ .params = &.{}, .defined = c.local.definition != null, .result = c.local.sort } } else null,
             .oper => |f| if (f == .local) .{ .name = f.local.name, .d = .{ .params = f.local.params, .defined = f.local.definition != null, .requires = f.local.requires, .result = f.local.result } } else null,
             .pred => |p| if (p == .local) .{ .name = p.local.name, .d = .{ .params = p.local.params, .defined = p.local.definition != null, .is_pred = true } } else null,
             else => null,
@@ -2437,7 +2447,13 @@ pub const Parser = struct {
                     return .{ .constant = .{ .alias = .{ .name = name, .target = target } } };
                 }
                 _ = try self.expect(.colon);
-                return .{ .constant = .{ .local = .{ .name = name, .sort = try self.expect(.identifier) } } };
+                const sort = try self.expect(.identifier);
+                // `const C: S:` opens a DEFINITION BLOCK, as a pred or oper does. Its own name is
+                // declared before its clauses are read, so none of them takes it for a variable.
+                if (self.tok.tag != .colon) return .{ .constant = .{ .local = .{ .name = name, .sort = sort } } };
+                try self.declared_names.put(self.arena, name.name, {});
+                const cwf = try self.parseDefinitionClauses(name, &.{}, null, sort);
+                return .{ .constant = .{ .local = .{ .name = name, .sort = sort, .consistency = cwf.consistency, .determinacy = cwf.determinacy, .totality = cwf.totality, .definition = cwf.definition } } };
             },
             .keyword_macro => {
                 _ = self.advance();
@@ -2467,7 +2483,7 @@ pub const Parser = struct {
                     requires = try self.parseExpr();
                 }
                 // `oper f(a: T) => U:` opens a DEFINITION BLOCK (see parseDefinitionClauses).
-                const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, requires) else .{};
+                const fwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, requires, null) else .{};
                 return .{ .oper = .{ .local = .{ .name = name, .params = params, .result = result, .requires = requires, .consistency = fwf.consistency, .determinacy = fwf.determinacy, .termination = fwf.termination, .totality = fwf.totality, .definition = fwf.definition } } };
             },
             .keyword_pred => {
@@ -2480,7 +2496,7 @@ pub const Parser = struct {
                 // `pred p(x: T):` opens a DEFINITION BLOCK — the declaration carries the
                 // clauses that characterize it. Bare `pred p(x: T)` stays opaque.
                 // a `pred` carries no `requires`: it is total.
-                const pwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, null) else .{};
+                const pwf: Wellformedness = if (self.tok.tag == .colon) try self.parseDefinitionClauses(name, params, null, null) else .{};
                 // A `pred` cannot be implicitly defined — it is total (so existence is free)
                 // and determined pointwise by any condition on it (so uniqueness is free), and
                 // `parseWellformedness` rejects the obligations on an explicit block. So there
@@ -2711,7 +2727,7 @@ pub const Parser = struct {
     /// `requires` is the DECLARATION's guard (`oper log(x) => Real requires 0 < x`), distinct
     /// from a clause's `when` CONDITION — the first relativizes the existence obligation, the
     /// second is an antecedent on its own arm. A `pred` has no guard and passes null.
-    fn parseDefinitionClauses(self: *Parser, name: Token, params: []const ast.Binder, requires: ?*const ast.Expr) ParseError!Wellformedness {
+    fn parseDefinitionClauses(self: *Parser, name: Token, params: []const ast.Binder, requires: ?*const ast.Expr, constant_sort: ?Token) ParseError!Wellformedness {
         _ = try self.expect(.colon);
         // Each clause is kept (not just staged) so the PAIRS can be synthesized below: a
         // consistency obligation relates two clauses, which needs both their guards and both
@@ -2736,6 +2752,12 @@ pub const Parser = struct {
             if (self.tok.tag != .semicolon) break;
             _ = self.advance();
         }
+        // A const has no argument to descend on, so it cannot recurse. The mention is a bare name
+        // rather than a call, which the recursion checks below do not see.
+        if (constant_sort != null and self.interner != null and !self.settings.surface_only) for (clauses.items) |c| {
+            if (c.explicit and mentionsBeyondHead(c, name.name))
+                return self.fail("'{s}' appears in its own definition beyond the head; a const cannot recurse", .{self.text(name)});
+        };
         // The clause list is TERMINATED by `.`, which separates it from the block's
         // WELL-FORMEDNESS declarations (`consistency:` today, `termination:` later). Without
         // the terminator a dropped `;` just ends the block, and the next clause reports as
@@ -2746,7 +2768,7 @@ pub const Parser = struct {
         }
         _ = self.advance();
         var sections: std.ArrayList(ast.Definition.Section) = .empty;
-        var wf = try self.parseWellformedness(name, params, clauses.items, requires, &sections);
+        var wf = try self.parseWellformedness(name, params, clauses.items, requires, constant_sort, &sections);
         const written = try self.arena.alloc(ast.Definition.Clause, clauses.items.len);
         for (clauses.items, written) |c, *w| w.* = .{ .body = c.body, .guard = c.guard };
         wf.definition = .{ .clauses = written, .sections = sections.items };
@@ -2765,7 +2787,7 @@ pub const Parser = struct {
     ///
     /// `consistency` is a plain identifier, not a keyword: nothing in the corpus uses the name,
     /// and a block attribute does not need to be reserved vocabulary.
-    fn parseWellformedness(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, requires: ?*const ast.Expr, sections: *std.ArrayList(ast.Definition.Section)) ParseError!Wellformedness {
+    fn parseWellformedness(self: *Parser, name: Token, params: []const ast.Binder, clauses: []const Clause, requires: ?*const ast.Expr, constant_sort: ?Token, sections: *std.ArrayList(ast.Definition.Section)) ParseError!Wellformedness {
         const arms = clauses.len;
         var found: ?ast.Consistency = null;
         var ex_tok: ?Token = null;
@@ -3188,7 +3210,7 @@ pub const Parser = struct {
             // behind a `— DEFINITION` line.
             var ob: ?Obligations = null;
             if (is_implicit) {
-                ob = try self.determinacyObligations(name, params, clauses, requires, null);
+                ob = try self.determinacyObligations(name, params, clauses, requires, constant_sort);
                 try self.stageObligationCitation(name, "existence", ob.?.existence, ex_tok.?);
                 try self.stageObligationCitation(name, "uniqueness", ob.?.uniqueness, un_tok.?);
             }
