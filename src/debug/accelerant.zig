@@ -336,7 +336,7 @@ const Renderer = struct {
         if (c.schema) |s| switch (c.schema_form) {
             // `instantiation NAME(args)` / `specialize HEAD(args)`
             .head => try self.w.print(" {s}", .{try self.label(s)}),
-            // `model(M)`, `import(I)`, `polynomial(peano)`, `definition(N)`
+            // `model(M)`, `theory(I)`, `polynomial(peano)`, `definition(N)`
             .parenthesized => try self.w.print("({s})", .{try self.label(s)}),
         };
         if (c.args.len > 0) {

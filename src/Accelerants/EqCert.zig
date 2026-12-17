@@ -33,7 +33,7 @@ const rewrite = @import("rewrite.zig");
 
 /// How a rule's ORIGIN is cited inside the certificate.
 pub const RuleCite = union(enum) {
-    /// a GLOBAL fact: cite it through `Builder.citeStep` (`by cite`, or `using import(ns)`).
+    /// a GLOBAL fact: cite it through `Builder.citeStep` (`by cite`, or `using theory(ns)`).
     global: struct { head: Token },
     /// a LOCAL premise: its formula is a schema antecedent restated by hypothesis under the
     /// label `hyp` in the wrapping assume block — cite that step directly (no fresh cite).

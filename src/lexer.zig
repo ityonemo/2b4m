@@ -487,12 +487,10 @@ test "invalid characters produce invalid token" {
     try expectTags("both orx", &.{ .identifier, .identifier });
 }
 
-test "the theory-declaration keyword is `theory`; `import` is the ACCELERANT word only" {
-    // `theory peano <<< "..."` DECLARES: it binds a namespace value for another file's
-    // theory. `[using import(peano) thm]` CITES through it, and that rule word stays
-    // `import` — the two were one word doing two jobs, which also forced `keyword_import`
-    // to be special-cased in rule position (parser.zig) and pre-stamped with
-    // `RuleStr.import`'s id. As a plain identifier it interns like every other rule word.
+test "`theory` is a keyword; `import` is a plain identifier" {
+    // `theory peano <<< "..."` DECLARES a namespace for another file's theory, and
+    // `[using theory(peano) thm]` CITES through it: the parser admits the keyword in rule
+    // position and stamps it with `RuleStr.theory`'s id, as it does `model`.
     try expectTags("theory peano <<< \"peano.b4m\"", &.{ .keyword_theory, .identifier, .import_arrow, .string });
     try expectTags("import", &.{.identifier});
 }

@@ -15,7 +15,7 @@ B depends on A.
 
 **`--fast` does strictly less work.** When a `using` step is trusted, no proof is generated
 and nothing is kernel-checked: the word ADMITS the step (an accelerant runs its own cheap
-acceptance; `model`/`import` α-match the cited statement against the claim, without
+acceptance; `model`/`theory` α-match the cited statement against the claim, without
 demanding the proof behind it). The step is disclosed as accelerated. In a demand engine
 "do less" means *rack fewer tasks*, which is why the saving is real rather than a constant
 factor.
@@ -35,7 +35,7 @@ different interleaving, deterministically per seed.
 
 ## How imports work under demand
 
-An `import` binds a namespace value; it does not pull the file in. Resolution follows
+A `theory` declaration binds a namespace value; it does not pull the file in. Resolution follows
 qualifiers lazily and is **transitive through alias chains for free**, since each alias
 binds to the target's existing `Index` rather than minting anything (see
 `namespaces.md`).

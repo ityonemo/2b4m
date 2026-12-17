@@ -322,7 +322,7 @@ const ArithCert = struct {
     }
 
     /// Cite a well-known lemma by name (qualified by the theory selector, so it crosses through
-    /// `import`); returns the cite step's label (its formula = the lemma's `forall …` statement).
+    /// `theory`); returns the cite step's label (its formula = the lemma's `forall …` statement).
     pub fn citeLemma(self: *ArithCert, block: *std.ArrayList(ast.Step), name: []const u8, formula: TermId) Error!StrId {
         const label = try self.p.freshNamed("arith-lemma");
         try block.append(self.p.ctx.arena, try self.b.citeStep(label, try self.b.termExpr(formula), try wkCite(self.p, name, self.c)));

@@ -261,7 +261,7 @@ pub fn elaborateFactStatement(
     // FOLLOW ALIASES to the origin that actually STATES the formula. A re-export
     // (`theorem sqrtOne = sqrt_theory.sqrtOne`) has no formula of its own — identity is by
     // ORIGIN — so reading the statement here has to chase the chain, exactly as the strict
-    // path does (`ProveTask.factAlias`). Without this an admitted `[using import(I) thm]`
+    // path does (`ProveTask.factAlias`). Without this an admitted `[using theory(I) thm]`
     // failed on an aliased `thm` while strict passed, breaking the invariant that `--fast`
     // never reports an error strict does not.
     var file = file_arg;

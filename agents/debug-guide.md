@@ -116,7 +116,7 @@ have in scope).
 Per proof, every step whose rule is one of the decision tactics (`arithmetic`, `tautology`,
 `polynomial`, `assoc_commut`, `assoc`, `extensionality` and the `_quantified` forms of the last
 three), at its `file:line:col`. It does NOT flag `specialize`, `chain`, `simplify`,
-`quantifier_negation`, `model` or `import`, which `--fast` also trusts, so a clean report is not
+`quantifier_negation`, `model` or `theory`, which `--fast` also trusts, so a clean report is not
 a guarantee. Plain `2b4m check` is what proves every step through a kernel certificate.
 
 ## `2b4m debug model` — what does this model leave unmapped?
@@ -196,7 +196,7 @@ does not unwrite the diagnostic. A `simplify` whose rewrite set names `peano.mul
 then failed under `--fast` only. Fix: skip qualified tokens BEFORE the call (`seedLocalRoot`).
 (`std/peano/ordering.b4m`, `peano/subtraction.b4m`, `integer/mod-n-product.b4m`.)
 
-**FIXED — an admitted `import` of a re-export alias.** `[using import(I) thm]` is admitted by
+**FIXED — an admitted `theory` citation of a re-export alias.** `[using theory(I) thm]` is admitted by
 α-matching `thm`'s STATED formula; a re-export (`theorem sqrtOne = sqrt_theory.sqrtOne`) has
 none — identity is by ORIGIN. Fix: `factOrigin` follows the chain (as strict does via
 `ProveTask.factAlias`), and the read pass drives the whole admission into a scratch pool so

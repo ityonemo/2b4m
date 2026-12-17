@@ -1386,7 +1386,7 @@ pub fn displayName(site: *Site, name: StrId) Error!StrId {
 
 /// Resolve an accelerant ARGUMENT (a bare-name expr naming an equation lemma) into a prepared
 /// rewrite rule + its cert cite — the arg-expr analogue of `prepareRule` (which takes a ref
-/// token). A GLOBAL lemma is cited `[by cite …]` (or `[using import(ns) …]`) inside the cert; a LOCAL step is
+/// token). A GLOBAL lemma is cited `[by cite …]` (or `[using theory(ns) …]`) inside the cert; a LOCAL step is
 /// restated by hypothesis. (assoc/assoc_commut lemmas are demanded as `.fact` in the read
 /// pass when they are bare names — see RefScan's accelerant arm.)
 pub fn argRule(site: *Site, w: *const Walk, arg: *const ast.Expr) Error!PreparedRule {

@@ -102,6 +102,15 @@ pub fn addTests(
         "kept 3 uncited `fact` alias(es)",
     );
 
+    // The strict gate takes other files' theorems at their statements, but a theorem a MODEL
+    // TRANSFER cites is still re-proved under the model. Taken as a leaf in source space, the
+    // transfer reported an obligation the model never owed and prune reverted a good edit.
+    // The pruned copy lands beside the fixture (git-ignored) so its relative imports resolve.
+    ctx.okContains(
+        &.{ "edit", "prune", "tests/cases/edit/prune-through-model/consumer.b4m", "--into", "tests/cases/edit/prune-through-model/pruned.b4m" },
+        "check (strict, within the file): OK",
+    );
+
     // -- replace ----------------------------------------------------------------
     // AMBIGUITY IS AN ERROR — the whole point over `s.replace(old, new)`.
     // `inner` occurs four times in the subject, so this must refuse.
@@ -364,20 +373,20 @@ pub fn addTests(
     // and prints what the checker said.
     ctx.okContainsStdin(
         &.{ "edit", "new-fact", promised, "--dry-run" },
-        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "added theorem 'thePromisedLaw'",
     );
     // THE ENTRY IS NOT DUPLICATED: one already stands, so the report says it was
     // reused rather than written, and the result still holds exactly one
     ctx.okContainsStdin(
         &.{ "edit", "new-fact", promised, "--dry-run" },
-        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "already in the manifest",
     );
     // and the whole file checks once the promise is kept
     ctx.okContainsStdin(
         &.{ "edit", "new-fact", promised, "--into", "zig-out/edit-promised.b4m" },
-        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "check --fast: OK",
     );
     // ONLY A `theorem` CAN KEEP THE PROMISE. A `lemma` of the forwarded name
@@ -385,7 +394,7 @@ pub fn addTests(
     // it as "keeping a promise" would be a lie the engine then contradicts.
     ctx.failContainsStdin(
         &.{ "edit", "new-fact", promised },
-        "lemma thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "lemma thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "only a `theorem` can keep that promise",
     );
 
@@ -620,7 +629,7 @@ pub fn addTests(
     );
 
     // THE SUCCESSFUL PATH, with the citation rewrite: moving `theDependentLaw`
-    // (which nothing cites) into the destination. Its `import(destination)
+    // (which nothing cites) into the destination. Its `theory(destination)
     // theNeutralLaw` resolves across a boundary in the source and is LOCAL on
     // arrival, so it must become `by cite`.
     ctx.okContains(
@@ -650,10 +659,10 @@ pub fn addTests(
     );
     // ONLY the destination's own alias is dropped: a citation naming any OTHER
     // theory still resolves across the boundary and must survive untouched. The
-    // destination keeps importing `peano`, so `import(peano)` stays as written.
+    // destination keeps importing `peano`, so `theory(peano)` stays as written.
     ctx.okContains(
         &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
-        "import(peano)",
+        "theory(peano)",
     );
 
     // unknown declaration / unknown destination are errors

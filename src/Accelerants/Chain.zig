@@ -48,7 +48,7 @@ pub fn certify(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermI
 /// A cited equation, prepared for the chain search + cert. `lhs`/`rhs` are its two sides
 /// (param-substituted); `body_label` is the step INSIDE the synthetic proof that proves this
 /// equation in its cited (forward) orientation — a restated-hypothesis step for a LOCAL ref,
-/// or an emitted `[by cite …]` (or `[using import(ns) …]`) step for a GLOBAL one. `local` splits which.
+/// or an emitted `[by cite …]` (or `[using theory(ns) …]`) step for a GLOBAL one. `local` splits which.
 const ChainEq = struct { lhs: TermId, rhs: TermId, body_label: StrId, local: bool, formula: TermId };
 
 /// One edge of the found rewrite path: apply equation `eq_idx` in orientation `forward`
@@ -64,7 +64,7 @@ const ChainEdge = struct { eq_idx: usize, forward: bool, result: TermId };
 ///
 /// Synthetic schema (simplify-shaped): value params abstract the goal's free (fix-eigenvar)
 /// fvars; LOCAL cited equations become premise antecedents restated by hypothesis; GLOBAL
-/// equations are cited `[by cite …]` (or `[using import(ns) …]`) INSIDE the synthetic proof.
+/// equations are cited `[by cite …]` (or `[using theory(ns) …]`) INSIDE the synthetic proof.
 pub fn produceChain(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim) Error!?Accelerants.Synthetic {
     _ = e;
     if (c.args.len != 0) return site.fail(c.rule.start, "chain takes no arguments", .{});

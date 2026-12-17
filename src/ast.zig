@@ -416,7 +416,7 @@ pub const Step = struct {
         rule: Token,
         /// The token after the rule word, in one of two written forms (`schema_form` says which):
         /// a HEAD — `instantiation NAME(args)`, `specialize HEAD(args)` — or a PARENTHESIZED
-        /// selector — `model(M)`, `import(I)`, `polynomial(peano)`, `definition(N)`.
+        /// selector — `model(M)`, `theory(I)`, `polynomial(peano)`, `definition(N)`.
         schema: ?Token,
         /// How `schema` was written, so a renderer reprints it without matching on the rule
         /// word. A producer building an `instantiation`/`specialize` step sets `.head`.

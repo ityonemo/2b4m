@@ -743,7 +743,7 @@ pub fn main(init: std.process.Init) !u8 {
             \\($B4M_STD_DIR, default ./std).
             \\
             \\By default check VERIFIES EVERYTHING: every `using` step (an
-            \\accelerant, or a model/import citation) produces a checkable
+            \\accelerant, or a model/theory citation) produces a checkable
             \\certificate the kernel re-checks; `by` primitives always are.
             \\`--fast` defers that work per `using` WORD to speed up iteration
             \\(the run discloses exactly which words it admitted):
@@ -752,7 +752,7 @@ pub fn main(init: std.process.Init) !u8 {
             \\  --fast-except W…  trust all words EXCEPT the listed (denylist)
             \\Words are accelerant tactics (arithmetic, tautology, polynomial,
             \\simplify, …, plus their `_quantified` variants) and the engine
-            \\words model / import (group word `engine`); `instantiation` is
+            \\words model / theory (group word `engine`); `instantiation` is
             \\never trustable. Re-run plain `2b4m check` to fully verify.
             \\
             \\fmt parses a file and rewrites it in canonical layout; --check

@@ -47,12 +47,12 @@
 //!     definition sections    existence:, uniqueness:, a named consistency: entry,
 //!                            termination:'s theorem, totality:'s theorem
 //!
-//! A bare ref under `import(I)` / `model(M)` / `arithmetic(I)` and the other theory rules
+//! A bare ref under `theory(I)` / `model(M)` / `arithmetic(I)` and the other theory rules
 //! resolves in the namespace the rule names; otherwise a bare ref is this file's own fact —
 //! unless it spells a STEP LABEL of the enclosing proof, in which case it is the step.
 //!
 //! NOT CITATIONS, and deliberately not read: `unpack … from X` and `case X` (step-only slots —
-//! the checker refuses a fact there), `import(I) definition(N) f` (a definition CLAUSE, not a
+//! the checker refuses a fact there), `theory(I) definition(N) f` (a definition CLAUSE, not a
 //! fact), `hole X cites "…"` (a string), a model's `:` symbol sides, every binder, formula
 //! name, step label and theory selector, and anything inside a comment.
 //!
@@ -460,7 +460,7 @@ fn collectLabels(arena: Allocator, src: []const u8, steps: []const ast.Step, int
 
 /// The theory rules: `(ns)` after the rule word names a NAMESPACE the bare refs resolve in.
 fn isTheoryRule(rule: []const u8) bool {
-    const words = [_][]const u8{ "import", "model", "arithmetic", "polynomial", "polynomial_quantified", "extensionality", "extensionality_quantified", "definition_consistency" };
+    const words = [_][]const u8{ "theory", "model", "arithmetic", "polynomial", "polynomial_quantified", "extensionality", "extensionality_quantified", "definition_consistency" };
     for (words) |w| if (std.mem.eql(u8, rule, w)) return true;
     return false;
 }
@@ -496,12 +496,12 @@ fn indexSteps(
                 const rule = tokText(src, cl.rule);
                 const ns = ruleNamespace(p, cl);
                 const base: Citer = .{ .path = p.file.path, .line = 0, .kind = kind, .owner = owner, .detail = label };
-                // `[by definition(N) f]` and `[using import(I) definition(N) f]` name a SYMBOL
+                // `[by definition(N) f]` and `[using theory(I) definition(N) f]` name a SYMBOL
                 // whose clause N is cited — not a fact, so not a citation this index records
                 const cites_a_clause = std.mem.eql(u8, rule, "definition") or cl.definition_arm != null;
-                // an `import(I)` ref names a fact in I's namespace, never a step label — the
+                // an `theory(I)` ref names a fact in I's namespace, never a step label — the
                 // other theory rules (`arithmetic(I) a b`) DO take labels as refs
-                const ref_labels = if (std.mem.eql(u8, rule, "import")) null else labels;
+                const ref_labels = if (std.mem.eql(u8, rule, "theory")) null else labels;
                 if (!cites_a_clause) for (cl.refs) |r| try note(arena, p, r, ns, ref_labels, base);
                 // a HEAD (`instantiation NAME`, `specialize HEAD`) names a fact; a parenthesized
                 // selector names a namespace or a clause number
@@ -530,7 +530,7 @@ fn resolveRef(p: *const Parsed, tok: lexer.Token, rule_ns: ?[]const u8, labels: 
     }
     // a step label of the enclosing proof is the step
     if (labels) |ls| if (ls.contains(spelling)) return null;
-    // BARE under `import(I)` and the other theory rules: the fact lives in I
+    // BARE under `theory(I)` and the other theory rules: the fact lives in I
     if (rule_ns) |ns| if (p.imports.get(ns)) |path| return .{ .file = path, .name = spelling };
     // BARE otherwise: this file's own fact
     return .{ .file = p.key, .name = spelling };
@@ -591,7 +591,7 @@ test "underDirectory: a prefix must land on a separator" {
 }
 
 test "slot classification: theory rules name a namespace, `assoc` a lemma arg" {
-    try testing.expect(isTheoryRule("import"));
+    try testing.expect(isTheoryRule("theory"));
     try testing.expect(isTheoryRule("model"));
     try testing.expect(isTheoryRule("arithmetic"));
     try testing.expect(!isTheoryRule("instantiation"));
@@ -650,7 +650,7 @@ const consumer_src =
     \\proof
     \\  @viaRef |
     \\    good(Z)
-    \\    [using import(prov) viaRef]
+    \\    [using theory(prov) viaRef]
     \\  @conclusion |
     \\    good(Z)
     \\    [by cite viaRef]
@@ -694,7 +694,7 @@ test "the citation index: a qualified ref resolves through the import table, a l
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const c = try indexOne(arena, try testFile(arena, "dir/consumer.b4m", consumer_src), "std");
-    // the alias, `import(prov) viaRef` in usesRef's first step, `aliased` in usesAlias — and NOT the
+    // the alias, `theory(prov) viaRef` in usesRef's first step, `aliased` in usesAlias — and NOT the
     // bare `viaRef` in usesRef's second step, which spells that proof's own first label
     try testing.expectEqual(@as(usize, 3), c.citations.items.len);
     try testing.expectEqualStrings("dir/provider.b4m", c.citations.items[0].ref.file);

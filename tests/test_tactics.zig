@@ -91,7 +91,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/guard/simplify_generated_guard.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/guard/chain_generated_guard.b4m" });
 
-    // `[using import(I) definition(N) I.sym]` — a definition CLAUSE cited across an import.
+    // `[using theory(I) definition(N) I.sym]` — a definition CLAUSE cited across an import.
     // Regression: the parser accepted this but neither the read pass nor the process phase
     // mangled the name to the clause's publication name, so it resolved to the predicate and
     // reported "names an identifier, not an axiom/theorem".
@@ -141,7 +141,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/definition/consistency-selector/local.b4m" });
 
     // CITING A CLAUSE: a definition block's clause has no user-facing theorem name (it is
-    // published mangled), so there is exactly ONE cross-file form — `using import(I)
+    // published mangled), so there is exactly ONE cross-file form — `using theory(I)
     // definition(N) sym`. The qualified `definition` rule LOOKS like a second route and is
     // not one: the plain rule resolves in local scope, so `ns.f` would need the clause aliased
     // in, which source cannot write (`{`/`}` are not identifier characters). The triple pins
@@ -162,7 +162,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/clause_cite_import_ok.b4m" });
     // (the follow-on lines are the qualified citation then failing to resolve: `sub` IS aliased
     // here, so the local clause now exists, and what is missing is the spelling `base.sub`.)
-    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using theory(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
 
     // THE soundness property: the tactic proves nothing itself, so it cannot be unsound.
     // Conditions that CAN both hold do not match the vacuity schema's shape, so the kernel's
@@ -227,6 +227,15 @@ pub fn addTests(
     // Found a fourth `std` instance (`qtailConvolution`) the migration had missed.
     ctx.fail(&.{ "check", "tests/cases/definition/termination/binder-mismatch.b4m" }, "tests/cases/definition/termination/binder-mismatch.b4m:23:1: error: definition 'f' is RECURSIVE and its recursive clause writes argument 1 as 'j' where the declaration names that parameter 'i' — a recursive block's clauses must use the declared parameter names, because the termination check reads each base pattern by slot and a rename makes the generated predicate's base branch reflexive (provable by reflexivity, so the obligation would be vacuous)\n");
 
+    // THE L-VALUE RULE: a recursive block's left-hand arguments are parameters or closed terms.
+    // A destructuring `g(s(n))` hides the descent from the generated predicate, which reads it
+    // from the calls on the right.
+    ctx.fail(&.{ "check", "tests/cases/definition/termination/destructuring-lvalue.b4m" }, "tests/cases/definition/termination/destructuring-lvalue.b4m:13:1: error: definition 'g' is RECURSIVE, so every argument on the left of every clause must be a parameter or a term with no free variables — this one destructures, which puts the descent where the termination check cannot read it. Write the pattern's descent on the RIGHT instead\n");
+
+    // The same rename in a TERMINATING arm: `j` is no parameter and no declared symbol, so the
+    // l-value rule rejects it, and names it as the rename it is.
+    ctx.fail(&.{ "check", "tests/cases/definition/termination/base-arm-rename.b4m" }, "tests/cases/definition/termination/base-arm-rename.b4m:14:1: error: definition 'f' is RECURSIVE and a clause writes argument 1 as 'j' where the declaration names that parameter 'i' — a recursive block's clauses must use the declared parameter names, because the termination check reads each base pattern by slot and a rename makes the generated predicate's base branch reflexive (provable by reflexivity, so the obligation would be vacuous)\n");
+
     // An entry must MATCH its arm, both ways. Positional declarations drift silently
     // otherwise: reorder the clauses and the recursive arm's obligation is quietly stated
     // about a terminating one.
@@ -247,13 +256,13 @@ pub fn addTests(
     // The named theorem must STATE the obligation. A theorem that resolves and is true but says
     // something else settles nothing — and both sides are shown, since the author never wrote
     // the obligation. The block stages a citation of the entry, so plain `check` catches it.
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:18:27: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:21:27: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
 
     // A `lemma` may be named in `termination:`/`totality:` or on the right of a model's `<-`:
     // the block stages a citation of it (the model demands it), so it is PROVED, not excused —
     // a broken proof fails where it is written.
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:24:4: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:27:4: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_ok.b4m" });
     ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/model_lemma_bad.b4m:23:4: error: step claims 'forall a: Thing; combine(ZED, a) = a' but the axiom derives 'forall a: Thing; forall b: Thing; combine(a, b) = combine(b, a)'\n");
 
@@ -530,7 +539,7 @@ pub fn addTests(
     // premise 'good(x)'" inside std/integer.b4m's induction body.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_instance_free_var.b4m" });
     // ... and a transferred proof whose step cites another file's theorem with
-    // `[using import(I) thm]`: the import cite resolves to the TRANSFERRED copy, as `by cite` does.
+    // `[using theory(I) thm]`: the import cite resolves to the TRANSFERRED copy, as `by cite` does.
     // Regression: it handed the kernel the untransferred source statement.
     ctx.okSilent(&.{ "check", "tests/cases/model/model_import_cite.b4m" });
     // a schema instantiated by QUALIFIED name from another file: its parameter sorts are
@@ -571,7 +580,7 @@ pub fn addTests(
     // `polynomial(real)` steps included — over `sort Value = real.Real`, transferred to ℂ by
     // mapping only that alias. The model block spans `src`, `real` AND `series`: a transfer
     // re-proves the source body, so every namespace that body reaches (a tactic certificate
-    // citing `real.mulZeroRight`; an `import(series)` cite) needs its `<-`s, not only the one
+    // citing `real.mulZeroRight`; an `theory(series)` cite) needs its `<-`s, not only the one
     // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
     // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });

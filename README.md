@@ -235,8 +235,8 @@ whose rule is a decision tactic (`arithmetic`, `tautology`, `polynomial`, the `a
   summary line. In other words, the default is certificate-or-error; accelerated
   verdicts are never accepted unless you ask for `--fast`.
 - **Imports** (`theory peano <<< "std/peano.b4m"`) bring in namespaced
-  declarations. A cross-file citation is an `import` `using` step; under
-  `--fast` (or `--fast-only import`) that step is *admitted* — accepted by
+  declarations. A cross-file citation is a `theory` `using` step; under
+  `--fast` (or `--fast-only theory`) that step is *admitted* — accepted by
   matching the cited statement rather than re-deriving it — and the summary
   announces it. (A demanded imported theorem is still re-checked in its own
   file: trust admits the citation, not the imported proof's content.)

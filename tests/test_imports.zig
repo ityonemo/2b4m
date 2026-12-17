@@ -19,6 +19,11 @@ pub fn addTests(
     // diamond imports + re-export: one lib, two hops, same entities
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/imports/diamond.b4m" });
 
+    // one file imported under a relative and an absolute spelling is one file: checked by its
+    // absolute path, the fixture reaches peano both through the relative std root and through
+    // its own absolute directory
+    ctx.okSilent(&.{ "check", b.pathFromRoot("tests/cases/namespaces/imports/two_spellings.b4m") });
+
     // guards travel across imports
     ctx.fail(&.{ "check", "tests/cases/namespaces/imports/guarded_bad.b4m" }, "tests/cases/namespaces/imports/guarded_bad.b4m:11:5: error: unproved obligation: 'Z != Z'\n");
 
@@ -40,31 +45,31 @@ pub fn addTests(
         \\
     );
 
-    // `--fast-only import` trusts the import CITATION (admits the cross-file `using import`
+    // `--fast-only theory` trusts the theory CITATION (admits the cross-file `using theory`
     // step by α-matching the cited statement, no re-derivation here). peano-imports declares
     // ONE theorem (addStillCommutes); the demand engine counts only THIS file's theorems (the
     // 6 in the imported peano.b4m are dependencies, not this file's — the old eager engine's
     // transitive "7" was the whole dependency closure).
-    ctx.ok(&.{ "check", "--fast-only", "import", "examples/peano-imports.b4m" },
+    ctx.ok(&.{ "check", "--fast-only", "theory", "examples/peano-imports.b4m" },
         \\OK: 26 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): import
+        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): theory
         \\
     );
 
     // --fast (trust everything) admits the same import step; the disclosure names the word.
     ctx.ok(&.{ "check", "--fast", "examples/peano-imports.b4m" },
         \\OK: 26 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): import
+        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): theory
         \\
     );
 
     // trust semantics: trusting `import` admits a cross-file citation by matching the cited
     // STATEMENT against the claim; it does not demand the imported proof. So a library whose
-    // proof is wrong (`A = A` claimed as `A = B`) is NOT caught under `--fast-only import` — and
+    // proof is wrong (`A = A` claimed as `A = B`) is NOT caught under `--fast-only theory` — and
     // the summary says so: the citing theorem is reported admitted, not proved.
-    ctx.ok(&.{ "check", "--fast-only", "import", "tests/cases/namespaces/imports/trusts_broken.b4m" },
+    ctx.ok(&.{ "check", "--fast-only", "theory", "tests/cases/namespaces/imports/trusts_broken.b4m" },
         \\OK: 9 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): import
+        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): theory
         \\
     );
 
@@ -75,11 +80,11 @@ pub fn addTests(
     );
 
     // the three --fast modes are mutually exclusive.
-    ctx.fail(&.{ "check", "--fast", "--fast-except", "import", "examples/peano-imports.b4m" }, "error: at most one of --fast / --fast-only / --fast-except\n");
+    ctx.fail(&.{ "check", "--fast", "--fast-except", "theory", "examples/peano-imports.b4m" }, "error: at most one of --fast / --fast-only / --fast-except\n");
 
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/imports/uses.b4m" });
 
-    // `using import(I) thm` — cite an imported theorem across the file boundary via the
+    // `using theory(I) thm` — cite an imported theorem across the file boundary via the
     // import accelerant (the explicit cross-file citation seam, mirroring `using model(M)`).
     ctx.okSilent(&.{ "check", "tests/cases/namespaces/imports/import_accel.b4m" });
 

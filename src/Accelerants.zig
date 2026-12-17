@@ -173,8 +173,8 @@ pub const Builder = struct {
     }
 
     /// A step citing the fact `ref` names, the way a person would write it: `[by cite f]` for a
-    /// fact in this proof's namespace, `[using import(ns) f]` for a qualified `ns.f`. A fact
-    /// from another file crosses through `import`, never a qualified `cite` (which the engine
+    /// fact in this proof's namespace, `[using theory(ns) f]` for a qualified `ns.f`. A fact
+    /// from another file crosses through `theory`, never a qualified `cite` (which the engine
     /// refuses), so a generated certificate states every file boundary it crosses.
     pub fn citeStep(self: *Builder, label: StrId, formula: *const ast.Expr, ref: Token) Allocator.Error!ast.Step {
         const refs = try self.arena.alloc(Token, 1);
@@ -192,7 +192,7 @@ pub const Builder = struct {
         refs[0] = ref;
         refs[0].qualifier = InternPool.Index.none;
         refs[0].end = refs[0].start;
-        var step = try self.claimStep(label, formula, .using, self.interner.internString("import") catch return error.OutOfMemory, &.{}, refs);
+        var step = try self.claimStep(label, formula, .using, self.interner.internString("theory") catch return error.OutOfMemory, &.{}, refs);
         step.body.claim.schema = selector;
         return step;
     }
@@ -210,13 +210,13 @@ pub const Builder = struct {
     }
 };
 
-/// The accelerated-tactic word a `using` rule names, if any (`model`/`import` are engine words).
+/// The accelerated-tactic word a `using` rule names, if any (`model`/`theory` are engine words).
 /// The trustable ACCELERANT word a rule token names, matched by interned name (no strcmp past
 /// the parser: the rule is already a StrId; each candidate word is interned once per call).
-/// Engine words (`model`/`import`) are RuleStr and never reach here as accelerants.
+/// Engine words (`model`/`theory`) are RuleStr and never reach here as accelerants.
 pub fn wordOfRule(interner: *InternPool, rule: StrId) ?Verify.Word {
     inline for (@typeInfo(Verify.Word).@"enum".fields) |f| {
-        const engine_word = comptime (std.mem.eql(u8, f.name, "model") or std.mem.eql(u8, f.name, "import"));
+        const engine_word = comptime (std.mem.eql(u8, f.name, "model") or std.mem.eql(u8, f.name, "theory"));
         if (!engine_word) {
             const id = interner.internString(f.name) catch return null;
             if (rule == id) return @field(Verify.Word, f.name);
@@ -249,10 +249,10 @@ pub const Tactic = union(enum) {
     definition_consistency: @import("Accelerants/DefinitionConsistency.zig"),
 
     /// The tactic a trustable word names, its payload constructed for that word's variant —
-    /// or null for an engine word (`model`/`import`).
+    /// or null for an engine word (`model`/`theory`).
     pub fn of(word: Verify.Word) ?Tactic {
         return switch (word) {
-            .model, .import => null,
+            .model, .theory => null,
             .specialize => .{ .specialize = .{} },
             .tautology => .{ .tautology = .{} },
             .simplify => .{ .simplify = .{ .quantified = false } },

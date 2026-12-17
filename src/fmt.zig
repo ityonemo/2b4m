@@ -245,7 +245,7 @@ test "proof steps: label alone on its line, blocks nest, no blank lines" {
         \\  [by hypothesis outer]
         \\
         \\  @w | q() [by cite r]}
-        \\  @f | fix a:Nat { @u | unpack b:Nat from w { @s | p() [using import(h) definition(1) f] } }
+        \\  @f | fix a:Nat { @u | unpack b:Nat from w { @s | p() [using theory(h) definition(1) f] } }
         \\  @r| q()
         \\  case d {
         \\  @a| assume p() { @c| q() [by hypothesis a] }
@@ -270,7 +270,7 @@ test "proof steps: label alone on its line, blocks nest, no blank lines" {
         \\        unpack b: Nat from w {
         \\          @s |
         \\            p()
-        \\            [using import(h) definition(1) f]
+        \\            [using theory(h) definition(1) f]
         \\        }
         \\    }
         \\  @r |
@@ -296,7 +296,7 @@ test "every form of justification is written back" {
         "[using model(M) a.sch(fun k: Nat => p(k), q) base]",
         "[using model(M) a.b arithmetic(i <- r) polynomial(r <- c)]",
         "[using model(M) a.sch(fun k: Nat => p(k)) base arithmetic(i <- r)]",
-        "[using import(I) definition f]",
+        "[using theory(I) definition f]",
         "[using instantiation induction((fun k: Nat => p(k))) base step]",
         "[using specialize a-step(a, f(b)) c-1 d]",
         "[using arithmetic(peano) fallback(thm) a]",

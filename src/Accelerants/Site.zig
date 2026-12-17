@@ -329,7 +329,7 @@ fn requireExported(self: *const Site, tok: lexer.Token, ns: InternPool.Index) Er
 
 /// `resolveFactRef` with the namespace already chosen: the fact `tok` names in `ns`, with the
 /// TRANSFER redirect (a source theorem → its copy re-proved under this proof's model) and the
-/// axiom overlay applied. Shared by the bare/qualified `cite` and the `[using import(I) thm]`
+/// axiom overlay applied. Shared by the bare/qualified `cite` and the `[using theory(I) thm]`
 /// citation, whose namespace is the import's — an import cite inside a transferred proof used to
 /// skip the redirect and hand the kernel the UNTRANSFERRED source statement.
 pub fn resolveFactIn(self: *const Site, tok: lexer.Token, ns: InternPool.Index) Error!InternPool.Index {

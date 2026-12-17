@@ -360,7 +360,7 @@ pub fn rename(arena: Allocator, source: []const u8, old: []const u8, new: []cons
             continue;
         }
         if (qualified and citedThroughImport(source, tok, old)) {
-            // `[using import(ns) Old]` spells the imported fact bare, so it is a use of
+            // `[using theory(ns) Old]` spells the imported fact bare, so it is a use of
             // `ns.Old` that no qualified token shows.
             w.writeAll(source[cursor..tok.start]) catch return error.OutOfMemory;
             w.writeAll(new[std.mem.indexOfScalar(u8, new, '.').? + 1 ..]) catch return error.OutOfMemory;
@@ -411,7 +411,7 @@ fn namesTerminationPredicate(source: []const u8, toks: []const Token, name: []co
     return false;
 }
 
-/// Is `tok` the bare fact of an `import(ns) X` citation, where `qualified_name` is `ns.X`?
+/// Is `tok` the bare fact of an `theory(ns) X` citation, where `qualified_name` is `ns.X`?
 fn citedThroughImport(source: []const u8, tok: Token, qualified_name: []const u8) bool {
     const dot = std.mem.indexOfScalar(u8, qualified_name, '.') orelse return false;
     if (!std.mem.eql(u8, source[tok.start..tok.end], qualified_name[dot + 1 ..])) return false;
@@ -423,8 +423,8 @@ fn citedThroughImport(source: []const u8, tok: Token, qualified_name: []const u8
     tail = std.mem.trimEnd(u8, tail[0 .. tail.len - dot], " \t");
     if (!std.mem.endsWith(u8, tail, "(")) return false;
     tail = std.mem.trimEnd(u8, tail[0 .. tail.len - 1], " \t");
-    if (!std.mem.endsWith(u8, tail, "import")) return false;
-    const head = tail.len - "import".len;
+    if (!std.mem.endsWith(u8, tail, "theory")) return false;
+    const head = tail.len - "theory".len;
     return head == 0 or !isNameByte(tail[head - 1]);
 }
 
@@ -1660,7 +1660,7 @@ fn spelledToken(source: []const u8, tok: lexer.Token, want: []const u8) bool {
 /// and a single-file scan is a COMPLETE citation search.
 ///
 /// No such scan exists for a `theorem`. A theorem is reachable by qualified
-/// name, through `using import`, through a `fact` re-export, through a model's
+/// name, through `using theory`, through a `fact` re-export, through a model's
 /// `<-`, and by WELL-KNOWN NAME from an accelerant's generated proof — that last
 /// one spelled by no source token anywhere, so even a whole-corpus grep cannot
 /// see it. Deleting a theorem on the strength of a local scan would be a
@@ -1681,7 +1681,7 @@ pub fn deleteLemma(arena: Allocator, source: []const u8, name: []const u8) Alloc
         return err(
             arena,
             "'{s}' is a `{s}`, not a `lemma`, so a single-file scan cannot prove nothing cites it:\n" ++
-                "  a theorem is reachable by qualified name, `using import`, a `fact` re-export, a\n" ++
+                "  a theorem is reachable by qualified name, `using theory`, a `fact` re-export, a\n" ++
                 "  model's `<-`, and by well-known name from an accelerant's generated proof — which\n" ++
                 "  no source token spells.\n" ++
                 "  demote it first (`2b4m edit local <file> {s}`); the uncited-lemma check then reports\n" ++
@@ -1968,7 +1968,7 @@ fn moveErr(arena: Allocator, comptime fmt: []const u8, args: anytype) Allocator.
 /// A citation's resolution changes only when it crosses the boundary differently
 /// after the move. There are two such cases and the command handles ONE:
 ///
-///  - `[using import(D) f]` where `D` is the DESTINATION becomes `[by cite f]`,
+///  - `[using theory(D) f]` where `D` is the DESTINATION becomes `[by cite f]`,
 ///    because the fact is local on arrival. Mechanical, so it is done.
 ///  - a citation of something left behind in the SOURCE would become cross-file,
 ///    needing a new import in the destination. Which alias to introduce is the
@@ -2027,7 +2027,7 @@ pub fn move(
     // destination — by PATH, since the alias name is the source file's choice —
     // and everything naming the destination through it becomes local on arrival:
     //
-    //   `[using import(D) f]`      -> `[by cite f]`        the fact is local now
+    //   `[using theory(D) f]`      -> `[by cite f]`        the fact is local now
     //   `[using polynomial(D)]`    -> `[using polynomial]` a file cannot name itself
     //
     // The second is why a moved proof used to arrive broken: a theory selector
@@ -2038,7 +2038,7 @@ pub fn move(
     var localized: usize = 0;
     var unqualified: usize = 0;
     if (dest_alias) |alias| {
-        const pattern = try std.fmt.allocPrint(arena, "[using import({s}) ", .{alias});
+        const pattern = try std.fmt.allocPrint(arena, "[using theory({s}) ", .{alias});
         var out: std.Io.Writer.Allocating = .init(arena);
         var rest = body;
         while (std.mem.indexOf(u8, rest, pattern)) |at| {
@@ -2113,7 +2113,7 @@ pub fn move(
     var report: std.Io.Writer.Allocating = .init(arena);
     report.writer.print("moved `{s}` from '{s}' to '{s}'\n", .{ name, from_path, to_path }) catch return error.OutOfMemory;
     if (localized > 0) {
-        report.writer.print("  {d} citation(s) became local: `import({s}) …` -> `by cite …`\n", .{ localized, dest_alias.? }) catch return error.OutOfMemory;
+        report.writer.print("  {d} citation(s) became local: `theory({s}) …` -> `by cite …`\n", .{ localized, dest_alias.? }) catch return error.OutOfMemory;
     }
     if (unqualified > 0) {
         report.writer.print("  {d} theory selector(s) dropped: `({s})` -> bare, the destination's own theory\n", .{ unqualified, dest_alias.? }) catch return error.OutOfMemory;
@@ -2388,20 +2388,20 @@ test "a qualified rename rewrites exactly that qualified name" {
     try std_testing.expect(std.mem.indexOf(u8, got, "oper f(p: poly.RatPoly) => poly.QPolyish") != null);
     try std_testing.expect(std.mem.indexOf(u8, got, "`poly.RatPoly`") != null);
 
-    // `import(ns) X` spells the imported fact bare; it is renamed with `ns.X`, and a
+    // `theory(ns) X` spells the imported fact bare; it is renamed with `ns.X`, and a
     // bare `X` cited through ANOTHER import is not.
     const cites =
         \\theory poly <<< "a.b4m"
         \\theory other <<< "b.b4m"
-        \\// [using import(poly) qEvalZero] [using import(other) qEvalZero]
-        \\theorem t: P proof @conclusion | P [using import(poly) qEvalZero] qed
-        \\theorem u: P proof @conclusion | P [using import(other) qEvalZero] qed
+        \\// [using theory(poly) qEvalZero] [using theory(other) qEvalZero]
+        \\theorem t: P proof @conclusion | P [using theory(poly) qEvalZero] qed
+        \\theorem u: P proof @conclusion | P [using theory(other) qEvalZero] qed
         \\
     ;
     const c = try rename(arena, cites, "poly.qEvalZero", "poly.ratEvalZero");
     try std_testing.expect(c.ok);
-    try std_testing.expect(std.mem.indexOf(u8, c.source.?, "[using import(poly) ratEvalZero] qed") != null);
-    try std_testing.expect(std.mem.indexOf(u8, c.source.?, "[using import(other) qEvalZero] qed") != null);
+    try std_testing.expect(std.mem.indexOf(u8, c.source.?, "[using theory(poly) ratEvalZero] qed") != null);
+    try std_testing.expect(std.mem.indexOf(u8, c.source.?, "[using theory(other) qEvalZero] qed") != null);
 
     // the namespace must be an import of this file, and must not change
     try std_testing.expect(!(try rename(arena, source, "other.QPoly", "other.RatPoly")).ok);
@@ -2674,10 +2674,10 @@ test "the step operations address an exercise as well as a theorem" {
         \\proof
         \\  @unused |
         \\    forall n: Nat; n = n
-        \\    [using import(peano) reflexive]
+        \\    [using theory(peano) reflexive]
         \\  @conclusion |
         \\    forall n: Nat; n = n
-        \\    [using import(peano) reflexive]
+        \\    [using theory(peano) reflexive]
         \\qed
         \\
     ;
@@ -2688,7 +2688,7 @@ test "the step operations address an exercise as well as a theorem" {
     const inserted = try insertStep(arena, deleted.source.?, "reflexive", "conclusion",
         \\@again |
         \\forall n: Nat; n = n
-        \\[using import(peano) reflexive]
+        \\[using theory(peano) reflexive]
     );
     try std_testing.expect(inserted.ok);
     try std_testing.expect(std.mem.indexOf(u8, inserted.source.?, "@again") != null);
