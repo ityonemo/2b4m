@@ -126,6 +126,9 @@ pub fn addTests(
     // `definition(f)`, paired by a model, listed as a DEFINITION; each misuse is refused.
     ctx.okSilent(&.{ "check", "tests/cases/definition/long-form/ok.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/long-form/model.b4m" });
+    // `--fast` and strict both follow a forwarding alias to the definition it carries
+    ctx.okSilent(&.{ "check", "tests/cases/definition/long-form/through-forward.b4m" });
+    ctx.okSilent(&.{ "check", "--fast-only", "theory", "specialize", "tests/cases/definition/long-form/through-forward.b4m" });
     ctx.ok(&.{ "check", "--axioms", "tests/cases/definition/long-form/ok.b4m" },
         \\OK: 17 declarations, 3 facts proved
         \\  — rests on 4 axiom(s):
