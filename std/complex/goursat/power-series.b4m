@@ -9,12 +9,18 @@
 
 theory peano <<< "std/peano.b4m"
 theory real <<< "std/real.b4m"
+theory real_power <<< "std/real/power.b4m"
+theory real_sequence <<< "std/real/sequence.b4m"
+theory real_limit <<< "std/real/sequence/limit.b4m"
+theory geometric <<< "std/real/sequence/series/geometric.b4m"
 theory complex <<< "std/complex.b4m"
 
 sort Nat = peano.Nat
 sort Real = real.Real
 sort Complex = complex.Complex
 sort Fn = complex.Fn
+sort RealSeq = real_sequence.Seq
+sort Seq = complex.Seq
 sort Series = complex.Series
 
 const ZERO_NAT = peano.ZERO
@@ -47,7 +53,11 @@ oper pointAlong = complex.pointAlong
 oper midpoint = complex.midpoint
 oper term = complex.term
 oper sumUpTo = complex.sumUpTo
+oper absReal = real.abs
+oper atReal = real_sequence.at
+oper at = complex.at
 
+pred lessThanNat = peano.lessThan
 pred lessThanReal = real.lessThan
 pred lessOrEqualReal = real.lessOrEqual
 pred nonzeroReal = real.nonzero
@@ -56,6 +66,9 @@ pred isDerivativeAt = complex.isDerivativeAt
 pred isContinuousAt = complex.isContinuousAt
 pred integratesAlong = complex.integratesAlong
 pred isIntegrableAlong = complex.isIntegrableAlong
+pred convergesToReal = real_limit.convergesTo
+pred convergesTo = complex.convergesTo
+pred sumsTo = complex.sumsTo
 
 // where the segment from `fromReal(log_radius)` ends, once round the circle of radius `exp(log_radius)`
 
@@ -4209,4 +4222,586 @@ proof
       integratesAlong(g, fromReal(log_radius), turnEnd(log_radius), mul(fullTurn(), total)) ->
       lessOrEqualReal(abs(total), bound)
     [by generalize generalize-g]
+qed
+
+// A GEOMETRICALLY SMALL GAP MEANS THE SERIES SUMS: with `0 <= ratio < 1` the powers fall below any tolerance
+// over `scale + 1`, which is positive since the gap at `n = 0` is at most `scale`.
+lemma aGeometricallySmallGapMeansTheSeriesSums:
+  forall s: Series; forall value: Complex; forall ratio, scale: Real;
+    lessOrEqualReal(ZERO_REAL, ratio) ->
+    lessThanReal(ratio, ONE_REAL) ->
+    (forall n: Nat;
+       lessOrEqualReal(abs(sub(value, sumUpTo(s, n))), mulReal(scale, powerReal(ratio, n)))) ->
+    sumsTo(s, value)
+proof
+  @summing-means |
+    forall s: Series; forall total: Complex;
+      sumsTo(s, total) iff
+      (exists partial_sums: Seq;
+         (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and convergesTo(partial_sums, total))
+    [using import(complex) theMeaningOfSummableTo]
+  @converging-means |
+    forall s: Seq; forall limit_value: Complex;
+      convergesTo(s, limit_value) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(abs(sub(at(s, i), limit_value)), epsilon))
+    [using import(complex) theMeaningOfConvergence]
+  @real-converging-means |
+    forall s: RealSeq; forall limit_value: Real;
+      convergesToReal(s, limit_value) iff
+      (forall epsilon: Real;
+         lessThanReal(ZERO_REAL, epsilon) ->
+         exists N: Nat; forall i: Nat;
+           lessThanNat(N, i) -> lessThanReal(absReal(subReal(atReal(s, i), limit_value)), epsilon))
+    [using import(real_limit) definitionOfConvergesTo]
+  @powers-of-a-sub-unit-vanish |
+    forall powers: RealSeq; forall common_ratio: Real;
+      (forall i: Nat; atReal(powers, i) = powerReal(common_ratio, i)) ->
+      lessOrEqualReal(ZERO_REAL, common_ratio) ->
+      lessOrEqualReal(common_ratio, ONE_REAL) ->
+      common_ratio != ONE_REAL ->
+      convergesToReal(powers, ZERO_REAL)
+    [using import(geometric) thePowerSequenceOfASubUnitConvergesToZero]
+  @distances-are-symmetric |
+    forall z, w: Complex; abs(sub(z, w)) = abs(sub(w, z))
+    [using import(complex) theDistanceIsSymmetric]
+  @sizes-are-nonnegative |
+    forall z: Complex; lessOrEqualReal(ZERO_REAL, abs(z))
+    [using import(complex) absNonneg]
+  @the-empty-power |
+    forall a: Real; powerReal(a, ZERO_NAT) = ONE_REAL
+    [using import(real_power) powerAtNaturalZero]
+  @powers-of-nonnegatives |
+    forall base: Real;
+      lessOrEqualReal(ZERO_REAL, base) ->
+      (forall k: Nat; lessOrEqualReal(ZERO_REAL, powerReal(base, k)))
+    [using import(real_power) thePowersOfANonnegativeAreNonnegative]
+  @nonnegatives-are-their-size |
+    forall x: Real; (not lessThanReal(x, ZERO_REAL)) -> absReal(x) = x
+    [using import(real) absOfANonnegativeIsItself]
+  @at-most-means-not-above |
+    forall x, y: Real; lessOrEqualReal(x, y) iff (not lessThanReal(y, x))
+    [using import(real) lessOrEqualIsNotGreater]
+  @nothing-is-below-itself |
+    forall x: Real; not lessThanReal(x, x)
+    [using import(real) lessThanIrreflexive]
+  @zero-is-below-one |
+    lessThanReal(ZERO_REAL, ONE_REAL)
+    [using import(real) zeroLessThanOne]
+  @zero-is-at-most-one |
+    lessOrEqualReal(ZERO_REAL, ONE_REAL)
+    [using import(real) zeroLessOrEqualOne]
+  @below-is-at-most |
+    forall x, y: Real; lessThanReal(x, y) -> lessOrEqualReal(x, y)
+    [using import(real) lessThanToLessOrEqual]
+  @at-most-is-transitive |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(y, z) -> lessOrEqualReal(x, z)
+    [using import(real) lessOrEqualTransitive]
+  @at-most-then-below |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessThanReal(y, z) -> lessThanReal(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @at-most-and-below-add |
+    forall x1, x2, y1, y2: Real;
+      lessOrEqualReal(x1, x2) ->
+      lessThanReal(y1, y2) ->
+      lessThanReal(addReal(x1, y1), addReal(x2, y2))
+    [using import(real) lessOrEqualPlusLessThanAdds]
+  @at-most-adds-on-the-right |
+    forall x, y, z: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(addReal(x, z), addReal(y, z))
+    [using import(real) lessOrEqualAddRight]
+  @positives-multiply |
+    forall x, y: Real;
+      lessThanReal(ZERO_REAL, x) ->
+      lessThanReal(ZERO_REAL, y) ->
+      lessThanReal(ZERO_REAL, mulReal(x, y))
+    [using import(real) positiveProduct]
+  @positive-means-nonzero |
+    forall x: Real; lessThanReal(ZERO_REAL, x) -> nonzeroReal(x)
+    [using import(real) aPositiveIsNonzero]
+  @reciprocals-of-positives |
+    forall x: Real;
+      nonzeroReal(x) -> lessThanReal(ZERO_REAL, x) -> lessThanReal(ZERO_REAL, recipReal(x))
+    [using import(real) recipOfPositiveIsPositive]
+  @a-reciprocal-cancels |
+    forall x: Real; nonzeroReal(x) -> mulReal(x, recipReal(x)) = ONE_REAL
+    [using import(real) recipMulRight]
+  @below-scales |
+    forall x, y, z: Real;
+      lessThanReal(x, y) -> lessThanReal(ZERO_REAL, z) -> lessThanReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessThanMulPositiveRight]
+  @at-most-scales-on-the-right |
+    forall x, y, z: Real;
+      lessOrEqualReal(x, y) ->
+      lessOrEqualReal(ZERO_REAL, z) ->
+      lessOrEqualReal(mulReal(x, z), mulReal(y, z))
+    [using import(real) lessOrEqualMulNonnegativeRight]
+  @generalize-s |
+    fix s: Series {
+      @generalize-value |
+        fix value: Complex {
+          @generalize-ratio |
+            fix ratio: Real {
+              @generalize-scale |
+                fix scale: Real {
+                  @given-the-ratio-is-nonnegative |
+                    assume lessOrEqualReal(ZERO_REAL, ratio) {
+                      @the-ratio-is-nonnegative |
+                        lessOrEqualReal(ZERO_REAL, ratio)
+                        [by hypothesis given-the-ratio-is-nonnegative]
+                      @given-the-ratio-is-below-one |
+                        assume lessThanReal(ratio, ONE_REAL) {
+                          @the-ratio-is-below-one |
+                            lessThanReal(ratio, ONE_REAL)
+                            [by hypothesis given-the-ratio-is-below-one]
+                          @given-the-gap-is-small |
+                            assume forall n: Nat;
+                                lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                                  mulReal(scale, powerReal(ratio, n))) {
+                              @the-gap-is-small |
+                                forall n: Nat;
+                                  lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                                    mulReal(scale, powerReal(ratio, n)))
+                                [by hypothesis given-the-gap-is-small]
+                              // the powers of the ratio vanish
+                              @the-ratio-is-at-most-one |
+                                lessOrEqualReal(ratio, ONE_REAL)
+                                [using specialize below-is-at-most(ratio, ONE_REAL)
+                                  the-ratio-is-below-one]
+                              @one-is-not-below-itself |
+                                not lessThanReal(ONE_REAL, ONE_REAL)
+                                [using specialize nothing-is-below-itself(ONE_REAL)]
+                              @given-the-ratio-is-one |
+                                assume ratio = ONE_REAL {
+                                  @the-ratio-is-one |
+                                    ratio = ONE_REAL
+                                    [by hypothesis given-the-ratio-is-one]
+                                  @one-is-below-itself |
+                                    lessThanReal(ONE_REAL, ONE_REAL)
+                                    [by rewrite the-ratio-is-one the-ratio-is-below-one]
+                                }
+                              @the-ratio-is-not-one |
+                                ratio != ONE_REAL
+                                [by contradiction given-the-ratio-is-one one-is-below-itself
+                                  one-is-not-below-itself]
+                              @the-powers-are-nonnegative |
+                                forall k: Nat; lessOrEqualReal(ZERO_REAL, powerReal(ratio, k))
+                                [using specialize powers-of-nonnegatives(ratio)
+                                  the-ratio-is-nonnegative]
+                              @the-power-sequence-exists |
+                                exists powers: RealSeq; forall i: Nat;
+                                  atReal(powers, i) = powerReal(ratio, i)
+                                [using instantiation real_sequence.aSequenceWithPrescribedEntriesExists(
+                                  (fun i: Nat => powerReal(ratio, i)))]
+                              @the-partial-sums-exist |
+                                exists partial_sums: Seq; forall k: Nat;
+                                  at(partial_sums, k) = sumUpTo(s, k)
+                                [using instantiation complex.aSequenceWithPrescribedEntriesExists(
+                                  (fun k: Nat => sumUpTo(s, k)))]
+                              // the scale is nonnegative, so `scale + 1` is positive
+                              @the-first-gap-is-small |
+                                lessOrEqualReal(abs(sub(value, sumUpTo(s, ZERO_NAT))),
+                                  mulReal(scale, powerReal(ratio, ZERO_NAT)))
+                                [using specialize the-gap-is-small(ZERO_NAT)]
+                              @the-empty-power-of-the-ratio |
+                                powerReal(ratio, ZERO_NAT) = ONE_REAL
+                                [using specialize the-empty-power(ratio)]
+                              @the-scale-times-one |
+                                mulReal(scale, ONE_REAL) = scale
+                                [using polynomial(real)]
+                              @the-first-gap-is-at-most-the-scale-times-one |
+                                lessOrEqualReal(abs(sub(value, sumUpTo(s, ZERO_NAT))),
+                                  mulReal(scale, ONE_REAL))
+                                [by rewrite the-empty-power-of-the-ratio the-first-gap-is-small]
+                              @the-first-gap-is-at-most-the-scale |
+                                lessOrEqualReal(abs(sub(value, sumUpTo(s, ZERO_NAT))), scale)
+                                [by rewrite the-scale-times-one
+                                  the-first-gap-is-at-most-the-scale-times-one]
+                              @the-first-gap-is-nonnegative |
+                                lessOrEqualReal(ZERO_REAL, abs(sub(value, sumUpTo(s, ZERO_NAT))))
+                                [using specialize sizes-are-nonnegative(
+                                  sub(value, sumUpTo(s, ZERO_NAT)))]
+                              @the-scale-is-nonnegative |
+                                lessOrEqualReal(ZERO_REAL, scale)
+                                [using specialize at-most-is-transitive(ZERO_REAL,
+                                  abs(sub(value, sumUpTo(s, ZERO_NAT))), scale)
+                                  the-first-gap-is-nonnegative the-first-gap-is-at-most-the-scale]
+                              @the-padded-scale-is-above-nothing |
+                                lessThanReal(addReal(ZERO_REAL, ZERO_REAL),
+                                  addReal(scale, ONE_REAL))
+                                [using specialize at-most-and-below-add(ZERO_REAL, scale, ZERO_REAL,
+                                  ONE_REAL) the-scale-is-nonnegative zero-is-below-one]
+                              @nothing-plus-nothing |
+                                addReal(ZERO_REAL, ZERO_REAL) = ZERO_REAL
+                                [using polynomial(real)]
+                              @the-padded-scale-is-positive |
+                                lessThanReal(ZERO_REAL, addReal(scale, ONE_REAL))
+                                [by rewrite nothing-plus-nothing the-padded-scale-is-above-nothing]
+                              @the-padded-scale-is-nonzero |
+                                nonzeroReal(addReal(scale, ONE_REAL))
+                                [using specialize positive-means-nonzero(addReal(scale, ONE_REAL))
+                                  the-padded-scale-is-positive]
+                              @the-reciprocal-padded-scale-is-positive |
+                                lessThanReal(ZERO_REAL, recipReal(addReal(scale, ONE_REAL)))
+                                [using specialize reciprocals-of-positives(addReal(scale, ONE_REAL))
+                                  the-padded-scale-is-nonzero the-padded-scale-is-positive]
+                              @the-padded-scale-cancels |
+                                mulReal(addReal(scale, ONE_REAL),
+                                  recipReal(addReal(scale, ONE_REAL))) =
+                                  ONE_REAL
+                                [using specialize a-reciprocal-cancels(addReal(scale, ONE_REAL))
+                                  the-padded-scale-is-nonzero]
+                              @nothing-plus-the-scale-is-padded |
+                                lessOrEqualReal(addReal(ZERO_REAL, scale), addReal(ONE_REAL, scale))
+                                [using specialize at-most-adds-on-the-right(ZERO_REAL, ONE_REAL,
+                                  scale) zero-is-at-most-one]
+                              @nothing-plus-the-scale |
+                                addReal(ZERO_REAL, scale) = scale
+                                [using polynomial(real)]
+                              @one-plus-the-scale |
+                                addReal(ONE_REAL, scale) = addReal(scale, ONE_REAL)
+                                [using polynomial(real)]
+                              @the-scale-is-padded-on-the-left |
+                                lessOrEqualReal(scale, addReal(ONE_REAL, scale))
+                                [by rewrite nothing-plus-the-scale nothing-plus-the-scale-is-padded]
+                              @the-scale-is-padded |
+                                lessOrEqualReal(scale, addReal(scale, ONE_REAL))
+                                [by rewrite one-plus-the-scale the-scale-is-padded-on-the-left]
+                              @with-powers |
+                                unpack powers: RealSeq from the-power-sequence-exists {
+                                  @the-powers-are-the-powers |
+                                    forall i: Nat; atReal(powers, i) = powerReal(ratio, i)
+                                    [by hypothesis with-powers]
+                                  @the-powers-vanish |
+                                    convergesToReal(powers, ZERO_REAL)
+                                    [using specialize powers-of-a-sub-unit-vanish(powers, ratio)
+                                      the-powers-are-the-powers the-ratio-is-nonnegative
+                                      the-ratio-is-at-most-one the-ratio-is-not-one]
+                                  @vanishing-powers-means |
+                                    convergesToReal(powers, ZERO_REAL) iff
+                                    (forall epsilon: Real;
+                                       lessThanReal(ZERO_REAL, epsilon) ->
+                                       exists N: Nat; forall i: Nat;
+                                         lessThanNat(N, i) ->
+                                         lessThanReal(absReal(subReal(atReal(powers, i), ZERO_REAL)),
+                                           epsilon))
+                                    [using specialize real-converging-means(powers, ZERO_REAL)]
+                                  @the-powers-fall-below-any-tolerance |
+                                    forall epsilon: Real;
+                                      lessThanReal(ZERO_REAL, epsilon) ->
+                                      exists N: Nat; forall i: Nat;
+                                        lessThanNat(N, i) ->
+                                        lessThanReal(absReal(subReal(atReal(powers, i), ZERO_REAL)),
+                                          epsilon)
+                                    [using tautology vanishing-powers-means the-powers-vanish]
+                                  @with-partial-sums |
+                                    unpack partial_sums: Seq from the-partial-sums-exist {
+                                      @the-partial-sums-are-the-sums |
+                                        forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)
+                                        [by hypothesis with-partial-sums]
+                                      @generalize-epsilon |
+                                        fix epsilon: Real {
+                                          @given-epsilon-is-positive |
+                                            assume lessThanReal(ZERO_REAL, epsilon) {
+                                              @epsilon-is-positive |
+                                                lessThanReal(ZERO_REAL, epsilon)
+                                                [by hypothesis given-epsilon-is-positive]
+                                              @the-power-tolerance-is-positive |
+                                                lessThanReal(ZERO_REAL,
+                                                  mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                [using specialize positives-multiply(epsilon,
+                                                  recipReal(addReal(scale, ONE_REAL))) epsilon-is-positive
+                                                  the-reciprocal-padded-scale-is-positive]
+                                              @a-power-threshold-exists |
+                                                exists N: Nat; forall i: Nat;
+                                                  lessThanNat(N, i) ->
+                                                  lessThanReal(absReal(subReal(atReal(powers, i), ZERO_REAL)),
+                                                    mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                [using specialize the-powers-fall-below-any-tolerance(
+                                                  mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                  the-power-tolerance-is-positive]
+                                              @the-tolerance-regroups |
+                                                mulReal(
+                                                  mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))),
+                                                  addReal(scale, ONE_REAL)) =
+                                                  mulReal(epsilon,
+                                                    mulReal(addReal(scale, ONE_REAL),
+                                                      recipReal(addReal(scale, ONE_REAL))))
+                                                [using polynomial(real)]
+                                              @epsilon-times-one |
+                                                mulReal(epsilon, ONE_REAL) = epsilon
+                                                [using polynomial(real)]
+                                              @the-scaled-tolerance-is-epsilon |
+                                                mulReal(
+                                                  mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))),
+                                                  addReal(scale, ONE_REAL)) =
+                                                  epsilon
+                                                [using chain the-tolerance-regroups the-padded-scale-cancels
+                                                  epsilon-times-one]
+                                              @with-threshold-n |
+                                                unpack N: Nat from a-power-threshold-exists {
+                                                  @past-n-the-powers-are-small |
+                                                    forall i: Nat;
+                                                      lessThanNat(N, i) ->
+                                                      lessThanReal(absReal(subReal(atReal(powers, i), ZERO_REAL)),
+                                                        mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                    [by hypothesis with-threshold-n]
+                                                  @generalize-i |
+                                                    fix i: Nat {
+                                                      @given-i-is-past-n |
+                                                        assume lessThanNat(N, i) {
+                                                          @i-is-past-n |
+                                                            lessThanNat(N, i)
+                                                            [by hypothesis given-i-is-past-n]
+                                                          @the-power-is-small-at-i |
+                                                            lessThanReal(absReal(subReal(atReal(powers, i), ZERO_REAL)),
+                                                              mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                            [using specialize past-n-the-powers-are-small(i)
+                                                              i-is-past-n]
+                                                          @the-entry-is-the-power |
+                                                            atReal(powers, i) = powerReal(ratio, i)
+                                                            [using specialize the-powers-are-the-powers(i)]
+                                                          @nothing-is-subtracted |
+                                                            subReal(powerReal(ratio, i), ZERO_REAL) =
+                                                              powerReal(ratio, i)
+                                                            [using polynomial(real)]
+                                                          @the-power-is-nonnegative |
+                                                            lessOrEqualReal(ZERO_REAL, powerReal(ratio, i))
+                                                            [using specialize the-powers-are-nonnegative(i)]
+                                                          @nonnegative-means-not-below-zero |
+                                                            lessOrEqualReal(ZERO_REAL, powerReal(ratio, i)) iff
+                                                            (not lessThanReal(powerReal(ratio, i), ZERO_REAL))
+                                                            [using specialize at-most-means-not-above(ZERO_REAL,
+                                                              powerReal(ratio, i))]
+                                                          @the-power-is-not-below-zero |
+                                                            not lessThanReal(powerReal(ratio, i), ZERO_REAL)
+                                                            [using tautology nonnegative-means-not-below-zero
+                                                              the-power-is-nonnegative]
+                                                          @the-power-is-its-size |
+                                                            absReal(powerReal(ratio, i)) = powerReal(ratio, i)
+                                                            [using specialize nonnegatives-are-their-size(
+                                                              powerReal(ratio, i)) the-power-is-not-below-zero]
+                                                          @the-power-entry-is-small |
+                                                            lessThanReal(
+                                                              absReal(subReal(powerReal(ratio, i), ZERO_REAL)),
+                                                              mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                            [by rewrite the-entry-is-the-power the-power-is-small-at-i]
+                                                          @the-power-is-small-with-no-shift |
+                                                            lessThanReal(absReal(powerReal(ratio, i)),
+                                                              mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                            [by rewrite nothing-is-subtracted the-power-entry-is-small]
+                                                          @the-power-is-below-the-tolerance |
+                                                            lessThanReal(powerReal(ratio, i),
+                                                              mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))))
+                                                            [by rewrite the-power-is-its-size
+                                                              the-power-is-small-with-no-shift]
+                                                          @the-scaled-power-is-below-the-scaled-tolerance |
+                                                            lessThanReal(
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL)),
+                                                              mulReal(
+                                                                mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))),
+                                                                addReal(scale, ONE_REAL)))
+                                                            [using specialize below-scales(powerReal(ratio, i),
+                                                              mulReal(epsilon, recipReal(addReal(scale, ONE_REAL))),
+                                                              addReal(scale, ONE_REAL)) the-power-is-below-the-tolerance
+                                                              the-padded-scale-is-positive]
+                                                          @the-scaled-power-is-below-epsilon |
+                                                            lessThanReal(
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL)),
+                                                              epsilon)
+                                                            [by rewrite the-scaled-tolerance-is-epsilon
+                                                              the-scaled-power-is-below-the-scaled-tolerance]
+                                                          @the-power-scales-up |
+                                                            lessOrEqualReal(mulReal(scale, powerReal(ratio, i)),
+                                                              mulReal(addReal(scale, ONE_REAL), powerReal(ratio, i)))
+                                                            [using specialize at-most-scales-on-the-right(scale,
+                                                              addReal(scale, ONE_REAL), powerReal(ratio, i))
+                                                              the-scale-is-padded the-power-is-nonnegative]
+                                                          @the-padded-product-commutes |
+                                                            mulReal(addReal(scale, ONE_REAL), powerReal(ratio, i)) =
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL))
+                                                            [using polynomial(real)]
+                                                          @the-power-scales-up-commuted |
+                                                            lessOrEqualReal(mulReal(scale, powerReal(ratio, i)),
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL)))
+                                                            [by rewrite the-padded-product-commutes the-power-scales-up]
+                                                          @the-gap-is-small-at-i |
+                                                            lessOrEqualReal(abs(sub(value, sumUpTo(s, i))),
+                                                              mulReal(scale, powerReal(ratio, i)))
+                                                            [using specialize the-gap-is-small(i)]
+                                                          @the-gap-is-at-most-the-padded-power |
+                                                            lessOrEqualReal(abs(sub(value, sumUpTo(s, i))),
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL)))
+                                                            [using specialize at-most-is-transitive(
+                                                              abs(sub(value, sumUpTo(s, i))),
+                                                              mulReal(scale, powerReal(ratio, i)),
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL)))
+                                                              the-gap-is-small-at-i the-power-scales-up-commuted]
+                                                          @the-gap-is-below-epsilon |
+                                                            lessThanReal(abs(sub(value, sumUpTo(s, i))), epsilon)
+                                                            [using specialize at-most-then-below(
+                                                              abs(sub(value, sumUpTo(s, i))),
+                                                              mulReal(powerReal(ratio, i), addReal(scale, ONE_REAL)),
+                                                              epsilon) the-gap-is-at-most-the-padded-power
+                                                              the-scaled-power-is-below-epsilon]
+                                                          @the-entry-is-the-partial-sum |
+                                                            at(partial_sums, i) = sumUpTo(s, i)
+                                                            [using specialize the-partial-sums-are-the-sums(i)]
+                                                          @the-gap-is-symmetric |
+                                                            abs(sub(sumUpTo(s, i), value)) =
+                                                              abs(sub(value, sumUpTo(s, i)))
+                                                            [using specialize distances-are-symmetric(sumUpTo(s, i),
+                                                              value)]
+                                                          @the-reversed-gap-is-below-epsilon |
+                                                            lessThanReal(abs(sub(sumUpTo(s, i), value)), epsilon)
+                                                            [by rewrite the-gap-is-symmetric the-gap-is-below-epsilon]
+                                                          @conclusion-the-entry-is-near |
+                                                            lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                                            [by rewrite the-entry-is-the-partial-sum
+                                                              the-reversed-gap-is-below-epsilon]
+                                                        }
+                                                      @past-n-implies-near |
+                                                        lessThanNat(N, i) ->
+                                                        lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                                        [by discharge given-i-is-past-n]
+                                                    }
+                                                  @discharge-i |
+                                                    forall i: Nat;
+                                                      lessThanNat(N, i) ->
+                                                      lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                                    [by generalize generalize-i]
+                                                  @conclusion-a-threshold-serves |
+                                                    exists N2: Nat; forall i: Nat;
+                                                      lessThanNat(N2, i) ->
+                                                      lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                                    [by witness(N) discharge-i]
+                                                }
+                                              @a-threshold-serves |
+                                                exists N2: Nat; forall i: Nat;
+                                                  lessThanNat(N2, i) ->
+                                                  lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                                [by unpacked with-threshold-n]
+                                            }
+                                          @positive-epsilon-implies-a-threshold |
+                                            lessThanReal(ZERO_REAL, epsilon) ->
+                                            exists N: Nat; forall i: Nat;
+                                              lessThanNat(N, i) ->
+                                              lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                            [by discharge given-epsilon-is-positive]
+                                        }
+                                      @discharge-epsilon |
+                                        forall epsilon: Real;
+                                          lessThanReal(ZERO_REAL, epsilon) ->
+                                          exists N: Nat; forall i: Nat;
+                                            lessThanNat(N, i) ->
+                                            lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon)
+                                        [by generalize generalize-epsilon]
+                                      @converging-to-the-value-means |
+                                        convergesTo(partial_sums, value) iff
+                                        (forall epsilon: Real;
+                                           lessThanReal(ZERO_REAL, epsilon) ->
+                                           exists N: Nat; forall i: Nat;
+                                             lessThanNat(N, i) ->
+                                             lessThanReal(abs(sub(at(partial_sums, i), value)), epsilon))
+                                        [using specialize converging-means(partial_sums, value)]
+                                      @the-partial-sums-converge |
+                                        convergesTo(partial_sums, value)
+                                        [using tautology converging-to-the-value-means
+                                          discharge-epsilon]
+                                      @the-partial-sums-serve |
+                                        (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                        convergesTo(partial_sums, value)
+                                        [by both the-partial-sums-are-the-sums
+                                          the-partial-sums-converge]
+                                      @conclusion-converging-partial-sums-exist |
+                                        exists other_sums: Seq;
+                                          (forall k: Nat; at(other_sums, k) = sumUpTo(s, k)) and
+                                          convergesTo(other_sums, value)
+                                        [by witness(partial_sums) the-partial-sums-serve]
+                                    }
+                                  @conclusion-converging-partial-sums-exist-with-powers |
+                                    exists other_sums: Seq;
+                                      (forall k: Nat; at(other_sums, k) = sumUpTo(s, k)) and
+                                      convergesTo(other_sums, value)
+                                    [by unpacked with-partial-sums]
+                                }
+                              @converging-partial-sums-exist |
+                                exists other_sums: Seq;
+                                  (forall k: Nat; at(other_sums, k) = sumUpTo(s, k)) and
+                                  convergesTo(other_sums, value)
+                                [by unpacked with-powers]
+                              @summing-to-the-value-means |
+                                sumsTo(s, value) iff
+                                (exists partial_sums: Seq;
+                                   (forall k: Nat; at(partial_sums, k) = sumUpTo(s, k)) and
+                                   convergesTo(partial_sums, value))
+                                [using specialize summing-means(s, value)]
+                              @conclusion-the-series-sums |
+                                sumsTo(s, value)
+                                [using tautology summing-to-the-value-means
+                                  converging-partial-sums-exist]
+                            }
+                          @small-gaps-imply-the-sum |
+                            (forall n: Nat;
+                               lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                                 mulReal(scale, powerReal(ratio, n)))) ->
+                            sumsTo(s, value)
+                            [by discharge given-the-gap-is-small]
+                        }
+                      @below-one-implies-the-sum |
+                        lessThanReal(ratio, ONE_REAL) ->
+                        (forall n: Nat;
+                           lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                             mulReal(scale, powerReal(ratio, n)))) ->
+                        sumsTo(s, value)
+                        [by discharge given-the-ratio-is-below-one]
+                    }
+                  @nonnegative-implies-the-sum |
+                    lessOrEqualReal(ZERO_REAL, ratio) ->
+                    lessThanReal(ratio, ONE_REAL) ->
+                    (forall n: Nat;
+                       lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                         mulReal(scale, powerReal(ratio, n)))) ->
+                    sumsTo(s, value)
+                    [by discharge given-the-ratio-is-nonnegative]
+                }
+              @discharge-scale |
+                forall scale: Real;
+                  lessOrEqualReal(ZERO_REAL, ratio) ->
+                  lessThanReal(ratio, ONE_REAL) ->
+                  (forall n: Nat;
+                     lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                       mulReal(scale, powerReal(ratio, n)))) ->
+                  sumsTo(s, value)
+                [by generalize generalize-scale]
+            }
+          @discharge-ratio |
+            forall ratio, scale: Real;
+              lessOrEqualReal(ZERO_REAL, ratio) ->
+              lessThanReal(ratio, ONE_REAL) ->
+              (forall n: Nat;
+                 lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+                   mulReal(scale, powerReal(ratio, n)))) ->
+              sumsTo(s, value)
+            [by generalize generalize-ratio]
+        }
+      @discharge-value |
+        forall value: Complex; forall ratio, scale: Real;
+          lessOrEqualReal(ZERO_REAL, ratio) ->
+          lessThanReal(ratio, ONE_REAL) ->
+          (forall n: Nat;
+             lessOrEqualReal(abs(sub(value, sumUpTo(s, n))),
+               mulReal(scale, powerReal(ratio, n)))) ->
+          sumsTo(s, value)
+        [by generalize generalize-value]
+    }
+  @conclusion |
+    forall s: Series; forall value: Complex; forall ratio, scale: Real;
+      lessOrEqualReal(ZERO_REAL, ratio) ->
+      lessThanReal(ratio, ONE_REAL) ->
+      (forall n: Nat;
+         lessOrEqualReal(abs(sub(value, sumUpTo(s, n))), mulReal(scale, powerReal(ratio, n)))) ->
+      sumsTo(s, value)
+    [by generalize generalize-s]
 qed
