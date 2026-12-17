@@ -968,10 +968,28 @@ pub const Fact = struct {
     ///               exercise what it names (an `examples.b4m`) rather than to publish it:
     ///               depending on an example should be impossible, not merely discouraged.
     visibility: Visibility = .theorem,
+    /// A `definition f(x, y): clause` as written: the symbol, the head's variables and the
+    /// clause. Null for every other fact. `name` is then the mangled clause name
+    /// `definition{f}{0}`, and `formula` the clause closed over the head's variables.
+    defines: ?Defines = null,
+
+    pub const Defines = struct { symbol: Token, params: []const Token, clause: *const Expr };
 
     /// `keyword name(params) cites "…": formula`, the formula on its own line when it does not
     /// fit after the name.
     fn render(self: Fact, out: *Canvas, keyword: []const u8) Error!void {
+        if (self.defines) |d| {
+            try renderKeyword(out, "definition", d.symbol);
+            if (d.params.len != 0) {
+                try out.text("(");
+                try renderNames(out, d.params);
+                try out.text(")");
+            }
+            try out.text(":");
+            out.space();
+            if (!out.fits(d.clause.flatWidth())) out.line(2);
+            return d.clause.render(out, .{ .indent = 2 });
+        }
         try renderKeyword(out, keyword, self.name);
         if (self.params) |params| {
             const tail: usize = if (self.cites) |c| " cites :".len + widthOf(c) else 1;

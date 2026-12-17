@@ -250,11 +250,11 @@ A second spelling of an existing symbol takes that symbol's name: a `≤` predic
 
 ### Fact names
 
-One of four forms:
+A definition has no fact name: it is cited by its symbol (`by definition isContinuousAt`).
+Every other fact takes one of three forms:
 
 | the fact is | name | example |
 |---|---|---|
-| a definition | `definitionOf` + the symbol as spelled | `definitionOfIsContinuousAt` |
 | a law of a symbol | the symbol first | `addIsAssociative`, `addZeroLeft` |
 | a well known theorem | its usual name, without `the` | `rollesTheorem`, `bezoutsIdentity` |
 | anything else | a full sentence | `aConvergentSequenceIsBounded` |
@@ -376,12 +376,12 @@ spelling alone. One model may map names from several theories; each is named at 
   `// inductive step:`). Comments say *why*; steps say *what* — don't paraphrase
   a step in its comment.
 - **Defining a symbol**: prefer a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
-  T) => U:` followed by its clauses) over declaring the symbol and writing a
-  separately-named axiom. Same meaning, but the reader sees at the declaration
-  what the symbol MEANS, `--axioms` reports it as a definition rather than as an
-  assumption to weigh, and you do not invent a name like `pDef`. Keep the long
-  form when the axiom genuinely IS an assumption about a primitive — `add` in a
-  ring is constrained by its axioms, not defined by them. Use `macro` only for
+  T) => U:` followed by its clauses). Where the declaration must stand apart from
+  its meaning — a library header lists axioms before symbols — write the long form
+  `definition p(x): clause`, never an `axiom`: both report as a definition rather
+  than an assumption to weigh, and both are cited `by definition p`. Keep an
+  `axiom` for what genuinely IS an assumption about a primitive — `add` in a ring
+  is constrained by its axioms, not defined by them. Use `macro` only for
   an abbreviation you never need to cite, model-map, or name.
 - **Layout**: three lines per step — `@label |`, then the formula, then
   `[by …]`, formula/justification indented two spaces under the label; two-space

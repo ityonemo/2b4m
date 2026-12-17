@@ -201,8 +201,22 @@ fn factOrigin(
             .unparsed => return .ready, // undiscovered — the caller diagnoses
         }
         const f = self.fileOf(file.*) orelse return .ready;
-        const d = self.declOf(f, name.*) orelse return .ready;
-        const alias = ast.aliasOf(d) orelse return .ready; // a local fact: the origin
+        // A definition clause of an ALIASED symbol (`pred p = lib.p`) is published under this
+        // file's spelling, `definition{p}{k}`, with no declaration of that name: it is the
+        // origin's clause k, as `ProveTask.factAlias` binds it.
+        var alias: ast.Alias = undefined;
+        var clause_arm: ?usize = null;
+        if (self.declOf(f, name.*)) |d| {
+            alias = ast.aliasOf(d) orelse return .ready; // a local fact: the origin
+        } else {
+            const parts = InternPool.definitionClauseParts(self.interner.stringBytes(name.*)) orelse return .ready;
+            const sym_decl = self.declOf(f, try self.interner.internString(parts.symbol)) orelse return .ready;
+            alias = switch (sym_decl.*) {
+                .oper, .pred, .constant => ast.aliasOf(sym_decl) orelse return .ready,
+                else => return .ready,
+            };
+            clause_arm = std.fmt.parseInt(usize, parts.arm, 10) catch return .ready;
+        }
         // `ns.thm` hops to ns's file; a bare `thm` re-exports within this file.
         if (alias.target.qualifier != InternPool.Index.none) {
             const self_ns = try self.interner.namespace(.universe, file.*);
@@ -235,7 +249,10 @@ fn factOrigin(
             // the import Item holds a NAMESPACE index; its file is one level down.
             file.* = self.interner.keyOf(self.interner.keyOf(ix).import.namespace).namespace.file;
         }
-        name.* = tokName(alias.target);
+        name.* = if (clause_arm) |arm|
+            try self.interner.definitionClauseName(self.arena, self.interner.stringBytes(tokName(alias.target)), arm)
+        else
+            tokName(alias.target);
     }
     return .ready;
 }

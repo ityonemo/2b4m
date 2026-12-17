@@ -23,7 +23,3 @@ reader actually needs.
   Positivstellensatz certificate) or entailment from polynomial hypotheses (a Gröbner basis).
   Decide whether either is wanted, once a concrete proof needs it.
 
-- **A marker for definition-in-long-form axioms.** The user confirmed these are "definition"
-  axioms to be renamed under a future `definition-reform`; until then nothing distinguishes one
-  from an ordinary axiom. Leave the definitions alone, add the marker.
-

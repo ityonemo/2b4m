@@ -810,7 +810,17 @@ fn qualifiedFactStatus(self: *Prove, ns: InternPool.Index, name: StrId) Qualifie
     };
     // not parsed in this run — no information, so no verdict
     const fid = self.ctx.fileOf(nsfile) orelse return .file_not_loaded;
-    const d = self.ctx.declOf(fid, name) orelse return .no_such_fact;
+    const d = self.ctx.declOf(fid, name) orelse {
+        // A definition clause of an ALIASED symbol (`pred p = lib.p`) is declared under no
+        // name here: it is the origin's clause, bound by `ProveTask.factAlias`.
+        const parts = InternPool.definitionClauseParts(self.ctx.interner.stringBytes(name)) orelse return .no_such_fact;
+        const sym = self.ctx.interner.internString(parts.symbol) catch return .no_such_fact;
+        const sd = self.ctx.declOf(fid, sym) orelse return .no_such_fact;
+        return switch (sd.*) {
+            .oper, .pred, .constant => if (ast.aliasOf(sd) != null) .names_a_fact else .no_such_fact,
+            else => .no_such_fact,
+        };
+    };
     return switch (d.*) {
         // `.fact` is the ALIAS form (`fact X = ns.y`), which is how a file names another
         // theory's lemma; omitting it rejected every aliased rewrite lemma under `--fast`

@@ -49,15 +49,14 @@ The ABSTRACT theory is already right — `std/real/metric.b4m:54` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
 the two instances abbreviate: `macro dist(x, y) = abs(sub(x, y))`.
 
-**Why it stays.** The two ε–N axioms are spelled DIFFERENTLY — ℝ's `definitionOfConvergesTo` says
-`abs(sub(at(s, i), el))` (it predates the metric layer), ℂ's `theMeaningOfConvergence` says
-`dist(at(s, i), el)` — and both discharge the SAME obligation
-`metric.theMeaningOfConvergence`. That works only because `dist` unfolds on contact.
+**Why it stays.** The two ε–N definitions of `convergesTo` are spelled DIFFERENTLY — ℝ's says
+`abs(sub(at(s, i), el))` (it predates the metric layer), ℂ's says `dist(at(s, i), el)` — and
+both discharge the SAME obligation `metric.theMeaningOfConvergence`. That works only because `dist` unfolds on contact.
 
 **Cost of making it an `oper`, measured by doing it:** converting ℂ's to a definition block
 breaks four proofs, each wanting an explicit unfold —
 `step claims 'dist(z, w) = dist(w, z)' but symmetry derives 'abs(sub(z, w)) = abs(sub(w, z))'`
-— and ℝ's axiom would need rewording. No benefit identified in exchange.
+— and ℝ's definition would need rewording. No benefit identified in exchange.
 
 **What would change the calculus** (the reason this is a WATCH and not a closed question): a
 `macro` cannot be model-MAPPED or CITED. Neither is needed today — the mapping runs
