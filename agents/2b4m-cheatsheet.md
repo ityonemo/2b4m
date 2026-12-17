@@ -511,12 +511,13 @@ termination check.
   first-match-wins, and axioms have no precedence.
 - **Cite with `by definition`** — `[by definition isZero]` for a pred, `[by definition(0) add]`
   for a function clause (ZERO-indexed).
-- **The long form** `definition isZero(m): isZero(m) iff m = ZERO` defines a symbol the file
-  declares elsewhere (a library header puts it beside the axioms). Same fact, same citation
+- **The long form** `definition isZero(m): isZero(m) iff m = ZERO` is a FALLBACK for when the
+  block form was tried and does not fit; a `//` comment above it says why. Same fact, same citation
   (`by definition isZero`, never `by cite`); in a fact slot it is `definition(isZero)`, as in
   `[using specialize definition(isZero)(ZERO)]` or a model's `src.ax <- definition(f)`.
-  It must be explicit and non-recursive: an implicit or recursive clause owes obligations only a
-  block can declare.
+  It must be non-recursive (a recursive clause owes `termination:`, which only a block declares).
+  An IMPLICIT one (`tendsTo(f, p, limitAt(f, p))`, not `limitAt(f, p) = …`) declares
+  `existence: thm, uniqueness: thm` after its clause, synthesized and checked as for a block.
 - **NOT `macro`**, which is a macro: invisible to the kernel, so uncitable, un-model-mappable,
   and unusable where a symbol is required.
 - `--axioms` marks a clause `— DEFINITION`; `--library` still fails on an unused one.

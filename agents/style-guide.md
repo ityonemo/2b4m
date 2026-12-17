@@ -251,7 +251,8 @@ A second spelling of an existing symbol takes that symbol's name: a `≤` predic
 ### Fact names
 
 A definition has no fact name: it is cited by its symbol (`by definition isContinuousAt`).
-Every other fact takes one of three forms:
+No axiom, theorem, lemma, exercise or hole is named `definitionOf…`: what defines a symbol is
+a definition, never a named fact. Every other fact takes one of three forms:
 
 | the fact is | name | example |
 |---|---|---|
@@ -375,11 +376,12 @@ spelling alone. One model may map names from several theories; each is named at 
   **Phase comments** inside proofs mark structure (`// base case:`,
   `// inductive step:`). Comments say *why*; steps say *what* — don't paraphrase
   a step in its comment.
-- **Defining a symbol**: prefer a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
-  T) => U:` followed by its clauses). Where the declaration must stand apart from
-  its meaning — a library header lists axioms before symbols — write the long form
-  `definition p(x): clause`, never an `axiom`: both report as a definition rather
-  than an assumption to weigh, and both are cited `by definition p`. Keep an
+- **Defining a symbol**: write a DEFINITION BLOCK (`pred p(x: T):` / `oper f(a:
+  T) => U:` followed by its clauses and sections), never an `axiom`. The long form
+  `definition p(x): clause` is a fallback for when the block form was tried and does
+  not fit, and every long form carries a `//` comment directly above it saying why
+  the block form was inappropriate. Both report as a definition rather than an
+  assumption to weigh, and both are cited `by definition p`. Keep an
   `axiom` for what genuinely IS an assumption about a primitive — `add` in a ring
   is constrained by its axioms, not defined by them. Use `macro` only for
   an abbreviation you never need to cite, model-map, or name.

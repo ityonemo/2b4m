@@ -145,11 +145,8 @@ fn antecedentOf(e: *const ast.Expr) ?*const ast.Expr {
 /// Called on the clause BODY, after any `when` guard has been split off, so a guarded clause
 /// is classified by its equation rather than its condition.
 fn clauseIsExplicit(e: *const ast.Expr, name: lexer.Token) bool {
-    // an implication guard (`(not (i = k)) -> coeff(...) = ZERO`) classifies by its CONSEQUENT
-    const body = switch (e.*) {
-        .binary => |b| if (b.op == .implies) b.rhs else e,
-        else => e,
-    };
+    // implication guards (`(not (i = k)) -> coeff(...) = ZERO`) classify by the final CONSEQUENT
+    const body = stripGuards(e);
     // No top-level equation or biconditional = nothing to rewrite with, so IMPLICIT. Reached
     // by a clause that is a bare predicate application: `hasSize(a, size(a)) when isFinite(a)`
     // (`std/set/finite.b4m`) characterizes `size` without equating it to anything, and its own
@@ -370,12 +367,15 @@ fn narrowsSlot(arm: *const ast.Expr, param: ast.Binder) bool {
 
 /// The RHS of a clause, after any `when`/implication guard has been split off. Null when the
 /// clause has no top-level equation or biconditional.
+/// `e` with every leading implication guard peeled off.
+fn stripGuards(e: *const ast.Expr) *const ast.Expr {
+    var body = e;
+    while (body.* == .binary and body.binary.op == .implies) body = body.binary.rhs;
+    return body;
+}
+
 fn clauseRhs(e: *const ast.Expr) ?*const ast.Expr {
-    const body = switch (e.*) {
-        .binary => |b| if (b.op == .implies) b.rhs else e,
-        else => e,
-    };
-    return switch (body.*) {
+    return switch (stripGuards(e).*) {
         .binary => |b| switch (b.op) {
             .equal, .iff => b.rhs,
             else => null,
