@@ -1228,7 +1228,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/cooper/cooper_gap.b4m" });
 
     // negative ℤ witness: `exists y; x = succ(y)` certifies STRICT with y = prev(x)
-    // (built as a prev-tower, discharged via succPrev) — a witness the ℕ-only
+    // (built as a prev-tower, discharged via succOfPrevIsIdentity) — a witness the ℕ-only
     // succ-tower builder could not construct.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/cooper/cooper_negative_witness.b4m" });
 

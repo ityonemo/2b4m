@@ -2687,19 +2687,19 @@ pub fn pushAdditiveElim(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites:
             }
         };
     }
-    // succ/prev collapse + prev FLOAT (ℤ): prevSucc prev(succ(a))=a; succPrev succ(prev(a))=a;
+    // succ/prev collapse + prev FLOAT (ℤ): prevOfSuccIsIdentity prev(succ(a))=a; succOfPrevIsIdentity succ(prev(a))=a;
     // addPrevLeft add(prev(a),b)=prev(add(a,b)); addPrevRight add(a,prev(b))=prev(add(a,b)) —
     // lift prev to the tower prefix (mirror of the succ float) so the tower parse is clean.
     if (symbols.prev) |prev| if (symbols.succ) |succ| {
         {
             const a = try ac.freshACFvar(site, sort);
             const lhs = try site.pool.addApp(.app, prev, &.{try site.pool.addApp(.app, succ, &.{a.t})});
-            try pushQualified(site, rules, cites, &.{.{ .fvar = a.name, .sort = sort }}, lhs, a.t, "prevSucc", qualifier, loc);
+            try pushQualified(site, rules, cites, &.{.{ .fvar = a.name, .sort = sort }}, lhs, a.t, "prevOfSuccIsIdentity", qualifier, loc);
         }
         {
             const a = try ac.freshACFvar(site, sort);
             const lhs = try site.pool.addApp(.app, succ, &.{try site.pool.addApp(.app, prev, &.{a.t})});
-            try pushQualified(site, rules, cites, &.{.{ .fvar = a.name, .sort = sort }}, lhs, a.t, "succPrev", qualifier, loc);
+            try pushQualified(site, rules, cites, &.{.{ .fvar = a.name, .sort = sort }}, lhs, a.t, "succOfPrevIsIdentity", qualifier, loc);
         }
         {
             const a = try ac.freshACFvar(site, sort);

@@ -110,10 +110,6 @@ from Bolzano-Weierstrass with no cover machinery at all.
 
 ### Other, unordered
 
-- **`arithmetic(A <- B)` on a model citation: say where a transferred accelerant step draws its laws.**
-  `ACCELERANT-SUBSTITUTE-PLAN.md` holds the design and its four steps, all built. PAINPOINTS 22
-  holds the neighbouring idea, a model supplying `polynomial`'s ring in an ordinary proof.
-
 - **Import identity depends on how a path is SPELLED.** `ParseTask.zig` resolves an import path
   lexically (`std.fs.path.resolve`), so one file imported once by an absolute path and once by a
   relative one is two namespaces. Repro: `base.b4m`; `mid.b4m` with
