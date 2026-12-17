@@ -132,15 +132,6 @@ Token search gets there when operator names are distinctive; it does not when th
 matters and the vocabulary is common (`op`, `add`, `mul` are everywhere), nor up to a sort
 alias. See memory `std-has-no-index`.
 
-## 8. RSA's gcd ≠ 1 case is unreachable (and that is honest)
-
-Judson splits on `gcd(x,n) = 1` (x is a unit, Euler applies — PROVED) versus `≠ 1`, which
-needs n's FACTORIZATION as pq, the Chinese Remainder Theorem, and `x < n`. None exists in
-std. What is proved is RSA-for-units, the case the chapter computes with.
-
-**The honest framing:** the group fact is the mathematics; the second case is an artifact of
-RSA being stated over all of ℤ_n rather than over U(n).
-
 ## 8b. Matrices are deferred PENDING A GOOD DESIGN
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
@@ -200,20 +191,6 @@ induct on. The even/odd vertex split is prose for the same reason. Marked in pla
 
 Things the engine could reasonably do and does not.
 
-## 10. A discharger must list its binders in its axiom's order
-
-A model's `<-` discharge compares binders in order. A discharger that binds the same variables in
-another order is logically the same statement, and it is rejected:
-
-    error: M@thm: step claims 'forall a: Item; forall b: Item; forall c: Item; holds(a, b, c)'
-    but the axiom derives 'forall z: Item; forall y: Item; forall x: Item; holds(x, y, z)'
-
-The error is reported at the transferred theorem, in the source file, not at the `<-` line, so
-it reads as a fault in the source.
-
-**Worth fixing:** accept a discharger whose binders are a permutation of the axiom's, or at
-least report the mismatch at the `<-` site.
-
 ## 11. An UNCONSUMED conjunct in a predicate gets no scrutiny at all
 
 `isTheIntegerDecomposition`'s coprimality conjunct put both monomials at index ZERO, so the
@@ -251,15 +228,6 @@ same step may cite `addNegLeft` in one run and `addNegRight` in the next. A theo
 them passes most `check`s and fails the rest. The rule names are the string literals in
 `Arithmetic.zig`'s `pushAdditiveElim` and in `polycanon.zig`.
 
-## 15. A model target must be a SYMBOL or a `macro`, not an inline expression
-
-`ring_poly.ONEP` cannot map onto `monomial(oneF, ZERO)` written in the block. A local
-`macro` naming the expression works as the target (`tests/cases/model/model_define_target.b4m`),
-as does a declared `oper monomialOne()` with a defining clause (`std/field/polynomial.b4m`).
-Cheap once seen, but the diagnostic misleads: an applied term in target position parses as the
-guarded-const form, so `src.UNIT: comb(E, E)` reports "the `(…)` guard-witness form is only
-valid mapping to a CONST; 'comb' is not a constant" — nothing says "name the expression".
-
 ## 16b. The index-arithmetic lemmas live in the wrong file
 
 `indexSplits`, `belowTheBaseIsBelowTheSum` (theorems) and `indexPastTheBase` (a lemma) are pure
@@ -270,84 +238,6 @@ in `std/peano/ordering.b4m` (or a `std/peano/block-index.b4m`). Mechanical move.
 They are proved once and imported, so the cost is the misleading dependency: five `std` files
 import `permutation/count.b4m`, and a block decomposition over any carrier imports the
 permutation counting theory for these Peano facts.
-
-## 16c. A DANGLING ALIAS passes `check` — and that is the cost of demand-driven resolution
-
-**SETTLED BY DESIGN, user ruling 2026-11-17 — not a defect to plug.** Recorded here because
-the behaviour is surprising and the reasons against each fix are not re-derivable.
-
-Both of these print `OK, exit 0`:
-
-    theory group_lagrange <<< "std/group/lagrange.b4m"   // the file exists
-    sort G = group_lagrange.Grp                          // makes the theory decl "used"
-    fact lagrange = group_lagrange.noSuchTheoremAtAll    // this name does NOT exist
-
-    theory lib <<< "no-such-file.b4m"                    // the FILE does not exist
-    sort A = lib.X
-    const Z: A                                           // else the unused-alias check fires
-
-One cause: **a DECLARATION is never demanded — only a proof demands anything.** Measured with
-`--trace-facts`: `Context.discover` allocates a FileId and never READS the file, so on the
-first repro `std/group/lagrange.b4m` is never parsed at all, not even by the `sort` alias.
-All five alias kinds accept a nonexistent target.
-
-**THE RULING: do not fix it by parsing at the import.** Racking a ParseTask per `theory`
-declaration works and was nearly built — it makes every reachable file parsed by quiescence,
-reducing the member check to a `declOf` lookup. It is still wrong: `[using theory(I) thm]`
-exists so a proof pulls in exactly the facts it NAMES instead of traversing the file tree.
-Parsing at every import makes each of std's ~1500 `theory` declarations a traversal root and
-trades that property away for a narrow class of authoring error.
-
-**Three things any future attempt must respect:**
-
-1. **An import is a CONSUMPTION; a declaration is a PUBLICATION.** "This file never reaches
-   it" is locally decidable; "nothing needs this" is a whole-corpus question.
-2. **The AGGREGATOR requirement is SOUNDNESS, not convenience.** `std/peano.b4m` must keep
-   `pred lessThan` even though it never says `lessThan` itself, because 16 neighbouring
-   `fact` re-exports are PHRASED in it. Delete it and `peano.b4m` passes ALONE while the
-   LIBRARY sweep fails with `reference not found` — an undemanded `fact` is never resolved,
-   so only a whole-library strict run sees it. (std declares 1426 non-`fact` aliases, so
-   "unused in its own file" routinely does not mean dead.)
-3. **One breakage class is unfixable in a parser, in principle.** An accelerant resolves
-   lemmas by BARE NAME at proof time, so no syntactic analysis can predict a reference the
-   accelerant generates later.
-
-**If revisited, `--library` is the place** — every file is already a root there, so the parse
-is paid for and no laziness is traded. **The blocker there is that no symbol-usage graph
-exists:** the unused-axiom check rides on `ctx.axiom_taint` (per proven theorem, the facts its
-proof rests on), but sorts, consts, opers and preds are used by appearing in STATEMENTS AND
-TERMS rather than in a citation closure, and every `Context` side table is fact-level.
-Building that graph is the design question to answer first.
-
-The accurate narrow claim, worth keeping: **a syntactic check can tell you a name was
-MENTIONED; only resolution can tell you it RESOLVES.**
-
-## 16d. `specialize` cannot cite a DEFINITION BLOCK's clause
-
-`[using specialize somePred(args) hyps]` fails when `somePred` is declared by a definition
-block rather than by a `pred` + named `axiom`, whether the block is local or aliased from
-another file:
-
-    error: 'p' names an identifier, not an axiom/theorem
-
-`specialize` reads its head's STATEMENT, and a definition clause is not a stated fact — it is
-reached only through its mangled clause name, which `[by definition(N) p]` forms and a
-`specialize` head does not. The diagnostic is accurate but does not say that the route is
-`definition`.
-
-Workaround: cite the clause directly with `[by definition(0) p]` (same file) or
-`[using theory(I) definition(0) p]` (across a file boundary) and `apply_at` that, or keep the
-`cite`/`apply_at`/`modus_ponens` tower. Four such towers in
-`examples/music-of-primes/trace-formula/trace-formula.b4m` could not be collapsed for this
-reason, where seven citing holes and theorems collapsed to one `specialize` each.
-
-Repro: `pred p(x: T): p(x) iff q(x).` then `[using specialize p(C)]` at a step claiming
-`p(C) iff q(C)`.
-
-Whether this is worth fixing is a design call: a one-clause `iff` definition has an obvious
-statement to hand `specialize`, but a multi-clause `oper` definition does not, so the fix
-would have to be clause-indexed (`specialize p.0(args)`) or restricted to the single-clause
-case. Deferred, not diagnosed as a bug.
 
 ## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
 
@@ -497,15 +387,6 @@ can, and the shared mechanism is WHAT A NAME DENOTES. What is special is narrowe
 `specialize` is the one word whose admit drops the claim-vs-instance match, and therefore the
 one whose admit reduces the amount of proof under examination. **A `--fast` green over a proof
 containing a `specialize` says strictly less than a `--fast` green elsewhere.**
-
-## 21. `tautology` sees ATOMS, not content
-
-Documented, still costs rounds. `e = ONE` plus `ONE | ONE` does NOT give `e | ONE` — an
-equation and a predicate are unrelated atoms. `power(g,m) = g` plus `g != E` does not give
-`power(g,m) != E`. The countermodel names the atoms it set independently, which is the tell.
-Fix: do the non-propositional step yourself, then let `tautology` close it.
-
-An `iff` axiom likewise needs explicit elimination before either direction is usable.
 
 ## 22. `polynomial` is a SCALAR-layer tactic
 
@@ -1126,82 +1007,6 @@ than FALSE whenever the decision procedure declines rather than refutes — a wr
 verdict is worse than no verdict; (2) find why a variable addend leaves the fragment at all,
 since `n <= n + g` is the canonical Presburger example.
 
-## 42. `edit move` does not rehome an import the destination aliases differently — MIGHT NOT BE PAINFUL
-
-**Live, and deliberately so.** Recorded for visibility, not because it is known to hurt: nobody
-has yet hit it on a move that mattered, and the entry exists so the next person who does has the
-reasoning rather than rediscovering it.
-
-`move` localizes everything naming the DESTINATION — `[using theory(D) f]` becomes
-`[by cite f]`, and a theory selector `[using polynomial(D)]` loses its parenthetical, since a
-file spells its own theory bare and cannot import itself. What it leaves alone is an
-`theory(X)` for any OTHER theory: if the destination aliases `X` under a different name, or
-does not import it at all, the moved proof arrives citing a name that does not resolve there.
-
-**Not silent.** The gate reverts BOTH files with the checker's own diagnostic naming the
-unresolved reference, and a second mechanical pass fixes it. That is the reason this may never
-be worth building: the failure is loud, the repair is one `edit replace`, and the cost is one
-extra call on an operation that is already rare.
-
-**Why it is a design question rather than a missing rewrite.** Two cases, and they want
-different things:
-
-- the destination imports `X` under another alias → a rename to that alias, mechanical;
-- the destination does not import `X` at all → an import must be ADDED, and which alias to
-  introduce is a decision about that file's vocabulary. `std`'s naming rules make it a real
-  choice (the file's own subject takes the bare name, a visitor takes a full-word prefix), so a
-  tool that picked one would be guessing exactly where this command is designed to stop — the
-  same reason a citation left orphaned by a move is REFUSED rather than repaired.
-
-**If it is built, report rather than perform**: name which aliases differ and which imports are
-missing, and let the author write them.
-
-
-## 43. A GUARDED TERM IN A `specialize` INSTANCE OWES ITS GUARD WHERE NOTHING CAN TEACH IT
-
-**Live, and the fix is GUIDANCE — reach for `apply_at` instead.** The engine behaviour is
-deliberate and documented (`src/Engine/ProveTask/Elab.zig:1647`); what is missing is a signpost,
-because the diagnostic names a guard the proof visibly discharges three lines above.
-
-**THE SYMPTOM.** A step instantiates a quantified fact whose conclusion mentions a guarded
-application — `pow(TWO, e)`, `recip(x)`, `sum(s)` — and the checker reports
-
-    error: unproved obligation: 'lessThan(ZERO, TWO)'
-
-with the column pointing at the REFERENCE, not at the step's own formula. The guard is already
-a step in the same proof, at the top level and before the citation. Moving it earlier, later,
-immediately adjacent, or passing it to `specialize` as an extra ref changes nothing.
-
-**THE MECHANISM.** A `specialize` instance re-elaborates its conclusion with the knowledge
-table DETACHED (`syntheticObligations`), so a guard in that conclusion is owed in a context
-where *nothing has been taught*. No step can reach it. `Elab.zig:1647` states it directly —
-"through a `specialize`, the instance re-elaborates that guard with the variable FREE and
-nothing taught" — and `Elab.zig:659`'s comment records the same asymmetry from the other side:
-"Before this the same term checked in a plain step and failed through `specialize`."
-
-**HOW TO SEE IT IN ONE RUN.** Flip `const guard_trace = false` to `true` at
-`src/Engine/ProveTask/Elab.zig:771` and rebuild. The trace line carries the decisive field:
-
-    [guard-miss] prop=125 'lessThan(ZERO, TWO)' at kb=0 loc=50713 entries=0
-
-`entries=0` is the answer — the table is EMPTY, so this is not a wrong-block or stale-lookup
-problem and no amount of moving the guard will help. A nonzero `entries` with a `SAME TEXT
-taught` line underneath is the different, genuinely-ordering bug.
-
-**THE FIX.** Use the kernel rule `[by apply_at(args) <fact>]` rather than the accelerant
-`[using specialize <fact>(args)]`. `apply_at` elaborates in the step context, where the guard
-is known. The instance is the same; only the elaboration context differs.
-
-**WHY A PROBE WILL NOT REPRODUCE IT CASUALLY.** A minimal fixture whose guarded term involves
-only literal constants passes through BOTH routes — three such fixtures passed here before the
-source made the mechanism plain. The failure wants a guarded application inside a quantified
-conclusion reached through an instantiation; cheap probes miss it, so read `requireKnown`
-rather than varying the surface. A reproducer that does fail: in
-`std/real/sequence/series/p-series.b4m`, rewrite `@the-condensed-at-s`'s
-`[by apply_at(exponent, s) the-condensed-term]` as
-`[using specialize the-condensed-term(exponent, s)]` and the check reports
-`unproved obligation: 'lessThan(ZERO, TWO)'`.
-
 ## 44. A CROSS-NAMESPACE MODEL'S MISSING `<-` REPORTS AS TWO IDENTICAL FORMULAS
 
 **Live; the fix is a RENDERER change, and the workaround is `2b4m debug model`.**
@@ -1246,65 +1051,6 @@ in isolation with byte-aligned fixtures and ruled out. Three wrong diagnoses wer
 
 Fixture: `tests/cases/model/alias/model_alias_two_roles_series.b4m` (the passing form). Deleting its
 `series.aPartialSumAppendsTheNextTerm <- …` line reproduces the identical-formulas rejection.
-
-## 46. A `<-` DISCHARGE OF THE WRONG SHAPE IS ACCEPTED AT THE BLOCK AND FAILS AT THE FIRST TRANSFER
-
-**By design (see [[theorem-schema-transfer]]'s note on schemas: the per-use check is the gate),
-but it bites a model author one phase late.**
-
-**THE SYMPTOM.** `normed_series.theMagnitudeIsNonnegative <- real_abs.absIsNonnegative` — the
-source axiom is `real_at_most(REAL_ZERO, abs(a))`, the target theorem is
-`not lessThan(abs(a), ZERO)`. Same fact, different formula. The block checked green and the
-library gate passed. One commit later, the first theorem whose transfer CITES that discharge
-(`theMagnitudeIsNeverBelowZero`, re-proved under the ℝ model) failed with
-
-    step claims 'lessThan(ZERO, abs(a)) or ZERO = abs(a)' but instantiate derives 'not lessThan(abs(a), ZERO)'
-
-**THE RULE.** A `<-` target must be α-equal to the source statement after mapping, not merely
-equivalent; nothing checks that at the block. When writing a discharge, read the target's
-STATEMENT, not its name — `absIsNonnegative` sounds like `0 <= |a|` and is not. The fix here
-was `real_abs.absIsAtLeastZero`, the at-most form, added for the purpose.
-
-**THE FIX WANTED.** `2b4m debug model` could render each `<-` pair's two statements side by
-side (source remapped vs target) and flag the non-α-equal ones; the information is in
-`ModelTask`. Until then: `debug model` the block, then `check` a theorem that cites each
-discharge you are unsure of.
-
-## 48. A MODEL BLOCK THAT NAMES AN ALIAS BUT NOT THE ROOT FAILS AT THE CITATION, NOT AT THE BLOCK
-
-**Live; the rule is in GUIDE.md "What a mapping names", the fix is to name the root.**
-
-**THE SYMPTOM.** A block maps a theory through a re-exporting file's aliases —
-`group_power.Grp: Perm`, `group_power.op: compose`, `group_power.opAssoc <- composeAssoc` —
-and transfers fine until a transferred proof reaches `group.b4m`'s own theorems, which are
-re-proved in `group.b4m`'s spelling. Nothing there was named, so `Grp`/`op` stay, and the
-failure surfaces at the first step that meets both spellings: `expected sort 'Grp', got 'Fn'`
-at a `specialize`, or — when the block mixes spellings, naming `group.opAssoc` at the root but
-`op` through the alias — `assoc: sides differ by more than associativity` inside `group.b4m`,
-with a lemma over `compose` and a goal over `op`. Neither message names the block or the
-missing spelling.
-
-**THE MECHANISM, which is correct.** A model maps the spellings it writes; an alias follows
-the name it aliases, never the other way round. Mapping `group_power.Grp` cannot reach
-`group.Grp`, because that would also drag every OTHER alias of `group.Grp` along — the thing
-the two-roles design needs it not to do.
-
-**THE FIX.** Name the ROOT: `group.Grp: Perm`, `group.op: compose`, `group.opAssoc <- …`.
-Every alias above it then follows, so the alias-level lines become redundant and can go.
-`2b4m debug model` lists the block per namespace; a namespace whose root the proofs reach
-but which the block never names is the gap.
-
-**THE FIX WANTED.** When a transferred step fails a sort match and the mismatched sort has a
-spelling the model never named while an ALIAS of it is named, say so: "`group.Grp` is not
-mapped; the block names `group_power.Grp`, an alias of it — name the root." The information
-is at the failure site (the sort Index and the block's entries carry their rootness).
-
-**TWO RESIDUALS, by design.** A site that holds an elaborated TERM and no spelling (guard
-relativization of a binder's sort, a schema argument's sort) reads what the model does to the
-ROOT spelling — so a guarded model over a two-role source relativizes both roles alike. And a
-composed model is complete as an OUTER only: its entries keep no target spelling, so it must
-not be the inner of a further composition (`Prove` never does that; `debug accelerant`
-composes left to right for the same reason).
 
 ## 49. FACTORIALS AND NUMERAL ORDER ARE NOT CERTIFIABLE, AND A LONG PROOF PAYS FOR IT EVERY RUN
 
@@ -1364,26 +1110,6 @@ partial sum `1 − 2 + 2/3 − 4/45` does not have to be evaluated: with the tai
 dropped entirely. That trades an exact rational for one integer comparison (`64 <= 72`).
 **Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
 gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
-
-## 50. An IMPLICITLY defined constant needs a nullary `oper` WITH PARENS, and the error does not say so
-
-A constant pinned by a description rather than adjoined — π as the least zero of `cos` in
-`[0, 2]` — needs an implicit definition block. `const` cannot carry one (`const NAME: Sort`
-is the whole of its grammar), so the route is a nullary `oper`. An EXPLICIT clause accepts the
-bare form (`oper c => Real: c = ZERO.` checks), but an IMPLICIT one does not:
-
-```
-oper halfPi => Real:                 // error: cannot infer the sort of 'halfPi':
-  mul(ONE, halfPi) = ZERO.           //   it fills no argument of a declared symbol in this clause
-oper halfPi() => Real:               // parses
-  mul(ONE, halfPi()) = ZERO.
-```
-
-The diagnostic is about sort inference in the clause, which does not point at the missing
-parens — the bare name in an implicit clause is read as an unbound variable, not an
-application. The convention itself is documented (`agents/2b4m-cheatsheet.md`, "Declaration
-keywords": a DEFINED nullary oper writes its parens); the message should name it.
-`std/real/trig/pi.b4m`'s `HALF_PI()` and `pi()` are the corpus instances.
 
 ## 53. WHICH MODEL TRANSFERS EXIST IS DEMAND-ORDER DEPENDENT (narrowed, not fixed)
 
@@ -1454,41 +1180,6 @@ does a failed dummy run pollute the demand graph it is being read from).
 `[using polynomial(T)]`/`[using arithmetic(T)]`, reporting a lemma as uncited that a reader can
 see cited. `check --trace-facts` is the authority — it reports what each citation actually
 resolved to.
-
-## 55. The AXIOM/DEFINITION EXERCISER: unreached by design, and no citation query can see it
-
-A theorem whose role is to make a DECLARED axiom or DEFINITION CLAUSE legitimate under
-`check <dir> --library`. Nothing cites it — that is the point, not a defect — so every citation
-query reports it unreached and an export-hygiene sweep that trusts the query deletes it.
-
-**The tell, and it is predictive:** a per-carrier INTERFACE file, whose declarations are
-prefixed for the carrier (`c*` for ℂ, `r*` for ℝ, `*InA`/`*InB`/`*InC` for abstract rings) and
-whose theorems restate a generic theory's laws at that carrier. Those theorems are the only
-consumers of the carrier's own `oper`/`macro`/`axiom` declarations.
-
-**Four measured instances:**
-
-| file | theorems | orphans if deleted |
-|---|---|---|
-| `std/complex/polynomial.b4m` | 33 | 36 — definition clauses AND axioms, ℂ's whole polynomial vocabulary |
-| `std/real/polynomial.b4m` | 29 | same shape, not re-measured |
-| `std/ring/isomorphism.b4m` | 6 | 21 ring axioms across sorts A, B, C |
-| `std/group/isomorphism.b4m` | 1 (`compositePreservesIdentity`) | `opKIdentityLeft`, `opKInverseLeft` |
-
-**THE GATE SEQUENCE FOR ANY DELETION IS BOTH, and neither substitutes:**
-
-- `check std --library` catches an orphaned axiom or definition clause
-- `zig build test` catches a broken citer that no std-scoped query sees — `tests/` is outside
-  every `query cites std` scope, and `std/group/subgroup.b4m`'s `opAssoc`/`opIdentityLeft`/
-  `opInverseLeft` are reached ONLY from `tests/cases/model/model_subgroup_transfer.b4m`
-
-Both near-misses in this class passed one gate and failed the other.
-
-**The pre-commit uncited-theorem check is a pure citation query** (`query cites std std` in
-`.git/hooks/pre-commit`), so an exerciser declared as a `theorem` reads `(uncited)` and blocks
-the commit; declare it an `exercise`, which nothing may cite and the query does not list. Before
-DELETING anything this category might contain, the honest discriminator is still "would
-deleting this orphan a `--library` declaration?", which is only answerable by trying it.
 
 ## 56. `check std --library` peak memory: the run arena is never reset
 
@@ -1629,6 +1320,25 @@ induction by hand.
 # RESOLVED AND REMOVED (ledger)
 
 One line each, so nobody re-derives them. Chapter of origin in brackets.
+
+**Removed in the 2026-12-17 triage:**
+
+- **`specialize` could not cite a definition** [16d] — FIXED: `[using specialize definition(p)(args)]`.
+- **An implicitly defined constant needed a nullary `oper` with parens** [50] — FIXED: a `const`
+  carries a definition block, implicit ones with `existence:`/`uniqueness:`.
+- **RSA's gcd ≠ 1 case** [8] — out of scope by design: the group fact is the mathematics.
+- **A discharger must list its binders in its axiom's order** [10] — SETTLED: binder order is free,
+  and a permuted discharger fails `check` rather than passing silently.
+- **A model target must be a symbol or a `macro`** [15], **a `<-` of the wrong shape fails at the
+  first transfer** [46], **a block naming an alias but not the root** [48] — rules, now in GUIDE.md
+  `### KEYWORD: model`.
+- **A dangling alias passes `check`** [16c] — SETTLED by design; the rationale is in
+  `design/lazy-eval.md`, "Pitfalls".
+- **`tautology` sees atoms** [21], **a guarded term in a `specialize` instance** [43] — rules, in the
+  cheatsheet.
+- **`edit move` does not rehome another theory's import** [42] — not painful: the move reverts with
+  the checker's own diagnostic.
+- **The axiom/definition exerciser** [55] — a rule, in `.claude/rules/std-guide.md`.
 
 **Removed in the 2026-12-15 re-probe** (entry number in brackets; the numbers stay retired):
 

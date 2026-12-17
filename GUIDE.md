@@ -1245,6 +1245,17 @@ spellings (`real.Real` as the values a series takes and as the magnitudes boundi
 and a model moves one role by naming only its spelling. Facts obey the same rule: a
 `<-` keyed at a fact alias discharges citations of THAT name, not of the origin axiom.
 
+**A `:` target is a SYMBOL or a `macro`**, never an expression written in the block. To map
+`ring_poly.ONEP` onto `monomial(oneF, ZERO)`, name the expression first (`macro monomialOne =
+monomial(oneF, ZERO)`, or an `oper` with a defining clause) and map onto the name. An applied term
+in that position parses as the guarded-const form, so the error speaks of a guard witness.
+
+**A `<-` target must STATE what the source states once mapped**, up to renaming bound variables;
+an equivalent statement is not enough, and nothing compares them at the block. The first transfer
+that cites the discharge fails instead (`step claims … but instantiate derives …`). Read the
+target's statement, not its name: `absIsNonnegative` sounds like `0 <= |a|` and is not.
+`2b4m debug model` lists the block's pairs.
+
 **Aliases are the two-role interface, and three forms of them discharge.** A `fact` alias of
 an ℝ THEOREM (`fact theTriangleInequality = real_abs.triangleInequality`) is discharged by a
 `<-` at the alias whatever its origin's kind — at home it is the theorem, under the model the

@@ -228,7 +228,7 @@ where a bare numeral could satisfy either, which is the one place to read twice.
 pairs it writes; an alias follows the name it aliases, and nothing else moves. So a block that
 models `group` names `group.Group`, `group.op`, `group.opIsAssociative` — not `group_power.Group` or
 `subgroup.grpAssoc`, which move only that spelling and leave `group.b4m`'s own proofs, re-proved
-under the model, at `Group` (PAINPOINTS 48). Naming an alias ALONE is the two-roles trick: one
+under the model, at `Group`. Naming an alias ALONE is the two-roles trick: one
 entity under two spellings in a source file, a model moving one of them (`std/real/exp.b4m`'s
 value role versus its magnitude role). Reach for it only when that is what you mean.
 
@@ -294,6 +294,13 @@ Judson spells out.)
 declared under `std/` that no theorem there rests on, which is why 14 theories carry a
 `<namespace>/examples.b4m` whose only job is to use their own axioms. If you add an axiom,
 add the example that uses it.
+
+**Some uncited theorems are load-bearing.** A per-carrier interface file (`std/complex/polynomial.b4m`,
+`std/ring/isomorphism.b4m`) restates a generic theory's laws at its carrier, and those theorems are
+the only consumers of the carrier's own axioms and definition clauses; nothing cites them, by design.
+Declare such a theorem an `exercise`, which no citation query lists. Before deleting anything a
+citation query calls unreached, run BOTH `check std --library` (an orphaned axiom or clause) and
+`zig build test` (a citer under `tests/`, outside every std-scoped query).
 
 **One hole anywhere under `std/` poisons the whole gate** — it forces the sweep into
 `--draft` and blinds it to every other file. Keep hole-bearing scaffolds outside `std/` and
