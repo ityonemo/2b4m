@@ -117,9 +117,9 @@ pub fn addTests(
         \\      sNotZero  (tests/cases/define/definition_blocks.b4m:19)
         \\      tInduction  (tests/cases/define/definition_blocks.b4m:21)
         \\      isZero (clause 0)  (tests/cases/define/definition_blocks.b4m:25)  — DEFINITION
-        \\      add (clause 0)  (tests/cases/define/definition_blocks.b4m:35)  — DEFINITION
-        \\      add (clause 1)  (tests/cases/define/definition_blocks.b4m:35)  — DEFINITION
-        \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:38)  — DEFINITION
+        \\      add (clause 0)  (tests/cases/define/definition_blocks.b4m:34)  — DEFINITION
+        \\      add (clause 1)  (tests/cases/define/definition_blocks.b4m:34)  — DEFINITION
+        \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:37)  — DEFINITION
         \\
     );
     // a `definition f(…): clause` declaration: cited `by definition`, specialized through
@@ -153,6 +153,14 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/definition/const/ok.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/definition/const/implicit.b4m" });
     ctx.fail(&.{ "check", "tests/cases/definition/const/bad-recursive.b4m" }, "tests/cases/definition/const/bad-recursive.b4m:12:14: error: \x27C\x27 appears in its own definition beyond the head; a const cannot recurse\n");
+    ctx.okSilent(&.{ "check", "tests/cases/definition/short/ok.b4m" });
+    ctx.okSilent(&.{ "fmt", "--check", "tests/cases/definition/short/ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-recursive.b4m" }, "tests/cases/definition/short/bad-recursive.b4m:5:6: error: \x27odd\x27 appears in its own definition; a recursive definition needs a block with `termination:`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-free-name.b4m" }, "tests/cases/definition/short/bad-free-name.b4m:5:31: error: \x27other\x27 is neither a parameter of \x27lonely\x27 nor declared above it\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-arm.b4m" }, "tests/cases/definition/short/bad-arm.b4m:7:11: error: each arm of predicate \x27wraps\x27 reads `wraps(…) iff …`; anything else is written as a `definition`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-one-arm-block.b4m" }, "tests/cases/definition/short/bad-one-arm-block.b4m:7:6: error: a one-arm predicate is written `pred isBase(…) iff …`; a block is for several arms or a recursive one (--draft relaxes this)\n");
+    ctx.okSilent(&.{ "check", "--draft", "tests/cases/definition/short/bad-one-arm-block.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/definition/short/multi-arm.b4m" });
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-recursive.b4m" }, "tests/cases/definition/long-form/bad-recursive.b4m:7:12: error: \x27grow\x27 appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`\n");
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/kernel/forall_swap.b4m" });

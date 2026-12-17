@@ -435,6 +435,17 @@ clause to MACRO it instead — see **DEFINITION BLOCKS** below.
 
 ### DEFINITION BLOCKS
 
+**A one-clause predicate** writes `iff` straight after its parameters, with no head to repeat:
+
+```2b4m
+pred isZero(n: Nat) iff n = ZERO
+```
+
+It defines `isZero` by the clause `isZero(n) iff n = ZERO`, cited `[by definition isZero]`. Its body names only the parameters, what it binds and declared symbols,
+and cannot recurse. A predicate with several arms, or one that recurses, takes a block, whose
+arms each read `p(…) iff …`; a one-arm block that declares no sections is rejected outside
+`--draft`. Anything else is written as a `definition`.
+
 A `const`, `pred` or `oper` declaration may carry the clauses that characterize it: follow
 the declaration with `:`, then one or more clauses separated by `;`. Each clause
 is written **exactly as the axiom it becomes** — the checker wraps it in the
@@ -442,8 +453,10 @@ declaration's binders and emits an ordinary axiom, so there is nothing to learn
 about how it desugars.
 
 ```2b4m
-pred isZero(n: Nat):
-  isZero(n) iff n = ZERO.
+pred isSmall(n: Nat):
+  isSmall(n) iff (n = ZERO) when n = ZERO;
+  isSmall(n) iff (n = succ(ZERO)) when n != ZERO.
+  consistency(peano): _
 
 oper add(a: Nat, b: Nat) => Nat:
   add(ZERO, b) = b;
@@ -1492,7 +1505,7 @@ as "we need parameterized sorts"; neither needs one.
   instantiation — comptime generics, in this language's shape.
 - **A sort parameterized over a VALUE** (the elements of `H`, residues mod `N`): a `const`
   for the parameter, a predicate that reads it, and `where` — `const H: Set`,
-  `pred inH(x): inH(x) iff member(x, H)`, `sort HSort = Element where inH`. A guarded
+  `pred inH(x: Element) iff member(x, H)`, `sort HSort = Element where inH`. A guarded
   model onto `HSort` then runs any theory inside it (`std/group/size/examples.b4m`'s
   `HElementsAreAGroup` runs group theory inside a subgroup given as a set). The bridge BACK — from a
   refined sort to a `Set` value, so it can be quantified over, sized, compared — is

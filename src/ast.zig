@@ -760,6 +760,8 @@ pub const Pred = union(enum) {
 pub const Definition = struct {
     clauses: []const Clause,
     sections: []const Section,
+    /// written `pred p(x: T) iff body`; its one clause is `p(x) iff body`, built by the parser
+    short: bool = false,
 
     /// `body` or `body when guard`
     pub const Clause = struct {
@@ -782,6 +784,14 @@ pub const Definition = struct {
 
     /// `:` after the declaration's header, its clauses, then its sections in canonical order.
     fn render(self: Definition, out: *Canvas) Error!void {
+        if (self.short) {
+            const body = self.clauses[0].body.binary.rhs;
+            out.space();
+            try out.text("iff");
+            if (out.fits(body.flatWidth())) out.space() else out.line(2);
+            try out.reach(body.start());
+            return body.render(out, .{ .indent = 2 });
+        }
         try out.text(":");
         for (self.clauses, 0..) |c, i| {
             try c.render(out, 1);

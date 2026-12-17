@@ -173,6 +173,7 @@ pub fn run(self: *Context, task: *ParseTask, h: *Engine.Handle) std.mem.Allocato
     // library's files declare their whole assumption surface up front, while a literate `.md`
     // is a document whose prose drives its declaration order.
     p.library_structure = self.verify.library and !std.mem.endsWith(u8, path, ".md");
+    p.settings.strict_forms = !self.verify.draft;
     const parsed = try p.parseFile();
     self.parsed.set(idx, parsed);
     self.addDeclarations(parsed.decls.len);
