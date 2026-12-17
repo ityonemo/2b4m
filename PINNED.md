@@ -274,3 +274,15 @@ back mostly statement-shuffling, and paying again if a vector or module layer la
 reaches a compatible answer: a ring alone is not enough, it needs a norm, and the one unknown is
 whether `polynomial_quantified` canonicalizes over an abstract sort. If a normed-ring layer ever
 lands, check whether it subsumes this item before building anything separate.
+
+## 9. Does the segment integral agree with `contourIntegratesTo`?
+
+**Status: NOT STARTED. Nothing needs it yet.**
+
+ℂ has two integrals along a path. `integratesAlong(f, p, q, value)` (`std/complex/segment/integral.b4m`)
+is the limit of midpoint sums along a segment, and is what Goursat, Cauchy's integral formula and the
+power series theorem (`std/complex/goursat/power-series.b4m`) are stated with. `contourIntegratesTo`
+(`std/complex/contour.b4m`) is the Riemann integral of `f(gamma(t)) gamma'(t)` over a contour that
+carries its velocity. That the two agree on a segment is a separate theorem. Build it when a consumer
+needs a contour that is not a segment. The scaling half of `integratesTo`'s linearity holds only for a
+NONZERO constant (`aConstantMultipleIntegratesToTheMultiple`, `std/complex/integral.b4m`).
