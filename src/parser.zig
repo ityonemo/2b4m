@@ -509,7 +509,7 @@ pub const Parser = struct {
     /// `definition` has defined the symbol.
     definable: std.AutoArrayHashMapUnmanaged(InternPool.StrId, Definable) = .empty,
 
-    const Definable = struct { params: []const ast.Binder, defined: bool };
+    const Definable = struct { params: []const ast.Binder, defined: bool, requires: ?*const ast.Expr = null, is_pred: bool = false, result: ?Token = null };
 
     /// An `import` awaiting its first qualifier: where it was declared, and the path it
     /// names. The PATH is in the message because the most costly version of this bug is a
@@ -745,9 +745,9 @@ pub const Parser = struct {
         };
         if (name) |n| try self.declared_names.put(self.arena, n.name, {});
         const definable: ?struct { name: Token, d: Definable } = switch (decl) {
-            .constant => |c| if (c == .local) .{ .name = c.local.name, .d = .{ .params = &.{}, .defined = false } } else null,
-            .oper => |f| if (f == .local) .{ .name = f.local.name, .d = .{ .params = f.local.params, .defined = f.local.definition != null } } else null,
-            .pred => |p| if (p == .local) .{ .name = p.local.name, .d = .{ .params = p.local.params, .defined = p.local.definition != null } } else null,
+            .constant => |c| if (c == .local) .{ .name = c.local.name, .d = .{ .params = &.{}, .defined = false, .result = c.local.sort } } else null,
+            .oper => |f| if (f == .local) .{ .name = f.local.name, .d = .{ .params = f.local.params, .defined = f.local.definition != null, .requires = f.local.requires, .result = f.local.result } } else null,
+            .pred => |p| if (p == .local) .{ .name = p.local.name, .d = .{ .params = p.local.params, .defined = p.local.definition != null, .is_pred = true } } else null,
             else => null,
         };
         if (definable) |x| try self.definable.put(self.arena, x.name.name, x.d);
@@ -1603,13 +1603,21 @@ pub const Parser = struct {
         params: []const ast.Binder,
         clauses: []const Clause,
         requires: ?*const ast.Expr,
+        /// the declared result sort, given to the witness binders; null leaves them inferred
+        result: ?Token,
     ) ParseError!Obligations {
         // Freshened against the DECLARATION'S PARAMETERS, and `other` against `witness` too.
-        const witness = try self.freshBinder(name, "v", params);
+        var witness = try self.freshBinder(name, "v", params);
         var avoid_w: std.ArrayList(ast.Binder) = .empty;
         try avoid_w.appendSlice(self.arena, params);
         try avoid_w.append(self.arena, witness);
-        const other = try self.freshBinder(name, "w", avoid_w.items);
+        var other = try self.freshBinder(name, "w", avoid_w.items);
+        if (result) |sort| {
+            witness.sort = sort;
+            witness.inferred = false;
+            other.sort = sort;
+            other.inferred = false;
+        }
 
         // EACH ARM at a given value, with the arm's OWN free variables bound inside it. Per
         // arm rather than once for the block: `rmonomial`'s two clauses bind different
@@ -1765,6 +1773,11 @@ pub const Parser = struct {
     fn replaceApplication(self: *Parser, e: *const ast.Expr, symbol: InternPool.StrId, to: Token) ParseError!*const ast.Expr {
         const node = try ast.createExpr(self.arena, .parser);
         switch (e.*) {
+            // a CONSTANT's value is its bare name
+            .name => |n| {
+                if (n.name != symbol or n.qualifier != InternPool.StrId.none) return e;
+                node.* = .{ .name = to };
+            },
             .call => |c| {
                 if (c.callee.name == symbol and c.callee.qualifier == InternPool.StrId.none) {
                     node.* = .{ .name = to };
@@ -2047,6 +2060,21 @@ pub const Parser = struct {
             self.sink.add(self.file, from, "a definition of '{s}' states what '{s}' is, so its clause mentions '{s}'", .{ self.text(symbol), self.text(symbol), self.text(symbol) }) catch return error.OutOfMemory;
             return error.Recover;
         }
+        // An implicit clause's sections, as a block writes them: `existence: thm, uniqueness: thm`.
+        var existence: ?Token = null;
+        var uniqueness: ?Token = null;
+        while (self.tok.tag == .identifier) {
+            const section = self.text(self.tok);
+            const is_ex = std.mem.eql(u8, section, "existence");
+            if (!is_ex and !std.mem.eql(u8, section, "uniqueness")) break;
+            _ = self.advance();
+            _ = try self.expect(.colon);
+            const thm = try self.expect(.identifier);
+            const slot = if (is_ex) &existence else &uniqueness;
+            if (slot.* != null) return self.fail("a definition declares `{s}:` at most once", .{section});
+            slot.* = thm;
+            if (self.tok.tag == .comma) _ = self.advance();
+        }
         var name = symbol;
         name.start = keyword.start;
         if (self.interner) |ip| {
@@ -2058,7 +2086,13 @@ pub const Parser = struct {
         return .{ .axiom = .{ .local = .{
             .name = name,
             .formula = clause,
-            .defines = .{ .symbol = symbol, .params = try head.toOwnedSlice(self.arena), .clause = clause },
+            .defines = .{
+                .symbol = symbol,
+                .params = try head.toOwnedSlice(self.arena),
+                .clause = clause,
+                .existence = existence,
+                .uniqueness = uniqueness,
+            },
         } } };
     }
 
@@ -2085,6 +2119,9 @@ pub const Parser = struct {
             }
         }
         decls.shrinkRetainingCapacity(keep);
+        // an implicit definition staged its `existence:` / `uniqueness:` theorems
+        for (self.pending.items) |extra| try decls.append(self.arena, extra);
+        self.pending.clearRetainingCapacity();
     }
 
     /// Is `e` the definition's head, `f(<head vars, in order>)` (a bare `f` for a const)?
@@ -2103,6 +2140,22 @@ pub const Parser = struct {
             },
             else => return false,
         }
+    }
+
+    /// Does an implicit clause apply `symbol` to anything but its head variables? Every
+    /// application must be the one value the clause characterizes; any other is recursion.
+    fn appliedBeyondHead(self: *Parser, body: *const ast.Expr, symbol: Token, params: []const Token) Allocator.Error!bool {
+        if (params.len == 0) return false; // a const has one value, every mention is it
+        var calls: std.ArrayList(ast.Expr.Call) = .empty;
+        try collectRecursiveCalls(self.arena, body, symbol, &calls);
+        for (calls.items) |c| {
+            if (c.args.len != params.len) return true;
+            for (c.args, params) |a, p| switch (a.*) {
+                .name => |n| if (n.name != p.name or n.qualifier != InternPool.StrId.none) return true,
+                else => return true,
+            };
+        }
+        return false;
     }
 
     /// `f(x, y)` / `f`, as a definition's head reads, for a diagnostic.
@@ -2137,34 +2190,74 @@ pub const Parser = struct {
             self.sink.add(self.file, v.start, "'{s}' names a declared symbol; a definition's head binds a fresh variable for each parameter", .{self.text(v)}) catch return error.OutOfMemory;
             return null;
         };
-        // THE LONG FORM OWES NOTHING, SO IT TAKES ONLY THE SHAPE THAT CANNOT BE INCONSISTENT:
-        // one explicit, non-recursive clause, `f(<head>) = rhs` or `f(<head>) iff rhs`, its left
-        // side exactly the head and `f` nowhere else (a leading `forall` and `->` guards
-        // allowed). An implicit clause owes `existence:`/`uniqueness:` and a recursive one
-        // `termination:`; both are a definition block's sections, and without them
+        // THE LONG FORM TAKES ONE NON-RECURSIVE CLAUSE. An EXPLICIT one, `f(<head>) = rhs` or
+        // `f(<head>) iff rhs` with the head exactly on the left (under any `forall` and `->`
+        // guards), owes nothing. An IMPLICIT one characterizes `f(<head>)` by a property and owes
+        // `existence:` and `uniqueness:`, synthesized and checked as a block's are. Recursion owes
+        // `termination:`, which only a block declares. Without these rules
         // `definition bad: not (bad = bad)` proves anything.
         var body = defines.clause;
         while (body.* == .quant and body.quant.q == .forall) body = body.quant.body;
+        var guard: ?*const ast.Expr = null;
         var guarded_by_self = false;
         while (body.* == .binary and body.binary.op == .implies) {
-            if (mentionsName(body.binary.lhs, symbol.name)) guarded_by_self = true;
+            const g = body.binary.lhs;
+            if (mentionsName(g, symbol.name)) guarded_by_self = true;
+            guard = if (guard) |prev| blk: {
+                const node = try ast.createExpr(self.arena, .parser);
+                node.* = .{ .binary = .{ .op = .and_op, .tok = body.binary.tok, .lhs = prev, .rhs = g } };
+                break :blk node;
+            } else g;
             body = body.binary.rhs;
         }
         const states_head = switch (body.*) {
             .binary => |b| (b.op == .equal or b.op == .iff) and self.isDefinitionHead(b.lhs, symbol, defines.params),
             else => false,
         };
-        if (!states_head) {
-            self.sink.add(self.file, symbol.start, "a definition states '{s}' explicitly, its head on the left: `{s} = …` or `{s} iff …`. A clause that characterizes '{s}' any other way is IMPLICIT and needs a definition block, which declares `existence:` and `uniqueness:`", .{ self.text(symbol), try self.headText(symbol, defines.params), try self.headText(symbol, defines.params), self.text(symbol) }) catch return error.OutOfMemory;
+        if (!states_head and entry.is_pred) {
+            self.sink.add(self.file, symbol.start, "a predicate is defined explicitly, `{s} iff …`", .{try self.headText(symbol, defines.params)}) catch return error.OutOfMemory;
             return null;
         }
-        if (guarded_by_self or mentionsName(body.binary.rhs, symbol.name)) {
+        const recursive = guarded_by_self or if (states_head)
+            mentionsName(body.binary.rhs, symbol.name)
+        else
+            try self.appliedBeyondHead(body, symbol, defines.params);
+        if (recursive) {
             self.sink.add(self.file, symbol.start, "'{s}' appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`", .{self.text(symbol)}) catch return error.OutOfMemory;
             return null;
+        }
+        if (states_head and (defines.existence != null or defines.uniqueness != null)) {
+            self.sink.add(self.file, symbol.start, "'{s}' is defined explicitly, so it owes no `existence:` or `uniqueness:`", .{self.text(symbol)}) catch return error.OutOfMemory;
+            return null;
+        }
+        if (!states_head) {
+            if (defines.existence == null or defines.uniqueness == null) {
+                self.sink.add(self.file, symbol.start, "the definition of '{s}' is IMPLICIT (its clause characterizes `{s}` rather than stating `{s} = …`), so it must declare both `existence:` and `uniqueness:` after its clause", .{ self.text(symbol), try self.headText(symbol, defines.params), try self.headText(symbol, defines.params) }) catch return error.OutOfMemory;
+                return null;
+            }
+            if (entry.requires != null) for (entry.params, defines.params) |p, v| if (p.name.name != v.name) {
+                self.sink.add(self.file, v.start, "'{s}' declares a `requires` guard over its parameter '{s}', so an implicit definition's head names it '{s}' too", .{ self.text(symbol), self.text(p.name), self.text(p.name) }) catch return error.OutOfMemory;
+                return null;
+            };
         }
         entry.defined = true;
         const binders = try self.arena.alloc(ast.Binder, defines.params.len);
         for (binders, entry.params, defines.params) |*b, p, v| b.* = .{ .name = v, .sort = p.sort, .guard = p.guard };
+        if (!states_head) {
+            const clause: Clause = .{ .body = body, .guard = guard, .explicit = false };
+            const ob = self.determinacyObligations(symbol, binders, &.{clause}, entry.requires, entry.result) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return null,
+            };
+            self.stageObligationCitation(symbol, "existence", ob.existence, defines.existence.?) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return null,
+            };
+            self.stageObligationCitation(symbol, "uniqueness", ob.uniqueness, defines.uniqueness.?) catch |e| switch (e) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return null,
+            };
+        }
         return self.quantifyClause(symbol, binders, defines.clause) catch |e| switch (e) {
             error.OutOfMemory => error.OutOfMemory,
             else => null,
@@ -2255,6 +2348,9 @@ pub const Parser = struct {
             const decl = self.parseDecl() catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Recover => {
+                    // a definition block that failed midway staged some of its clauses; they
+                    // belong to no declaration now
+                    self.pending.clearRetainingCapacity();
                     // skip to next top-level declaration keyword
                     while (self.tok.tag != .eof and !isTopLevelKeyword(self.tok.tag)) {
                         _ = self.advance();
@@ -3092,7 +3188,7 @@ pub const Parser = struct {
             // behind a `— DEFINITION` line.
             var ob: ?Obligations = null;
             if (is_implicit) {
-                ob = try self.determinacyObligations(name, params, clauses, requires);
+                ob = try self.determinacyObligations(name, params, clauses, requires, null);
                 try self.stageObligationCitation(name, "existence", ob.?.existence, ex_tok.?);
                 try self.stageObligationCitation(name, "uniqueness", ob.?.uniqueness, un_tok.?);
             }

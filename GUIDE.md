@@ -741,10 +741,20 @@ The symbol is a `pred`, `oper` or `const` this file declares, anywhere in the fi
 no definition block and no other `definition`. Like an `axiom`, a `definition` belongs in
 a library file's header. It has no name of its own, so `by cite` cannot reach it.
 
-The long form owes nothing, so it takes only a clause that cannot be inconsistent: EXPLICIT
-(`f(<head>) = …` or `f(<head>) iff …`, its left side exactly the head, under any `forall` and
-`->` guards) and NOT RECURSIVE (`f` appears nowhere else). An implicit clause owes `existence:`
-and `uniqueness:`, a recursive one `termination:`; both need a definition block.
+The long form takes one NON-RECURSIVE clause: `f` appears only as its head `f(<head>)`. An
+EXPLICIT clause (`f(<head>) = …` or `f(<head>) iff …`, its left side exactly the head, under any
+`forall` and `->` guards) owes nothing. An IMPLICIT one characterizes `f(<head>)` by a property
+and declares `existence:` and `uniqueness:` after the clause, which the checker synthesizes and
+checks as it does for a block:
+
+```2b4m
+definition limitAt(f, p): hasLimitAt(f, p) -> tendsTo(f, p, limitAt(f, p))
+  existence: aLimitExistsWhereThereIsOne,
+  uniqueness: theLimitOfAFunctionIsUnique
+```
+
+A predicate is always explicit. A recursive clause owes `termination:`, which only a definition
+block declares.
 
 Where a rule wants a fact rather than a citation — a `specialize` head, a `simplify`
 rewrite, a model's `<-` target — `definition(f)` names it:

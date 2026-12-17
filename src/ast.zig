@@ -973,7 +973,14 @@ pub const Fact = struct {
     /// `definition{f}{0}`, and `formula` the clause closed over the head's variables.
     defines: ?Defines = null,
 
-    pub const Defines = struct { symbol: Token, params: []const Token, clause: *const Expr };
+    pub const Defines = struct {
+        symbol: Token,
+        params: []const Token,
+        clause: *const Expr,
+        /// an implicit clause's `existence:` / `uniqueness:` theorems, as a block declares them
+        existence: ?Token = null,
+        uniqueness: ?Token = null,
+    };
 
     /// `keyword name(params) cites "…": formula`, the formula on its own line when it does not
     /// fit after the name.
@@ -988,7 +995,21 @@ pub const Fact = struct {
             try out.text(":");
             out.space();
             if (!out.fits(d.clause.flatWidth())) out.line(2);
-            return d.clause.render(out, .{ .indent = 2 });
+            try d.clause.render(out, .{ .indent = 2 });
+            if (d.existence) |e| {
+                out.line(2);
+                try out.text("existence:");
+                out.space();
+                try out.token(e);
+                try out.text(",");
+            }
+            if (d.uniqueness) |u| {
+                out.line(2);
+                try out.text("uniqueness:");
+                out.space();
+                try out.token(u);
+            }
+            return;
         }
         try renderKeyword(out, keyword, self.name);
         if (self.params) |params| {
