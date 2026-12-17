@@ -503,8 +503,9 @@ reorders them into the table's order.
 
 **A recursive block** additionally needs every arm EXPLICIT, a `termination:` list, and no
 clause renaming a declared parameter. Write the descent on the RIGHT (`f(n) = … f(prev(n)) …
-when n != ZERO`), not as `f(succ(n))` on the left: the parser accepts the latter, but it hides
-the descent from the termination check.
+when n != ZERO`), not as `f(succ(n))` on the left: every left-hand argument is a parameter or a
+closed term, and a destructuring one is rejected because it hides the descent from the
+termination check.
 
 - **Every clause states its own condition IN FULL** — clauses are unordered, no
   first-match-wins, and axioms have no precedence.

@@ -18,11 +18,6 @@ reader actually needs.
 
 ### Other, unordered
 
-- **The l-value rule for recursive definition blocks is unbuilt.** A destructuring l-value
-  (`dbl(succ(m)) = succ(succ(dbl(m)))`) is accepted by the parser; only `termination:` stands
-  in its way. `src/parser.zig` (~L2662) holds the rule switched off, blocked on telling a
-  lower-case `const` from a binder; its comment at ~L2621 says it is live, which is wrong.
-
 - **Nonlinear real decision beyond `polynomial`.** `arithmetic` decides linear facts and
   `polynomial` ring identities; nothing certifies a nonlinear INEQUALITY (an SOS /
   Positivstellensatz certificate) or entailment from polynomial hypotheses (a Gröbner basis).

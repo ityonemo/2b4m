@@ -227,6 +227,15 @@ pub fn addTests(
     // Found a fourth `std` instance (`qtailConvolution`) the migration had missed.
     ctx.fail(&.{ "check", "tests/cases/definition/termination/binder-mismatch.b4m" }, "tests/cases/definition/termination/binder-mismatch.b4m:23:1: error: definition 'f' is RECURSIVE and its recursive clause writes argument 1 as 'j' where the declaration names that parameter 'i' — a recursive block's clauses must use the declared parameter names, because the termination check reads each base pattern by slot and a rename makes the generated predicate's base branch reflexive (provable by reflexivity, so the obligation would be vacuous)\n");
 
+    // THE L-VALUE RULE: a recursive block's left-hand arguments are parameters or closed terms.
+    // A destructuring `g(s(n))` hides the descent from the generated predicate, which reads it
+    // from the calls on the right.
+    ctx.fail(&.{ "check", "tests/cases/definition/termination/destructuring-lvalue.b4m" }, "tests/cases/definition/termination/destructuring-lvalue.b4m:13:1: error: definition 'g' is RECURSIVE, so every argument on the left of every clause must be a parameter or a term with no free variables — this one destructures, which puts the descent where the termination check cannot read it. Write the pattern's descent on the RIGHT instead\n");
+
+    // The same rename in a TERMINATING arm: `j` is no parameter and no declared symbol, so the
+    // l-value rule rejects it, and names it as the rename it is.
+    ctx.fail(&.{ "check", "tests/cases/definition/termination/base-arm-rename.b4m" }, "tests/cases/definition/termination/base-arm-rename.b4m:14:1: error: definition 'f' is RECURSIVE and a clause writes argument 1 as 'j' where the declaration names that parameter 'i' — a recursive block's clauses must use the declared parameter names, because the termination check reads each base pattern by slot and a rename makes the generated predicate's base branch reflexive (provable by reflexivity, so the obligation would be vacuous)\n");
+
     // An entry must MATCH its arm, both ways. Positional declarations drift silently
     // otherwise: reorder the clauses and the recursive arm's obligation is quietly stated
     // about a terminating one.
@@ -247,13 +256,13 @@ pub fn addTests(
     // The named theorem must STATE the obligation. A theorem that resolves and is true but says
     // something else settles nothing — and both sides are shown, since the author never wrote
     // the obligation. The block stages a citation of the entry, so plain `check` catches it.
-    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:18:27: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "--library", "tests/cases/definition/library-termination-mismatch" }, "tests/cases/definition/library-termination-mismatch/wrong.b4m:21:27: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the theorem derives 'forall a: N; unrelated(a)'\n");
 
     // A `lemma` may be named in `termination:`/`totality:` or on the right of a model's `<-`:
     // the block stages a citation of it (the model demands it), so it is PROVED, not excused —
     // a broken proof fails where it is written.
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_ok.b4m" });
-    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:24:4: error: step claims 'forall n: N; n != Z -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
+    ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/termination_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/termination_lemma_bad.b4m:27:4: error: step claims 'forall n: N; positive(n) -> gGrounded(n)' but the axiom derives 'forall a: N; unrelated(a)'\n");
     ctx.okSilent(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_ok.b4m" });
     ctx.fail(&.{ "check", "tests/cases/lemma-dischargers/model_lemma_bad.b4m" }, "tests/cases/lemma-dischargers/model_lemma_bad.b4m:23:4: error: step claims 'forall a: Thing; combine(ZED, a) = a' but the axiom derives 'forall a: Thing; forall b: Thing; combine(a, b) = combine(b, a)'\n");
 

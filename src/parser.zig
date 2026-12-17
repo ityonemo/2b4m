@@ -2761,12 +2761,12 @@ pub const Parser = struct {
             // where the generator cannot read it. The RHS is unrestricted: whatever descent the
             // author wants lives there, and that is where the call sites are collected from.
             //
-            // STILL STAGED OFF, but no longer BLOCKED: `argumentIsLegalLValue` asks
-            // `collectClauseVars` whether an argument has free variables, and that now
-            // resolves a name against `declared_names` rather than reading its case — so a
-            // lower-case constant in a base arm (`f(zed) = zed`, `multiple(intZero, r)`) is a
-            // symbol, as it always was. Turning the rule on is a language change that may
-            // reject corpus blocks, so it wants its own pass rather than riding along.
+            // `argumentIsLegalLValue` asks `collectClauseVars` whether an argument has free
+            // variables, which resolves a name against `declared_names` rather than reading
+            // its case — so a lower-case constant in a base arm (`f(zed) = zed`,
+            // `multiple(intZero, r)`) is a symbol. The rule itself is enforced below the rename
+            // check.
+            //
             // A clause's l-value argument that RENAMES a declared parameter silently corrupts
             // the generated predicate and opens a VACUOUS DISCHARGE of the termination
             // obligation. Measured, not theorised:
@@ -2781,16 +2781,9 @@ pub const Parser = struct {
             //
             // DETECTED VIA THE RECURSIVE ARM, which is the one clause whose argument names are
             // pinned: its l-value must be `f(<params>)` by the l-value rule, so any bare name
-            // there that is not the slot's parameter IS a rename. A terminating arm could now
-            // be checked the same way — `declared_names` tells a constant from a variable, so
-            // `cmonus(NAT_ZERO, j)` and `f(j, Z)` are no longer indistinguishable — but
-            // widening the check is a language change and belongs with turning the l-value
-            // rule on.
-            //
-            // Checking the recursive arm alone suffices in practice: a block that renames in
-            // its base arms but not its recursive one is possible, and would still generate a
-            // reflexive branch. That residual is recorded rather than papered over, and the
-            // narrowsSlot hardening below is the second line of defence.
+            // there that is not the slot's parameter IS a rename. A terminating arm's rename is
+            // caught by the l-value rule below, which tells a constant from a variable through
+            // `declared_names`; the narrowsSlot hardening is the second line of defence.
             if (clauses.len != 0) {
                 const rec_app = findApplication(clauses[rec_arm].body, name);
                 if (rec_app) |app| for (app.args, 0..) |arg, pos| {
@@ -2801,13 +2794,19 @@ pub const Parser = struct {
                     return self.fail("definition '{s}' is RECURSIVE and its recursive clause writes argument {d} as '{s}' where the declaration names that parameter '{s}' — a recursive block's clauses must use the declared parameter names, because the termination check reads each base pattern by slot and a rename makes the generated predicate's base branch reflexive (provable by reflexivity, so the obligation would be vacuous)", .{ self.text(name), pos + 1, ip.stringBytes(arg.name.name), ip.stringBytes(params[pos].name.name) });
                 };
             }
-            if (false) for (clauses) |c| {
+            // The l-value rule also closes the base-arm rename: a bare name that is neither a
+            // parameter nor a declared symbol is a free variable, so it is a rename of the
+            // slot's parameter, and is reported as one.
+            for (clauses) |c| {
                 const app = findApplication(c.body, name) orelse continue;
-                for (app.args) |arg| {
+                for (app.args, 0..) |arg, pos| {
                     if (self.argumentIsLegalLValue(arg, params)) continue;
+                    if (arg.* == .name and pos < params.len) if (self.interner) |ip| {
+                        return self.fail("definition '{s}' is RECURSIVE and a clause writes argument {d} as '{s}' where the declaration names that parameter '{s}' — a recursive block's clauses must use the declared parameter names, because the termination check reads each base pattern by slot and a rename makes the generated predicate's base branch reflexive (provable by reflexivity, so the obligation would be vacuous)", .{ self.text(name), pos + 1, ip.stringBytes(arg.name.name), ip.stringBytes(params[pos].name.name) });
+                    };
                     return self.fail("definition '{s}' is RECURSIVE, so every argument on the left of every clause must be a parameter or a term with no free variables — this one destructures, which puts the descent where the termination check cannot read it. Write the pattern's descent on the RIGHT instead", .{self.text(name)});
                 }
-            };
+            }
         }
 
         // THE COVERAGE DEMAND. A multi-arm EXPLICIT block must either cover propositionally or
@@ -4320,10 +4319,9 @@ test "a definition block synthesizes one consistency obligation per clause pair"
         \\oper s(a: N) => N
         \\oper f(a: N, n: N) => N:
         \\  f(a, Z) = a;
-        \\  f(a, s(n)) = s(f(a, n)).
+        \\  f(a, s(n)) = s(n).
         \\  consistency: _
         \\  totality(peano): fCovers
-        \\  termination(peano): _, {fIsGrounded, fGrounded}
     ;
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -4372,7 +4370,7 @@ test "a definition block synthesizes one consistency obligation per clause pair"
     try testing.expectEqualStrings("arg2", ip.stringBytes(c1.binary.lhs.name.name));
     try testing.expectEqualStrings("s", ip.stringBytes(c1.binary.rhs.call.callee.name));
 
-    // the consequent equates the two arms' RIGHT-hand sides: `a` and `s(f(a, n))`
+    // the consequent equates the two arms' RIGHT-hand sides: `a` and `s(n)`
     try testing.expectEqualStrings("a", ip.stringBytes(e.binary.rhs.binary.lhs.name.name));
     try testing.expectEqualStrings("s", ip.stringBytes(e.binary.rhs.binary.rhs.call.callee.name));
 }

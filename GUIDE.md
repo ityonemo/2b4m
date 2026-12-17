@@ -645,17 +645,16 @@ forall n: Nat; lessThan(ONE, n) -> fibGrounded(n)
 That is deliberate: some legitimate recursions INCREASE (a ladder operator maps level `n` to
 `n+1`), so termination cannot be "something decreases".
 
-Two rules a recursive block must follow. The first is enforced; the l-value rule is not, so the
-parser accepts a destructuring l-value and only the termination obligation stands in its way:
+Two rules a recursive block must follow, both enforced where the block is written:
 
 - **Every arm must be EXPLICIT.** An implicit clause makes the symbol non-eliminable, so no
   arm's recursion can be grounded and there are no call sites to transcribe.
 - **Every l-value argument is a bare parameter or a term with no free variables.** `succ(n)`
   destructures and puts the descent on the LEFT, where the checker cannot read it; write the
   descent on the right (`prev(n)`) instead. `ZERO` and `succ(ZERO)` are fine, being closed.
-  Relatedly, a recursive block's clauses may not RENAME the declared parameters — the checker
-  reads base patterns by slot, and a rename makes the generated predicate's base branch
-  reflexive, which would let the obligation be discharged vacuously.
+  Relatedly, a recursive block's clauses may not RENAME the declared parameters, in any arm —
+  the checker reads base patterns by slot, and a rename makes the generated predicate's base
+  branch reflexive, which would let the obligation be discharged vacuously.
 
 `prev` is the natural descent: `oper prev(n: Nat) => Nat requires n != ZERO` in `std/peano.b4m`.
 Its guard is a disequation the arm's own condition supplies, where `sub(n, ONE)` would owe the
