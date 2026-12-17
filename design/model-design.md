@@ -219,6 +219,14 @@ substitution alone. The accelerant builds its certificate in the laws' namespace
 reports an entry no step used, after quiescence, in a run with no other errors and no `model`
 trust.
 
+Citations that write the same entries share one substituted model, and so one transfer of
+anything they both reach. A use is therefore kept against the transferred fact whose proof made
+it, and a substituted transfer records each fact it cites: through its steps (`resolveRefs`),
+a nested model citation (`demandTransfer`), a schema instance (`demandInstance`) and a `fact`
+alias hop (`bindAlias`). An entry is used for a citation when a fact its own theorem reaches
+along those records used it, so whether a citation passes does not depend on what else the run
+checks.
+
 ### Relativization — the guarded case
 
 When a source sort maps onto a **predicated** (refined) target sort, the model is

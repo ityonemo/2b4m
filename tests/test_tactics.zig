@@ -368,6 +368,10 @@ pub fn addTests(
     }
     // strict only: `--fast` admits the transfer without walking it, so no step is seen at all
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_bad.b4m" }, "no `polynomial` step of this transfer is about the sort of 'integer'; drop the substitution");
+    // two citations writing the same entries share a substituted model; each is judged by its own
+    // theorem's proof, so one transfer's use does not cover the other's unused entry
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_shared_bad.b4m" }, "substitute_unused_shared_bad.b4m:30:39: error: no `assoc_commut` step of this transfer is about the sort of 'integer'");
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_shared_bad.b4m" }, "substitute_unused_shared_bad.b4m:39:7: error: no `arithmetic` step of this transfer is about the sort of 'integer'");
     // clean-error boundary: a guarded transfer whose proof instantiates at a term
     // with no closure fact in scope fails with an actionable message (the graceful
     // fallback point for future author-supplied obligations).

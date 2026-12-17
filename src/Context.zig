@@ -180,10 +180,14 @@ ast_index: std.AutoHashMapUnmanaged(DeclKey, *const ast.Decl) = .empty,
 /// `registerDecl`, keep-first). The debug reprint (`2b4m debug accelerant`) locates a step's
 /// synthetic through this; the engine itself resolves synthetics by NAME via `ast_index`.
 synthetic_at: std.AutoHashMapUnmanaged(SyntheticKey, DeclKey) = .empty,
-/// Every `word(A <- B)` substitution written in a citation the run demanded, and the ones some step
-/// used (guarded by `side_lock`). `reportUnusedSubstitutions` compares the two.
+/// Every `word(A <- B)` substitution written in a citation the run demanded, the transferred facts
+/// whose steps used one, and the facts each substituted transfer cites (all guarded by
+/// `side_lock`). Citations writing the same entries share one substituted model, so a use is kept
+/// against the fact whose proof made it, and `reportUnusedSubstitutions` asks of each citation
+/// whether a fact its own theorem's proof reaches made one.
 substitutions_written: std.AutoArrayHashMapUnmanaged(WrittenAt, WrittenSubstitution) = .empty,
-substitutions_used: std.AutoHashMapUnmanaged(InternPool.SubstitutionId, void) = .empty,
+substitutions_used: std.AutoHashMapUnmanaged(SubstitutionUse, void) = .empty,
+substitution_cites: std.AutoArrayHashMapUnmanaged(SubstitutionCite, void) = .empty,
 /// The NAMES of every synthetic decl (`registerSynthetic`), so a task can ask "am I checking
 /// generated proof?" — `--perf` counts such work as synthetic. A synthetic name carries a
 /// `{hash}` no source identifier can spell, so a name alone settles it. Guarded by `ast_lock`.
@@ -942,20 +946,32 @@ fn collectCited(
 }
 
 const WrittenAt = struct { file: u32, loc: u32, id: InternPool.SubstitutionId };
-pub const WrittenSubstitution = struct { id: InternPool.SubstitutionId, file: u32, loc: u32, tactic: []const u8, source: []const u8 };
+/// `cited` is the transferred theorem the citation names, in the substituted model's namespace;
+/// null where the citation is admitted without its transfer being demanded.
+pub const WrittenSubstitution = struct { id: InternPool.SubstitutionId, cited: ?FactKV.Key, file: u32, loc: u32, tactic: []const u8, source: []const u8 };
+const SubstitutionUse = struct { id: InternPool.SubstitutionId, fact: FactKV.Key };
+const SubstitutionCite = struct { from: FactKV.Key, to: FactKV.Key };
 
 /// Note one entry of a citation's `word(A <- B)` substitutions. Idempotent: a step is re-read on every resume.
 pub fn writeSubstitution(self: *Context, s: WrittenSubstitution) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();
-    try self.substitutions_written.put(self.arena, .{ .file = s.file, .loc = s.loc, .id = s.id }, s);
+    const slot = try self.substitutions_written.getOrPut(self.arena, .{ .file = s.file, .loc = s.loc, .id = s.id });
+    if (!slot.found_existing or slot.value_ptr.cited == null) slot.value_ptr.* = s;
 }
 
-/// Note that a step took its laws from entry `id`.
-pub fn useSubstitution(self: *Context, id: InternPool.SubstitutionId) std.mem.Allocator.Error!void {
+/// Note that a step of `fact`'s proof took its laws from entry `id`.
+pub fn useSubstitution(self: *Context, id: InternPool.SubstitutionId, fact: FactKV.Key) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();
-    try self.substitutions_used.put(self.arena, id, {});
+    try self.substitutions_used.put(self.arena, .{ .id = id, .fact = fact }, {});
+}
+
+/// Note that `from`'s proof, a transfer under substitutions, cites `to`.
+pub fn citeUnderSubstitution(self: *Context, from: FactKV.Key, to: FactKV.Key) std.mem.Allocator.Error!void {
+    self.side_lock.lock();
+    defer self.side_lock.unlock();
+    try self.substitution_cites.put(self.arena, .{ .from = from, .to = to }, {});
 }
 
 /// A substitution no step used says something false about the theorem it is written on. Asked once
@@ -964,10 +980,25 @@ pub fn useSubstitution(self: *Context, id: InternPool.SubstitutionId) std.mem.Al
 fn reportUnusedSubstitutions(self: *Context) !void {
     if (self.verify.trusts(.model)) return;
     if (self.sink.list.items.len != 0) return;
+    var reach: std.AutoArrayHashMapUnmanaged(FactKV.Key, void) = .empty;
     for (self.substitutions_written.values()) |s| {
-        if (self.substitutions_used.contains(s.id)) continue;
+        if (try self.substitutionReached(&reach, s)) continue;
         try self.sink.add(s.file, s.loc, "no `{s}` step of this transfer is about the sort of '{s}'; drop the substitution", .{ s.tactic, s.source });
     }
+}
+
+/// Whether a step of `s.cited`'s proof, or of a fact that proof reaches through the facts
+/// substituted transfers cite, used entry `s.id`.
+fn substitutionReached(self: *Context, reach: *std.AutoArrayHashMapUnmanaged(FactKV.Key, void), s: WrittenSubstitution) !bool {
+    reach.clearRetainingCapacity();
+    try reach.put(self.arena, s.cited orelse return false, {});
+    var i: usize = 0;
+    while (i < reach.count()) : (i += 1) {
+        const at = reach.keys()[i];
+        if (self.substitutions_used.contains(.{ .id = s.id, .fact = at })) return true;
+        for (self.substitution_cites.keys()) |e| if (std.meta.eql(e.from, at)) try reach.put(self.arena, e.to, {});
+    }
+    return false;
 }
 
 /// THE UNCITED-LEMMA CHECK, as a demand-graph query: every lemma still `pending` after the
