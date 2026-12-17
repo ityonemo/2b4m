@@ -487,17 +487,6 @@ catches that unless the block declares the `consistency:` obligation below.
 **Proving the clauses agree** is what a clause-pair CONSISTENCY obligation states:
 where two clauses' conditions both hold, their right-hand sides are equal.
 
-```2b4m
-theorem cpowerClausesAgree: forall a: Complex; forall k, n: Nat;
-  (k = ZERO and k = succ(n)) -> ONE = mul(a, power(a, n))
-proof
-  @conclusion |
-    forall a: Complex; forall k, n: Nat;
-      (k = ZERO and k = succ(n)) -> ONE = mul(a, power(a, n))
-    [using definition_consistency(peano)]
-qed
-```
-
 A multi-clause block DECLARES which theorem proves each pair, after the clause list's `.`
 (the section is optional — a block without it is accepted with its overlaps unchecked):
 
@@ -544,6 +533,20 @@ constructors — the one that can prove they are distinct.
 The word proves nothing itself, which is why it cannot be unsound: it emits an
 `instantiation` and the kernel checks the fit. Conditions that CAN both hold do not
 match the schema's shape, so such a goal is rejected rather than discharged.
+
+In a definition block, write `_`. The tactic can also be written as a step, on an obligation
+stated by hand; that form exists to test the tactic directly:
+
+```2b4m
+theorem cpowerClausesAgree: forall a: Complex; forall k, n: Nat;
+  (k = ZERO and k = succ(n)) -> ONE = mul(a, power(a, n))
+proof
+  @conclusion |
+    forall a: Complex; forall k, n: Nat;
+      (k = ZERO and k = succ(n)) -> ONE = mul(a, power(a, n))
+    [using definition_consistency(peano)]
+qed
+```
 
 ### THE FOUR WELL-FORMEDNESS OBLIGATIONS
 
