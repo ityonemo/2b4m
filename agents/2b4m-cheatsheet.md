@@ -515,6 +515,8 @@ termination check.
   declares elsewhere (a library header puts it beside the axioms). Same fact, same citation
   (`by definition isZero`, never `by cite`); in a fact slot it is `definition(isZero)`, as in
   `[using specialize definition(isZero)(ZERO)]` or a model's `src.ax <- definition(f)`.
+  It must be explicit and non-recursive: an implicit or recursive clause owes obligations only a
+  block can declare.
 - **NOT `macro`**, which is a macro: invisible to the kernel, so uncitable, un-model-mappable,
   and unusable where a symbol is required.
 - `--axioms` marks a clause `— DEFINITION`; `--library` still fails on an unused one.

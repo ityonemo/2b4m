@@ -741,6 +741,11 @@ The symbol is a `pred`, `oper` or `const` this file declares, anywhere in the fi
 no definition block and no other `definition`. Like an `axiom`, a `definition` belongs in
 a library file's header. It has no name of its own, so `by cite` cannot reach it.
 
+The long form owes nothing, so it takes only a clause that cannot be inconsistent: EXPLICIT
+(`f(<head>) = …` or `f(<head>) iff …`, its left side exactly the head, under any `forall` and
+`->` guards) and NOT RECURSIVE (`f` appears nowhere else). An implicit clause owes `existence:`
+and `uniqueness:`, a recursive one `termination:`; both need a definition block.
+
 Where a rule wants a fact rather than a citation — a `specialize` head, a `simplify`
 rewrite, a model's `<-` target — `definition(f)` names it:
 `[using specialize definition(isZero)(ZERO)]`, `src.ax <- definition(f)`.

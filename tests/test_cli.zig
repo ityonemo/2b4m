@@ -145,6 +145,8 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-block-defined.b4m" }, "tests/cases/definition/long-form/bad-block-defined.b4m:7:12: error: 'add' is already defined in this file; a symbol has one definition\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-twice.b4m" }, "tests/cases/definition/long-form/bad-twice.b4m:8:12: error: 'double' is already defined in this file; a symbol has one definition\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-cite.b4m" }, "tests/cases/definition/long-form/bad-cite.b4m:10:4: error: step claims 'double(ZERO) = add(ZERO, ZERO)' but the axiom derives 'forall m: Nat; double(m) = add(m, m)'\ntests/cases/definition/long-form/bad-cite.b4m:10:57: error: a definition is cited with `[by definition double]`, not `cite`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-implicit.b4m" }, "tests/cases/definition/long-form/bad-implicit.b4m:7:12: error: a definition states \x27bad\x27 explicitly, its head on the left: `bad = …` or `bad iff …`. A clause that characterizes \x27bad\x27 any other way is IMPLICIT and needs a definition block, which declares `existence:` and `uniqueness:`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-recursive.b4m" }, "tests/cases/definition/long-form/bad-recursive.b4m:7:12: error: \x27grow\x27 appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`\n");
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/kernel/forall_swap.b4m" });
 

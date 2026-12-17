@@ -2087,6 +2087,38 @@ pub const Parser = struct {
         decls.shrinkRetainingCapacity(keep);
     }
 
+    /// Is `e` the definition's head, `f(<head vars, in order>)` (a bare `f` for a const)?
+    fn isDefinitionHead(self: *const Parser, e: *const ast.Expr, symbol: Token, params: []const Token) bool {
+        _ = self;
+        switch (e.*) {
+            .name => |n| return params.len == 0 and n.name == symbol.name and n.qualifier == InternPool.StrId.none,
+            .call => |c| {
+                if (c.callee.name != symbol.name or c.callee.qualifier != InternPool.StrId.none) return false;
+                if (c.args.len != params.len) return false;
+                for (c.args, params) |a, p| switch (a.*) {
+                    .name => |n| if (n.name != p.name or n.qualifier != InternPool.StrId.none) return false,
+                    else => return false,
+                };
+                return true;
+            },
+            else => return false,
+        }
+    }
+
+    /// `f(x, y)` / `f`, as a definition's head reads, for a diagnostic.
+    fn headText(self: *Parser, symbol: Token, params: []const Token) Allocator.Error![]const u8 {
+        if (params.len == 0) return self.text(symbol);
+        var out: std.ArrayList(u8) = .empty;
+        try out.appendSlice(self.arena, self.text(symbol));
+        try out.append(self.arena, '(');
+        for (params, 0..) |p, i| {
+            if (i != 0) try out.appendSlice(self.arena, ", ");
+            try out.appendSlice(self.arena, self.text(p));
+        }
+        try out.append(self.arena, ')');
+        return out.items;
+    }
+
     fn closeLongDefinition(self: *Parser, defines: ast.Fact.Defines) Allocator.Error!?*const ast.Expr {
         const symbol = defines.symbol;
         const entry = self.definable.getPtr(symbol.name) orelse {
@@ -2105,6 +2137,31 @@ pub const Parser = struct {
             self.sink.add(self.file, v.start, "'{s}' names a declared symbol; a definition's head binds a fresh variable for each parameter", .{self.text(v)}) catch return error.OutOfMemory;
             return null;
         };
+        // THE LONG FORM OWES NOTHING, SO IT TAKES ONLY THE SHAPE THAT CANNOT BE INCONSISTENT:
+        // one explicit, non-recursive clause, `f(<head>) = rhs` or `f(<head>) iff rhs`, its left
+        // side exactly the head and `f` nowhere else (a leading `forall` and `->` guards
+        // allowed). An implicit clause owes `existence:`/`uniqueness:` and a recursive one
+        // `termination:`; both are a definition block's sections, and without them
+        // `definition bad: not (bad = bad)` proves anything.
+        var body = defines.clause;
+        while (body.* == .quant and body.quant.q == .forall) body = body.quant.body;
+        var guarded_by_self = false;
+        while (body.* == .binary and body.binary.op == .implies) {
+            if (mentionsName(body.binary.lhs, symbol.name)) guarded_by_self = true;
+            body = body.binary.rhs;
+        }
+        const states_head = switch (body.*) {
+            .binary => |b| (b.op == .equal or b.op == .iff) and self.isDefinitionHead(b.lhs, symbol, defines.params),
+            else => false,
+        };
+        if (!states_head) {
+            self.sink.add(self.file, symbol.start, "a definition states '{s}' explicitly, its head on the left: `{s} = …` or `{s} iff …`. A clause that characterizes '{s}' any other way is IMPLICIT and needs a definition block, which declares `existence:` and `uniqueness:`", .{ self.text(symbol), try self.headText(symbol, defines.params), try self.headText(symbol, defines.params), self.text(symbol) }) catch return error.OutOfMemory;
+            return null;
+        }
+        if (guarded_by_self or mentionsName(body.binary.rhs, symbol.name)) {
+            self.sink.add(self.file, symbol.start, "'{s}' appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`", .{self.text(symbol)}) catch return error.OutOfMemory;
+            return null;
+        }
         entry.defined = true;
         const binders = try self.arena.alloc(ast.Binder, defines.params.len);
         for (binders, entry.params, defines.params) |*b, p, v| b.* = .{ .name = v, .sort = p.sort, .guard = p.guard };
