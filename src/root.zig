@@ -4,7 +4,7 @@
 //! POST-FLIP (Step 8 W5): checking runs on the DEMAND ENGINE — parse tasks discover the
 //! file set, the root scan racks a ProveTask per theorem, and Fetch/Prove tasks pull
 //! everything cited on demand (see Engine.zig / Context.zig). The eager Elaborator and
-//! `env` are gone. The Phase-5 rebuilds have landed: schemas, models, accelerants, defines,
+//! `env` are gone. The Phase-5 rebuilds have landed: schemas, models, accelerants, macros,
 //! holes, guarded opers, `--fast` admit-trust and `--draft` all work on the demand path;
 //! the summary reports accelerated/hole buckets again.
 

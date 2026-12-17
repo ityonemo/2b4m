@@ -6,7 +6,7 @@
 //!
 //! This is the file-chase made a query: grep finds one hop (`X = ns.X`); this
 //! walks the whole alias graph across files so you don't re-grep per hop. Works
-//! for any named declaration (theorem/axiom/oper/pred/sort/const/define/schema)
+//! for any named declaration (theorem/axiom/oper/pred/sort/const/macro/schema)
 //! and for import namespaces (whose origin is the imported file itself).
 //!
 //! Reads the engine's parse of each file (`query.File`); cross-file hops go through the

@@ -104,7 +104,7 @@ pub fn demandTheory(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, mo
     for (vocabulary) |name| {
         const nid = try ctx.interner.internString(name);
         const decl = ctx.declOf(fid, nid) orelse continue;
-        if (decl.* == .define) continue; // a macro, not an identifier to fetch
+        if (decl.* == .macro) continue; // a macro, not an identifier to fetch
         try refs.append(ctx.arena, .{ .ns = null, .name = nid, .domain = .ident, .loc = at, .loc_file = loc_file });
     }
     return Demand.resolveRefs(ctx, h, file, try ctx.interner.namespace(.universe, file), model, parent, refs.items);

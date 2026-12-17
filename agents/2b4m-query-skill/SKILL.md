@@ -78,7 +78,7 @@ theorem multiplicationPreservesOrder: forall n, m, factor: Nat; lessThan(n, m) -
 ### `2b4m query whereis <file> <identifier>`
 Trace an identifier through every alias/import hop to its **origin** — the
 file-chase as one command (grep finds one hop; you'd re-grep per hop). Works for
-any named decl (theorem/axiom/oper/pred/sort/const/define/schema) and for import
+any named decl (theorem/axiom/oper/pred/sort/const/macro/schema) and for import
 namespaces. Each hop shows `file:line` + the source line; origin marked.
 
 ```

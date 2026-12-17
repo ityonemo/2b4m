@@ -103,7 +103,7 @@ const DeclKind = enum {
     pred,
     fact,
     theory,
-    define,
+    macro,
     intheory,
     model,
 
@@ -162,7 +162,7 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
             .keyword_pred => .pred,
             .keyword_fact => .fact,
             .keyword_theory => .theory,
-            .keyword_define => .define,
+            .keyword_macro => .macro,
             .keyword_forward => .intheory,
             .keyword_model => .model,
             else => continue,
@@ -194,10 +194,10 @@ fn declarations(arena: Allocator, source: []const u8, toks: []const Token) Alloc
                     end = toks[j].end;
                     break;
                 },
-                .keyword_theorem, .keyword_lemma, .keyword_exercise, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_define, .keyword_forward, .keyword_model => {
+                .keyword_theorem, .keyword_lemma, .keyword_exercise, .keyword_axiom, .keyword_hole, .keyword_sort, .keyword_const, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_theory, .keyword_macro, .keyword_forward, .keyword_model => {
                     // ONLY AT THE START OF A LINE. These words also occur INSIDE a proof —
                     // `[using model(M) src.thm]` carries `model`, `[by definition f]` carries
-                    // `define`'s kin — and treating one as the next declaration ends the span
+                    // `macro`'s kin — and treating one as the next declaration ends the span
                     // early, before the `qed`. Measured: deleting a lemma whose only
                     // justification was `[using model(…)]` removed five of its six lines and
                     // left a stray `qed`, which the next parse reports as
@@ -731,7 +731,7 @@ pub fn pruneWith(arena: Allocator, source: []const u8, options: PruneOptions) Al
     var kept: std.ArrayList(Decl) = .empty;
     for (decls) |d| {
         switch (d.kind) {
-            .sort, .konst, .oper, .pred, .fact, .define => {},
+            .sort, .konst, .oper, .pred, .fact, .macro => {},
             else => continue,
         }
         // an alias is used iff some OTHER token spells its name
@@ -1352,7 +1352,7 @@ pub fn newFact(
 /// a library file, since none of them adds an assumption or a promise.
 fn isVocabulary(kind: DeclKind) bool {
     return switch (kind) {
-        .sort, .konst, .oper, .pred, .fact, .theory, .define => true,
+        .sort, .konst, .oper, .pred, .fact, .theory, .macro => true,
         .theorem, .lemma, .exercise, .axiom, .hole, .model, .intheory => false,
     };
 }
@@ -2578,10 +2578,10 @@ test "prune takes a declaration's own comment and leaves the next declaration's"
         \\sort Nat = peano.Nat
         \\
         \\// The dead alias's own comment.
-        \\define dead(x) = x
+        \\macro dead(x) = x
         \\
         \\// The live alias's comment, which must survive.
-        \\define live(n) = peano.succ(n)
+        \\macro live(n) = peano.succ(n)
         \\axiom liveIsCited: forall n: Nat; live(n) = live(n)
         \\
     ;
@@ -2592,7 +2592,7 @@ test "prune takes a declaration's own comment and leaves the next declaration's"
         \\sort Nat = peano.Nat
         \\
         \\// The live alias's comment, which must survive.
-        \\define live(n) = peano.succ(n)
+        \\macro live(n) = peano.succ(n)
         \\axiom liveIsCited: forall n: Nat; live(n) = live(n)
         \\
     , r.source.?);

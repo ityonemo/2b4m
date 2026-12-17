@@ -45,7 +45,7 @@ fn renderNames(out: *Canvas, names: []const Token) Error!void {
 
 /// A binder `x: S` or an INLINE-REFINED binder `x: S where inH` — the optional
 /// `guard` predicate-NAME mints an anonymous refined sort (`S` narrowed by inH,
-/// applied to the binder variable). Bare pred name; conjunctions use a `define`d pred.
+/// applied to the binder variable). Bare pred name; conjunctions use a `macro` pred.
 /// `inferred`: a DEFINITION CLAUSE's free name, quantified by the parser with NO sort (`sort`
 /// is a placeholder — the name token itself). The elaborator settles it: a name the file
 /// declares is that global (the quantifier dissolves), else a clause variable whose sort is
@@ -859,7 +859,7 @@ pub const Definition = struct {
 /// underdetermined, which is an axiom's job rather than a definition's.
 ///
 /// Both are REQUIRED on an implicit block, and both are stated about the PROPERTY rather than
-/// about the defined symbol — they must be, or they are circular.
+/// about the macro symbol — they must be, or they are circular.
 /// A recursive definition's TERMINATION declaration: `termination(<theory>): _, _, {thm, pred}`.
 ///
 /// Positional over the whole block — one entry per arm. A `_` marks a TERMINATING arm (no
@@ -1043,13 +1043,13 @@ pub const Decl = union(enum) {
     forward: struct { name: Token },
     sort: Sort,
     constant: Constant,
-    /// `define NAME[(params)] = expr` — a transparent (macro) abbreviation: every
+    /// `macro NAME[(params)] = expr` — a transparent (macro) abbreviation: every
     /// use expands to the body at elaboration (with actual args substituted for the
     /// params); the kernel never sees the name. `params` empty = nullary.
-    /// `define f(a, b) = body` — a transparent MACRO. Params are bare NAMES (no sorts): the
+    /// `macro f(a, b) = body` — a transparent MACRO. Params are bare NAMES (no sorts): the
     /// args arrive already elaborated and are substituted by name, so the body's own
     /// elaboration types everything; a declared sort would be a second, redundant source.
-    define: struct { name: Token, params: []const Token, value: *const Expr },
+    macro: struct { name: Token, params: []const Token, value: *const Expr },
     oper: Oper,
     pred: Pred,
     /// `fact NAME = ns.target` — RE-EXPORT of a named fact, whatever its origin kind.
@@ -1097,8 +1097,8 @@ pub const Decl = union(enum) {
             .forward => |d| try renderKeyword(out, "intheory", d.name),
             .sort => |s| try s.render(out),
             .constant => |c| try c.render(out),
-            .define => |d| {
-                try renderKeyword(out, "define", d.name);
+            .macro => |d| {
+                try renderKeyword(out, "macro", d.name);
                 if (d.params.len != 0) {
                     try out.text("(");
                     try renderNames(out, d.params);
@@ -1145,7 +1145,7 @@ pub const Decl = union(enum) {
     fn standsAlone(self: Decl) bool {
         return switch (self) {
             .axiom, .hole, .theorem, .model => true,
-            .import, .forward, .sort, .constant, .define, .oper, .pred, .fact => false,
+            .import, .forward, .sort, .constant, .macro, .oper, .pred, .fact => false,
         };
     }
 };
@@ -1399,7 +1399,7 @@ pub fn declName(decl: *const Decl) Token {
         .forward => |d| d.name,
         .sort => |s| sortName(s),
         .constant => |c| constantName(c),
-        .define => |d| d.name,
+        .macro => |d| d.name,
         .oper => |f| operName(f),
         .pred => |p| predName(p),
         .fact => |a| a.name,

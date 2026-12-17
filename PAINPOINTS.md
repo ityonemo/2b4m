@@ -251,10 +251,10 @@ same step may cite `addNegLeft` in one run and `addNegRight` in the next. A theo
 them passes most `check`s and fails the rest. The rule names are the string literals in
 `Arithmetic.zig`'s `pushAdditiveElim` and in `polycanon.zig`.
 
-## 15. A model target must be a SYMBOL or a `define`, not an inline expression
+## 15. A model target must be a SYMBOL or a `macro`, not an inline expression
 
 `ring_poly.ONEP` cannot map onto `monomial(oneF, ZERO)` written in the block. A local
-`define` naming the expression works as the target (`tests/cases/model/model_define_target.b4m`),
+`macro` naming the expression works as the target (`tests/cases/model/model_define_target.b4m`),
 as does a declared `oper monomialOne()` with a defining clause (`std/field/polynomial.b4m`).
 Cheap once seen, but the diagnostic misleads: an applied term in target position parses as the
 guarded-const form, so `src.UNIT: comb(E, E)` reports "the `(…)` guard-witness form is only
@@ -673,8 +673,8 @@ rather than anything in the proof.
   regroupings insert `h h^-1`, so the sides are NOT equal by associativity alone — `assoc`
   right-nests both and compares; it cannot invent the pair. Each needs the cancellation
   written out (flatten, regroup, cancel, absorb the identity).
-- **A `define` ALIAS NEEDS ITS PARAMETER.** `define inImage = homomorphism.inImage` fails
-  with "expects 0 arguments, got 1"; write `define inImage(x) = homomorphism.inImage(x)`.
+- **A `macro` ALIAS NEEDS ITS PARAMETER.** `macro inImage = homomorphism.inImage` fails
+  with "expects 0 arguments, got 1"; write `macro inImage(x) = homomorphism.inImage(x)`.
 - **A TRANSFERRED AXIOM MAY ARRIVE IN THE OPPOSITE ORIENTATION.** `opGAssoc` through a model
   gave the associativity reversed from the source axiom, so regrouping needed a `symmetry`.
   Check the orientation rather than assuming it.
@@ -870,7 +870,7 @@ does not use, which is nearly always a MISSING THEOREM rather than a spurious ax
 
 ## 32. An ASSUMED axiom is never exercised by a proof
 
-Check it against the DEGENERATE instances of every define it quantifies over. The trivial
+Check it against the DEGENERATE instances of every macro it quantifies over. The trivial
 transposition `(a a) = id` made an assumed parity lemma yield `2 | 1`, and everything
 downstream was vacuously "proved". `--axioms` shows what is assumed; **nothing shows what is
 inconsistent.**
@@ -1145,7 +1145,7 @@ Presburger exists for — fails with
 | `peano.lessOrEqual(n, add(n, g))` | reported FALSE |
 | `nat_less_than(n, succ(add(n, g))) or n = succ(add(n, g))` (the raw disjunction) | reported FALSE |
 
-So it is NOT the `define` (`peano.lessOrEqual` chains through `order.lessOrEqual` to a
+So it is NOT the `macro` (`peano.lessOrEqual` chains through `order.lessOrEqual` to a
 disjunction, and the hand-expanded disjunction fails identically), and NOT `succ`, and NOT the
 `or`. The trigger is **`add` whose second argument is a VARIABLE**: with a closed addend the
 same claim decides.
@@ -1466,7 +1466,7 @@ blocking on anything is blocking on work nobody has asked for.
 `addLeftSwap`'s distinct `ns#` values. It should be constant. Before the fix it was
 59/97/105/59/59; after, still varying between 59 and 67 — smaller, not gone.
 
-**A related symptom, now unreproduced** (ledger: the intermittent `'dist' is a define` in a
+**A related symptom, now unreproduced** (ledger: the intermittent `'dist' is a macro` in a
 full sweep): also model-target resolution reaching a not-yet-ready entry. If it recurs, check
 whether this is it.
 
@@ -1511,7 +1511,7 @@ query reports it unreached and an export-hygiene sweep that trusts the query del
 **The tell, and it is predictive:** a per-carrier INTERFACE file, whose declarations are
 prefixed for the carrier (`c*` for ℂ, `r*` for ℝ, `*InA`/`*InB`/`*InC` for abstract rings) and
 whose theorems restate a generic theory's laws at that carrier. Those theorems are the only
-consumers of the carrier's own `oper`/`define`/`axiom` declarations.
+consumers of the carrier's own `oper`/`macro`/`axiom` declarations.
 
 **Four measured instances:**
 
@@ -1708,13 +1708,13 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   (see the re-root ledger block below).
 - **A DEFINITION BLOCK cannot have a QUANTIFIED body** [23b] — FIXED:
   `tests/cases/definition/quantified_body.b4m` checks strict and `--fast`.
-- **INTERMITTENT `'dist' is a define` during a full sweep** [38] — the site (a model `:` target
-  naming another file's `define`) no longer exists in `std`, and the mechanism probed under 47
+- **INTERMITTENT `'dist' is a macro` during a full sweep** [38] — the site (a model `:` target
+  naming another file's `macro`) no longer exists in `std`, and the mechanism probed under 47
   now resolves uniformly; never reproduced on demand. Entry 53 keeps the look-alike.
 - **`--fast` rejects a model that discharges a definition block on ℂ** [45] — FIXED:
   `check --fast std/complex/sequence/series.b4m` passes with `absolute.sub <- complex.sub`.
-- **A model `:` mapping onto another file's `define` elaborates only at the check root** [47] —
-  FIXED: a model mapping a source symbol to a qualified, parameterized `define` in a third file
+- **A model `:` mapping onto another file's `macro` elaborates only at the check root** [47] —
+  FIXED: a model mapping a source symbol to a qualified, parameterized `macro` in a third file
   checks both rooted at the model's file and through an importer that re-proves the transfer.
 - **`--fast` rejected two definition-block forms strict accepts** [52] — both FIXED
   (`definition_consistency` admits under `--fast`; `[using theory(I) definition(N) f]` forms the

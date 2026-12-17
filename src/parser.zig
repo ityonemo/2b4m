@@ -126,7 +126,7 @@ fn antecedentOf(e: *const ast.Expr) ?*const ast.Expr {
     };
 }
 
-/// Is the clause EXPLICIT — the defined symbol standing alone as the left-hand side?
+/// Is the clause EXPLICIT — the macro symbol standing alone as the left-hand side?
 ///
 /// An explicit clause is a REWRITE (`f(Z) = Z`, `p(x) iff q(x)`): the symbol is eliminable,
 /// which is what makes the definition conservative, and the only obligation it owes is that
@@ -485,7 +485,7 @@ pub const Parser = struct {
     /// — declaration order carries no meaning here.
     fact_namespaces: std.AutoArrayHashMapUnmanaged(InternPool.StrId, void) = .empty,
 
-    /// EVERY NAME THIS FILE HAS DECLARED SO FAR — sorts, consts, opers, preds, defines,
+    /// EVERY NAME THIS FILE HAS DECLARED SO FAR — sorts, consts, opers, preds, macros,
     /// facts, theorems. Populated from each `parseDecl` result as the single pass proceeds.
     ///
     /// WHY: `collectClauseVars` has to answer "is this name a free variable of the clause, or
@@ -712,7 +712,7 @@ pub const Parser = struct {
                 .local => |l| l.name,
                 .alias => |a| a.name,
             },
-            .define => |d| d.name,
+            .macro => |d| d.name,
             .fact => |a| a.name,
             .axiom => |a| switch (a) {
                 .local => |l| l.name,
@@ -1739,7 +1739,7 @@ pub const Parser = struct {
         return .{ .name = tok, .sort = tok, .inferred = true };
     }
 
-    /// `e` with every occurrence of the defined symbol's APPLICATION replaced by the name
+    /// `e` with every occurrence of the macro symbol's APPLICATION replaced by the name
     /// `to`. Structural, like `renameFreeName`, but the pattern is a `call` node rather than a
     /// leaf: an implicit clause mentions `f(args)` as a subterm, and the obligation statements
     /// are that clause with the subterm abstracted out.
@@ -1887,7 +1887,7 @@ pub const Parser = struct {
     /// One parsed definition clause, kept so the PAIRS can be synthesized. `guard` is the
     /// `when` condition when written; the positional condition (a constructor pattern in an
     /// argument slot) is recovered from `body` instead.
-    /// `explicit` records whether the clause's LHS is the defined symbol (a rewrite — see
+    /// `explicit` records whether the clause's LHS is the macro symbol (a rewrite — see
     /// `clauseIsExplicit`). It decides which well-formedness obligations the block owes:
     /// `consistency:` for explicit clauses, `existence:`/`uniqueness:` for implicit ones.
     /// What a definition block's well-formedness section declared: the explicit case's
@@ -1971,7 +1971,7 @@ pub const Parser = struct {
 
     fn isTopLevelKeyword(tag: Token.Tag) bool {
         return switch (tag) {
-            .keyword_sort, .keyword_const, .keyword_define, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_axiom, .keyword_hole, .keyword_theorem, .keyword_theory, .keyword_forward, .keyword_model => true,
+            .keyword_sort, .keyword_const, .keyword_macro, .keyword_oper, .keyword_pred, .keyword_fact, .keyword_axiom, .keyword_hole, .keyword_theorem, .keyword_theory, .keyword_forward, .keyword_model => true,
             else => false,
         };
     }
@@ -1982,9 +1982,9 @@ pub const Parser = struct {
     /// proof.
     ///
     /// The header admits `theory`, `intheory`, `axiom`, `hole`, `sort`, `oper`, `const`,
-    /// `pred`, `define` and `fact`. The first `theorem`, `lemma`, `exercise` or `model` ends
+    /// `pred`, `macro` and `fact`. The first `theorem`, `lemma`, `exercise` or `model` ends
     /// it; after that, `intheory`, `axiom` and `hole` are errors. Vocabulary — sorts, opers,
-    /// consts, preds, defines, `fact` aliases, further `theory` declarations — stays legal
+    /// consts, preds, macros, `fact` aliases, further `theory` declarations — stays legal
     /// anywhere, since none of it adds an assumption or a promise.
     ///
     /// `fact` is header vocabulary rather than a trigger: an alias is "a local name for the
@@ -2116,14 +2116,14 @@ pub const Parser = struct {
                 _ = try self.expect(.colon);
                 return .{ .constant = .{ .local = .{ .name = name, .sort = try self.expect(.identifier) } } };
             },
-            .keyword_define => {
+            .keyword_macro => {
                 _ = self.advance();
                 const name = try self.expect(.identifier);
-                // optional `(params)` — a parameterized define is a macro function
+                // optional `(params)` — a parameterized macro is a function-like macro
                 // or predicate; no parens = a nullary term/prop abbreviation.
-                const params = try self.parseDefineParams();
+                const params = try self.parseMacroParams();
                 _ = try self.expect(.equal);
-                return .{ .define = .{ .name = name, .params = params, .value = try self.parseExpr() } };
+                return .{ .macro = .{ .name = name, .params = params, .value = try self.parseExpr() } };
             },
             .keyword_oper => {
                 _ = self.advance();
@@ -2254,6 +2254,10 @@ pub const Parser = struct {
                 const m = try self.parseModelMappings();
                 return .{ .model = .{ .name = name, .identifiers = m.identifiers, .obligations = m.obligations, .close = m.close } };
             },
+            .identifier => if (std.mem.eql(u8, self.text(self.tok), "define"))
+                return self.fail("'define' is not a keyword; declare a transparent abbreviation with `macro`", .{})
+            else
+                return self.fail("expected a declaration, got '{s}'", .{self.describe()}),
             else => return self.fail("expected a declaration, got '{s}'", .{self.describe()}),
         }
     }
@@ -3022,17 +3026,17 @@ pub const Parser = struct {
         return params.toOwnedSlice(self.arena);
     }
 
-    /// `(a, b, …)` — a define's params are bare NAMES. A sort annotation is a hard error: a
-    /// define is a macro, its sorts are inferred from its body (a declared sort would be a
+    /// `(a, b, …)` — a macro's params are bare NAMES. A sort annotation is a hard error: a
+    /// macro's sorts are inferred from its body (a declared sort would be a
     /// second, possibly disagreeing, source).
-    fn parseDefineParams(self: *Parser) ParseError![]const Token {
+    fn parseMacroParams(self: *Parser) ParseError![]const Token {
         if (self.tok.tag != .l_paren) return &.{};
         _ = self.advance();
         var params: std.ArrayList(Token) = .empty;
         while (self.tok.tag != .r_paren) {
             const name = try self.expect(.identifier);
             if (self.tok.tag == .colon) {
-                return self.fail("define parameters take no sort — a define is a macro whose sorts are inferred from its body", .{});
+                return self.fail("macro parameters take no sort — a macro's sorts are inferred from its body", .{});
             }
             try params.append(self.arena, name);
             if (self.tok.tag != .comma) break;

@@ -254,8 +254,8 @@ pub const Tag = enum(u8) {
     /// A PREDICATE. Identical `[sig, guard, paramc, pn0, …]` layout to `oper`, a distinct
     /// tag. Minted; name is IdentKV's.
     pred,
-    /// An anonymous GUARD TERM: a refined sort's qualifier given by a define'd predicate
-    /// (`sort Big = Nat where isBig` with `define isBig(n) = …`), EXPANDED and reified at
+    /// An anonymous GUARD TERM: a refined sort's qualifier given by a macro'd predicate
+    /// (`sort Big = Nat where isBig` with `macro isBig(n) = …`), EXPANDED and reified at
     /// fetch as a prop over the hygienic fvar `#g0` (the guarded element) at `carrier`. Sits
     /// in a sort's qualifier list beside opaque `.pred` qualifiers; applied by substituting
     /// `#g0`. `data` is an offset into `extra` holding `[term, carrier]`. Minted; nameless.
@@ -395,7 +395,7 @@ pub const Key = union(enum) {
     /// Shared by `oper` and `pred` (identical layout; the tag says which). Variable-length.
     pub const Callable = struct { sig: Index, guard: TermOff, param_names: []const Index, name: StrId, loc: u32 };
 
-    /// A define'd refinement guard reified as a prop TERM over the fvar `#g0` at `carrier`.
+    /// A macro'd refinement guard reified as a prop TERM over the fvar `#g0` at `carrier`.
     pub const Guard = struct { term: TermOff, carrier: Index };
 
     /// An import's content: the `.namespace` `Index` it binds to + name/loc.
@@ -718,7 +718,7 @@ pub fn sortName(self: *const InternPool, id: Index) []const u8 {
     return self.stringBytes(self.keyOf(id).sort.name);
 }
 
-/// A named Item's `name` StrId (sort/constant/oper/pred/define/import/fact). For readers
+/// A named Item's `name` StrId (sort/constant/oper/pred/macro/import/fact). For readers
 /// that need the entity's source name (render, diagnostics) without caring about its kind.
 pub fn nameOf(self: *const InternPool, id: Index) StrId {
     return switch (self.keyOf(id)) {
@@ -814,7 +814,7 @@ pub fn symResult(self: *const InternPool, sym: Index) Index {
 /// Mint a fresh CONSTANT identifier, ALWAYS appending (no dedup; IdentKV owns identity).
 /// Spills `[sort, name, loc]` into `extra`. Two constants of the same sort get distinct
 /// Indexes.
-/// Mint an anonymous GUARD term Item (a define'd `where` qualifier), always appending.
+/// Mint an anonymous GUARD term Item (a macro'd `where` qualifier), always appending.
 pub fn mintGuard(self: *InternPool, g: Key.Guard) std.mem.Allocator.Error!Index {
     self.write_lock.lock();
     defer self.write_lock.unlock();

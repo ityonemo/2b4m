@@ -58,7 +58,7 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     if (try carrier.demandTheory(site.ctx, site.h, laws.file, laws.model, site.self_key, loc, site.file)) |blocked| return blocked;
     if (c.schema) |sel| if (try demandSelector(site, sel)) |blocked| return blocked;
     const nonneg_id = site.ctx.interner.internString("nonneg") catch return error.OutOfMemory;
-    if (site.ctx.declOf(site.ctx.fileOf(site.file).?, nonneg_id)) |decl| if (decl.* != .define) {
+    if (site.ctx.declOf(site.ctx.fileOf(site.file).?, nonneg_id)) |decl| if (decl.* != .macro) {
         const ref: RefScan.Ref = .{ .ns = null, .name = nonneg_id, .domain = .ident, .loc = loc };
         if (try Demand.resolveRefs(site.ctx, site.h, site.file, site.ns, site.model, site.self_key, &.{ref})) |blocked| return blocked;
     };

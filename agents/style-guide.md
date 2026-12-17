@@ -381,7 +381,7 @@ spelling alone. One model may map names from several theories; each is named at 
   what the symbol MEANS, `--axioms` reports it as a definition rather than as an
   assumption to weigh, and you do not invent a name like `pDef`. Keep the long
   form when the axiom genuinely IS an assumption about a primitive — `add` in a
-  ring is constrained by its axioms, not defined by them. Use `define` only for
+  ring is constrained by its axioms, not defined by them. Use `macro` only for
   an abbreviation you never need to cite, model-map, or name.
 - **Layout**: three lines per step — `@label |`, then the formula, then
   `[by …]`, formula/justification indented two spaces under the label; two-space

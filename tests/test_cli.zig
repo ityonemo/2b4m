@@ -1,4 +1,4 @@
-//! Integration gates — command-line contract: usage, flags, error diagnostics, and the fmt --check exemplars, plus kernel-mechanic fixtures (define, div guards, contradiction, forward refs, case/shadow rules).
+//! Integration gates — command-line contract: usage, flags, error diagnostics, and the fmt --check exemplars, plus kernel-mechanic fixtures (macro, div guards, contradiction, forward refs, case/shadow rules).
 //!
 //! Each gate spawns the built `2b4m` binary and asserts its stdout / stderr /
 //! exit code; wired into the `test` step via `test_step.dependOn`.
@@ -270,21 +270,21 @@ pub fn addTests(
         \\
     );
 
-    // `define` abbreviations expand transparently; certificates unaffected
+    // `macro` abbreviations expand transparently; certificates unaffected
     ctx.okSilent(&.{ "check", "tests/cases/define/define.b4m" });
 
-    // `define` expansion is CAPTURE-AVOIDING: a nested define call whose inner
-    // formal name collides with an outer define's argument must not capture it
+    // `macro` expansion is CAPTURE-AVOIDING: a nested macro call whose inner
+    // formal name collides with an outer macro's argument must not capture it
     // (`outer(n, x)` = `mul(n, x)`, NOT `mul(x, x)`).
     ctx.okSilent(&.{ "check", "tests/cases/define/define_no_capture.b4m" });
 
-    // a PARAMETERIZED, Prop-valued `define` — a transparent (macro) predicate.
+    // a PARAMETERIZED, Prop-valued `macro` — a transparent (macro) predicate.
     // `even(n)` expands to its body at elaboration (the kernel never sees `even`),
     // so a proof that needs the body gets it for free — no unfold/cite step.
     ctx.okSilent(&.{ "check", "tests/cases/define/define_pred.b4m" });
 
-    // a `define`d pred is ACCEPTED as a `where` guard: the sort decl's walk EXPANDS it
-    // (define lifecycle) into an anonymous guard TERM qualifier. Both the named-sort
+    // a `macro` pred is ACCEPTED as a `where` guard: the sort decl's walk EXPANDS it
+    // (macro lifecycle) into an anonymous guard TERM qualifier. Both the named-sort
     // `sort H = G where D` site (a `fix x: H` carries the expanded guard) …
     ctx.okSilent(&.{ "check", "tests/cases/define/define_where_guard.b4m" });
 
@@ -293,35 +293,37 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/define/define_where_guard_inline.b4m" });
 
     // defines share the declaration namespace
-    ctx.fail(&.{ "check", "tests/cases/define/define_bad.b4m" }, "tests/cases/define/define_bad.b4m:5:8: error: duplicate declaration of 'TWO'\n");
+    ctx.fail(&.{ "check", "tests/cases/define/define_bad.b4m" }, "tests/cases/define/define_bad.b4m:5:7: error: duplicate declaration of 'TWO'\n");
 
-    // a define's PARAMS TAKE NO SORT: a define is a macro whose args arrive already
+    // a macro's PARAMS TAKE NO SORT: a macro is a macro whose args arrive already
     // elaborated, so the body's own elaboration types every use of them — a declared param
     // sort is a second, redundant source that can only agree or spuriously disagree. A parse
     // error, so --draft does not relax it.
-    ctx.fail(&.{ "check", "tests/cases/define/define_param_sort_bad.b4m" }, "tests/cases/define/define_param_sort_bad.b4m:7:16: error: define parameters take no sort — a define is a macro whose sorts are inferred from its body\n");
+    ctx.fail(&.{ "check", "tests/cases/define/define_param_sort_bad.b4m" }, "tests/cases/define/define_param_sort_bad.b4m:7:15: error: macro parameters take no sort — a macro's sorts are inferred from its body\n");
 
-    // a define that ONLY FORWARDS an opaque symbol (`define lt(a, b) = ordering.lessThan(a, b)`)
+    // a macro that ONLY FORWARDS an opaque symbol (`macro lt(a, b) = ordering.lessThan(a, b)`)
     // is an alias written as a macro — the name gets the wrong kind (define, not pred), so
     // downstream `pred lt = this.lt` aliases refuse it. Rejected unless --draft (diagnosed at
-    // the define's FIRST USE — a define is only ever met by expansion); the diagnostic spells
+    // the macro's FIRST USE — a macro is only ever met by expansion); the diagnostic spells
     // the alias form. A PERMUTED forward (`gt(a, b) = lessThan(b, a)`) is
     // a genuine macro and is accepted.
-    ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: define 'lt' only forwards 'ordering.lessThan' — it is an alias, not a macro; write `pred lt = ordering.lessThan` (--draft allows)\n");
+    ctx.fail(&.{ "check", "tests/cases/define/define_alias_bad.b4m" }, "tests/cases/define/define_alias_bad.b4m:11:35: error: macro 'lt' only forwards 'ordering.lessThan' — it is an alias, not a macro; write `pred lt = ordering.lessThan` (--draft allows)\n");
     ctx.okSilent(&.{ "check", "--draft", "tests/cases/define/define_alias_bad.b4m" });
+    // `define` is not a keyword: the parser names `macro` instead.
+    ctx.fail(&.{ "check", "tests/cases/define/define_keyword_bad.b4m" }, "tests/cases/define/define_keyword_bad.b4m:4:1: error: 'define' is not a keyword; declare a transparent abbreviation with `macro`\n");
     ctx.okSilent(&.{ "check", "tests/cases/define/define_forward_permuted_ok.b4m" });
 
-    // a define whose body calls an ALIAS to a REMOTE define: expanding the outer define
-    // resolves the callee in the outer define's home file, where it is an alias, and
+    // a macro whose body calls an ALIAS to a REMOTE macro: expanding the outer macro
+    // resolves the callee in the outer macro's home file, where it is an alias, and
     // following that alias needs the alias's own import fetched. While that demand is
     // outstanding the pass must report PENDING (suspend + retry), not fall through and
-    // demand the name as an IDENTIFIER — a define is never one, so the demand would hit
+    // demand the name as an IDENTIFIER — a macro is never one, so the demand would hit
     // FetchTask's misuse arm against another file's offsets (it crashed, pre-fix).
     ctx.okSilent(&.{ "check", "tests/cases/define/define_alias_nested.b4m" });
 
     // the same PENDING window at a binder GUARD: an inline `where` whose guard aliases a
-    // remote define, inside another define's body. A pending guard must be left as written
-    // (the pass re-runs), never symbolized — symbolizing demands a define as an identifier.
+    // remote define, inside another macro's body. A pending guard must be left as written
+    // (the pass re-runs), never symbolized — symbolizing demands a macro as an identifier.
     ctx.okSilent(&.{ "check", "tests/cases/define/define_guard_nested.b4m" });
 
     // ALIAS-COLLAPSE (Foundation C): an IDENT alias (sort/const/oper/pred) binds to the
@@ -487,7 +489,7 @@ pub fn addTests(
     // a binder at the refined sort, or a refined result — and is looked up by identity (a
     // compound subject written twice is one term in the hash-consed pool).
     ctx.okSilent(&.{ "check", "tests/cases/sorts/tcc_teach.b4m" });
-    // a define'd guard and the same guard spelled out as `requires` are ONE proposition; a
+    // a macro'd guard and the same guard spelled out as `requires` are ONE proposition; a
     // teaching written either way discharges either.
     ctx.okSilent(&.{ "check", "tests/cases/sorts/tcc_teach_define_vs_spelled.b4m" });
     // a GENERATED theorem states its preconditions: an accelerant's synthetic restates the
@@ -585,7 +587,7 @@ pub fn addTests(
     // THE LIBRARY HEADER RULE: under `--library`, a `.b4m` file declares everything it
     // ASSUMES (`axiom`, `hole`) and PROMISES (`intheory`) before the first
     // theorem/lemma/model, so a reader learns both without reading a proof. Vocabulary
-    // (sorts, opers, consts, preds, defines, `fact` aliases) stays legal anywhere.
+    // (sorts, opers, consts, preds, macros, `fact` aliases) stays legal anywhere.
     //
     // Three boundaries, each gated: it fires under `--library`; it is SILENT without it (a
     // working directory is not a published library); and it is silent for a literate `.md`,

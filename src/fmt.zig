@@ -95,7 +95,7 @@ test "spacing within a declaration is canonical, whatever the source's was" {
         \\sort   Nat
         \\  sort Odd=Nat where odd  and small
         \\oper   succ( n:Nat where odd ) => Nat   requires n!=ZERO
-        \\define avoids( x,s )=x  !=  s
+        \\macro avoids( x,s )=x  !=  s
         \\axiom a(x:Nat,prop( Nat ),f(Nat , Nat)=>Nat):forall b,c:Nat ;succ(b)!=ZERO
         \\hole h  cites "Judson, 1.2":(  not p() ) and q()
         \\
@@ -105,7 +105,7 @@ test "spacing within a declaration is canonical, whatever the source's was" {
         \\
         \\oper succ(n: Nat where odd) => Nat requires n != ZERO
         \\
-        \\define avoids(x, s) = x != s
+        \\macro avoids(x, s) = x != s
         \\
         \\axiom a(x: Nat, prop(Nat), f(Nat, Nat) => Nat): forall b, c: Nat; succ(b) != ZERO
         \\
