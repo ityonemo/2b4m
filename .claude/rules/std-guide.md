@@ -288,7 +288,9 @@ Judson spells out.)
 **`--library` means every axiom must be exercised.** `check std --library` fails on an axiom
 declared under `std/` that no theorem there rests on, which is why 14 theories carry a
 `<namespace>/examples.b4m` whose only job is to use their own axioms. If you add an axiom,
-add the example that uses it.
+add the example that uses it. The same holds for a `model`: one nothing cites was never built, so
+`--library` fails on it; add an `exercise` to `<theory>/examples.b4m` that transfers a theorem
+through it (`[using model(file.Model) src.thm]`).
 
 **Some uncited theorems are load-bearing.** A per-carrier interface file (`std/complex/polynomial.b4m`,
 `std/ring/isomorphism.b4m`) restates a generic theory's laws at its carrier, and those theorems are

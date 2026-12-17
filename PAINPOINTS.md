@@ -876,16 +876,6 @@ the fixes above — re-measure first.
 Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
 and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
 
-## 57. A model that nothing cites is never resolved
-
-A `model` block naming an import the file does not declare passes a full `check`. The same
-block, once cited, fails with `reference not found`. Probe: add a model mapping `nothing.Sort:
-Nat` to any file and cite it nowhere.
-
-So a rename can leave stale names in an uncited model that no gate reports, and a test that
-expects `check --fast: OK` for a newly added model says nothing about the model's names. An
-uncited `fact X = ns.y` is likewise never resolved.
-
 ## 58. Two printers of 2b4m source can disagree
 
 `2b4m fmt` prints a parsed file through the AST's `render` methods (`src/ast.zig`), which read
@@ -947,6 +937,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **An uncited model is never resolved** [57] — `check --library` now FAILS on a model nothing in the library cites, naming its site; each std model is cited, at least by an `exercise` in its `examples.b4m`.
 - **No sort of groups** [1] — SETTLED as not needed. A group can be a VALUE: an `Element`
   satisfying `isGroup`, whose operations take the group as an argument, so a `std/set` Set holds
   groups and a theorem quantifies over every group in one. `std/group`'s theorems reach such a

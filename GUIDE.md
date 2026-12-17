@@ -143,7 +143,9 @@ have never been checked, so `std/` carries a `<namespace>/examples.b4m` per
 theory demonstrating exactly those axioms nothing else exercises. A fact a
 `model` names as a discharger (`src <- local`, a guard witness) counts as
 used — that is consumption by the model machinery rather
-than by a citation.
+than by a citation. It also FAILS on a `model` nothing in the
+directory cites: a model is built only when cited, so an uncited one has never been
+checked at all, and a stale name in its mapping would pass.
 
 **A proof must use every fact it introduces.** `check` rejects a step whose formula no
 later step and not the conclusion ever reaches — `unused fact: step 'x' is never used`.

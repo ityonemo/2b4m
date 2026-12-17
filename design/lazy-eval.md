@@ -90,7 +90,9 @@ every file is a root there already.
 `--library` over a directory additionally FAILS on any axiom declared in the directory that
 no theorem in it rests on: **a library ships no unused assumptions.** A directory check
 already demands every file's theorems, so it reaches whatever any of them cites; `--library`
-adds the converse question — what was declared and never reached — for axioms.
+adds the converse question — what was declared and never reached — for axioms, and for
+models: a model is built only when a citation reaches it, so one nothing cites is reported
+from its ident never having been published.
 
 It rides on per-theorem axiom taint (the facts a proof rests on). Note what that does NOT
 cover: sorts, consts, opers and preds are used by appearing in STATEMENTS AND TERMS rather

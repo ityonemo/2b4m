@@ -97,7 +97,9 @@ rejects holes first). **`--library`** (on a directory) additionally FAILS on any
 axiom declared there that no theorem there rests on — which is why `std/` carries a
 `<namespace>/examples.b4m` per theory: a library demonstrates its own axioms rather
 than leaving a caller to be the first to exercise one. If you add an axiom to
-`std/`, add the example that uses it.
+`std/`, add the example that uses it. It fails likewise on a `model` nothing there
+cites, which was never even built: give a new model an `exercise` in `examples.b4m` that
+transfers through it.
 
 ## `2b4m edit` — USE THIS INSTEAD OF A PYTHON SPLICE
 

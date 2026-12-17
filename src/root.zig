@@ -234,6 +234,10 @@ pub const ProjectResult = struct {
     /// `--library`: the root files' axioms NO root theorem rests on — a library must not ship
     /// assumptions nothing uses. Empty unless asked. Same shape as `axioms` (never a hole).
     unused_axioms: []const Axiom,
+    /// `--library`: the root files' models nothing cites. A model is built only when cited, so
+    /// an uncited one was never checked at all — its mapping could name an import the file
+    /// does not declare and still pass. Empty unless asked.
+    unused_models: []const Axiom,
     /// the axioms the checked theorem(s) transitively rest on — only computed when the caller
     /// asked (`--axioms`); empty otherwise. A HOLE reached by the proof appears here with
     /// `is_hole` set: it is an axiom to the kernel, and the report says so explicitly.
@@ -573,6 +577,7 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .fact_trace = ctx.fact_trace.items,
         .decoded_instances = ctx.decoded_instances.items,
         .unused_axioms = if (library) try collectUnusedAxioms(arena, ctx) else &.{},
+        .unused_models = if (library) try collectUnusedModels(arena, ctx) else &.{},
     };
 }
 
@@ -720,6 +725,31 @@ fn collectUnusedAxioms(arena: std.mem.Allocator, ctx: *Context) ![]const Project
                 .line = std.zig.findLineColumn(f.source, name_tok.start).line + 1,
                 .is_hole = false,
                 .is_definition = un != null,
+            });
+        }
+    }
+    std.mem.sort(ProjectResult.Axiom, out.items, {}, axiomLessThan);
+    return out.items;
+}
+
+/// The root files' models that nothing resolved: a cited model is BUILT (`ModelTask` publishes
+/// its name to `idents`), so a model with no ident is one no citation reached.
+fn collectUnusedModels(arena: std.mem.Allocator, ctx: *Context) ![]const ProjectResult.Axiom {
+    var out: std.ArrayList(ProjectResult.Axiom) = .empty;
+    for (ctx.root_files.items) |rf| {
+        const root_idx = @intFromEnum(rf);
+        const f = ctx.files.get(root_idx);
+        const rns = try ctx.interner.namespace(.universe, try ctx.fileIndex(f.path));
+        for (ctx.parsed.get(root_idx).decls) |*decl| {
+            if (decl.* != .model) continue;
+            const name_tok = ast.declName(decl);
+            if (ctx.idents.lookup(ctx.io, .{ .namespace = rns, .name = name_tok.name }) != null) continue;
+            try out.append(arena, .{
+                .name = ctx.interner.stringBytes(name_tok.name),
+                .path = f.path,
+                .line = std.zig.findLineColumn(f.source, name_tok.start).line + 1,
+                .is_hole = false,
+                .is_definition = false,
             });
         }
     }
@@ -939,6 +969,55 @@ test "library: a fact a model names as a discharger is USED, not unused" {
     // That is a use.
     for (r.unused_axioms) |a| std.debug.print("unexpected unused: {s}\n", .{a.name});
     try std.testing.expectEqual(@as(usize, 0), r.unused_axioms.len);
+    try std.testing.expectEqual(@as(usize, 0), r.unused_models.len);
+}
+
+test "library: a model nothing cites is UNUSED, since it was never built" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const files = [_]MemFile{
+        .{ .path = "/lib/theory.b4m", .source =
+        \\sort Elem
+        \\const UNIT: Elem
+        \\intheory unitIsUnit
+        \\theorem unitIsUnit: UNIT = UNIT
+        \\proof
+        \\  @conclusion |
+        \\    UNIT = UNIT
+        \\    [by reflexivity]
+        \\qed
+        \\
+        },
+        .{ .path = "/lib/concrete.b4m", .source =
+        \\theory abstract <<< "theory.b4m"
+        \\sort Thing
+        \\const ZED: Thing
+        \\const ONE: Thing
+        \\model ZedModel {
+        \\  abstract.Elem: Thing
+        \\  abstract.UNIT: ZED
+        \\}
+        \\model OneModel {
+        \\  abstract.Elem: Thing
+        \\  abstract.UNIT: ONE
+        \\}
+        \\intheory zedIsZed
+        \\theorem zedIsZed: ZED = ZED
+        \\proof
+        \\  @conclusion |
+        \\    ZED = ZED
+        \\    [using model(ZedModel) abstract.unitIsUnit]
+        \\qed
+        \\
+        },
+    };
+    const r = try checkSources(arena, &files, true);
+    try std.testing.expect(r.ok());
+    // `ZedModel` is cited, so built; `OneModel` is cited by nothing, and the report names its site.
+    try std.testing.expectEqual(@as(usize, 1), r.unused_models.len);
+    try std.testing.expectEqualStrings("OneModel", r.unused_models[0].name);
+    try std.testing.expectEqual(@as(usize, 9), r.unused_models[0].line);
 }
 
 test {
