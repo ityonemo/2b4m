@@ -292,7 +292,13 @@ pub const Tactic = union(enum) {
     /// The word a model citation's `word(A <- B)` substitution names this tactic by; null when it names no theory.
     pub fn substituteName(self: Tactic) ?[]const u8 {
         return switch (self) {
-            inline else => |a| if (@hasDecl(@TypeOf(a), "substitute_name")) @TypeOf(a).substitute_name else null,
+            inline else => |a| if (@hasDecl(@TypeOf(a), "substituteNameOf")) a.substituteNameOf() else if (@hasDecl(@TypeOf(a), "substitute_name")) @TypeOf(a).substitute_name else null,
+        };
+    }
+    /// Does the tactic read its step's goal in SOURCE space (`Site.source_goal`) under a transfer?
+    pub fn readsSourceGoal(self: Tactic) bool {
+        return switch (self) {
+            inline else => |a| @hasDecl(@TypeOf(a), "readsSourceGoalOf") and a.readsSourceGoalOf(),
         };
     }
     pub fn premiseShape(self: Tactic) PremiseShape {

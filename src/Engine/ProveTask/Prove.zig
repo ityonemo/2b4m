@@ -315,6 +315,16 @@ fn sourceSpaceAccelerants(self: *const Prove) bool {
     return self.underModel();
 }
 
+/// Give `st` the step's goal in source space, for a tactic that reads it, under a transfer.
+fn provideSourceGoal(self: *Prove, w: *const Walk, st: *Site, c: ast.Step.Claim) Error!void {
+    if (!self.underModel()) return;
+    const tactic = self.tacticOf(c) orelse return;
+    if (!tactic.readsSourceGoal()) return;
+    var se = self.sourceElab(w);
+    const written = self.sourceExpr(c.formula);
+    st.source_goal = (try se.requireProp(try se.elaborateExpr(written), written)).id;
+}
+
 /// WHERE AN ACCELERANT STEP'S LAWS COME FROM. Ordinarily the proving file. Under a transfer whose
 /// substitution covers the step, `st` is pointed at the substituted laws and the claim drops its
 /// `(theory)` selector, which named the source's. The step is covered when the tactic is the one
@@ -338,6 +348,7 @@ fn applyLaws(self: *Prove, w: *const Walk, st: *Site, c: ast.Step.Claim) Error!a
     try self.ctx.useSubstitution(found.at);
     for (c.refs) |r| if (r.qualifier != InternPool.Index.none or w.findStep(tokName(r)) == null)
         return self.fail(r.start, "a substituted `{s}` step takes its premises from steps, not facts: the fact '{s}' is the source theory's. Cite it in a step of its own first", .{ name, self.text(r) });
+    st.substituted = true;
     st.laws = .{
         .file = found.laws.file,
         .ns = try interner.namespace(.universe, found.laws.file),
@@ -2932,8 +2943,10 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
             error.OutOfMemory => return error.OutOfMemory,
             error.Recover => return .failed,
         };
-        laws = st.laws;
-        const fid = self.ctx.fileOf(laws.file).?;
+        self.provideSourceGoal(w, &st, c) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
         const produced = self.produceAccelerant(&st, w, e, goal, under) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             // A `Recover` WITH `producer_blocker` set is a PARK, not a diagnosis: the producer
@@ -2955,6 +2968,9 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
             return .failed; // producer diagnosed
         };
         self.producer_premise_refs = syn.premises;
+        // read after producing: a tactic may place its laws itself
+        laws = st.laws;
+        const fid = self.ctx.fileOf(laws.file).?;
         // MODEL-MANGLE the synthetic's name (13e): the same source step produces DIFFERENT
         // synthetics standalone vs under a transfer (the transfer's terms are remapped +
         // relativized). The registry/FactKV keys carry no model, so an unmangled name would

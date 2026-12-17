@@ -58,6 +58,9 @@ pub const Outcome = union(enum) {
 
 pool: *InternPool,
 map: std.AutoHashMapUnmanaged(Key, State) = .empty,
+/// Where each minted sort, constant, operation and predicate was declared. A mint is never
+/// shared, so each has exactly one.
+home: std.AutoHashMapUnmanaged(InternPool.Index, Key) = .empty,
 lock: std.Io.RwLock = .init,
 
 pub fn init(pool: *InternPool) IdentKV {
@@ -73,6 +76,13 @@ pub fn lookup(self: *IdentKV, io: std.Io, key: Key) ?State {
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
     return self.map.get(key);
+}
+
+/// The namespace and name `index` was declared under; null for an index this table did not mint.
+pub fn homeOf(self: *IdentKV, io: std.Io, index: InternPool.Index) ?Key {
+    self.lock.lockUncancelable(io);
+    defer self.lock.unlock(io);
+    return self.home.get(index);
 }
 
 /// REVERSE lookup: the name bound to `index` in `namespace`, or null. A scan, not an index —
@@ -180,6 +190,10 @@ pub fn publish(self: *IdentKV, io: std.Io, key: Key, mint: Mint) std.mem.Allocat
     self.lock.lockUncancelable(io);
     defer self.lock.unlock(io);
     const index = try self.mintUnderLock(mint);
+    switch (mint) {
+        .sort, .constant, .oper, .pred => try self.home.put(self.pool.arena, index, key),
+        .import, .model, .existing => {},
+    }
     const via: ?Key = if (mint == .existing) mint.existing.via else null;
     try self.map.put(self.pool.arena, key, .{ .done = .{ .index = index, .via = via } });
     return index;

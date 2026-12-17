@@ -633,34 +633,30 @@ pub fn addTests(
         \\tests/cases/cli/cites/obligations.b4m:nrepAtZero: (uncited)
         \\
         \\tests/cases/cli/cites/provider.b4m:combineZedLeft:
-        \\  tests/cases/cli/cites/provider.b4m:52 theorem viaStepRefBare:@unit
-        \\  tests/cases/cli/cites/provider.b4m:63 theorem viaStepRefQualified:@unit
-        \\  tests/cases/cli/cites/provider.b4m:75 theorem viaInstantiation:@conclusion
-        \\  tests/cases/cli/cites/provider.b4m:83 theorem viaSpecializeHead:@conclusion
-        \\  tests/cases/cli/cites/provider.b4m:137 theorem viaModelDischargeRight:@unit-at-a
-        \\  tests/cases/cli/cites/provider.b4m:154 theorem viaModelDischargeLeft:@unit
-        \\  tests/cases/cli/cites/provider.b4m:183 theorem viaDefinitionExistence:@unit-at-a
-        \\  tests/cases/cli/cites/provider.b4m:215 theorem viaDefinitionUniqueness:@unit-at-b
-        \\  tests/cases/cli/cites/provider.b4m:218 theorem viaDefinitionUniqueness:@unit-at-c
+        \\  tests/cases/cli/cites/provider.b4m:49 theorem viaStepRefBare:@unit
+        \\  tests/cases/cli/cites/provider.b4m:60 theorem viaStepRefQualified:@unit
+        \\  tests/cases/cli/cites/provider.b4m:72 theorem viaInstantiation:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:80 theorem viaSpecializeHead:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:119 theorem viaModelDischargeRight:@unit-at-a
+        \\  tests/cases/cli/cites/provider.b4m:136 theorem viaModelDischargeLeft:@unit
+        \\  tests/cases/cli/cites/provider.b4m:165 theorem viaDefinitionExistence:@unit-at-a
+        \\  tests/cases/cli/cites/provider.b4m:197 theorem viaDefinitionUniqueness:@unit-at-b
+        \\  tests/cases/cli/cites/provider.b4m:200 theorem viaDefinitionUniqueness:@unit-at-c
         \\
         \\tests/cases/cli/cites/provider.b4m:combineAssoc:
-        \\  tests/cases/cli/cites/provider.b4m:93 theorem viaTacticArgAssoc:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:90 theorem viaTacticArgAssoc:@conclusion
         \\
         \\tests/cases/cli/cites/provider.b4m:combineComm:
-        \\  tests/cases/cli/cites/provider.b4m:100 theorem viaTacticArgCommut:@conclusion
-        \\  tests/cases/cli/cites/provider.b4m:116 theorem viaFactAlias:@conclusion
-        \\
-        \\tests/cases/cli/cites/provider.b4m:combineSwap:
-        \\  tests/cases/cli/cites/provider.b4m:108 theorem viaTacticArgSwap:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:98 theorem viaFactAlias:@conclusion
         \\
         \\tests/cases/cli/cites/provider.b4m:zedGood:
-        \\  tests/cases/cli/cites/provider.b4m:125 theorem viaReexport:@conclusion
-        \\  tests/cases/cli/cites/provider.b4m:165 theorem viaModelConstGuard:@conclusion
-        \\  tests/cases/cli/cites/provider.b4m:250 theorem viaDecoy:@it-is-good
-        \\  tests/cases/cli/cites/provider.b4m:262 theorem viaSiblingName:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:107 theorem viaReexport:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:147 theorem viaModelConstGuard:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:232 theorem viaDecoy:@it-is-good
+        \\  tests/cases/cli/cites/provider.b4m:244 theorem viaSiblingName:@conclusion
         \\
         \\tests/cases/cli/cites/provider.b4m:combineGood:
-        \\  tests/cases/cli/cites/provider.b4m:173 theorem viaModelClosure:@conclusion
+        \\  tests/cases/cli/cites/provider.b4m:155 theorem viaModelClosure:@conclusion
         \\
         \\tests/cases/cli/cites/provider.b4m:viaStepRefBare:
         \\  tests/cases/cli/cites/consumer.b4m:39 theorem stepRefBare:@conclusion
@@ -675,12 +671,6 @@ pub fn addTests(
         \\  tests/cases/cli/cites/consumer.b4m:63 theorem specializeHeadForm:@conclusion
         \\
         \\tests/cases/cli/cites/provider.b4m:viaTacticArgAssoc:
-        \\  tests/cases/cli/cites/consumer.b4m:82 theorem tacticArgsForm:@conclusion
-        \\
-        \\tests/cases/cli/cites/provider.b4m:viaTacticArgCommut:
-        \\  tests/cases/cli/cites/consumer.b4m:82 theorem tacticArgsForm:@conclusion
-        \\
-        \\tests/cases/cli/cites/provider.b4m:viaTacticArgSwap:
         \\  tests/cases/cli/cites/consumer.b4m:82 theorem tacticArgsForm:@conclusion
         \\
         \\tests/cases/cli/cites/provider.b4m:viaFactAlias:

@@ -3351,8 +3351,8 @@ pub const Parser = struct {
             const name = self.text(tactic);
             // A SINK NOTE, not `error.Recover`, which would abandon the theorem and add a
             // "never defined" for it. The entry is parsed and dropped.
-            const known = std.mem.eql(u8, name, "arithmetic") or std.mem.eql(u8, name, "polynomial");
-            if (!known) self.sink.add(self.file, tactic.start, "a model citation ends in `arithmetic(A <- B)` or `polynomial(A <- B)` entries; '{s}' is neither", .{name}) catch return error.OutOfMemory;
+            const known = std.mem.eql(u8, name, "arithmetic") or std.mem.eql(u8, name, "polynomial") or std.mem.eql(u8, name, "assoc_commut");
+            if (!known) self.sink.add(self.file, tactic.start, "a model citation ends in `arithmetic(A <- B)`, `polynomial(A <- B)` or `assoc_commut(A <- B)` entries; '{s}' is none of them", .{name}) catch return error.OutOfMemory;
             _ = try self.expect(.l_paren);
             const source = try self.expect(.identifier);
             _ = try self.expect(.obligation_arrow);

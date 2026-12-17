@@ -111,7 +111,7 @@ from Bolzano-Weierstrass with no cover machinery at all.
 ### Other, unordered
 
 - **`arithmetic(A <- B)` on a model citation: say where a transferred accelerant step draws its laws.**
-  `ACCELERANT-SUBSTITUTE-PLAN.md` holds the design and its four steps; step 4 is open. PAINPOINTS 22
+  `ACCELERANT-SUBSTITUTE-PLAN.md` holds the design and its four steps, all built. PAINPOINTS 22
   holds the neighbouring idea, a model supplying `polynomial`'s ring in an ordinary proof.
 
 - **Import identity depends on how a path is SPELLED.** `ParseTask.zig` resolves an import path

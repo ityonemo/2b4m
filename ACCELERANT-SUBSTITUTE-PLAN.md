@@ -1,6 +1,6 @@
 # `arithmetic(A <- B)` on a model citation — where a transferred accelerant step draws its laws
 
-**Status: steps 1 to 3 of 4 built.** User design 2026-12-16, on the branch `accelerant-substitute`.
+**Status: built.** User design 2026-12-16, on the branch `accelerant-substitute`.
 
 ## The idea
 
@@ -28,8 +28,8 @@ laws, which is what `<-` says in a `model` block.
 2. A selected step takes its well-known operations and laws from `B`, a theory or a model.
 3. These are errors: `M` does not send `A`'s sort to `B`'s; `A` is listed twice for one accelerant;
    no step in the whole set is selected.
-4. `acc` is `arithmetic` or `polynomial`, each covering its `_quantified` form where it has one.
-   `assoc_commut` joins when it can take a namespace. No other accelerant reads a vocabulary by name.
+4. `acc` is `arithmetic`, `polynomial` or `assoc_commut`, each covering its `_quantified` form where
+   it has one. No other accelerant reads a vocabulary by name.
 5. `<-` is legal in a justification only after a model citation's theorem. `[using arithmetic(integer)]` means what it did.
 6. The substitution is part of the transfer's identity, for `thm` and for each lemma re-proved under
    it. What `M` discharges with a fact of its own is left alone.
@@ -48,7 +48,11 @@ laws, which is what `<-` says in a `model` block.
    and ℚ states `addSuccRight`, `addPrevRight` and `mulSuccRight` as theorems for the certificates
    to cite. The theorem of `tests/cases/model/substitute/two_systems.b4m` has a ℕ step beside a
    ℤ step, and the ℕ step keeps ℕ's laws. No std theorem about sequences is transferred this way yet.
-4. Give `assoc_commut` a namespace, and accept `assoc_commut(A <- B)`.
+4. **BUILT. `assoc_commut` names no laws.** It cites `<op>IsAssociative`, `<op>IsCommutative` and
+   `<op>LeftSwap` named after the operator it reorders, found from the spelling the step writes:
+   in the proving file, else down the spelling's alias chain. Its explicit triple is gone; the
+   theories whose laws had other names state them under these (`std/real/vector.b4m`, and
+   `std/group.b4m`'s `opLeftSwap`). `assoc_commut(A <- B)` is accepted.
 
 ## Left out until a case needs it
 

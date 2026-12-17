@@ -210,11 +210,14 @@ Each accelerant step of a proof under such a model asks `Prove.applyLaws` where 
 are. The step's goal is elaborated in SOURCE space and `carrier.ofFormula` names the sort it
 is about (from a premise when the goal has no relation). When `substitutionFor(model, tactic,
 root sort)` finds an entry, the step's `Site.laws` points at the entry's file, that file's
-universe namespace and model, and the claim's own `(theory)` selector is dropped. The
-accelerant builds its certificate in the laws' namespace; `demandUsing` declares the
-synthetic decl in the laws' file, and the instance carries `step_file` so its diagnostics
-point at the citing step. `Context.reportUnusedSubstitutions` reports an entry no step used,
-after quiescence, in a run with no other errors and no `model` trust.
+universe namespace and model, and the claim's own `(theory)` selector is dropped.
+Without a substitution, `assoc_commut` places its own laws (`placeLaws`): from the spelling the
+step writes, through `Site.source_goal` under a transfer, reading `Site.substituted` to leave a
+substitution alone. The accelerant builds its certificate in the laws' namespace;
+`demandUsing` declares the synthetic decl in the laws' file, and the instance carries
+`step_file` so its diagnostics point at the citing step. `Context.reportUnusedSubstitutions`
+reports an entry no step used, after quiescence, in a run with no other errors and no `model`
+trust.
 
 ### Relativization — the guarded case
 

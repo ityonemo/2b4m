@@ -354,12 +354,14 @@ pub fn addTests(
     // `arithmetic(A <- B)` on a model citation: steps about A's sort cite B's laws, at any depth;
     // a step about another sort keeps its own.
     ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut.b4m" });
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut_missing_bad.b4m" }, "IntRatsAreInt@assoc_commut");
     // strict only: `--fast` admits the transfer by its statement, which is true
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_missing_bad.b4m" }, "step claims 'forall b1: Rat; forall b2: Rat; forall b3: Rat; add(add(b1, b2), b3) = add(b1, add(b2, b3))' but the theorem derives 'forall n1: Rat; isInteger(n1) ->");
     for ([_][2][]const u8{
         .{ "tests/cases/model/substitute/substitute_wrong_sort_bad.b4m", "the model sends 'Int' to 'Rat', but 'peano' is about 'Nat'" },
         .{ "tests/cases/model/substitute/substitute_twice_bad.b4m", "`arithmetic` steps about 'Int' are already substituted in this citation" },
-        .{ "tests/cases/model/substitute/substitute_other_tactic_bad.b4m", "a model citation ends in `arithmetic(A <- B)` or `polynomial(A <- B)` entries; 'assoc_commut' is neither" },
+        .{ "tests/cases/model/substitute/substitute_other_tactic_bad.b4m", "a model citation ends in `arithmetic(A <- B)`, `polynomial(A <- B)` or `assoc_commut(A <- B)` entries; 'simplify' is none of them" },
     }) |case| {
         ctx.failContains(&.{ "check", case[0] }, case[1]);
         ctx.failContains(&.{ "check", "--fast", case[0] }, case[1]);
@@ -912,13 +914,13 @@ pub fn addTests(
     // ac on different multisets reports the mismatch (emits kernel steps, not accelerated)
     ctx.fail(&.{ "check", "tests/cases/tactics/ac/ac_bad.b4m" }, "tests/cases/tactics/ac/ac_bad.b4m:21:20: error: assoc_commut: sides have different summands: 'add(b, add(a, a))' vs 'add(b, a)'\n");
 
-    // assoc_commut(assoc, comm, swap): the explicit-triple form on a CUSTOM
-    // operator (emits kernel steps — the triple is kernel-checked).
+    // `assoc_commut` on a CUSTOM operator cites the laws named after it (emits kernel steps; the
+    // laws are kernel-checked).
     ctx.okSilent(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_custom.b4m" });
 
-    // no partials: 1 or 2 args is an error (either bare or exactly three). (Column 12: the
-    // rule word sits after `[using `.)
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m" }, "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m:20:12: error: assoc_commut takes either no arguments (well-known add/mul) or exactly three (assoc, comm, swap); got 2\n");
+    // `assoc_commut` names no laws: an argument is a located error. (Column 12: the rule word sits
+    // after `[using `.)
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_args_bad.b4m" }, "tests/cases/tactics/assoc/assoc_commut_args_bad.b4m:20:12: error: assoc_commut takes no arguments: it cites the laws named after the operator it reorders\n");
 
     // the bare assoc_commut form on a thin theory (no AC lemmas): it EMITS the certificate
     // citing the well-known AC triple by name (no produce-time lookup); the generated schema's

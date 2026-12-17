@@ -53,6 +53,11 @@ model: InternPool.Index,
 /// where the step's LAWS and well-known vocabulary are named: the proving file itself, unless a
 /// transfer`s `arithmetic(A <- B)` sends this step elsewhere (`Prove.lawsFor`)
 laws: Laws,
+/// a transfer's substitution set `laws`; a tactic that places its own laws leaves them
+substituted: bool = false,
+/// the step's goal in SOURCE space, under a transfer, for a tactic that declares
+/// `reads_source_goal`; null otherwise
+source_goal: ?TermId = null,
 /// the file the step's offsets index (a substituted step's generated proof lives in another)
 step_file: InternPool.Index,
 /// the proof's own `(namespace, name)`, inherited as `parent` by every task it demands
