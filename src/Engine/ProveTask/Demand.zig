@@ -33,6 +33,7 @@ const Error = error{ Recover, OutOfMemory };
 pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns: InternPool.Index, model: InternPool.Index, parent: ?FactKV.Key, refs: []const RefScan.Ref) Allocator.Error!?Engine.TaskIndex {
     var blocker: ?Engine.TaskIndex = null;
     for (refs) |r| {
+        const loc_file = r.loc_file orelse file;
         // a QUALIFIED candidate resolves its import first; until the import is done we
         // cannot even name the target namespace — block on it (the base resolves on a
         // later resume).
@@ -40,7 +41,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
         var target_ns = ns;
         if (r.ns) |ns_name| {
             const state = ctx.idents.lookup(ctx.io, .{ .namespace = ns, .name = ns_name }) orelse {
-                blocker = try h.rackIndexed(try FetchTask.new(ctx.arena, .{ .file = file, .name = ns_name, .loc = r.loc, .loc_file = file }));
+                blocker = try h.rackIndexed(try FetchTask.new(ctx.arena, .{ .file = file, .name = ns_name, .loc = r.loc, .loc_file = loc_file }));
                 continue;
             };
             switch (state) {
@@ -78,7 +79,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
             .ident => {
                 const state = ctx.idents.lookup(ctx.io, .{ .namespace = target_ns, .name = r.name }) orelse {
                     // loc is in the DEMANDING file (`file`); the fetch targets `target_file`.
-                    blocker = try h.rackIndexed(try FetchTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = file }));
+                    blocker = try h.rackIndexed(try FetchTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = loc_file }));
                     continue;
                 };
                 switch (state) {
@@ -92,7 +93,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
             // builds the overlay), not a FetchTask.
             .model => {
                 const state = ctx.idents.lookup(ctx.io, .{ .namespace = target_ns, .name = r.name }) orelse {
-                    blocker = try h.rackIndexed(try ModelTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = file }));
+                    blocker = try h.rackIndexed(try ModelTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = loc_file }));
                     continue;
                 };
                 switch (state) {
@@ -113,7 +114,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
                 // `in_flight` needs no change.
                 const found = ctx.facts.lookup(ctx.io, .{ .namespace = target_ns, .name = r.name });
                 const state = if (found == null or found.? == .pending) {
-                    blocker = try h.rackIndexed(try ProveTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = file, .parent = parent }));
+                    blocker = try h.rackIndexed(try ProveTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = loc_file, .parent = parent }));
                     continue;
                 } else found.?;
                 switch (state) {
@@ -152,7 +153,7 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
                             // sort against a claim in the target sort. Order-dependent (the run
                             // queue is a stack), so it surfaced only in a large directory sweep.
                             if (tstate == null) {
-                                blocker = try h.rackIndexed(try ProveTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = file, .model = model, .parent = parent }));
+                                blocker = try h.rackIndexed(try ProveTask.new(ctx.arena, .{ .file = target_file, .name = r.name, .loc = r.loc, .loc_file = loc_file, .model = model, .parent = parent }));
                             } else if (tstate.? == .in_flight and tstate.?.in_flight != h.self_index) {
                                 blocker = tstate.?.in_flight;
                             }

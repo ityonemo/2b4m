@@ -56,6 +56,8 @@ const Elab = @import("Elab.zig");
 const Schema = @import("Schema.zig");
 const Accelerants = @import("../../Accelerants.zig");
 const Site = @import("../../Accelerants/Site.zig");
+const carrier = @import("../../Accelerants/carrier.zig");
+const rootSort = @import("../../Accelerants/symbols.zig").rootSort;
 const Demand = @import("Demand.zig");
 const Tactic = Accelerants.Tactic;
 const wordOfRule = Accelerants.wordOfRule;
@@ -66,7 +68,7 @@ const wordOfRule = Accelerants.wordOfRule;
 /// model-mangled) schema name, already registered + published the first drive. Per-task +
 /// keyed by step loc, so `syn.seen`'s pool-local TermIds and the per-task-stable obligation
 /// scope both stay valid. Boxed on the task arena.
-const SynthCert = struct { syn: Accelerants.Synthetic, syn_name: StrId };
+const SynthCert = struct { syn: Accelerants.Synthetic, syn_name: StrId, laws: Site.Laws };
 const Verify = @import("../../Verify.zig");
 const FactKV = @import("../../FactKV.zig");
 const FetchTask = @import("../../Engine/FetchTask.zig");
@@ -122,6 +124,9 @@ synth_cert: std.AutoHashMapUnmanaged(u32, *const SynthCert) = .empty,
 source: []const u8,
 /// the proving file's pool `.file` Index and universe namespace
 file: InternPool.Index,
+/// the file this proof's offsets index: `file`, except for an accelerant's generated proof that
+/// a substitution declared beside the laws it cites, whose offsets are the citing step's
+step_file: InternPool.Index,
 ns: InternPool.Index,
 
 // -- the accumulated kernel lowering (survives suspends; arena-resident) ---------------
@@ -216,7 +221,7 @@ pub fn init(ctx: *Context, h: *Engine.Handle, source: []const u8, file: InternPo
     const p = try task_alloc.create(Prove);
     const pool = try task_alloc.create(term.Pool);
     pool.* = .init(task_alloc, ctx.gpa); // scratch nodes on the task arena; work-stacks on the GPA
-    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .source = source, .file = file, .ns = ns };
+    p.* = .{ .ctx = ctx, .h = h, .pool = pool, .task_arena = task_arena, .task_alloc = task_alloc, .source = source, .file = file, .step_file = file, .ns = ns };
     p.known = .{ .blocks = &p.low_blocks };
     // kernel block 0 = the root proof body; sealed in finish().
     try p.low_blocks.append(task_alloc, .{
@@ -262,6 +267,7 @@ pub fn elab(self: *Prove, w: *const Walk) Elab {
     var e = Elab.init(self.ta(), self.ctx.io, self.ctx, self.ctx.interner, &self.ctx.idents, self.pool, self.ctx.sink, self.source, w, self.ns, &self.fresh_counter);
     e.schema_args = self.schema_args; // null in an ordinary proof; set for a schema instance
     e.model = self.model; // .universe (identity) in an ordinary proof; M for a model transfer
+    e.step_file = self.step_file;
     // obligations are checked in the PROCESS pass only (a read-pass elaboration is redone there).
     if (self.current_block) |kb| {
         e.known = &self.known;
@@ -309,6 +315,50 @@ fn sourceSpaceAccelerants(self: *const Prove) bool {
     return self.underModel();
 }
 
+/// Give `st` the step's goal in source space, for a tactic that reads it, under a transfer.
+fn provideSourceGoal(self: *Prove, w: *const Walk, st: *Site, c: ast.Step.Claim) Error!void {
+    if (!self.underModel()) return;
+    const tactic = self.tacticOf(c) orelse return;
+    if (!tactic.readsSourceGoal()) return;
+    var se = self.sourceElab(w);
+    const written = self.sourceExpr(c.formula);
+    st.source_goal = (try se.requireProp(try se.elaborateExpr(written), written)).id;
+}
+
+/// WHERE AN ACCELERANT STEP'S LAWS COME FROM. Ordinarily the proving file. Under a transfer whose
+/// substitution covers the step, `st` is pointed at the substituted laws and the claim drops its
+/// `(theory)` selector, which named the source's. The step is covered when the tactic is the one
+/// named and the sort the step is about, in SOURCE space, is the one named.
+fn applyLaws(self: *Prove, w: *const Walk, st: *Site, c: ast.Step.Claim) Error!ast.Step.Claim {
+    const interner = self.ctx.interner;
+    if (!self.underModel() or !interner.hasSubstitutions(self.model)) return c;
+    const tactic = self.tacticOf(c) orelse return c;
+    const name = tactic.substituteName() orelse return c;
+    var se = self.sourceElab(w);
+    const written = self.sourceExpr(c.formula);
+    const goal = try se.requireProp(try se.elaborateExpr(written), written);
+    const sort = carrier.ofFormula(interner, self.pool, goal.id) orelse for (c.refs) |r| {
+        // a goal with no relation in it takes its sort from a premise, as the tactic does
+        if (r.qualifier != InternPool.Index.none or w.findStep(tokName(r)) == null) continue;
+        const ref = try self.resolveStepRef(w, r);
+        if (carrier.ofFormula(interner, self.pool, self.source_formulas.items[@intFromEnum(ref.id)])) |s| break s;
+    } else return c;
+    const root: InternPool.Index = @enumFromInt(@intFromEnum(rootSort(interner, sort)));
+    const found = interner.substitutionFor(self.model, self.ctx.interner.internString(name) catch return error.OutOfMemory, root) orelse return c;
+    try self.ctx.useSubstitution(found.at);
+    for (c.refs) |r| if (r.qualifier != InternPool.Index.none or w.findStep(tokName(r)) == null)
+        return self.fail(r.start, "a substituted `{s}` step takes its premises from steps, not facts: the fact '{s}' is the source theory's. Cite it in a step of its own first", .{ name, self.text(r) });
+    st.substituted = true;
+    st.laws = .{
+        .file = found.laws.file,
+        .ns = try interner.namespace(.universe, found.laws.file),
+        .model = found.laws.model,
+    };
+    var under = c;
+    under.schema = null;
+    return under;
+}
+
 // -- the tactics' view of this proof ---------------------------------------------------
 
 /// The `Site` an accelerated tactic is handed: a VIEW over this proof's state, built fresh
@@ -324,6 +374,8 @@ pub fn site(self: *Prove) Site {
         .file = self.file,
         .ns = self.ns,
         .model = self.model,
+        .laws = .{ .file = self.file, .ns = self.ns, .model = self.model },
+        .step_file = self.step_file,
         .self_key = self.self_key,
         .fresh_counter = &self.fresh_counter,
         .ordinal_step = &self.ordinal_step,
@@ -413,7 +465,7 @@ pub fn isBiconditionalShape(self: *Prove, id: TermId) bool {
 /// The file this proof's offsets index — its own `file`, as a dense FileId. Derived rather
 /// than tracked on the sink so a diagnostic's file is a value (see diagnostics.zig).
 fn diagFile(self: *const Prove) u32 {
-    const fid = self.ctx.fileOf(self.file) orelse return 0;
+    const fid = self.ctx.fileOf(self.step_file) orelse return 0;
     return @intFromEnum(fid);
 }
 
@@ -457,6 +509,7 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
     scanner.schema_params = self.schema_params; // skip param names when driving a schema instance
     scanner.ctx = self.ctx;
     scanner.file = self.file;
+    scanner.loc_file = self.step_file;
     const refs = try scanner.scanStep(step);
     if (try Demand.resolveRefs(self.ctx, self.h, self.file, self.ns, self.model, self.self_key, refs)) |blocker| return blocker;
 
@@ -467,7 +520,7 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
         const c = step.body.claim;
         if (c.rule.name == InternPool.RuleStr.instantiation.id()) {
             var e = self.elab(w);
-            switch (try self.demandInstance(&e, null, c)) {
+            switch (try self.demandInstance(&e, null, c, null)) {
                 .proven => return null, // ready — process can run lowerInstantiate
                 .blocked => |t| return t,
                 .failed => return null, // diagnosed; process will re-hit .failed and reject
@@ -497,9 +550,13 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
             // vocabulary). Which tactic is the union's business, not a word test here.
             if (self.tacticOf(c)) |tactic| {
                 var st = self.site();
+                const under = self.applyLaws(w, &st, c) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.Recover => return null, // diagnosed; process re-hits + rejects
+                };
                 perf.beginSynthetic();
                 const extra: Allocator.Error!?Engine.TaskIndex = switch (tactic) {
-                    inline else => |a| a.read(&st, w, c),
+                    inline else => |a| a.read(&st, w, under),
                 };
                 perf.endSynthetic();
                 if (try extra) |blocker| return blocker;
@@ -602,6 +659,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     scanner.schema_params = self.schema_params;
     scanner.ctx = self.ctx;
     scanner.file = self.file;
+    scanner.loc_file = self.step_file;
     const refs = try scanner.scanStep(step);
     const idents = try self.ta().alloc(RefScan.Ref, refs.len);
     var n: usize = 0;
@@ -613,6 +671,19 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
         .fact, .schema => {}, // a PROOF demand — skipped under trust
     };
     if (try Demand.resolveRefs(self.ctx, self.h, self.file, self.ns, self.model, self.self_key, idents[0..n])) |blocker| return blocker;
+
+    // a transfer`s `arithmetic(A <- B)` is checked whether or not the transfer is admitted
+    if (c.substitutions.len != 0) if (try self.citedModel(c)) |cited| {
+        const effective = if (self.model == InternPool.Index.universe) cited else blk: {
+            const composed = try self.ctx.composeModel(self.model, cited);
+            try self.ctx.copyModelDefineTargets(composed, self.model, cited);
+            break :blk composed;
+        };
+        switch (try self.substituted(c, effective)) {
+            .blocked => |t| return t,
+            .model, .failed => {}, // diagnosed
+        }
+    };
 
     // An ACCELERANT admits from the local goal — its producer matches THIS proof's goal AST —
     // so it needs no source file for the α-match. But a citation inside it still has to RESOLVE,
@@ -632,9 +703,13 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     if (self.tacticOf(c)) |tactic| {
         if (try self.demandCitedStatements(w, tactic, c)) |blocker| return blocker;
         var st = self.site();
+        const under = self.applyLaws(w, &st, c) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return null, // diagnosed; process re-hits + rejects
+        };
         perf.beginSynthetic();
         const extra: Allocator.Error!?Engine.TaskIndex = switch (tactic) {
-            inline else => |a| a.read(&st, w, c),
+            inline else => |a| a.read(&st, w, under),
         };
         perf.endSynthetic();
         if (try extra) |blocker| return blocker;
@@ -1705,7 +1780,11 @@ const ResolvedSchema = struct {
 /// (the read pass guarantees it `proven`); the decl itself comes from the by-name AST
 /// registry (so a synthetic schema, and a fact-alias-to-a-schema, resolve too).
 fn resolveSchemaRef(self: *Prove, tok: lexer.Token) Error!ResolvedSchema {
-    const ns = try self.resolveQualifier(tok);
+    return self.schemaIn(try self.resolveQualifier(tok), tok);
+}
+
+/// The schema `tok` names in namespace `ns`.
+fn schemaIn(self: *Prove, ns: InternPool.Index, tok: lexer.Token) Error!ResolvedSchema {
     const st = self.ctx.facts.lookup(self.ctx.io, .{ .namespace = ns, .name = tokName(tok) }) orelse
         return self.fail(tok.start, "unknown schema '{s}'", .{self.text(tok)});
     const ix = switch (st) {
@@ -1932,8 +2011,9 @@ fn reifyArgs(self: *Prove, pnames: []const StrId, args: *const Schema.SchemaArgs
 /// `se`: a SOURCE-space Elab for binding the args' source twins under a model transfer (the
 /// accelerant plumbing passes one with the producer's fvar binds in scope); null → one is
 /// derived from `e`'s walk. Unused outside a transfer.
-fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocator.Error!InstanceOutcome {
-    const written = self.resolveSchemaRef(c.schema.?) catch |err| switch (err) {
+/// `laws`: for an accelerant's generated schema, where it was declared; null for a written cite.
+fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim, laws: ?Site.Laws) Allocator.Error!InstanceOutcome {
+    const written = (if (laws) |l| self.schemaIn(l.ns, c.schema.?) else self.resolveSchemaRef(c.schema.?)) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .failed,
     };
@@ -1943,24 +2023,25 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
     // so the args — elaborated under the model, in the target's spelling — bind with no model on
     // the schema side and need no source-space twin; the body is the discharger's own. A schema
     // the model leaves alone is monomorphized under the model, as before.
-    const cite_ns = self.resolveQualifier(c.schema.?) catch |err| switch (err) {
+    const cite_ns = if (laws) |l| l.ns else self.resolveQualifier(c.schema.?) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .failed,
     };
-    const image = self.ctx.facts.modelImage(self.ctx.io, self.model, .{ .namespace = cite_ns, .name = tokName(c.schema.?) }, written.index);
+    const cite_model = if (laws) |l| l.model else self.model;
+    const image = self.ctx.facts.modelImage(self.ctx.io, cite_model, .{ .namespace = cite_ns, .name = tokName(c.schema.?) }, written.index);
     const discharged = image != written.index;
     const rs = if (discharged) (self.schemaAt(image, c.schema.?) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .failed,
     }) else written;
-    const inst_model: InternPool.Index = if (discharged) .universe else self.model;
+    const inst_model: InternPool.Index = if (discharged) .universe else cite_model;
     // the schema's PARAM SORT tokens are ITS file's names: demand them in its namespace before
     // binding the args. A schema is checked only at an instantiation, so nothing has fetched
     // them yet — a QUALIFIED cite from another file (`a.tauto`) found `Fn` absent from a's
     // namespace and failed "unknown sort" at the declaration; an aliased cite only worked when
     // the citing file happened to declare the same sort name.
     if (try self.demandSchemaParamSorts(rs, inst_model)) |blocker| return .{ .blocked = blocker };
-    const args = self.bindSchemaArgsUnder(e, rs, c, false, if (discharged) InternPool.Index.universe else null) catch |err| switch (err) {
+    const args = self.bindSchemaArgsUnder(e, rs, c, false, inst_model) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Recover => return .failed,
     };
@@ -1981,9 +2062,9 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
     // a model transfer — the args' FREE VARIABLES of refined image sort (`freeFvarParams`).
     var pnames_list: std.ArrayList(StrId) = .empty;
     for (params) |p| try pnames_list.append(self.ctx.arena, tokName(p.name));
-    if (self.underModel() and !discharged) {
+    if (inst_model != InternPool.Index.none and inst_model != .universe) {
         const base = try self.ctx.arena.dupe(StrId, pnames_list.items);
-        self.freeFvarParams(rs, base, &pnames_list, args, args_source) catch |err| switch (err) {
+        self.freeFvarParams(rs, inst_model, base, &pnames_list, args, args_source) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Recover => return .failed,
         };
@@ -2022,7 +2103,8 @@ fn demandInstance(self: *Prove, e: *Elab, se: ?*Elab, c: ast.Step.Claim) Allocat
         .file = rs.file,
         .name = inst_name,
         .loc = c.schema.?.start,
-        .loc_file = self.file,
+        .loc_file = self.step_file,
+        .step_file = if (laws != null) self.step_file else null,
         .model = inst_model, // monomorphize the schema body UNDER the transfer's model (none for a discharged schema)
         .parent = self.self_key, // proof tree: this instance exists because THIS proof cited it
         .instance = .{ .schema_name = rs.name, .params = pnames, .args = durable, .args_source = durable_source },
@@ -2067,7 +2149,7 @@ fn appendSortRef(arena: Allocator, refs: *std.ArrayList(RefScan.Ref), tok: lexer
 /// onto Perm) failed at the induction body's inner `specialize` with "cannot discharge the
 /// guard premise 'invertible(g)'". A variable that would shadow a schema param or a global of
 /// the schema's namespace is left alone (the body may name that global).
-fn freeFvarParams(self: *Prove, rs: ResolvedSchema, base: []const StrId, out: *std.ArrayList(StrId), args: *Schema.SchemaArgs, args_source: *Schema.SchemaArgs) Error!void {
+fn freeFvarParams(self: *Prove, rs: ResolvedSchema, model: InternPool.Index, base: []const StrId, out: *std.ArrayList(StrId), args: *Schema.SchemaArgs, args_source: *Schema.SchemaArgs) Error!void {
     var seen_source: std.ArrayList(term.Node.Fvar) = .empty;
     var seen_target: std.ArrayList(term.Node.Fvar) = .empty;
     for (base) |pname| {
@@ -2082,7 +2164,7 @@ fn freeFvarParams(self: *Prove, rs: ResolvedSchema, base: []const StrId, out: *s
         if (clash) continue;
         if (self.ctx.idents.lookup(self.ctx.io, .{ .namespace = rs.ns, .name = fv.name }) != null) continue;
         const src_sort: InternPool.Index = @enumFromInt(@intFromEnum(fv.sort));
-        const image = self.ctx.interner.applyModel(self.model, src_sort);
+        const image = self.ctx.interner.applyModel(model, src_sort);
         if (!self.ctx.interner.isRefined(image)) continue;
         // the target-space twin: the same variable at the image's carrier (as the target args hold it).
         var tsort: SortId = @enumFromInt(@intFromEnum(self.ctx.interner.carrierOf(image)));
@@ -2128,7 +2210,7 @@ fn collectArgFvars(self: *Prove, arg: Schema.SchemaArg, out: *std.ArrayList(term
 /// premises and requires the final consequent == the citing claim.
 fn lowerInstantiate(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId, goal: TermId, c: ast.Step.Claim) Error!kernel.Justification {
     if (c.schema == null) return self.fail(c.rule.start, "instantiate requires a schema name", .{});
-    const outcome = try self.demandInstance(e, null, c);
+    const outcome = try self.demandInstance(e, null, c, null);
     const fact = switch (outcome) {
         .proven => |ix| blk: {
             self.inheritHoles(ix);
@@ -2255,7 +2337,12 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     // demand the transferred fact in namespace (effective_model, src_file). A distinct ambient
     // model composes to a distinct model → a distinct namespace → a distinct fact (each is its
     // own relativization); the in_flight/proven dedup below keys on that namespace, so it holds.
-    const tns = self.ctx.interner.namespace(effective_model, src_file) catch return error.OutOfMemory;
+    const cited_model = switch (try self.substituted(c, effective_model)) {
+        .model => |m| m,
+        .blocked => |t| return .{ .blocked = t },
+        .failed => return .failed,
+    };
+    const tns = self.ctx.interner.namespace(cited_model, src_file) catch return error.OutOfMemory;
     if (self.ctx.facts.lookup(self.ctx.io, .{ .namespace = tns, .name = base })) |st| switch (st) {
         .proven => |ix| {
             // a SCHEMA source has no transferred proof of its own: it is the model's obligation
@@ -2286,7 +2373,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
                     // as absent — demand it.
                     .pending => return .{ .blocked = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{ .file = src_file, .name = base, .loc = rtok.start, .loc_file = self.file, .parent = self.self_key })) },
                 } else return .{ .blocked = try self.h.rackIndexed(try ProveTask.new(self.ctx.arena, .{ .file = src_file, .name = base, .loc = rtok.start, .loc_file = self.file, .parent = self.self_key })) };
-                const mapped = self.ctx.facts.modelImage(self.ctx.io, effective_model, .{ .namespace = uns, .name = base }, universe_ix);
+                const mapped = self.ctx.facts.modelImage(self.ctx.io, cited_model, .{ .namespace = uns, .name = base }, universe_ix);
                 if (mapped == universe_ix) {
                     // NO DISCHARGE. With EXPLICIT args that is not an error: instantiate the
                     // SOURCE schema directly, under the model's interpretation. The args are
@@ -2300,7 +2387,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
                     // Without args there is nothing to instantiate at, so a discharge (or an
                     // enclosing schema body, handled in demandSchemaTransfer) is the only
                     // meaning available — keep the diagnostic.
-                    if (c.args.len != 0) return try self.demandSchemaTransferUnder(w, c, universe_ix, effective_model);
+                    if (c.args.len != 0) return try self.demandSchemaTransferUnder(w, c, universe_ix, cited_model);
                     self.ctx.sink.add(self.diagFile(), rtok.start, "'{s}' is a schema obligation the model does not discharge (`{s} <- <local schema>`)", .{ self.text(rtok), self.text(rtok) }) catch return error.OutOfMemory;
                     return .failed;
                 }
@@ -2325,10 +2412,142 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
         .name = base,
         .loc = rtok.start,
         .loc_file = self.file,
-        .model = effective_model,
+        .model = cited_model,
         .parent = self.self_key, // proof tree: the TRANSFER's parent is the citing proof
     }));
     return .{ .blocked = blocker };
+}
+
+/// The `.model` a `[using model(M) …]` step names, once resolved.
+fn citedModel(self: *Prove, c: ast.Step.Claim) Allocator.Error!?InternPool.Index {
+    const tok = c.schema orelse return null;
+    var ns = self.ns;
+    if (tok.qualifier != InternPool.Index.none) {
+        const owner = (self.qualifierFile(tok) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return null,
+        }) orelse return null;
+        ns = try self.ctx.interner.namespace(.universe, owner);
+    }
+    const state = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = ns, .name = tokName(tok) }) orelse return null;
+    if (state != .done or self.ctx.interner.keyOf(state.done.index) != .model) return null;
+    return state.done.index;
+}
+
+const Substituted = union(enum) { model: InternPool.Index, blocked: Engine.TaskIndex, failed };
+
+/// The model a transfer runs under once its substitutions are applied: `model` itself when there
+/// is none, else `model` carrying the substitutions, an interpretation with an identity of its own.
+/// Every lemma the transfer re-proves runs under the same model, so it inherits them.
+fn substituted(self: *Prove, c: ast.Step.Claim, model: InternPool.Index) Allocator.Error!Substituted {
+    if (c.substitutions.len == 0) return .{ .model = model };
+    const ctx = self.ctx;
+    const entries = try ctx.arena.alloc(InternPool.Key.Substitution, c.substitutions.len);
+    for (c.substitutions, entries, 0..) |s, *entry, i| {
+        const source = switch (try self.substitutionSide(s.source)) {
+            .blocked => |t| return .{ .blocked = t },
+            .failed => return .failed,
+            .theory => |file| file,
+            .model => {
+                ctx.sink.add(self.diagFile(), s.source.start, "'{s}' is a model; the left of `<-` names the theory whose steps are redirected", .{self.text(s.source)}) catch return error.OutOfMemory;
+                return .failed;
+            },
+        };
+        // a model on the right supplies the SOURCE theory's own laws, read through it
+        var laws_file = source;
+        var laws_model = self.model;
+        switch (try self.substitutionSide(s.target)) {
+            .blocked => |t| return .{ .blocked = t },
+            .failed => return .failed,
+            .theory => |file| laws_file = file,
+            .model => |m| laws_model = if (self.model == .universe) m else blk: {
+                const composed = try ctx.composeModel(self.model, m);
+                try ctx.copyModelDefineTargets(composed, self.model, m);
+                break :blk composed;
+            },
+        }
+        const source_ns = try ctx.interner.namespace(.universe, source);
+        const laws_ns = try ctx.interner.namespace(.universe, laws_file);
+        if (try carrier.demandTheory(ctx, self.h, source, model, self.self_key, s.source.start, self.step_file)) |t| return .{ .blocked = t };
+        if (try carrier.demandTheory(ctx, self.h, laws_file, laws_model, self.self_key, s.target.start, self.step_file)) |t| return .{ .blocked = t };
+        const from = carrier.ofTheory(ctx, source_ns, .universe) orelse return self.noCarrier(s.source);
+        const sent = carrier.ofTheory(ctx, source_ns, model) orelse return self.noCarrier(s.source);
+        const supplied = carrier.ofTheory(ctx, laws_ns, laws_model) orelse return self.noCarrier(s.target);
+        if (rootSort(ctx.interner, sent) != rootSort(ctx.interner, supplied)) {
+            ctx.sink.add(self.diagFile(), s.target.start, "the model sends '{s}' to '{s}', but '{s}' is about '{s}'", .{ self.sortName(from), self.sortName(sent), self.text(s.target), self.sortName(supplied) }) catch return error.OutOfMemory;
+            return .failed;
+        }
+        entry.* = .{
+            .tactic = s.tactic.name,
+            .sort = @enumFromInt(@intFromEnum(rootSort(ctx.interner, from))),
+            .file = laws_file,
+            .model = laws_model,
+        };
+        for (entries[0..i]) |have| if (have.tactic == entry.tactic and have.sort == entry.sort) {
+            ctx.sink.add(self.diagFile(), s.source.start, "`{s}` steps about '{s}' are already substituted in this citation", .{ self.text(s.tactic), self.sortName(from) }) catch return error.OutOfMemory;
+            return .failed;
+        };
+    }
+    const under = try ctx.interner.withSubstitutions(model, entries);
+    for (c.substitutions, 0..) |s, i| try ctx.writeSubstitution(.{
+        .id = .{ .model = under, .position = @intCast(i) },
+        .file = self.diagFile(),
+        .loc = s.tactic.start,
+        .tactic = self.text(s.tactic),
+        .source = self.text(s.source),
+    });
+    return .{ .model = under };
+}
+
+fn noCarrier(self: *Prove, tok: lexer.Token) Allocator.Error!Substituted {
+    self.ctx.sink.add(self.diagFile(), tok.start, "'{s}' declares no `add`, `succ` or `lessThan`, so `substitute` cannot tell which sort it is about", .{self.text(tok)}) catch return error.OutOfMemory;
+    return .failed;
+}
+
+const SubstitutionSide = union(enum) { theory: InternPool.Index, model: InternPool.Index, blocked: Engine.TaskIndex, failed };
+
+/// What one side of `A <- B` names: a theory (its file) or a model, demanded if unfetched.
+fn substitutionSide(self: *Prove, tok: lexer.Token) Allocator.Error!SubstitutionSide {
+    const ctx = self.ctx;
+    var ns = self.ns;
+    var file = self.file;
+    if (tok.qualifier != InternPool.Index.none) {
+        const imported = self.importFile(.{ .tag = .identifier, .start = tok.start, .end = tok.end, .name = tok.qualifier }) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
+        if (imported == null) {
+            const ref: RefScan.Ref = .{ .ns = null, .name = tok.qualifier, .domain = .ident, .loc = tok.start, .loc_file = self.step_file };
+            if (try Demand.resolveRefs(ctx, self.h, self.file, self.ns, .universe, self.self_key, &.{ref})) |t| return .{ .blocked = t };
+            ctx.sink.add(self.diagFile(), tok.start, "unknown namespace '{s}'", .{ctx.interner.stringBytes(tok.qualifier)}) catch return error.OutOfMemory;
+            return .failed;
+        }
+        file = imported.?;
+        ns = try ctx.interner.namespace(.universe, file);
+        switch (try ctx.demandParse(self.h, file)) {
+            .parsing => |t| return .{ .blocked = t },
+            .parsed, .unparsed => {},
+        }
+    }
+    const decl = if (ctx.fileOf(file)) |fid| ctx.declOf(fid, tokName(tok)) else null;
+    if (decl == null) {
+        ctx.sink.add(self.diagFile(), tok.start, "'{s}' names no theory or model of this file; import the theory with `theory {s} <<< \"…\"`", .{ self.text(tok), self.text(tok) }) catch return error.OutOfMemory;
+        return .failed;
+    }
+    const is_model = decl.?.* == .model;
+    const ref: RefScan.Ref = .{ .ns = null, .name = tokName(tok), .domain = if (is_model) .model else .ident, .loc = tok.start, .loc_file = self.step_file };
+    if (try Demand.resolveRefs(ctx, self.h, file, ns, .universe, self.self_key, &.{ref})) |t| return .{ .blocked = t };
+    const state = ctx.idents.lookup(ctx.io, .{ .namespace = ns, .name = tokName(tok) });
+    if (state) |st| switch (st) {
+        .in_flight => |owner| return .{ .blocked = owner },
+        .done => |d| switch (ctx.interner.keyOf(d.index)) {
+            .import => |m| return .{ .theory = ctx.interner.keyOf(m.namespace).namespace.file },
+            .model => return .{ .model = d.index },
+            else => {},
+        },
+    };
+    ctx.sink.add(self.diagFile(), tok.start, "'{s}' is neither a theory nor a model", .{self.text(tok)}) catch return error.OutOfMemory;
+    return .failed;
 }
 
 /// Does `[using model(M) src.thm]` cite a SCHEMA source? Such a citation is the discharging
@@ -2699,7 +2918,6 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
     const prev_painted = self.painted_production;
     self.painted_production = true;
     defer self.painted_production = prev_painted;
-    const fid = self.ctx.fileOf(self.file).?;
     // SYNTHESIS CERTIFICATE — cache ONLY the PRODUCER's output (`produceAccelerant`). That is
     // the expensive, deterministic-per-`(file,loc,model)` part: it runs each accelerant's
     // `certify`, which delaborates the whole synthetic proof into `ast.Expr` nodes (the 174M
@@ -2712,13 +2930,24 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
     // is why this map is per-task and keyed by loc, not a global `(file,loc,model)` cache.)
     var syn: Accelerants.Synthetic = undefined;
     var syn_name: StrId = undefined;
+    // the generated proof cites its laws by name, so it is declared, and proved, where they are.
+    var laws: Site.Laws = undefined;
     if (self.synth_cert.get(c.rule.start)) |cached| {
         syn = cached.syn;
         syn_name = cached.syn_name;
+        laws = cached.laws;
         self.producer_premise_refs = cached.syn.premises;
     } else {
         var st = self.site();
-        const produced = self.produceAccelerant(&st, w, e, goal, c) catch |err| switch (err) {
+        const under = self.applyLaws(w, &st, c) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
+        self.provideSourceGoal(w, &st, c) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Recover => return .failed,
+        };
+        const produced = self.produceAccelerant(&st, w, e, goal, under) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             // A `Recover` WITH `producer_blocker` set is a PARK, not a diagnosis: the producer
             // racked a demand and suspended. Report it blocked so the step re-runs.
@@ -2739,6 +2968,9 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
             return .failed; // producer diagnosed
         };
         self.producer_premise_refs = syn.premises;
+        // read after producing: a tactic may place its laws itself
+        laws = st.laws;
+        const fid = self.ctx.fileOf(laws.file).?;
         // MODEL-MANGLE the synthetic's name (13e): the same source step produces DIFFERENT
         // synthetics standalone vs under a transfer (the transfer's terms are remapped +
         // relativized). The registry/FactKV keys carry no model, so an unmangled name would
@@ -2765,19 +2997,19 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
         // register the synthetic decl + publish its `.schema` locator into the FACT table ONCE
         // (both idempotent). A schema is a fact-with-params, so it lives in FactKV like any fact.
         _ = self.ctx.registerDecl(fid, decl_ptr) catch return error.OutOfMemory; // keep-first
-        self.ctx.registerSynthetic(fid, c.rule.start, self.model, syn_name) catch return error.OutOfMemory; // by step AND space, for the debug reprint
-        const schema_key = FactKV.Key{ .namespace = self.ns, .name = syn_name };
+        self.ctx.registerSynthetic(self.ctx.fileOf(self.step_file).?, c.rule.start, self.model, .{ .file = fid, .name = syn_name }) catch return error.OutOfMemory; // by step AND space, for the debug reprint
+        const schema_key = FactKV.Key{ .namespace = laws.ns, .name = syn_name };
         if (self.ctx.facts.lookup(self.ctx.io, schema_key) == null) {
             _ = self.ctx.facts.publishSchema(self.ctx.io, schema_key, .{
                 .name = syn_name,
-                .file = self.file,
+                .file = laws.file,
                 .loc = c.rule.start,
             }) catch return error.OutOfMemory;
         }
         // Cache the full synthesis on the task arena, keyed by step loc, so this task's later
         // drives replay it whole instead of re-running the producer AND the obligation wrap.
         const box = self.ta().create(SynthCert) catch return error.OutOfMemory;
-        box.* = .{ .syn = syn, .syn_name = syn_name };
+        box.* = .{ .syn = syn, .syn_name = syn_name, .laws = laws };
         self.synth_cert.put(self.ta(), c.rule.start, box) catch return error.OutOfMemory;
     }
     // demand the instance via the ordinary schema path, using a synthesized claim that names
@@ -2812,7 +3044,7 @@ fn demandUsing(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step
         e.pushBinder(bind.name, target_sort, bind.fvar) catch return error.OutOfMemory;
     }
     defer e.scopeTruncate(scope_mark);
-    return self.demandInstance(e, null, inst_c);
+    return self.demandInstance(e, null, inst_c, laws);
 }
 
 /// Rewrite a synthetic fact decl's NAME token identity (the `{m<N>}` model-mangle). Only the
@@ -3234,9 +3466,10 @@ fn admit(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim
         else => {
             const tactic = Tactic.of(word).?; // every non-engine word is a variant
             var st = self.site();
+            const under = try self.applyLaws(w, &st, c);
             perf.beginSynthetic();
             const decided: Error!void = switch (tactic) {
-                inline else => |a| a.decide(&st, w, e, goal, c),
+                inline else => |a| a.decide(&st, w, e, goal, under),
             };
             perf.endSynthetic();
             decided catch |err| switch (err) {

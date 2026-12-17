@@ -17,6 +17,9 @@ const rewrite = @import("rewrite.zig");
 const Site = @import("Site.zig");
 const Error = Site.Error;
 const common = @import("common.zig");
+const InternPool = @import("../InternPool.zig");
+const lexer = @import("../lexer.zig");
+const Context = @import("../Context.zig");
 const ac = @import("ac.zig");
 const Symbols = @import("symbols.zig").Symbols;
 
@@ -159,21 +162,159 @@ pub fn produceAssocCommutQuantified(site: *Site, w: *const Walk, e: *Elab, goal:
     return buildAssocCommut(site, w, e, c, peeled.body, peeled.eigen);
 }
 
+/// WHERE `assoc_commut` CITES ITS LAWS, and the name they are formed from. A model maps the
+/// SPELLINGS a file writes, so the laws are found from the spelling the step writes: the file
+/// that spelling is in when it declares `<name>IsAssociative`, `<name>IsCommutative` and
+/// `<name>LeftSwap`, else the next file down the spelling's alias chain. `oper addReal = real.add`
+/// with no `addReal…` laws cites `real.addIsAssociative`. Under a transfer the laws are read
+/// through the model, as every law the source cites is. When the step's premises distributed the
+/// goal into another operation, which the step does not spell, the laws are where that operation
+/// is declared. A transfer's substitution has already chosen the laws; they are named after the
+/// operation as the target writes it.
+fn placeLaws(site: *Site, c: ast.Step.Claim, op_sym: term.SymId, written: ?InternPool.Index) Error![]const u8 {
+    const ctx = site.ctx;
+    const op: InternPool.Index = @enumFromInt(@intFromEnum(op_sym));
+    if (site.substituted) return ctx.interner.stringBytes(ctx.interner.nameOf(op));
+    if (written == op) if (spelling(c.formula)) |tok| if (try spelledLaws(site, tok)) |name| return name;
+    const source_op = if (site.source_goal) |g| sourceOperation(site, g, op, written) orelse
+        return site.fail(c.rule.start, "assoc_commut: no operation of the source theorem's step becomes '{s}' under the model", .{ctx.interner.stringBytes(ctx.interner.nameOf(op))}) else op;
+    const home = ctx.idents.homeOf(ctx.io, source_op) orelse
+        return site.fail(c.rule.start, "assoc_commut: '{s}' is not a declared operation, so it has no laws to cite", .{ctx.interner.stringBytes(ctx.interner.nameOf(source_op))});
+    site.laws = .{
+        .file = ctx.interner.keyOf(home.namespace).namespace.file,
+        .ns = home.namespace,
+        .model = site.laws.model,
+    };
+    return ctx.interner.stringBytes(home.name);
+}
+
+/// The operation token at the head of the left side of the equation `formula` concludes.
+fn spelling(formula: *const ast.Expr) ?lexer.Token {
+    var cur = formula;
+    while (true) switch (cur.*) {
+        .quant => |q| cur = q.body,
+        .binary => |b| switch (b.op) {
+            .implies => cur = b.rhs,
+            .equal => return if (b.lhs.* == .call) b.lhs.call.callee else null,
+            else => return null,
+        },
+        else => return null,
+    };
+}
+
+/// Follow `tok`, written in the proving file, down its alias chain to the first file that declares
+/// the three laws under the name it is spelled by there. Sets `site.laws`; null when none does.
+fn spelledLaws(site: *Site, tok: lexer.Token) Error!?[]const u8 {
+    const ctx = site.ctx;
+    var file = site.file;
+    var ns = site.ns;
+    var cur = tok;
+    var hops: usize = 0;
+    while (hops < 16) : (hops += 1) {
+        if (cur.qualifier != InternPool.Index.none) {
+            const imported = ctx.idents.lookup(ctx.io, .{ .namespace = ns, .name = cur.qualifier }) orelse return null;
+            if (imported != .done) return null;
+            const key = ctx.interner.keyOf(imported.done.index);
+            if (key != .import) return null;
+            file = ctx.interner.keyOf(key.import.namespace).namespace.file;
+            ns = try ctx.interner.namespace(.universe, file);
+        }
+        const fid = ctx.fileOf(file) orelse return null;
+        const name = ctx.interner.stringBytes(cur.name);
+        if (try declaresLaws(site, fid, name)) {
+            site.laws = .{ .file = file, .ns = ns, .model = site.laws.model };
+            return name;
+        }
+        const decl = ctx.declOf(fid, cur.name) orelse return null;
+        if (decl.* != .oper or decl.oper != .alias) return null;
+        cur = decl.oper.alias.target;
+    }
+    return null;
+}
+
+/// Does file `fid` declare `<name>IsAssociative`, `<name>IsCommutative` and `<name>LeftSwap`?
+fn declaresLaws(site: *Site, fid: Context.FileId, name: []const u8) Error!bool {
+    const ctx = site.ctx;
+    for ([_][]const u8{ "IsAssociative", "IsCommutative", "LeftSwap" }) |suffix| {
+        const law = try std.fmt.allocPrint(ctx.arena, "{s}{s}", .{ name, suffix });
+        if (ctx.declOf(fid, try ctx.interner.internString(law)) == null) return false;
+    }
+    return true;
+}
+
+/// The operation in source-space `goal` that the transfer's model makes `target`. When `target`
+/// is the head of the target goal's left side as written, it is the head of the source goal's:
+/// the model maps the spellings a file writes, so an operation's image is found by its place,
+/// not computed from the operation. Otherwise, after a distribution, it is an operation of the
+/// source goal whose image is `target`.
+fn sourceOperation(site: *Site, goal: TermId, target: InternPool.Index, written: ?InternPool.Index) ?InternPool.Index {
+    const ctx = site.ctx;
+    if (written == target) {
+        var cur = goal;
+        while (true) switch (site.pool.get(cur)) {
+            .quant => |q| cur = q.body,
+            .bin => |bn| if (bn.op == .implies) {
+                cur = bn.rhs;
+            } else break,
+            .eq => |p| {
+                if (site.pool.get(p.lhs) == .app) return @enumFromInt(@intFromEnum(site.pool.get(p.lhs).app.sym));
+                break;
+            },
+            else => break,
+        };
+    }
+    var stack: std.ArrayList(TermId) = .empty;
+    stack.append(ctx.arena, goal) catch return null;
+    while (stack.pop()) |cur| switch (site.pool.get(cur)) {
+        .quant => |q| stack.append(ctx.arena, q.body) catch return null,
+        .not => |inner| stack.append(ctx.arena, inner) catch return null,
+        .bin => |bn| stack.appendSlice(ctx.arena, &.{ bn.lhs, bn.rhs }) catch return null,
+        .eq => |p| stack.appendSlice(ctx.arena, &.{ p.lhs, p.rhs }) catch return null,
+        .app => |ap| {
+            const s: InternPool.Index = @enumFromInt(@intFromEnum(ap.sym));
+            if (imageOf(site, s) == target) return s;
+            stack.appendSlice(ctx.arena, site.pool.args(ap)) catch return null;
+        },
+        else => {},
+    };
+    return null;
+}
+
+fn imageOf(site: *Site, s: InternPool.Index) InternPool.Index {
+    const ctx = site.ctx;
+    const by_root = ctx.interner.applyModel(site.model, s);
+    if (by_root != s) return by_root;
+    const key = ctx.idents.homeOf(ctx.io, s) orelse return s;
+    const state = ctx.idents.lookup(ctx.io, key) orelse return s;
+    return switch (state) {
+        .done => |d| ctx.idents.modelImage(ctx.io, site.model, key, d),
+        .in_flight => s,
+    };
+}
+
+/// `assoc_commut` names its steps' laws for a transfer's substitution; `assoc` names its law.
+pub fn substituteNameOf(self: @This()) ?[]const u8 {
+    return if (self.commut) "assoc_commut" else null;
+}
+
+/// `assoc_commut` reads the source step's operation to find where its laws are declared.
+pub fn readsSourceGoalOf(self: @This()) bool {
+    return self.commut;
+}
+
 /// Shared assoc_commut core over the (possibly ∀-peeled) equation body. Prepares the AC rule
 /// set (distribute pre-rules from `c.refs` at the FRONT, then the AC triple), abstracts the
 /// goal, distributes + AC-sorts both sides, and hands the concatenated traces to
 /// `finishReorder`.
 fn buildAssocCommut(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, eq_goal_raw: TermId, eigen: []const term.Node.Fvar) Error!?Accelerants.Synthetic {
-    // exactly two forms: bare (well-known add/mul) or three explicit lemmas. No partials.
-    if (c.args.len != 0 and c.args.len != 3) {
-        return site.fail(c.rule.start, "assoc_commut takes either no arguments (well-known add/mul) or exactly three (assoc, comm, swap); got {d}", .{c.args.len});
+    if (c.args.len != 0) {
+        return site.fail(c.rule.start, "assoc_commut takes no arguments: it cites the laws named after the operator it reorders", .{});
     }
     // ADMIT: goal-shape (equation) validated in the caller + arg-count here. Everything below
-    // RESOLVES the (distribute pre-rules and, for the explicit form, the AC triple) lemmas and
-    // runs the AC re-association search. Skip the resolution + decision under `--fast`.
+    // RESOLVES the distribute pre-rules and runs the AC re-association search. Skip the
+    // resolution + decision under `--fast`.
     // `--fast` declines to EMIT the certificate; the A/C REORDERING DECISION still runs.
     // Admit lands after the summand comparison below.
-    const explicit = c.args.len == 3;
     var b: Accelerants.Builder = .{ .arena = site.ctx.arena, .interner = site.ctx.interner, .pool = site.pool, .loc = c.rule.start };
 
     // optional distribute PRE-RULES from the cited refs (L→R before flattening); their rule
@@ -189,49 +330,31 @@ fn buildAssocCommut(site: *Site, w: *const Walk, e: *Elab, c: ast.Step.Claim, eq
     }
     const pre_count = rules.items.len;
 
-    // resolve the AC triple + its operator BEFORE abstracting (an explicit lemma may carry
-    // pattern fvars — never caller-locals — so it is unaffected by abstraction). Bare form:
-    // pick the operator from the goal's LHS head and resolve the well-known triple.
-    var op_sym: term.SymId = undefined;
-    if (explicit) {
-        const a_rule = try common.argRule(site, w, c.args[0]);
-        const c_rule = try common.argRule(site, w, c.args[1]);
-        const w_rule = try common.argRule(site, w, c.args[2]);
-        const c_lhs = site.pool.get(c_rule.rule.lhs);
-        if (c_lhs != .app or c_lhs.app.args.len != 2) {
-            return site.fail(Elab.exprLoc(c.args[1]), "assoc_commut: the commutativity lemma must have shape 'f(a, b) = f(b, a)'", .{});
-        }
-        op_sym = c_lhs.app.sym;
-        try rules.append(site.ctx.arena, a_rule.rule);
-        try cites.append(site.ctx.arena, a_rule.cite);
-        try rules.append(site.ctx.arena, c_rule.rule);
-        try cites.append(site.ctx.arena, c_rule.cite);
-        try rules.append(site.ctx.arena, w_rule.rule);
-        try cites.append(site.ctx.arena, w_rule.cite);
-        // an explicit lemma cited by a LOCAL step is an antecedent too.
-        if (a_rule.local) try pre_prepared.append(site.ctx.arena, a_rule);
-        if (c_rule.local) try pre_prepared.append(site.ctx.arena, c_rule);
-        if (w_rule.local) try pre_prepared.append(site.ctx.arena, w_rule);
-    } else {
-        const gn = site.pool.get(eq_goal_raw).eq;
-        // the reordered operator is the head of the left side AFTER the cited pre-rules have
-        // distributed it (`mul(add(a, b), c)` is an add-sum once mulDistributesOverAddRight fires).
-        const lhs_pre = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items[0..pre_count], gn.lhs, 1000) catch |err| switch (err) {
-            error.Limit => return site.fail(c.rule.start, "assoc_commut: pre-normalization rewrite limit reached", .{}),
-            error.OutOfMemory => return error.OutOfMemory,
-        };
-        const s_head: ?term.SymId = if (site.pool.get(lhs_pre.nf) == .app) site.pool.get(lhs_pre.nf).app.sym else null;
-        const op = common.pickWellKnownOp(site, s_head) orelse
-            return site.fail(c.rule.start, "assoc_commut reorders an add- or mul-sum; the goal's left side is '{s}'", .{try site.renderTerm(gn.lhs)});
-        op_sym = op.sym;
-        // BUILD the AC triple as HARDCODED shapes (no facts.lookup, no existence check) — like
-        // polynomial. Each rule's LHS/RHS is constructed from the goal's own operator sym; the
-        // well-known lemma NAMES are emitted as bare cites, resolved + kernel-checked by the
-        // generated schema's ProveTask (a missing lemma fails THERE). The operand sort is the
-        // goal LHS's sort (the reordered operator's carrier).
-        const sort: term.SortId = @enumFromInt(@intFromEnum(site.termSort(gn.lhs)));
-        try ac.pushACTriple(site, &rules, &cites, op_sym, sort, op.assoc, op.comm, op.swap, c.rule.start);
+    // the reordered operator is the head of the left side AFTER the cited pre-rules have
+    // distributed it (`mul(add(a, b), c)` is an add-sum once mulDistributesOverAddRight fires).
+    const raw = site.pool.get(eq_goal_raw).eq;
+    const lhs_pre = rewrite.normalize(site.ctx.arena, site.pool, site.ctx.interner, rules.items[0..pre_count], raw.lhs, 1000) catch |err| switch (err) {
+        error.Limit => return site.fail(c.rule.start, "assoc_commut: pre-normalization rewrite limit reached", .{}),
+        error.OutOfMemory => return error.OutOfMemory,
+    };
+    const head = site.pool.get(lhs_pre.nf);
+    if (head != .app or head.app.args.len != 2) {
+        return site.fail(c.rule.start, "assoc_commut reorders a sum of one binary operation; the goal's left side is '{s}'", .{try site.renderTerm(raw.lhs)});
     }
+    const op_sym = head.app.sym;
+    // the operation as the goal writes it, before distribution: what the source step's goal
+    // has in the same place
+    const written: ?InternPool.Index = if (site.pool.get(raw.lhs) == .app) @enumFromInt(@intFromEnum(site.pool.get(raw.lhs).app.sym)) else null;
+    const law_name = try placeLaws(site, c, op_sym, written);
+    // BUILD the AC triple as HARDCODED shapes (no facts.lookup, no existence check). Each rule's
+    // LHS/RHS is constructed from the goal's own operator sym; the law NAMES are emitted as bare
+    // cites in `site.laws`, resolved + kernel-checked by the generated schema's ProveTask (a
+    // missing law fails THERE). The operand sort is the goal LHS's sort.
+    const sort: term.SortId = @enumFromInt(@intFromEnum(site.termSort(raw.lhs)));
+    const assoc_name = try std.fmt.allocPrint(site.ctx.arena, "{s}IsAssociative", .{law_name});
+    const comm_name = try std.fmt.allocPrint(site.ctx.arena, "{s}IsCommutative", .{law_name});
+    const swap_name = try std.fmt.allocPrint(site.ctx.arena, "{s}LeftSwap", .{law_name});
+    try ac.pushACTriple(site, &rules, &cites, op_sym, sort, assoc_name, comm_name, swap_name, .none, c.rule.start);
     const assoc_idx = pre_count;
     const comm_idx = pre_count + 1;
     const swap_idx = pre_count + 2;

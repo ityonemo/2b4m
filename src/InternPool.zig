@@ -200,7 +200,7 @@ pub const Tag = enum(u8) {
     /// `extra` decoding to `File` (the path's string `Index`).
     file,
     /// A MODEL — an interpretation. `data` is an offset into `extra` holding
-    /// `[parent, home, discharger_count, …pairs, mapping_count, …quadruples]` (see
+    /// `[parent, home, discharger_count, …pairs, mapping_count, …entries, substitution_count, …entries]` (see
     /// `addModel`). The ancestor chain is the parent WALK: follow `parent` until it points at
     /// itself. Universe (Index 0) is its own parent with no mappings — the fixpoint that
     /// terminates the walk, so no sentinel is needed.
@@ -334,7 +334,13 @@ pub const Key = union(enum) {
     /// `(universe, home)` for names absent from the SOURCE file (relativization introduces
     /// target-file symbols like `inH` into the transferred formulas; the model's home file is
     /// exactly where they resolve). `.none` for universe (no fallback).
-    pub const Model = struct { parent: Index, dischargers: []const Mapping = &.{}, home: Index = .none, lexical: []const Lexical = &.{} };
+    pub const Model = struct { parent: Index, dischargers: []const Mapping = &.{}, home: Index = .none, lexical: []const Lexical = &.{}, substitutions: []const Substitution = &.{} };
+
+    /// Where the steps of one tactic about one sort cite their laws from, under this model:
+    /// `tactic` is the word's StrId, `sort` the source carrier (a root sort), and the laws are
+    /// `file`'s as `model` reads them. Part of the model's identity, so a transfer with a
+    /// substitution, and every lemma re-proved for it, is a fact of its own.
+    pub const Substitution = struct { tactic: StrId, sort: Index, file: Index, model: Index };
 
     /// A discharger entry: `src` = the target symbol, `tgt` = the establishing fact (both pool
     /// `Index`es).
@@ -418,6 +424,7 @@ fn hashKey(key: Key) u64 {
             std.hash.autoHash(&h, m.home);
             for (m.dischargers) |d| std.hash.autoHash(&h, d);
             for (m.lexical) |l| std.hash.autoHash(&h, l);
+            for (m.substitutions) |s| std.hash.autoHash(&h, s);
         },
         .namespace => |ns| std.hash.autoHash(&h, ns),
         .sig => |s| {
@@ -438,7 +445,8 @@ fn sigEql(a: Key.Sig, b: Key.Sig) bool {
 }
 
 fn modelEql(a: Key.Model, b: Key.Model) bool {
-    if (a.parent != b.parent or a.home != b.home or a.dischargers.len != b.dischargers.len or a.lexical.len != b.lexical.len) return false;
+    if (a.parent != b.parent or a.home != b.home or a.dischargers.len != b.dischargers.len or a.lexical.len != b.lexical.len or a.substitutions.len != b.substitutions.len) return false;
+    for (a.substitutions, b.substitutions) |x, y| if (!std.meta.eql(x, y)) return false;
     for (a.dischargers, b.dischargers) |x, y| if (x.src != y.src or x.tgt != y.tgt) return false;
     for (a.lexical, b.lexical) |x, y| if (x.ns != y.ns or x.name != y.name or x.src != y.src or x.tgt != y.tgt or x.tgt_ns != y.tgt_ns or x.tgt_name != y.tgt_name or x.src_root != y.src_root) return false;
     return true;
@@ -1108,6 +1116,38 @@ pub fn applyModel(self: *const InternPool, model: Index, source: Index) Index {
     }
 }
 
+/// `model` with `substitutions` added: the same interpretation, under an identity of its own.
+pub fn withSubstitutions(self: *InternPool, model: Index, substitutions: []const Key.Substitution) std.mem.Allocator.Error!Index {
+    return self.intern(.{ .model = .{ .parent = model, .home = self.keyOf(model).model.home, .substitutions = substitutions } });
+}
+
+/// Does any level of `model` carry a substitution?
+pub fn hasSubstitutions(self: *const InternPool, model: Index) bool {
+    var cur = model;
+    while (cur != Index.none) {
+        const m = self.keyOf(cur).model;
+        if (m.substitutions.len != 0) return true;
+        if (cur == m.parent) return false;
+        cur = m.parent;
+    }
+    return false;
+}
+
+/// The substitution `model` makes for `tactic` steps about `sort` (a root sort), nearest level
+/// first, with the level and position that say which one it is.
+pub const FoundSubstitution = struct { laws: Key.Substitution, at: SubstitutionId };
+pub const SubstitutionId = struct { model: Index, position: u32 };
+pub fn substitutionFor(self: *const InternPool, model: Index, tactic: StrId, sort: Index) ?FoundSubstitution {
+    var cur = model;
+    while (cur != Index.none) {
+        const m = self.keyOf(cur).model;
+        for (m.substitutions, 0..) |s, i| if (s.tactic == tactic and s.sort == sort) return .{ .laws = s, .at = .{ .model = cur, .position = @intCast(i) } };
+        if (cur == m.parent) return null;
+        cur = m.parent;
+    }
+    return null;
+}
+
 /// Collect the model-nominated GUARD-DISCHARGER facts for a TARGET `symbol` (a const or oper
 /// in target space) into `out` — the facts the model named to establish that symbol's
 /// refined-sort guard (13e: a const's base facts, a oper's closure facts). Walks the model's
@@ -1206,18 +1246,18 @@ fn obligationImage(self: *InternPool, outer: Index, inner: Index, e: Key.Lexical
     return self.lexicalImageOf(outer, try self.namespaceThrough(inner, e.ns), e.name, e.src);
 }
 
-// -- model encoding (`[parent, home, discharger_count, …pairs, mapping_count, …quadruples]`) --
+// -- model encoding (`[parent, home, discharger_count, …pairs, mapping_count, …entries, substitution_count, …entries]`) --
 // A model's parent + its mapping runs; variable-length, so the fixed-struct reflection
 // encoder can't express it.
 
-/// Append `[parent, home, discharger_count, …pairs, mapping_count, …quadruples]` to `extra`;
+/// Append `[parent, home, discharger_count, …pairs, mapping_count, …entries, substitution_count, …entries]` to `extra`;
 /// return the start offset.
 fn addModel(self: *InternPool, m: Key.Model) std.mem.Allocator.Error!u32 {
     // ONE contiguous run — `modelData` reinterprets both runs as slices (see
     // `addSortPayload` for why a segmented store needs the whole payload in one block).
     var buf: std.ArrayList(u32) = .empty;
     defer buf.deinit(self.scratch);
-    try buf.ensureTotalCapacity(self.scratch, 4 + m.dischargers.len * 2 + m.lexical.len * 7);
+    try buf.ensureTotalCapacity(self.scratch, 5 + m.dischargers.len * 2 + m.lexical.len * 7 + m.substitutions.len * 4);
     buf.appendAssumeCapacity(@intFromEnum(m.parent));
     buf.appendAssumeCapacity(@intFromEnum(m.home));
     buf.appendAssumeCapacity(@intCast(m.dischargers.len));
@@ -1236,6 +1276,8 @@ fn addModel(self: *InternPool, m: Key.Model) std.mem.Allocator.Error!u32 {
         buf.appendAssumeCapacity(@intFromEnum(l.tgt_name));
         buf.appendAssumeCapacity(@intFromEnum(l.src_root));
     }
+    buf.appendAssumeCapacity(@intCast(m.substitutions.len));
+    for (m.substitutions) |s| for ([_]Index{ s.tactic, s.sort, s.file, s.model }) |ix| buf.appendAssumeCapacity(@intFromEnum(ix));
     return self.extra.appendSliceContiguous(self.arena, buf.items);
 }
 
@@ -1249,7 +1291,9 @@ fn modelData(self: *const InternPool, off: u32) Key.Model {
     const lcount_at = off + 3 + dn * 2;
     const ln = self.extra.get(lcount_at);
     const lex_raw = self.extra.sliceContiguous(lcount_at + 1, ln * 7);
-    return .{ .parent = parent, .home = home, .dischargers = @ptrCast(disch_raw), .lexical = @ptrCast(lex_raw) };
+    const scount_at = lcount_at + 1 + ln * 7;
+    const sub_raw = self.extra.sliceContiguous(scount_at + 1, self.extra.get(scount_at) * 4);
+    return .{ .parent = parent, .home = home, .dischargers = @ptrCast(disch_raw), .lexical = @ptrCast(lex_raw), .substitutions = @ptrCast(sub_raw) };
 }
 
 // -- signature encoding (`[result, result_refined, argc, a0, …]`) ----------------------

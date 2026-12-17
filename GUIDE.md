@@ -1672,8 +1672,8 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
 | `using instantiation NAME(args) refs...` | monomorphize a schema; refs discharge its leading antecedents |
 | `simplify refs...` | tactic: join both sides of an equation by rewriting (see Automation) |
 | `simplify_quantified refs...` | tactic: `simplify` under a `forall` prefix, without a hand `fix` (see Automation) |
-| `assoc_commut [(assoc, comm, swap)] [refs...]` | tactic: reorder an associative-commutative sum by its A/C laws — bare uses well-known `add`/`mul`; `(assoc, comm, swap)` supplies the triple for a custom operator; cited refs (e.g. distributivity) pre-normalize first (see Automation) |
-| `assoc_commut_quantified [(assoc, comm, swap)] [refs...]` | tactic: `assoc_commut` under a `forall` prefix, without a hand `fix` (see Automation) |
+| `assoc_commut [refs...]` | tactic: reorder an associative-commutative sum by the laws named after its operator (`<op>IsAssociative`, `<op>IsCommutative`, `<op>LeftSwap`), found from the spelling the step writes; cited refs (e.g. distributivity) pre-normalize first (see Automation) |
+| `assoc_commut_quantified [refs...]` | tactic: `assoc_commut` under a `forall` prefix, without a hand `fix` (see Automation) |
 | `assoc(assocLemma)` | tactic: prove `s = t` when equal by **associativity alone** of one operator — right-nests both sides and compares. The associativity lemma is required; no reordering, no commutativity (see Automation) |
 | `assoc_quantified(assocLemma)` | tactic: `assoc` under a `forall` prefix, without a hand `fix` (see Automation) |
 | `polynomial(theory)` | tactic: prove an `add`/`mul` polynomial identity `s = t` by expanding both sides to a canonical sorted sum of sorted monomials (see Automation) |
@@ -2034,6 +2034,38 @@ OBLIGATION COVERAGE check does not. So a model that leaves some source axioms un
 **rejected** in strict mode when a cited transferred theorem depends on a missing
 obligation (named in the error), while `--fast` passes it provisionally.
 
+**Where a transferred `arithmetic` or `polynomial` step takes its laws.** Re-proving the
+source theorem runs its accelerant steps again, and each cites the laws of the theory it
+names: `[using arithmetic(integer)]` cites ℤ's `addIsAssociative`, `addSuccRight` and so on.
+Under a GUARDED model those laws come back guarded (`isInteger(a) -> …`), which an
+unguarded certificate cannot use. Write after the cited theorem which system's steps take
+their laws from where:
+
+```2b4m
+@the-integer-identity |
+  forall a, b: IntRats; … -> (exists x: IntRats; exists y: IntRats; add(mul(a, x), mul(b, y)) = ONE)
+  [using model(rational.IntRatsAreInt) integer.coprimeBezout
+    arithmetic(integer <- rational) polynomial(integer <- rational)]
+```
+
+`arithmetic(integer <- rational)` sends every `arithmetic` step of `coprimeBezout`, and of
+every lemma re-proved for it, whose goal is about ℤ's sort to `rational`'s laws. A step about
+another system (ℕ exponents, sequence indices) is not touched, at any depth. The entries
+come after the theorem and any premises, one per accelerant and source system:
+
+- `A` is an import naming a theory; `B` is an import or a model in scope (`I.M` for a
+  model of another file). A theory on the right supplies its own laws; a model supplies
+  `A`'s laws read through it.
+- It is an error when the model does not send `A`'s sort to `B`'s, when an entry
+  repeats an accelerant and a system, and when no step of the transfer is about `A`'s sort
+  (that last is a strict-mode check: `--fast` admits the transfer without walking it).
+- A substituted step names its premises by step label, not by fact.
+- Only `arithmetic`, `polynomial` and `assoc_commut` take an entry. `<-` is legal in a
+  justification only here, and `[using arithmetic(integer)]` in an ordinary proof is unchanged.
+
+The substitutions are part of the transfer's identity: the same theorem transferred with
+and without them are two different facts, each proved once.
+
 ### TACTIC: import
 
 `[using import(I) thm]` — cite a theorem `thm` from import `I`'s file across the file
@@ -2193,24 +2225,33 @@ have different summands` error.
   [using assoc_commut]
 ```
 
-**Two forms, no partials** — you either supply the whole AC triple or rely on
-the well-known one:
+**Where the laws come from.** `assoc_commut` names no laws. The operator is the head of the
+goal's left side (after any cited distribution, below), any binary operation, and the step cites
+`<op>IsAssociative`, `<op>IsCommutative` and `<op>LeftSwap`, named after it:
 
-- **bare `assoc_commut`** — the operator is chosen from the goal's left-hand-
-  side head (`add` or `mul`) and its AC triple (`addIsAssociative`/
-  `addIsCommutative`/`addLeftSwap`, or the `mul` triple) is resolved **by
-  well-known name in scope**.
-- **`assoc_commut(assoc, comm, swap)`** — supply the three AC lemmas
-  explicitly, for a **custom operator** whose lemmas aren't named by the
-  convention. The operator is recovered from the commutativity lemma's shape
-  (`f(a, b) = f(b, a)` → `f`). Exactly three args, or a located error.
+- in the proving file, when it declares all three under the name the step spells the operator by;
+- otherwise down that spelling's alias chain, at the first file that declares all three under the
+  name it has there. `oper addReal = real.add` with no `addReal…` laws cites
+  `real.addIsAssociative`, `real.addIsCommutative` and `real.addLeftSwap`.
+- when cited distribution makes the goal a sum of another operation, which the step does not
+  spell, where that operation is declared.
+
+A custom operator states its laws under these names:
 
 ```2b4m
-// a custom operator `join` with its own (non-conventionally-named) AC laws
+axiom joinIsAssociative: forall a, b, c: T; join(join(a, b), c) = join(a, join(b, c))
+axiom joinIsCommutative: forall a, b: T; join(a, b) = join(b, a)
+axiom joinLeftSwap: forall x, y, r: T; join(x, join(y, r)) = join(y, join(x, r))
+
 @reorder |
   join(join(a, b), join(c, d)) = join(join(a, c), join(b, d))
-  [using assoc_commut(joinAssoc, joinComm, joinSwap)]
+  [using assoc_commut]
 ```
+
+An argument (`assoc_commut(…)`) is a located error. Under a model transfer the laws are found
+from the source step's spelling and read through the model, like every law the source cites; a
+guarded model hands them back guarded, which `assoc_commut(A <- B)` on the citation redirects
+(see `TACTIC: model`).
 
 **Under a `forall` prefix**, use `assoc_commut_quantified` (peels the binders,
 no hand `fix`), the AC analog of `simplify_quantified`.
@@ -2226,14 +2267,13 @@ certifies in one step (distribute, then AC-sort the resulting sum of products):
   [using assoc_commut_quantified mulDistributesOverAddRight]
 ```
 
-**The `--fast` accelerated path** (bare form only): a theory that declares an operator
+**The `--fast` accelerated path**: a theory that declares an operator
 but doesn't *prove* its AC laws can't certify — the default declines ("the generated proof of this
 step cites 'addIsAssociative', which is not in scope here"). Under `--fast`, `assoc_commut` **decides** the
 reordering by comparing sorted multisets structurally, WITHOUT resolving any
 lemma — **trusting** that the operator is associative-commutative. That
 presumption about a symbol whose laws are never checked is why the result is
-**accelerated** (`assoc_commut` is listed in the NOT FULLY VERIFIED banner). The explicit-triple form always
-certifies (the triple is checkable), so it has no accelerated path.
+**accelerated** (`assoc_commut` is listed in the NOT FULLY VERIFIED banner).
 
 ### TACTIC: assoc
 

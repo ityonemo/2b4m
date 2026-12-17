@@ -466,7 +466,7 @@ fn isTheoryRule(rule: []const u8) bool {
 
 /// The rules whose PAREN arguments are lemma names rather than terms.
 fn isAssocRule(rule: []const u8) bool {
-    const words = [_][]const u8{ "assoc", "assoc_commut", "assoc_commut_quantified" };
+    const words = [_][]const u8{ "assoc", "assoc_quantified" };
     for (words) |w| if (std.mem.eql(u8, rule, w)) return true;
     return false;
 }
@@ -589,7 +589,7 @@ test "underDirectory: a prefix must land on a separator" {
     try testing.expect(underDirectory("anything/at/all.b4m", "."));
 }
 
-test "slot classification: theory rules name a namespace, the assoc family lemma args" {
+test "slot classification: theory rules name a namespace, `assoc` a lemma arg" {
     try testing.expect(isTheoryRule("import"));
     try testing.expect(isTheoryRule("model"));
     try testing.expect(isTheoryRule("arithmetic"));
@@ -597,7 +597,9 @@ test "slot classification: theory rules name a namespace, the assoc family lemma
     try testing.expect(!isTheoryRule("specialize"));
     try testing.expect(!isTheoryRule("definition"));
     try testing.expect(isAssocRule("assoc"));
-    try testing.expect(isAssocRule("assoc_commut_quantified"));
+    try testing.expect(isAssocRule("assoc_quantified"));
+    // `assoc_commut` names no laws: it cites those named after its operator
+    try testing.expect(!isAssocRule("assoc_commut"));
     // `apply_at(t)` / `witness(t)` / `HEAD(t)` carry TERMS in their parens
     try testing.expect(!isAssocRule("apply_at"));
     try testing.expect(!isAssocRule("witness"));

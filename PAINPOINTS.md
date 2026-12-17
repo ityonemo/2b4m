@@ -236,20 +236,20 @@ concrete instance to drive the chain. Not a bug by the current design — worth 
 
 ## 14. `polynomial`'s hardcoded rules cite source-space formulas under a transfer
 
-The hardcoded rule set cites ring lemmas by well-known NAME with SOURCE-SPACE formulas, so
-under a transfer the cite claims a guard-free universal while the resolved theorem is
-relativized. The hardcoded set makes this a design question, not a one-line fix.
+The hardcoded rule set cites ring lemmas by well-known NAME with SOURCE-SPACE formulas, and
+`arithmetic`'s certificates do the same. Under a transfer through a GUARDED model the cited name
+resolves to the relativized law (`isInteger(n1) -> …`), which the guard-free claim does not match,
+so the step fails.
 
-`arithmetic`'s certificates do the same. The way through is to map the cited names at the ALIASES
-the source file writes, discharged by the target's unguarded facts; a `<-` at the theorem's own
-declaration is refused, one at an alias is not. `std/rational.b4m`'s
-`IntRatsAreInt` does this for `std/integer/divides.b4m`.
+A citation says where such steps take their laws instead:
+`[using model(M) src.thm arithmetic(integer <- rational) polynomial(integer <- rational)]` (GUIDE,
+`TACTIC: model`). `std/rational/` writes it on each transfer through `IntRatsAreInt` that has such steps.
 
-**Map every rule the tactic can cite, not the ones one run cites.** A certificate sorts summands
-by interned symbol index, which follows the schedule, so the same step may cite `addNegLeft` in
-one run and `addNegRight` in the next. A model missing one of them passes most `check`s and fails
-the rest. The rule names are the string literals in `Arithmetic.zig`'s `pushAdditiveElim` and in
-`polycanon.zig`.
+**The theory on the right of `<-` must state every rule the tactic can cite, not the ones one run
+cites.** A certificate sorts summands by interned symbol index, which follows the schedule, so the
+same step may cite `addNegLeft` in one run and `addNegRight` in the next. A theory missing one of
+them passes most `check`s and fails the rest. The rule names are the string literals in
+`Arithmetic.zig`'s `pushAdditiveElim` and in `polycanon.zig`.
 
 ## 15. A model target must be a SYMBOL or a `define`, not an inline expression
 
@@ -1819,3 +1819,21 @@ fixture AND a negative control, in `tests/cases/sorts/`.
 - **A FIXED-CONSTANT development is reachable only through a model nobody wrote** [ch6] — the
   model got written; see entry 26.
 
+## 64. Aliasing ℤ's `nonneg` makes `--fast` accept false claims about ℤ
+
+`arithmetic` takes a `nonneg` predicate in the proving file as a request to assume every variable of
+the sort nonnegative. ℕ means that; ℤ's `nonneg` is an ordinary predicate that negative integers fail.
+A file with `pred nonneg = integer.nonneg` therefore has
+`forall a: Int; nonneg(a) or lessThan(prev(ZERO), a)` accepted under `--fast`, though it is false at
+`a = -5`. Strict mode rejects it for want of a certificate. The assumption needs a sounder trigger
+than the name, such as a theory that proves `forall n; nonneg(n)`.
+
+## 65. `--fast` rejects an `import(…)` step inside a model transfer that strict accepts
+
+Under a model transfer, `--fast` compares an `[using import(ring) X]` step's claim in the target's
+space against the imported statement in the source's. `check --fast std/rational/examples.b4m`
+fails at `std/ring/integer-cut.b4m:649` (`negZero`: the two statements print alike, but their sorts
+are `Rat` and `Ring`), and `--fast-except model` on a file that transfers through
+`rational.IntRatsAreInt` fails at line 493 of the same file
+(`forall x: Rat; …` against `forall a: Ring; …`). Strict mode checks both files. `--fast` must
+never reject what strict certifies.

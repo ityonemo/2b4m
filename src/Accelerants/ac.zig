@@ -21,10 +21,10 @@ const Symbols = @import("symbols.zig").Symbols;
 
 /// Build the associativity / commutativity / swap triple for `op_sym` as HARDCODED rewrite
 /// shapes (no facts.lookup), appending to `rules`/`cites` in the order assoc, comm, swap. The
-/// cites name the well-known lemmas BARE (resolved in the proof's namespace by the generated
-/// schema's ProveTask + kernel-checked). Shapes:
+/// cites name the well-known lemmas in `qualifier`'s theory (`.none` = the proof's own namespace),
+/// where the generated schema's ProveTask resolves and the kernel checks them. Shapes:
 ///   assoc: f(f(a,b),c) = f(a,f(b,c));  comm: f(a,b) = f(b,a);  swap: f(x,f(y,r)) = f(y,f(x,r))
-pub fn pushACTriple(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.ArrayList(EqCert.RuleCite), op_sym: term.SymId, sort: term.SortId, assoc_name: []const u8, comm_name: []const u8, swap_name: []const u8, loc: u32) Error!void {
+pub fn pushACTriple(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.ArrayList(EqCert.RuleCite), op_sym: term.SymId, sort: term.SortId, assoc_name: []const u8, comm_name: []const u8, swap_name: []const u8, qualifier: StrId, loc: u32) Error!void {
     // assoc: f(f(a,b),c) = f(a,f(b,c))
     {
         const a = try freshACFvar(site, sort);
@@ -33,7 +33,7 @@ pub fn pushACTriple(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *st
         const binders = try site.ctx.arena.dupe(rewrite.Binder, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = b.name, .sort = sort }, .{ .fvar = cc.name, .sort = sort } });
         const lhs = try site.pool.addApp(.app, op_sym, &.{ try site.pool.addApp(.app, op_sym, &.{ a.t, b.t }), cc.t });
         const rhs = try site.pool.addApp(.app, op_sym, &.{ a.t, try site.pool.addApp(.app, op_sym, &.{ b.t, cc.t }) });
-        try pushHardcoded(site, rules, cites, binders, lhs, rhs, assoc_name, loc);
+        try pushHardcoded(site, rules, cites, binders, lhs, rhs, assoc_name, qualifier, loc);
     }
     // comm: f(a,b) = f(b,a)
     {
@@ -42,7 +42,7 @@ pub fn pushACTriple(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *st
         const binders = try site.ctx.arena.dupe(rewrite.Binder, &.{ .{ .fvar = a.name, .sort = sort }, .{ .fvar = b.name, .sort = sort } });
         const lhs = try site.pool.addApp(.app, op_sym, &.{ a.t, b.t });
         const rhs = try site.pool.addApp(.app, op_sym, &.{ b.t, a.t });
-        try pushHardcoded(site, rules, cites, binders, lhs, rhs, comm_name, loc);
+        try pushHardcoded(site, rules, cites, binders, lhs, rhs, comm_name, qualifier, loc);
     }
     // swap: f(x,f(y,r)) = f(y,f(x,r))
     {
@@ -52,7 +52,7 @@ pub fn pushACTriple(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *st
         const binders = try site.ctx.arena.dupe(rewrite.Binder, &.{ .{ .fvar = x.name, .sort = sort }, .{ .fvar = y.name, .sort = sort }, .{ .fvar = r.name, .sort = sort } });
         const lhs = try site.pool.addApp(.app, op_sym, &.{ x.t, try site.pool.addApp(.app, op_sym, &.{ y.t, r.t }) });
         const rhs = try site.pool.addApp(.app, op_sym, &.{ y.t, try site.pool.addApp(.app, op_sym, &.{ x.t, r.t }) });
-        try pushHardcoded(site, rules, cites, binders, lhs, rhs, swap_name, loc);
+        try pushHardcoded(site, rules, cites, binders, lhs, rhs, swap_name, qualifier, loc);
     }
 }
 
@@ -62,9 +62,9 @@ pub fn freshACFvar(site: *Site, sort: term.SortId) Error!struct { name: StrId, t
     return .{ .name = name, .t = try site.pool.add(.{ .fvar = .{ .name = name, .sort = sort } }) };
 }
 
-/// Append one hardcoded rule (binders + lhs/rhs + its ∀-quantified formula) with a BARE cite
-/// naming `name_text` (resolved by the generated ProveTask).
-pub fn pushHardcoded(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.ArrayList(EqCert.RuleCite), binders: []const rewrite.Binder, lhs: TermId, rhs: TermId, name_text: []const u8, loc: u32) Error!void {
+/// Append one hardcoded rule (binders + lhs/rhs + its ∀-quantified formula) with a cite
+/// naming `name_text` in `qualifier`'s theory (resolved by the generated ProveTask).
+pub fn pushHardcoded(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *std.ArrayList(EqCert.RuleCite), binders: []const rewrite.Binder, lhs: TermId, rhs: TermId, name_text: []const u8, qualifier: StrId, loc: u32) Error!void {
     // ∀-quantify eq(lhs,rhs) over binders, outermost = binders[0] (matches emitInstance).
     var formula = try site.pool.add(.{ .eq = .{ .lhs = lhs, .rhs = rhs } });
     var i = binders.len;
@@ -79,7 +79,7 @@ pub fn pushHardcoded(site: *Site, rules: *std.ArrayList(rewrite.Rule), cites: *s
         .global = .{
             // stamp the call-site loc so a "reference not found" on the emitted cite points at the
             // `assoc_commut` step, not 1:1.
-            .head = .{ .tag = .identifier, .start = loc, .end = loc, .name = name, .qualifier = .none },
+            .head = .{ .tag = .identifier, .start = loc, .end = loc, .name = name, .qualifier = qualifier },
         },
     });
 }

@@ -434,6 +434,11 @@ pub const Step = struct {
         definition_arm: ?usize = null,
         /// the `N` of `definition(N)`; null where the arm is 0 by being left out
         definition_number: ?Token = null,
+        /// `[using model(M) src.thm arithmetic(A <- B) …]`: steps of `tactic` about
+        /// `source`'s sort, in the transfer and the lemmas it re-proves, cite `target`'s laws.
+        substitutions: []const Substitution = &.{},
+
+        pub const Substitution = struct { tactic: Token, source: Token, target: Token };
 
         pub const Kind = enum { by, using };
         pub const SchemaForm = enum { head, parenthesized };
@@ -479,6 +484,11 @@ pub const Step = struct {
                     .at = r.start,
                 });
             }
+
+            for (self.substitutions) |s| try words.append(arena, .{
+                .text = try std.mem.concat(arena, u8, &.{ out.spelling(s.tactic), "(", out.spelling(s.source), " <- ", out.spelling(s.target), ")" }),
+                .at = s.tactic.start,
+            });
 
             for (words.items, 0..) |word, i| {
                 const tail: usize = if (i + 1 == words.items.len) 1 else 0;

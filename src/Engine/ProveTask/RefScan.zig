@@ -44,6 +44,8 @@ pub const Ref = struct {
     domain: Domain,
     /// source offset of the referencing token (for diagnostics)
     loc: u32,
+    /// the file `loc` indexes; null = the file being scanned
+    loc_file: ?InternPool.Index = null,
 
     pub const Domain = enum {
         /// an axiom/theorem citation — resolved via FactKV (a ProveTask produces it)
@@ -74,6 +76,8 @@ schema_params: []const StrId = &.{},
 /// clause variable. Null = every inferred binder reads as a variable (standalone scans).
 ctx: ?*const Context = null,
 file: InternPool.Index = .none,
+/// the file the scanned tokens' offsets index, when it is not `file` (a generated proof)
+loc_file: ?InternPool.Index = null,
 
 out: std.ArrayList(Ref) = .empty,
 seen: std.AutoHashMapUnmanaged(SeenKey, void) = .empty,
@@ -325,7 +329,9 @@ fn add(self: *Scanner, ref: Ref) Allocator.Error!void {
     const key = SeenKey{ .ns = ref.ns orelse .none, .name = ref.name, .domain = ref.domain };
     const gop = try self.seen.getOrPut(self.arena, key);
     if (gop.found_existing) return;
-    try self.out.append(self.arena, ref);
+    var located = ref;
+    if (located.loc_file == null) located.loc_file = self.loc_file;
+    try self.out.append(self.arena, located);
 }
 
 // --- tests ----------------------------------------------------------------------------

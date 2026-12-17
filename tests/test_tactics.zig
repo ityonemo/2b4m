@@ -350,6 +350,24 @@ pub fn addTests(
     // kernel-checked, no taint.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_source.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded.b4m" });
+
+    // `arithmetic(A <- B)` on a model citation: steps about A's sort cite B's laws, at any depth;
+    // a step about another sort keeps its own.
+    ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut.b4m" });
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut_missing_bad.b4m" }, "IntRatsAreInt@assoc_commut");
+    // strict only: `--fast` admits the transfer by its statement, which is true
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_missing_bad.b4m" }, "step claims 'forall b1: Rat; forall b2: Rat; forall b3: Rat; add(add(b1, b2), b3) = add(b1, add(b2, b3))' but the theorem derives 'forall n1: Rat; isInteger(n1) ->");
+    for ([_][2][]const u8{
+        .{ "tests/cases/model/substitute/substitute_wrong_sort_bad.b4m", "the model sends 'Int' to 'Rat', but 'peano' is about 'Nat'" },
+        .{ "tests/cases/model/substitute/substitute_twice_bad.b4m", "`arithmetic` steps about 'Int' are already substituted in this citation" },
+        .{ "tests/cases/model/substitute/substitute_other_tactic_bad.b4m", "a model citation ends in `arithmetic(A <- B)`, `polynomial(A <- B)` or `assoc_commut(A <- B)` entries; 'simplify' is none of them" },
+    }) |case| {
+        ctx.failContains(&.{ "check", case[0] }, case[1]);
+        ctx.failContains(&.{ "check", "--fast", case[0] }, case[1]);
+    }
+    // strict only: `--fast` admits the transfer without walking it, so no step is seen at all
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_unused_bad.b4m" }, "no `polynomial` step of this transfer is about the sort of 'integer'; drop the substitution");
     // clean-error boundary: a guarded transfer whose proof instantiates at a term
     // with no closure fact in scope fails with an actionable message (the graceful
     // fallback point for future author-supplied obligations).
@@ -896,13 +914,13 @@ pub fn addTests(
     // ac on different multisets reports the mismatch (emits kernel steps, not accelerated)
     ctx.fail(&.{ "check", "tests/cases/tactics/ac/ac_bad.b4m" }, "tests/cases/tactics/ac/ac_bad.b4m:21:20: error: assoc_commut: sides have different summands: 'add(b, add(a, a))' vs 'add(b, a)'\n");
 
-    // assoc_commut(assoc, comm, swap): the explicit-triple form on a CUSTOM
-    // operator (emits kernel steps — the triple is kernel-checked).
+    // `assoc_commut` on a CUSTOM operator cites the laws named after it (emits kernel steps; the
+    // laws are kernel-checked).
     ctx.okSilent(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_custom.b4m" });
 
-    // no partials: 1 or 2 args is an error (either bare or exactly three). (Column 12: the
-    // rule word sits after `[using `.)
-    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m" }, "tests/cases/tactics/assoc/assoc_commut_bad_arity.b4m:20:12: error: assoc_commut takes either no arguments (well-known add/mul) or exactly three (assoc, comm, swap); got 2\n");
+    // `assoc_commut` names no laws: an argument is a located error. (Column 12: the rule word sits
+    // after `[using `.)
+    ctx.fail(&.{ "check", "tests/cases/tactics/assoc/assoc_commut_args_bad.b4m" }, "tests/cases/tactics/assoc/assoc_commut_args_bad.b4m:20:12: error: assoc_commut takes no arguments: it cites the laws named after the operator it reorders\n");
 
     // the bare assoc_commut form on a thin theory (no AC lemmas): it EMITS the certificate
     // citing the well-known AC triple by name (no produce-time lookup); the generated schema's
@@ -1159,6 +1177,18 @@ pub fn addTests(
     // pair cancels (bubbled to the tail so addNeg matches an innermost subterm).
     ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_cert_opaque_leaf.b4m" });
 
+    // Two carriers sharing operator names: the step reasons over the sort its conclusion is about.
+    // Another sort's namesakes are opaque, and a claim about that sort is never read as one about ℤ.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_other_sort_leaf.b4m" });
+    for ([_][]const []const u8{
+        &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_other_sort_quantifier_bad.b4m" },
+        &.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_other_sort_quantifier_bad.b4m" },
+    }) |args| ctx.failContains(args, "arithmetic: false at a := 0, exists v: Other; v != u := false");
+    for ([_][]const []const u8{
+        &.{ "check", "tests/cases/tactics/arithmetic/arithmetic_other_sort_order_bad.b4m" },
+        &.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_other_sort_order_bad.b4m" },
+    }) |args| ctx.failContains(args, "arithmetic: the goal is about 'Other', but 'integer' is a theory of 'Int'");
+
     // Cooper-replay layer 2 (witness direction): a `forall x; exists y; …`
     // goal with a period-1 Cooper trace elaborates fully — the cooper link
     // picks a boundary witness and emits witness over an or-intro arm.
@@ -1198,7 +1228,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/cooper/cooper_gap.b4m" });
 
     // negative ℤ witness: `exists y; x = succ(y)` certifies STRICT with y = prev(x)
-    // (built as a prev-tower, discharged via succPrev) — a witness the ℕ-only
+    // (built as a prev-tower, discharged via succOfPrevIsIdentity) — a witness the ℕ-only
     // succ-tower builder could not construct.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/cooper/cooper_negative_witness.b4m" });
 

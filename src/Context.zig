@@ -180,6 +180,10 @@ ast_index: std.AutoHashMapUnmanaged(DeclKey, *const ast.Decl) = .empty,
 /// `registerDecl`, keep-first). The debug reprint (`2b4m debug accelerant`) locates a step's
 /// synthetic through this; the engine itself resolves synthetics by NAME via `ast_index`.
 synthetic_at: std.AutoHashMapUnmanaged(SyntheticKey, DeclKey) = .empty,
+/// Every `word(A <- B)` substitution written in a citation the run demanded, and the ones some step
+/// used (guarded by `side_lock`). `reportUnusedSubstitutions` compares the two.
+substitutions_written: std.AutoArrayHashMapUnmanaged(WrittenAt, WrittenSubstitution) = .empty,
+substitutions_used: std.AutoHashMapUnmanaged(InternPool.SubstitutionId, void) = .empty,
 /// The NAMES of every synthetic decl (`registerSynthetic`), so a task can ask "am I checking
 /// generated proof?" — `--perf` counts such work as synthetic. A synthetic name carries a
 /// `{hash}` no source identifier can spell, so a name alone settles it. Guarded by `ast_lock`.
@@ -491,18 +495,17 @@ pub fn declOf(self: *const Context, file: FileId, name: InternPool.StrId) ?*cons
     return self.ast_index.get(.{ .file = file, .name = name });
 }
 
-/// Record that the step at `loc` in `file`, proving in `model`, produced the synthetic decl
-/// registered as `name` (keep-first WITHIN a space: a step produces its synthetic once per
+/// Record that the step at `loc` in `file`, proving in `model`, produced the synthetic `decl` (keep-first WITHIN a space: a step produces its synthetic once per
 /// space, and re-proving the same space is deterministic, so the first stays the answer).
-pub fn registerSynthetic(self: *Context, file: FileId, loc: u32, model: InternPool.Index, name: InternPool.StrId) std.mem.Allocator.Error!void {
+pub fn registerSynthetic(self: *Context, file: FileId, loc: u32, model: InternPool.Index, decl: DeclKey) std.mem.Allocator.Error!void {
     self.ast_lock.lock();
     defer self.ast_lock.unlock();
     const gop = try self.synthetic_at.getOrPut(self.arena, .{ .file = file, .loc = loc, .model = model });
     if (!gop.found_existing) {
-        gop.value_ptr.* = .{ .file = file, .name = name };
+        gop.value_ptr.* = decl;
         @import("perf.zig").bump(.synthetics_registered);
     }
-    try self.synthetic_names.put(self.arena, name, {});
+    try self.synthetic_names.put(self.arena, decl.name, {});
 }
 
 /// Is `name` a synthetic decl (one an accelerant generated)? See `synthetic_names`.
@@ -858,6 +861,7 @@ pub fn loadRoots(self: *Context, roots: []const Root) !FileId {
     self.root_file = self.root_files.items[0];
     try eng.runWorkers(self.verify.effectiveWorkers());
     try self.reportWedge(&eng);
+    try self.reportUnusedSubstitutions();
     // AFTER quiescence: whatever is still `pending` was declared and never demanded. Suppressed
     // under a SINGLE-THEOREM check, where only the named root was ever a demand source — a
     // narrow check must not report file-wide hygiene it had no chance to exercise.
@@ -935,6 +939,35 @@ fn collectCited(
             for (b.arms) |arm| try collectCited(arena, out, arm.steps);
         },
     };
+}
+
+const WrittenAt = struct { file: u32, loc: u32, id: InternPool.SubstitutionId };
+pub const WrittenSubstitution = struct { id: InternPool.SubstitutionId, file: u32, loc: u32, tactic: []const u8, source: []const u8 };
+
+/// Note one entry of a citation's `word(A <- B)` substitutions. Idempotent: a step is re-read on every resume.
+pub fn writeSubstitution(self: *Context, s: WrittenSubstitution) std.mem.Allocator.Error!void {
+    self.side_lock.lock();
+    defer self.side_lock.unlock();
+    try self.substitutions_written.put(self.arena, .{ .file = s.file, .loc = s.loc, .id = s.id }, s);
+}
+
+/// Note that a step took its laws from entry `id`.
+pub fn useSubstitution(self: *Context, id: InternPool.SubstitutionId) std.mem.Allocator.Error!void {
+    self.side_lock.lock();
+    defer self.side_lock.unlock();
+    try self.substitutions_used.put(self.arena, id, {});
+}
+
+/// A substitution no step used says something false about the theorem it is written on. Asked once
+/// the run is quiescent, and only of a run whose proofs all finished and whose transfers were walked:
+/// a failed proof may have stopped short of the step, and `--fast` admits a transfer unwalked.
+fn reportUnusedSubstitutions(self: *Context) !void {
+    if (self.verify.trusts(.model)) return;
+    if (self.sink.list.items.len != 0) return;
+    for (self.substitutions_written.values()) |s| {
+        if (self.substitutions_used.contains(s.id)) continue;
+        try self.sink.add(s.file, s.loc, "no `{s}` step of this transfer is about the sort of '{s}'; drop the substitution", .{ s.tactic, s.source });
+    }
 }
 
 /// THE UNCITED-LEMMA CHECK, as a demand-graph query: every lemma still `pending` after the

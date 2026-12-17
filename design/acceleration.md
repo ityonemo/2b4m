@@ -83,7 +83,7 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 | `simplify` (+`_q`) | cited rule STATEMENTS (via `elaborateFactStatement`, no ProveTask); rule orientation; **both sides normalized to a shared normal form** | the `EqCert` join certificate |
 | `polynomial` (+`_q`) | goal has add/mul structure; ring vocabulary completion (`completePolyOps`, demanded in the read pass); **both sides canonicalized to one form** | `finishReorder`'s certificate |
 | `assoc` (+`_q`) | the lemma ARGUMENT's statement and its `f(f(a,b),c) = f(a,f(b,c))` shape; **both sides right-nested to one normal form** | `finishReorder`'s certificate |
-| `assoc_commut` (+`_q`) | arg count (0 or 3); cited rule statements; distribution pre-pass; **both sides sorted to the same summand multiset** | `finishReorder`'s certificate |
+| `assoc_commut` (+`_q`) | no arguments; where its laws are; cited rule statements; distribution pre-pass; **both sides sorted to the same summand multiset** | `finishReorder`'s certificate |
 | `tautology` | premise step resolution; **`smt.tautology` — the goal is a propositional consequence** | the `TautAst` certificate |
 | `quantifier_negation` | premise step resolution; **the whole check — the premise is one of the four De Morgan shapes AND the goal is the dual that shape licenses** (a term-id comparison, so alpha) | emitting the move's skeleton. The decision is TOTAL, so nothing a strict run would reject is admitted here: both modes refuse with the same diagnostic |
 | `chain` | goal is an equation; ≥1 cited equation; each equation's statement and eq-shape; **the BFS connects the goal's two sides** | the path's rewrite-step certificate |
