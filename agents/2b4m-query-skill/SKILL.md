@@ -149,7 +149,7 @@ elaboration.
 The **trust-entry audit**: per proof, every step whose rule is one of the decision
 tactics `arithmetic`, `tautology`, `polynomial`, `assoc_commut`, `assoc`, `extensionality`
 (and the `_quantified` forms of the last three), flagged at its `file:line:col`. It does NOT
-flag `specialize`, `chain`, `simplify`, `quantifier_negation`, `model` or `import`, which
+flag `specialize`, `chain`, `simplify`, `quantifier_negation`, `model` or `theory`, which
 `--fast` also trusts, so a clean report is not a guarantee: plain `check` is what proves
 every step through a kernel certificate.
 (It lives under `2b4m debug`, not `2b4m query` — see `2b4m debug accelerant` for the

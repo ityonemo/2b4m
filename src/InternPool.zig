@@ -146,10 +146,10 @@ pub const RuleStr = enum(u32) {
     /// `axiom`/`theorem` are being DEPRECATED in favor of `cite` (corpus migration TBD);
     /// they remain as equals meanwhile.
     cite,
-    /// IMPORTED-THEOREM citation accelerant (`[using import(I) thm]`): cite a theorem from
+    /// IMPORTED-THEOREM citation accelerant (`[using theory(I) thm]`): cite a theorem from
     /// import `I`'s file as a cross-file transfer — the explicit accelerant seam at the file
     /// boundary (a `--fast`/strict trust boundary later), mirroring `model(M)`. `using`-side.
-    import,
+    theory,
     /// DEFINITION citation (`[by definition p]`, `[by definition(N) f]`): cite a clause
     /// axiom emitted by a definition block (`pred p(x: T): …` / `oper f(…) => U: …`). A
     /// kernel fact citation like `cite` — nothing is generated, the kernel re-checks the
@@ -178,7 +178,7 @@ pub const RuleStr = enum(u32) {
     /// InternPool free of an AST import — the parser maps it to `ast.Step.Claim.Kind`.)
     pub fn keyword(self: RuleStr) enum { by, using } {
         return switch (self) {
-            .instantiation, .model, .import => .using,
+            .instantiation, .model, .theory => .using,
             else => .by,
         };
     }

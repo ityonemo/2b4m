@@ -293,7 +293,7 @@ All five alias kinds accept a nonexistent target.
 
 **THE RULING: do not fix it by parsing at the import.** Racking a ParseTask per `theory`
 declaration works and was nearly built — it makes every reachable file parsed by quiescence,
-reducing the member check to a `declOf` lookup. It is still wrong: `[using import(I) thm]`
+reducing the member check to a `declOf` lookup. It is still wrong: `[using theory(I) thm]`
 exists so a proof pulls in exactly the facts it NAMES instead of traversing the file tree.
 Parsing at every import makes each of std's ~1500 `theory` declarations a traversal root and
 trades that property away for a narrow class of authoring error.
@@ -336,7 +336,7 @@ reached only through its mangled clause name, which `[by definition(N) p]` forms
 `definition`.
 
 Workaround: cite the clause directly with `[by definition(0) p]` (same file) or
-`[using import(I) definition(0) p]` (across a file boundary) and `apply_at` that, or keep the
+`[using theory(I) definition(0) p]` (across a file boundary) and `apply_at` that, or keep the
 `cite`/`apply_at`/`modus_ponens` tower. Four such towers in
 `examples/music-of-primes/trace-formula/trace-formula.b4m` could not be collapsed for this
 reason, where seven citing holes and theorems collapsed to one `specialize` each.
@@ -396,24 +396,24 @@ and can never land under a negation.
 This is therefore a hazard for HAND-WRITTEN preds only, and the fix is small: reject a clause
 whose body mentions the defined predicate negatively.
 
-## 17b. `specialize` cannot compose with `import(I)` — the trust seam's biggest hole
+## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
 
-`[using import(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
+`[using theory(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
 **trust seam** and the ONE way to cite an imported fact; a qualified `[by cite lib.thm]` is an
 error.
 
-But `specialize` takes no `import(...)` form, and its HEAD may still be qualified.
-`[using specialize import(src) unitLeft(UNIT)]` is a parse error (`expected ']', got '('`),
+But `specialize` takes no `theory(...)` form, and its HEAD may still be qualified.
+`[using specialize theory(src) unitLeft(UNIT)]` is a parse error (`expected ']', got '('`),
 while `[using specialize src.unitLeft(UNIT)]` checks — so an imported `forall` theorem needed at
 concrete arguments is cited off the seam, through the one qualified form the import rule did
 not close.
 
 **Measured:** ~2000 `using specialize` steps in `std`/`aata` name a QUALIFIED (cross-file)
-head, against ~3600 uses of `using import(`. So over a third of cross-file citation bypasses the
+head, against ~3600 uses of `using theory(`. So over a third of cross-file citation bypasses the
 seam, for the one reason the seam most wants to cover — the step is mechanical, so `--fast`
 could trust it as a unit but instead re-checks each one.
 
-The fix is additive: accept `import(I)` as a prefix on `specialize`'s head, resolving through
+The fix is additive: accept `theory(I)` as a prefix on `specialize`'s head, resolving through
 `I`'s namespace exactly as the `import` tactic does, and mint the same seam. Nothing about the
 specialization changes; only which trust record it carries.
 
@@ -644,7 +644,7 @@ rather than anything in the proof.
 - **`unpack` is `unpack v: Sort from step`**, not `unpack step as v`.
 - **A DECLARED nullary `oper` takes no parens; a nullary `pred` does**, and so does a nullary
   `oper` DEFINED by an implicit clause (entry 50).
-- **`import(X) law` yields the whole UNIVERSAL**, so every use at concrete arguments needs a
+- **`theory(X) law` yields the whole UNIVERSAL**, so every use at concrete arguments needs a
   `specialize` on top. Easy to forget because the citation reads like the instance.
 - **Associativity orientation:** `mulIsAssociative` gives `(ab)c = a(bc)`; half of uses want
   the mirror and need `symmetry`. Cheap individually, frequent in aggregate.
@@ -954,7 +954,7 @@ by the FULL corpus check catching a break the sweep's own per-file discipline co
    `> NB: This theorem exists in std in 'path:line:name'` cross-reference from an `aata/*.md`
    literate translation — it caught the majority of restorations (6+ of the confirmed cases).
    But it is not the ONLY shape: `std/rational/integer-product.b4m` cited
-   `std/rational/polynomial.b4m`'s `addRatPolyCoeff` via `[using import(qpoly) addRatPolyCoeff]`,
+   `std/rational/polynomial.b4m`'s `addRatPolyCoeff` via `[using theory(qpoly) addRatPolyCoeff]`,
    invisible to any check scoped to the declaring file alone — only the full `check std
    --library` sweep surfaced it, as `reference not found`.
 
@@ -972,7 +972,7 @@ end: run it after EVERY file's batch of deletions, not after the whole sweep.
 zero-citation theorem, check (a) the file's own header for an enumerated/headline promise naming
 it, (b) whether its comment reads as a definition-exerciser rather than a deliverable, and (c)
 the FULL corpus (not just the declaring file) for both a prose cross-reference and a real
-`using import(...)`/`using model(...)` citation. Then run the real checker on the file
+`using theory(...)`/`using model(...)` citation. Then run the real checker on the file
 immediately — never batch several files' deletions before checking any of them.
 
 **TWO OF THE THREE FAILURE MODES NOW HAVE TOOLS, and the third has a keyword — but the corpus
@@ -980,7 +980,7 @@ has not been swept, so this entry stands.**
 
 - **Mode 3 (a hidden cross-file citer) IS SOLVED.** `2b4m query cites <file|dir>` reports every
   citer of an export AT ITS STEP, across the whole corpus in under a second, and sees the
-  `using import(...)` and `model` `<-` routes a per-file grep cannot. The fourth procedural
+  `using theory(...)` and `model` `<-` routes a per-file grep cannot. The fourth procedural
   lesson — that `grep -c` on a name is unreliable — is answered by the same command.
 - **Mode 2 (the axiom-exerciser) HAS A REMEDY, APPLIED.** `exercise` is a declaration that a file
   check runs but nothing may cite, so an exerciser declared that way is not indistinguishable from
@@ -1161,7 +1161,7 @@ family already has for a different case, and it would have been correct here.
 ```2b4m
 @gap-characterization |
   forall a, b: Nat; peano.lessOrEqual(a, b) iff (exists d: Nat; peano.add(a, d) = b)
-  [using import(peano_order) lessOrEqualIsGapExistential]
+  [using theory(peano_order) lessOrEqualIsGapExistential]
 ```
 
 then `witness` the gap, `equiv_converse`, `modus_ponens`. Four steps for what should be one —
@@ -1179,10 +1179,10 @@ since `n <= n + g` is the canonical Presburger example.
 has yet hit it on a move that mattered, and the entry exists so the next person who does has the
 reasoning rather than rediscovering it.
 
-`move` localizes everything naming the DESTINATION — `[using import(D) f]` becomes
+`move` localizes everything naming the DESTINATION — `[using theory(D) f]` becomes
 `[by cite f]`, and a theory selector `[using polynomial(D)]` loses its parenthetical, since a
 file spells its own theory bare and cannot import itself. What it leaves alone is an
-`import(X)` for any OTHER theory: if the destination aliases `X` under a different name, or
+`theory(X)` for any OTHER theory: if the destination aliases `X` under a different name, or
 does not import it at all, the moved proof arrives citing a name that does not resolve there.
 
 **Not silent.** The gate reverts BOTH files with the checker's own diagnostic naming the
@@ -1255,7 +1255,7 @@ rather than varying the surface. A reproducer that does fail: in
 
 **THE SYMPTOM.** A model block maps a source file's alias (`src.Value: Complex`) and transfers
 a theorem whose proof cites a fact from a namespace the block never mentions — here
-`[using import(series) aPartialSumAppendsTheNextTerm]`, ℝ's series layer. The rejection is:
+`[using theory(series) aPartialSumAppendsTheNextTerm]`, ℝ's series layer. The rejection is:
 
     step claims 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
     but the axiom derives 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
@@ -1267,7 +1267,7 @@ entity maps to itself — but `InternPool.sortName` (`src/InternPool.zig`) print
 `name` StrId with no namespace, so the reader is shown a tautology and told it failed.
 
 **THE MECHANISM, which is correct.** A transfer re-proves the SOURCE BODY under the overlay.
-Every fact that body reaches — by `import(X)`, by a tactic's certificate (`polynomial(real)`
+Every fact that body reaches — by `theory(X)`, by a tactic's certificate (`polynomial(real)`
 cites `real.mulZeroRight`), by a nested `model(...)` step — resolves in its own namespace, and
 if the block has no `<-` for it, the cite arrives in source terms. The rule is: **a model block
 must span every namespace the re-proof reaches, not only the one the mapped alias lives in.**
@@ -1717,7 +1717,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   FIXED: a model mapping a source symbol to a qualified, parameterized `define` in a third file
   checks both rooted at the model's file and through an importer that re-proves the transfer.
 - **`--fast` rejected two definition-block forms strict accepts** [52] — both FIXED
-  (`definition_consistency` admits under `--fast`; `[using import(I) definition(N) f]` forms the
+  (`definition_consistency` admits under `--fast`; `[using theory(I) definition(N) f]` forms the
   clause name on both `--fast` admit paths), gated by the definition fixtures under `--fast`.
 
 - **A MODEL-TRANSFERRED schema's predicate argument could not CAPTURE a local binder**
@@ -1828,9 +1828,9 @@ A file with `pred nonneg = integer.nonneg` therefore has
 `a = -5`. Strict mode rejects it for want of a certificate. The assumption needs a sounder trigger
 than the name, such as a theory that proves `forall n; nonneg(n)`.
 
-## 65. `--fast` rejects an `import(…)` step inside a model transfer that strict accepts
+## 65. `--fast` rejects an `theory(…)` step inside a model transfer that strict accepts
 
-Under a model transfer, `--fast` compares an `[using import(ring) X]` step's claim in the target's
+Under a model transfer, `--fast` compares an `[using theory(ring) X]` step's claim in the target's
 space against the imported statement in the source's. `check --fast std/rational/examples.b4m`
 fails at `std/ring/integer-cut.b4m:649` (`negZero`: the two statements print alike, but their sorts
 are `Rat` and `Ring`), and `--fast-except model` on a file that transfers through

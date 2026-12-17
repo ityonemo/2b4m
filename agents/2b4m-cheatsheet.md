@@ -56,7 +56,7 @@ operator that does not obey its namesake's laws, a local alias colliding with a 
 theory's — and `--fast` cannot notice, because noticing is the certificate's job.
 
 **Where the boundary falls for each word is catalogued in `design/acceleration.md`** — "Where the
-`--fast` trust boundary falls, per word" (kept vs dropped, per `using` word). Two residuals worth carrying in head: `import` under `--fast` never demands the cited
+`--fast` trust boundary falls, per word" (kept vs dropped, per `using` word). Two residuals worth carrying in head: `theory` under `--fast` never demands the cited
 proof, so a broken imported proof passes `--fast`; and `model` keeps the statement α-match but drops the
 per-axiom obligation-coverage check, so a partial model passes `--fast` and fails strict.
 
@@ -188,7 +188,7 @@ paper over with a green line. Both say "no check run" so silence isn't read as a
 
 - **`delete-lemma` is LEMMAS ONLY, and that is a soundness property.** A lemma is file-local by
   language rule, so a single-file search is COMPLETE; a `theorem` is reachable by qualified name,
-  `using import`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's
+  `using theory`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's
   generated proof (spelled by no source token), so one is refused outright with `edit local` named
   as the first step. The search reads the AST's CITATION SLOTS, so a step label or `fix` binder
   spelled like the lemma is not a citer.
@@ -198,7 +198,7 @@ paper over with a green line. Both say "no check run" so silence isn't read as a
   check (a discharge always cites its block).
 - **`move` is for the probe-then-relocate workflow** — work a theorem out in a scratch file, then
   move it into the `std` file that owns it. It carries the leading comment and the `intheory`
-  entry, and rewrites `import(destination) f` into `by cite f` since that fact is local on
+  entry, and rewrites `theory(destination) f` into `by cite f` since that fact is local on
   arrival. It REFUSES when something staying behind cites the mover (that needs a new import,
   which is a judgement call), checks BOTH files, and reverts BOTH on failure.
 - **`export`/`local` are idempotent and have ONE failure: a name that isn't declared.** So
@@ -358,7 +358,7 @@ qed
 ```
 
 - Every step is `@label | <formula> [<keyword> <rule> <refs>]` (label, formula, justification — the formula and `[…]` indented two spaces under the label). Blocks nest two spaces.
-- **TWO justification keywords**: `[by <rule> …]` for KERNEL PRIMITIVES (pure inference, always kernel-checked — the whole proof-rule table below); `[using <name> …]` for ACCELERANTS + `instantiation` + `model`/`import` (engine proof-generation). The parser ENFORCES the split: `by` on an accelerant, or `using` on a primitive, is a hard parse error. `--fast` can trust MOST `using` words (accelerants + `model`/`import`), but NOT `instantiation`: an instantiation's content is the schema body's proof at the args — the per-instance proof is the only soundness gate, so it is ALWAYS kernel-checked even under `--fast` (#93).
+- **TWO justification keywords**: `[by <rule> …]` for KERNEL PRIMITIVES (pure inference, always kernel-checked — the whole proof-rule table below); `[using <name> …]` for ACCELERANTS + `instantiation` + `model`/`theory` (engine proof-generation). The parser ENFORCES the split: `by` on an accelerant, or `using` on a primitive, is a hard parse error. `--fast` can trust MOST `using` words (accelerants + `model`/`theory`), but NOT `instantiation`: an instantiation's content is the schema body's proof at the args — the per-instance proof is the only soundness gate, so it is ALWAYS kernel-checked even under `--fast` (#93).
 - A `fix x: S { … }` block generalizes; a SEPARATE `generalize <block-label>` step discharges it (the block is not itself the universal). Same for `assume F { … }` + `discharge`.
 - Inside an `assume F { … }` block, restate the assumption with `[by hypothesis <block-label>]`. Inside a `fix h: H` (refined sort), get its guard `inH(h)` with `[by predicate <block-label>]`.
 - **THERE IS NO STEP-LEVEL PLACEHOLDER — no `sorry`, and `[by hole]` is a parse error.**
@@ -426,9 +426,9 @@ qed
 All of these take the `using` keyword: `[using simplify …]`, `[using specialize HEAD(args) …]`,
 `[using instantiation NAME(args) refs…]` (monomorphize a schema; refs discharge its leading
 antecedents), `[using model(M) src.thm]` (transfer a source theorem through model M),
-`[using import(I) thm]` (cite a fact — axiom or theorem — from import I's file — the ONLY cross-file
+`[using theory(I) thm]` (cite a fact — axiom or theorem — from import I's file — the ONLY cross-file
 citation; a qualified `[by cite I.thm]` is an error. Use
-`import(I)` across a file boundary, `by cite` for a same-file fact).
+`theory(I)` across a file boundary, `by cite` for a same-file fact).
 
 - `simplify` — equational rewriting to a shared normal form (always emits kernel steps).
 - `assoc_commut` / `assoc_commut_quantified` — reorder an A/C sum by the laws named after its operator, `<op>IsAssociative`/`<op>IsCommutative`/`<op>LeftSwap`, in the file the step spells it in or down that spelling's alias chain; it takes no arguments, so a custom operator states its laws under those names; `_quantified` peels a `forall` prefix.
@@ -536,7 +536,7 @@ A recurring wrong assumption, imported from Python, is that `theory` dumps names
 - **A theory declaration nothing cites is a hard ERROR.** `check` fails with
   `theory 'X' (path) is never used — cite it, or remove it if the path is wrong`. The check is PARSE-TIME and purely
   syntactic: an import counts as used iff some token writes it as a qualifier (`X.name`) or
-  names it as a theory/citation argument (`using import(X) thm`, `using model(X) …`,
+  names it as a theory/citation argument (`using theory(X) thm`, `using model(X) …`,
   `arithmetic(X)`). Nothing else marks it — a mention in PROSE or a comment does not, and in
   a literate `.md` a sentence ending "…is a group." is not a use of `theory group`.
   **Why it exists:** resolution is DEMAND-DRIVEN, so an import nothing happens to cite was

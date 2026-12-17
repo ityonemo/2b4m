@@ -25,7 +25,7 @@ const std = @import("std");
 pub const Word = enum {
     // engine words (`instantiation` is NOT here — it is never trustable; see the module doc)
     model,
-    import,
+    theory,
     // accelerant tactics (base + independent _quantified)
     simplify,
     simplify_quantified,
@@ -63,7 +63,7 @@ pub const Word = enum {
     pub fn engine() Set {
         var s = Set.initEmpty();
         s.insert(.model);
-        s.insert(.import);
+        s.insert(.theory);
         return s;
     }
 
@@ -250,7 +250,7 @@ pub fn trusts(self: *const Verify, word: Word) bool {
 test "group words expand" {
     const testing = std.testing;
     try testing.expect(Word.parse("engine").?.contains(.model));
-    try testing.expect(Word.parse("engine").?.contains(.import));
+    try testing.expect(Word.parse("engine").?.contains(.theory));
     try testing.expect(!Word.parse("engine").?.contains(.polynomial));
     const pa = Word.parse("polynomial_all").?;
     try testing.expect(pa.contains(.polynomial));

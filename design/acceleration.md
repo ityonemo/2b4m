@@ -24,8 +24,8 @@ The trust is disclosed, never silent:
   verdict alone is accepted only under `--fast` (which then discloses it under a loud
   accelerated banner).
 
-A cross-file `import` citation is itself a `using` word: under `--fast` (or
-`--fast-only import`) the citation is *admitted* by matching the cited
+A cross-file `theory` citation is itself a `using` word: under `--fast` (or
+`--fast-only theory`) the citation is *admitted* by matching the cited
 statement, disclosed alongside any accelerant admissions. This trusts the cited
 STATEMENT: the citation does not demand the proof behind it, so a broken proof in the
 imported file passes until a strict run, or that file's own check, demands it.
@@ -89,7 +89,7 @@ DECISION — and declines only to EMIT and kernel-check the certificate.
 | `chain` | goal is an equation; ≥1 cited equation; each equation's statement and eq-shape; **the BFS connects the goal's two sides** | the path's rewrite-step certificate |
 | `extensionality` (+`_q`) | the ext lemma and every unfold lemma resolve; **`emitExtSetResidue`'s `smt.tautology` closes the pointwise obligation** — reached by running the emitter and discarding its steps, since the decision lives inside it | packaging the emitted steps as the synthetic schema |
 | `model` | the model name resolves and is a model; exactly one cited fact; **the transferred statement α-matches the claim** | re-proving the source theorem under the mapping, and with it the per-axiom OBLIGATION COVERAGE check (below) |
-| `import` | the import resolves; exactly one cited fact; **the imported statement α-matches the claim** | demanding the cited fact's proof — strict proves it (in its own file's namespace) before the citation stands |
+| `theory` | the theory resolves; exactly one cited fact; **the imported statement α-matches the claim** | demanding the cited fact's proof — strict proves it (in its own file's namespace) before the citation stands |
 | `specialize` | the head resolves; its args elaborate in the caller's scope; **the instance's conclusion α-matches the claim** — one ∀ opened per arg at the elaborated argument, then some suffix of the `->` chain equals the goal (the antecedents before it are the refs' discharges plus refined-binder guards) | proving the instance, and discharging those guards from the caller's context (`withGuardPremises`) |
 | `definition_consistency` | the theory selector resolves; the clause pair's overlap is vacuous | nothing of substance: the certificate is a kernel `instantiation` of the sort's shared vacuity schema and is always producible, so trusting the word buys only the emission |
 | `instantiation` | — | **nothing. Never trustable at all**: an instantiation's content IS the body's proof at the args, which is the only soundness gate |
@@ -275,7 +275,7 @@ only strict notices.
 | `quantifier_negation` | `Accelerants/QuantifierNegation.zig` | one of four skeletons, picked by the premise's shape: three constructive (`witness`/`apply_at` into a `contradiction`), and the classical `not (forall …)` via a double-negation detour | nothing beyond the emission. The premise-and-goal match IS the check, so the word buys `--fast` only the skeleton it skips |
 | `specialize` | `Accelerants/Specialize.zig` | instantiate the head at the args, emit `cite_ref → apply_at → modus_ponens` | the head's statement (the claim is still α-matched) |
 | `definition_consistency` | `Accelerants/DefinitionConsistency.zig` | instantiate the sort's shared vacuity schema at the clause pair — a kernel `instantiation` step | nothing: the certificate is always producible |
-| `model` / `import` | engine words, not term builders | re-prove the source under the mapping / cite the imported fact | the α-match only |
+| `model` / `theory` | engine words, not term builders | re-prove the source under the mapping / cite the imported fact | the α-match only |
 
 ### `arithmetic` — the fragment, and `fallback`
 

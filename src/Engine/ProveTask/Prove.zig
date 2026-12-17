@@ -8,7 +8,7 @@
 //! never through an eager environment.
 //!
 //! `USING` STEPS AND THE SCAFFOLDING RULE. A `using` step is an engine word (`model`,
-//! `import`, `instantiation`) or an ACCELERATED TACTIC. Every tactic lives in its own file
+//! `theory`, `instantiation`) or an ACCELERATED TACTIC. Every tactic lives in its own file
 //! under `src/Accelerants/` as one variant of `Accelerants.Tactic`, and passes through three
 //! phases the scaffolding drives in order: READ (demand what later phases will read — the
 //! only phase that may park), DECIDE (accept or reject; `--fast` stops here and admits), and
@@ -585,7 +585,7 @@ pub fn readPass(self: *Prove, w: *Walk, step: *const ast.Step, block: Walk.Block
 /// report it from the read pass instead, and a read-pass diagnostic is not unwritten if the
 /// process pass later succeeds.
 fn demandQualifiedCiteFiles(self: *Prove, c: ast.Step.Claim) Allocator.Error!?Engine.TaskIndex {
-    const tactic = self.tacticOf(c) orelse return null; // model/import: `trustSourceFile` below
+    const tactic = self.tacticOf(c) orelse return null; // model/theory: `trustSourceFile` below
     var toks: std.ArrayList(lexer.Token) = .empty;
     if (c.schema) |t| switch (tactic.schemaSlot()) {
         .head, .lemma => try toks.append(self.ta(), t),
@@ -648,7 +648,7 @@ fn demandCitedStatements(self: *Prove, w: *const Walk, tactic: Tactic, c: ast.St
 
 /// The read pass for a TRUSTED `using` step: make the AST that `process` will SHAPE-CHECK
 /// available WITHOUT demanding any fact's PROOF. It resolves only IDENT-domain refs (sorts,
-/// opers, preds, and the model/import NAME — cheap FetchTask/ModelTask, no proof cascade) and
+/// opers, preds, and the model/theory NAME — cheap FetchTask/ModelTask, no proof cascade) and
 /// `demandParse`s the source file(s) whose decl AST the α-match reads. It NEVER racks a
 /// ProveTask, registers a synthetic schema, or touches FactKV. Returns a blocker to suspend on.
 fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Error!?Engine.TaskIndex {
@@ -827,12 +827,12 @@ fn namesAFact(self: *Prove, name: StrId) bool {
 }
 
 /// The NAME of the fact a trusted engine-word citation reads, paired with `trustSourceFile`'s
-/// file. `model` cites `src.thm` in `refs[0]`; `import` cites `thm` there too (the import name
+/// file. `model` cites `src.thm` in `refs[0]`; `theory` cites `thm` there too (the theory name
 /// itself is in `schema`). Null for an accelerant, which admits from the local goal.
 fn trustedCiteName(self: *Prove, c: ast.Step.Claim) ?StrId {
     const word = self.trustWord(c) orelse return null;
     return switch (word) {
-        .model, .import => blk: {
+        .model, .theory => blk: {
             if (c.refs.len != 1) break :blk null;
             // `definition(N)` cites a definition CLAUSE, published under the mangled name
             // `definition{f}{N}` — the bare symbol names a pred/oper, whose decl states no
@@ -845,7 +845,7 @@ fn trustedCiteName(self: *Prove, c: ast.Step.Claim) ?StrId {
 }
 
 /// The source FILE whose decl AST a trusted engine-word citation is admitted against, or null
-/// for an accelerant (which admits from the local goal alone). Resolves the model/import/
+/// for an accelerant (which admits from the local goal alone). Resolves the model/theory/
 /// schema NAME (already ident-resolved in `trustedReadPass`) to its defining file.
 fn trustSourceFile(self: *Prove, c: ast.Step.Claim) Error!?InternPool.Index {
     const word = self.trustWord(c) orelse return null;
@@ -859,7 +859,7 @@ fn trustSourceFile(self: *Prove, c: ast.Step.Claim) Error!?InternPool.Index {
             break :blk try self.qualifierFile(rtok);
         },
         // import: `I.thm` lives in I's file.
-        .import => blk: {
+        .theory => blk: {
             const itok = c.schema orelse break :blk null;
             break :blk try self.importFile(itok);
         },
@@ -2812,15 +2812,15 @@ fn rekeyArgs(self: *Prove, from: []const StrId, to: []const StrId, args: *const 
     return out;
 }
 
-/// The `[using import(I) thm]` justification: cite theorem `thm` from import `I`'s file across
+/// The `[using theory(I) thm]` justification: cite theorem `thm` from import `I`'s file across
 /// the file boundary — the explicit accelerant seam, and the only cross-file citation (a
 /// qualified `[by cite I.thm]` is a parse error); the accelerant is the trust boundary
 /// `--fast` scopes to. The read pass resolved `I` (ident) + demanded `thm` in I's
 /// namespace, so both are ready; look up the fact and cite it. Acceptance is SHAPE-only — the
 /// kernel re-matches `thm`'s formula against the claim (as every `cite_ref` does).
 fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
-    const itok = c.schema orelse return self.fail(c.rule.start, "import citation requires an import name: `[using import(I) thm]`", .{});
-    if (c.refs.len != 1) return self.fail(c.rule.start, "`[using import(I) …]` cites exactly one imported theorem", .{});
+    const itok = c.schema orelse return self.fail(c.rule.start, "a theory citation requires a theory name: `[using theory(T) thm]`", .{});
+    if (c.refs.len != 1) return self.fail(c.rule.start, "`[using theory(I) …]` cites exactly one imported theorem", .{});
     const rtok = c.refs[0];
     // resolve import I (a local ident that must be an `.import`) → the imported namespace.
     const istate = self.ctx.idents.lookup(self.ctx.io, .{ .namespace = self.ns, .name = tokName(itok) }) orelse
@@ -2847,7 +2847,7 @@ fn lowerImport(self: *Prove, c: ast.Step.Claim) Error!kernel.Justification {
     // the cited fact, resolved in I's namespace exactly as a qualified reference resolves — the
     // TRANSFER redirect under a model (the read pass demanded the transferred copy in
     // `(model, I's file)`), the axiom overlay, the schema rejection, and the holes/axioms
-    // bookkeeping (an axiom reached only through `import(I)` must still show in `--axioms`).
+    // bookkeeping (an axiom reached only through `theory(I)` must still show in `--axioms`).
     const fact = try self.resolveFactIn(ftok, imp_ns);
     // kind-agnostic like `by cite`: the kernel arm follows the RESOLVED fact's kind (an
     // imported axiom is as citable as an imported theorem).
@@ -2870,7 +2870,7 @@ fn isAccelerant(rule: StrId) bool {
 
 /// The `Verify.Word` a `using` claim's rule names — its `--fast` trust unit — or null if the
 /// claim is not a `using` step (a `by` primitive is never trustable). The three ENGINE words
-/// (`instantiation`/`model`/`import`) are RuleStr; an ACCELERANT is any other `using` word,
+/// (`instantiation`/`model`/`theory`) are RuleStr; an ACCELERANT is any other `using` word,
 /// matched by interned name (no strcmp past this seam: the rule id is already an interned StrId;
 /// this interns each candidate word once for the comparison).
 fn trustWord(self: *Prove, c: ast.Step.Claim) ?Verify.Word {
@@ -2879,7 +2879,7 @@ fn trustWord(self: *Prove, c: ast.Step.Claim) ?Verify.Word {
         // `instantiation` is NOT trustable — `admit` is shape-only, but an instantiation's content
         // is the body's proof at the args (the only soundness gate). It always strict-proves (#93).
         .model => .model,
-        .import => .import,
+        .theory => .theory,
         else => null, // `instantiation` + any other RuleStr in a `using` step → not trustable
     };
     return wordOfRule(self.ctx.interner, c.rule.name);
@@ -2903,7 +2903,7 @@ fn trusted(self: *Prove, c: ast.Step.Claim) bool {
 // the read pass, `admit`, `demandUsing`/`lowerUsing`, `accelerantPremises` or root seeding. A
 // new tactic is one new file and one new variant here; a scaffolding behaviour that must vary
 // per tactic becomes a `pub const` or a phase hook on the tactic, never a branch at the use
-// site. (`model` and `import` are ENGINE words — they transfer or cite an existing fact and
+// site. (`model` and `theory` are ENGINE words — they transfer or cite an existing fact and
 // produce nothing — so they are not variants and are dispatched beside the union.)
 
 /// The accelerated tactic of a `using` claim, or null (a `by` step, or an engine word).
@@ -3462,7 +3462,7 @@ fn wantRefs(self: *Prove, c: ast.Step.Claim, n: usize) Error!void {
 ///   - accelerant: run the PRODUCER in ADMIT MODE (`self.admit_mode`), so each accelerant does
 ///     ITS OWN cheap acceptance (usually but not always a goal-shape match) and returns before
 ///     building any certificate. The accelerant owns what it trusts.
-///   - model / import: elaborate the transferred / imported STATEMENT and α-match the claim.
+///   - model / theory: elaborate the transferred / imported STATEMENT and α-match the claim.
 ///   - instantiation: elaborate the schema BODY at the bound args and α-match the claim (after
 ///     peeling the cited premises off the instance's `->` prefix).
 /// Diagnoses + `error.Recover` on rejection (never silently accepts). The AST it reads was made
@@ -3475,7 +3475,7 @@ fn admit(self: *Prove, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim
         // (relativization included). α-match the claim.
         .model => try self.admitModel(goal, c),
         // import: the imported statement, elaborated in I's namespace (no model). α-match.
-        .import => try self.admitImport(goal, c),
+        .theory => try self.admitImport(goal, c),
         // an accelerated tactic admits the claim on ITS OWN terms: its phase-2 `decide`.
         else => {
             const tactic = Tactic.of(word).?; // every non-engine word is a variant
@@ -3555,11 +3555,11 @@ fn admitModel(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     }
 }
 
-/// Shape-check `[using import(I) thm]`: elaborate `thm`'s statement in I's file (no model) and
+/// Shape-check `[using theory(I) thm]`: elaborate `thm`'s statement in I's file (no model) and
 /// α-match `goal`.
 fn admitImport(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
-    const itok = c.schema orelse return self.fail(c.rule.start, "import citation requires an import name: `[using import(I) thm]`", .{});
-    if (c.refs.len != 1) return self.fail(c.rule.start, "`[using import(I) …]` cites exactly one imported theorem", .{});
+    const itok = c.schema orelse return self.fail(c.rule.start, "a theory citation requires a theory name: `[using theory(T) thm]`", .{});
+    if (c.refs.len != 1) return self.fail(c.rule.start, "`[using theory(I) …]` cites exactly one imported theorem", .{});
     const rtok = c.refs[0];
     const ifile = (try self.importFile(itok)) orelse return self.fail(itok.start, "unknown import '{s}'", .{self.text(itok)});
     // `definition(N)` cites a definition CLAUSE across the import, published under the mangled
@@ -3613,9 +3613,9 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
         // `using model(M) src.thm` transfers a source theorem: the transferred fact was
         // demanded (proved in namespace (M, src_file)) in the read pass; cite it.
         .model => return self.lowerModel(w, kb, goal, c),
-        // `using import(I) thm` cites an imported theorem across the file boundary — the
+        // `using theory(I) thm` cites an imported theorem across the file boundary — the
         // explicit accelerant seam (the read pass demanded `thm` in I's namespace); cite it.
-        .import => return self.lowerImport(c),
+        .theory => return self.lowerImport(c),
         else => {},
     }
     const wants_args: usize = switch (kind) {
@@ -3629,7 +3629,7 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
         });
     }
     switch (kind) {
-        .instantiation, .model, .import => unreachable, // dispatched above
+        .instantiation, .model, .theory => unreachable, // dispatched above
         // `[by definition p]` / `[by definition(N) f]` — cite a clause axiom a definition
         // block emitted. The fact is found by RE-MANGLING (symbol, arm), never by search:
         // the parser published it under `definition{<name>}{<arm>}`, a spelling no source
@@ -3656,10 +3656,10 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
         .axiom, .theorem, .cite => {
             try self.wantRefs(c, 1);
             // `cite` names a fact in THIS proof's namespace. A fact from another file crosses
-            // through `[using import(I) thm]` — written by hand or generated by an accelerant —
+            // through `[using theory(I) thm]` — written by hand or generated by an accelerant —
             // so a qualified ref here is refused, not resolved.
             if (c.refs[0].qualifier != InternPool.Index.none)
-                return self.fail(c.refs[0].start, "a fact from another file is cited with `[using import({s}) {s}]`, not `[by cite {s}.{s}]`", .{
+                return self.fail(c.refs[0].start, "a fact from another file is cited with `[using theory({s}) {s}]`, not `[by cite {s}.{s}]`", .{
                     self.ctx.interner.stringBytes(c.refs[0].qualifier),
                     self.ctx.interner.stringBytes(tokName(c.refs[0])),
                     self.ctx.interner.stringBytes(c.refs[0].qualifier),

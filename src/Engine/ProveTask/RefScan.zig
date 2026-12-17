@@ -120,12 +120,12 @@ pub fn scanStep(self: *Scanner, step: *const ast.Step) Allocator.Error![]const R
                 .model => if (c.schema) |s| try self.addTok(s, .model), // the model NAME (the
                 // `(M)` selector lands in c.schema); the transferred fact ref is demanded by
                 // the cite handler once M resolves.
-                .import => {
-                    // `using import(I) thm`: `I` (in c.schema) is an IMPORT ident; the cited
+                .theory => {
+                    // `using theory(I) thm`: `I` (in c.schema) is an IMPORT ident; the cited
                     // theorem `thm` (c.refs[0]) resolves in I's namespace — emit it as a fact
                     // qualified by I (resolveRefs' `.fact` path follows the import → its file).
                     //
-                    // `using import(I) definition(N) I.f` cites a definition CLAUSE across the
+                    // `using theory(I) definition(N) I.f` cites a definition CLAUSE across the
                     // import, so the name must be MANGLED exactly as the `.definition` arm
                     // above does it — the clause was published as `definition{f}{N}`, and the
                     // bare symbol names a pred/oper, not a fact. Without this the demand
@@ -210,13 +210,13 @@ pub fn scanFormula(self: *Scanner, e: *const ast.Expr) Allocator.Error![]const R
 /// steps/blocks (including accelerant names, which hard-error as unsupported at process
 /// time — their refs never fetch). Dispatch is on the RESERVED rule-word StrId the parser
 /// stamped — integer comparison, no strcmp past parsing.
-fn ruleDomain(rule: StrId, kind: ast.Step.Claim.Kind) enum { fact, instantiate, model, import, accelerant, definition, local } {
+fn ruleDomain(rule: StrId, kind: ast.Step.Claim.Kind) enum { fact, instantiate, model, theory, accelerant, definition, local } {
     if (InternPool.RuleStr.of(rule)) |word| return switch (word) {
         .axiom, .theorem, .cite => .fact,
         .definition => .definition,
         .instantiation => .instantiate,
         .model => .model,
-        .import => .import,
+        .theory => .theory,
         else => .local,
     };
     // a non-reserved word under `using` is an accelerant (its HEAD may be a global fact).
@@ -462,7 +462,7 @@ test "scan: kernel-rule refs are local-only (not enumerated); qualified names sp
         \\proof
         \\  @imp |
         \\    peano.impPQ
-        \\    [using import(peano) axImp]
+        \\    [using theory(peano) axImp]
         \\  @p |
         \\    P
         \\    [by cite axP]

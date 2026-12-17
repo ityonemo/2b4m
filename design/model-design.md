@@ -117,7 +117,7 @@ Outside a model the same form cites a definition's clause directly — `[by defi
 for an operation clause, `[by definition p]` with no index for a single-clause predicate.
 A definition clause is a **ground fact**, so `definition` is a `by` rule; it appears under
 `using` only behind the engine word that carries it across a universe or a file —
-`[using model(M) definition(N) src.f]`, or `[using import(I) definition(N) f]` for a clause
+`[using model(M) definition(N) src.f]`, or `[using theory(I) definition(N) f]` for a clause
 declared in another file (a qualified `[by definition(N) I.f]` is rejected).
 
 ### A model's universe is referable from anywhere

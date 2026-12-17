@@ -373,20 +373,20 @@ pub fn addTests(
     // and prints what the checker said.
     ctx.okContainsStdin(
         &.{ "edit", "new-fact", promised, "--dry-run" },
-        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "added theorem 'thePromisedLaw'",
     );
     // THE ENTRY IS NOT DUPLICATED: one already stands, so the report says it was
     // reused rather than written, and the result still holds exactly one
     ctx.okContainsStdin(
         &.{ "edit", "new-fact", promised, "--dry-run" },
-        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "already in the manifest",
     );
     // and the whole file checks once the promise is kept
     ctx.okContainsStdin(
         &.{ "edit", "new-fact", promised, "--into", "zig-out/edit-promised.b4m" },
-        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "theorem thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "check --fast: OK",
     );
     // ONLY A `theorem` CAN KEEP THE PROMISE. A `lemma` of the forwarded name
@@ -394,7 +394,7 @@ pub fn addTests(
     // it as "keeping a promise" would be a lie the engine then contradicts.
     ctx.failContainsStdin(
         &.{ "edit", "new-fact", promised },
-        "lemma thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using import(peano) addZeroLeft]\nqed\n",
+        "lemma thePromisedLaw: forall n: Nat; add(ZERO, n) = n\nproof\n@conclusion |\nforall n: Nat; add(ZERO, n) = n\n[using theory(peano) addZeroLeft]\nqed\n",
         "only a `theorem` can keep that promise",
     );
 
@@ -629,7 +629,7 @@ pub fn addTests(
     );
 
     // THE SUCCESSFUL PATH, with the citation rewrite: moving `theDependentLaw`
-    // (which nothing cites) into the destination. Its `import(destination)
+    // (which nothing cites) into the destination. Its `theory(destination)
     // theNeutralLaw` resolves across a boundary in the source and is LOCAL on
     // arrival, so it must become `by cite`.
     ctx.okContains(
@@ -659,10 +659,10 @@ pub fn addTests(
     );
     // ONLY the destination's own alias is dropped: a citation naming any OTHER
     // theory still resolves across the boundary and must survive untouched. The
-    // destination keeps importing `peano`, so `import(peano)` stays as written.
+    // destination keeps importing `peano`, so `theory(peano)` stays as written.
     ctx.okContains(
         &.{ "edit", "move", movable, "theDependentLaw", moved_to, "--dry-run" },
-        "import(peano)",
+        "theory(peano)",
     );
 
     // unknown declaration / unknown destination are errors

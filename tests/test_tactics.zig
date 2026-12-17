@@ -91,7 +91,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/tactics/guard/simplify_generated_guard.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/guard/chain_generated_guard.b4m" });
 
-    // `[using import(I) definition(N) I.sym]` — a definition CLAUSE cited across an import.
+    // `[using theory(I) definition(N) I.sym]` — a definition CLAUSE cited across an import.
     // Regression: the parser accepted this but neither the read pass nor the process phase
     // mangled the name to the clause's publication name, so it resolved to the predicate and
     // reported "names an identifier, not an axiom/theorem".
@@ -141,7 +141,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/definition/consistency-selector/local.b4m" });
 
     // CITING A CLAUSE: a definition block's clause has no user-facing theorem name (it is
-    // published mangled), so there is exactly ONE cross-file form — `using import(I)
+    // published mangled), so there is exactly ONE cross-file form — `using theory(I)
     // definition(N) sym`. The qualified `definition` rule LOOKS like a second route and is
     // not one: the plain rule resolves in local scope, so `ns.f` would need the clause aliased
     // in, which source cannot write (`{`/`}` are not identifier characters). The triple pins
@@ -162,7 +162,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/definition/clause_cite_import_ok.b4m" });
     // (the follow-on lines are the qualified citation then failing to resolve: `sub` IS aliased
     // here, so the local clause now exists, and what is missing is the spelling `base.sub`.)
-    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using import(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/clause_cite_qualified_bad.b4m" }, "tests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: a definition clause is cited across a file with `[using theory(base) definition(0) sub]`, not with a qualified `definition` rule\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: unknown statement 'base.sub'\ntests/cases/definition/clause_cite_qualified_bad.b4m:16:23: error: 'base.sub' has no definition clause 0 (a definition block publishes one clause per arm, numbered from 0)\n");
 
     // THE soundness property: the tactic proves nothing itself, so it cannot be unsound.
     // Conditions that CAN both hold do not match the vacuity schema's shape, so the kernel's
@@ -539,7 +539,7 @@ pub fn addTests(
     // premise 'good(x)'" inside std/integer.b4m's induction body.
     ctx.okSilent(&.{ "check", "tests/cases/model/guarded/model_guarded_instance_free_var.b4m" });
     // ... and a transferred proof whose step cites another file's theorem with
-    // `[using import(I) thm]`: the import cite resolves to the TRANSFERRED copy, as `by cite` does.
+    // `[using theory(I) thm]`: the import cite resolves to the TRANSFERRED copy, as `by cite` does.
     // Regression: it handed the kernel the untransferred source statement.
     ctx.okSilent(&.{ "check", "tests/cases/model/model_import_cite.b4m" });
     // a schema instantiated by QUALIFIED name from another file: its parameter sorts are
@@ -580,7 +580,7 @@ pub fn addTests(
     // `polynomial(real)` steps included — over `sort Value = real.Real`, transferred to ℂ by
     // mapping only that alias. The model block spans `src`, `real` AND `series`: a transfer
     // re-proves the source body, so every namespace that body reaches (a tactic certificate
-    // citing `real.mulZeroRight`; an `import(series)` cite) needs its `<-`s, not only the one
+    // citing `real.mulZeroRight`; an `theory(series)` cite) needs its `<-`s, not only the one
     // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
     // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });

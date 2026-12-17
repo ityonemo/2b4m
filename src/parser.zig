@@ -414,7 +414,7 @@ fn isTheoryRule(name: []const u8) bool {
         std.mem.eql(u8, name, "extensionality_quantified") or
         std.mem.eql(u8, name, "definition_consistency") or
         std.mem.eql(u8, name, "model") or
-        std.mem.eql(u8, name, "import");
+        std.mem.eql(u8, name, "theory");
 }
 
 pub const Parser = struct {
@@ -673,6 +673,7 @@ pub const Parser = struct {
             // so stamping is a constant, no interning. (`axiom`/`theorem` are NO LONGER rule
             // words — fact citation is `cite` — so their keyword tokens aren't stamped.)
             .keyword_model => tok.name = InternPool.RuleStr.model.id(),
+            .keyword_theory => tok.name = InternPool.RuleStr.theory.id(),
             else => {},
         }
         return tok;
@@ -794,13 +795,13 @@ pub const Parser = struct {
     }
 
     /// Stage the theorem `mangled: obligation` proved by `[by cite named]` — or, when `named` is
-    /// a qualified `ns.thm`, by `[using import(ns) thm]`: a fact from another file crosses through
+    /// a qualified `ns.thm`, by `[using theory(ns) thm]`: a fact from another file crosses through
     /// `import`, never a qualified `cite`. Shared by every named definition section, and by a
     /// named `consistency:` entry under its pair's mangle.
     fn stageCitation(self: *Parser, mangled: Token, obligation: *const ast.Expr, named: Token) ParseError!void {
         const ip = self.interner orelse return;
         const cross_file = named.qualifier != InternPool.Index.none;
-        const rule = ip.internString(if (cross_file) "import" else "cite") catch {
+        const rule = ip.internString(if (cross_file) "theory" else "cite") catch {
             self.intern_oom = true;
             return;
         };
@@ -3158,14 +3159,15 @@ pub const Parser = struct {
                     else => return self.fail("expected 'by' or 'using', got '{s}'", .{self.describe()}),
                 };
                 _ = self.advance();
-                // rule position admits `model` (the `using model(M)` citation rule) even
-                // though it is a declaration keyword. `import` needs no such case — it is a
-                // rule word ONLY (the declaration keyword is `theory`), so it arrives as a
-                // plain identifier. `axiom`/`theorem` are NO LONGER rule words — fact
-                // citations use `cite` (kind-agnostic); the keyword tokens here surface the
-                // actionable diagnostic below.
+                // rule position admits `model` and `theory` (the `using model(M)` and
+                // `using theory(T)` citation rules) even though they are declaration keywords.
+                // `axiom`/`theorem` are not rule words — fact citations use `cite`
+                // (kind-agnostic) — and a cross-file citation is `theory`, not `import`;
+                // those spellings surface the actionable diagnostics below.
+                if (self.tok.tag == .identifier and std.mem.eql(u8, self.text(self.tok), "import"))
+                    return self.fail("'import' is not a citation rule; cite across a file with `using theory(<name>) <fact>`", .{});
                 const rule = switch (self.tok.tag) {
-                    .identifier, .keyword_model => self.advance(),
+                    .identifier, .keyword_model, .keyword_theory => self.advance(),
                     .keyword_axiom, .keyword_theorem => return self.fail("'{s}' is no longer a citation rule; cite a fact with `by cite <name>`", .{self.describe()}),
                     else => return self.fail("expected a rule name, got '{s}'", .{self.describe()}),
                 };
@@ -3198,7 +3200,7 @@ pub const Parser = struct {
                 if (isTheoryRule(self.text(rule)) and self.tok.tag == .l_paren) {
                     _ = self.advance();
                     schema = try self.expect(.identifier);
-                    // `using import(I) thm` / `using arithmetic(I) …` NAME a namespace without
+                    // `using theory(I) thm` / `using arithmetic(I) …` NAME a namespace without
                     // writing an `I.` qualifier, so `stamp`'s dotted split never sees it. This
                     // is the corpus's main cross-file citation idiom (86 sites) — mark it used
                     // here or every file whose only use of an import is a citation fails.
@@ -3264,7 +3266,7 @@ pub const Parser = struct {
                         break;
                     }
                     try refs.append(self.arena, ref);
-                    // `model(M) src.schema(pred)` / `import(I) sch(pred)`: a model- or
+                    // `model(M) src.schema(pred)` / `theory(I) sch(pred)`: a model- or
                     // import-cited SCHEMA takes its instantiation arguments right after the
                     // cited name. The rule's own `(M)` already went to `schema`, so these land
                     // in `args` — the same slot `instantiation NAME(args)` uses, so the engine
@@ -3283,7 +3285,7 @@ pub const Parser = struct {
                 }
                 _ = try self.expect(.r_bracket);
                 const out_refs = try refs.toOwnedSlice(self.arena);
-                // A DEFINITION CLAUSE IS CITED ONE WAY ACROSS A FILE: through `import(I)`.
+                // A DEFINITION CLAUSE IS CITED ONE WAY ACROSS A FILE: through `theory(I)`.
                 // `[by definition(N) ns.f]` looks reasonable and is not supported — the clause
                 // is published under a mangled name in its own file's namespace, and the plain
                 // `definition` rule resolves in LOCAL scope only. Rather than make the
@@ -3294,7 +3296,7 @@ pub const Parser = struct {
                     for (out_refs) |r| if (r.qualifier != InternPool.Index.none) {
                         const arm = definition_arm orelse
                             (if (schema) |a| std.fmt.parseInt(usize, self.text(a), 10) catch 0 else 0);
-                        self.sink.add(self.file, r.start, "a definition clause is cited across a file with `[using import({s}) definition({d}) {s}]`, not with a qualified `definition` rule", .{
+                        self.sink.add(self.file, r.start, "a definition clause is cited across a file with `[using theory({s}) definition({d}) {s}]`, not with a qualified `definition` rule", .{
                             self.interner.?.stringBytes(r.qualifier),
                             arm,
                             self.interner.?.stringBytes(lexer.tokName(r)),
@@ -3308,12 +3310,12 @@ pub const Parser = struct {
                     };
                 }
                 // `cite` IS FOR A FACT IN THIS FILE. A fact from another file is cited through
-                // `import(I)`, the file-boundary seam — one way to do it (user ruling
+                // `theory(I)`, the file-boundary seam — one way to do it (user ruling
                 // 2026-12-15, "ban raw fact citations"), so a qualified `cite` is refused and
                 // the message names the form that works.
                 if (std.mem.eql(u8, self.text(rule), "cite")) {
                     for (out_refs) |r| if (r.qualifier != InternPool.Index.none) {
-                        self.sink.add(self.file, r.start, "a fact from another file is cited with `[using import({s}) {s}]`, not `[by cite {s}.{s}]`", .{
+                        self.sink.add(self.file, r.start, "a fact from another file is cited with `[using theory({s}) {s}]`, not `[by cite {s}.{s}]`", .{
                             self.interner.?.stringBytes(r.qualifier),
                             self.interner.?.stringBytes(lexer.tokName(r)),
                             self.interner.?.stringBytes(r.qualifier),
@@ -4058,7 +4060,7 @@ test "the schema slot records how it was written: a head after the rule, or pare
         \\proof
         \\  @a | p() [using specialize h(x) r]
         \\  @b | p() [using instantiation s(x)]
-        \\  @c | p() [using import(peano) f]
+        \\  @c | p() [using theory(peano) f]
         \\  @d | p() [by definition(1) g]
         \\qed
     ;
@@ -4265,7 +4267,7 @@ test "an import no qualifier mentions is an error; a model block's qualifier cou
     try testing.expectEqual(std.mem.indexOf(u8, source, "dead").?, sink.list.items[0].offset);
 }
 
-test "a theory-rule argument marks an import used: `using import(I) thm` writes no `I.` qualifier" {
+test "a theory-rule argument marks an import used: `using theory(I) thm` writes no `I.` qualifier" {
     // 86 aata sites cite across a file boundary this way, and the namespace appears with NO
     // dot — so `stamp`'s dotted split never sees it and the `isTheoryRule` arm must mark it.
     // A CLI fixture cannot isolate this (the citer needs the imported SORT too, which marks
@@ -4277,7 +4279,7 @@ test "a theory-rule argument marks an import used: `using import(I) thm` writes 
         \\proof
         \\  @conclusion |
         \\    forall a: T; a = a
-        \\    [using import(cited_only) someFact]
+        \\    [using theory(cited_only) someFact]
         \\qed
     ;
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);

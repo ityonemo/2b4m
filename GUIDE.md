@@ -163,7 +163,7 @@ See `agents/debug-guide.md` for that flag and the other diagnostics.
 
 By default `2b4m check` **verifies everything**: `by arithmetic`/`by
 tautology` must produce a checkable certificate (an accelerated fallback is a hard
-error), and every `using` step (accelerant / model / import) is verified.
+error), and every `using` step (accelerant / model / theory) is verified.
 `--fast` defers that verification per `using` WORD during development and says
 so loudly in the summary — a trusted word's step is *admitted* (accepted by
 its own cheap check / statement match) rather than kernel-checked:
@@ -172,7 +172,7 @@ its own cheap check / statement match) rather than kernel-checked:
 - `--fast-except W…` — trust all words EXCEPT the listed (denylist)
   Words are accelerant tactics (`arithmetic`, `tautology`, `polynomial`,
   `simplify`, … + their `_quantified` variants) and the engine words `model` /
-  `import` (group word `engine`). `instantiation` is never trustable.
+  `theory` (group word `engine`). `instantiation` is never trustable.
 - `--draft` — allow `hole`s (aspirational placeholders); orthogonal to the
   above. Default mode rejects any file with holes and lists them.
 
@@ -790,7 +790,7 @@ qed
 ```
 
 Cite it within its own file exactly like a theorem. Another file may not, by either
-route — naming it through the declaring file's namespace (`[using import(I) helper]`)
+route — naming it through the declaring file's namespace (`[using theory(I) helper]`)
 or re-exporting it with a `fact` alias. Both are errors that
 name the lemma and offer the fix: make it a `theorem` where it is declared, and add
 its `intheory` entry.
@@ -838,7 +838,7 @@ exercise theProductRuleHolds: forall f, h, g: Fn; forall a, df, dh: Real;
 proof
   @conclusion |
     …
-    [using import(arithmetic) theProductsDerivativeIsTheProductRule]
+    [using theory(arithmetic) theProductsDerivativeIsTheProductRule]
 qed
 ```
 
@@ -867,7 +867,7 @@ all: a lemma is demand-driven, so each would need a citation — the opposite of
 point, since nothing should depend on a demonstration.
 
 **The refusal reaches every route a name travels**: a bare in-file citation, a
-`[using import(I) name]`, and a `fact` re-export.
+`[using theory(I) name]`, and a `fact` re-export.
 
 ### KEYWORD: fact
 
@@ -1104,8 +1104,8 @@ other paths resolve relative to the importing file.
 theory peano <<< "std/peano.b4m"
 ```
 
-A cross-file citation is an `import` `using` step. By default it is fully
-verified; under `--fast` (or `--fast-only import`) it is *admitted* — accepted
+A cross-file citation is a `theory` `using` step. By default it is fully
+verified; under `--fast` (or `--fast-only theory`) it is *admitted* — accepted
 by matching the cited statement — and disclosed in the summary. Admitting the
 word trusts the citation SHAPE, not the imported proof: a demanded imported
 theorem is still re-checked in its own file, so a broken import is caught
@@ -1614,8 +1614,8 @@ keywords** — the parser enforces the split:
   - **ACCELERANTS GENERATE A PROOF** — `simplify`, `assoc_commut`, `assoc`,
     `polynomial`, `tautology`, `arithmetic`, `chain`, `extensionality`, `specialize`,
     and `instantiation` build kernel steps that are then checked.
-  - **`model` and `import` GENERATE NOTHING** — they RELOCATE a fact that is already
-    proved elsewhere: `import` cites across a file boundary, `model` remaps a source
+  - **`model` and `theory` GENERATE NOTHING** — they RELOCATE a fact that is already
+    proved elsewhere: `theory` cites across a file boundary, `model` remaps a source
     theory's theorem through a named model. Neither creates a theory or an implicit
     assumption, and there is no certificate to emit, which is why citing a proven fact
     IS the justification.
@@ -1638,7 +1638,7 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
   `both`, `and_lhs`, `and_rhs`, `make_equivalence`, `equiv_forward`,
   `equiv_converse`, `either_lhs`, `either_rhs`, `common_conclusion`, `contradiction`,
   `ex_falso`, `double_negation`, `reflexivity`, `symmetry`, `rewrite`, `equiv_rewrite`.
-- **`using`** (engine proof-generation): `instantiation`, `model`, `import`, and the
+- **`using`** (engine proof-generation): `instantiation`, `model`, `theory`, and the
   accelerant tactics — `simplify`, `simplify_quantified`, `assoc_commut`,
   `assoc_commut_quantified`, `assoc`, `assoc_quantified`, `polynomial`,
   `polynomial_quantified`, `tautology`, `arithmetic`, `arithmetic_quantified`,
@@ -1683,7 +1683,7 @@ partition**: every `RULE:` leaf is a `by` word and every `TACTIC:` leaf is a
 | `tautology refs...` | tactic: propositional consequence (see Automation) |
 | `arithmetic refs...` | tactic: linear arithmetic over Nat (see Automation) |
 | `model(INSTANCE) source.theorem` | transfer an abstract theory's theorem to a sort that models it, remapped through the named model (see `KEYWORD: model` and `TACTIC: model`) |
-| `import(I) thm` | cite a fact (axiom or theorem) from import `I`'s file across the file boundary (see `TACTIC: import`) |
+| `theory(I) thm` | cite a fact (axiom or theorem) from import `I`'s file across the file boundary (see `TACTIC: import`) |
 
 The leaves below cover each rule that has a gotcha or a non-obvious ref count;
 the simple rules get a one-line leaf too, so every rule name is greppable.
@@ -1696,7 +1696,7 @@ verbatim; no refs. The goal must be the cited fact's formula exactly (up to
 its arm by the resolved fact's kind. (`axiom` and `theorem` are not
 rule words — use `cite`.) `cite` names a fact in THIS file; a
 qualified `[by cite I.name]` is an error, and a fact from another file is cited with
-`[using import(I) name]`.
+`[using theory(I) name]`.
 
 ### RULE: definition
 
@@ -1705,7 +1705,7 @@ block emitted; no refs. A predicate has one clause and cites bare; `(N)` selects
 function's clause, zero-indexed. `NAME` is unqualified: a block in this file, or a local alias
 of an imported symbol (`pred isZero = lib.isZero`), which carries its origin's clauses. A
 qualified `definition(N) lib.f` is an error; without an alias, write
-`[using import(lib) definition(N) f]`. See `DEFINITION BLOCKS`.
+`[using theory(lib) definition(N) f]`. See `DEFINITION BLOCKS`.
 
 ### RULE: hypothesis
 
@@ -2070,8 +2070,8 @@ and without them are two different facts, each proved once.
 
 ### TACTIC: import
 
-`[using import(I) thm]` — cite a theorem `thm` from import `I`'s file across the file
-boundary. `I` names an `import` in scope; `thm` is a theorem (or axiom) that file
+`[using theory(I) thm]` — cite a theorem `thm` from theory `I`'s file across the file
+boundary. `I` names a `theory` declaration in scope; `thm` is a theorem (or axiom) that file
 proves; the goal must equal its formula (up to α-equivalence).
 
 ```2b4m
@@ -2079,7 +2079,7 @@ theory lib <<< "std/lib.b4m"
 // ...
 @conclusion |
   forall n: Nat; succ(n) = succ(n)
-  [using import(lib) congThm]
+  [using theory(lib) congThm]
 ```
 
 This is the explicit cross-file-citation **accelerant** — the file-boundary trust
@@ -2554,7 +2554,7 @@ guessing — the refusal is the feature.
 
 | Command | What it does |
 |---|---|
-| `2b4m edit rename <file> <old> <new>` | an **identifier** rename, not a textual one. Rewrites every token spelled exactly `old` — so `peano.<old>` (ONE token, spelling `peano.<old>`) is untouched, which is what keeps a rename off a name belonging to another theory. The exception is renaming a `theory` IMPORT: an import is a namespace, so every `old.X` qualifier becomes `new.X` (only the head segment moves; `X` belongs to the imported file). And a QUALIFIED rename, `rename <file> ns.Old ns.New` with `ns` one of the file's imports, is the importer's half of renaming a declaration in another file: it rewrites exactly the tokens spelled `ns.Old` plus the bare `Old` of an `import(ns) Old` citation, and the check confirms `ns.New` exists. In comments it rewrites every WHOLE-WORD occurrence inside a BACKTICKED SPAN — a backtick marks a deliberate reference, so `` `old` ``, `` `old(x)` `` and `` `f(old(x)) = y` `` are all rewritten, while `` `older(x)` `` is not — and REPORTS an unbackticked prose mention without touching it, since prose may mean the ordinary word. Refuses an undeclared `old` and an already-taken `new`. |
+| `2b4m edit rename <file> <old> <new>` | an **identifier** rename, not a textual one. Rewrites every token spelled exactly `old` — so `peano.<old>` (ONE token, spelling `peano.<old>`) is untouched, which is what keeps a rename off a name belonging to another theory. The exception is renaming a `theory` IMPORT: an import is a namespace, so every `old.X` qualifier becomes `new.X` (only the head segment moves; `X` belongs to the imported file). And a QUALIFIED rename, `rename <file> ns.Old ns.New` with `ns` one of the file's imports, is the importer's half of renaming a declaration in another file: it rewrites exactly the tokens spelled `ns.Old` plus the bare `Old` of an `theory(ns) Old` citation, and the check confirms `ns.New` exists. In comments it rewrites every WHOLE-WORD occurrence inside a BACKTICKED SPAN — a backtick marks a deliberate reference, so `` `old` ``, `` `old(x)` `` and `` `f(old(x)) = y` `` are all rewritten, while `` `older(x)` `` is not — and REPORTS an unbackticked prose mention without touching it, since prose may mean the ordinary word. Refuses an undeclared `old` and an already-taken `new`. |
 | `2b4m edit rename-binder <file> <declaration> <old> <new>` | renames a **bound variable** inside ONE declaration: its statement, its proof, and the comment lines directly above it (backticked mentions). A bound name has no identity outside its declaration, so nothing else in the file or corpus moves. No label is rewritten: every label spelling `old` as a word is listed with its line, for renaming by hand. Refuses an `old` that does not occur, an `old` or `new` that is a declaration of the file, a `new` already spelled in the declaration (it would merge two variables), and a step label spelled like either. Reverts on a failed check. |
 | `2b4m edit prune <file>` | drop top-level ALIASES nothing in the file cites — the repair for the `alias 'X' is never used` error. Scope is aliases only: a theorem or axiom nothing cites may be the file's whole point, so removing one is a mathematical decision, not a mechanical repair. |
 | `2b4m edit replace <file>` | a textual replacement that refuses a MISSING or **AMBIGUOUS** match. Reads `<old>\n@@@\n<new>` on stdin. The refusal is the whole difference from `s.replace`. |
@@ -2562,11 +2562,11 @@ guessing — the refusal is the feature.
 | `2b4m edit insert-block <file> <theorem> <before-label>` | insert a nested block whose OPENING you write on stdin, **deliberately unclosed** — exactly ONE brace left open. The tool supplies what is mechanical: the closing brace at the opening's own indent, the discharge step, and that step's statement. `--closer <label>` overrides which step the discharge cites. |
 | `2b4m edit new-fact <file> [before-name] [--after <ident>]` | add a whole top-level fact read from stdin — a `theorem`, `lemma`, `exercise`, `axiom`, `hole` or `model`. The stdin KEYWORD selects the kind, and the kind decides two things: whether an `intheory` entry is written (only a `theorem` owes one), and where the declaration may sit. See below. |
 | `2b4m edit delete-step <file> <theorem> <label>` | remove a step, REFUSING when any later step or the conclusion cites the label (and naming the citers). Mechanizes the engine's own `unused fact: step 'X' is never used`. The step's extent is COMPUTED, not assumed: a step is usually three lines but may be one (inline) or several (a wrapped formula). A block step is refused by the same citation check, since the step discharging a block always cites it. |
-| `2b4m edit delete-lemma <file> <name>` | remove a top-level `lemma`, taking its strategy comment with it, REFUSING when any declaration cites it (and naming them). **LEMMAS ONLY, and that is the soundness argument rather than caution**: a `lemma` is file-local by language rule — a cross-file cite, a `fact` re-export and a `model` mapping of one are each rejected — so "nothing in this file cites it" IS "nothing cites it", and a single-file search is COMPLETE. No such search exists for a `theorem`, which is reachable by qualified name, `using import`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's generated proof — that last spelled by no source token anywhere. A theorem is therefore refused outright, with `edit local` named as the first step. The citation search reads the **AST's citation slots** (`refs`, `rule`, `schema`, `fallback`, a `case`'s disjunction, an `unpack`'s source), not token spellings: a step label or `fix` binder spelled like the lemma is not a citation, and counting it would refuse a safe deletion. |
+| `2b4m edit delete-lemma <file> <name>` | remove a top-level `lemma`, taking its strategy comment with it, REFUSING when any declaration cites it (and naming them). **LEMMAS ONLY, and that is the soundness argument rather than caution**: a `lemma` is file-local by language rule — a cross-file cite, a `fact` re-export and a `model` mapping of one are each rejected — so "nothing in this file cites it" IS "nothing cites it", and a single-file search is COMPLETE. No such search exists for a `theorem`, which is reachable by qualified name, `using theory`, a `fact` re-export, a model's `<-`, and by WELL-KNOWN NAME from an accelerant's generated proof — that last spelled by no source token anywhere. A theorem is therefore refused outright, with `edit local` named as the first step. The citation search reads the **AST's citation slots** (`refs`, `rule`, `schema`, `fallback`, a `case`'s disjunction, an `unpack`'s source), not token spellings: a step label or `fix` binder spelled like the lemma is not a citation, and counting it would refuse a safe deletion. |
 | `2b4m edit export <file> <name>` | make a fact a `theorem` and ensure its `intheory` entry. IDEMPOTENT — a `lemma` gets both changes, a `theorem` missing its entry gets the entry, one that has both is a reported no-op. Its ONLY failure is a name that is not declared. Runs no check. |
 | `2b4m edit local <file> <name>` | the reverse: make a fact a `lemma` and drop its `intheory` entry. Same single failure mode, same no-op behaviour, also runs no check. |
 | `2b4m edit exercise <file> <name>` | make a fact an `exercise` and drop its `intheory` entry. Same single failure mode and no-op behaviour as `local`; runs no check. |
-| `2b4m edit move <from> <name> <to>` | relocate a declaration (with its leading comment and its `intheory` entry) from one file to another, REWRITING the citations whose resolution changes: `[using import(D) f]` where `D` is the destination becomes `[by cite f]`, because the fact is local on arrival. REFUSES when something staying behind cites the mover — that would need a new import, and which alias to introduce is your call. The only operation that writes TWO files, so it checks both and reverts BOTH on failure; `--into` is refused and `--dry-run` prints both results. |
+| `2b4m edit move <from> <name> <to>` | relocate a declaration (with its leading comment and its `intheory` entry) from one file to another, REWRITING the citations whose resolution changes: `[using theory(D) f]` where `D` is the destination becomes `[by cite f]`, because the fact is local on arrival. REFUSES when something staying behind cites the mover — that would need a new import, and which alias to introduce is your call. The only operation that writes TWO files, so it checks both and reverts BOTH on failure; `--into` is refused and `--dry-run` prints both results. |
 
 **The two insert commands PARTITION on the brace**, and each refuses the other's
 input by name: braces → `insert-block`, no braces → `insert-step`. The test is on
@@ -2746,7 +2746,7 @@ conventions in `agents/style-guide.md` (`@discharge-<var>` for a `fix`).
 accelerated step produced — statement + proof, as valid 2b4m. In strict mode every
 `[using <tactic> …]` wraps its certificate into a kernel-checked, count-suppressed
 theorem (named after its tactic, its free variables lifted to parameters, and any fact
-from another file cited as `[using import(I) …]`; see `design/acceleration.md`); `debug` materializes and prints it. The selector is a **line
+from another file cited as `[using theory(I) …]`; see `design/acceleration.md`); `debug` materializes and prints it. The selector is a **line
 number** or an enclosing **theorem + step-label** pair.
 
 ```
@@ -2779,7 +2779,7 @@ Lean/Isabelle/Rocq export would consume.
 every step whose rule is a decision tactic (`arithmetic`, `tautology`,
 `polynomial`, `assoc_commut`, `assoc`, `extensionality`, and the `_quantified` forms of the
 last three), at its `file:line:col`. It does not flag `specialize`, `chain`, `simplify`,
-`quantifier_negation`, `model` or `import`, which `--fast` also trusts, so a clean report is
+`quantifier_negation`, `model` or `theory`, which `--fast` also trusts, so a clean report is
 not a guarantee; plain `check` is. Pure over the AST (no elaboration), like the `query` commands.
 
 `2b4m debug model <file> [Name]` prints a model's **mapping surface** grouped by

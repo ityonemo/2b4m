@@ -881,7 +881,7 @@ test "library: an axiom no root theorem rests on is unused; one reached through 
         \\proof
         \\  @conclusion |
         \\    even(ZERO)
-        \\    [using import(base) zeroIsEven]
+        \\    [using theory(base) zeroIsEven]
         \\qed
         \\intheory allEven
         \\theorem allEven: even(ZERO) -> forall n: Nat; even(n)
