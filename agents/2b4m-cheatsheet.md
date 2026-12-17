@@ -526,7 +526,8 @@ termination check.
 - The obligations see one definition at a time: a cycle through several is unchecked and can be
   inconsistent; `--axioms` discloses the definitions for the reader to judge.
 - On its own, an `oper`/`const` block meeting all four cannot be unsound. A `pred` can:
-  `pred q(n): q(n) iff (not q(n)).` proves `q(c) and not q(c)`.
+  `pred q(n): q(n) iff (not q(n)).` proves `q(c) and not q(c)`; nothing checks for it, so read
+  the definitions `--axioms` lists.
 
 ## Declaration keywords — one-liners; detail at `### KEYWORD: <name>` in GUIDE.md
 

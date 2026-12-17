@@ -107,10 +107,9 @@ A `pred` block admits NEGATIVE SELF-REFERENCE: `pred q(n): q(n) iff (not q(n)).`
 solution. The clause calls `q`, so the block is recursive and owes `termination:` — and the
 generated `qGrounded(n)` is characterized only by `qGrounded(n)`, so the obligation is
 unprovable and an honest author is stopped. Discharge it with an ASSUMED fact (a cited `hole`,
-an axiom) and the block proves `q(c) and not q(c)`; `--axioms` on that contradiction lists
-only the clause, not the assumption that let it through (PAINPOINTS 16g). So "definition
-blocks are well-formed" holds, and a `pred` block's soundness rests on its termination
-discharge being proved rather than assumed.
+an axiom) and the block proves `q(c) and not q(c)`. No check looks for this: `--axioms` lists
+the definition, and a definition that says its predicate is its own negation is the reader's to
+reject, as a cycle through several definitions is.
 
 The separate standing caveat: a bare `oper` plus a hand-written axiom is just an axiom, and
 nothing stops a false one. That is the `axiom`-vs-`hole` discipline, not a well-formedness gap.

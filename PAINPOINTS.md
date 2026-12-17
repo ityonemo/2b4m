@@ -349,53 +349,6 @@ statement to hand `specialize`, but a multi-clause `oper` definition does not, s
 would have to be clause-indexed (`specialize p.0(args)`) or restricted to the single-clause
 case. Deferred, not diagnosed as a bug.
 
-## 16g. A NEGATIVELY self-referential pred definition is accepted, and is inconsistent
-
-The one definition-block shape the well-formedness obligations do not cover
-(`design/definition-wellformedness.md`, "An `oper` block cannot be unsound; a `pred` block
-can"). A self-referential clause is RECURSIVE, so it owes `termination(<theory>):`; supply that
-obligation as a cited hole and the contradiction goes through:
-
-    pred q(n: Nat):
-      q(n) iff (not q(n)).
-      termination(peano): { qTerm, qGrounded }
-    hole qTerm cites "…": forall n: Nat; qGrounded(n)
-
-    theorem anything: q(ZERO) and (not q(ZERO))
-    proof
-      @def | forall n: Nat; q(n) iff (not q(n)) [by definition(0) q]
-      @at  | q(ZERO) iff (not q(ZERO))           [by apply_at(ZERO) def]
-      @conclusion | q(ZERO) and (not q(ZERO))    [using tautology at]
-    qed
-
-Checks, and `check --axioms <file> anything` reports only `q (clause 0) — DEFINITION`: the
-assumed termination fact is not in the theorem's closure, so the audit of the contradiction
-names nothing to weigh. NOT a kernel soundness bug — the clause is a user-written axiom and the
-kernel does as told — but the tool neither prevents nor discloses it. (The termination
-obligation itself is unprovable here, since the generated `qGrounded(n)` is characterized only
-by `qGrounded(n)`, so an honest author is stopped; one who assumes it is not warned.)
-
-### What distinguishes the sound case
-
-A recursive pred definition constrains a truth assignment. A POSITIVE one always has a
-solution (`q(n) iff q(pred(n))` is satisfied by everything-true), so it is consistent. A
-NEGATIVE one — the defined predicate appearing under a `not`, or on the left of an `->`
-within its own body — may have none, and the above has none.
-
-So the criterion is POLARITY, not termination: the defined symbol must occur only positively
-in its own clause bodies. That is a syntactic check on the clause, and unlike a termination
-heuristic it is not an approximation of something harder — positivity IS the condition.
-
-### Scope
-
-No corpus pred definition is negatively self-referential, so nothing is broken today. The
-generated termination predicate cannot exhibit it either — the generator only substitutes
-`f(t) -> isGrounded(t)` at call sites, so the predicate appears exactly where the function did
-and can never land under a negation.
-
-This is therefore a hazard for HAND-WRITTEN preds only, and the fix is small: reject a clause
-whose body mentions the defined predicate negatively.
-
 ## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
 
 `[using theory(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
@@ -1692,7 +1645,10 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
 - **A definition block lets a user build an inconsistent system** [16f] — FIXED for `oper`
   blocks: an implicit clause must name `existence:`/`uniqueness:`, and the checker synthesizes
   both and rejects a named theorem stating anything else (the `bogus`/`trivial` repro fails
-  with both sides printed). The `pred` residue is entry 16g.
+  with both sides printed).
+- **A negatively self-referential `pred` definition is inconsistent** [16g] — NOT A DEFECT, by
+  ruling: definitions are disclosed by `--axioms`, and reading them for soundness is the
+  reader's part, as for a cycle through several definitions.
 - **`2b4m check tests/cases` is a runaway** [17] — the whole fixture tree now finishes in ~40 s
   at ~3.3 GB peak RSS.
 - **`tautology` cannot push NEGATION THROUGH A QUANTIFIER** [21b] — FIXED by the

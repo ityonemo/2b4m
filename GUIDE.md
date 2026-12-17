@@ -731,8 +731,8 @@ On its own, an `oper` or `const` block that satisfies all four cannot be unsound
 an EQUATION, with no propositional structure to negate. A `pred` block is different —
 `pred q(n): q(n) iff (not q(n)).` is recursive, so it owes `termination:`, whose generated
 predicate is unprovable; but discharged by an assumed fact (a cited `hole`), it proves
-`q(c) and not q(c)`, and `--axioms` lists only the definition (PAINPOINTS 16g). That is NEGATIVE
-SELF-REFERENCE, orthogonal to all four obligations.
+`q(c) and not q(c)`. That is NEGATIVE SELF-REFERENCE, orthogonal to all four obligations, and
+no check looks for it: `--axioms` lists the definition, and rejecting it is the reader's part.
 
 And a bare `oper` plus a separately-named axiom owes NOTHING — you are asserting on your own
 authority, which is the `axiom`-vs-`hole` discipline rather than a well-formedness question.
