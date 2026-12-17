@@ -165,8 +165,8 @@ See `agents/debug-guide.md` for that flag and the other diagnostics.
 By default `2b4m check` **verifies everything**: `by arithmetic`/`by
 tautology` must produce a checkable certificate (an accelerated fallback is a hard
 error), and every `using` step (accelerant / model / theory) is verified.
-`--fast` defers that verification per `using` WORD during development and says
-so loudly in the summary — a trusted word's step is *admitted* (accepted by
+`--fast` defers that verification per `using` WORD during development, and the
+summary's verdict line reads `— fast-checked` instead of `— fully verified`. A trusted word's step is *admitted* (accepted by
 its own cheap check / statement match) rather than kernel-checked:
 - `--fast` — trust ALL `using` words
 - `--fast-only W…` — trust ONLY the listed words (allowlist)
@@ -301,6 +301,16 @@ Declares an uninterpreted constant of a sort.
 const ZERO: Nat
 ```
 
+A `const` this file defines carries a definition block, as a `pred` or `oper` does, and is cited
+`[by definition NAME]`:
+
+```2b4m
+const TWO: Nat:
+  TWO = succ(succ(ZERO)).
+```
+
+A const cannot recurse: it has no argument to descend on.
+
 ### KEYWORD: macro
 
 Names a term or a proposition.  Expansion is performed transparently at
@@ -425,15 +435,28 @@ clause to MACRO it instead — see **DEFINITION BLOCKS** below.
 
 ### DEFINITION BLOCKS
 
-A `pred` or `oper` declaration may carry the clauses that characterize it: follow
+**A one-clause predicate** writes `iff` straight after its parameters, with no head to repeat:
+
+```2b4m
+pred isZero(n: Nat) iff n = ZERO
+```
+
+It defines `isZero` by the clause `isZero(n) iff n = ZERO`, cited `[by definition isZero]`. Its body names only the parameters, what it binds and declared symbols,
+and cannot recurse. A predicate with several arms, or one that recurses, takes a block, whose
+arms each read `p(…) iff …`; a one-arm block that declares no sections is rejected outside
+`--draft`. Anything else is written as a `definition`.
+
+A `const`, `pred` or `oper` declaration may carry the clauses that characterize it: follow
 the declaration with `:`, then one or more clauses separated by `;`. Each clause
 is written **exactly as the axiom it becomes** — the checker wraps it in the
 declaration's binders and emits an ordinary axiom, so there is nothing to learn
 about how it desugars.
 
 ```2b4m
-pred isZero(n: Nat):
-  isZero(n) iff n = ZERO.
+pred isSmall(n: Nat):
+  isSmall(n) iff (n = ZERO) when n = ZERO;
+  isSmall(n) iff (n = succ(ZERO)) when n != ZERO.
+  consistency(peano): _
 
 oper add(a: Nat, b: Nat) => Nat:
   add(ZERO, b) = b;
@@ -700,8 +723,12 @@ the block's other parameters.
 
 #### What the obligations do NOT cover
 
-An `oper` block that satisfies all four cannot be unsound: its clause is an EQUATION, with no
-propositional structure to negate. A `pred` block is different —
+The obligations are checked one definition at a time. Definitions that refer to each other
+(`a(x) = next(b(x))` with `b(x) = a(x)`) owe nothing for the cycle and can be inconsistent, so
+checking that is the reader's part: `--axioms` discloses each definition a result rests on.
+
+On its own, an `oper` or `const` block that satisfies all four cannot be unsound: its clause is
+an EQUATION, with no propositional structure to negate. A `pred` block is different —
 `pred q(n): q(n) iff (not q(n)).` is recursive, so it owes `termination:`, whose generated
 predicate is unprovable; but discharged by an assumed fact (a cited `hole`), it proves
 `q(c) and not q(c)`, and `--axioms` lists only the definition (PAINPOINTS 16g). That is NEGATIVE
@@ -740,6 +767,21 @@ clause's own; a `const` takes no parentheses (`definition TWO: TWO = add(ONE, ON
 The symbol is a `pred`, `oper` or `const` this file declares, anywhere in the file, with
 no definition block and no other `definition`. Like an `axiom`, a `definition` belongs in
 a library file's header. It has no name of its own, so `by cite` cannot reach it.
+
+The long form takes one NON-RECURSIVE clause: `f` appears only as its head `f(<head>)`. An
+EXPLICIT clause (`f(<head>) = …` or `f(<head>) iff …`, its left side exactly the head, under any
+`forall` and `->` guards) owes nothing. An IMPLICIT one characterizes `f(<head>)` by a property
+and declares `existence:` and `uniqueness:` after the clause, which the checker synthesizes and
+checks as it does for a block:
+
+```2b4m
+definition limitAt(f, p): hasLimitAt(f, p) -> tendsTo(f, p, limitAt(f, p))
+  existence: aLimitExistsWhereThereIsOne,
+  uniqueness: theLimitOfAFunctionIsUnique
+```
+
+A predicate is always explicit. A recursive clause owes `termination:`, which only a definition
+block declares.
 
 Where a rule wants a fact rather than a citation — a `specialize` head, a `simplify`
 rewrite, a model's `<-` target — `definition(f)` names it:
@@ -1463,7 +1505,7 @@ as "we need parameterized sorts"; neither needs one.
   instantiation — comptime generics, in this language's shape.
 - **A sort parameterized over a VALUE** (the elements of `H`, residues mod `N`): a `const`
   for the parameter, a predicate that reads it, and `where` — `const H: Set`,
-  `pred inH(x): inH(x) iff member(x, H)`, `sort HSort = Element where inH`. A guarded
+  `pred inH(x: Element) iff member(x, H)`, `sort HSort = Element where inH`. A guarded
   model onto `HSort` then runs any theory inside it (`std/group/size/examples.b4m`'s
   `HElementsAreAGroup` runs group theory inside a subgroup given as a set). The bridge BACK — from a
   refined sort to a `Set` value, so it can be quantified over, sized, compared — is
@@ -2150,12 +2192,10 @@ trust policy, **certificate first, accelerated fallback**:
 2. Only when the goal is decidable but outside the certificate fragment
    does the tactic reach for its *accelerated* path: the decision procedure's verdict.
    By default this is a **hard error** — the goal must certify. Only under
-   `--fast` is the accelerated verdict accepted (without a derivation); its name
-   then **marks** the theorem accelerated, transitively through citations, and the
-   summary discloses it under a loud banner:
-   `— NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): arithmetic`.
+   `--fast` is the accelerated verdict accepted (without a derivation), and the run's
+   summary reads `— fast-checked`.
 
-A failed tactic never marks anything accelerated: wrong goals produce located errors
+A failed tactic is never admitted: wrong goals produce located errors
 with copy-pasteable detail (unjoinable normal forms, propositional
 countermodels, concrete arithmetic counterexamples).
 
@@ -2297,7 +2337,7 @@ step cites 'addIsAssociative', which is not in scope here"). Under `--fast`, `as
 reordering by comparing sorted multisets structurally, WITHOUT resolving any
 lemma — **trusting** that the operator is associative-commutative. That
 presumption about a symbol whose laws are never checked is why the result is
-**accelerated** (`assoc_commut` is listed in the NOT FULLY VERIFIED banner).
+**accelerated**, and the run reads `— fast-checked`.
 
 ### TACTIC: assoc
 
@@ -2327,8 +2367,7 @@ than associativity`. **Under a `forall` prefix**, use `assoc_quantified`.
 
 **The `--fast` accelerated path**: under `--fast`, `assoc` skips *emitting* the rewrite
 certificate — it structurally right-nests both sides and compares, presuming the
-operator is associative without kernel-checking the rearrangement — and is marked accelerated
-(listed in the NOT FULLY VERIFIED banner). By default it certifies (the rewrite chain is checked).
+operator is associative without kernel-checking the rearrangement. By default it certifies (the rewrite chain is checked).
 
 ### TACTIC: polynomial
 

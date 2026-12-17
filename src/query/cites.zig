@@ -313,7 +313,7 @@ fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Par
     };
 
     // A DEFINITION BLOCK'S CLAUSES ARRIVE AS AXIOMS. The parser desugars `oper f(…): c1; c2.`
-    // into the `oper` plus one staged `axiom` per clause, and the staged axiom's name token is
+    // into the `oper` (or `pred`, `const`) plus one staged `axiom` per clause, and the staged axiom's name token is
     // the SYMBOL's own token with a mangled identity — so by spelling it reads as `f`. Those are
     // clauses, cited through `by definition(N) f`, not facts; they are recognized by the token
     // offset they share with the symbol and left off the list.
@@ -321,6 +321,7 @@ fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Par
     for (f.decls) |decl| switch (decl) {
         .oper => |fu| if (fu == .local) try symbol_starts.put(arena, fu.local.name.start, {}),
         .pred => |pr| if (pr == .local) try symbol_starts.put(arena, pr.local.name.start, {}),
+        .constant => |co| if (co == .local) try symbol_starts.put(arena, co.local.name.start, {}),
         else => {},
     };
 
@@ -376,6 +377,10 @@ fn indexOne(arena: Allocator, f: File, std_root: []const u8) Allocator.Error!Par
             };
         },
         // A definition block cites the theorems that earn it the right to be a definition.
+        .constant => |co| switch (co) {
+            .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, l.determinacy, null, l.totality),
+            .alias => {},
+        },
         .oper => |fu| switch (fu) {
             .local => |l| try indexDefinition(arena, &out, tokText(f.source, l.name), l.consistency, l.determinacy, l.termination, l.totality),
             .alias => {},
@@ -715,6 +720,25 @@ test "the citation index: a qualified ref resolves through the import table, a l
     try testing.expectEqualStrings("dir/consumer.b4m", resolveRef(&c, bare, null, null).?.file);
     try testing.expectEqualStrings("dir/provider.b4m", resolveRef(&c, bare, "prov", null).?.file);
     try testing.expect(resolveRef(&c, bare, "nope", null).?.file.ptr == c.key.ptr);
+}
+
+test "cites: a const's definition block lists no fact under the const's name" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const src =
+        \\sort Thing
+        \\
+        \\const BASE: Thing
+        \\
+        \\oper next(x: Thing) => Thing
+        \\
+        \\const NEXT_BASE: Thing:
+        \\  NEXT_BASE = next(BASE).
+        \\
+    ;
+    const p = try indexOne(arena, try testFile(arena, "dir/const.b4m", src), "std");
+    for (p.facts.items) |f| try testing.expect(!std.mem.eql(u8, f.name, "NEXT_BASE"));
 }
 
 test "cites: a file handed in twice under two spellings is parsed once" {

@@ -1828,21 +1828,3 @@ A file with `pred nonneg = integer.nonneg` therefore has
 `a = -5`. Strict mode rejects it for want of a certificate. The assumption needs a sounder trigger
 than the name, such as a theory that proves `forall n; nonneg(n)`.
 
-## 65. `--fast` rejects an `theory(…)` step inside a model transfer that strict accepts
-
-Under a model transfer, `--fast` compares an `[using theory(ring) X]` step's claim in the target's
-space against the imported statement in the source's. `check --fast std/rational/examples.b4m`
-fails at `std/ring/integer-cut.b4m:649` (`negZero`: the two statements print alike, but their sorts
-are `Rat` and `Ring`), and `--fast-except model` on a file that transfers through
-`rational.IntRatsAreInt` fails at line 493 of the same file
-(`forall x: Rat; …` against `forall a: Ring; …`). Strict mode checks both files. `--fast` must
-never reject what strict certifies.
-
-## 66. `--fast` rejects a model citation of a theorem schema that strict accepts
-
-`check --fast std/complex/segment.b4m` fails with "'aContinuousFunctionIsUniformlyContinuousAlongAPath'
-is a schema; its statement is not a ground formula" (`std/real/metric/continuity/uniform.b4m:302`). The
-step is `[using model(continuity.ComplexIsLimitable) metric_continuity.<schema theorem>(<path>)]`:
-under `--fast` the transfer is admitted from the cited statement, and the statement reader
-(`Demand.zig`, the `fact.params != null` refusal) has no instantiation to apply. Strict mode checks the
-file. `--fast` must never reject what strict certifies.

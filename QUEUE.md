@@ -18,6 +18,14 @@ reader actually needs.
 
 ### Other, unordered
 
+- **A short form of `definition`, beside the long form.** The long form restates the symbol
+  twice, in the head and again on the clause's left (`definition double(n): double(n) = add(n, n)`).
+  Consider a short form that writes the head once, `definition double(n) = add(n, n)`,
+  `definition TWO = add(ONE, ONE)`: explicit and
+  non-recursive by construction, so it needs none of the long form's shape checks. Decide whether
+  A one-clause `pred` already has this shape (`pred isZero(n: Nat) iff n = ZERO`); the question
+  is `oper` and `const`. the long form then stays for anything the short form cannot say.
+
 - **Nonlinear real decision beyond `polynomial`.** `arithmetic` decides linear facts and
   `polynomial` ring identities; nothing certifies a nonlinear INEQUALITY (an SOS /
   Positivstellensatz certificate) or entailment from polynomial hypotheses (a Gröbner basis).

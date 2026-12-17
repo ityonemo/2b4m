@@ -112,14 +112,15 @@ pub fn addTests(
     // SYMBOL and its clause — never the mangled publication name.
     ctx.ok(&.{ "check", "tests/cases/define/definition_blocks.b4m", "--axioms" },
         \\OK: 29 declarations, 5 facts proved
+        \\  — fully verified
         \\  — rests on 7 axiom(s):
         \\      pOfS  (tests/cases/define/definition_blocks.b4m:17)
         \\      sNotZero  (tests/cases/define/definition_blocks.b4m:19)
         \\      tInduction  (tests/cases/define/definition_blocks.b4m:21)
         \\      isZero (clause 0)  (tests/cases/define/definition_blocks.b4m:25)  — DEFINITION
-        \\      add (clause 0)  (tests/cases/define/definition_blocks.b4m:35)  — DEFINITION
-        \\      add (clause 1)  (tests/cases/define/definition_blocks.b4m:35)  — DEFINITION
-        \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:38)  — DEFINITION
+        \\      add (clause 0)  (tests/cases/define/definition_blocks.b4m:34)  — DEFINITION
+        \\      add (clause 1)  (tests/cases/define/definition_blocks.b4m:34)  — DEFINITION
+        \\      addGrounded (clause 0)  (tests/cases/define/definition_blocks.b4m:37)  — DEFINITION
         \\
     );
     // a `definition f(…): clause` declaration: cited `by definition`, specialized through
@@ -131,6 +132,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "--fast-only", "theory", "specialize", "tests/cases/definition/long-form/through-forward.b4m" });
     ctx.ok(&.{ "check", "--axioms", "tests/cases/definition/long-form/ok.b4m" },
         \\OK: 17 declarations, 3 facts proved
+        \\  — fully verified
         \\  — rests on 4 axiom(s):
         \\      addZero  (tests/cases/definition/long-form/ok.b4m:15)
         \\      double (clause 0)  (tests/cases/definition/long-form/ok.b4m:16)  — DEFINITION
@@ -145,6 +147,23 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-block-defined.b4m" }, "tests/cases/definition/long-form/bad-block-defined.b4m:7:12: error: 'add' is already defined in this file; a symbol has one definition\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-twice.b4m" }, "tests/cases/definition/long-form/bad-twice.b4m:8:12: error: 'double' is already defined in this file; a symbol has one definition\n");
     ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-cite.b4m" }, "tests/cases/definition/long-form/bad-cite.b4m:10:4: error: step claims 'double(ZERO) = add(ZERO, ZERO)' but the axiom derives 'forall m: Nat; double(m) = add(m, m)'\ntests/cases/definition/long-form/bad-cite.b4m:10:57: error: a definition is cited with `[by definition double]`, not `cite`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-implicit.b4m" }, "tests/cases/definition/long-form/bad-implicit.b4m:7:12: error: the definition of \x27bad\x27 is IMPLICIT (its clause characterizes `bad` rather than stating `bad = …`), so it must declare both `existence:` and `uniqueness:` after its clause\n");
+    ctx.okSilent(&.{ "check", "tests/cases/definition/long-form/implicit.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-implicit-wrong-obligation.b4m" }, "tests/cases/definition/long-form/bad-implicit-wrong-obligation.b4m:11:14: error: step claims 'exists v: Real; v != v' but the axiom derives 'ZERO = ZERO'\ntests/cases/definition/long-form/bad-implicit-wrong-obligation.b4m:12:15: error: step claims 'forall v: Real; forall w: Real; v != v -> w != w -> v = w' but the axiom derives 'ZERO = ZERO'\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-explicit-sections.b4m" }, "tests/cases/definition/long-form/bad-explicit-sections.b4m:9:12: error: \x27double\x27 is defined explicitly, so it owes no `existence:` or `uniqueness:`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-implicit-pred.b4m" }, "tests/cases/definition/long-form/bad-implicit-pred.b4m:8:12: error: a predicate is defined explicitly, `isZero(m) iff …`\n");
+    ctx.okSilent(&.{ "check", "tests/cases/definition/const/ok.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/definition/const/implicit.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/const/bad-recursive.b4m" }, "tests/cases/definition/const/bad-recursive.b4m:12:14: error: \x27C\x27 appears in its own definition beyond the head; a const cannot recurse\n");
+    ctx.okSilent(&.{ "check", "tests/cases/definition/short/ok.b4m" });
+    ctx.okSilent(&.{ "fmt", "--check", "tests/cases/definition/short/ok.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-recursive.b4m" }, "tests/cases/definition/short/bad-recursive.b4m:5:6: error: \x27odd\x27 appears in its own definition; a recursive definition needs a block with `termination:`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-free-name.b4m" }, "tests/cases/definition/short/bad-free-name.b4m:5:31: error: \x27other\x27 is neither a parameter of \x27lonely\x27 nor declared above it\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-arm.b4m" }, "tests/cases/definition/short/bad-arm.b4m:7:11: error: each arm of predicate \x27wraps\x27 reads `wraps(…) iff …`; anything else is written as a `definition`\n");
+    ctx.fail(&.{ "check", "tests/cases/definition/short/bad-one-arm-block.b4m" }, "tests/cases/definition/short/bad-one-arm-block.b4m:7:6: error: a one-arm predicate is written `pred isBase(…) iff …`; a block is for several arms or a recursive one (--draft relaxes this)\n");
+    ctx.okSilent(&.{ "check", "--draft", "tests/cases/definition/short/bad-one-arm-block.b4m" });
+    ctx.okSilent(&.{ "check", "tests/cases/definition/short/multi-arm.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/definition/long-form/bad-recursive.b4m" }, "tests/cases/definition/long-form/bad-recursive.b4m:7:12: error: \x27grow\x27 appears in its own definition beyond the head; a recursive definition needs a definition block, which declares `termination:`\n");
     ctx.okSilent(&.{ "check", "tests/cases/kernel/imp_chain.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/kernel/forall_swap.b4m" });
 
@@ -254,6 +273,11 @@ pub fn addTests(
     // has to settle every demand that elaborating the origin's formula raises.
     ctx.okSilent(&.{ "check", "tests/cases/fast/import_alias/user.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/fast/import_alias/user.b4m" });
+    // `--fast` reads a cited statement as strict does, inside a model transfer too: a schema
+    // through a re-export, a `theory(…)` step, and a spelling the model discharges.
+    ctx.okSilent(&.{ "check", "tests/cases/fast/transfer/user.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/fast/transfer/user.b4m" });
+    ctx.okSilent(&.{ "check", "--fast-except", "model", "tests/cases/fast/transfer/user.b4m" });
 
     // a PREDICATE always writes its parens, a nullary one included: one spelling in all
     // four positions (declaration, formula use, schema parameter, schema argument). The
@@ -453,6 +477,7 @@ pub fn addTests(
     // `--axioms` marks it `— CITED HOLE`, so it is never mistaken for a proved step.
     ctx.ok(&.{ "check", "tests/cases/namespaces/hole_cited.b4m" },
         \\OK: 7 declarations, 1 facts proved
+        \\  — fully verified
         \\  — 1 CITED hole(s) — assumed on external authority, NOT verified here; check each citation:
         \\      zeroIsEven  (tests/cases/namespaces/hole_cited.b4m:17)
         \\          cites Hardy & Wright, Thm 1 (parity of zero)
@@ -532,15 +557,15 @@ pub fn addTests(
     // what it cites) — `good` alone is clean while `broken` (and so the whole file) fails;
     // the theorem follows the file, after any trust words. The entry racks the ParseTask and
     // ONE ProveTask for the name, so a wrong name is that task's own diagnostic.
-    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "good" }, "OK: 7 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "good" }, "OK: 7 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "broken" }, "tests/cases/cli/single_theorem.b4m:23:4: error: step claims 'q()' but the axiom derives 'p()'\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m" }, "tests/cases/cli/single_theorem.b4m:23:4: error: step claims 'q()' but the axiom derives 'p()'\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "nosuch" }, "tests/cases/cli/single_theorem.b4m:1:1: error: reference not found: 'nosuch'\n");
     // naming an AXIOM racks its (statement-elaborating) task: nothing is proved, nothing fails.
-    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "pq" }, "OK: 7 declarations, 0 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "pq" }, "OK: 7 declarations, 0 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.ok(&.{ "check", "--fast-only", "tautology", "tests/cases/cli/single_theorem.b4m", "good" },
         \\OK: 7 declarations, 1 facts proved
-        \\  — (--fast set given, but no step used a trusted word — fully verified)
+        \\  — fast-checked
         \\
     );
     // (the count tracks std/peano.b4m's declarations, forwarding section included — a
@@ -551,19 +576,21 @@ pub fn addTests(
     // 127, not 128: `std/peano.b4m`'s `noNatIsZeroAndSucc` is cited only within peano.b4m
     // itself (one `specialize` call), so it moved to `lemma` and dropped its `intheory`
     // manifest line -- one fewer declaration in the forwarded count, no mathematics changed.
-    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 287 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 287 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     // `--axioms`: what a proof BOTTOMS OUT IN, per theorem — `direct` cites one axiom,
     // `viaLemma` inherits a second through the theorem it cites. A HOLE is an axiom to the
     // kernel, so it is listed and MARKED — and only reachable under --draft, since default
     // mode rejects a hole-bearing run before the report.
     ctx.ok(&.{ "check", "tests/cases/cli/axioms_report.b4m", "direct", "--axioms" },
         \\OK: 11 declarations, 1 facts proved
+        \\  — fully verified
         \\  — rests on 1 axiom(s):
         \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
         \\
     );
     ctx.ok(&.{ "check", "tests/cases/cli/axioms_report.b4m", "viaLemma", "--axioms" },
         \\OK: 11 declarations, 1 facts proved
+        \\  — fully verified
         \\  — rests on 2 axiom(s):
         \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
         \\      pImpliesQ  (tests/cases/cli/axioms_report.b4m:16)
@@ -584,9 +611,10 @@ pub fn addTests(
     // DIRECTORY CHECK: every .b4m and .md under the directory, recursively, in ONE engine pass
     // (base.b4m is both a root and sub/uses_base.b4m's import — proved once); a prose .md is a
     // root that parses to nothing; a literate .md counts like any file; one aggregate line.
-    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok" }, "OK: 4 files, 15 declarations, 3 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok" }, "OK: 4 files, 15 declarations, 3 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--axioms" },
         \\OK: 4 files, 15 declarations, 3 facts proved
+        \\  — fully verified
         \\  — rests on 2 axiom(s):
         \\      zeroEven  (tests/cases/cli/directory-mode/ok/base.b4m:9)
         \\      pHolds  (tests/cases/cli/directory-mode/ok/literate.md:8)
@@ -597,7 +625,7 @@ pub fn addTests(
     // `--library` (a directory): an axiom declared in the directory that no theorem in it
     // rests on FAILS the check; a directory whose every axiom is reached passes; a file is
     // not a library.
-    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--library" }, "OK: 4 files, 15 declarations, 3 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--library" }, "OK: 4 files, 15 declarations, 3 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/unused-axiom", "--library" },
         \\error: 1 unused axiom(s) — no theorem in the library rests on them:
         \\  - spare  (tests/cases/cli/directory-mode/unused-axiom/spare.b4m:9)
@@ -641,11 +669,12 @@ pub fn addTests(
     // `--library` (regression: the import path once skipped the taint bookkeeping).
     ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint/user.b4m", "--axioms" },
         \\OK: 9 declarations, 1 facts proved
+        \\  — fully verified
         \\  — rests on 1 axiom(s):
         \\      pZero  (tests/cases/namespaces/import_axiom_taint/lib.b4m:12)
         \\
     );
-    ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint", "--library" }, "OK: 2 files, 9 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint", "--library" }, "OK: 2 files, 9 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     // an UNCITED axiom never discharges — the author states it as a step first.
     ctx.fail(&.{ "check", "tests/cases/sorts/tcc_uncited_bad.b4m" },
         \\tests/cases/sorts/tcc_uncited_bad.b4m:18:11: error: unproved obligation: 'inH(UNIT)'

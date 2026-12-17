@@ -220,10 +220,6 @@ root_file: FileId = undefined,
 /// depends on it: `Verify.within_roots`, which proves only these files' theorems. `root_file`
 /// is the first entry.
 root_files: std.ArrayList(FileId) = .empty,
-/// ACCELERATED facts (`--fast`): a published fact Index -> the set of `using` words its proof
-/// ADMITTED (trusted, not proved). Populated at publish from the ProveTask's `prove.admitted`;
-/// read by the summary to disclose which theorems accelerated + under which words.
-accelerated: std.AutoHashMapUnmanaged(InternPool.Index, Verify.Word.Set) = .empty,
 /// HOLES REACHED during the run: a `hole` decl is treated as an AXIOM everywhere except that
 /// ProveTask records it here when it publishes (i.e. when something DEMANDED it). The summary
 /// reports these (default mode rejects a hole-reaching result; --draft allows). See
@@ -776,13 +772,6 @@ pub fn recordHoleReached(self: *Context, decl: HoleDecl) std.mem.Allocator.Error
     try self.holes_reached.append(self.arena, decl);
 }
 
-/// Record the `using` words `fact`'s proof ADMITTED under `--fast` (the disclosure set).
-pub fn recordAccelerated(self: *Context, fact: InternPool.Index, words: Verify.Word.Set) std.mem.Allocator.Error!void {
-    self.side_lock.lock();
-    defer self.side_lock.unlock();
-    try self.accelerated.put(self.arena, fact, words);
-}
-
 /// Record that a `model` names `fact` as a discharger — `--library` counts that as USE.
 pub fn recordModelDischarged(self: *Context, fact: InternPool.Index) std.mem.Allocator.Error!void {
     self.side_lock.lock();
@@ -988,9 +977,10 @@ pub fn citeUnderSubstitution(self: *Context, from: FactKV.Key, to: FactKV.Key) s
 
 /// A substitution no step used says something false about the theorem it is written on. Asked once
 /// the run is quiescent, and only of a run whose proofs all finished and whose transfers were walked:
-/// a failed proof may have stopped short of the step, and `--fast` admits a transfer unwalked.
+/// a failed proof may have stopped short of the step, and a step `--fast` admits hides what its proof
+/// cites, so a run that trusts any word leaves the question to strict.
 fn reportUnusedSubstitutions(self: *Context) !void {
-    if (self.verify.trusts(.model)) return;
+    if (self.verify.trusted.count() != 0) return;
     if (self.sink.list.items.len != 0) return;
     var reach: std.AutoArrayHashMapUnmanaged(FactKV.Key, void) = .empty;
     for (self.substitutions_written.values()) |s| {

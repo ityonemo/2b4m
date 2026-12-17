@@ -11,18 +11,17 @@ about the trust boundary.
 
 The trust is disclosed, never silent:
 
-- citing an accelerated theorem (directly, via `simplify` rules, as a
-  `tautology` premise, or through a schema instantiation whose proof cites one)
-  inherits the accelerated-tactic names **transitively**;
-- the summary reports the split on its own line:
+- the summary's second line is the run's verdict, `— fully verified` for a strict run and
+  `— fast-checked` for any run that trusts a word, whether or not a step used it:
 
       OK: 9 declarations, 5 facts proved
-        — NOT FULLY VERIFIED: 3 theorem(s) accelerated (admitted, not proved): tautology
+        — fast-checked
 
+  The verdict is the run's, not a theorem's: an admitted step may sit in any proof the run
+  reached, including one in another file or one re-proved under a model;
 - by default `2b4m check` **accepts no accelerated verdict**: every accelerated step must
   produce a certificate the kernel checks, and one that cannot is a located error. The
-  verdict alone is accepted only under `--fast` (which then discloses it under a loud
-  accelerated banner).
+  verdict alone is accepted only under `--fast`.
 
 A cross-file `theory` citation is itself a `using` word: under `--fast` (or
 `--fast-only theory`) the citation is *admitted* by matching the cited

@@ -153,9 +153,6 @@ ordinal_block: std.ArrayList(kernel.BlockId) = .empty,
 case_stack: std.ArrayList(CaseCtx) = .empty,
 /// hygienic fresh-name counter (shared with Elab via pointer)
 fresh_counter: u32 = 0,
-/// the `using` WORDS this proof ADMITTED (`--fast`): each trusted step's word is inserted here.
-/// The ProveTask records this against the published fact for the summary's disclosure.
-admitted: Verify.Word.Set = Verify.Word.Set.initEmpty(),
 /// HOLE NAMES this proof transitively rests on — a cited hole, or a cited fact that itself rests
 /// on holes (inherited in `resolveFactRef` from `ctx.hole_taint`). Deduped. Recorded against the
 /// published fact for the summary's blast-radius report ONLY (never a proof verdict). [[hole-mechanism]]
@@ -674,11 +671,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
 
     // a transfer`s `arithmetic(A <- B)` is checked whether or not the transfer is admitted
     if (c.substitutions.len != 0) if (try self.citedModel(c)) |cited| {
-        const effective = if (self.model == InternPool.Index.universe) cited else blk: {
-            const composed = try self.ctx.composeModel(self.model, cited);
-            try self.ctx.copyModelMacroTargets(composed, self.model, cited);
-            break :blk composed;
-        };
+        const effective = try self.underAmbient(cited);
         switch (try self.substituted(c, effective, null)) {
             .blocked => |t| return t,
             .model, .failed => {}, // diagnosed
@@ -690,7 +683,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     // and a QUALIFIED one names another file: `[using specialize peano.addZeroLeft]`. Parse that
     // file here so `seedAndCheckLocalRoot` can check the name in the process pass. Without it
     // `Context.fileOf` returns null there and a typo'd qualified head went unchecked — `--fast`
-    // printed "fully verified" where strict reported "reference not found".
+    // passed where strict reported "reference not found".
     if (try self.demandQualifiedCiteFiles(c)) |blocker| return blocker;
 
     // An accelerated tactic's DECISION may read the STATEMENTS of what the step cites — its
@@ -732,9 +725,9 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     // refs resolved. Running `elaborateFactStatement` now — into a throwaway pool, the result
     // discarded — settles every one of those demands while suspending is still legal. `process`
     // then re-runs it against the real pool and finds everything resolved.
-    if (src_file) |sf| if (self.trustedCiteName(c)) |cited| {
+    if (src_file) |sf| if (self.trustedCiteName(c)) |cited| if (try self.trustedCiteModel(c)) |model| {
         var scratch: term.Pool = .init(self.ta(), self.ta());
-        switch (try Demand.elaborateFactStatement(self.ctx, self.h, sf, cited, .universe, &scratch)) {
+        switch (try Demand.elaborateFactStatement(self.ctx, self.h, sf, cited, model, &scratch)) {
             .ready, .failed => {}, // `process` re-runs it and reports any failure there
             // elaborateFactStatement already called suspendOn; hand back that blocker.
             .suspended => return self.h.blocked_on,
@@ -769,7 +762,7 @@ fn seedAndCheckLocalRoot(self: *Prove, w: *const Walk, tok: lexer.Token) Error!v
     // A `ns.`-QUALIFIED token names a global fact, never a local step, so it seeds no root —
     // but it must still RESOLVE. Returning here unconditionally is what let `--fast` admit a
     // typo'd qualified head: `[using specialize peano.noSuchLemma]` named nothing, nothing
-    // checked it, and the step was admitted "fully verified" while strict reported
+    // checked it, and the step was admitted while strict reported
     // "reference not found". `--fast` and strict must agree in BOTH directions.
     if (tok.qualifier != InternPool.Index.none) {
         const ns = try self.resolveQualifier(tok); // diagnoses an unknown namespace
@@ -2338,13 +2331,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
     // parent is the ambient one, so unmapped sources fall through. When self.model IS the
     // universe (the common case — a standalone proof, or a top-level transfer), the effective
     // model is `model_ix` unchanged (behavior-neutral).
-    const effective_model = if (self.model == InternPool.Index.universe)
-        model_ix
-    else blk: {
-        const composed = self.ctx.composeModel(self.model, model_ix) catch return error.OutOfMemory;
-        try self.ctx.copyModelMacroTargets(composed, self.model, model_ix); // macro targets ride along
-        break :blk composed;
-    };
+    const effective_model = try self.underAmbient(model_ix);
     // demand the transferred fact in namespace (effective_model, src_file). A distinct ambient
     // model composes to a distinct model → a distinct namespace → a distinct fact (each is its
     // own relativization); the in_flight/proven dedup below keys on that namespace, so it holds.
@@ -2428,6 +2415,21 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
         .parent = self.self_key, // proof tree: the TRANSFER's parent is the citing proof
     }));
     return .{ .blocked = blocker };
+}
+
+/// `cited` composed with the model this proof itself runs under, if it is a transfer.
+fn underAmbient(self: *Prove, cited: InternPool.Index) Allocator.Error!InternPool.Index {
+    if (self.model == InternPool.Index.universe) return cited;
+    const composed = try self.ctx.composeModel(self.model, cited);
+    try self.ctx.copyModelMacroTargets(composed, self.model, cited); // macro targets ride along
+    return composed;
+}
+
+/// The model a trusted `model`/`theory` citation's statement is read under, the one strict proves
+/// the cited fact under. Null when the model does not resolve (`process` diagnoses it).
+fn trustedCiteModel(self: *Prove, c: ast.Step.Claim) Allocator.Error!?InternPool.Index {
+    if (self.trustWord(c) != .model) return self.model;
+    return try self.underAmbient((try self.citedModel(c)) orelse return null);
 }
 
 /// The `.model` a `[using model(M) …]` step names, once resolved.
@@ -2599,8 +2601,14 @@ fn transfersSchema(self: *Prove, c: ast.Step.Claim) Allocator.Error!union(enum) 
         .parsing => |t| return .{ .blocked = t },
         .unparsed => return .no,
     }
+    // a re-export (`fact t = ns.t`) has no parameters of its own: ask its ORIGIN
+    var name = tokName(rtok);
+    switch (try Demand.factOrigin(self.ctx, self.h, .universe, &src_file, &name)) {
+        .ready, .discharged => {},
+        .suspended => return .{ .blocked = self.h.blocked_on.? },
+    }
     const fid = self.ctx.fileOf(src_file) orelse return .no;
-    const decl = self.ctx.declOf(fid, tokName(rtok)) orelse return .no;
+    const decl = self.ctx.declOf(fid, name) orelse return .no;
     const fact = ast.factOf(decl) orelse return .no;
     return if (fact.params != null) .yes else .no;
 }
@@ -3557,7 +3565,7 @@ fn admitModel(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     const rtok = c.refs[0];
     const src_file = if (rtok.qualifier == InternPool.Index.none) self.file else (try self.qualifierFile(rtok)) orelse
         return self.fail(rtok.start, "unknown namespace '{s}'", .{self.ctx.interner.stringBytes(rtok.qualifier)});
-    switch (try Demand.elaborateFactStatement(self.ctx, self.h, src_file, tokName(rtok), model_ix, self.pool)) {
+    switch (try Demand.elaborateFactStatement(self.ctx, self.h, src_file, self.trustedCiteName(c).?, try self.underAmbient(model_ix), self.pool)) {
         .ready => |stmt| if (!self.pool.alphaEq(stmt, goal))
             return self.fail(c.rule.start, "the claim does not match the model transfer of '{s}':\n  claim:      {s}\n  transfer:   {s}", .{ self.text(rtok), try self.renderTerm(goal), try self.renderTerm(stmt) }),
         .suspended => return self.fail(c.rule.start, "internal: model admission not resolved before process (read-pass bug)", .{}),
@@ -3565,8 +3573,8 @@ fn admitModel(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     }
 }
 
-/// Shape-check `[using theory(I) thm]`: elaborate `thm`'s statement in I's file (no model) and
-/// α-match `goal`.
+/// Shape-check `[using theory(I) thm]`: elaborate `thm`'s statement in I's file, under the model
+/// this proof runs under (a transfer's claim is in target space), and α-match `goal`.
 fn admitImport(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
     const itok = c.schema orelse return self.fail(c.rule.start, "a theory citation requires a theory name: `[using theory(T) thm]`", .{});
     if (c.refs.len != 1) return self.fail(c.rule.start, "`[using theory(I) …]` cites exactly one imported theorem", .{});
@@ -3580,7 +3588,7 @@ fn admitImport(self: *Prove, goal: TermId, c: ast.Step.Claim) Error!void {
         self.ctx.interner.definitionClauseName(self.ta(), self.ctx.interner.stringBytes(tokName(rtok)), arm) catch return error.OutOfMemory
     else
         tokName(rtok);
-    switch (try Demand.elaborateFactStatement(self.ctx, self.h, ifile, fname, .universe, self.pool)) {
+    switch (try Demand.elaborateFactStatement(self.ctx, self.h, ifile, fname, self.model, self.pool)) {
         .ready => |stmt| if (!self.pool.alphaEq(stmt, goal))
             return self.fail(c.rule.start, "the claim does not match imported '{s}.{s}':\n  claim:    {s}\n  imported: {s}", .{ self.text(itok), self.text(rtok), try self.renderTerm(goal), try self.renderTerm(stmt) }),
         .suspended => return self.fail(c.rule.start, "internal: import admission not resolved before process (read-pass bug)", .{}),
@@ -3598,7 +3606,6 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
         const schema_transfer = if (self.trustWord(c)) |wd| wd == .model and (try self.transfersSchema(c)) == .yes else false;
         if (!schema_transfer) {
             try self.admit(w, e, goal, c);
-            if (self.trustWord(c)) |word| self.admitted.insert(word);
             // RECORD the cited steps: `.accelerated` keeps only the tactic name, so without
             // this the use-all-facts walk cannot see what an admitted accelerant consumed and
             // reports its refs dead — an error strict never gives. Refs that do not resolve to

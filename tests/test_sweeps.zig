@@ -64,7 +64,7 @@ pub fn addTests(
     // numbers, so the stdout verdict is pinned exactly and the stderr trace only by its
     // footer (a checked run must state SOME expectation for a stream it writes to).
     const traced = ctx.run(&.{ "check", "--trace-facts", "tests/cases/cli/single_theorem.b4m", "good" });
-    traced.expectStdOutEqual("OK: 7 declarations, 1 facts proved\n");
+    traced.expectStdOutEqual("OK: 7 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     traced.expectStdErrMatch("--- end trace ---\n");
     traced.expectExitCode(0);
 

@@ -49,10 +49,7 @@ oper apply = function.apply
 
 fact functionExtensionality = function.functionExtensionality
 
-pred tendsTo(f: Fn, p: Real, limit_point: Real)
-
-definition tendsTo(f, p, limit_point):
-  tendsTo(f, p, limit_point) iff
+pred tendsTo(f: Fn, p: Real, limit_point: Real) iff
   (forall epsilon: Real;
      lessThan(ZERO, epsilon) ->
      exists delta: Real;
@@ -61,38 +58,26 @@ definition tendsTo(f, p, limit_point):
           lessThan(ZERO, dist(z, p)) ->
           lessThan(dist(z, p), delta) ->
           lessThan(dist(apply(f, z), limit_point), epsilon)))
+pred hasLimitAt(f: Fn, p: Real) iff (exists limit_point: Real; tendsTo(f, p, limit_point))
 
-pred hasLimitAt(f: Fn, p: Real)
+oper limitAt(f: Fn, p: Real) => Real requires hasLimitAt(f, p):
+  tendsTo(f, p, limitAt(f, p)) when hasLimitAt(f, p).
+  existence: aLimitExistsWhereThereIsOne,
+  uniqueness: theLimitOfARealFunctionIsUnique
 
-definition hasLimitAt(f, p):
-  hasLimitAt(f, p) iff (exists limit_point: Real; tendsTo(f, p, limit_point))
-
-oper limitAt(f: Fn, p: Real) => Real requires hasLimitAt(f, p)
-
-definition limitAt(f, p): hasLimitAt(f, p) -> tendsTo(f, p, limitAt(f, p))
-
-pred isContinuousAt(f: Fn, p: Real)
-
-definition isContinuousAt(f, p): isContinuousAt(f, p) iff tendsTo(f, p, apply(f, p))
-
-pred isDerivativeAt(f: Fn, p: Real, slope: Real)
-
-definition isDerivativeAt(f, p, slope):
-  isDerivativeAt(f, p, slope) iff
+pred isContinuousAt(f: Fn, p: Real) iff tendsTo(f, p, apply(f, p))
+pred isDerivativeAt(f: Fn, p: Real, slope: Real) iff
   (exists quotient: Fn;
      (forall z: Real;
         nonzero(sub(z, p)) ->
         apply(quotient, z) = div(sub(apply(f, z), apply(f, p)), sub(z, p))) and
      tendsTo(quotient, p, slope))
+pred isDifferentiableAt(f: Fn, p: Real) iff (exists slope: Real; isDerivativeAt(f, p, slope))
 
-pred isDifferentiableAt(f: Fn, p: Real)
-
-definition isDifferentiableAt(f, p):
-  isDifferentiableAt(f, p) iff (exists slope: Real; isDerivativeAt(f, p, slope))
-
-oper derivativeAt(f: Fn, p: Real) => Real requires isDifferentiableAt(f, p)
-
-definition derivativeAt(f, p): isDifferentiableAt(f, p) -> isDerivativeAt(f, p, derivativeAt(f, p))
+oper derivativeAt(f: Fn, p: Real) => Real requires isDifferentiableAt(f, p):
+  isDerivativeAt(f, p, derivativeAt(f, p)) when isDifferentiableAt(f, p).
+  existence: aDerivativeExistsWhereThereIsOne,
+  uniqueness: theDerivativeOfARealFunctionIsUnique
 
 // THE EXTREME VALUE THEOREM lives in `std/real/continuity/extreme-value.b4m` — its own file,
 // since the bisection machinery it needs is read by nothing else. Re-exported here so a
@@ -402,6 +387,33 @@ model RealIsDifferentiable {
   differentiable.functionFromSpec <- function.functionFromSpec
 }
 
+// `limitAt`'s EXISTENCE obligation: `hasLimitAt` is, by definition, having some such value.
+lemma aLimitExistsWhereThereIsOne:
+  forall f: Fn; forall p: Real;
+    hasLimitAt(f, p) -> hasLimitAt(f, p) -> exists value: Real; tendsTo(f, p, value)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Real {
+          @has-limit-at-unfolded |
+            hasLimitAt(f, p) iff (exists witness: Real; tendsTo(f, p, witness))
+            [using specialize definition(hasLimitAt)(f, p)]
+          @conclusion-at-p |
+            hasLimitAt(f, p) -> hasLimitAt(f, p) -> exists value: Real; tendsTo(f, p, value)
+            [using tautology has-limit-at-unfolded]
+        }
+      @discharge-p |
+        forall p: Real;
+          hasLimitAt(f, p) -> hasLimitAt(f, p) -> exists value: Real; tendsTo(f, p, value)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p: Real;
+      hasLimitAt(f, p) -> hasLimitAt(f, p) -> exists value: Real; tendsTo(f, p, value)
+    [by generalize generalize-f]
+qed
+
 // -- what the models buy ------------------------------------------------------------------------
 theorem theLimitOfARealFunctionIsUnique:
   forall f: Fn; forall p, limit1, limit2: Real;
@@ -443,6 +455,41 @@ proof
        tendsTo(h, p, h_limit)) ->
       tendsTo(g, p, mul(f_limit, h_limit))
     [using model(RealIsLimitable) continuity.theProductTendsToTheProduct]
+qed
+
+// `derivativeAt`'s EXISTENCE obligation: `isDifferentiableAt` is, by definition, having some such value.
+lemma aDerivativeExistsWhereThereIsOne:
+  forall f: Fn; forall p: Real;
+    isDifferentiableAt(f, p) ->
+    isDifferentiableAt(f, p) ->
+    exists value: Real; isDerivativeAt(f, p, value)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-p |
+        fix p: Real {
+          @is-differentiable-at-unfolded |
+            isDifferentiableAt(f, p) iff (exists witness: Real; isDerivativeAt(f, p, witness))
+            [using specialize definition(isDifferentiableAt)(f, p)]
+          @conclusion-at-p |
+            isDifferentiableAt(f, p) ->
+            isDifferentiableAt(f, p) ->
+            exists value: Real; isDerivativeAt(f, p, value)
+            [using tautology is-differentiable-at-unfolded]
+        }
+      @discharge-p |
+        forall p: Real;
+          isDifferentiableAt(f, p) ->
+          isDifferentiableAt(f, p) ->
+          exists value: Real; isDerivativeAt(f, p, value)
+        [by generalize generalize-p]
+    }
+  @conclusion |
+    forall f: Fn; forall p: Real;
+      isDifferentiableAt(f, p) ->
+      isDifferentiableAt(f, p) ->
+      exists value: Real; isDerivativeAt(f, p, value)
+    [by generalize generalize-f]
 qed
 
 theorem theDerivativeOfARealFunctionIsUnique:

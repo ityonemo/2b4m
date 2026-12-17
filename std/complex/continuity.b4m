@@ -66,10 +66,7 @@ axiom functionFromSpec(spec(Complex, Complex)):
      spec(z, w1) and (forall w2: Complex; spec(z, w2) -> w1 = w2)) ->
   (exists f: Fn; forall z: Complex; spec(z, apply(f, z)))
 
-pred tendsTo(f: Fn, base_point: Complex, limit_value: Complex)
-
-definition tendsTo(f, base_point, limit_value):
-  tendsTo(f, base_point, limit_value) iff
+pred tendsTo(f: Fn, base_point: Complex, limit_value: Complex) iff
   (forall epsilon: Real;
      lessThanReal(ZERO_REAL, epsilon) ->
      exists delta: Real;
@@ -78,42 +75,28 @@ definition tendsTo(f, base_point, limit_value):
           lessThanReal(ZERO_REAL, dist(z, base_point)) ->
           lessThanReal(dist(z, base_point), delta) ->
           lessThanReal(dist(apply(f, z), limit_value), epsilon)))
+pred hasLimitAt(f: Fn, base_point: Complex) iff
+  (exists limit_value: Complex; tendsTo(f, base_point, limit_value))
 
-pred hasLimitAt(f: Fn, base_point: Complex)
+oper limitAt(f: Fn, base_point: Complex) => Complex requires hasLimitAt(f, base_point):
+  tendsTo(f, base_point, limitAt(f, base_point)) when hasLimitAt(f, base_point).
+  existence: aLimitExistsWhereThereIsOne,
+  uniqueness: theLimitOfAComplexFunctionIsUnique
 
-definition hasLimitAt(f, base_point):
-  hasLimitAt(f, base_point) iff (exists limit_value: Complex; tendsTo(f, base_point, limit_value))
-
-oper limitAt(f: Fn, base_point: Complex) => Complex requires hasLimitAt(f, base_point)
-
-definition limitAt(f, base_point):
-  hasLimitAt(f, base_point) -> tendsTo(f, base_point, limitAt(f, base_point))
-
-pred isContinuousAt(f: Fn, base_point: Complex)
-
-definition isContinuousAt(f, base_point):
-  isContinuousAt(f, base_point) iff tendsTo(f, base_point, apply(f, base_point))
-
-pred isDerivativeAt(f: Fn, base_point: Complex, derivative: Complex)
-
-definition isDerivativeAt(f, base_point, derivative):
-  isDerivativeAt(f, base_point, derivative) iff
+pred isContinuousAt(f: Fn, base_point: Complex) iff tendsTo(f, base_point, apply(f, base_point))
+pred isDerivativeAt(f: Fn, base_point: Complex, derivative: Complex) iff
   (exists slope: Fn;
      (forall z: Complex;
         nonzero(sub(z, base_point)) ->
         apply(slope, z) = div(sub(apply(f, z), apply(f, base_point)), sub(z, base_point))) and
      tendsTo(slope, base_point, derivative))
-
-pred isDifferentiableAt(f: Fn, base_point: Complex)
-
-definition isDifferentiableAt(f, base_point):
-  isDifferentiableAt(f, base_point) iff
+pred isDifferentiableAt(f: Fn, base_point: Complex) iff
   (exists derivative: Complex; isDerivativeAt(f, base_point, derivative))
 
-oper derivativeAt(f: Fn, base_point: Complex) => Complex requires isDifferentiableAt(f, base_point)
-
-definition derivativeAt(f, base_point):
-  isDifferentiableAt(f, base_point) -> isDerivativeAt(f, base_point, derivativeAt(f, base_point))
+oper derivativeAt(f: Fn, base_point: Complex) => Complex requires isDifferentiableAt(f, base_point):
+  isDerivativeAt(f, base_point, derivativeAt(f, base_point)) when isDifferentiableAt(f, base_point).
+  existence: aDerivativeExistsWhereThereIsOne,
+  uniqueness: theComplexDerivativeIsUnique
 
 // What this file proves:
 
@@ -428,6 +411,41 @@ model ComplexIsDifferentiable {
   differentiable.functionFromSpec <- functionFromSpec
 }
 
+// `limitAt`'s EXISTENCE obligation: `hasLimitAt` is, by definition, having some such value.
+lemma aLimitExistsWhereThereIsOne:
+  forall f: Fn; forall base_point: Complex;
+    hasLimitAt(f, base_point) ->
+    hasLimitAt(f, base_point) ->
+    exists value: Complex; tendsTo(f, base_point, value)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-base-point |
+        fix base_point: Complex {
+          @has-limit-at-unfolded |
+            hasLimitAt(f, base_point) iff (exists witness: Complex; tendsTo(f, base_point, witness))
+            [using specialize definition(hasLimitAt)(f, base_point)]
+          @conclusion-at-base-point |
+            hasLimitAt(f, base_point) ->
+            hasLimitAt(f, base_point) ->
+            exists value: Complex; tendsTo(f, base_point, value)
+            [using tautology has-limit-at-unfolded]
+        }
+      @discharge-base-point |
+        forall base_point: Complex;
+          hasLimitAt(f, base_point) ->
+          hasLimitAt(f, base_point) ->
+          exists value: Complex; tendsTo(f, base_point, value)
+        [by generalize generalize-base-point]
+    }
+  @conclusion |
+    forall f: Fn; forall base_point: Complex;
+      hasLimitAt(f, base_point) ->
+      hasLimitAt(f, base_point) ->
+      exists value: Complex; tendsTo(f, base_point, value)
+    [by generalize generalize-f]
+qed
+
 // -- what the models buy ------------------------------------------------------------------------
 theorem theLimitOfAComplexFunctionIsUnique:
   forall f: Fn; forall base_point, limit1, limit2: Complex;
@@ -437,6 +455,42 @@ proof
     forall f: Fn; forall base_point, limit1, limit2: Complex;
       tendsTo(f, base_point, limit1) -> tendsTo(f, base_point, limit2) -> limit1 = limit2
     [using model(ComplexIsLimitable) continuity.theLimitOfAFunctionIsUnique]
+qed
+
+// `derivativeAt`'s EXISTENCE obligation: `isDifferentiableAt` is, by definition, having some such value.
+lemma aDerivativeExistsWhereThereIsOne:
+  forall f: Fn; forall base_point: Complex;
+    isDifferentiableAt(f, base_point) ->
+    isDifferentiableAt(f, base_point) ->
+    exists value: Complex; isDerivativeAt(f, base_point, value)
+proof
+  @generalize-f |
+    fix f: Fn {
+      @generalize-base-point |
+        fix base_point: Complex {
+          @is-differentiable-at-unfolded |
+            isDifferentiableAt(f, base_point) iff
+            (exists witness: Complex; isDerivativeAt(f, base_point, witness))
+            [using specialize definition(isDifferentiableAt)(f, base_point)]
+          @conclusion-at-base-point |
+            isDifferentiableAt(f, base_point) ->
+            isDifferentiableAt(f, base_point) ->
+            exists value: Complex; isDerivativeAt(f, base_point, value)
+            [using tautology is-differentiable-at-unfolded]
+        }
+      @discharge-base-point |
+        forall base_point: Complex;
+          isDifferentiableAt(f, base_point) ->
+          isDifferentiableAt(f, base_point) ->
+          exists value: Complex; isDerivativeAt(f, base_point, value)
+        [by generalize generalize-base-point]
+    }
+  @conclusion |
+    forall f: Fn; forall base_point: Complex;
+      isDifferentiableAt(f, base_point) ->
+      isDifferentiableAt(f, base_point) ->
+      exists value: Complex; isDerivativeAt(f, base_point, value)
+    [by generalize generalize-f]
 qed
 
 theorem theComplexDerivativeIsUnique:

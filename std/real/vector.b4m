@@ -133,20 +133,14 @@ oper valueAt(f: Integrand, t: Real) => Value
 
 // `isPartitionOf(partition, n, a, b)`: the first `n + 1` ticks of `partition` run from `a` to `b`, increasing.
 
-pred isPartitionOf(partition: RealSeq, n: Nat, a: Real, b: Real)
-
-definition isPartitionOf(partition, n, a, b):
-  isPartitionOf(partition, n, a, b) iff
+pred isPartitionOf(partition: RealSeq, n: Nat, a: Real, b: Real) iff
   (at(partition, ZERO_NAT) = a and
    at(partition, n) = b and
    (forall i: Nat; lessThanNat(i, n) -> lessThanReal(at(partition, i), at(partition, succ(i)))))
 
 // THE MESH: every subinterval is narrower than `mesh`.
 
-pred hasMeshBelow(partition: RealSeq, n: Nat, mesh: Real)
-
-definition hasMeshBelow(partition, n, mesh):
-  hasMeshBelow(partition, n, mesh) iff
+pred hasMeshBelow(partition: RealSeq, n: Nat, mesh: Real) iff
   (forall i: Nat;
      lessThanNat(i, n) -> lessThanReal(subReal(at(partition, succ(i)), at(partition, i)), mesh))
 
@@ -179,35 +173,32 @@ axiom aRiemannSumAppendsTheNextCell:
 
 // -- integrability and the integral -------------------------------------------------------------
 
-// `f` INTEGRATES TO `v` OVER [a, b]: for every positive ε there is a mesh below which every
-// partition's Riemann sum sits within ε of `v`.
+// `f` INTEGRATES TO `v` OVER [a, b]: `a < b`, and for every positive ε there is a mesh below which
+// every partition's Riemann sum sits within ε of `v`. On a degenerate interval no partition
+// exists, so without `a < b` the condition would hold vacuously of every value.
 
-pred integratesTo(f: Integrand, a: Real, b: Real, v: Value)
-
-definition integratesTo(f, a, b, v):
-  integratesTo(f, a, b, v) iff
-  (forall epsilon: Real;
-     lessThanReal(ZERO_REAL, epsilon) ->
-     exists mesh: Real;
-       lessThanReal(ZERO_REAL, mesh) and
-       (forall partition: RealSeq; forall n: Nat;
-          isPartitionOf(partition, n, a, b) ->
-          hasMeshBelow(partition, n, mesh) ->
-          lessThanReal(abs(sub(riemannSum(f, partition, n), v)), epsilon)))
+pred integratesTo(f: Integrand, a: Real, b: Real, v: Value) iff
+  (lessThanReal(a, b) and
+   (forall epsilon: Real;
+      lessThanReal(ZERO_REAL, epsilon) ->
+      exists mesh: Real;
+        lessThanReal(ZERO_REAL, mesh) and
+        (forall partition: RealSeq; forall n: Nat;
+           isPartitionOf(partition, n, a, b) ->
+           hasMeshBelow(partition, n, mesh) ->
+           lessThanReal(abs(sub(riemannSum(f, partition, n), v)), epsilon))))
 
 // `f` IS INTEGRABLE over [a, b]: it integrates to something. This is `integral`'s guard.
 
-pred isIntegrableOn(f: Integrand, a: Real, b: Real)
+pred isIntegrableOn(f: Integrand, a: Real, b: Real) iff (exists v: Value; integratesTo(f, a, b, v))
 
-definition isIntegrableOn(f, a, b):
-  isIntegrableOn(f, a, b) iff (exists v: Value; integratesTo(f, a, b, v))
+// THE INTEGRAL, guarded by integrability. Integrating places `a` below `b`, where
+// `theIntegralIsUnique` shows the value is unique, so this names a description rather than a choice.
 
-// THE INTEGRAL, guarded by integrability. `theIntegralIsUnique` below shows the value the guard
-// promises is unique, so this names a description rather than a choice.
-
-oper integral(f: Integrand, a: Real, b: Real) => Value requires isIntegrableOn(f, a, b)
-
-definition integral(f, a, b): isIntegrableOn(f, a, b) -> integratesTo(f, a, b, integral(f, a, b))
+oper integral(f: Integrand, a: Real, b: Real) => Value requires isIntegrableOn(f, a, b):
+  integratesTo(f, a, b, integral(f, a, b)) when isIntegrableOn(f, a, b).
+  existence: anIntegralExistsWhereThereIsOne,
+  uniqueness: integratingDeterminesTheValue
 
 // What this file proves:
 
@@ -519,6 +510,110 @@ proof
     [by generalize generalize-partition]
 qed
 
+// `integral`'s EXISTENCE obligation: being integrable is, by definition, integrating to some value.
+lemma anIntegralExistsWhereThereIsOne:
+  forall f: Integrand; forall a, b: Real;
+    isIntegrableOn(f, a, b) -> isIntegrableOn(f, a, b) -> exists v: Value; integratesTo(f, a, b, v)
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @is-integrable-on-unfolded |
+                isIntegrableOn(f, a, b) iff (exists w: Value; integratesTo(f, a, b, w))
+                [using specialize definition(isIntegrableOn)(f, a, b)]
+              @conclusion-at-b |
+                isIntegrableOn(f, a, b) ->
+                isIntegrableOn(f, a, b) ->
+                exists v: Value; integratesTo(f, a, b, v)
+                [using tautology is-integrable-on-unfolded]
+            }
+          @discharge-b |
+            forall b: Real;
+              isIntegrableOn(f, a, b) ->
+              isIntegrableOn(f, a, b) ->
+              exists v: Value; integratesTo(f, a, b, v)
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real;
+          isIntegrableOn(f, a, b) ->
+          isIntegrableOn(f, a, b) ->
+          exists v: Value; integratesTo(f, a, b, v)
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Integrand; forall a, b: Real;
+      isIntegrableOn(f, a, b) ->
+      isIntegrableOn(f, a, b) ->
+      exists v: Value; integratesTo(f, a, b, v)
+    [by generalize generalize-f]
+qed
+
+// `integral`'s UNIQUENESS obligation: integrating at all places `a` below `b`, the hypothesis
+// `theIntegralIsUnique` needs.
+lemma integratingDeterminesTheValue:
+  forall f: Integrand; forall a, b: Real; forall v, w: Value;
+    integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+proof
+  @generalize-f |
+    fix f: Integrand {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @generalize-v |
+                fix v: Value {
+                  @generalize-w |
+                    fix w: Value {
+                      @integrates-to-v-unfolded |
+                        integratesTo(f, a, b, v) iff
+                        (lessThanReal(a, b) and
+                         (forall epsilon: Real;
+                            lessThanReal(ZERO_REAL, epsilon) ->
+                            exists mesh: Real;
+                              lessThanReal(ZERO_REAL, mesh) and
+                              (forall partition: RealSeq; forall n: Nat;
+                                 isPartitionOf(partition, n, a, b) ->
+                                 hasMeshBelow(partition, n, mesh) ->
+                                 lessThanReal(abs(sub(riemannSum(f, partition, n), v)), epsilon))))
+                        [using specialize definition(integratesTo)(f, a, b, v)]
+                      @the-integral-is-unique-at-f-a-b |
+                        lessThanReal(a, b) ->
+                        integratesTo(f, a, b, v) ->
+                        integratesTo(f, a, b, w) ->
+                        v = w
+                        [using specialize theIntegralIsUnique(f, a, b, v, w)]
+                      @conclusion-at-w |
+                        integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                        [using tautology integrates-to-v-unfolded the-integral-is-unique-at-f-a-b]
+                    }
+                  @discharge-w |
+                    forall w: Value; integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                    [by generalize generalize-w]
+                }
+              @discharge-v |
+                forall v, w: Value; integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+                [by generalize generalize-v]
+            }
+          @discharge-b |
+            forall b: Real; forall v, w: Value;
+              integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+            [by generalize generalize-b]
+        }
+      @discharge-a |
+        forall a, b: Real; forall v, w: Value;
+          integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall f: Integrand; forall a, b: Real; forall v, w: Value;
+      integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
+    [by generalize generalize-f]
+qed
+
 // THE INTEGRAL IS UNIQUE on a nondegenerate interval.
 //
 // If `f` integrated to two values, the distance between them would be positive, so each could be
@@ -526,8 +621,7 @@ qed
 // `thePartitionsAtAnyMeshExist` supplies — has its Riemann sum within half of each, and the
 // difference splitting through that sum forces the distance strictly below itself.
 //
-// `a < b` is needed: on a degenerate interval no partition exists, the condition is vacuous, and
-// every value is an integral. That is the same vacuity `noPointIsIsolated` guards for limits.
+// The partitions come from `thePartitionsAtAnyMeshExist`, which needs `a < b`.
 theorem theIntegralIsUnique:
   forall f: Integrand; forall a, b: Real; forall v, w: Value;
     lessThanReal(a, b) -> integratesTo(f, a, b, v) -> integratesTo(f, a, b, w) -> v = w
@@ -535,14 +629,15 @@ proof
   @what-integrating-means |
     forall g: Integrand; forall x, y: Real; forall u: Value;
       integratesTo(g, x, y, u) iff
-      (forall epsilon: Real;
-         lessThanReal(ZERO_REAL, epsilon) ->
-         exists mesh: Real;
-           lessThanReal(ZERO_REAL, mesh) and
-           (forall partition: RealSeq; forall n: Nat;
-              isPartitionOf(partition, n, x, y) ->
-              hasMeshBelow(partition, n, mesh) ->
-              lessThanReal(abs(sub(riemannSum(g, partition, n), u)), epsilon)))
+      (lessThanReal(x, y) and
+       (forall epsilon: Real;
+          lessThanReal(ZERO_REAL, epsilon) ->
+          exists mesh: Real;
+            lessThanReal(ZERO_REAL, mesh) and
+            (forall partition: RealSeq; forall n: Nat;
+               isPartitionOf(partition, n, x, y) ->
+               hasMeshBelow(partition, n, mesh) ->
+               lessThanReal(abs(sub(riemannSum(g, partition, n), u)), epsilon))))
     [by definition integratesTo]
   @partitions-exist |
     forall x, y: Real; forall mesh: Real;
@@ -639,15 +734,16 @@ proof
                                           the-distance-is-positive]
                                       @v-criterion |
                                         integratesTo(f, a, b, v) iff
-                                        (forall epsilon: Real;
-                                           lessThanReal(ZERO_REAL, epsilon) ->
-                                           exists mesh: Real;
-                                             lessThanReal(ZERO_REAL, mesh) and
-                                             (forall partition: RealSeq; forall n: Nat;
-                                                isPartitionOf(partition, n, a, b) ->
-                                                hasMeshBelow(partition, n, mesh) ->
-                                                lessThanReal(abs(sub(riemannSum(f, partition, n), v)),
-                                                  epsilon)))
+                                        (lessThanReal(a, b) and
+                                         (forall epsilon: Real;
+                                            lessThanReal(ZERO_REAL, epsilon) ->
+                                            exists mesh: Real;
+                                              lessThanReal(ZERO_REAL, mesh) and
+                                              (forall partition: RealSeq; forall n: Nat;
+                                                 isPartitionOf(partition, n, a, b) ->
+                                                 hasMeshBelow(partition, n, mesh) ->
+                                                 lessThanReal(abs(sub(riemannSum(f, partition, n), v)),
+                                                   epsilon))))
                                         [using specialize what-integrating-means(f, a, b, v)]
                                       @v-condition |
                                         forall epsilon: Real;
@@ -673,15 +769,16 @@ proof
                                           half-the-distance-is-positive]
                                       @w-criterion |
                                         integratesTo(f, a, b, w) iff
-                                        (forall epsilon: Real;
-                                           lessThanReal(ZERO_REAL, epsilon) ->
-                                           exists mesh: Real;
-                                             lessThanReal(ZERO_REAL, mesh) and
-                                             (forall partition: RealSeq; forall n: Nat;
-                                                isPartitionOf(partition, n, a, b) ->
-                                                hasMeshBelow(partition, n, mesh) ->
-                                                lessThanReal(abs(sub(riemannSum(f, partition, n), w)),
-                                                  epsilon)))
+                                        (lessThanReal(a, b) and
+                                         (forall epsilon: Real;
+                                            lessThanReal(ZERO_REAL, epsilon) ->
+                                            exists mesh: Real;
+                                              lessThanReal(ZERO_REAL, mesh) and
+                                              (forall partition: RealSeq; forall n: Nat;
+                                                 isPartitionOf(partition, n, a, b) ->
+                                                 hasMeshBelow(partition, n, mesh) ->
+                                                 lessThanReal(abs(sub(riemannSum(f, partition, n), w)),
+                                                   epsilon))))
                                         [using specialize what-integrating-means(f, a, b, w)]
                                       @w-condition |
                                         forall epsilon: Real;
@@ -1853,14 +1950,15 @@ proof
   @what-integrating-to-means |
     forall g: Integrand; forall x, y: Real; forall v: Value;
       integratesTo(g, x, y, v) iff
-      (forall epsilon: Real;
-         lessThanReal(ZERO_REAL, epsilon) ->
-         exists mesh: Real;
-           lessThanReal(ZERO_REAL, mesh) and
-           (forall partition: RealSeq; forall k: Nat;
-              isPartitionOf(partition, k, x, y) ->
-              hasMeshBelow(partition, k, mesh) ->
-              lessThanReal(abs(sub(riemannSum(g, partition, k), v)), epsilon)))
+      (lessThanReal(x, y) and
+       (forall epsilon: Real;
+          lessThanReal(ZERO_REAL, epsilon) ->
+          exists mesh: Real;
+            lessThanReal(ZERO_REAL, mesh) and
+            (forall partition: RealSeq; forall k: Nat;
+               isPartitionOf(partition, k, x, y) ->
+               hasMeshBelow(partition, k, mesh) ->
+               lessThanReal(abs(sub(riemannSum(g, partition, k), v)), epsilon))))
     [by definition integratesTo]
   @the-integral-integrates |
     forall g: Integrand; forall x, y: Real;
@@ -1934,16 +2032,17 @@ proof
                                 [using specialize the-integral-integrates(f, a, b) integrable]
                               @the-criterion |
                                 integratesTo(f, a, b, integral(f, a, b)) iff
-                                (forall epsilon: Real;
-                                   lessThanReal(ZERO_REAL, epsilon) ->
-                                   exists mesh: Real;
-                                     lessThanReal(ZERO_REAL, mesh) and
-                                     (forall partition: RealSeq; forall k: Nat;
-                                        isPartitionOf(partition, k, a, b) ->
-                                        hasMeshBelow(partition, k, mesh) ->
-                                        lessThanReal(
-                                          abs(sub(riemannSum(f, partition, k), integral(f, a, b))),
-                                          epsilon)))
+                                (lessThanReal(a, b) and
+                                 (forall epsilon: Real;
+                                    lessThanReal(ZERO_REAL, epsilon) ->
+                                    exists mesh: Real;
+                                      lessThanReal(ZERO_REAL, mesh) and
+                                      (forall partition: RealSeq; forall k: Nat;
+                                         isPartitionOf(partition, k, a, b) ->
+                                         hasMeshBelow(partition, k, mesh) ->
+                                         lessThanReal(
+                                           abs(sub(riemannSum(f, partition, k), integral(f, a, b))),
+                                           epsilon))))
                                 [using specialize what-integrating-to-means(f, a, b,
                                   integral(f, a, b))]
                               @the-epsilon-condition |
@@ -2624,14 +2723,15 @@ proof
   @what-integrating-to-means |
     forall g: Integrand; forall x, y: Real; forall w: Value;
       integratesTo(g, x, y, w) iff
-      (forall epsilon: Real;
-         lessThanReal(ZERO_REAL, epsilon) ->
-         exists mesh: Real;
-           lessThanReal(ZERO_REAL, mesh) and
-           (forall partition: RealSeq; forall k: Nat;
-              isPartitionOf(partition, k, x, y) ->
-              hasMeshBelow(partition, k, mesh) ->
-              lessThanReal(abs(sub(riemannSum(g, partition, k), w)), epsilon)))
+      (lessThanReal(x, y) and
+       (forall epsilon: Real;
+          lessThanReal(ZERO_REAL, epsilon) ->
+          exists mesh: Real;
+            lessThanReal(ZERO_REAL, mesh) and
+            (forall partition: RealSeq; forall k: Nat;
+               isPartitionOf(partition, k, x, y) ->
+               hasMeshBelow(partition, k, mesh) ->
+               lessThanReal(abs(sub(riemannSum(g, partition, k), w)), epsilon))))
     [by definition integratesTo]
   @the-sums-split |
     forall f, g, h: Integrand; forall partition: RealSeq;
@@ -2712,39 +2812,43 @@ proof
                                           // read each hypothesis's ε condition
                                           @f-criterion |
                                             integratesTo(f, a, b, u) iff
-                                            (forall epsilon: Real;
-                                               lessThanReal(ZERO_REAL, epsilon) ->
-                                               exists mesh: Real;
-                                                 lessThanReal(ZERO_REAL, mesh) and
-                                                 (forall partition: RealSeq; forall k: Nat;
-                                                    isPartitionOf(partition, k, a, b) ->
-                                                    hasMeshBelow(partition, k, mesh) ->
-                                                    lessThanReal(abs(sub(riemannSum(f, partition, k), u)),
-                                                      epsilon)))
+                                            (lessThanReal(a, b) and
+                                             (forall epsilon: Real;
+                                                lessThanReal(ZERO_REAL, epsilon) ->
+                                                exists mesh: Real;
+                                                  lessThanReal(ZERO_REAL, mesh) and
+                                                  (forall partition: RealSeq; forall k: Nat;
+                                                     isPartitionOf(partition, k, a, b) ->
+                                                     hasMeshBelow(partition, k, mesh) ->
+                                                     lessThanReal(abs(sub(riemannSum(f, partition, k), u)),
+                                                       epsilon))))
                                             [using specialize what-integrating-to-means(f, a, b, u)]
                                           @g-criterion |
                                             integratesTo(g, a, b, v) iff
-                                            (forall epsilon: Real;
-                                               lessThanReal(ZERO_REAL, epsilon) ->
-                                               exists mesh: Real;
-                                                 lessThanReal(ZERO_REAL, mesh) and
-                                                 (forall partition: RealSeq; forall k: Nat;
-                                                    isPartitionOf(partition, k, a, b) ->
-                                                    hasMeshBelow(partition, k, mesh) ->
-                                                    lessThanReal(abs(sub(riemannSum(g, partition, k), v)),
-                                                      epsilon)))
+                                            (lessThanReal(a, b) and
+                                             (forall epsilon: Real;
+                                                lessThanReal(ZERO_REAL, epsilon) ->
+                                                exists mesh: Real;
+                                                  lessThanReal(ZERO_REAL, mesh) and
+                                                  (forall partition: RealSeq; forall k: Nat;
+                                                     isPartitionOf(partition, k, a, b) ->
+                                                     hasMeshBelow(partition, k, mesh) ->
+                                                     lessThanReal(abs(sub(riemannSum(g, partition, k), v)),
+                                                       epsilon))))
                                             [using specialize what-integrating-to-means(g, a, b, v)]
                                           @h-criterion |
                                             integratesTo(h, a, b, add(u, v)) iff
-                                            (forall epsilon: Real;
-                                               lessThanReal(ZERO_REAL, epsilon) ->
-                                               exists mesh: Real;
-                                                 lessThanReal(ZERO_REAL, mesh) and
-                                                 (forall partition: RealSeq; forall k: Nat;
-                                                    isPartitionOf(partition, k, a, b) ->
-                                                    hasMeshBelow(partition, k, mesh) ->
-                                                    lessThanReal(
-                                                      abs(sub(riemannSum(h, partition, k), add(u, v))), epsilon)))
+                                            (lessThanReal(a, b) and
+                                             (forall epsilon: Real;
+                                                lessThanReal(ZERO_REAL, epsilon) ->
+                                                exists mesh: Real;
+                                                  lessThanReal(ZERO_REAL, mesh) and
+                                                  (forall partition: RealSeq; forall k: Nat;
+                                                     isPartitionOf(partition, k, a, b) ->
+                                                     hasMeshBelow(partition, k, mesh) ->
+                                                     lessThanReal(
+                                                       abs(sub(riemannSum(h, partition, k), add(u, v))),
+                                                       epsilon))))
                                             [using specialize what-integrating-to-means(h, a, b,
                                               add(u, v))]
                                           @f-epsilon-condition |
@@ -3041,7 +3145,8 @@ proof
                                             }
                                           @conclusion-the-sum-integrates |
                                             integratesTo(h, a, b, add(u, v))
-                                            [using tautology h-criterion h-meets-every-epsilon]
+                                            [using tautology h-criterion h-meets-every-epsilon
+                                              f-criterion f-integrates]
                                         }
                                       @conclusion-given-g |
                                         integratesTo(g, a, b, v) -> integratesTo(h, a, b, add(u, v))

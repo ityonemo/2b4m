@@ -655,7 +655,16 @@ pub const Sort = union(enum) {
 };
 
 pub const Constant = union(enum) {
-    local: struct { name: Token, sort: Token },
+    local: struct {
+        name: Token,
+        sort: Token,
+        /// a DEFINITION BLOCK's sections and the block as written; see `Oper`. A const has no
+        /// arguments to descend on, so it never carries `termination:`.
+        consistency: ?Consistency = null,
+        determinacy: ?Determinacy = null,
+        totality: ?Totality = null,
+        definition: ?Definition = null,
+    },
     alias: Alias,
 
     pub fn render(self: Constant, out: *Canvas) Error!void {
@@ -666,6 +675,7 @@ pub const Constant = union(enum) {
                 try out.text(":");
                 out.space();
                 try out.token(l.sort);
+                if (l.definition) |d| try d.render(out);
             },
         }
     }
@@ -750,6 +760,8 @@ pub const Pred = union(enum) {
 pub const Definition = struct {
     clauses: []const Clause,
     sections: []const Section,
+    /// written `pred p(x: T) iff body`; its one clause is `p(x) iff body`, built by the parser
+    short: bool = false,
 
     /// `body` or `body when guard`
     pub const Clause = struct {
@@ -772,6 +784,14 @@ pub const Definition = struct {
 
     /// `:` after the declaration's header, its clauses, then its sections in canonical order.
     fn render(self: Definition, out: *Canvas) Error!void {
+        if (self.short) {
+            const body = self.clauses[0].body.binary.rhs;
+            out.space();
+            try out.text("iff");
+            if (out.fits(body.flatWidth())) out.space() else out.line(2);
+            try out.reach(body.start());
+            return body.render(out, .{ .indent = 2 });
+        }
         try out.text(":");
         for (self.clauses, 0..) |c, i| {
             try c.render(out, 1);
@@ -973,7 +993,14 @@ pub const Fact = struct {
     /// `definition{f}{0}`, and `formula` the clause closed over the head's variables.
     defines: ?Defines = null,
 
-    pub const Defines = struct { symbol: Token, params: []const Token, clause: *const Expr };
+    pub const Defines = struct {
+        symbol: Token,
+        params: []const Token,
+        clause: *const Expr,
+        /// an implicit clause's `existence:` / `uniqueness:` theorems, as a block declares them
+        existence: ?Token = null,
+        uniqueness: ?Token = null,
+    };
 
     /// `keyword name(params) cites "…": formula`, the formula on its own line when it does not
     /// fit after the name.
@@ -988,7 +1015,21 @@ pub const Fact = struct {
             try out.text(":");
             out.space();
             if (!out.fits(d.clause.flatWidth())) out.line(2);
-            return d.clause.render(out, .{ .indent = 2 });
+            try d.clause.render(out, .{ .indent = 2 });
+            if (d.existence) |e| {
+                out.line(2);
+                try out.text("existence:");
+                out.space();
+                try out.token(e);
+                try out.text(",");
+            }
+            if (d.uniqueness) |u| {
+                out.line(2);
+                try out.text("uniqueness:");
+                out.space();
+                try out.token(u);
+            }
+            return;
         }
         try renderKeyword(out, keyword, self.name);
         if (self.params) |params| {

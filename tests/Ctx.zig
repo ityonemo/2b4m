@@ -11,7 +11,7 @@
 //! Prefer `okSilent` for "this file checks" gates — do NOT pin declaration/theorem
 //! COUNTS in the golden (they churn on every edit and are noise, not a regression
 //! signal). `ok` with a full "OK: …" golden is reserved for gates that assert a
-//! meaningful BANNER (the `(N accelerated: …)` / `NOT FULLY VERIFIED` disclosure),
+//! meaningful BANNER (the `— fully verified` / `— fast-checked` verdict, the `--axioms` report),
 //! where the count rides along harmlessly.
 //!
 //! `ok` asserts (stdout == given, stderr == "", exit 0); `fail` asserts

@@ -91,7 +91,11 @@ carrying a guarded operation would make the predicate uninstantiable where that 
 `prev(j)` on a riding exponent would owe `ZERO != ZERO` at `j = 0`, although termination does
 not depend on that slot at all.
 
-## An `oper` block cannot be unsound; a `pred` block only through an assumption
+## One definition: an `oper` cannot be unsound; a `pred` only through an assumption
+
+A CYCLE through several definitions (`a(x) = next(b(x))` with `b(x) = a(x)`) is outside the
+obligations, which see one definition at a time. It can be inconsistent. `--axioms` discloses
+every definition a result rests on, and judging them for recursive soundness is the reader's.
 
 An `oper`'s clause is an EQUATION, so it has no propositional structure to negate. The nearest
 analogue to negative self-reference is `f(n) = succ(f(n))`, which `termination:` rejects. The
