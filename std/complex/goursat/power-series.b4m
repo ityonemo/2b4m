@@ -1,0 +1,721 @@
+// std/complex/goursat/power-series.b4m — A DIFFERENTIABLE FUNCTION IS A POWER SERIES ON A DISC.
+//
+// On the circle `z = center + exp(u)`, with `d = w - center` and `q = d exp(-u)`, the geometric sum is exact:
+// `exp(u) / (exp(u) - d)` is the sum of `q^n` for `n < N` plus `q^N exp(u) / (exp(u) - d)`. So Cauchy's
+// integrand is a finite sum of `d^n` times the coefficient integrands `f(z) exp(-u)^n`, which do not depend
+// on `w`, plus a remainder whose size falls geometrically in `N`. The integral of the remainder is the
+// gap between `f(w)` and the partial sum, so the partial sums converge to `f(w)`. Only finitely many
+// integrals are ever added.
+
+theory peano <<< "std/peano.b4m"
+theory complex <<< "std/complex.b4m"
+
+sort Nat = peano.Nat
+sort Complex = complex.Complex
+sort Fn = complex.Fn
+
+const ZERO_NAT = peano.ZERO
+const ZERO = complex.ZERO
+const ONE = complex.ONE
+
+oper succ = peano.succ
+oper add = complex.add
+oper sub = complex.sub
+oper mul = complex.mul
+oper neg = complex.neg
+oper exp = complex.exp
+oper powerAtNatural = complex.powerAtNatural
+oper apply = complex.apply
+
+pred isDerivativeAt = complex.isDerivativeAt
+pred isContinuousAt = complex.isContinuousAt
+
+// The point `center + exp(u)` of the circle moves continuously with `u`: it is a shift of the exponential.
+lemma theCirclePathIsContinuous:
+  forall path: Fn; forall center, u: Complex;
+    (forall x: Complex; apply(path, x) = add(center, exp(x))) -> isContinuousAt(path, u)
+proof
+  @exponentials-differentiate |
+    forall g: Fn; forall p: Complex;
+      (forall z: Complex; apply(g, z) = exp(z)) -> isDerivativeAt(g, p, exp(p))
+    [using import(complex) theExponentialIsItsOwnDerivative]
+  @shifts-differentiate |
+    forall f: Fn; forall w, p: Complex;
+      (forall z: Complex; apply(f, z) = sub(z, w)) -> isDerivativeAt(f, p, ONE)
+    [using import(complex) aShiftHasDerivativeOne]
+  @the-chain-rule |
+    forall outer, inner, composite: Fn;
+    forall base_point, outer_derivative, inner_derivative: Complex;
+      (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isDerivativeAt(inner, base_point, inner_derivative) ->
+      isDerivativeAt(outer, apply(inner, base_point), outer_derivative) ->
+      isDerivativeAt(composite, base_point, mul(outer_derivative, inner_derivative))
+    [using import(complex) theComplexChainRule]
+  @a-derivative-gives-continuity |
+    forall f: Fn; forall base_point, derivative: Complex;
+      isDerivativeAt(f, base_point, derivative) -> isContinuousAt(f, base_point)
+    [using import(complex) aComplexDifferentiableFunctionIsContinuousThere]
+  @generalize-path |
+    fix path: Fn {
+      @generalize-center |
+        fix center: Complex {
+          @generalize-u |
+            fix u: Complex {
+              @given-the-path-values |
+                assume forall x: Complex; apply(path, x) = add(center, exp(x)) {
+                  @path-values |
+                    forall x: Complex; apply(path, x) = add(center, exp(x))
+                    [by hypothesis given-the-path-values]
+                  @a-exponential-function-exists |
+                    exists exponential: Fn; forall z: Complex; apply(exponential, z) = exp(z)
+                    [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                      (fun z: Complex => exp(z)))]
+                  @with-the-exponential-function |
+                    unpack exponential: Fn from a-exponential-function-exists {
+                      @exponential-values |
+                        forall z: Complex; apply(exponential, z) = exp(z)
+                        [by hypothesis with-the-exponential-function]
+                      @a-shift-function-exists |
+                        exists shift: Fn; forall z: Complex; apply(shift, z) = sub(z, neg(center))
+                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                          (fun z: Complex => sub(z, neg(center))))]
+                      @with-the-shift-function |
+                        unpack shift: Fn from a-shift-function-exists {
+                          @shift-values |
+                            forall z: Complex; apply(shift, z) = sub(z, neg(center))
+                            [by hypothesis with-the-shift-function]
+                          @generalize-x |
+                            fix x: Complex {
+                              @the-path-at-x |
+                                apply(path, x) = add(center, exp(x))
+                                [using specialize path-values(x)]
+                              @the-exponential-at-x |
+                                apply(exponential, x) = exp(x)
+                                [using specialize exponential-values(x)]
+                              @the-shift-at-the-exponential |
+                                apply(shift, apply(exponential, x)) =
+                                  sub(apply(exponential, x), neg(center))
+                                [using specialize shift-values(apply(exponential, x))]
+                              @the-shift-at-exp |
+                                apply(shift, apply(exponential, x)) = sub(exp(x), neg(center))
+                                [by rewrite the-exponential-at-x the-shift-at-the-exponential]
+                              @shifting-back-adds |
+                                sub(exp(x), neg(center)) = add(center, exp(x))
+                                [using polynomial(complex)]
+                              @the-shift-of-the-exponential |
+                                apply(shift, apply(exponential, x)) = add(center, exp(x))
+                                [by rewrite shifting-back-adds the-shift-at-exp]
+                              @the-path-is-the-shifted-exponential |
+                                apply(path, x) = apply(shift, apply(exponential, x))
+                                [by rewrite the-shift-of-the-exponential the-path-at-x]
+                            }
+                          @the-path-composes |
+                            forall x: Complex; apply(path, x) = apply(shift, apply(exponential, x))
+                            [by generalize generalize-x]
+                          @the-exponential-differentiates |
+                            isDerivativeAt(exponential, u, exp(u))
+                            [using specialize exponentials-differentiate(exponential, u)
+                              exponential-values]
+                          @the-shift-differentiates |
+                            isDerivativeAt(shift, apply(exponential, u), ONE)
+                            [using specialize shifts-differentiate(shift, neg(center),
+                              apply(exponential, u)) shift-values]
+                          @the-path-differentiates |
+                            isDerivativeAt(path, u, mul(ONE, exp(u)))
+                            [using specialize the-chain-rule(shift, exponential, path, u, ONE,
+                              exp(u)) the-path-composes the-exponential-differentiates
+                              the-shift-differentiates]
+                          @conclusion-the-path-is-continuous-with-the-shift |
+                            isContinuousAt(path, u)
+                            [using specialize a-derivative-gives-continuity(path, u,
+                              mul(ONE, exp(u))) the-path-differentiates]
+                        }
+                      @conclusion-the-path-is-continuous-with-the-exponential |
+                        isContinuousAt(path, u)
+                        [by unpacked with-the-shift-function]
+                    }
+                  @conclusion-the-path-is-continuous |
+                    isContinuousAt(path, u)
+                    [by unpacked with-the-exponential-function]
+                }
+              @the-path-values-imply-continuity |
+                (forall x: Complex; apply(path, x) = add(center, exp(x))) -> isContinuousAt(path, u)
+                [by discharge given-the-path-values]
+            }
+          @discharge-u |
+            forall u: Complex;
+              (forall x: Complex; apply(path, x) = add(center, exp(x))) -> isContinuousAt(path, u)
+            [by generalize generalize-u]
+        }
+      @discharge-center |
+        forall center, u: Complex;
+          (forall x: Complex; apply(path, x) = add(center, exp(x))) -> isContinuousAt(path, u)
+        [by generalize generalize-center]
+    }
+  @conclusion |
+    forall path: Fn; forall center, u: Complex;
+      (forall x: Complex; apply(path, x) = add(center, exp(x))) -> isContinuousAt(path, u)
+    [by generalize generalize-path]
+qed
+
+// The decay `exp(-u)` is continuous: the exponential of a multiple of the identity.
+lemma theDecayIsContinuous:
+  forall decay: Fn; forall u: Complex;
+    (forall x: Complex; apply(decay, x) = exp(neg(x))) -> isContinuousAt(decay, u)
+proof
+  @exponentials-differentiate |
+    forall g: Fn; forall p: Complex;
+      (forall z: Complex; apply(g, z) = exp(z)) -> isDerivativeAt(g, p, exp(p))
+    [using import(complex) theExponentialIsItsOwnDerivative]
+  @shifts-differentiate |
+    forall f: Fn; forall w, p: Complex;
+      (forall z: Complex; apply(f, z) = sub(z, w)) -> isDerivativeAt(f, p, ONE)
+    [using import(complex) aShiftHasDerivativeOne]
+  @multiples-differentiate |
+    forall f, multiple: Fn; forall factor, p, derivative: Complex;
+      (forall z: Complex; apply(multiple, z) = mul(factor, apply(f, z))) ->
+      isDerivativeAt(f, p, derivative) ->
+      isDerivativeAt(multiple, p, mul(factor, derivative))
+    [using import(complex) aMultipleHasTheMultipleOfTheDerivative]
+  @the-chain-rule |
+    forall outer, inner, composite: Fn;
+    forall base_point, outer_derivative, inner_derivative: Complex;
+      (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isDerivativeAt(inner, base_point, inner_derivative) ->
+      isDerivativeAt(outer, apply(inner, base_point), outer_derivative) ->
+      isDerivativeAt(composite, base_point, mul(outer_derivative, inner_derivative))
+    [using import(complex) theComplexChainRule]
+  @a-derivative-gives-continuity |
+    forall f: Fn; forall base_point, derivative: Complex;
+      isDerivativeAt(f, base_point, derivative) -> isContinuousAt(f, base_point)
+    [using import(complex) aComplexDifferentiableFunctionIsContinuousThere]
+  @generalize-decay |
+    fix decay: Fn {
+      @generalize-u |
+        fix u: Complex {
+          @given-the-decay-values |
+            assume forall x: Complex; apply(decay, x) = exp(neg(x)) {
+              @decay-values |
+                forall x: Complex; apply(decay, x) = exp(neg(x))
+                [by hypothesis given-the-decay-values]
+              @a-exponential-function-exists |
+                exists exponential: Fn; forall z: Complex; apply(exponential, z) = exp(z)
+                [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                  (fun z: Complex => exp(z)))]
+              @with-the-exponential-function |
+                unpack exponential: Fn from a-exponential-function-exists {
+                  @exponential-values |
+                    forall z: Complex; apply(exponential, z) = exp(z)
+                    [by hypothesis with-the-exponential-function]
+                  @a-identity-function-exists |
+                    exists identity: Fn; forall z: Complex; apply(identity, z) = sub(z, ZERO)
+                    [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                      (fun z: Complex => sub(z, ZERO)))]
+                  @with-the-identity-function |
+                    unpack identity: Fn from a-identity-function-exists {
+                      @identity-values |
+                        forall z: Complex; apply(identity, z) = sub(z, ZERO)
+                        [by hypothesis with-the-identity-function]
+                      @a-negation-function-exists |
+                        exists negation: Fn; forall z: Complex;
+                          apply(negation, z) = mul(neg(ONE), apply(identity, z))
+                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                          (fun z: Complex => mul(neg(ONE), apply(identity, z))))]
+                      @with-the-negation-function |
+                        unpack negation: Fn from a-negation-function-exists {
+                          @negation-values |
+                            forall z: Complex;
+                              apply(negation, z) = mul(neg(ONE), apply(identity, z))
+                            [by hypothesis with-the-negation-function]
+                          @generalize-x |
+                            fix x: Complex {
+                              @the-decay-at-x |
+                                apply(decay, x) = exp(neg(x))
+                                [using specialize decay-values(x)]
+                              @the-identity-at-x |
+                                apply(identity, x) = sub(x, ZERO)
+                                [using specialize identity-values(x)]
+                              @the-negation-at-x-by-identity |
+                                apply(negation, x) = mul(neg(ONE), apply(identity, x))
+                                [using specialize negation-values(x)]
+                              @the-negation-at-x-by-difference |
+                                apply(negation, x) = mul(neg(ONE), sub(x, ZERO))
+                                [by rewrite the-identity-at-x the-negation-at-x-by-identity]
+                              @minus-one-times-negates |
+                                mul(neg(ONE), sub(x, ZERO)) = neg(x)
+                                [using polynomial(complex)]
+                              @the-negation-at-x |
+                                apply(negation, x) = neg(x)
+                                [by rewrite minus-one-times-negates the-negation-at-x-by-difference]
+                              @the-exponential-at-the-negation |
+                                apply(exponential, apply(negation, x)) = exp(apply(negation, x))
+                                [using specialize exponential-values(apply(negation, x))]
+                              @the-exponential-at-neg |
+                                apply(exponential, apply(negation, x)) = exp(neg(x))
+                                [by rewrite the-negation-at-x the-exponential-at-the-negation]
+                              @the-decay-is-the-exponential-of-the-negation |
+                                apply(decay, x) = apply(exponential, apply(negation, x))
+                                [by rewrite the-exponential-at-neg the-decay-at-x]
+                            }
+                          @the-decay-composes |
+                            forall x: Complex;
+                              apply(decay, x) = apply(exponential, apply(negation, x))
+                            [by generalize generalize-x]
+                          @the-identity-differentiates |
+                            isDerivativeAt(identity, u, ONE)
+                            [using specialize shifts-differentiate(identity, ZERO, u)
+                              identity-values]
+                          @the-negation-differentiates |
+                            isDerivativeAt(negation, u, mul(neg(ONE), ONE))
+                            [using specialize multiples-differentiate(identity, negation, neg(ONE),
+                              u, ONE) negation-values the-identity-differentiates]
+                          @the-exponential-differentiates |
+                            isDerivativeAt(exponential, apply(negation, u), exp(apply(negation, u)))
+                            [using specialize exponentials-differentiate(exponential,
+                              apply(negation, u)) exponential-values]
+                          @the-decay-differentiates |
+                            isDerivativeAt(decay, u,
+                              mul(exp(apply(negation, u)), mul(neg(ONE), ONE)))
+                            [using specialize the-chain-rule(exponential, negation, decay, u,
+                              exp(apply(negation, u)), mul(neg(ONE), ONE)) the-decay-composes
+                              the-negation-differentiates the-exponential-differentiates]
+                          @conclusion-the-decay-is-continuous-with-the-negation |
+                            isContinuousAt(decay, u)
+                            [using specialize a-derivative-gives-continuity(decay, u,
+                              mul(exp(apply(negation, u)), mul(neg(ONE), ONE)))
+                              the-decay-differentiates]
+                        }
+                      @conclusion-the-decay-is-continuous-with-the-identity |
+                        isContinuousAt(decay, u)
+                        [by unpacked with-the-negation-function]
+                    }
+                  @conclusion-the-decay-is-continuous-with-the-exponential |
+                    isContinuousAt(decay, u)
+                    [by unpacked with-the-identity-function]
+                }
+              @conclusion-the-decay-is-continuous |
+                isContinuousAt(decay, u)
+                [by unpacked with-the-exponential-function]
+            }
+          @the-decay-values-imply-continuity |
+            (forall x: Complex; apply(decay, x) = exp(neg(x))) -> isContinuousAt(decay, u)
+            [by discharge given-the-decay-values]
+        }
+      @discharge-u |
+        forall u: Complex;
+          (forall x: Complex; apply(decay, x) = exp(neg(x))) -> isContinuousAt(decay, u)
+        [by generalize generalize-u]
+    }
+  @conclusion |
+    forall decay: Fn; forall u: Complex;
+      (forall x: Complex; apply(decay, x) = exp(neg(x))) -> isContinuousAt(decay, u)
+    [by generalize generalize-decay]
+qed
+
+// A COEFFICIENT INTEGRAND `f(center + exp(u)) exp(-u)^n` IS CONTINUOUS where `f` is: by induction on `n`, each
+// one is the previous one times the decay.
+lemma theCoefficientIntegrandIsContinuous:
+  forall n: Nat; forall f, g: Fn; forall center, u: Complex;
+    (forall x: Complex;
+       apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+    isContinuousAt(f, add(center, exp(u))) ->
+    isContinuousAt(g, u)
+proof
+  @the-path-is-continuous |
+    forall path: Fn; forall center, u: Complex;
+      (forall x: Complex; apply(path, x) = add(center, exp(x))) -> isContinuousAt(path, u)
+    [by cite theCirclePathIsContinuous]
+  @the-decay-is-continuous |
+    forall decay: Fn; forall u: Complex;
+      (forall x: Complex; apply(decay, x) = exp(neg(x))) -> isContinuousAt(decay, u)
+    [by cite theDecayIsContinuous]
+  @compositions-are-continuous |
+    forall outer, inner, composite: Fn; forall base_point: Complex;
+      (forall z: Complex; apply(composite, z) = apply(outer, apply(inner, z))) ->
+      isContinuousAt(inner, base_point) ->
+      isContinuousAt(outer, apply(inner, base_point)) ->
+      isContinuousAt(composite, base_point)
+    [using import(complex) aComplexCompositionIsContinuousWhereBothAre]
+  @products-are-continuous |
+    forall f, h, g: Fn; forall base_point: Complex;
+      ((forall z: Complex; apply(g, z) = mul(apply(f, z), apply(h, z))) and
+       isContinuousAt(f, base_point) and
+       isContinuousAt(h, base_point)) ->
+      isContinuousAt(g, base_point)
+    [using import(complex) theComplexProductIsContinuousWhereBothAre]
+  @the-zeroth-power-is-one |
+    forall a: Complex; powerAtNatural(a, ZERO_NAT) = ONE
+    [using import(complex) powerAtNaturalZero]
+  @a-power-steps-up |
+    forall a: Complex; forall n: Nat; powerAtNatural(a, succ(n)) = mul(powerAtNatural(a, n), a)
+    [using import(complex) powerAtNaturalSucc]
+  // base case:
+  @generalize-f |
+    fix f: Fn {
+      @generalize-g |
+        fix g: Fn {
+          @generalize-center |
+            fix center: Complex {
+              @generalize-u |
+                fix u: Complex {
+                  @given-the-zeroth-integrand |
+                    assume forall x: Complex;
+                        apply(g, x) =
+                          mul(apply(f, add(center, exp(x))),
+                            powerAtNatural(exp(neg(x)), ZERO_NAT)) {
+                      @zeroth-integrand-values |
+                        forall x: Complex;
+                          apply(g, x) =
+                            mul(apply(f, add(center, exp(x))),
+                              powerAtNatural(exp(neg(x)), ZERO_NAT))
+                        [by hypothesis given-the-zeroth-integrand]
+                      @given-f-is-continuous-on-the-circle |
+                        assume isContinuousAt(f, add(center, exp(u))) {
+                          @f-is-continuous-on-the-circle |
+                            isContinuousAt(f, add(center, exp(u)))
+                            [by hypothesis given-f-is-continuous-on-the-circle]
+                          @a-path-function-exists |
+                            exists path: Fn; forall z: Complex; apply(path, z) = add(center, exp(z))
+                            [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                              (fun z: Complex => add(center, exp(z))))]
+                          @with-the-path-function |
+                            unpack path: Fn from a-path-function-exists {
+                              @path-values |
+                                forall z: Complex; apply(path, z) = add(center, exp(z))
+                                [by hypothesis with-the-path-function]
+                              @generalize-x |
+                                fix x: Complex {
+                                  @the-integrand-at-x |
+                                    apply(g, x) =
+                                      mul(apply(f, add(center, exp(x))),
+                                        powerAtNatural(exp(neg(x)), ZERO_NAT))
+                                    [using specialize zeroth-integrand-values(x)]
+                                  @the-power-at-x-is-one |
+                                    powerAtNatural(exp(neg(x)), ZERO_NAT) = ONE
+                                    [using specialize the-zeroth-power-is-one(exp(neg(x)))]
+                                  @the-integrand-at-x-times-one |
+                                    apply(g, x) = mul(apply(f, add(center, exp(x))), ONE)
+                                    [by rewrite the-power-at-x-is-one the-integrand-at-x]
+                                  @times-one-is-itself |
+                                    mul(apply(f, add(center, exp(x))), ONE) =
+                                      apply(f, add(center, exp(x)))
+                                    [using polynomial(complex)]
+                                  @the-integrand-at-x-is-f |
+                                    apply(g, x) = apply(f, add(center, exp(x)))
+                                    [by rewrite times-one-is-itself the-integrand-at-x-times-one]
+                                  @the-path-at-x |
+                                    apply(path, x) = add(center, exp(x))
+                                    [using specialize path-values(x)]
+                                  @the-integrand-is-f-along-the-path-at-x |
+                                    apply(g, x) = apply(f, apply(path, x))
+                                    [by rewrite the-path-at-x the-integrand-at-x-is-f]
+                                }
+                              @the-integrand-is-f-along-the-path |
+                                forall x: Complex; apply(g, x) = apply(f, apply(path, x))
+                                [by generalize generalize-x]
+                              @the-path-is-continuous-at-u |
+                                isContinuousAt(path, u)
+                                [using specialize the-path-is-continuous(path, center, u)
+                                  path-values]
+                              @the-path-at-u |
+                                apply(path, u) = add(center, exp(u))
+                                [using specialize path-values(u)]
+                              @f-is-continuous-at-the-path |
+                                isContinuousAt(f, apply(path, u))
+                                [by rewrite the-path-at-u f-is-continuous-on-the-circle]
+                              @conclusion-the-zeroth-integrand-is-continuous-here |
+                                isContinuousAt(g, u)
+                                [using specialize compositions-are-continuous(f, path, g, u)
+                                  the-integrand-is-f-along-the-path the-path-is-continuous-at-u
+                                  f-is-continuous-at-the-path]
+                            }
+                          @conclusion-the-zeroth-integrand-is-continuous |
+                            isContinuousAt(g, u)
+                            [by unpacked with-the-path-function]
+                        }
+                      @continuity-on-the-circle-implies-the-zeroth |
+                        isContinuousAt(f, add(center, exp(u))) -> isContinuousAt(g, u)
+                        [by discharge given-f-is-continuous-on-the-circle]
+                    }
+                  @the-zeroth-integrand-implies-continuity |
+                    (forall x: Complex;
+                       apply(g, x) =
+                         mul(apply(f, add(center, exp(x))),
+                           powerAtNatural(exp(neg(x)), ZERO_NAT))) ->
+                    isContinuousAt(f, add(center, exp(u))) ->
+                    isContinuousAt(g, u)
+                    [by discharge given-the-zeroth-integrand]
+                }
+              @discharge-u |
+                forall u: Complex;
+                  (forall x: Complex;
+                     apply(g, x) =
+                       mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), ZERO_NAT))) ->
+                  isContinuousAt(f, add(center, exp(u))) ->
+                  isContinuousAt(g, u)
+                [by generalize generalize-u]
+            }
+          @discharge-center |
+            forall center, u: Complex;
+              (forall x: Complex;
+                 apply(g, x) =
+                   mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), ZERO_NAT))) ->
+              isContinuousAt(f, add(center, exp(u))) ->
+              isContinuousAt(g, u)
+            [by generalize generalize-center]
+        }
+      @discharge-g |
+        forall g: Fn; forall center, u: Complex;
+          (forall x: Complex;
+             apply(g, x) =
+               mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), ZERO_NAT))) ->
+          isContinuousAt(f, add(center, exp(u))) ->
+          isContinuousAt(g, u)
+        [by generalize generalize-g]
+    }
+  @base-case |
+    forall f, g: Fn; forall center, u: Complex;
+      (forall x: Complex;
+         apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), ZERO_NAT))) ->
+      isContinuousAt(f, add(center, exp(u))) ->
+      isContinuousAt(g, u)
+    [by generalize generalize-f]
+  // inductive step:
+  @induction-step |
+    fix k: Nat {
+      @given-inductive-hypothesis |
+        assume forall f, g: Fn; forall center, u: Complex;
+            (forall x: Complex;
+               apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), k))) ->
+            isContinuousAt(f, add(center, exp(u))) ->
+            isContinuousAt(g, u) {
+          @inductive-hypothesis |
+            forall f, g: Fn; forall center, u: Complex;
+              (forall x: Complex;
+                 apply(g, x) =
+                   mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), k))) ->
+              isContinuousAt(f, add(center, exp(u))) ->
+              isContinuousAt(g, u)
+            [by hypothesis given-inductive-hypothesis]
+          @generalize-f2 |
+            fix f2: Fn {
+              @generalize-g2 |
+                fix g2: Fn {
+                  @generalize-center2 |
+                    fix center2: Complex {
+                      @generalize-u2 |
+                        fix u2: Complex {
+                          @given-the-next-integrand |
+                            assume forall x: Complex;
+                                apply(g2, x) =
+                                  mul(apply(f2, add(center2, exp(x))),
+                                    powerAtNatural(exp(neg(x)), succ(k))) {
+                              @next-integrand-values |
+                                forall x: Complex;
+                                  apply(g2, x) =
+                                    mul(apply(f2, add(center2, exp(x))),
+                                      powerAtNatural(exp(neg(x)), succ(k)))
+                                [by hypothesis given-the-next-integrand]
+                              @given-f2-is-continuous-on-the-circle |
+                                assume isContinuousAt(f2, add(center2, exp(u2))) {
+                                  @f2-is-continuous-on-the-circle |
+                                    isContinuousAt(f2, add(center2, exp(u2)))
+                                    [by hypothesis given-f2-is-continuous-on-the-circle]
+                                  @a-previous-integrand-exists |
+                                    exists previous: Fn; forall z: Complex;
+                                      apply(previous, z) =
+                                        mul(apply(f2, add(center2, exp(z))),
+                                          powerAtNatural(exp(neg(z)), k))
+                                    [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                      (fun z: Complex =>
+                                         mul(apply(f2, add(center2, exp(z))),
+                                           powerAtNatural(exp(neg(z)), k))))]
+                                  @with-the-previous-integrand |
+                                    unpack previous: Fn from a-previous-integrand-exists {
+                                      @previous-values |
+                                        forall z: Complex;
+                                          apply(previous, z) =
+                                            mul(apply(f2, add(center2, exp(z))),
+                                              powerAtNatural(exp(neg(z)), k))
+                                        [by hypothesis with-the-previous-integrand]
+                                      @a-decay-function-exists |
+                                        exists decay: Fn; forall z: Complex;
+                                          apply(decay, z) = exp(neg(z))
+                                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                                          (fun z: Complex => exp(neg(z))))]
+                                      @with-the-decay-function |
+                                        unpack decay: Fn from a-decay-function-exists {
+                                          @decay-values |
+                                            forall z: Complex; apply(decay, z) = exp(neg(z))
+                                            [by hypothesis with-the-decay-function]
+                                          @generalize-x |
+                                            fix x: Complex {
+                                              @the-next-integrand-at-x |
+                                                apply(g2, x) =
+                                                  mul(apply(f2, add(center2, exp(x))),
+                                                    powerAtNatural(exp(neg(x)), succ(k)))
+                                                [using specialize next-integrand-values(x)]
+                                              @the-power-steps-up-at-x |
+                                                powerAtNatural(exp(neg(x)), succ(k)) =
+                                                  mul(powerAtNatural(exp(neg(x)), k), exp(neg(x)))
+                                                [using specialize a-power-steps-up(exp(neg(x)), k)]
+                                              @the-next-integrand-at-x-split |
+                                                apply(g2, x) =
+                                                  mul(apply(f2, add(center2, exp(x))),
+                                                    mul(powerAtNatural(exp(neg(x)), k), exp(neg(x))))
+                                                [by rewrite the-power-steps-up-at-x the-next-integrand-at-x]
+                                              @the-factors-regroup |
+                                                mul(apply(f2, add(center2, exp(x))),
+                                                  mul(powerAtNatural(exp(neg(x)), k), exp(neg(x)))) =
+                                                  mul(
+                                                    mul(apply(f2, add(center2, exp(x))),
+                                                      powerAtNatural(exp(neg(x)), k)), exp(neg(x)))
+                                                [using polynomial(complex)]
+                                              @the-next-integrand-at-x-regrouped |
+                                                apply(g2, x) =
+                                                  mul(
+                                                    mul(apply(f2, add(center2, exp(x))),
+                                                      powerAtNatural(exp(neg(x)), k)), exp(neg(x)))
+                                                [by rewrite the-factors-regroup
+                                                  the-next-integrand-at-x-split]
+                                              @the-previous-at-x |
+                                                apply(previous, x) =
+                                                  mul(apply(f2, add(center2, exp(x))),
+                                                    powerAtNatural(exp(neg(x)), k))
+                                                [using specialize previous-values(x)]
+                                              @the-next-integrand-at-x-from-the-previous |
+                                                apply(g2, x) = mul(apply(previous, x), exp(neg(x)))
+                                                [by rewrite the-previous-at-x
+                                                  the-next-integrand-at-x-regrouped]
+                                              @the-decay-at-x |
+                                                apply(decay, x) = exp(neg(x))
+                                                [using specialize decay-values(x)]
+                                              @the-next-integrand-at-x-is-the-product |
+                                                apply(g2, x) = mul(apply(previous, x), apply(decay, x))
+                                                [by rewrite the-decay-at-x
+                                                  the-next-integrand-at-x-from-the-previous]
+                                            }
+                                          @the-next-integrand-is-the-product |
+                                            forall x: Complex;
+                                              apply(g2, x) = mul(apply(previous, x), apply(decay, x))
+                                            [by generalize generalize-x]
+                                          @the-previous-is-continuous |
+                                            isContinuousAt(previous, u2)
+                                            [using specialize inductive-hypothesis(f2, previous,
+                                              center2, u2) previous-values f2-is-continuous-on-the-circle]
+                                          @the-decay-is-continuous-at-u2 |
+                                            isContinuousAt(decay, u2)
+                                            [using specialize the-decay-is-continuous(decay, u2)
+                                              decay-values]
+                                          @both-factors-are-continuous |
+                                            (forall z: Complex;
+                                               apply(g2, z) = mul(apply(previous, z), apply(decay, z))) and
+                                            isContinuousAt(previous, u2) and
+                                            isContinuousAt(decay, u2)
+                                            [using tautology the-next-integrand-is-the-product
+                                              the-previous-is-continuous the-decay-is-continuous-at-u2]
+                                          @conclusion-the-next-integrand-is-continuous-with-the-decay |
+                                            isContinuousAt(g2, u2)
+                                            [using specialize products-are-continuous(previous, decay,
+                                              g2, u2) both-factors-are-continuous]
+                                        }
+                                      @conclusion-the-next-integrand-is-continuous-with-the-previous |
+                                        isContinuousAt(g2, u2)
+                                        [by unpacked with-the-decay-function]
+                                    }
+                                  @conclusion-the-next-integrand-is-continuous |
+                                    isContinuousAt(g2, u2)
+                                    [by unpacked with-the-previous-integrand]
+                                }
+                              @continuity-on-the-circle-implies-the-next |
+                                isContinuousAt(f2, add(center2, exp(u2))) -> isContinuousAt(g2, u2)
+                                [by discharge given-f2-is-continuous-on-the-circle]
+                            }
+                          @the-next-integrand-implies-continuity |
+                            (forall x: Complex;
+                               apply(g2, x) =
+                                 mul(apply(f2, add(center2, exp(x))),
+                                   powerAtNatural(exp(neg(x)), succ(k)))) ->
+                            isContinuousAt(f2, add(center2, exp(u2))) ->
+                            isContinuousAt(g2, u2)
+                            [by discharge given-the-next-integrand]
+                        }
+                      @discharge-u2 |
+                        forall u: Complex;
+                          (forall x: Complex;
+                             apply(g2, x) =
+                               mul(apply(f2, add(center2, exp(x))),
+                                 powerAtNatural(exp(neg(x)), succ(k)))) ->
+                          isContinuousAt(f2, add(center2, exp(u))) ->
+                          isContinuousAt(g2, u)
+                        [by generalize generalize-u2]
+                    }
+                  @discharge-center2 |
+                    forall center, u: Complex;
+                      (forall x: Complex;
+                         apply(g2, x) =
+                           mul(apply(f2, add(center, exp(x))),
+                             powerAtNatural(exp(neg(x)), succ(k)))) ->
+                      isContinuousAt(f2, add(center, exp(u))) ->
+                      isContinuousAt(g2, u)
+                    [by generalize generalize-center2]
+                }
+              @discharge-g2 |
+                forall g: Fn; forall center, u: Complex;
+                  (forall x: Complex;
+                     apply(g, x) =
+                       mul(apply(f2, add(center, exp(x))), powerAtNatural(exp(neg(x)), succ(k)))) ->
+                  isContinuousAt(f2, add(center, exp(u))) ->
+                  isContinuousAt(g, u)
+                [by generalize generalize-g2]
+            }
+          @conclusion-the-next-integrands-are-continuous |
+            forall f, g: Fn; forall center, u: Complex;
+              (forall x: Complex;
+                 apply(g, x) =
+                   mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), succ(k)))) ->
+              isContinuousAt(f, add(center, exp(u))) ->
+              isContinuousAt(g, u)
+            [by generalize generalize-f2]
+        }
+      @induction-step-at-k |
+        (forall f, g: Fn; forall center, u: Complex;
+           (forall x: Complex;
+              apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), k))) ->
+           isContinuousAt(f, add(center, exp(u))) ->
+           isContinuousAt(g, u)) ->
+        (forall f, g: Fn; forall center, u: Complex;
+           (forall x: Complex;
+              apply(g, x) =
+                mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), succ(k)))) ->
+           isContinuousAt(f, add(center, exp(u))) ->
+           isContinuousAt(g, u))
+        [by discharge given-inductive-hypothesis]
+    }
+  @induction-step-for-all-k |
+    forall k: Nat;
+      (forall f, g: Fn; forall center, u: Complex;
+         (forall x: Complex;
+            apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), k))) ->
+         isContinuousAt(f, add(center, exp(u))) ->
+         isContinuousAt(g, u)) ->
+      (forall f, g: Fn; forall center, u: Complex;
+         (forall x: Complex;
+            apply(g, x) =
+              mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), succ(k)))) ->
+         isContinuousAt(f, add(center, exp(u))) ->
+         isContinuousAt(g, u))
+    [by generalize induction-step]
+  @conclusion |
+    forall n: Nat; forall f, g: Fn; forall center, u: Complex;
+      (forall x: Complex;
+         apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+      isContinuousAt(f, add(center, exp(u))) ->
+      isContinuousAt(g, u)
+    [using instantiation peano.induction(
+      (fun n: Nat => forall f, g: Fn; forall center, u: Complex;
+         (forall x: Complex;
+            apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+         isContinuousAt(f, add(center, exp(u))) ->
+         isContinuousAt(g, u))) base-case induction-step-for-all-k]
+qed
