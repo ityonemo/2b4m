@@ -477,7 +477,7 @@ pub fn addTests(
     // `--axioms` marks it `— CITED HOLE`, so it is never mistaken for a proved step.
     ctx.ok(&.{ "check", "tests/cases/namespaces/hole_cited.b4m" },
         \\OK: 7 declarations, 1 facts proved
-        \\  — fully verified
+        \\  — fully verified with citations
         \\  — 1 CITED hole(s) — assumed on external authority, NOT verified here; check each citation:
         \\      zeroIsEven  (tests/cases/namespaces/hole_cited.b4m:17)
         \\          cites Hardy & Wright, Thm 1 (parity of zero)

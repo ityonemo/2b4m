@@ -11,8 +11,9 @@ about the trust boundary.
 
 The trust is disclosed, never silent:
 
-- the summary's second line is the run's verdict, `— fully verified` for a strict run and
-  `— fast-checked` for any run that trusts a word, whether or not a step used it:
+- the summary's second line is the run's verdict, `— fully verified` for a strict run (`— fully verified with
+  citations` when it rests on a cited `hole`) and `— fast-checked` for any run that trusts a
+  word, whether or not a step used it:
 
       OK: 9 declarations, 5 facts proved
         — fast-checked

@@ -17,7 +17,8 @@ are in `agents/style-guide.md`.
 - **Iterate** with `2b4m check --fast <file> [theorem]` — trusts accelerated verdicts, skips
   certificate generation. Naming a theorem proves only it and what it cites.
 - **Finalize** with plain `2b4m check <file>`, which is the real guarantee. Not done until it
-  reads `— fully verified`; a `--fast` run reads `— fast-checked`.
+  reads `— fully verified` (`— fully verified with citations` when it rests on a cited `hole`);
+  a `--fast` run reads `— fast-checked`.
 - `2b4m check <dir>` sweeps every `.b4m` and `.md` under it in one pass, proving a shared fact
   once. Check the file you changed; the directory sweep belongs at the commit (the pre-commit
   hook does it, filtered by path).

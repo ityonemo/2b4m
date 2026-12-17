@@ -1063,11 +1063,13 @@ pub fn main(init: std.process.Init) !u8 {
     }
     // THE VERDICT. A run that trusts any word is `fast-checked`, whatever it admitted: an admitted
     // step may sit in any proof the run reached, not only the ones it was asked about. A strict run
-    // is `fully verified`, unless it is a draft resting on holes, which says so below instead.
+    // is `fully verified`, unless it is a draft resting on holes, which says so below instead;
+    // one resting on CITED holes is `fully verified with citations`, the citations listed below.
+    const cites_any = for (result.holes) |h| (if (h.cites != null) break true) else false;
     if (verify.trusted.count() > 0) {
         try out.writeAll("\n  \u{2014} fast-checked");
     } else if (!(draft and result.holes.len > 0)) {
-        try out.writeAll("\n  \u{2014} fully verified");
+        try out.writeAll(if (cites_any) "\n  \u{2014} fully verified with citations" else "\n  \u{2014} fully verified");
     }
     // `--axioms`: what the checked proof(s) BOTTOM OUT IN. A `hole` is an axiom to the kernel,
     // so it is listed here too and marked as one — default mode has already rejected a
