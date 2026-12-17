@@ -1837,3 +1837,12 @@ are `Rat` and `Ring`), and `--fast-except model` on a file that transfers throug
 `rational.IntRatsAreInt` fails at line 493 of the same file
 (`forall x: Rat; …` against `forall a: Ring; …`). Strict mode checks both files. `--fast` must
 never reject what strict certifies.
+
+## 66. `--fast` rejects a model citation of a theorem schema that strict accepts
+
+`check --fast std/complex/segment.b4m` fails with "'aContinuousFunctionIsUniformlyContinuousAlongAPath'
+is a schema; its statement is not a ground formula" (`std/real/metric/continuity/uniform.b4m:302`). The
+step is `[using model(continuity.ComplexIsLimitable) metric_continuity.<schema theorem>(<path>)]`:
+under `--fast` the transfer is admitted from the cited statement, and the statement reader
+(`Demand.zig`, the `fact.params != null` refusal) has no instantiation to apply. Strict mode checks the
+file. `--fast` must never reject what strict certifies.
