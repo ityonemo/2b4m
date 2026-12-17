@@ -36,8 +36,7 @@
 //!     refs[]                 `[by cite X]`, every accelerant's inputs; bare or `ns.X`
 //!     schema                 `instantiation NAME` (a schema), `specialize HEAD` (fact or label)
 //!     fallback               `arithmetic … fallback(thm)`
-//!     args[] (.name nodes)   the assoc family's lemmas: `assoc(L)`, `assoc_commut(a, c, s)`,
-//!                            `assoc_commut_quantified(a, c, s)` — rule-keyed, because the
+//!     args[] (.name nodes)   `assoc(L)` and `assoc_quantified(L)`'s lemma — rule-keyed, because the
 //!                            parens of `apply_at(t)` / `witness(t)` / `HEAD(t)` hold TERMS
 //!   outside any proof
 //!     fact Y = ns.thm        the alias itself
@@ -61,10 +60,12 @@
 //! spells is invisible:
 //!
 //!   1. AN ACCELERANT'S GENERATED PROOF CITES BY WELL-KNOWN NAME. `polynomial`, `arithmetic`
-//!      and the assoc family reach for `addIsCommutative`, `mulLeftSwap`, `negNeg`,
+//!      and `assoc_commut` reach for `addIsCommutative`, `mulLeftSwap`, `negNeg`,
 //!      `induction` and some forty more by NAME in the citing file's scope (the literals in
-//!      `src/Accelerants/`). Nothing in the source spells them, so an alias or theorem whose
-//!      only consumer is a generated certificate reads as `(uncited)`. The tell is a file that
+//!      `src/Accelerants/`). `assoc_commut` may find them further down its operator's alias
+//!      chain, and a transfer's `arithmetic(A <- B)` entry sends them to B's file.
+//!      Nothing in the source spells them, so an alias or theorem whose only consumer is a
+//!      generated certificate reads as `(uncited)`. The tell is a file that
 //!      runs `[using polynomial(T)]` or `[using arithmetic(T)]` and carries a block of
 //!      ring-axiom aliases. STRICT `check <file>` is what settles one — the generated cite must
 //!      resolve for the certificate to build, where `--fast` admits the verdict without it.
