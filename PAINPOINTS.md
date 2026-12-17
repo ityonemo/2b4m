@@ -1828,10 +1828,3 @@ A file with `pred nonneg = integer.nonneg` therefore has
 `a = -5`. Strict mode rejects it for want of a certificate. The assumption needs a sounder trigger
 than the name, such as a theory that proves `forall n; nonneg(n)`.
 
-## 67. A `--fast` run can print "fully verified" when a dependency's proof was admitted
-
-The summary counts admitted steps only in the theorems of the files named on the command line
-(`src/root.zig`, the `context.accelerated` lookup over root facts). When the only admitted steps are in
-a proof from another file, such as a transferred one, it prints "no step used a trusted word — fully
-verified". `check --fast-except model tests/cases/fast/transfer/user.b4m` shows it: the `theory(base)`
-step in `middle.b4m` is admitted. A strict run admits nothing, so its verdict is unaffected.

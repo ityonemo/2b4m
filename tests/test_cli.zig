@@ -112,6 +112,7 @@ pub fn addTests(
     // SYMBOL and its clause — never the mangled publication name.
     ctx.ok(&.{ "check", "tests/cases/define/definition_blocks.b4m", "--axioms" },
         \\OK: 29 declarations, 5 facts proved
+        \\  — fully verified
         \\  — rests on 7 axiom(s):
         \\      pOfS  (tests/cases/define/definition_blocks.b4m:17)
         \\      sNotZero  (tests/cases/define/definition_blocks.b4m:19)
@@ -131,6 +132,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "--fast-only", "theory", "specialize", "tests/cases/definition/long-form/through-forward.b4m" });
     ctx.ok(&.{ "check", "--axioms", "tests/cases/definition/long-form/ok.b4m" },
         \\OK: 17 declarations, 3 facts proved
+        \\  — fully verified
         \\  — rests on 4 axiom(s):
         \\      addZero  (tests/cases/definition/long-form/ok.b4m:15)
         \\      double (clause 0)  (tests/cases/definition/long-form/ok.b4m:16)  — DEFINITION
@@ -475,6 +477,7 @@ pub fn addTests(
     // `--axioms` marks it `— CITED HOLE`, so it is never mistaken for a proved step.
     ctx.ok(&.{ "check", "tests/cases/namespaces/hole_cited.b4m" },
         \\OK: 7 declarations, 1 facts proved
+        \\  — fully verified
         \\  — 1 CITED hole(s) — assumed on external authority, NOT verified here; check each citation:
         \\      zeroIsEven  (tests/cases/namespaces/hole_cited.b4m:17)
         \\          cites Hardy & Wright, Thm 1 (parity of zero)
@@ -554,15 +557,15 @@ pub fn addTests(
     // what it cites) — `good` alone is clean while `broken` (and so the whole file) fails;
     // the theorem follows the file, after any trust words. The entry racks the ParseTask and
     // ONE ProveTask for the name, so a wrong name is that task's own diagnostic.
-    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "good" }, "OK: 7 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "good" }, "OK: 7 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "broken" }, "tests/cases/cli/single_theorem.b4m:23:4: error: step claims 'q()' but the axiom derives 'p()'\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m" }, "tests/cases/cli/single_theorem.b4m:23:4: error: step claims 'q()' but the axiom derives 'p()'\n");
     ctx.fail(&.{ "check", "tests/cases/cli/single_theorem.b4m", "nosuch" }, "tests/cases/cli/single_theorem.b4m:1:1: error: reference not found: 'nosuch'\n");
     // naming an AXIOM racks its (statement-elaborating) task: nothing is proved, nothing fails.
-    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "pq" }, "OK: 7 declarations, 0 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/single_theorem.b4m", "pq" }, "OK: 7 declarations, 0 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.ok(&.{ "check", "--fast-only", "tautology", "tests/cases/cli/single_theorem.b4m", "good" },
         \\OK: 7 declarations, 1 facts proved
-        \\  — (--fast set given, but no step used a trusted word — fully verified)
+        \\  — fast-checked
         \\
     );
     // (the count tracks std/peano.b4m's declarations, forwarding section included — a
@@ -573,19 +576,21 @@ pub fn addTests(
     // 127, not 128: `std/peano.b4m`'s `noNatIsZeroAndSucc` is cited only within peano.b4m
     // itself (one `specialize` call), so it moved to `lemma` and dropped its `intheory`
     // manifest line -- one fewer declaration in the forwarded count, no mathematics changed.
-    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 287 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "examples/gauss.b4m", "gaussSum" }, "OK: 287 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     // `--axioms`: what a proof BOTTOMS OUT IN, per theorem — `direct` cites one axiom,
     // `viaLemma` inherits a second through the theorem it cites. A HOLE is an axiom to the
     // kernel, so it is listed and MARKED — and only reachable under --draft, since default
     // mode rejects a hole-bearing run before the report.
     ctx.ok(&.{ "check", "tests/cases/cli/axioms_report.b4m", "direct", "--axioms" },
         \\OK: 11 declarations, 1 facts proved
+        \\  — fully verified
         \\  — rests on 1 axiom(s):
         \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
         \\
     );
     ctx.ok(&.{ "check", "tests/cases/cli/axioms_report.b4m", "viaLemma", "--axioms" },
         \\OK: 11 declarations, 1 facts proved
+        \\  — fully verified
         \\  — rests on 2 axiom(s):
         \\      pZero  (tests/cases/cli/axioms_report.b4m:14)
         \\      pImpliesQ  (tests/cases/cli/axioms_report.b4m:16)
@@ -606,9 +611,10 @@ pub fn addTests(
     // DIRECTORY CHECK: every .b4m and .md under the directory, recursively, in ONE engine pass
     // (base.b4m is both a root and sub/uses_base.b4m's import — proved once); a prose .md is a
     // root that parses to nothing; a literate .md counts like any file; one aggregate line.
-    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok" }, "OK: 4 files, 15 declarations, 3 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok" }, "OK: 4 files, 15 declarations, 3 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--axioms" },
         \\OK: 4 files, 15 declarations, 3 facts proved
+        \\  — fully verified
         \\  — rests on 2 axiom(s):
         \\      zeroEven  (tests/cases/cli/directory-mode/ok/base.b4m:9)
         \\      pHolds  (tests/cases/cli/directory-mode/ok/literate.md:8)
@@ -619,7 +625,7 @@ pub fn addTests(
     // `--library` (a directory): an axiom declared in the directory that no theorem in it
     // rests on FAILS the check; a directory whose every axiom is reached passes; a file is
     // not a library.
-    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--library" }, "OK: 4 files, 15 declarations, 3 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/cli/directory-mode/ok", "--library" }, "OK: 4 files, 15 declarations, 3 facts proved\n  \xe2\x80\x94 fully verified\n");
     ctx.fail(&.{ "check", "tests/cases/cli/directory-mode/unused-axiom", "--library" },
         \\error: 1 unused axiom(s) — no theorem in the library rests on them:
         \\  - spare  (tests/cases/cli/directory-mode/unused-axiom/spare.b4m:9)
@@ -663,11 +669,12 @@ pub fn addTests(
     // `--library` (regression: the import path once skipped the taint bookkeeping).
     ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint/user.b4m", "--axioms" },
         \\OK: 9 declarations, 1 facts proved
+        \\  — fully verified
         \\  — rests on 1 axiom(s):
         \\      pZero  (tests/cases/namespaces/import_axiom_taint/lib.b4m:12)
         \\
     );
-    ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint", "--library" }, "OK: 2 files, 9 declarations, 1 facts proved\n");
+    ctx.ok(&.{ "check", "tests/cases/namespaces/import_axiom_taint", "--library" }, "OK: 2 files, 9 declarations, 1 facts proved\n  \xe2\x80\x94 fully verified\n");
     // an UNCITED axiom never discharges — the author states it as a step first.
     ctx.fail(&.{ "check", "tests/cases/sorts/tcc_uncited_bad.b4m" },
         \\tests/cases/sorts/tcc_uncited_bad.b4m:18:11: error: unproved obligation: 'inH(UNIT)'

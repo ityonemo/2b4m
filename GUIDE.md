@@ -165,8 +165,8 @@ See `agents/debug-guide.md` for that flag and the other diagnostics.
 By default `2b4m check` **verifies everything**: `by arithmetic`/`by
 tautology` must produce a checkable certificate (an accelerated fallback is a hard
 error), and every `using` step (accelerant / model / theory) is verified.
-`--fast` defers that verification per `using` WORD during development and says
-so loudly in the summary — a trusted word's step is *admitted* (accepted by
+`--fast` defers that verification per `using` WORD during development, and the
+summary's verdict line reads `— fast-checked` instead of `— fully verified`. A trusted word's step is *admitted* (accepted by
 its own cheap check / statement match) rather than kernel-checked:
 - `--fast` — trust ALL `using` words
 - `--fast-only W…` — trust ONLY the listed words (allowlist)
@@ -2192,12 +2192,10 @@ trust policy, **certificate first, accelerated fallback**:
 2. Only when the goal is decidable but outside the certificate fragment
    does the tactic reach for its *accelerated* path: the decision procedure's verdict.
    By default this is a **hard error** — the goal must certify. Only under
-   `--fast` is the accelerated verdict accepted (without a derivation); its name
-   then **marks** the theorem accelerated, transitively through citations, and the
-   summary discloses it under a loud banner:
-   `— NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): arithmetic`.
+   `--fast` is the accelerated verdict accepted (without a derivation), and the run's
+   summary reads `— fast-checked`.
 
-A failed tactic never marks anything accelerated: wrong goals produce located errors
+A failed tactic is never admitted: wrong goals produce located errors
 with copy-pasteable detail (unjoinable normal forms, propositional
 countermodels, concrete arithmetic counterexamples).
 
@@ -2339,7 +2337,7 @@ step cites 'addIsAssociative', which is not in scope here"). Under `--fast`, `as
 reordering by comparing sorted multisets structurally, WITHOUT resolving any
 lemma — **trusting** that the operator is associative-commutative. That
 presumption about a symbol whose laws are never checked is why the result is
-**accelerated** (`assoc_commut` is listed in the NOT FULLY VERIFIED banner).
+**accelerated**, and the run reads `— fast-checked`.
 
 ### TACTIC: assoc
 
@@ -2369,8 +2367,7 @@ than associativity`. **Under a `forall` prefix**, use `assoc_quantified`.
 
 **The `--fast` accelerated path**: under `--fast`, `assoc` skips *emitting* the rewrite
 certificate — it structurally right-nests both sides and compares, presuming the
-operator is associative without kernel-checking the rearrangement — and is marked accelerated
-(listed in the NOT FULLY VERIFIED banner). By default it certifies (the rewrite chain is checked).
+operator is associative without kernel-checking the rearrangement. By default it certifies (the rewrite chain is checked).
 
 ### TACTIC: polynomial
 

@@ -23,7 +23,7 @@ pub fn addTests(
     // certificates (no acceleration).
     ctx.ok(&.{ "check", "--fast", "examples/peano.b4m" },
         \\OK: 21 declarations, 6 facts proved
-        \\  — NOT FULLY VERIFIED: 6 theorem(s) accelerated (admitted, not proved): simplify, arithmetic
+        \\  — fast-checked
         \\
     );
 

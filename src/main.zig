@@ -1061,12 +1061,14 @@ pub fn main(init: std.process.Init) !u8 {
     } else {
         try out.print("OK: {d} declarations, {d} facts proved", .{ result.declarations, result.facts_proved });
     }
-    // --fast trust disclosure. When at least one step was ACTUALLY ADMITTED (a trusted `using`
-    // word accepted it without a kernel-checked proof), the result is NOT fully verified — say so
-    // loudly, listing HOW MANY theorems accelerated and under WHICH words (the words actually
-    // admitted, not the whole trusted set). If a `--fast` set was given but NOTHING used it, the
-    // run is fully verified in practice; note that so the trust flag isn't silently ignored.
-    // Strict runs (no trusted set) say nothing.
+    // THE VERDICT. A run that trusts any word is `fast-checked`, whatever it admitted: an admitted
+    // step may sit in any proof the run reached, not only the ones it was asked about. A strict run
+    // is `fully verified`, unless it is a draft resting on holes, which says so below instead.
+    if (verify.trusted.count() > 0) {
+        try out.writeAll("\n  \u{2014} fast-checked");
+    } else if (!(draft and result.holes.len > 0)) {
+        try out.writeAll("\n  \u{2014} fully verified");
+    }
     // `--axioms`: what the checked proof(s) BOTTOM OUT IN. A `hole` is an axiom to the kernel,
     // so it is listed here too and marked as one — default mode has already rejected a
     // hole-bearing run above, so a hole only reaches this report under --draft.
@@ -1093,20 +1095,8 @@ pub fn main(init: std.process.Init) !u8 {
             }
         }
     }
-    if (result.theorems_accelerated > 0) {
-        try out.print("\n  \u{2014} NOT FULLY VERIFIED: {d} theorem(s) accelerated (admitted, not proved): ", .{result.theorems_accelerated});
-        for (result.accelerated_names, 0..) |name, i| {
-            if (i > 0) try out.writeAll(", ");
-            try out.writeAll(name);
-        }
-    } else if (verify.trusted.count() > 0) {
-        try out.print("\n  \u{2014} (--fast set given, but no step used a trusted word — fully verified)", .{});
-    }
-    if (result.theorems_trusted > 0) {
-        try out.print(" ({d} via trusted imports)", .{result.theorems_trusted});
-    }
     // --draft with holes: loud disclosure that the result rests on aspirational
-    // placeholders, listing them (like the --fast banner). Exit stays 0.
+    // placeholders, listing them. Exit stays 0.
     // CITED HOLES: a strict run passes with these, but they are assumptions on someone else's
     // authority — the one thing this checker cannot check. Say so, with each locator, so the
     // citations are reviewable in one place rather than scattered through comments.

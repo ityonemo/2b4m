@@ -108,10 +108,6 @@ fn newContext(
 /// — a file that proves zero theorems is a clean success (a declarations-only dependency).
 const Counts = struct {
     proven: usize,
-    /// root theorems whose proof ADMITTED at least one `using` word (`--fast`).
-    accelerated: usize,
-    /// the distinct `using` word names admitted across all root theorems (for disclosure).
-    accelerated_names: []const []const u8,
 };
 
 /// A single-theorem check that named a SCHEMA proves nothing: a schema is checked at its
@@ -132,9 +128,6 @@ fn noteSchemaRoot(ctx: *Context, theorem: ?[]const u8) !void {
 fn countRoot(context: *Context, only: ?[]const u8) !Counts {
     const want: ?InternPool.StrId = if (only) |t| try context.interner.internString(t) else null;
     var proven: usize = 0;
-    var accelerated: usize = 0;
-    // union of all admitted words across root theorems — the disclosure lists these names.
-    var word_set = Verify.Word.Set.initEmpty();
     for (context.root_files.items) |rf| {
         const root_idx = @intFromEnum(rf);
         const root_parsed = context.parsed.get(root_idx);
@@ -151,21 +144,11 @@ fn countRoot(context: *Context, only: ?[]const u8) !Counts {
             const name = try context.interner.internString(root_source[name_tok.start..name_tok.end]);
             if (want) |w| if (name != w) continue;
             if (context.facts.lookup(context.io, .{ .namespace = ns, .name = name })) |state| {
-                if (state == .proven) {
-                    proven += 1;
-                    if (context.accelerated.get(state.proven)) |words| {
-                        accelerated += 1;
-                        word_set = word_set.unionWith(words);
-                    }
-                }
+                if (state == .proven) proven += 1;
             }
         }
     }
-    // render the union of admitted words as name strings (enum-declaration order).
-    var names: std.ArrayList([]const u8) = .empty;
-    var it = word_set.iterator();
-    while (it.next()) |wd| try names.append(context.arena, @tagName(wd));
-    return .{ .proven = proven, .accelerated = accelerated, .accelerated_names = names.items };
+    return .{ .proven = proven };
 }
 
 pub const CheckResult = struct {
@@ -233,12 +216,6 @@ pub const ProjectResult = struct {
     sink: *diagnostics.Sink,
     declarations: usize,
     facts_proved: usize,
-    /// theorems whose imported proofs were trusted (not re-checked). Currently always 0 —
-    /// import-proof re-checking is not a distinct trust axis on the demand path (an imported
-    /// theorem is proved by its own ProveTask; `--fast import` only admits the CITATION).
-    theorems_trusted: usize,
-    theorems_accelerated: usize,
-    accelerated_names: []const []const u8,
     holes: []const Hole,
     /// how many ROOTS were checked (1 for a file; a directory's file count).
     files_checked: usize,
@@ -590,9 +567,6 @@ fn summarize(arena: std.mem.Allocator, loaded: LoadedProject, roots: []const Con
         .proved_list = proved_list,
         .declarations = loaded.declarations,
         .facts_proved = counts.proven,
-        .theorems_trusted = 0,
-        .theorems_accelerated = counts.accelerated,
-        .accelerated_names = counts.accelerated_names,
         .holes = holes.items,
         .axioms = if (want_axioms) try collectAxioms(arena, ctx, theorem) else &.{},
         .files_checked = roots.len,

@@ -502,9 +502,6 @@ fn proveSteps(self: *Context, task: *ProveTask, h: *Engine.Handle, st: *State, k
             // mint, record, THEN commit: the fact must not be visible before its taint is.
             const fact = try self.facts.mint(key, .theorem, off, st.goal_loc);
             try self.recordProofParent(fact, task.parent); // proof tree: a proved theorem is a node
-            // record any `using` words this proof ADMITTED (`--fast`) against the fact, for the
-            // summary's trust disclosure. Empty in strict mode (nothing admitted).
-            if (st.prove.admitted.count() > 0) try self.recordAccelerated(fact, st.prove.admitted);
             // record the HOLES this proof transitively rests on (blast-radius report only).
             if (st.prove.holes_used.items.len > 0)
                 try self.recordHoleTaint(fact, st.prove.holes_used.items);

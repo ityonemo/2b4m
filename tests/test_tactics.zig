@@ -305,7 +305,7 @@ pub fn addTests(
     // goal, taint accelerated: model) — checks nothing about the source proof.
     ctx.ok(&.{ "check", "--fast", "tests/cases/model/model_transfer.b4m" },
         \\OK: 17 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): model
+        \\  — fast-checked
         \\
     );
     // default (strict) MATERIALIZES the remapped source proof as a synthetic
@@ -322,7 +322,7 @@ pub fn addTests(
     // `model` so the banner lists just that word.
     ctx.ok(&.{ "check", "--fast-only", "model", "tests/cases/model/model_recurse.b4m" },
         \\OK: 19 declarations, 2 facts proved
-        \\  — NOT FULLY VERIFIED: 2 theorem(s) accelerated (admitted, not proved): model
+        \\  — fast-checked
         \\
     );
 
@@ -619,7 +619,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/schema/model_schema.b4m" });
     ctx.ok(&.{ "check", "--fast-only", "model", "tests/cases/model/schema/model_schema.b4m" },
         \\OK: 16 declarations, 2 facts proved
-        \\  — (--fast set given, but no step used a trusted word — fully verified)
+        \\  — fast-checked
         \\
     );
     // RED: the transferring schema claims MORE than the discharging schema's instance gives
@@ -675,11 +675,12 @@ pub fn addTests(
     // step is admitted → --fast adds only the "no trusted word used" note).
     ctx.ok(&.{ "check", "tests/cases/schema/schema_wellformed_bad.b4m" },
         \\OK: 13 declarations, 1 facts proved
+        \\  — fully verified
         \\
     );
     ctx.ok(&.{ "check", "--fast", "tests/cases/schema/schema_wellformed_bad.b4m" },
         \\OK: 13 declarations, 1 facts proved
-        \\  — (--fast set given, but no step used a trusted word — fully verified)
+        \\  — fast-checked
         \\
     );
     // the positive counterpart: a WELL-FORMED schema (proper `case` split)
@@ -910,7 +911,7 @@ pub fn addTests(
 
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oracle.b4m" },
         \\OK: 7 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): polynomial_quantified
+        \\  — fast-checked
         \\
     );
 
@@ -920,7 +921,7 @@ pub fn addTests(
     // panicked. Must check clean under --fast (never crash).
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_oob.b4m" },
         \\OK: 7 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): polynomial_quantified
+        \\  — fast-checked
         \\
     );
 
@@ -946,7 +947,7 @@ pub fn addTests(
     // surfaces only in a strict run. Disclosed via the banner.
     ctx.ok(&.{ "check", "--fast-only", "assoc_commut_all", "tests/cases/tactics/assoc/assoc_commut_oracle.b4m" },
         \\OK: 5 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): assoc_commut_quantified
+        \\  — fast-checked
         \\
     );
 
@@ -1052,7 +1053,7 @@ pub fn addTests(
     // --fast builds no demand graph, so it reports nothing — which is what keeps the two modes
     // agreeing BOTH ways. Measured when this was wrong: 763 false reports
     // across std/ against zero in strict.
-    ctx.ok(&.{ "check", "--fast", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "OK: 7 declarations, 1 facts proved\n  \xe2\x80\x94 NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): specialize\n");
+    ctx.ok(&.{ "check", "--fast", "tests/cases/lemma/lemma_uncited_bad.b4m" }, "OK: 7 declarations, 1 facts proved\n  \xe2\x80\x94 fast-checked\n");
     // TWO LAZY CONSTRUCTS ARE SUBTRACTED FROM THAT REPORT, because neither is elaborated unless
     // used, so a lemma reachable only through one is never demanded while still being reachable
     // by a future caller. A theorem-SCHEMA's body (instantiated on demand)…
@@ -1106,7 +1107,7 @@ pub fn addTests(
     // Milestone C: arithmetic accelerated tactic — Presburger quantifier elimination
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic.b4m" },
         \\OK: 14 declarations, 4 facts proved
-        \\  — NOT FULLY VERIFIED: 4 theorem(s) accelerated (admitted, not proved): arithmetic
+        \\  — fast-checked
         \\
     );
 
@@ -1117,7 +1118,7 @@ pub fn addTests(
     // is exercised over the real integer theory in the std corpus.)
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_integer.b4m" },
         \\OK: 25 declarations, 8 facts proved
-        \\  — NOT FULLY VERIFIED: 8 theorem(s) accelerated (admitted, not proved): arithmetic
+        \\  — fast-checked
         \\
     );
 
@@ -1131,7 +1132,7 @@ pub fn addTests(
     // Milestone D: the SMT combination — mixed goals, one accelerated-tactic name
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/smt/smt.b4m" },
         \\OK: 11 declarations, 2 facts proved
-        \\  — NOT FULLY VERIFIED: 2 theorem(s) accelerated (admitted, not proved): arithmetic
+        \\  — fast-checked
         \\
     );
 
@@ -1231,7 +1232,7 @@ pub fn addTests(
     // ...and --fast accepts the accelerated verdict, marking the theorem accelerated.
     ctx.ok(&.{ "check", "--fast", "tests/cases/tactics/cooper/cooper_gap_raw.b4m" },
         \\OK: 16 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): arithmetic
+        \\  — fast-checked
         \\
     );
     // ...and `[using arithmetic fallback(<thm>)]` closes the gap fully proven in default

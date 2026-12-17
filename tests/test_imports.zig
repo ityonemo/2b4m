@@ -54,14 +54,14 @@ pub fn addTests(
     // transitive "7" was the whole dependency closure).
     ctx.ok(&.{ "check", "--fast-only", "theory", "examples/peano-imports.b4m" },
         \\OK: 26 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): theory
+        \\  — fast-checked
         \\
     );
 
     // --fast (trust everything) admits the same import step; the disclosure names the word.
     ctx.ok(&.{ "check", "--fast", "examples/peano-imports.b4m" },
         \\OK: 26 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): theory
+        \\  — fast-checked
         \\
     );
 
@@ -71,7 +71,7 @@ pub fn addTests(
     // the summary says so: the citing theorem is reported admitted, not proved.
     ctx.ok(&.{ "check", "--fast-only", "theory", "tests/cases/namespaces/imports/trusts_broken.b4m" },
         \\OK: 9 declarations, 1 facts proved
-        \\  — NOT FULLY VERIFIED: 1 theorem(s) accelerated (admitted, not proved): theory
+        \\  — fast-checked
         \\
     );
 

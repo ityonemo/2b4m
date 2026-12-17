@@ -153,9 +153,6 @@ ordinal_block: std.ArrayList(kernel.BlockId) = .empty,
 case_stack: std.ArrayList(CaseCtx) = .empty,
 /// hygienic fresh-name counter (shared with Elab via pointer)
 fresh_counter: u32 = 0,
-/// the `using` WORDS this proof ADMITTED (`--fast`): each trusted step's word is inserted here.
-/// The ProveTask records this against the published fact for the summary's disclosure.
-admitted: Verify.Word.Set = Verify.Word.Set.initEmpty(),
 /// HOLE NAMES this proof transitively rests on — a cited hole, or a cited fact that itself rests
 /// on holes (inherited in `resolveFactRef` from `ctx.hole_taint`). Deduped. Recorded against the
 /// published fact for the summary's blast-radius report ONLY (never a proof verdict). [[hole-mechanism]]
@@ -686,7 +683,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     // and a QUALIFIED one names another file: `[using specialize peano.addZeroLeft]`. Parse that
     // file here so `seedAndCheckLocalRoot` can check the name in the process pass. Without it
     // `Context.fileOf` returns null there and a typo'd qualified head went unchecked — `--fast`
-    // printed "fully verified" where strict reported "reference not found".
+    // passed where strict reported "reference not found".
     if (try self.demandQualifiedCiteFiles(c)) |blocker| return blocker;
 
     // An accelerated tactic's DECISION may read the STATEMENTS of what the step cites — its
@@ -765,7 +762,7 @@ fn seedAndCheckLocalRoot(self: *Prove, w: *const Walk, tok: lexer.Token) Error!v
     // A `ns.`-QUALIFIED token names a global fact, never a local step, so it seeds no root —
     // but it must still RESOLVE. Returning here unconditionally is what let `--fast` admit a
     // typo'd qualified head: `[using specialize peano.noSuchLemma]` named nothing, nothing
-    // checked it, and the step was admitted "fully verified" while strict reported
+    // checked it, and the step was admitted while strict reported
     // "reference not found". `--fast` and strict must agree in BOTH directions.
     if (tok.qualifier != InternPool.Index.none) {
         const ns = try self.resolveQualifier(tok); // diagnoses an unknown namespace
@@ -3609,7 +3606,6 @@ fn lowerJustification(self: *Prove, w: *const Walk, e: *Elab, kb: kernel.BlockId
         const schema_transfer = if (self.trustWord(c)) |wd| wd == .model and (try self.transfersSchema(c)) == .yes else false;
         if (!schema_transfer) {
             try self.admit(w, e, goal, c);
-            if (self.trustWord(c)) |word| self.admitted.insert(word);
             // RECORD the cited steps: `.accelerated` keeps only the tactic name, so without
             // this the use-all-facts walk cannot see what an admitted accelerant consumed and
             // reports its refs dead — an error strict never gives. Refs that do not resolve to
