@@ -96,8 +96,8 @@ oper add(a: Nat, b: Nat) => Nat
 axiom addZeroLeft: forall b: Nat; add(ZERO, b) = b
 axiom addSuccLeft: forall a, b: Nat; add(succ(a), b) = succ(add(a, b))
 
-define TWO = succ(succ(ZERO))
-define FOUR = succ(succ(TWO))
+macro TWO = succ(succ(ZERO))
+macro FOUR = succ(succ(TWO))
 
 theorem twoPlusTwo: add(TWO, TWO) = FOUR
 proof

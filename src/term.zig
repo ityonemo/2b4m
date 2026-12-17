@@ -668,18 +668,18 @@ pub const Pool = struct {
         pub const SortPair = struct { from: SortId, to: SortId };
         pub const SymPair = struct { from: SymId, to: SymId };
         pub const Guard = struct { pred: SymId, carrier: SortId };
-        /// a source symbol whose model TARGET is a `define`d (transparent) symbol:
+        /// a source symbol whose model TARGET is a `macro` (transparent) symbol:
         /// the remap replaces the source application not with an application of the
         /// target symbol (which would leave a dangling `DEFINED` name) but with the
         /// target's BODY, expanded. `from` is the source SymId; `body` its target
-        /// define's stored term. (Current defines are nullary — no arg substitution.)
+        /// macro's stored term. (Current macros are nullary — no arg substitution.)
         pub const Expand = struct { from: SymId, body: TermId };
 
         sorts: []const SortPair,
         syms: []const SymPair,
         /// carrier-guard relativization (guarded models); null = unguarded
         guard: ?Guard = null,
-        /// source symbols whose target is a transparent define — expanded to `body`
+        /// source symbols whose target is a transparent macro — expanded to `body`
         expands: []const Expand = &.{},
 
         pub fn sort(self: Remap, s: SortId) SortId {
@@ -690,7 +690,7 @@ pub const Pool = struct {
             for (self.syms) |m| if (m.from == s) return m.to;
             return s;
         }
-        /// If source symbol `s`'s target is a transparent define, its expanded body.
+        /// If source symbol `s`'s target is a transparent macro, its expanded body.
         pub fn expansionOf(self: Remap, s: SymId) ?TermId {
             for (self.expands) |e| if (e.from == s) return e.body;
             return null;
@@ -755,8 +755,8 @@ pub const Pool = struct {
     }
 
     /// `remapFormula` as a `rebuildWalk` visitor. `leaf`: bvar identity; fvar → sort-remapped;
-    /// an app/pred whose sym has a define TARGET short-circuits to the expanded body (NO descent —
-    /// current defines are nullary). `rebuild`: sym-remap app/pred, rebuild the fixed forms, and at
+    /// an app/pred whose sym has a macro TARGET short-circuits to the expanded body (NO descent —
+    /// current macros are nullary). `rebuild`: sym-remap app/pred, rebuild the fixed forms, and at
     /// a quant over the (source) carrier inject the guard `guard(bvar 0) -> body` (`∀`, implication)
     /// / `guard(bvar 0) and body` (`∃`, conjunction) INSIDE the binder — de Bruijn 0 is the just-
     /// bound var. Does NOT preserve sharing (matches the original: always builds fresh).
@@ -771,7 +771,7 @@ pub const Pool = struct {
                     return if (s == fv.sort) id else try pool.add(.{ .fvar = .{ .name = fv.name, .sort = s } });
                 },
                 .app, .pred => |ap| {
-                    // a source sym whose target is a transparent define expands to its body
+                    // a source sym whose target is a transparent macro expands to its body
                     // (nullary → no arg substitution); replaces the app WITHOUT descending.
                     if (v.remap.expansionOf(ap.sym)) |body| return body;
                     return null; // ordinary app: descend + rebuild (sym-remapped there)
@@ -808,7 +808,7 @@ pub const Pool = struct {
     // === DURABLE serialization: scratchpad <-> InternPool `extra` ===================
     //
     // Terms are NOT interned Items (2b4m is explicit — no term dedup). A DURABLE term (a
-    // fact's formula, a callable's guard, a define's body) lives as a SELF-CONTAINED u32
+    // fact's formula, a callable's guard, a macro's body) lives as a SELF-CONTAINED u32
     // run in the InternPool's `extra`; this Pool is the per-task SCRATCHPAD where terms are
     // constructed (TermId = index into `nodes`). `reify` serializes a scratchpad term into
     // `extra`; `copyIn` rebuilds a durable term into fresh scratchpad nodes. The calculus
@@ -1157,7 +1157,7 @@ test "hash-cons: quantifiers differing only in their binder HINT are one id (the
     const p = &pool;
 
     // `exists k; f(k)` written by the author vs the same body under a hygienically renamed
-    // `k#7` from an expanded define: alpha-equal, so ONE term.
+    // `k#7` from an expanded macro: alpha-equal, so ONE term.
     const b0 = try p.add(.{ .bvar = 0 });
     const fb = try p.addApp(.app, tsym(3), &.{b0});
     const ek = try p.add(.{ .quant = .{ .q = .exists, .sort = nat, .hint = sid(1), .body = fb } });

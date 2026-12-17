@@ -106,9 +106,9 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
     // KIND is resolved at this point.
     var dischargers: std.ArrayList(InternPool.Key.Mapping) = .empty; // (target-symbol, establishing-fact)
     var lexical: std.ArrayList(InternPool.Key.Lexical) = .empty;
-    // `src: D` with D a DEFINE (a macro, no Index): not an overlay entry — recorded on the
+    // `src: D` with D a MACRO (a macro, no Index): not an overlay entry — recorded on the
     // Context at publish so the expansion pass substitutes D's body for `src` in a transfer.
-    var define_targets: std.ArrayList(Context.ModelDefineTarget) = .empty;
+    var define_targets: std.ArrayList(Context.ModelMacroTarget) = .empty;
     var blocker: ?Engine.TaskIndex = null;
     for (m.identifiers) |im| {
         const mapping = identMapping(im);
@@ -119,7 +119,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
             src_file = sd.file;
             const t = try tokText(self, mapping.source);
             switch (sd.decl.*) {
-                .define => return diagAt(self, task, mapping.source.start, "'{s}' is a transparent (`define`d) symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead", .{t}),
+                .macro => return diagAt(self, task, mapping.source.start, "'{s}' is a transparent `macro` symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead", .{t}),
                 .axiom => return diagAt(self, task, mapping.source.start, "'{s}' is an axiom obligation, not a sort/symbol — discharge it with `<-` (`{s} <- <local fact>`), not `:`", .{ t, t }),
                 .theorem => return diagAt(self, task, mapping.source.start, "model maps only axioms; '{s}' is a theorem — it materializes through the mapped axioms, so drop this mapping", .{t}),
                 else => {},
@@ -129,7 +129,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
         const src = try resolveEntity(self, h, task.file, source, mapping.source, .ident, &blocker);
         if (try defineTargetOf(self, h, task.file, mapping.target, &blocker)) |def| {
             if (im != .basic) {
-                try demandDiag(self, task, "'{s}' is a define; a define target takes no guard-witness clause", .{self.interner.stringBytes(mapping.target.name)});
+                try demandDiag(self, task, "'{s}' is a macro; a macro target takes no guard-witness clause", .{self.interner.stringBytes(mapping.target.name)});
                 return;
             }
             if (src) |s| try define_targets.append(self.arena, .{ .ns = src_ns, .name = mapping.source.name, .src = s, .def = def });
@@ -189,7 +189,7 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
                         return diagAt(self, task, mapping.source.start, "'{s}' is a symbol with no definition clauses, so there is nothing to discharge — map it with `:` (`{s}: <target>`), not `<-`", .{ t, t });
                 },
                 .sort, .constant => return diagAt(self, task, mapping.source.start, "'{s}' is a sort or symbol, not an axiom — map it with `:` (`{s}: <target>`), not `<-`", .{ t, t }),
-                .define => return diagAt(self, task, mapping.source.start, "'{s}' is a transparent (`define`d) symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead", .{t}),
+                .macro => return diagAt(self, task, mapping.source.start, "'{s}' is a transparent `macro` symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead", .{t}),
                 // A plain THEOREM needs no mapping — it materializes through the mapped axioms.
                 // A theorem SCHEMA does not: an instantiation is per-instance proof, so there is
                 // nothing for the transfer to materialize from, and the carrier must supply its
@@ -280,9 +280,9 @@ fn produce(self: *Context, task: ModelTask, h: *Engine.Handle, key: IdentKV.Key)
     if (blocker) |b| return h.suspendOn(b);
 
     // everything resolved — build the model (deduped via get, under the write lock) and
-    // publish its Index into IdentKV under M's name; then record its define targets.
+    // publish its Index into IdentKV under M's name; then record its macro targets.
     const model_ix = try self.idents.publish(self.io, key, .{ .model = .{ .parent = .universe, .dischargers = try dischargers.toOwnedSlice(self.arena), .home = task.file, .lexical = try lexical.toOwnedSlice(self.arena) } });
-    try self.recordModelDefineTargets(model_ix, define_targets.items);
+    try self.recordModelMacroTargets(model_ix, define_targets.items);
 }
 
 /// The obligation a `Model@axiom` path names: the axiom, and the namespace it has as seen from
@@ -400,18 +400,18 @@ fn definitionOrigin(self: *Context, h: *Engine.Handle, file: InternPool.Index, n
     return null;
 }
 
-/// Is a `:` mapping's TARGET token a define (in the model's file, or an imported file)? A
-/// define never enters IdentKV, so it is answered from the by-name AST registry — demanding
+/// Is a `:` mapping's TARGET token a macro (in the model's file, or an imported file)? A
+/// macro never enters IdentKV, so it is answered from the by-name AST registry — demanding
 /// the import + the target file's parse as needed (blocker recorded).
-fn defineTargetOf(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?Context.DefineKey {
+fn defineTargetOf(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?Context.MacroKey {
     const md = (try mappingDecl(self, h, file, tok, blocker)) orelse return null;
-    if (md.decl.* != .define) return null;
+    if (md.decl.* != .macro) return null;
     return .{ .file = md.file, .name = tok.name };
 }
 
 /// The declaration a mapping token names — in the model's file for a bare token, in the
 /// import's file for a qualified one (demanding the import + that file's parse as needed;
-/// blocker recorded). Answered from the by-name AST registry, so it reads a define (which never
+/// blocker recorded). Answered from the by-name AST registry, so it reads a macro (which never
 /// enters IdentKV) and a fact alike. Null = unresolved (blocked) or undeclared.
 const MappingDecl = struct { decl: *const ast.Decl, file: InternPool.Index };
 fn mappingDecl(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: Token, blocker: *?Engine.TaskIndex) std.mem.Allocator.Error!?MappingDecl {

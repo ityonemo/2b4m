@@ -69,7 +69,7 @@ about it.
 **Consistency can be obscured.** An assumed axiom is never exercised by a proof, so a
 contradictory axiom set stays green until something happens to derive from it. `--axioms`
 shows what a theorem RESTS on; nothing shows what is inconsistent. Check an axiom against
-the degenerate instances of every `define` it quantifies over.
+the degenerate instances of every `macro` it quantifies over.
 
 **An undemanded `fact` is never resolved**, so a dangling re-export surfaces only when some
 proof cites it. A re-export its own file never cites passes there; a directory sweep fails

@@ -43,11 +43,11 @@ canonicalize over an abstract normed-ring sort.
 
 `SORT-MODEL-SUBSORT-DISCIPLINE.md`, parked by the user 2026-11-30. Unchanged.
 
-## 4. WATCH: `dist` is a `define` at the instances (measured 2026-12-01, kept)
+## 4. WATCH: `dist` is a `macro` at the instances (measured 2026-12-01, kept)
 
 The ABSTRACT theory is already right — `std/real/metric.b4m:54` declares
 `oper dist(a: Point, b: Point) => Real`, a genuine primitive as a metric space requires. Only
-the two instances abbreviate: `define dist(x, y) = abs(sub(x, y))`.
+the two instances abbreviate: `macro dist(x, y) = abs(sub(x, y))`.
 
 **Why it stays.** The two ε–N axioms are spelled DIFFERENTLY — ℝ's `definitionOfConvergesTo` says
 `abs(sub(at(s, i), el))` (it predates the metric layer), ℂ's `theMeaningOfConvergence` says
@@ -60,7 +60,7 @@ breaks four proofs, each wanting an explicit unfold —
 — and ℝ's axiom would need rewording. No benefit identified in exchange.
 
 **What would change the calculus** (the reason this is a WATCH and not a closed question): a
-`define` cannot be model-MAPPED or CITED. Neither is needed today — the mapping runs
+`macro` cannot be model-MAPPED or CITED. Neither is needed today — the mapping runs
 abstract→concrete (`metric.dist: dist`), which is fine. If something later needs to cite an
 instance's `dist` as a fact, or model THROUGH it, revisit.
 

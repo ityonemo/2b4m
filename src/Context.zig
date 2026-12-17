@@ -55,7 +55,7 @@ pub const DeclKey = struct { file: FileId, name: InternPool.StrId };
 /// and only this index collapsed them.
 pub const SyntheticKey = struct { file: FileId, loc: u32, model: InternPool.Index };
 
-/// Key for the define-expansion cache. The decl is identified by its SOURCE FORMULA pointer
+/// Key for the macro-expansion cache. The decl is identified by its SOURCE FORMULA pointer
 /// (stable across every instance/importer that expands it — the first attempt keyed on the
 /// unique per-instance schema NAME and never hit), plus its home file and the model space.
 /// `scope` is not in the key: it is a property of the decl (a schema's param names), constant
@@ -83,7 +83,7 @@ task_backing: std.mem.Allocator,
 /// LOCK ORDER: there is none to keep, and that is deliberate. Audited 2026-09-29: no code
 /// path holds two of `files_lock`/`ast_lock`/`side_lock` at once — every critical section is
 /// one short read or write with no self-calls, the sole exception being
-/// `copyModelDefineTargets`, which calls the `…Locked` variant precisely so it cannot
+/// `copyModelMacroTargets`, which calls the `…Locked` variant precisely so it cannot
 /// re-enter. All three are confined to this file. Keep it that way: if a critical section
 /// ever needs to call out, split the call out of the section rather than nesting locks.
 ///
@@ -96,7 +96,7 @@ task_backing: std.mem.Allocator,
 ///
 /// THE RECURRING BUG is not lock count but reach-past: these maps are public fields, so a
 /// caller can `.get()` them directly and skip the accessor. Five such accesses were fixed on
-/// 2026-09-29 (`inheritAxioms`, `inheritHoles`, `modelDefineTarget`, `expand_linted`) after
+/// 2026-09-29 (`inheritAxioms`, `inheritHoles`, `modelMacroTarget`, `expand_linted`) after
 /// one of them segfaulted intermittently. Read DURING proving only via the accessors below.
 ///
 /// EVIDENCE, stated honestly: the `inheritAxioms` crash was seen ONCE, in one suite run, with
@@ -117,7 +117,7 @@ files_lock: InternPool.Lock = .{},
 /// generated — so reads take it too: a hashmap rehashes on growth.
 ast_lock: InternPool.Lock = .{},
 /// Guards the publish-time SIDE TABLES — `accelerated`, `axiom_origin`, `axiom_taint`,
-/// `hole_taint`, `model_discharged`, `model_define_targets`, `holes_reached`, `expand_linted`
+/// `hole_taint`, `model_discharged`, `model_macro_targets`, `holes_reached`, `expand_linted`
 /// — plus the `declarations` counter and the `fact_trace` buffer. One lock for all of them:
 /// they are low-traffic, written only as a task publishes, and never held together, so one
 /// lock-order edge beats eight. Reporting READS (root.zig) run after quiescence and are
@@ -196,9 +196,9 @@ substitution_cites: std.AutoArrayHashMapUnmanaged(SubstitutionCite, void) = .emp
 /// generated proof?" — `--perf` counts such work as synthetic. A synthetic name carries a
 /// `{hash}` no source identifier can spell, so a name alone settles it. Guarded by `ast_lock`.
 synthetic_names: std.AutoHashMapUnmanaged(InternPool.StrId, void) = .empty,
-/// DEFINE-EXPANSION CACHE (keyed by SOURCE FORMULA — see `ExpandKey`): a decl's body is
+/// MACRO-EXPANSION CACHE (keyed by SOURCE FORMULA — see `ExpandKey`): a decl's body is
 /// expanded by every instance/importer task, identically (expansion substitutes
-/// `define`s and shadows param NAMES, independent of a schema instance's args). Measured ~2.6x
+/// `macro`s and shadows param NAMES, independent of a schema instance's args). Measured ~2.6x
 /// re-expansion. The output is pure `ast` on `ctx.arena` (no pool-local refs), so it is safe to
 /// share cross-task. Boxed opaque (the `Expand.Proof` type lives in the engine layer). Only a
 /// fully-resolved `.ready` result is cached. Guarded by `ast_lock`.
@@ -284,25 +284,25 @@ proof_parent: std.AutoHashMapUnmanaged(InternPool.Index, ?FactKV.Key) = .empty,
 /// report, per hole, which theorems rest on it ("rested on by: …"). Hole = axiom everywhere
 /// else; this is a pure reporting side-channel, never consulted for the proof verdict.
 hole_taint: std.AutoHashMapUnmanaged(InternPool.Index, []const InternPool.StrId) = .empty,
-/// DEFINE EXPANSION (Engine/Expand): the hygienic-binder counter (`name#N` — program-wide, so
+/// MACRO EXPANSION (Engine/Expand): the hygienic-binder counter (`name#N` — program-wide, so
 /// two expansions nested by substitution never rename to the same binder) and the set of
-/// defines already diagnosed as an alias-in-disguise (once each).
+/// macros already diagnosed as an alias-in-disguise (once each).
 expand_fresh: u32 = 0,
-expand_linted: std.AutoHashMapUnmanaged(DefineKey, void) = .empty,
-/// MODEL MAPPINGS ONTO DEFINES: `model M { src.UNIT: DOUBLED }` where `DOUBLED` is a define. A
-/// define has no pool Index, so it cannot sit in M's mapping table; instead the mapping is
-/// recorded here — (M, the source NAME as written) → the define — and the expansion pass,
-/// expanding a source proof under M, treats that source name AS the define (substituting its
+expand_linted: std.AutoHashMapUnmanaged(MacroKey, void) = .empty,
+/// MODEL MAPPINGS ONTO DEFINES: `model M { src.UNIT: DOUBLED }` where `DOUBLED` is a macro. A
+/// macro has no pool Index, so it cannot sit in M's mapping table; instead the mapping is
+/// recorded here — (M, the source NAME as written) → the macro — and the expansion pass,
+/// expanding a source proof under M, treats that source name AS the macro (substituting its
 /// body, in the parent space). Keyed by `(namespace, name)` like every other mapping, so one
-/// spelling of an entity can expand to a define while a sibling spelling stays a symbol; the
+/// spelling of an entity can expand to a macro while a sibling spelling stays a symbol; the
 /// entity Index rides along for composition. Filled by ModelTask at publish; composed models
-/// copy their inner's entries (`copyModelDefineTargets`), and the pass walks a model's parent
+/// copy their inner's entries (`copyModelMacroTargets`), and the pass walks a model's parent
 /// chain for the rest.
-model_define_targets: std.AutoHashMapUnmanaged(ModelDefineKey, ModelDefineHit) = .empty,
+model_macro_targets: std.AutoHashMapUnmanaged(ModelMacroKey, ModelMacroHit) = .empty,
 
-pub const ModelDefineKey = struct { model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId };
-/// What a define-target key maps to: the define, plus the source entity the name resolves to.
-pub const ModelDefineHit = struct { src: InternPool.Index, def: DefineKey };
+pub const ModelMacroKey = struct { model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId };
+/// What a macro-target key maps to: the macro, plus the source entity the name resolves to.
+pub const ModelMacroHit = struct { src: InternPool.Index, def: MacroKey };
 
 /// `cites` is the CITED-HOLE locator (`hole x cites "src": …`), interned; `.none` for a bare
 /// hole. A cited hole is still disclosed, but it does not fail a strict check — the citation
@@ -317,9 +317,9 @@ pub const HoleDecl = struct {
 /// Where a file was discovered from: the import token (`loc`, in `file`) that named it.
 pub const Origin = struct { file: FileId, loc: u32 };
 
-/// A define's identity (its home file + name) — the key of the expansion pass's per-define
+/// A macro's identity (its home file + name) — the key of the expansion pass's per-macro
 /// "alias written as a macro" lint (diagnosed once, at the first use).
-pub const DefineKey = struct { file: InternPool.Index, name: InternPool.StrId };
+pub const MacroKey = struct { file: InternPool.Index, name: InternPool.StrId };
 
 pub const ParseState = union(enum) {
     unparsed,
@@ -403,12 +403,12 @@ pub fn registerDecl(self: *Context, file: FileId, decl: *const ast.Decl) std.mem
     return !gop.found_existing;
 }
 
-/// The define a source NAME (written at `(ns, name)`) maps onto under `model` (or a model up
+/// The macro a source NAME (written at `(ns, name)`) maps onto under `model` (or a model up
 /// its parent chain — a composed model's parent is its outer model, whose entries apply to
-/// every name the inner leaves alone). Null = no define mapping.
-/// Takes `side_lock`: `copyModelDefineTargets` writes this map DURING proving (a ModelTask
+/// every name the inner leaves alone). Null = no macro mapping.
+/// Takes `side_lock`: `copyModelMacroTargets` writes this map DURING proving (a ModelTask
 /// composing two models), and a rehash under an unguarded read walks freed metadata.
-pub fn modelDefineTarget(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
+pub fn modelMacroTarget(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?MacroKey {
     // ALIASES FOLLOW THE NAME THEY ALIAS, as `IdentKV.modelImage` has it for a symbol target: ask at
     // the written spelling, then at its immediate alias target, and so to the root. A spelling the
     // model maps onto a symbol answers for itself, so the climb stops there. One lock at a time:
@@ -417,7 +417,7 @@ pub fn modelDefineTarget(self: *const Context, model: InternPool.Index, ns: Inte
     var key: IdentKV.Key = .{ .namespace = ns, .name = name };
     var hops: usize = 0;
     while (hops < 64) : (hops += 1) {
-        if (self.modelDefineTargetAt(model, key.namespace, key.name)) |d| return d;
+        if (self.modelMacroTargetAt(model, key.namespace, key.name)) |d| return d;
         const done = switch (idents.lookup(self.io, key) orelse return null) {
             .done => |d| d,
             .in_flight => return null,
@@ -430,18 +430,18 @@ pub fn modelDefineTarget(self: *const Context, model: InternPool.Index, ns: Inte
 }
 
 /// The lookup at exactly the spelling `(ns, name)`.
-fn modelDefineTargetAt(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
+fn modelMacroTargetAt(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?MacroKey {
     const lock = @constCast(&self.side_lock);
     lock.lock();
     defer lock.unlock();
-    return self.modelDefineTargetLocked(model, ns, name);
+    return self.modelMacroTargetLocked(model, ns, name);
 }
 
 /// The lookup proper — callers already holding `side_lock` use this.
-fn modelDefineTargetLocked(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?DefineKey {
+fn modelMacroTargetLocked(self: *const Context, model: InternPool.Index, ns: InternPool.Index, name: InternPool.StrId) ?MacroKey {
     var cur = model;
     while (cur != InternPool.Index.none and cur != .universe) {
-        if (self.model_define_targets.get(.{ .model = cur, .ns = ns, .name = name })) |d| return d.def;
+        if (self.model_macro_targets.get(.{ .model = cur, .ns = ns, .name = name })) |d| return d.def;
         const m = self.interner.keyOf(cur).model;
         if (m.parent == cur) break;
         cur = m.parent;
@@ -475,27 +475,27 @@ const ByName = struct {
     }
 };
 
-/// After `composed = outer ∘ inner`: the inner's define mappings apply to the composed model
-/// as-is (its sources are the composed model's sources); an outer define mapping of a symbol
+/// After `composed = outer ∘ inner`: the inner's macro mappings apply to the composed model
+/// as-is (its sources are the composed model's sources); an outer macro mapping of a symbol
 /// the inner maps ONTO (`inner: s → t`, `outer: t → D`) applies to `s`. Outer mappings of
 /// symbols the inner leaves alone are found through the parent chain (composed.parent = outer).
-pub fn copyModelDefineTargets(self: *Context, composed: InternPool.Index, outer: InternPool.Index, inner: InternPool.Index) std.mem.Allocator.Error!void {
+pub fn copyModelMacroTargets(self: *Context, composed: InternPool.Index, outer: InternPool.Index, inner: InternPool.Index) std.mem.Allocator.Error!void {
     // The outer's hits first: each lookup climbs aliases and takes its own locks.
-    const Entry = struct { key: ModelDefineKey, hit: ModelDefineHit };
+    const Entry = struct { key: ModelMacroKey, hit: ModelMacroHit };
     var pending: std.ArrayList(Entry) = .empty;
     for (self.interner.keyOf(inner).model.lexical) |m| {
-        if (m.tgt_ns == InternPool.Index.none) continue; // a target with no spelling names no define
-        if (self.modelDefineTarget(outer, m.tgt_ns, m.tgt_name)) |d| try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = m.ns, .name = m.name }, .hit = .{ .src = m.src, .def = d } });
+        if (m.tgt_ns == InternPool.Index.none) continue; // a target with no spelling names no macro
+        if (self.modelMacroTarget(outer, m.tgt_ns, m.tgt_name)) |d| try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = m.ns, .name = m.name }, .hit = .{ .src = m.src, .def = d } });
     }
     // ONE lock across the read-modify-write: the iterator and the puts below must not interleave
     // with another task's lookup.
     self.side_lock.lock();
     defer self.side_lock.unlock();
-    var it = self.model_define_targets.iterator();
+    var it = self.model_macro_targets.iterator();
     while (it.next()) |e| {
         if (e.key_ptr.model == inner) try pending.append(self.arena, .{ .key = .{ .model = composed, .ns = e.key_ptr.ns, .name = e.key_ptr.name }, .hit = e.value_ptr.* });
     }
-    for (pending.items) |p| try self.model_define_targets.put(self.arena, p.key, p.hit);
+    for (pending.items) |p| try self.model_macro_targets.put(self.arena, p.key, p.hit);
 }
 
 /// Resolve a decl by NAME in a file (registry lookup; null = no such decl). Replaces the
@@ -609,9 +609,9 @@ pub fn syntheticSpacesAt(
 ///
 /// A plain store here was a real race: nothing ordered it after the writes it announces,
 /// so the compiler may hoist it above the preceding `ast_lock` release and a reader on
-/// another thread can see `.parsed` while `declOf` still misses. In `Expand.resolveDeclDefine`
-/// a miss means "not a define", the guard is left opaque, and a FetchTask later hits the
-/// define-misuse arm: `'isBig' is a define — it expands where it is used` on
+/// another thread can see `.parsed` while `declOf` still misses. In `Expand.resolveDeclMacro`
+/// a miss means "not a macro", the guard is left opaque, and a FetchTask later hits the
+/// macro-misuse arm: `'isBig' is a macro — it expands where it is used` on
 /// `define_guard_nested.b4m`, 2 runs in 20 at `-j8` and never under `--chaos` (which
 /// reorders the schedule without threads — this needs two).
 pub fn markParsed(self: *Context, fid: FileId) void {
@@ -667,22 +667,22 @@ pub const Root = struct { path: []const u8, theorem: ?[]const u8 = null };
 /// `sink.add` takes its file explicitly (see diagnostics.zig — it must never be ambient
 /// state), and the demand tasks hold pool `.file` Indexes, so this is the bridge. 0 when
 /// the file is undiscovered: an offset with nowhere to anchor, which `render` clamps.
-/// One model-define mapping: the source name as written (`ns`, `name`), the entity it resolves
-/// to, and the define it maps onto.
-pub const ModelDefineTarget = struct { ns: InternPool.Index, name: InternPool.StrId, src: InternPool.Index, def: DefineKey };
+/// One model-macro mapping: the source name as written (`ns`, `name`), the entity it resolves
+/// to, and the macro it maps onto.
+pub const ModelMacroTarget = struct { ns: InternPool.Index, name: InternPool.StrId, src: InternPool.Index, def: MacroKey };
 
-/// Record a model's define targets. Guarded: a ModelTask publishes these DURING proving,
-/// while other tasks are calling `modelDefineTarget`.
-pub fn recordModelDefineTargets(self: *Context, model: InternPool.Index, targets: []const ModelDefineTarget) std.mem.Allocator.Error!void {
+/// Record a model's macro targets. Guarded: a ModelTask publishes these DURING proving,
+/// while other tasks are calling `modelMacroTarget`.
+pub fn recordModelMacroTargets(self: *Context, model: InternPool.Index, targets: []const ModelMacroTarget) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();
-    for (targets) |t| try self.model_define_targets.put(self.arena, .{ .model = model, .ns = t.ns, .name = t.name }, .{ .src = t.src, .def = t.def });
+    for (targets) |t| try self.model_macro_targets.put(self.arena, .{ .model = model, .ns = t.ns, .name = t.name }, .{ .src = t.src, .def = t.def });
 }
 
-/// Was this define-forwarding site already linted? Guarded: the expansion pass reads and
+/// Was this macro-forwarding site already linted? Guarded: the expansion pass reads and
 /// writes this map DURING proving, so an unguarded `contains` can race a concurrent `put`
 /// and probe rehashed metadata.
-pub fn expandAlreadyLinted(self: *const Context, key: DefineKey) bool {
+pub fn expandAlreadyLinted(self: *const Context, key: MacroKey) bool {
     const lock = @constCast(&self.side_lock);
     lock.lock();
     defer lock.unlock();
@@ -690,7 +690,7 @@ pub fn expandAlreadyLinted(self: *const Context, key: DefineKey) bool {
 }
 
 /// Record that this site has been linted. Guarded, as above.
-pub fn recordExpandLinted(self: *Context, key: DefineKey) std.mem.Allocator.Error!void {
+pub fn recordExpandLinted(self: *Context, key: MacroKey) std.mem.Allocator.Error!void {
     self.side_lock.lock();
     defer self.side_lock.unlock();
     try self.expand_linted.put(self.arena, key, {});

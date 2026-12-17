@@ -1,5 +1,5 @@
 //! The fetch task — the task type that produces an IDENTIFIER (sort/const/oper/pred/
-//! define/import), the non-fact sibling of ProveTask. Racked ON DEMAND when a read pass
+//! macro/import), the non-fact sibling of ProveTask. Racked ON DEMAND when a read pass
 //! finds a name absent from IdentKV; it finds the name's DECLARATION in its file's parsed
 //! AST, assembles the identifier's pool content, mints it, and publishes the `Index` into
 //! IdentKV — waking everything suspended on it. See memory `provetask-step-walk-design`.
@@ -267,13 +267,13 @@ fn produce(self: *Context, task: FetchTask, h: *Engine.Handle, key: IdentKV.Key)
                 try demandDiag(self, task, "'{s}' names a fact, not a sort/constant/function/predicate", .{self.interner.stringBytes(task.name)});
                 return; // no publish
             },
-            // a DEFINE is a MACRO, never an identifier: the expansion pass (Engine/Expand)
+            // a MACRO is a MACRO, never an identifier: the expansion pass (Engine/Expand)
             // substitutes it away before any AST reaches a read pass, so no demand for its
             // NAME can arise from an expression. One reaching here came from a position where
-            // a define cannot stand (a model mapping, an alias target of a non-expression
+            // a macro cannot stand (a model mapping, an alias target of a non-expression
             // walk) — diagnose the misuse at the demand site. No publish, ever.
-            .define => {
-                try demandDiag(self, task, "'{s}' is a define — it expands where it is used and cannot be named here", .{self.interner.stringBytes(task.name)});
+            .macro => {
+                try demandDiag(self, task, "'{s}' is a macro — it expands where it is used and cannot be named here", .{self.interner.stringBytes(task.name)});
                 return;
             },
         }
@@ -408,7 +408,7 @@ fn resolveSortDemand(self: *Context, h: *Engine.Handle, file: InternPool.Index, 
 /// Resolve a refinement GUARD token (`g` in `sort H = G where g`) to a QUALIFIER Index. The
 /// guard is walked like any AST: the expansion pass is run over the synthetic call `g(#g0)`
 /// (`#g0` = the guarded element, a root local). An OPAQUE predicate survives as a resolved
-/// call: check it is unary over the parent's carrier and use its `.pred` Index. A DEFINE'd
+/// call: check it is unary over the parent's carrier and use its `.pred` Index. A MACRO'd
 /// guard was substituted away: elaborate the expanded body with `#g0` bound at the carrier,
 /// reify it, and mint an anonymous `.guard` TERM Item (applied later by substituting `#g0` —
 /// Elab.qualifierApp). Suspends (Unresolved) while the pass has demands outstanding.
@@ -452,12 +452,12 @@ fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, sourc
         }
         return ix;
     }
-    // a define'd guard: its expanded body over `#g0` at the carrier, reified as a guard term.
+    // a macro'd guard: its expanded body over `#g0` at the carrier, reified as a guard term.
     const ns = try self.interner.namespace(.universe, file);
     // Function-local elaboration scratch: the pool/walk/elab exist only to elaborate `expanded`
     // and reify it to a durable guard term below. Nothing here survives the return (no suspend
     // on this path), so it gets its own arena freed on exit rather than leaking into the
-    // never-reset run arena — one `check` resolves many guard-defines. (`reify` copies the
+    // never-reset run arena — one `check` resolves many guard-macros. (`reify` copies the
     // result into `interner`, so `off` outlives the free.)
     var scratch_arena = scratch_arenas.borrow();
     defer scratch_arena.release();
@@ -481,7 +481,7 @@ fn resolveGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, sourc
 
 /// Resolve a (possibly `ns.`-qualified) token to its pool Index, demanding the import +
 /// (if qualified) parsing the target file. Suspends on the first miss. Kind-AGNOSTIC — the
-/// caller inspects the returned Index (a define recurses; anything else is just demanded).
+/// caller inspects the returned Index (a macro recurses; anything else is just demanded).
 fn demandTok(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: lexer.Token) ResolveError!InternPool.Index {
     var target_file = file;
     if (tok.qualifier != InternPool.Index.none) {
@@ -498,7 +498,7 @@ fn demandTok(self: *Context, h: *Engine.Handle, file: InternPool.Index, tok: lex
         }
         target_file = self.interner.keyOf(imp_ix).import.namespace;
         target_file = self.interner.keyOf(target_file).namespace.file;
-        // the target file must be parsed before we can recurse into a define it declares.
+        // the target file must be parsed before we can recurse into a macro it declares.
         switch (try self.demandParse(h, target_file)) {
             .parsed => {},
             .parsing => |t| {
@@ -561,12 +561,12 @@ fn guardParamName(self: *Context, i: usize) std.mem.Allocator.Error!InternPool.S
 ///
 /// LAYERING: the precondition may reference other identifiers (`ZERO`, guard predicates, …).
 /// Elab CANNOT suspend, so their transitive reference closure is demanded FIRST (reusing the
-/// define-closure walk over `requires` as the "body" with the params as locals); a miss suspends
+/// macro-closure walk over `requires` as the "body" with the params as locals); a miss suspends
 /// this FetchTask (resume re-runs `produce`, idempotent). Once resolved, a throwaway scratchpad
 /// Elab elaborates the precondition — the params pushed as expression-local binders at their
 /// carrier sorts — and `reify` serializes it under the InternPool write-mutex.
 fn reifyGuard(self: *Context, h: *Engine.Handle, file: InternPool.Index, source: []const u8, name: InternPool.StrId, params: []const ast.Binder, sig: InternPool.Index, requires: *const ast.Expr) ResolveError!InternPool.TermOff {
-    // (a) DEFINE-EXPAND the precondition with every free global SYMBOLIZED (resolved to its
+    // (a) MACRO-EXPAND the precondition with every free global SYMBOLIZED (resolved to its
     // identity, demanded — a miss suspends this FetchTask; resume re-runs `produce`), so the
     // throwaway Elab below needs no read pass of its own.
     _ = name;

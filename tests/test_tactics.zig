@@ -178,8 +178,8 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "--library", "tests/cases/definition/library-ok" });
 
     // The obligation matcher runs AFTER the engine drains, so it holds no Engine.Handle and
-    // once elaborated raw AST — which Elab cannot read a `define` out of. A `consistency:`/
-    // `totality:` theorem stating its obligation with a define therefore died as
+    // once elaborated raw AST — which Elab cannot read a `macro` out of. A `consistency:`/
+    // `totality:` theorem stating its obligation with a macro therefore died as
     // `unknown identifier` under `--library` while the plain check passed.
     ctx.okSilent(&.{ "check", "--library", "tests/cases/definition/library-define-stated" });
 
@@ -341,12 +341,12 @@ pub fn addTests(
     // materializes through the mapped axioms) is misuse and rejected at that mapping.
     ctx.fail(&.{ "check", "tests/cases/model/model_maps_theorem_bad.b4m" }, "tests/cases/model/model_maps_theorem_bad.b4m:22:3: error: model maps only axioms; 'src.leftUnit' is a theorem — it materializes through the mapped axioms, so drop this mapping\n");
 
-    // a transparent (`define`d) symbol cannot be a model mapping source/target — it
+    // a transparent (`macro`) symbol cannot be a model mapping source/target — it
     // rides along on the primitives in its body (which the model maps); nominally
     // remapping its NAME would ignore the definition (definition-blind, unsound).
-    ctx.fail(&.{ "check", "tests/cases/model/model_define_source_bad.b4m" }, "tests/cases/model/model_define_source_bad.b4m:19:3: error: 'source.TWICE' is a transparent (`define`d) symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead\n");
+    ctx.fail(&.{ "check", "tests/cases/model/model_define_source_bad.b4m" }, "tests/cases/model/model_define_source_bad.b4m:19:3: error: 'source.TWICE' is a transparent `macro` symbol — it rides along on the primitives in its body and cannot be a model mapping source; map those primitives instead\n");
 
-    // …but a define'd TARGET is legitimate: mapping a source symbol ONTO a defined
+    // …but a macro'd TARGET is legitimate: mapping a source symbol ONTO a defined
     // target EXPRESSION works — the target expands to its body during transfer, so
     // `source.UNIT: DOUBLED` yields combine(ZED, ZED) in the materialized theorem.
     ctx.okSilent(&.{ "check", "tests/cases/model/model_define_target.b4m" });
@@ -530,7 +530,7 @@ pub fn addTests(
     // Regression: a passive ident lookup → "unknown namespace 'mid'" (found citing
     // std/group/listing.b4m, an alias-only re-export, from std/integer/mod-n-listing.b4m).
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_cite_untouched_namespace.b4m" });
-    // a mapping onto a DEFINE, written at the root, carries to the aliases of the name it maps.
+    // a mapping onto a MACRO, written at the root, carries to the aliases of the name it maps.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_define_target_alias.b4m" });
     // ... a GUARDED transfer of a theorem proved by integer induction whose predicate mentions
     // the fixed element: the induction instance's lambda arg carries the guarded variable, so the

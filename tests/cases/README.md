@@ -12,7 +12,7 @@ are one unit.
 | `model/` | the `model` mechanism. Subdirs for the big families: `guarded/` (relativization), `definition/` (definitional discharge), `schema/` (schema transfer), `accel/` (an accelerant under a model), `alias/` (borrowed namespaces) |
 | `schema/` | theorem/axiom schemas — instantiation, wellformedness, lambda args, `instance_crosstalk/` |
 | `sorts/` | sorts, predicated/refined sorts, guard (TCC) obligations, `div_*` |
-| `define/` | the `define` and `definition` keywords |
+| `define/` | the `macro` and `definition` keywords |
 | `namespaces/` | `import`, `fact`, alias, `forward`, `hole` — plus `imports/` for multi-file import graphs |
 | `fast/` | the `--fast` trust boundary. A `*_false_fast` fixture asserts `--fast` still REFUSES a false goal |
 | `syntax/` | parse and proof-structure errors — shadowing, labels, missing conclusion |

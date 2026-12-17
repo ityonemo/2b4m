@@ -26,7 +26,7 @@ below. The overview tables (`### Justification rules (overview table)`,
 |---|---|
 | `KEYWORD: sort` | declare a sort / predicated (subset) sorts |
 | `KEYWORD: const` | uninterpreted constant of a sort |
-| `KEYWORD: define` | name a term (transparent expansion) |
+| `KEYWORD: macro` | name a term (transparent expansion) |
 | `KEYWORD: oper` | function symbol; `requires` guards |
 | `KEYWORD: pred` | predicate (function into `Prop`) |
 | `KEYWORD: axiom` | assert a formula without proof |
@@ -290,7 +290,7 @@ theorem t: forall h: G where inH; P(h) // inline-refined binder
 ```
 
 The `where` clause is a bare predicate name (applied to the bound variable); for a
-conjunction of conditions, `define` a predicate for it and refine by that name.
+conjunction of conditions, `macro` a predicate for it and refine by that name.
 
 ### KEYWORD: const
 
@@ -300,7 +300,7 @@ Declares an uninterpreted constant of a sort.
 const ZERO: Nat
 ```
 
-### KEYWORD: define
+### KEYWORD: macro
 
 Names a term or a proposition.  Expansion is performed transparently at
 elaboration — the kernel only ever sees the underlying term, so definitions add
@@ -308,34 +308,34 @@ nothing to the trusted surface and work everywhere a term does, including inside
 automation. Definitions may build on each other. The sort is inferred.
 
 ```2b4m
-define TWO = succ(succ(ZERO))
-define FOUR = succ(succ(TWO))
+macro TWO = succ(succ(ZERO))
+macro FOUR = succ(succ(TWO))
 ```
 
-A define may take PARAMETERS, making it a macro function or predicate. **Parameters
-take no sort** — a define is not a declaration, it is an expansion: the arguments
+A macro may take PARAMETERS, making it a macro function or predicate. **Parameters
+take no sort** — a macro is not a declaration, it is an expansion: the arguments
 arrive already elaborated at each use, and the body's own elaboration types every
 use of them. A declared param sort would be a second source of the same fact, able
 only to agree (noise) or to disagree (a spurious error). Writing one is an error.
 
 ```2b4m
-define divides(d, n) = exists k: Int; n = mul(d, k)   // parameters are bare names
-define even(n) = divides(TWO, n)                      // defines build on defines
+macro divides(d, n) = exists k: Int; n = mul(d, k)   // parameters are bare names
+macro even(n) = divides(TWO, n)                      // macros build on macros
 ```
 
-A define is a MACRO, not a declaration: it is substituted wherever it appears, before
+A macro is a MACRO, not a declaration: it is substituted wherever it appears, before
 anything else looks at the text (imports resolved, body substituted, repeated until
-nothing changes). So a define can stand anywhere an expression can — including as a
+nothing changes). So a macro can stand anywhere an expression can — including as a
 `where` guard (`sort Big = Nat where isBig`, `forall x: Nat where isBig; …`) and as a
 model mapping's target (`model M { src.UNIT: DOUBLED }`) — and can be re-exported by an
 alias (`pred does_divide = int_divides.divides`). It has no identity of its own, so it
 cannot be *named* where a symbol is required (a model mapping's SOURCE, a citation).
 
-A define that merely FORWARDS an opaque symbol in the same argument order —
-`define lt(a, b) = ordering.lessThan(a, b)` — is an ALIAS written as a macro, and
+A macro that merely FORWARDS an opaque symbol in the same argument order —
+`macro lt(a, b) = ordering.lessThan(a, b)` — is an ALIAS written as a macro, and
 is rejected (`--draft` allows it). Write the alias form `pred lt = ordering.lessThan`
 instead: an alias binds the name to the target's identity, so it keeps its KIND and
-downstream files can alias it in turn. A PERMUTED forward (`define gt(a, b) =
+downstream files can alias it in turn. A PERMUTED forward (`macro gt(a, b) =
 ordering.lessThan(b, a)`) is a genuine macro and is fine.
 
 ### KEYWORD: oper
@@ -420,7 +420,7 @@ pred raining()
 
 A predicate declared with no defining clauses is OPAQUE: it has no meaning
 beyond whatever axioms constrain it. Follow the declaration with `:` and a
-clause to DEFINE it instead — see **DEFINITION BLOCKS** below.
+clause to MACRO it instead — see **DEFINITION BLOCKS** below.
 
 ### DEFINITION BLOCKS
 
@@ -742,11 +742,11 @@ primitive. `--library` likewise reports an unused definition as a definition —
 and still fails on one, since a definition is as much a library's surface as an
 axiom is.
 
-**How this differs from `define`.** A `define` is a MACRO: it is substituted
+**How this differs from `macro`.** A `macro` is a MACRO: it is substituted
 before anything else looks at the text, the kernel never sees the name, and it
 therefore cannot be cited, mapped by a model, or named anywhere a symbol is
 required. A definition block declares a REAL symbol and characterizes it with an
-axiom. Reach for `define` for an abbreviation, a definition block for a symbol
+axiom. Reach for `macro` for an abbreviation, a definition block for a symbol
 that must exist in its own right.
 
 ### KEYWORD: axiom
@@ -1071,7 +1071,7 @@ is its interface: everything it ASSUMES (`axiom`, `hole`) and PROMISES (`intheor
 declared before the first `theorem`, `lemma` or `model`, so a reader learns both without
 reading a proof. After that point those three are errors.
 
-Vocabulary stays legal anywhere — `sort`, `oper`, `const`, `pred`, `define`, a `fact`
+Vocabulary stays legal anywhere — `sort`, `oper`, `const`, `pred`, `macro`, a `fact`
 alias, a further `theory` declaration — since none of it adds an assumption or a promise.
 A `fact` is header vocabulary rather than a boundary: an alias is a local name for the
 same thing, so it is the same kind of declaration as the `sort`/`oper` aliases it sits
@@ -1309,7 +1309,7 @@ the model guarded: every transferred theorem picks up a `nonzero(...)` guard on 
 of its bound variables (a `forall a: Group; P(a)` becomes `forall a: Rat; nonzero(a)
 -> P(a)`), and the local facts discharging the axioms must carry the same guards.
 The guard is a unary predicate over the mapped sort (or the conjunction of several, `where
-inH and inK`); for a compound condition, `pred`-declare it or `define` it.
+inH and inK`); for a compound condition, `pred`-declare it or `macro` it.
 
 **Using a transferred theorem** — cite it through the model with the `model`
 justification rule (see *Justification rules* / *Automation*):
@@ -2530,7 +2530,7 @@ can't do cleanly.
 | `2b4m query outline <file> [theorem]` | the proof *skeleton*: one line per step (bare label), with a header on each block opener (`fix`/`assume`/`unpack`/`case`). No theorem arg = every proof in the file. |
 | `2b4m query claims <file> [theorem]` | the same skeleton as `outline`, but each step shows its **claim formula** instead of its label — the propositions the proof establishes, label-free (block openers keep their `fix`/`assume`/`case` headers). Reads as the mathematical content; `outline` reads as the table of contents. Works on proof-carrying schemas too. |
 | `2b4m query fact <file> <name> [--sig]` | the full verbatim source of one fact (a theorem, lemma, exercise, axiom or hole) — statement + `proof … qed` + leading doc-comment. Follows aliases across files to the real declaration; an axiom or hole prints under a marker saying it is assumed. `--sig` prints **just the statement** (kind + name + formula), wrap-collapsed to one line — handy for reading binder order/arity before a `apply_at`. |
-| `2b4m query whereis <file> <identifier>` | trace an identifier through every alias/import hop to its **origin** — the file-chase as one command. Works for any named decl (theorem/axiom/oper/pred/sort/const/define/schema) and for import namespaces. Each hop shows `file:line` + the source line; the origin is marked. |
+| `2b4m query whereis <file> <identifier>` | trace an identifier through every alias/import hop to its **origin** — the file-chase as one command. Works for any named decl (theorem/axiom/oper/pred/sort/const/macro/schema) and for import namespaces. Each hop shows `file:line` + the source line; the origin is marked. |
 | `2b4m query search <path> <query>` | fuzzy-search fact (theorem, lemma, exercise, axiom, hole) **names + statements** — find a lemma by concept when you don't recall its name (`search std cancel` → `mulCancelLeft`, `addCancelLeft`, …). `<path>` is a **directory** (search every `.b4m`/`.md` under it, RECURSIVELY — corpus discovery, so `search std <term>` really does cover `std/group/`, `std/permutation/`, …) or a **file** (search it + everything it transitively imports — only results citable from there). Ranked, one line per hit: `file:line  <kind> <name>: <statement>`. A definition block's clauses are listed the way they are cited: `definition(N) f: <clause>`, or `definition p: <clause>` for a predicate. Query terms are AND'd. Self-contained/deterministic (no ML). |
 | `2b4m query cites <target> [scope]` | the REVERSE of `uses`: **who cites this fact?** `<target>` is `<file>:<name>` (one fact), `<file>` (every fact of it), or a `<dir>` (every file's facts, headers qualified `file:name:`). A FACT is a `theorem`, `axiom`, `hole`, or `fact` alias (shown `name (fact)`); a `lemma`/`exercise` is refused with the reason. `[scope]` is the directory searched for CITERS and **defaults to the target's own directory**, which is the export-hygiene question: `2b4m query cites std` counts only std's citations of std's facts. **NEVER PASS `.`** — it sweeps the whole repo and counts `tests/` fixtures, scratch directories, a stale `zig-out/` copy and GUIDE's own worked examples as citers. Name the directory you mean: `query cites std/x.b4m:thm aata` asks whether a transliteration reaches it. Every file in scope is parsed once; each reference resolves through the CITING file's own `theory` imports to a `(file, name)` pair, never by spelling, so two files exporting one name are two facts. A `fact Y = A.x` alias is a citation of `A.x` AND a node of its own: the chase STOPS at it, so a dangling alias chain peels one `(uncited)` at a time back to the root. Positions read: step refs, `instantiation`/`specialize` heads, `fallback(thm)`, the assoc family's paren lemmas, both sides of a model `<-`, a guarded model's `C: T(f)` / `op: F -| f`, and a definition block's `existence:`/`uniqueness:`/named `consistency:`/`termination:`/`totality:` theorems. A bare ref spelling a step label is the step; `unpack … from` and `case` are step-only slots. A citer reads `file:line kind owner:@step`, a model `file:line model Name srcName`, a definition `file:line definition f:@section`, an alias `file:line fact aliasName`. **TWO BLIND SPOTS, both because this reads SOURCE TOKENS and never elaborates.** (1) An ACCELERANT'S GENERATED PROOF cites by WELL-KNOWN NAME — `polynomial`/`arithmetic`/`assoc` reach for `addIsCommutative`, `mulLeftSwap`, `negNeg`, `induction` and ~40 more in the citing file's scope, and no source token spells them, so an alias or theorem whose only consumer is a generated certificate reads as `(uncited)`. The tell is a file that runs `[using polynomial(T)]`/`[using arithmetic(T)]` and carries a block of ring-axiom aliases; `check <file>` (strict, not `--fast`) is what proves one load-bearing, since the generated cite must resolve for the certificate to build. (2) A fact reached through a model's SOURCE namespace without importing the source directly. `check --trace-facts` is the authority for both: it reports what each citation actually resolved to. |
 

@@ -67,7 +67,7 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     for (names) |nm| {
         const nid = try site.ctx.interner.internString(nm);
         const d = site.ctx.declOf(fid, nid) orelse continue;
-        if (d.* == .define) continue;
+        if (d.* == .macro) continue;
         try refs.append(site.ctx.arena, .{ .ns = null, .name = nid, .domain = .ident, .loc = c.rule.start, .loc_file = site.file });
     }
     return Demand.resolveRefs(site.ctx, site.h, tfile, tns, site.laws.model, site.self_key, refs.items);

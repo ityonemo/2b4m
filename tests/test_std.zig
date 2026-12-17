@@ -120,7 +120,7 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "std/peano/examples.b4m" });
 
     // the reusable ℤ PRIME THEORY (std/primes.b4m): primality packaged once as a
-    // transparent `define is_prime`, then Euclid's Lemma (via coprimeBezout),
+    // transparent `macro is_prime`, then Euclid's Lemma (via coprimeBezout),
     // primeDividesProductImpliesMember (FTA-uniqueness crux), and the infinitude
     // of primes — an independent std development of the facts that aata/2.3-primes.md
     // proves inline. Layers over std/integer/divides.b4m + std/integer-sequence.b4m.

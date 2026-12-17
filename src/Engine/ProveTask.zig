@@ -833,7 +833,7 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
             return null;
         },
     };
-    // Build the Prove (and its task arena) FIRST, so define-expansion can allocate the expanded
+    // Build the Prove (and its task arena) FIRST, so macro-expansion can allocate the expanded
     // proof onto the TASK arena — it is only walked by this task and dies at conclusion, so it
     // must not accumulate on the never-reset `ctx.arena`. On a suspend during expansion we drop
     // the half-built Prove (its arena freed) and re-locate on resume (idempotent).
@@ -847,8 +847,8 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
         break :blk parked;
     } else try Prove.init(self, h, source, task.file, resolve_ns);
     const ta = prove.taskArena();
-    // DEFINE EXPANSION (the lifecycle's first step — see Engine/Expand): the decl's AST is made
-    // define-free BEFORE its read pass or elaboration ever sees it. Expanded onto the task arena.
+    // MACRO EXPANSION (the lifecycle's first step — see Engine/Expand): the decl's AST is made
+    // macro-free BEFORE its read pass or elaboration ever sees it. Expanded onto the task arena.
     // A suspended PROOF expansion parks `prove` on the task (the partial expansion lives on its
     // arena) and the resume re-locates and continues it; an axiom's or hole's single formula is
     // expanded again.
@@ -935,7 +935,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
     // has steps (re-checked at this instance); an axiom-schema has none (trusted monomorph).
     const schema_decl = self.declOf(fid, inst.schema_name).?;
     const schema_fact = ast.factOf(schema_decl).?;
-    // DEFINE EXPANSION of the schema's body + steps in the SCHEMA's file (its params shadow).
+    // MACRO EXPANSION of the schema's body + steps in the SCHEMA's file (its params shadow).
     const schema_formula: *const ast.Expr, const schema_steps: ?[]const ast.Step = if (schema_decl.* == .theorem)
         switch (try expandProofCached(self, h, task.file, task.model, schema_fact.formula, schema_decl.theorem.local.steps, .{ .scope = inst.params, .model = task.model }, &task.expansions[0])) {
             .ready => |pr| .{ pr.formula, pr.steps },
@@ -1054,7 +1054,7 @@ fn buildInstanceState(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: I
             if (!self.interner.isRefined(image_ix)) continue;
             const quals = try self.interner.qualifiersOf(ta, image_ix);
             for (quals) |q| switch (self.interner.keyOf(q)) {
-                // a define'd guard TERM: substitute the param (as an fvar named after it, which
+                // a macro'd guard TERM: substitute the param (as an fvar named after it, which
                 // delaborates to the param's name and re-resolves as the schema arg) for `#g0`.
                 .guard => |g| {
                     const t = try prove.pool.copyIn(self.interner, g.term);

@@ -26,6 +26,8 @@ pub fn addTests(
 
     // guards travel across imports
     ctx.fail(&.{ "check", "tests/cases/namespaces/imports/guarded_bad.b4m" }, "tests/cases/namespaces/imports/guarded_bad.b4m:11:5: error: unproved obligation: 'Z != Z'\n");
+    // a cross-file citation is `using theory(T)`; the parser names it when `import` is written.
+    ctx.fail(&.{ "check", "tests/cases/namespaces/imports/import_rule_bad.b4m" }, "tests/cases/namespaces/imports/import_rule_bad.b4m:6:74: error: 'import' is not a citation rule; cite across a file with `using theory(<name>) <fact>`\n");
 
     // a missing import file is a clean diagnostic at the import site
     // an import is READ by its own ParseTask when first cited into: the missing file is

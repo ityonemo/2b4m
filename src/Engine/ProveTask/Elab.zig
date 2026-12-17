@@ -115,7 +115,7 @@ pub const prop_sort: SortId = @enumFromInt(@intFromEnum(InternPool.Index.none));
 
 arena: Allocator,
 io: std.Io,
-/// the owning Context — read-only here (the define-expansion pass that once ran through Elab
+/// the owning Context — read-only here (the macro-expansion pass that once ran through Elab
 /// now runs BEFORE elaboration, over the AST; see Engine/Expand).
 ctx: *Context,
 interner: *InternPool,
@@ -212,7 +212,7 @@ pub fn init(
 /// into this function (each spins up its own bounded work-stack). Argument nesting therefore
 /// still consumes one Zig frame per call-nesting level (`f(f(f(…)))`); the connective/quantifier
 /// spine — the dominant deep-nesting driver in practice — is fully iterative. Converting call
-/// args too would drag the whole intricate name/define/schema resolution into the stack; the
+/// args too would drag the whole intricate name/macro/schema resolution into the stack; the
 /// task explicitly permits leaving `elaborateCall` recursive on args.
 pub fn elaborateExpr(self: *Elab, root: *const ast.Expr) Error!Typed {
     var scratch = scratch_arenas.borrow();
@@ -1000,7 +1000,7 @@ fn callResultSort(self: *Elab, e: *const ast.Expr) ?SortId {
 }
 
 /// Build the guard proposition for a refinement qualifier at `arg`: an opaque predicate
-/// applies (`qpred(arg)`); a define'd guard (an anonymous `.guard` TERM over `#g0`, see
+/// applies (`qpred(arg)`); a macro'd guard (an anonymous `.guard` TERM over `#g0`, see
 /// InternPool.Key.Guard) substitutes `arg` for `#g0`.
 pub fn qualifierApp(self: *Elab, qual: InternPool.Index, arg: TermId) Error!TermId {
     switch (self.interner.keyOf(qual)) {
@@ -1105,7 +1105,7 @@ fn modelImageOf(self: *Elab, ns: InternPool.Index, name: StrId, resolved: IdentK
 /// ALREADY-FETCHED global. (An unfetched global can slip — nonexistence is unknowable
 /// without fetching; a known gap vs the eager checker, acceptable in the red phase.)
 ///
-/// A define body's binders arrive already renamed to hygienic `name#N` by the expansion
+/// A macro body's binders arrive already renamed to hygienic `name#N` by the expansion
 /// pass (Engine/Expand), so they never collide here.
 fn checkNoShadow(self: *Elab, name: StrId, tok: lexer.Token) Error!void {
     for (self.scope.items) |entry| {
@@ -1186,11 +1186,11 @@ pub fn resolveSymbolTok(self: *Elab, tok: lexer.Token) ?InternPool.Index {
     //                   wrong whenever a model's sources and targets overlap (`set.Element:
     //                   Set` + `set.Set: Collection`; `Thing: Part` with `Part = Thing where
     //                   inPart`).
-    //   a NAMESPACE   — a NAME from a define body, stamped by `Expand` with the namespace it
-    //                   resolves in (hygiene: the define's own file, not the use site). The
+    //   a NAMESPACE   — a NAME from a macro body, stamped by `Expand` with the namespace it
+    //                   resolves in (hygiene: the macro's own file, not the use site). The
     //                   application interprets it here BY NAME, the same as a name written in
     //                   the proof — so a model that moves one spelling of an entity and not
-    //                   another sees which one the define body used.
+    //                   another sees which one the macro body used.
     //   `.none`       — an Index from a delaborated TERM re-read in source space
     //                   (`Delaborate.run`). No spelling survives a term, so the Index form of
     //                   the model applies; exact whenever the model sends the entity one way.
@@ -1224,7 +1224,7 @@ fn text(self: *const Elab, t: lexer.Token) []const u8 {
     else
         self.interner.stringBytes(t.name);
     if (t.start == t.end and t.name != InternPool.Index.none) {
-        // a hygienic `name#N` (an expanded define's binder) renders as the name the author wrote.
+        // a hygienic `name#N` (an expanded macro's binder) renders as the name the author wrote.
         const bytes = self.interner.stringBytes(t.name);
         return bytes[0 .. std.mem.indexOfScalar(u8, bytes, '#') orelse bytes.len];
     }
@@ -1300,8 +1300,8 @@ const World = struct {
         const sink = try arena.create(Diagnostics.Sink);
         sink.* = .init(arena);
         const walk = try arena.create(Walk);
-        // a minimal Context for Elab's define-locator resolution (`declOf`). These tests
-        // declare no defines, so its ast_index/pool_file stay empty; only the shared arena/
+        // a minimal Context for Elab's macro-locator resolution (`declOf`). These tests
+        // declare no macros, so its ast_index/pool_file stay empty; only the shared arena/
         // io/interner/sink matter. `facts`/`idents` are embedded-by-value and unused here.
         const ctx = try arena.create(Context);
         ctx.* = .{

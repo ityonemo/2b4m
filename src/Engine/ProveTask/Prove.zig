@@ -141,7 +141,7 @@ source_formulas: std.ArrayList(TermId) = .empty,
 /// SOURCE-SPACE AST (a model transfer only): the decl expanded WITHOUT the model, paired per
 /// step formula / arg / goal with the model-expanded AST the Walk drives (`sourceExpr`). The
 /// source twin of a step is elaborated from THIS — the source proof's own text — not from the
-/// model AST with the model switched off: a source symbol the model maps ONTO A DEFINE was
+/// model AST with the model switched off: a source symbol the model maps ONTO A MACRO was
 /// already substituted by its parent-space body there, which is not source space at all.
 source_ast: ?*const std.AutoHashMapUnmanaged(*const ast.Expr, *const ast.Expr) = null,
 low_blocks: std.ArrayList(kernel.Block) = .empty,
@@ -676,7 +676,7 @@ fn trustedReadPass(self: *Prove, w: *Walk, step: *const ast.Step) Allocator.Erro
     if (c.substitutions.len != 0) if (try self.citedModel(c)) |cited| {
         const effective = if (self.model == InternPool.Index.universe) cited else blk: {
             const composed = try self.ctx.composeModel(self.model, cited);
-            try self.ctx.copyModelDefineTargets(composed, self.model, cited);
+            try self.ctx.copyModelMacroTargets(composed, self.model, cited);
             break :blk composed;
         };
         switch (try self.substituted(c, effective, null)) {
@@ -1286,7 +1286,7 @@ fn bindProofVar(self: *Prove, w: *Walk, b: ast.Binder) Error!BoundVar {
     const atoms = try self.ta().alloc(TermId, quals.len);
     for (quals, atoms) |qual, *atom| {
         const fv = try self.pool.add(.{ .fvar = .{ .name = fvar, .sort = sort } });
-        const app = try e.qualifierApp(qual, fv); // an opaque pred applies; a define'd guard term substitutes
+        const app = try e.qualifierApp(qual, fv); // an opaque pred applies; a macro'd guard term substitutes
         atom.* = app;
         guard = if (guard) |prev| try self.pool.add(.{ .bin = .{ .op = .and_op, .lhs = prev, .rhs = app } }) else app;
     }
@@ -2332,7 +2332,7 @@ fn demandTransfer(self: *Prove, w: *const Walk, c: ast.Step.Claim) Allocator.Err
         model_ix
     else blk: {
         const composed = self.ctx.composeModel(self.model, model_ix) catch return error.OutOfMemory;
-        try self.ctx.copyModelDefineTargets(composed, self.model, model_ix); // define targets ride along
+        try self.ctx.copyModelMacroTargets(composed, self.model, model_ix); // macro targets ride along
         break :blk composed;
     };
     // demand the transferred fact in namespace (effective_model, src_file). A distinct ambient
@@ -2464,7 +2464,7 @@ fn substituted(self: *Prove, c: ast.Step.Claim, model: InternPool.Index, cited: 
             .theory => |file| laws_file = file,
             .model => |m| laws_model = if (self.model == .universe) m else blk: {
                 const composed = try ctx.composeModel(self.model, m);
-                try ctx.copyModelDefineTargets(composed, self.model, m);
+                try ctx.copyModelMacroTargets(composed, self.model, m);
                 break :blk composed;
             },
         }

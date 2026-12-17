@@ -294,7 +294,7 @@ pub fn elaborateFactStatement(
         self.sink.add(diag_file, fact.name.start, "'{s}' is a schema; its statement is not a ground formula", .{self.interner.stringBytes(name)}) catch return error.OutOfMemory;
         return .failed;
     }
-    // DEFINE EXPANSION first (see Engine/Expand): the statement is made define-free before its
+    // MACRO EXPANSION first (see Engine/Expand): the statement is made macro-free before its
     // read pass or elaboration sees it.
     const formula = switch (try Expand.expandFormula(self, h, file, fact.formula, .{ .model = model })) {
         .ready => |f| f,

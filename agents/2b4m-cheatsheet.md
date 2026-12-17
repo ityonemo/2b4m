@@ -511,7 +511,7 @@ termination check.
   first-match-wins, and axioms have no precedence.
 - **Cite with `by definition`** — `[by definition isZero]` for a pred, `[by definition(0) add]`
   for a function clause (ZERO-indexed).
-- **NOT `define`**, which is a macro: invisible to the kernel, so uncitable, un-model-mappable,
+- **NOT `macro`**, which is a macro: invisible to the kernel, so uncitable, un-model-mappable,
   and unusable where a symbol is required.
 - `--axioms` marks a clause `— DEFINITION`; `--library` still fails on an unused one.
 - An `oper` block meeting all four cannot be unsound. A `pred` can:

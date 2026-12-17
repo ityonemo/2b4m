@@ -46,7 +46,7 @@ And they compose: a file with late vocabulary gets an honest choice — hoist it
 ## What it buys
 
 `2b4m index` (landed `4a314d9`) currently prints the header, which is MOSTLY the interface —
-the blind spot being that `sort`/`oper`/`const`/`pred`/`define`/`fact` are legal after the
+the blind spot being that `sort`/`oper`/`const`/`pred`/`macro`/`fact` are legal after the
 fold, so a late declaration is silently omitted. With `local`, `index` should print the header
 MINUS its `local` declarations, and then it answers exactly "what can I use from here?" —
 complete by construction, with no hoist needed.
@@ -67,7 +67,7 @@ complete by construction, with no hoist needed.
 
 1. **Does `local` subsume `lemma`?** If `lemma` == `local theorem`, keeping both is sugar.
    Keeping `lemma` is defensible (it reads as mathematics, not as visibility).
-2. **`define`.** It is a MACRO, expanded before anything resolves, so "not exported" means
+2. **`macro`.** It is a MACRO, expanded before anything resolves, so "not exported" means
    something different for it — and it is currently unrestricted by user ruling. Decide
    whether it is in scope at all.
 3. **Is an uncited `local` an error**, as an uncited `lemma` is (`8e5c942`)? The same argument

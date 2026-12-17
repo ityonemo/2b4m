@@ -1,33 +1,33 @@
-//! Expand — the DEFINE-EXPANSION pre-pass: the one place a `define` is unfolded.
+//! Expand — the MACRO-EXPANSION pre-pass: the one place a `macro` is unfolded.
 //!
-//! THE LIFECYCLE (user ruling, 2026-09-11). A `define` is a MACRO, not an identifier: it never
+//! THE LIFECYCLE (user ruling, 2026-09-11). A `macro` is a MACRO, not an identifier: it never
 //! enters IdentKV, never mints a pool Item, is never the answer to "what is this name?". Before
 //! any AST walk that needs MEANING (FetchTask producing a decl, ProveTask's goal phase + steps,
 //! a `--fast` statement α-match, a guarded oper's `requires`), the consumer runs this pass over
-//! the decl's AST and gets back DEFINE-FREE AST:
+//! the decl's AST and gets back MACRO-FREE AST:
 //!   1. make sure every import the AST names is known — rack what is missing, suspend;
-//!   2. look every name up in the define registry (`ctx.declOf`, populated by ParseTask for
-//!      every file — a define is registered at PARSE, before anything can ask about it);
-//!   3. substitute each define's body (params → the use's argument ASTs);
-//!   4. a substituted body may name further imports and further defines — repeat.
+//!   2. look every name up in the macro registry (`ctx.declOf`, populated by ParseTask for
+//!      every file — a macro is registered at PARSE, before anything can ask about it);
+//!   3. substitute each macro's body (params → the use's argument ASTs);
+//!   4. a substituted body may name further imports and further macros — repeat.
 //! Everything downstream (RefScan's name enumeration, FetchTask's kind checks on alias targets
-//! and `where` guards, Elab) therefore never meets a define. FetchTask reaching a `.define`
+//! and `where` guards, Elab) therefore never meets a macro. FetchTask reaching a `.macro`
 //! decl is the invariant violated (diagnosed: "expands where used; cannot be named here").
 //!
 //! The parsed AST is NEVER mutated (queries/fmt show what the author wrote); the pass
 //! builds a new tree on the arena, sharing untouched subtrees.
 //!
-//! SUBSTITUTION IS HYGIENIC. A define's body is instantiated in the define's HOME context:
+//! SUBSTITUTION IS HYGIENIC. A macro's body is instantiated in the macro's HOME context:
 //!   - params → the caller's already-expanded argument ASTs, bound SIMULTANEOUSLY (a param's
 //!     arg is never re-scanned for another param's name — `define_no_capture`);
 //!   - the body's own binders are renamed to fresh `name#N` (never lexable, so no caller name
-//!     collides; a nested expansion of the same define gets distinct names);
+//!     collides; a nested expansion of the same macro gets distinct names);
 //!   - every free GLOBAL of the body resolves in the HOME file and is emitted as a `.symbol`
 //!     IDENTITY token (lexer.Token.Tag.symbol) — the substituted body means the same thing in
 //!     any file, and the ambient model still applies at elaboration;
 //!   - every emitted token is re-stamped at the USE SITE (a synthetic token: start == end), so
 //!     a diagnostic inside an expansion points at the use in the file being checked, not at an
-//!     offset in the define's home file.
+//!     offset in the macro's home file.
 //! At the ROOT (the consumer's own AST, depth 0) free globals stay NAME tokens — the read pass
 //! demands them as today — unless `symbolize_root` (an AST with no read pass of its own).
 //!
@@ -61,7 +61,7 @@ pub const Options = struct {
     /// elaborated by a throwaway Elab with no read pass of its own (a guarded oper's `requires`).
     symbolize_root: bool = false,
     /// the MODEL the AST will be elaborated under (a transfer): a source symbol the model maps
-    /// ONTO A DEFINE (`ctx.model_define_targets`) is expanded like a define — its body in the
+    /// ONTO A MACRO (`ctx.model_macro_targets`) is expanded like a macro — its body in the
     /// model's PARENT space (exact symbols, not subject to the model). `.universe` = none.
     model: Index = .universe,
     /// Where the expanded AST is allocated. Null = `ctx.arena` (durable, the default — used for
@@ -73,17 +73,17 @@ pub const Options = struct {
 };
 
 const MemoKey = struct { e: usize, env: usize };
-const DefineSite = struct { file: Index, name: StrId };
+const MacroSite = struct { file: Index, name: StrId };
 const Param = struct { name: StrId, arg: *const ast.Expr };
 
-/// The context a subtree is expanded IN: which file its free names resolve in, which define
+/// The context a subtree is expanded IN: which file its free names resolve in, which macro
 /// params are bound, whether globals symbolize, where its tokens are stamped.
 const Env = struct {
     file: Index,
     fid: Context.FileId,
     params: []const Param,
-    /// the define this env instantiates (cycle guard through `parent`); null at the root
-    def: ?DefineSite,
+    /// the macro this env instantiates (cycle guard through `parent`); null at the root
+    def: ?MacroSite,
     parent: ?*const Env,
     symbolize: bool,
     /// the use-site offset every token of an expansion is re-stamped at; null at the root
@@ -208,17 +208,17 @@ const Expander = struct {
     }
 
     const Resolved = union(enum) {
-        define: struct { site: DefineSite, fid: Context.FileId, decl: *const ast.Decl, exact: bool = false },
-        other, // a non-define (or nothing) — resolves through the ordinary identifier path
+        macro: struct { site: MacroSite, fid: Context.FileId, decl: *const ast.Decl, exact: bool = false },
+        other, // a non-macro (or nothing) — resolves through the ordinary identifier path
         pending, // a demand is outstanding; leave the name as written this run
     };
 
-    /// Is `tok` (resolved in `env`) a define — directly, through a chain of const/oper/pred
+    /// Is `tok` (resolved in `env`) a macro — directly, through a chain of const/oper/pred
     /// ALIASES ending on one (followed by name through the registry: identity by origin; a
     /// looping chain is cut by the bound), or — under a model — a source symbol the model maps
-    /// ONTO a define (a `.model_target` resolution: the body is the parent space's, exact)?
-    /// `--trace-facts` line for the define-resolution decisions — the ONE place a name is
-    /// classified define / alias / other, which is where a wrong "other" turns a guard into
+    /// ONTO a macro (a `.model_target` resolution: the body is the parent space's, exact)?
+    /// `--trace-facts` line for the macro-resolution decisions — the ONE place a name is
+    /// classified macro / alias / other, which is where a wrong "other" turns a guard into
     /// an opaque identifier demand. Buffered like every other trace line.
     fn trace(self: *Expander, comptime fmt: []const u8, args: anytype) void {
         if (!self.ctx.verify.trace_facts) return;
@@ -226,8 +226,8 @@ const Expander = struct {
         self.ctx.traceLine(line);
     }
 
-    fn resolveDefine(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
-        const direct = try self.resolveDeclDefine(env, tok);
+    fn resolveMacro(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
+        const direct = try self.resolveDeclMacro(env, tok);
         if (direct != .other) return direct;
         // model-mapped: only for names the MODEL applies to (a parent-space body is exact), and
         // only for names the registry knows as SYMBOLS (const/oper/pred, local or alias) — a fact
@@ -243,13 +243,13 @@ const Expander = struct {
         // the name must resolve (demanded here) and the model is asked BY THAT NAME, in the
         // namespace it resolves in — a sibling spelling of the same entity is a different key.
         const g = (try self.demandGlobalNamed(env, tok)) orelse return if (self.blocker != null) .pending else .other;
-        const d = self.ctx.modelDefineTarget(self.opts.model, g.ns, tok.name) orelse return .other;
+        const d = self.ctx.modelMacroTarget(self.opts.model, g.ns, tok.name) orelse return .other;
         const fid = self.ctx.fileOf(d.file) orelse return .other;
         const def_decl = self.ctx.declOf(fid, d.name) orelse return .other;
-        return .{ .define = .{ .site = .{ .file = d.file, .name = d.name }, .fid = fid, .decl = def_decl, .exact = true } };
+        return .{ .macro = .{ .site = .{ .file = d.file, .name = d.name }, .fid = fid, .decl = def_decl, .exact = true } };
     }
 
-    fn resolveDeclDefine(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
+    fn resolveDeclMacro(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Resolved {
         var target = (try self.targetOf(env, tok)) orelse {
             if (self.blocker == null) self.trace("'{s}': target unresolvable, no blocker -> other", .{self.text(tok.name)}) else self.trace("'{s}': target pending on task#{d}", .{ self.text(tok.name), @intFromEnum(self.blocker.?) });
             return if (self.blocker != null) .pending else .other;
@@ -262,9 +262,9 @@ const Expander = struct {
                 return .other;
             };
             const alias: ast.Alias = switch (decl.*) {
-                .define => {
-                    self.trace("'{s}': define in file#{d} (hop {d})", .{ self.text(name), @intFromEnum(target.fid), hops });
-                    return .{ .define = .{ .site = .{ .file = target.file, .name = name }, .fid = target.fid, .decl = decl } };
+                .macro => {
+                    self.trace("'{s}': macro in file#{d} (hop {d})", .{ self.text(name), @intFromEnum(target.fid), hops });
+                    return .{ .macro = .{ .site = .{ .file = target.file, .name = name }, .fid = target.fid, .decl = decl } };
                 },
                 .constant => |c| switch (c) {
                     .alias => |a| a,
@@ -349,8 +349,8 @@ const Expander = struct {
 
     /// A stamped SYMBOL token (lexer.Token.Tag.symbol). EXACT env: the resolved Index itself,
     /// qualifier `.universe` — final, no model applies. Otherwise the NAME as written with the
-    /// NAMESPACE it resolved in as the qualifier: hygiene (a define body's global resolves in
-    /// the define's own file, not the use site) without losing the spelling, which is what a
+    /// NAMESPACE it resolved in as the qualifier: hygiene (a macro body's global resolves in
+    /// the macro's own file, not the use site) without losing the spelling, which is what a
     /// model interprets — the elaborator asks for `(ns, name)` under its model, as it would for
     /// a name written in the proof (`Elab.resolveSymbolTok`).
     fn symTok(env: *const Env, tok: Token, g: Global) Token {
@@ -379,7 +379,7 @@ const Expander = struct {
             i -= 1;
             if (self.scope.items[i].name == name) return self.scope.items[i].fresh;
         }
-        // root locals are only visible at the root (a define body sees no caller local).
+        // root locals are only visible at the root (a macro body sees no caller local).
         if (env.parent != null) return null;
         for (self.locals.items) |l| if (l == name) return name;
         for (self.opts.scope) |s| if (s == name) return name;
@@ -387,10 +387,10 @@ const Expander = struct {
     }
 
     /// A BINDER-GUARD token: like `globalTok`, but never symbolizes a name whose
-    /// define-resolution is outstanding OR is a define — symbolizing demands it as an
-    /// IDENTIFIER, and a define is a misuse there (FetchTask's `.define` arm). The guard
-    /// desugaring (`desugarDefineGuards`) is what handles a RESOLVED define; a guard reaching
-    /// here as `.define` means the resolution FLIPPED within this pass: it was pending when
+    /// macro-resolution is outstanding OR is a macro — symbolizing demands it as an
+    /// IDENTIFIER, and a macro is a misuse there (FetchTask's `.macro` arm). The guard
+    /// desugaring (`desugarMacroGuards`) is what handles a RESOLVED macro; a guard reaching
+    /// here as `.macro` means the resolution FLIPPED within this pass: it was pending when
     /// the quantifier was classified (the desugaring left it alone, blocker recorded) and
     /// another worker finished the parse/fetch before this binder was rebuilt. The pass is
     /// being redone from the AST regardless (`finish` suspends on the blocker), so leave the
@@ -398,15 +398,15 @@ const Expander = struct {
     /// change mid-pass and this arm is unreachable — `define_guard_nested.b4m` at `-j8` is
     /// the repro (was ~1 in 15 runs).
     fn guardTok(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Token {
-        if (tok.tag != .symbol) switch (try self.resolveDefine(env, tok)) {
-            .pending, .define => return stamp(env, tok),
+        if (tok.tag != .symbol) switch (try self.resolveMacro(env, tok)) {
+            .pending, .macro => return stamp(env, tok),
             .other => {},
         };
         return self.globalTok(env, tok);
     }
 
     /// A GLOBAL-position token (a callee, a sort, a guard, a bare/qualified name that is no
-    /// local/param/define): symbolized when the env demands it, else copied (re-stamped).
+    /// local/param/macro): symbolized when the env demands it, else copied (re-stamped).
     fn globalTok(self: *Expander, env: *const Env, tok: Token) Allocator.Error!Token {
         if (tok.tag == .symbol) return tok;
         if (!env.symbolize) return stamp(env, tok);
@@ -496,14 +496,14 @@ const Expander = struct {
                     try work.append(a, .{ .expand = .{ .e = n.operand, .env = x.env } });
                 },
                 .quant, .lambda => {
-                    // INLINE `where` over a DEFINE'd guard (`forall x: Nat where isBig; B`): the
+                    // INLINE `where` over a MACRO'd guard (`forall x: Nat where isBig; B`): the
                     // guard is a predicate MACRO, so the binder desugars to its meaning — one
                     // single-binder quantifier per binder, the guard's call as the body's
                     // antecedent (∀: `isBig(x) -> B`) / conjunct (∃: `isBig(x) and B`) — and the
                     // rewritten node is expanded like any other (the call expands). Matches the
                     // kernel's guarded-∀ shape (`∀x; guard(x) -> …`, one binder at a time). An
                     // opaque guard stays a binder guard (the elaborator relativizes it).
-                    if (x.e.* == .quant) if (try self.desugarDefineGuards(x.env, x.e.quant)) |rewritten| {
+                    if (x.e.* == .quant) if (try self.desugarMacroGuards(x.env, x.e.quant)) |rewritten| {
                         try work.append(a, .{ .expand = .{ .e = rewritten, .env = x.env } });
                         continue;
                     };
@@ -531,10 +531,10 @@ const Expander = struct {
                         } else .{
                             .name = nameTok(x.env, b.name, fresh_name),
                             .sort = try self.globalTok(x.env, b.sort),
-                            // a binder GUARD naming a define is desugared away above; one that
+                            // a binder GUARD naming a macro is desugared away above; one that
                             // survives here is an opaque predicate, so symbolize it — unless its
                             // resolution is still PENDING, in which case leave the name as
-                            // written (the expression is redone) rather than demanding a define as an
+                            // written (the expression is redone) rather than demanding a macro as an
                             // identifier. `guardTok` makes that distinction.
                             .guard = if (b.guard) |g| try self.guardTok(x.env, g) else null,
                         };
@@ -575,17 +575,17 @@ const Expander = struct {
         return results.items[0];
     }
 
-    /// If any binder of `q` carries a DEFINE'd guard, the desugared quantifier (see the `.quant`
+    /// If any binder of `q` carries a MACRO'd guard, the desugared quantifier (see the `.quant`
     /// arm); else null. A guard whose resolution is pending is treated as opaque this run (the
     /// resume re-expands from the parsed AST).
-    fn desugarDefineGuards(self: *Expander, env: *const Env, q: @FieldType(ast.Expr, "quant")) Allocator.Error!?*const ast.Expr {
+    fn desugarMacroGuards(self: *Expander, env: *const Env, q: @FieldType(ast.Expr, "quant")) Allocator.Error!?*const ast.Expr {
         var any = false;
-        for (q.binders) |b| if (b.guard) |g| switch (try self.resolveDefine(env, g)) {
-            .define => any = true,
+        for (q.binders) |b| if (b.guard) |g| switch (try self.resolveMacro(env, g)) {
+            .macro => any = true,
             // PENDING: a demand is outstanding (an alias hop needs its import). Leave the
             // quantifier alone — `finish` suspends and the whole pass re-runs — rather than
-            // reading it as "not a define" and leaving an opaque binder guard, which would
-            // then be demanded as an IDENTIFIER (and a define is never one).
+            // reading it as "not a macro" and leaving an opaque binder guard, which would
+            // then be demanded as an IDENTIFIER (and a macro is never one).
             .pending => return null,
             .other => {},
         };
@@ -597,7 +597,7 @@ const Expander = struct {
             const b = q.binders[i];
             const nb = try self.arena.alloc(ast.Binder, 1);
             nb[0] = b;
-            if (b.guard) |g| if ((try self.resolveDefine(env, g)) == .define) {
+            if (b.guard) |g| if ((try self.resolveMacro(env, g)) == .macro) {
                 // (resolution settled above: a PENDING guard returned early.)
                 const arg = try self.box(.{ .name = b.name });
                 const args = try self.arena.alloc(*const ast.Expr, 1);
@@ -612,8 +612,8 @@ const Expander = struct {
         return body;
     }
 
-    /// A NAME position. A define param → its bound arg; a binder → its (renamed) token; a
-    /// nullary define → its body (pushed for expansion in the define's env — NULL here, the
+    /// A NAME position. A macro param → its bound arg; a binder → its (renamed) token; a
+    /// nullary macro → its body (pushed for expansion in the macro's env — NULL here, the
     /// body frame produces the result in this leaf's place); a global → symbolized or copied.
     fn leaf(self: *Expander, env: *const Env, e: *const ast.Expr, tok: Token, work: *std.ArrayList(Frame), a: Allocator) Allocator.Error!?*const ast.Expr {
         if (tok.tag == .symbol) return e;
@@ -624,16 +624,16 @@ const Expander = struct {
                 return self.box(.{ .name = nameTok(env, tok, fresh_name) });
             }
         }
-        switch (try self.resolveDefine(env, tok)) {
-            .define => |d| {
-                const def = d.decl.define;
+        switch (try self.resolveMacro(env, tok)) {
+            .macro => |d| {
+                const def = d.decl.macro;
                 if (def.params.len != 0) {
-                    try self.fail(env.loc orelse tok.start, "'{s}' is a define with {d} parameter(s); apply it: {s}(…)", .{ self.text(tok.name), def.params.len, self.text(tok.name) });
+                    try self.fail(env.loc orelse tok.start, "'{s}' is a macro with {d} parameter(s); apply it: {s}(…)", .{ self.text(tok.name), def.params.len, self.text(tok.name) });
                     return e;
                 }
                 const inner = try self.instantiate(env, d.site, d.fid, def, tok, &.{}, &.{}, d.exact);
                 if (inner) |ienv| {
-                    // the body expands in the define's env; its result lands in this leaf's place.
+                    // the body expands in the macro's env; its result lands in this leaf's place.
                     try work.append(a, .{ .expand = .{ .e = def.value, .env = ienv } });
                     return null;
                 }
@@ -647,28 +647,28 @@ const Expander = struct {
         return self.box(.{ .name = t });
     }
 
-    /// A CALL, its args already expanded. A define callee → its body instantiated at the args
+    /// A CALL, its args already expanded. A macro callee → its body instantiated at the args
     /// (pushed for expansion); a param callee is a misuse; a global callee symbolizes/copies.
     fn rebuildCall(self: *Expander, env: *const Env, c: ast.Expr.Call, args: []const *const ast.Expr, work: *std.ArrayList(Frame), results: *std.ArrayList(*const ast.Expr), a: Allocator) Allocator.Error!void {
         const tok = c.callee;
         if (tok.tag != .symbol and tok.qualifier == Index.none) {
             for (env.params) |p| if (p.name == tok.name) {
-                try self.fail(env.loc orelse tok.start, "define parameter '{s}' is not callable", .{self.text(tok.name)});
+                try self.fail(env.loc orelse tok.start, "macro parameter '{s}' is not callable", .{self.text(tok.name)});
                 return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } }));
             };
             if (self.local(env, tok.name)) |fresh_name| {
                 return results.append(a, try self.box(.{ .call = .{ .callee = nameTok(env, tok, fresh_name), .args = args } }));
             }
         }
-        if (tok.tag != .symbol) switch (try self.resolveDefine(env, tok)) {
+        if (tok.tag != .symbol) switch (try self.resolveMacro(env, tok)) {
             // PENDING: a demand is outstanding (an alias hop needs its import fetched, say).
             // Leave the call as written — `finish` suspends and the whole pass re-runs — and
             // do NOT fall through to `globalTok`: symbolizing would demand this name as an
-            // IDENTIFIER, and if it resolves to a define that demand is a misuse (FetchTask's
-            // `.define` arm), diagnosed against another file's offsets.
+            // IDENTIFIER, and if it resolves to a macro that demand is a misuse (FetchTask's
+            // `.macro` arm), diagnosed against another file's offsets.
             .pending => return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } })),
-            .define => |d| {
-                const def = d.decl.define;
+            .macro => |d| {
+                const def = d.decl.macro;
                 if (def.params.len != args.len) {
                     try self.fail(env.loc orelse tok.start, "'{s}' expects {d} argument(s), got {d}", .{ self.text(tok.name), def.params.len, args.len });
                     return results.append(a, try self.box(.{ .call = .{ .callee = stamp(env, tok), .args = args } }));
@@ -687,17 +687,17 @@ const Expander = struct {
         try results.append(a, try self.box(.{ .call = .{ .callee = callee, .args = args } }));
     }
 
-    /// Build the env a define's body expands in: params bound to `args` (simultaneously — the
+    /// Build the env a macro's body expands in: params bound to `args` (simultaneously — the
     /// map is consulted per name, args are never re-scanned), home file, symbolizing, tokens
     /// stamped at the use site. Null after a diagnosed misuse (cycle) or a pending demand
     /// the alias-shape lint needs.
-    fn instantiate(self: *Expander, env: *const Env, site: DefineSite, fid: Context.FileId, def: anytype, use: Token, params: []const Token, args: []const *const ast.Expr, exact: bool) Allocator.Error!?*const Env {
+    fn instantiate(self: *Expander, env: *const Env, site: MacroSite, fid: Context.FileId, def: anytype, use: Token, params: []const Token, args: []const *const ast.Expr, exact: bool) Allocator.Error!?*const Env {
         const use_loc = env.loc orelse use.start;
-        // cycle guard: the define is already being instantiated up the chain.
+        // cycle guard: the macro is already being instantiated up the chain.
         var cur: ?*const Env = env;
         while (cur) |c| : (cur = c.parent) {
             if (c.def) |d| if (d.file == site.file and d.name == site.name) {
-                try self.fail(use_loc, "cyclic define '{s}'", .{self.text(site.name)});
+                try self.fail(use_loc, "cyclic macro '{s}'", .{self.text(site.name)});
                 return null;
             };
         }
@@ -710,13 +710,13 @@ const Expander = struct {
         return ienv;
     }
 
-    /// A define that merely FORWARDS an opaque symbol — `define f(p1, …, pn) = ns.g(p1, …, pn)`
-    /// (each arg the same-position param, nothing else) or `define X = ns.C` — is an ALIAS
+    /// A macro that merely FORWARDS an opaque symbol — `macro f(p1, …, pn) = ns.g(p1, …, pn)`
+    /// (each arg the same-position param, nothing else) or `macro X = ns.C` — is an ALIAS
     /// written as a macro: an alias binds the local name to the origin's identity (`pred f =
-    /// ns.g`, keeping its KIND for downstream aliases); a define is a substitution with no
-    /// identity of its own. Hard error unless --draft; diagnosed once per define, at its first
-    /// use. Forwarding another DEFINE is left alone (there is no alias form for a macro).
-    fn lintAliasShaped(self: *Expander, ienv: *const Env, site: DefineSite, def: anytype, use_loc: u32) Allocator.Error!void {
+    /// ns.g`, keeping its KIND for downstream aliases); a macro is a substitution with no
+    /// identity of its own. Hard error unless --draft; diagnosed once per macro, at its first
+    /// use. Forwarding another MACRO is left alone (there is no alias form for a macro).
+    fn lintAliasShaped(self: *Expander, ienv: *const Env, site: MacroSite, def: anytype, use_loc: u32) Allocator.Error!void {
         if (self.ctx.verify.draft) return;
         const callee: Token = switch (def.value.*) {
             .name => |tok| if (def.params.len == 0) tok else return,
@@ -732,8 +732,8 @@ const Expander = struct {
         };
         for (def.params) |param| if (callee.qualifier == Index.none and callee.name == param.name) return;
         if (self.ctx.expandAlreadyLinted(.{ .file = site.file, .name = site.name })) return;
-        switch (try self.resolveDefine(ienv, callee)) {
-            .define, .pending => return, // forwards a define / not resolvable yet — no verdict
+        switch (try self.resolveMacro(ienv, callee)) {
+            .macro, .pending => return, // forwards a macro / not resolvable yet — no verdict
             .other => {},
         }
         const target = (try self.demandGlobal(ienv, callee)) orelse return;
@@ -748,7 +748,7 @@ const Expander = struct {
             try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ self.text(callee.qualifier), self.text(callee.name) })
         else
             self.text(callee.name);
-        try self.fail(use_loc, "define '{s}' only forwards '{s}' — it is an alias, not a macro; write `{s} {s} = {s}` (--draft allows)", .{ self.text(site.name), cname, keyword, self.text(site.name), cname });
+        try self.fail(use_loc, "macro '{s}' only forwards '{s}' — it is an alias, not a macro; write `{s} {s} = {s}` (--draft allows)", .{ self.text(site.name), cname, keyword, self.text(site.name), cname });
     }
 
     // -- the steps machine -----------------------------------------------------------
@@ -980,7 +980,7 @@ pub fn expandProofResumable(slot: *?*Resumable, ctx: *Context, h: *Engine.Handle
     return r.outcome();
 }
 
-/// A pass's result: `ready` (the define-free AST), `suspended` (a demand was racked and
+/// A pass's result: `ready` (the macro-free AST), `suspended` (a demand was racked and
 /// `h.suspendOn` set — return; the consumer re-runs on resume), or `failed` (a misuse was
 /// diagnosed — no publish).
 pub fn Outcome(comptime T: type) type {
@@ -1009,8 +1009,8 @@ pub fn expandFormula(ctx: *Context, h: *Engine.Handle, file: Index, e: *const as
 /// and resolved, so no demand can arise; null means one did anyway (or a misuse was diagnosed),
 /// and the caller treats the formula as uncomparable rather than inventing a verdict.
 ///
-/// Without this a `define` in the statement reaches the elaborator unexpanded and dies as an
-/// `unknown identifier` — the define registry is read HERE, never by Elab.
+/// Without this a `macro` in the statement reaches the elaborator unexpanded and dies as an
+/// `unknown identifier` — the macro registry is read HERE, never by Elab.
 pub fn expandStatedFormula(ctx: *Context, file: Index, e: *const ast.Expr, opts: Options) Allocator.Error!?*const ast.Expr {
     var x = (try init(ctx, null, file, opts)) orelse return e;
     const env = x.root();
