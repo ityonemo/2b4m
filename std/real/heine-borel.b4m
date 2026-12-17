@@ -4,469 +4,1239 @@
 // `std/real/bolzano-weierstrass.b4m`: the same completeness, expressed about COVERS rather than
 // about sequences, and the form every "finitely many of these suffice" argument reads.
 //
-// ===============================================================================================
-// UNFINISHED — PENDING A TOPOLOGY THEORY.
+// ℝ's point sets, its open sets and its covers are `std/real/metric/compact.b4m`'s at the
+// distance `|x - y|`, so what that file proves of covers holds here. A `RealSet` is opaque: it
+// is known by its members, and the theorem is about any set whose members are those of `[a, b]`.
 //
-// What is here is the cover vocabulary and the two monotonicity facts the bisection needs. The
-// theorem itself is NOT proved, and the remaining work is deliberately not started, because the
-// blocker is the STATEMENT rather than the proof.
-//
-// The proof needs no topology: the midpoint ordering is ℝ arithmetic; the recursive
-// interval choice is two mutually recursive `oper`s; the widths vanish by
-// `std/real/sequence/limit.b4m`'s `aLimitFixedByAFactorIsZero`, since halving fixes the limit by
-// a factor; the contradiction at the shared point reads `isOpen` exactly once, for a ball, which
-// `std/real/metric/open.b4m` already supplies. None of that wants topology.
-//
-// WHAT WANTS TOPOLOGY IS THE STATEMENT. A cover is properly a SET of open sets: a
-// `std/collection.b4m` `Collection`, whose union is `bigUnion`. The `Family` + `inMember`
-// encoding below is an ℕ-indexed family whose membership is given as a relation; it does not
-// recover the uncountable case, so the theorem belongs over a collection of sets of ℝ's points,
-// not over this encoding.
-// ===============================================================================================
-//
-// A COVER IS AN ℕ-INDEXED FAMILY of open sets, and a SUBCOVER IS A BOUND on the index: the
-// family's first `n` members already cover — only finitely many members are consulted. This is
-// the encoding described above.
-//
-// THE PROOF WOULD BE BISECTION, which is why this lives in `std/real/` rather than at the metric
-// layer: halving an interval needs ℝ's arithmetic, and the nested intervals it produces need ℝ's
-// completeness. `std/real/nested.b4m` supplies the shared point.
+// The proof is an instance of `aLocalPropertyHoldsOnTheInterval`: "finitely many members of the
+// cover reach every point of `[low, high]`" joins across a shared endpoint, by joining the two
+// lists, and holds near each point, where one open member contains a ball.
 
 theory peano <<< "std/peano.b4m"
-theory ordering <<< "std/peano/ordering.b4m"
 theory real <<< "std/real.b4m"
+theory metric <<< "std/real/metric.b4m"
+theory open <<< "std/real/metric/open.b4m"
+theory compact <<< "std/real/metric/compact.b4m"
 
 sort Nat = peano.Nat
-
-pred lessThanNat = peano.lessThan
-pred lessOrEqualNat = peano.lessOrEqual
-
 sort Real = real.Real
 
+// sets of reals, collections of them, and the sequences that list some of them
+
+sort RealSet
+sort Collection
+sort RealSetSeq
+
+const ZERO_NAT = peano.ZERO
+const ZERO = real.ZERO
+
+oper succNat = peano.succ
+oper addNat = peano.add
+oper add = real.add
+oper sub = real.sub
+oper abs = real.abs
+oper at(s: RealSetSeq, i: Nat) => RealSet
+
+pred lessThanNat = peano.lessThan
+pred lessThan = real.lessThan
 pred lessOrEqual = real.lessOrEqual
+pred member(x: Real, A: RealSet)
+pred inCollection(A: RealSet, X: Collection)
 
-// -- the vocabulary -----------------------------------------------------------------------------
+// every member of `A` has an interval round it inside `A`
 
-// A FAMILY of point sets, indexed by ℕ. `inMember(f, i, x)` says `x` lies in the family's i-th
-// set — the family is given by its membership relation rather than by a set sort, because that
-// is all a covering argument reads and it avoids a second set theory here.
-
-sort Family
-
-pred inMember(f: Family, i: Nat, x: Real)
-
-// `coversInterval(f, n, a, b)`: the family's members below index `n` together cover `[a, b]`.
-// With `n` unbounded this is "the family covers"; with `n` a specific bound it is a FINITE
-// subcover, since only finitely many members are consulted.
-
-pred coversInterval(f: Family, n: Nat, a: Real, b: Real)
-
-axiom definitionOfCoversInterval:
-  forall f: Family; forall n: Nat; forall a, b: Real;
-    coversInterval(f, n, a, b) iff
+pred isOpen(A: RealSet):
+  isOpen(A) iff
     (forall x: Real;
-       lessOrEqual(a, x) ->
-       lessOrEqual(x, b) ->
-       exists i: Nat; lessThanNat(i, n) and inMember(f, i, x))
+       member(x, A) ->
+       exists r: Real;
+         lessThan(ZERO, r) and (forall y: Real; lessThan(abs(sub(y, x)), r) -> member(y, A))).
+
+// the entries of `s` below `n` are all members of `X`
+
+pred listedIn(s: RealSetSeq, n: Nat, X: Collection):
+  listedIn(s, n, X) iff (forall i: Nat; lessThanNat(i, n) -> inCollection(at(s, i), X)).
+
+// some entry of `s` below `n` contains `x`
+
+pred reachedBy(x: Real, s: RealSetSeq, n: Nat):
+  reachedBy(x, s, n) iff (exists i: Nat; lessThanNat(i, n) and member(x, at(s, i))).
+
+// every member of `X` is open, and every point of `K` lies in one
+
+pred isOpenCover(X: Collection, K: RealSet):
+  isOpenCover(X, K) iff
+    ((forall A: RealSet; inCollection(A, X) -> isOpen(A)) and
+     (forall x: Real; member(x, K) -> exists A: RealSet; inCollection(A, X) and member(x, A))).
+
+// finitely many members of `X` already cover `K`
+
+pred hasFiniteSubcover(X: Collection, K: RealSet):
+  hasFiniteSubcover(X, K) iff
+    (exists s: RealSetSeq; exists n: Nat;
+       listedIn(s, n, X) and (forall x: Real; member(x, K) -> reachedBy(x, s, n))).
+pred isCompact(K: RealSet):
+  isCompact(K) iff (forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K)).
+
+// the distance the model below maps; ℝ names no distance symbol, so each model of the metric layer
+// spells it as this abbreviation
+define dist(x, y) = abs(sub(x, y))
+
+axiom sequenceFromSpec(spec(Nat, RealSet)):
+  (forall i: Nat; exists A: RealSet; spec(i, A) and (forall A2: RealSet; spec(i, A2) -> A = A2)) ->
+  (exists s: RealSetSeq; forall i: Nat; spec(i, at(s, i)))
 
 // What this file proves:
 
-intheory twoFiniteSubcoversCombine
+intheory heineBorelTheorem
 
-// -- monotonicity in the bound ------------------------------------------------------------------
+// ℝ's sets, open sets and covers are the metric layer's at the distance `|x - y|`.
+model RealHasCompactSets {
+  metric.Point: Real
+  metric.dist: dist
+  open.PointSet: RealSet
+  open.member: member
+  open.isOpen: isOpen
+  open.definitionOfIsOpen <- definitionOfIsOpen
+  compact.Collection: Collection
+  compact.PointSetSeq: RealSetSeq
+  compact.at: at
+  compact.inCollection: inCollection
+  compact.listedIn <- listedIn
+  compact.reachedBy <- reachedBy
+  compact.isOpenCover <- isOpenCover
+  compact.hasFiniteSubcover <- hasFiniteSubcover
+  compact.isCompact <- isCompact
+  compact.sequenceFromSpec <- sequenceFromSpec
+}
 
-// A WIDER BOUND STILL COVERS: consulting more members cannot uncover a point. The direction
-// every combination step needs.
-lemma aWiderBoundStillCovers:
-  forall f: Family; forall n, m: Nat; forall a, b: Real;
-    coversInterval(f, n, a, b) -> lessOrEqualNat(n, m) -> coversInterval(f, m, a, b)
+// OPENNESS IS THE METRIC LAYER'S, at the distance `|x - y|`.
+lemma definitionOfIsOpen:
+  forall A: RealSet;
+    isOpen(A) iff
+    (forall p: Real;
+       member(p, A) ->
+       exists r: Real;
+         lessThan(ZERO, r) and (forall z: Real; lessThan(dist(z, p), r) -> member(z, A)))
 proof
-  @what-covering-means |
-    forall g: Family; forall k: Nat; forall x, y: Real;
-      coversInterval(g, k, x, y) iff
-      (forall z: Real;
-         lessOrEqual(x, z) ->
-         lessOrEqual(z, y) ->
-         exists i: Nat; lessThanNat(i, k) and inMember(g, i, z))
-    [by cite definitionOfCoversInterval]
-  @below-then-at-most-is-below |
-    forall i, k, m2: Nat; lessThanNat(i, k) -> lessOrEqualNat(k, m2) -> lessThanNat(i, m2)
-    [using import(peano) lessThanThenLessOrEqual]
-  @generalize-f |
-    fix f: Family {
-      @generalize-n |
-        fix n: Nat {
-          @generalize-m |
-            fix m: Nat {
-              @generalize-a |
-                fix a: Real {
-                  @generalize-b |
-                    fix b: Real {
-                      @given-covers |
-                        assume coversInterval(f, n, a, b) {
-                          @given-wider |
-                            assume lessOrEqualNat(n, m) {
-                              @it-covers |
-                                coversInterval(f, n, a, b)
-                                [by hypothesis given-covers]
-                              @it-is-wider |
-                                lessOrEqualNat(n, m)
-                                [by hypothesis given-wider]
-                              @the-narrow-criterion |
-                                coversInterval(f, n, a, b) iff
-                                (forall z: Real;
-                                   lessOrEqual(a, z) ->
-                                   lessOrEqual(z, b) ->
-                                   exists i: Nat; lessThanNat(i, n) and inMember(f, i, z))
-                                [using specialize what-covering-means(f, n, a, b)]
-                              @every-point-has-a-narrow-member |
-                                forall z: Real;
-                                  lessOrEqual(a, z) ->
-                                  lessOrEqual(z, b) ->
-                                  exists i: Nat; lessThanNat(i, n) and inMember(f, i, z)
-                                [using tautology the-narrow-criterion it-covers]
-                              @every-point-has-a-wide-member |
-                                forall z: Real;
-                                  lessOrEqual(a, z) ->
-                                  lessOrEqual(z, b) ->
-                                  exists i: Nat; lessThanNat(i, m) and inMember(f, i, z)
-                                [by generalize at-every-point]
-                              @at-every-point |
-                                fix z: Real {
-                                  @given-above-a |
-                                    assume lessOrEqual(a, z) {
-                                      @given-below-b |
-                                        assume lessOrEqual(z, b) {
-                                          @above-a |
-                                            lessOrEqual(a, z)
-                                            [by hypothesis given-above-a]
-                                          @below-b |
-                                            lessOrEqual(z, b)
-                                            [by hypothesis given-below-b]
-                                          @a-narrow-member-exists |
-                                            exists i: Nat; lessThanNat(i, n) and inMember(f, i, z)
-                                            [using specialize every-point-has-a-narrow-member(z) above-a
-                                              below-b]
-                                          @conclusion-a-wide-member |
-                                            exists i: Nat; lessThanNat(i, m) and inMember(f, i, z)
-                                            [by unpacked with-the-narrow-member]
-                                          @with-the-narrow-member |
-                                            unpack i0: Nat from a-narrow-member-exists {
-                                              @the-member-facts |
-                                                lessThanNat(i0, n) and inMember(f, i0, z)
-                                                [by hypothesis with-the-narrow-member]
-                                              @it-is-below-n |
-                                                lessThanNat(i0, n)
-                                                [by and_lhs the-member-facts]
-                                              @it-contains-the-point |
-                                                inMember(f, i0, z)
-                                                [by and_rhs the-member-facts]
-                                              @it-is-below-m |
-                                                lessThanNat(i0, m)
-                                                [using specialize below-then-at-most-is-below(i0, n, m)
-                                                  it-is-below-n it-is-wider]
-                                              @both-halves |
-                                                lessThanNat(i0, m) and inMember(f, i0, z)
-                                                [by both it-is-below-m it-contains-the-point]
-                                              @conclusion-with-the-member |
-                                                exists i: Nat; lessThanNat(i, m) and inMember(f, i, z)
-                                                [by witness(i0) both-halves]
-                                            }
-                                        }
-                                      @conclusion-below-b |
-                                        lessOrEqual(z, b) ->
-                                        exists i: Nat; lessThanNat(i, m) and inMember(f, i, z)
-                                        [by discharge given-below-b]
-                                    }
-                                  @conclusion-at-this-point |
-                                    lessOrEqual(a, z) ->
-                                    lessOrEqual(z, b) ->
-                                    exists i: Nat; lessThanNat(i, m) and inMember(f, i, z)
-                                    [by discharge given-above-a]
-                                }
-                              @the-wide-criterion |
-                                coversInterval(f, m, a, b) iff
-                                (forall z: Real;
-                                   lessOrEqual(a, z) ->
-                                   lessOrEqual(z, b) ->
-                                   exists i: Nat; lessThanNat(i, m) and inMember(f, i, z))
-                                [using specialize what-covering-means(f, m, a, b)]
-                              @conclusion-it-covers-wider |
-                                coversInterval(f, m, a, b)
-                                [using tautology the-wide-criterion every-point-has-a-wide-member]
-                            }
-                          @conclusion-given-wider |
-                            lessOrEqualNat(n, m) -> coversInterval(f, m, a, b)
-                            [by discharge given-wider]
-                        }
-                      @conclusion-at-b |
-                        coversInterval(f, n, a, b) ->
-                        lessOrEqualNat(n, m) ->
-                        coversInterval(f, m, a, b)
-                        [by discharge given-covers]
-                    }
-                  @discharge-b |
-                    forall b: Real;
-                      coversInterval(f, n, a, b) ->
-                      lessOrEqualNat(n, m) ->
-                      coversInterval(f, m, a, b)
-                    [by generalize generalize-b]
-                }
-              @discharge-a |
-                forall a, b: Real;
-                  coversInterval(f, n, a, b) -> lessOrEqualNat(n, m) -> coversInterval(f, m, a, b)
-                [by generalize generalize-a]
-            }
-          @discharge-m |
-            forall m: Nat; forall a, b: Real;
-              coversInterval(f, n, a, b) -> lessOrEqualNat(n, m) -> coversInterval(f, m, a, b)
-            [by generalize generalize-m]
-        }
-      @discharge-n |
-        forall n, m: Nat; forall a, b: Real;
-          coversInterval(f, n, a, b) -> lessOrEqualNat(n, m) -> coversInterval(f, m, a, b)
-        [by generalize generalize-n]
-    }
   @conclusion |
-    forall f: Family; forall n, m: Nat; forall a, b: Real;
-      coversInterval(f, n, a, b) -> lessOrEqualNat(n, m) -> coversInterval(f, m, a, b)
-    [by generalize generalize-f]
+    forall A: RealSet;
+      isOpen(A) iff
+      (forall p: Real;
+         member(p, A) ->
+         exists r: Real;
+           lessThan(ZERO, r) and (forall z: Real; lessThan(dist(z, p), r) -> member(z, A)))
+    [by definition isOpen]
 qed
 
-// -- combining subcovers ------------------------------------------------------------------------
-
-// TWO FINITE SUBCOVERS COMBINE. If the family's first `n` members cover `[a, mid]` and its first
-// `m` cover `[mid, b]`, then its first `max(n, m)` cover `[a, b]`. This is the step the bisection
-// contradiction turns on: if BOTH halves had finite subcovers, so would the whole.
-//
-// A point of `[a, b]` lies in `[a, mid]` or in `[mid, b]` by the order's totality at `mid`, and each
-// subcover widens to the maximum by `aWiderBoundStillCovers`.
-theorem twoFiniteSubcoversCombine:
-  forall f: Family; forall n, m: Nat; forall a, mid, b: Real;
-    coversInterval(f, n, a, mid) ->
-    coversInterval(f, m, mid, b) ->
-    coversInterval(f, ordering.max(n, m), a, b)
+// HEINE-BOREL: a cover of [a, b] by open sets has a finite subcover. "Finitely many members reach every
+// point of [low, high]" joins across a shared endpoint and holds near each point, inside one member's
+// ball, so the interval induction carries it to [a, b].
+theorem heineBorelTheorem:
+  forall K: RealSet; forall a, b: Real;
+    lessOrEqual(a, b) ->
+    (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) ->
+    isCompact(K)
 proof
-  @what-covering-means |
-    forall g: Family; forall k: Nat; forall x, y: Real;
-      coversInterval(g, k, x, y) iff
+  @two-lists-join |
+    forall X: Collection; forall s1, s2: RealSetSeq; forall n1, n2: Nat;
+      listedIn(s1, n1, X) ->
+      listedIn(s2, n2, X) ->
+      (exists s: RealSetSeq;
+         listedIn(s, addNat(n1, n2), X) and
+         (forall x: Real;
+            (reachedBy(x, s1, n1) or reachedBy(x, s2, n2)) -> reachedBy(x, s, addNat(n1, n2))))
+    [using model(RealHasCompactSets) compact.twoListsOfMembersJoin]
+  @a-member-is-a-list-of-one |
+    forall X: Collection; forall A: RealSet;
+      inCollection(A, X) ->
+      (exists s: RealSetSeq;
+         listedIn(s, succNat(ZERO_NAT), X) and
+         (forall z: Real; member(z, A) -> reachedBy(z, s, succNat(ZERO_NAT))))
+    [using model(RealHasCompactSets) compact.aMemberIsAListOfOne]
+  @compactness-means |
+    forall K: RealSet;
+      isCompact(K) iff (forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K))
+    [by definition isCompact]
+  @open-covering-means |
+    forall X: Collection; forall K: RealSet;
+      isOpenCover(X, K) iff
+      ((forall A: RealSet; inCollection(A, X) -> isOpen(A)) and
+       (forall x: Real; member(x, K) -> exists A: RealSet; inCollection(A, X) and member(x, A)))
+    [by definition isOpenCover]
+  @finite-subcovering-means |
+    forall X: Collection; forall K: RealSet;
+      hasFiniteSubcover(X, K) iff
+      (exists s: RealSetSeq; exists n: Nat;
+         listedIn(s, n, X) and (forall x: Real; member(x, K) -> reachedBy(x, s, n)))
+    [by definition hasFiniteSubcover]
+  @openness-means |
+    forall A: RealSet;
+      isOpen(A) iff
       (forall z: Real;
-         lessOrEqual(x, z) ->
-         lessOrEqual(z, y) ->
-         exists i: Nat; lessThanNat(i, k) and inMember(g, i, z))
-    [by cite definitionOfCoversInterval]
-  @a-wider-bound-still-covers |
-    forall g: Family; forall k, k2: Nat; forall x, y: Real;
-      coversInterval(g, k, x, y) -> lessOrEqualNat(k, k2) -> coversInterval(g, k2, x, y)
-    [by cite aWiderBoundStillCovers]
-  @max-dominates-the-left |
-    forall k, k2: Nat; lessOrEqualNat(k, ordering.max(k, k2))
-    [using import(peano) maxIsAtLeastTheLeft]
-  @max-dominates-the-right |
-    forall k, k2: Nat; lessOrEqualNat(k2, ordering.max(k, k2))
-    [using import(peano) maxIsAtLeastTheRight]
-  @either-side-of-mid |
+         member(z, A) ->
+         exists r: Real;
+           lessThan(ZERO, r) and (forall y: Real; lessThan(abs(sub(y, z)), r) -> member(y, A)))
+    [by definition isOpen]
+  @at-most-is-total |
     forall x, y: Real; lessOrEqual(x, y) or lessOrEqual(y, x)
     [using import(real) lessOrEqualTotal]
-  @generalize-f |
-    fix f: Family {
-      @generalize-n |
-        fix n: Nat {
-          @generalize-m |
-            fix m: Nat {
-              @generalize-a |
-                fix a: Real {
-                  @generalize-mid |
-                    fix mid: Real {
-                      @generalize-b |
-                        fix b: Real {
-                          @given-left-covered |
-                            assume coversInterval(f, n, a, mid) {
-                              @given-right-covered |
-                                assume coversInterval(f, m, mid, b) {
-                                  @the-left-is-covered |
-                                    coversInterval(f, n, a, mid)
-                                    [by hypothesis given-left-covered]
-                                  @the-right-is-covered |
-                                    coversInterval(f, m, mid, b)
-                                    [by hypothesis given-right-covered]
-                                  // both widen to the maximum
-                                  @n-is-under-the-max |
-                                    lessOrEqualNat(n, ordering.max(n, m))
-                                    [using specialize max-dominates-the-left(n, m)]
-                                  @m-is-under-the-max |
-                                    lessOrEqualNat(m, ordering.max(n, m))
-                                    [using specialize max-dominates-the-right(n, m)]
-                                  @the-left-is-covered-widely |
-                                    coversInterval(f, ordering.max(n, m), a, mid)
-                                    [using specialize a-wider-bound-still-covers(f, n,
-                                      ordering.max(n, m), a, mid) the-left-is-covered
-                                      n-is-under-the-max]
-                                  @the-right-is-covered-widely |
-                                    coversInterval(f, ordering.max(n, m), mid, b)
-                                    [using specialize a-wider-bound-still-covers(f, m,
-                                      ordering.max(n, m), mid, b) the-right-is-covered
-                                      m-is-under-the-max]
-                                  @the-left-criterion |
-                                    coversInterval(f, ordering.max(n, m), a, mid) iff
-                                    (forall z: Real;
-                                       lessOrEqual(a, z) ->
-                                       lessOrEqual(z, mid) ->
-                                       exists i: Nat;
-                                         lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z))
-                                    [using specialize what-covering-means(f, ordering.max(n, m), a,
-                                      mid)]
-                                  @the-right-criterion |
-                                    coversInterval(f, ordering.max(n, m), mid, b) iff
-                                    (forall z: Real;
-                                       lessOrEqual(mid, z) ->
-                                       lessOrEqual(z, b) ->
-                                       exists i: Nat;
-                                         lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z))
-                                    [using specialize what-covering-means(f, ordering.max(n, m),
-                                      mid, b)]
-                                  @the-left-points-are-covered |
-                                    forall z: Real;
-                                      lessOrEqual(a, z) ->
-                                      lessOrEqual(z, mid) ->
-                                      exists i: Nat;
-                                        lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                    [using tautology the-left-criterion the-left-is-covered-widely]
-                                  @the-right-points-are-covered |
-                                    forall z: Real;
-                                      lessOrEqual(mid, z) ->
-                                      lessOrEqual(z, b) ->
-                                      exists i: Nat;
-                                        lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                    [using tautology the-right-criterion
-                                      the-right-is-covered-widely]
-                                  // every point of [a, b] falls on one side of mid
-                                  @every-point-is-covered |
-                                    forall z: Real;
-                                      lessOrEqual(a, z) ->
-                                      lessOrEqual(z, b) ->
-                                      exists i: Nat;
-                                        lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                    [by generalize at-every-point]
-                                  @at-every-point |
-                                    fix z: Real {
-                                      @given-above-a |
-                                        assume lessOrEqual(a, z) {
-                                          @given-below-b |
-                                            assume lessOrEqual(z, b) {
-                                              @above-a |
-                                                lessOrEqual(a, z)
-                                                [by hypothesis given-above-a]
-                                              @below-b |
-                                                lessOrEqual(z, b)
-                                                [by hypothesis given-below-b]
-                                              @one-side-or-the-other |
-                                                lessOrEqual(z, mid) or lessOrEqual(mid, z)
-                                                [using specialize either-side-of-mid(z, mid)]
-                                              @conclusion-covered-here |
-                                                exists i: Nat;
-                                                  lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                                [by common_conclusion one-side-or-the-other when-in-the-left
-                                                  when-in-the-right]
-                                              @when-in-the-left |
-                                                assume lessOrEqual(z, mid) {
-                                                  @in-the-left |
-                                                    lessOrEqual(z, mid)
-                                                    [by hypothesis when-in-the-left]
-                                                  @conclusion-when-in-the-left |
-                                                    exists i: Nat;
-                                                      lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                                    [using specialize the-left-points-are-covered(z) above-a
-                                                      in-the-left]
+  @below-then-at-most |
+    forall x, y, z: Real; lessThan(x, y) -> lessOrEqual(y, z) -> lessThan(x, z)
+    [using import(real) lessThanThenLessOrEqual]
+  @at-most-then-below |
+    forall x, y, z: Real; lessOrEqual(x, y) -> lessThan(y, z) -> lessThan(x, z)
+    [using import(real) lessOrEqualThenLessThan]
+  @between-the-shifts-is-within-the-radius |
+    forall center, radius, x: Real;
+      lessThan(sub(center, radius), x) ->
+      lessThan(x, add(center, radius)) ->
+      lessThan(abs(sub(x, center)), radius)
+    [using import(real) aPointBetweenTheShiftsIsWithinTheRadius]
+  @generalize-k |
+    fix K: RealSet {
+      @generalize-a |
+        fix a: Real {
+          @generalize-b |
+            fix b: Real {
+              @given-a-is-at-most-b |
+                assume lessOrEqual(a, b) {
+                  @a-is-at-most-b |
+                    lessOrEqual(a, b)
+                    [by hypothesis given-a-is-at-most-b]
+                  @given-k-is-the-interval |
+                    assume (forall x: Real;
+                         member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) {
+                      @k-is-the-interval |
+                        (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b)))
+                        [by hypothesis given-k-is-the-interval]
+                      @generalize-x |
+                        fix X: Collection {
+                          @given-x-covers-k |
+                            assume isOpenCover(X, K) {
+                              @x-covers-k |
+                                isOpenCover(X, K)
+                                [by hypothesis given-x-covers-k]
+                              @covering-k-means |
+                                isOpenCover(X, K) iff
+                                ((forall A: RealSet; inCollection(A, X) -> isOpen(A)) and
+                                 (forall x: Real;
+                                    member(x, K) ->
+                                    exists A: RealSet; inCollection(A, X) and member(x, A)))
+                                [using specialize open-covering-means(X, K)]
+                              @the-members-are-open |
+                                forall A: RealSet; inCollection(A, X) -> isOpen(A)
+                                [using tautology covering-k-means x-covers-k]
+                              @k-is-covered |
+                                forall x: Real;
+                                  member(x, K) ->
+                                  exists A: RealSet; inCollection(A, X) and member(x, A)
+                                [using tautology covering-k-means x-covers-k]
+                              @the-interval-induction |
+                                forall lo, hi: Real;
+                                  lessOrEqual(lo, hi) ->
+                                  (forall low, mid, high: Real;
+                                     lessOrEqual(low, mid) ->
+                                     lessOrEqual(mid, high) ->
+                                     (exists listing: RealSetSeq; exists length: Nat;
+                                        listedIn(listing, length, X) and
+                                        (forall y: Real;
+                                           lessOrEqual(low, y) ->
+                                           lessOrEqual(y, mid) ->
+                                           reachedBy(y, listing, length))) ->
+                                     (exists listing: RealSetSeq; exists length: Nat;
+                                        listedIn(listing, length, X) and
+                                        (forall y: Real;
+                                           lessOrEqual(mid, y) ->
+                                           lessOrEqual(y, high) ->
+                                           reachedBy(y, listing, length))) ->
+                                     (exists listing: RealSetSeq; exists length: Nat;
+                                        listedIn(listing, length, X) and
+                                        (forall y: Real;
+                                           lessOrEqual(low, y) ->
+                                           lessOrEqual(y, high) ->
+                                           reachedBy(y, listing, length)))) ->
+                                  (forall x: Real;
+                                     lessOrEqual(lo, x) ->
+                                     lessOrEqual(x, hi) ->
+                                     exists d: Real;
+                                       lessThan(ZERO, d) and
+                                       (forall left, right: Real;
+                                          lessOrEqual(left, x) ->
+                                          lessOrEqual(x, right) ->
+                                          lessThan(sub(x, d), left) ->
+                                          lessThan(right, add(x, d)) ->
+                                          lessOrEqual(lo, left) ->
+                                          lessOrEqual(right, hi) ->
+                                          (exists listing: RealSetSeq; exists length: Nat;
+                                             listedIn(listing, length, X) and
+                                             (forall y: Real;
+                                                lessOrEqual(left, y) ->
+                                                lessOrEqual(y, right) ->
+                                                reachedBy(y, listing, length))))) ->
+                                  (exists listing: RealSetSeq; exists length: Nat;
+                                     listedIn(listing, length, X) and
+                                     (forall y: Real;
+                                        lessOrEqual(lo, y) ->
+                                        lessOrEqual(y, hi) ->
+                                        reachedBy(y, listing, length)))
+                                [using instantiation real.aLocalPropertyHoldsOnTheInterval(
+                                  (fun left: Real, right: Real => exists listing: RealSetSeq;
+                                   exists length: Nat;
+                                     listedIn(listing, length, X) and
+                                     (forall y: Real;
+                                        lessOrEqual(left, y) ->
+                                        lessOrEqual(y, right) ->
+                                        reachedBy(y, listing, length))))]
+                              // adjacent lists join
+                              @generalize-low |
+                                fix low: Real {
+                                  @generalize-mid |
+                                    fix mid: Real {
+                                      @generalize-high |
+                                        fix high: Real {
+                                          @given-low-is-at-most-mid |
+                                            assume lessOrEqual(low, mid) {
+                                              @given-mid-is-at-most-high |
+                                                assume lessOrEqual(mid, high) {
+                                                  @given-a-list-for-the-left-part |
+                                                    assume exists listing: RealSetSeq; exists length: Nat;
+                                                        listedIn(listing, length, X) and
+                                                        (forall y: Real;
+                                                           lessOrEqual(low, y) ->
+                                                           lessOrEqual(y, mid) ->
+                                                           reachedBy(y, listing, length)) {
+                                                      @a-list-for-the-left-part-exists |
+                                                        exists listing: RealSetSeq; exists length: Nat;
+                                                          listedIn(listing, length, X) and
+                                                          (forall y: Real;
+                                                             lessOrEqual(low, y) ->
+                                                             lessOrEqual(y, mid) ->
+                                                             reachedBy(y, listing, length))
+                                                        [by hypothesis given-a-list-for-the-left-part]
+                                                      @given-a-list-for-the-right-part |
+                                                        assume exists listing: RealSetSeq; exists length: Nat;
+                                                            listedIn(listing, length, X) and
+                                                            (forall y: Real;
+                                                               lessOrEqual(mid, y) ->
+                                                               lessOrEqual(y, high) ->
+                                                               reachedBy(y, listing, length)) {
+                                                          @a-list-for-the-right-part-exists |
+                                                            exists listing: RealSetSeq; exists length: Nat;
+                                                              listedIn(listing, length, X) and
+                                                              (forall y: Real;
+                                                                 lessOrEqual(mid, y) ->
+                                                                 lessOrEqual(y, high) ->
+                                                                 reachedBy(y, listing, length))
+                                                            [by hypothesis given-a-list-for-the-right-part]
+                                                          @with-left-list-s1 |
+                                                            unpack s1: RealSetSeq from a-list-for-the-left-part-exists {
+                                                              @s1-has-a-length |
+                                                                exists length: Nat;
+                                                                  listedIn(s1, length, X) and
+                                                                  (forall y: Real;
+                                                                     lessOrEqual(low, y) ->
+                                                                     lessOrEqual(y, mid) ->
+                                                                     reachedBy(y, s1, length))
+                                                                [by hypothesis with-left-list-s1]
+                                                              @with-left-length-n1 |
+                                                                unpack n1: Nat from s1-has-a-length {
+                                                                  @s1-serves-the-left-part |
+                                                                    listedIn(s1, n1, X) and
+                                                                    (forall y: Real;
+                                                                       lessOrEqual(low, y) ->
+                                                                       lessOrEqual(y, mid) ->
+                                                                       reachedBy(y, s1, n1))
+                                                                    [by hypothesis with-left-length-n1]
+                                                                  @s1-is-listed |
+                                                                    listedIn(s1, n1, X)
+                                                                    [using tautology s1-serves-the-left-part]
+                                                                  @s1-reaches-the-left-part |
+                                                                    forall y: Real;
+                                                                      lessOrEqual(low, y) ->
+                                                                      lessOrEqual(y, mid) ->
+                                                                      reachedBy(y, s1, n1)
+                                                                    [using tautology s1-serves-the-left-part]
+                                                                  @with-right-list-s2 |
+                                                                    unpack s2: RealSetSeq from a-list-for-the-right-part-exists {
+                                                                      @s2-has-a-length |
+                                                                        exists length: Nat;
+                                                                          listedIn(s2, length, X) and
+                                                                          (forall y: Real;
+                                                                             lessOrEqual(mid, y) ->
+                                                                             lessOrEqual(y, high) ->
+                                                                             reachedBy(y, s2, length))
+                                                                        [by hypothesis with-right-list-s2]
+                                                                      @with-right-length-n2 |
+                                                                        unpack n2: Nat from s2-has-a-length {
+                                                                          @s2-serves-the-right-part |
+                                                                            listedIn(s2, n2, X) and
+                                                                            (forall y: Real;
+                                                                               lessOrEqual(mid, y) ->
+                                                                               lessOrEqual(y, high) ->
+                                                                               reachedBy(y, s2, n2))
+                                                                            [by hypothesis with-right-length-n2]
+                                                                          @s2-is-listed |
+                                                                            listedIn(s2, n2, X)
+                                                                            [using tautology s2-serves-the-right-part]
+                                                                          @s2-reaches-the-right-part |
+                                                                            forall y: Real;
+                                                                              lessOrEqual(mid, y) ->
+                                                                              lessOrEqual(y, high) ->
+                                                                              reachedBy(y, s2, n2)
+                                                                            [using tautology s2-serves-the-right-part]
+                                                                          @a-join-exists |
+                                                                            exists s: RealSetSeq;
+                                                                              listedIn(s, addNat(n1, n2), X) and
+                                                                              (forall x: Real;
+                                                                                 (reachedBy(x, s1, n1) or reachedBy(x, s2, n2)) ->
+                                                                                 reachedBy(x, s, addNat(n1, n2)))
+                                                                            [using specialize two-lists-join(X, s1, s2, n1, n2)
+                                                                              s1-is-listed s2-is-listed]
+                                                                          @with-the-join |
+                                                                            unpack s: RealSetSeq from a-join-exists {
+                                                                              @the-join-serves |
+                                                                                listedIn(s, addNat(n1, n2), X) and
+                                                                                (forall x: Real;
+                                                                                   (reachedBy(x, s1, n1) or reachedBy(x, s2, n2)) ->
+                                                                                   reachedBy(x, s, addNat(n1, n2)))
+                                                                                [by hypothesis with-the-join]
+                                                                              @the-join-is-listed |
+                                                                                listedIn(s, addNat(n1, n2), X)
+                                                                                [using tautology the-join-serves]
+                                                                              @the-join-reaches-what-either-reaches |
+                                                                                forall x: Real;
+                                                                                  (reachedBy(x, s1, n1) or reachedBy(x, s2, n2)) ->
+                                                                                  reachedBy(x, s, addNat(n1, n2))
+                                                                                [using tautology the-join-serves]
+                                                                              @generalize-y |
+                                                                                fix y: Real {
+                                                                                  @y-is-on-one-side-of-mid |
+                                                                                    lessOrEqual(y, mid) or lessOrEqual(mid, y)
+                                                                                    [using specialize at-most-is-total(y, mid)]
+                                                                                  @s1-reaches-y-on-the-left |
+                                                                                    lessOrEqual(low, y) ->
+                                                                                    lessOrEqual(y, mid) ->
+                                                                                    reachedBy(y, s1, n1)
+                                                                                    [using specialize s1-reaches-the-left-part(y)]
+                                                                                  @s2-reaches-y-on-the-right |
+                                                                                    lessOrEqual(mid, y) ->
+                                                                                    lessOrEqual(y, high) ->
+                                                                                    reachedBy(y, s2, n2)
+                                                                                    [using specialize s2-reaches-the-right-part(y)]
+                                                                                  @the-join-reaches-y-from-either |
+                                                                                    (reachedBy(y, s1, n1) or reachedBy(y, s2, n2)) ->
+                                                                                    reachedBy(y, s, addNat(n1, n2))
+                                                                                    [using specialize the-join-reaches-what-either-reaches(y)]
+                                                                                  @conclusion-the-join-reaches-y |
+                                                                                    lessOrEqual(low, y) ->
+                                                                                    lessOrEqual(y, high) ->
+                                                                                    reachedBy(y, s, addNat(n1, n2))
+                                                                                    [using tautology y-is-on-one-side-of-mid
+                                                                                      s1-reaches-y-on-the-left s2-reaches-y-on-the-right
+                                                                                      the-join-reaches-y-from-either]
+                                                                                }
+                                                                              @the-join-reaches-the-whole |
+                                                                                forall y: Real;
+                                                                                  lessOrEqual(low, y) ->
+                                                                                  lessOrEqual(y, high) ->
+                                                                                  reachedBy(y, s, addNat(n1, n2))
+                                                                                [by generalize generalize-y]
+                                                                              @the-join-serves-the-whole |
+                                                                                listedIn(s, addNat(n1, n2), X) and
+                                                                                (forall y: Real;
+                                                                                   lessOrEqual(low, y) ->
+                                                                                   lessOrEqual(y, high) ->
+                                                                                   reachedBy(y, s, addNat(n1, n2)))
+                                                                                [by both the-join-is-listed the-join-reaches-the-whole]
+                                                                              @the-join-has-a-length |
+                                                                                exists length: Nat;
+                                                                                  listedIn(s, length, X) and
+                                                                                  (forall y: Real;
+                                                                                     lessOrEqual(low, y) ->
+                                                                                     lessOrEqual(y, high) ->
+                                                                                     reachedBy(y, s, length))
+                                                                                [by witness(addNat(n1, n2)) the-join-serves-the-whole]
+                                                                              @conclusion-a-list-for-the-whole-exists |
+                                                                                exists listing: RealSetSeq; exists length: Nat;
+                                                                                  listedIn(listing, length, X) and
+                                                                                  (forall y: Real;
+                                                                                     lessOrEqual(low, y) ->
+                                                                                     lessOrEqual(y, high) ->
+                                                                                     reachedBy(y, listing, length))
+                                                                                [by witness(s) the-join-has-a-length]
+                                                                            }
+                                                                          @conclusion-a-list-for-the-whole-exists-at-n2 |
+                                                                            exists listing: RealSetSeq; exists length: Nat;
+                                                                              listedIn(listing, length, X) and
+                                                                              (forall y: Real;
+                                                                                 lessOrEqual(low, y) ->
+                                                                                 lessOrEqual(y, high) ->
+                                                                                 reachedBy(y, listing, length))
+                                                                            [by unpacked with-the-join]
+                                                                        }
+                                                                      @conclusion-a-list-for-the-whole-exists-with-s2 |
+                                                                        exists listing: RealSetSeq; exists length: Nat;
+                                                                          listedIn(listing, length, X) and
+                                                                          (forall y: Real;
+                                                                             lessOrEqual(low, y) ->
+                                                                             lessOrEqual(y, high) ->
+                                                                             reachedBy(y, listing, length))
+                                                                        [by unpacked with-right-length-n2]
+                                                                    }
+                                                                  @conclusion-a-list-for-the-whole-exists-at-n1 |
+                                                                    exists listing: RealSetSeq; exists length: Nat;
+                                                                      listedIn(listing, length, X) and
+                                                                      (forall y: Real;
+                                                                         lessOrEqual(low, y) ->
+                                                                         lessOrEqual(y, high) ->
+                                                                         reachedBy(y, listing, length))
+                                                                    [by unpacked with-right-list-s2]
+                                                                }
+                                                              @conclusion-a-list-for-the-whole-exists-with-s1 |
+                                                                exists listing: RealSetSeq; exists length: Nat;
+                                                                  listedIn(listing, length, X) and
+                                                                  (forall y: Real;
+                                                                     lessOrEqual(low, y) ->
+                                                                     lessOrEqual(y, high) ->
+                                                                     reachedBy(y, listing, length))
+                                                                [by unpacked with-left-length-n1]
+                                                            }
+                                                          @a-list-for-the-whole-exists |
+                                                            exists listing: RealSetSeq; exists length: Nat;
+                                                              listedIn(listing, length, X) and
+                                                              (forall y: Real;
+                                                                 lessOrEqual(low, y) ->
+                                                                 lessOrEqual(y, high) ->
+                                                                 reachedBy(y, listing, length))
+                                                            [by unpacked with-left-list-s1]
+                                                        }
+                                                      @the-right-list-implies-a-whole-list |
+                                                        (exists listing: RealSetSeq; exists length: Nat;
+                                                           listedIn(listing, length, X) and
+                                                           (forall y: Real;
+                                                              lessOrEqual(mid, y) ->
+                                                              lessOrEqual(y, high) ->
+                                                              reachedBy(y, listing, length))) ->
+                                                        (exists listing: RealSetSeq; exists length: Nat;
+                                                           listedIn(listing, length, X) and
+                                                           (forall y: Real;
+                                                              lessOrEqual(low, y) ->
+                                                              lessOrEqual(y, high) ->
+                                                              reachedBy(y, listing, length)))
+                                                        [by discharge given-a-list-for-the-right-part]
+                                                    }
+                                                  @the-lists-imply-a-whole-list |
+                                                    (exists listing: RealSetSeq; exists length: Nat;
+                                                       listedIn(listing, length, X) and
+                                                       (forall y: Real;
+                                                          lessOrEqual(low, y) ->
+                                                          lessOrEqual(y, mid) ->
+                                                          reachedBy(y, listing, length))) ->
+                                                    (exists listing: RealSetSeq; exists length: Nat;
+                                                       listedIn(listing, length, X) and
+                                                       (forall y: Real;
+                                                          lessOrEqual(mid, y) ->
+                                                          lessOrEqual(y, high) ->
+                                                          reachedBy(y, listing, length))) ->
+                                                    (exists listing: RealSetSeq; exists length: Nat;
+                                                       listedIn(listing, length, X) and
+                                                       (forall y: Real;
+                                                          lessOrEqual(low, y) ->
+                                                          lessOrEqual(y, high) ->
+                                                          reachedBy(y, listing, length)))
+                                                    [by discharge given-a-list-for-the-left-part]
                                                 }
-                                              @when-in-the-right |
-                                                assume lessOrEqual(mid, z) {
-                                                  @in-the-right |
-                                                    lessOrEqual(mid, z)
-                                                    [by hypothesis when-in-the-right]
-                                                  @conclusion-when-in-the-right |
-                                                    exists i: Nat;
-                                                      lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                                    [using specialize the-right-points-are-covered(z)
-                                                      in-the-right below-b]
-                                                }
+                                              @mid-at-most-high-implies-joining |
+                                                lessOrEqual(mid, high) ->
+                                                (exists listing: RealSetSeq; exists length: Nat;
+                                                   listedIn(listing, length, X) and
+                                                   (forall y: Real;
+                                                      lessOrEqual(low, y) ->
+                                                      lessOrEqual(y, mid) ->
+                                                      reachedBy(y, listing, length))) ->
+                                                (exists listing: RealSetSeq; exists length: Nat;
+                                                   listedIn(listing, length, X) and
+                                                   (forall y: Real;
+                                                      lessOrEqual(mid, y) ->
+                                                      lessOrEqual(y, high) ->
+                                                      reachedBy(y, listing, length))) ->
+                                                (exists listing: RealSetSeq; exists length: Nat;
+                                                   listedIn(listing, length, X) and
+                                                   (forall y: Real;
+                                                      lessOrEqual(low, y) ->
+                                                      lessOrEqual(y, high) ->
+                                                      reachedBy(y, listing, length)))
+                                                [by discharge given-mid-is-at-most-high]
                                             }
-                                          @conclusion-below-b |
-                                            lessOrEqual(z, b) ->
-                                            exists i: Nat;
-                                              lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                            [by discharge given-below-b]
+                                          @low-at-most-mid-implies-joining |
+                                            lessOrEqual(low, mid) ->
+                                            lessOrEqual(mid, high) ->
+                                            (exists listing: RealSetSeq; exists length: Nat;
+                                               listedIn(listing, length, X) and
+                                               (forall y: Real;
+                                                  lessOrEqual(low, y) ->
+                                                  lessOrEqual(y, mid) ->
+                                                  reachedBy(y, listing, length))) ->
+                                            (exists listing: RealSetSeq; exists length: Nat;
+                                               listedIn(listing, length, X) and
+                                               (forall y: Real;
+                                                  lessOrEqual(mid, y) ->
+                                                  lessOrEqual(y, high) ->
+                                                  reachedBy(y, listing, length))) ->
+                                            (exists listing: RealSetSeq; exists length: Nat;
+                                               listedIn(listing, length, X) and
+                                               (forall y: Real;
+                                                  lessOrEqual(low, y) ->
+                                                  lessOrEqual(y, high) ->
+                                                  reachedBy(y, listing, length)))
+                                            [by discharge given-low-is-at-most-mid]
                                         }
-                                      @conclusion-at-this-point |
-                                        lessOrEqual(a, z) ->
-                                        lessOrEqual(z, b) ->
-                                        exists i: Nat;
-                                          lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z)
-                                        [by discharge given-above-a]
+                                      @discharge-high |
+                                        forall high: Real;
+                                          lessOrEqual(low, mid) ->
+                                          lessOrEqual(mid, high) ->
+                                          (exists listing: RealSetSeq; exists length: Nat;
+                                             listedIn(listing, length, X) and
+                                             (forall y: Real;
+                                                lessOrEqual(low, y) ->
+                                                lessOrEqual(y, mid) ->
+                                                reachedBy(y, listing, length))) ->
+                                          (exists listing: RealSetSeq; exists length: Nat;
+                                             listedIn(listing, length, X) and
+                                             (forall y: Real;
+                                                lessOrEqual(mid, y) ->
+                                                lessOrEqual(y, high) ->
+                                                reachedBy(y, listing, length))) ->
+                                          (exists listing: RealSetSeq; exists length: Nat;
+                                             listedIn(listing, length, X) and
+                                             (forall y: Real;
+                                                lessOrEqual(low, y) ->
+                                                lessOrEqual(y, high) ->
+                                                reachedBy(y, listing, length)))
+                                        [by generalize generalize-high]
                                     }
-                                  @the-whole-criterion |
-                                    coversInterval(f, ordering.max(n, m), a, b) iff
-                                    (forall z: Real;
-                                       lessOrEqual(a, z) ->
-                                       lessOrEqual(z, b) ->
-                                       exists i: Nat;
-                                         lessThanNat(i, ordering.max(n, m)) and inMember(f, i, z))
-                                    [using specialize what-covering-means(f, ordering.max(n, m), a,
-                                      b)]
-                                  @conclusion-the-whole-is-covered |
-                                    coversInterval(f, ordering.max(n, m), a, b)
-                                    [using tautology the-whole-criterion every-point-is-covered]
+                                  @discharge-mid |
+                                    forall mid, high: Real;
+                                      lessOrEqual(low, mid) ->
+                                      lessOrEqual(mid, high) ->
+                                      (exists listing: RealSetSeq; exists length: Nat;
+                                         listedIn(listing, length, X) and
+                                         (forall y: Real;
+                                            lessOrEqual(low, y) ->
+                                            lessOrEqual(y, mid) ->
+                                            reachedBy(y, listing, length))) ->
+                                      (exists listing: RealSetSeq; exists length: Nat;
+                                         listedIn(listing, length, X) and
+                                         (forall y: Real;
+                                            lessOrEqual(mid, y) ->
+                                            lessOrEqual(y, high) ->
+                                            reachedBy(y, listing, length))) ->
+                                      (exists listing: RealSetSeq; exists length: Nat;
+                                         listedIn(listing, length, X) and
+                                         (forall y: Real;
+                                            lessOrEqual(low, y) ->
+                                            lessOrEqual(y, high) ->
+                                            reachedBy(y, listing, length)))
+                                    [by generalize generalize-mid]
                                 }
-                              @conclusion-given-right |
-                                coversInterval(f, m, mid, b) ->
-                                coversInterval(f, ordering.max(n, m), a, b)
-                                [by discharge given-right-covered]
+                              @adjacent-lists-join |
+                                forall low, mid, high: Real;
+                                  lessOrEqual(low, mid) ->
+                                  lessOrEqual(mid, high) ->
+                                  (exists listing: RealSetSeq; exists length: Nat;
+                                     listedIn(listing, length, X) and
+                                     (forall y: Real;
+                                        lessOrEqual(low, y) ->
+                                        lessOrEqual(y, mid) ->
+                                        reachedBy(y, listing, length))) ->
+                                  (exists listing: RealSetSeq; exists length: Nat;
+                                     listedIn(listing, length, X) and
+                                     (forall y: Real;
+                                        lessOrEqual(mid, y) ->
+                                        lessOrEqual(y, high) ->
+                                        reachedBy(y, listing, length))) ->
+                                  (exists listing: RealSetSeq; exists length: Nat;
+                                     listedIn(listing, length, X) and
+                                     (forall y: Real;
+                                        lessOrEqual(low, y) ->
+                                        lessOrEqual(y, high) ->
+                                        reachedBy(y, listing, length)))
+                                [by generalize generalize-low]
+                              // near each point, one member's ball serves
+                              @generalize-x2 |
+                                fix x: Real {
+                                  @given-a-is-at-most-x |
+                                    assume lessOrEqual(a, x) {
+                                      @a-is-at-most-x |
+                                        lessOrEqual(a, x)
+                                        [by hypothesis given-a-is-at-most-x]
+                                      @given-x-is-at-most-b |
+                                        assume lessOrEqual(x, b) {
+                                          @x-is-at-most-b |
+                                            lessOrEqual(x, b)
+                                            [by hypothesis given-x-is-at-most-b]
+                                          @x-is-in-k-exactly-when-in-the-interval |
+                                            member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))
+                                            [using specialize k-is-the-interval(x)]
+                                          @x-is-in-k |
+                                            member(x, K)
+                                            [using tautology x-is-in-k-exactly-when-in-the-interval
+                                              a-is-at-most-x x-is-at-most-b]
+                                          @a-member-holding-x-exists |
+                                            exists A: RealSet; inCollection(A, X) and member(x, A)
+                                            [using specialize k-is-covered(x) x-is-in-k]
+                                          @with-member-a |
+                                            unpack A: RealSet from a-member-holding-x-exists {
+                                              @a-is-a-member-holding-x |
+                                                inCollection(A, X) and member(x, A)
+                                                [by hypothesis with-member-a]
+                                              @a-is-a-member |
+                                                inCollection(A, X)
+                                                [using tautology a-is-a-member-holding-x]
+                                              @x-is-in-a |
+                                                member(x, A)
+                                                [using tautology a-is-a-member-holding-x]
+                                              @a-is-open |
+                                                isOpen(A)
+                                                [using specialize the-members-are-open(A) a-is-a-member]
+                                              @openness-of-a-means |
+                                                isOpen(A) iff
+                                                (forall z: Real;
+                                                   member(z, A) ->
+                                                   exists r: Real;
+                                                     lessThan(ZERO, r) and
+                                                     (forall y: Real;
+                                                        lessThan(abs(sub(y, z)), r) -> member(y, A)))
+                                                [using specialize openness-means(A)]
+                                              @a-holds-a-ball-round-each-member |
+                                                forall z: Real;
+                                                  member(z, A) ->
+                                                  exists r: Real;
+                                                    lessThan(ZERO, r) and
+                                                    (forall y: Real;
+                                                       lessThan(abs(sub(y, z)), r) -> member(y, A))
+                                                [using tautology openness-of-a-means a-is-open]
+                                              @a-ball-round-x-exists |
+                                                exists r: Real;
+                                                  lessThan(ZERO, r) and
+                                                  (forall y: Real;
+                                                     lessThan(abs(sub(y, x)), r) -> member(y, A))
+                                                [using specialize a-holds-a-ball-round-each-member(x)
+                                                  x-is-in-a]
+                                              @a-list-of-a-exists |
+                                                exists s: RealSetSeq;
+                                                  listedIn(s, succNat(ZERO_NAT), X) and
+                                                  (forall z: Real;
+                                                     member(z, A) -> reachedBy(z, s, succNat(ZERO_NAT)))
+                                                [using specialize a-member-is-a-list-of-one(X, A)
+                                                  a-is-a-member]
+                                              @with-radius-r |
+                                                unpack r: Real from a-ball-round-x-exists {
+                                                  @the-ball-of-radius-r-is-in-a |
+                                                    lessThan(ZERO, r) and
+                                                    (forall y: Real;
+                                                       lessThan(abs(sub(y, x)), r) -> member(y, A))
+                                                    [by hypothesis with-radius-r]
+                                                  @r-is-positive |
+                                                    lessThan(ZERO, r)
+                                                    [using tautology the-ball-of-radius-r-is-in-a]
+                                                  @the-ball-lies-in-a |
+                                                    forall y: Real; lessThan(abs(sub(y, x)), r) -> member(y, A)
+                                                    [using tautology the-ball-of-radius-r-is-in-a]
+                                                  @with-list-s |
+                                                    unpack s: RealSetSeq from a-list-of-a-exists {
+                                                      @s-lists-a |
+                                                        listedIn(s, succNat(ZERO_NAT), X) and
+                                                        (forall z: Real;
+                                                           member(z, A) -> reachedBy(z, s, succNat(ZERO_NAT)))
+                                                        [by hypothesis with-list-s]
+                                                      @s-is-listed |
+                                                        listedIn(s, succNat(ZERO_NAT), X)
+                                                        [using tautology s-lists-a]
+                                                      @s-reaches-a |
+                                                        forall z: Real;
+                                                          member(z, A) -> reachedBy(z, s, succNat(ZERO_NAT))
+                                                        [using tautology s-lists-a]
+                                                      @generalize-left |
+                                                        fix left: Real {
+                                                          @generalize-right |
+                                                            fix right: Real {
+                                                              @given-left-is-at-most-x |
+                                                                assume lessOrEqual(left, x) {
+                                                                  @given-x-is-at-most-right |
+                                                                    assume lessOrEqual(x, right) {
+                                                                      @given-left-is-inside-the-ball |
+                                                                        assume lessThan(sub(x, r), left) {
+                                                                          @left-is-inside-the-ball |
+                                                                            lessThan(sub(x, r), left)
+                                                                            [by hypothesis given-left-is-inside-the-ball]
+                                                                          @given-right-is-inside-the-ball |
+                                                                            assume lessThan(right, add(x, r)) {
+                                                                              @right-is-inside-the-ball |
+                                                                                lessThan(right, add(x, r))
+                                                                                [by hypothesis given-right-is-inside-the-ball]
+                                                                              @given-a-is-at-most-left |
+                                                                                assume lessOrEqual(a, left) {
+                                                                                  @given-right-is-at-most-b |
+                                                                                    assume lessOrEqual(right, b) {
+                                                                                      @generalize-y2 |
+                                                                                        fix y: Real {
+                                                                                          @given-left-is-at-most-y |
+                                                                                            assume lessOrEqual(left, y) {
+                                                                                              @left-is-at-most-y |
+                                                                                                lessOrEqual(left, y)
+                                                                                                [by hypothesis given-left-is-at-most-y]
+                                                                                              @given-y-is-at-most-right |
+                                                                                                assume lessOrEqual(y, right) {
+                                                                                                  @y-is-at-most-right |
+                                                                                                    lessOrEqual(y, right)
+                                                                                                    [by hypothesis given-y-is-at-most-right]
+                                                                                                  @y-is-above-the-ball-start |
+                                                                                                    lessThan(sub(x, r), y)
+                                                                                                    [using specialize below-then-at-most(sub(x, r), left, y)
+                                                                                                      left-is-inside-the-ball left-is-at-most-y]
+                                                                                                  @y-is-below-the-ball-end |
+                                                                                                    lessThan(y, add(x, r))
+                                                                                                    [using specialize at-most-then-below(y, right, add(x, r))
+                                                                                                      y-is-at-most-right right-is-inside-the-ball]
+                                                                                                  @y-is-within-r-of-x |
+                                                                                                    lessThan(abs(sub(y, x)), r)
+                                                                                                    [using specialize between-the-shifts-is-within-the-radius(x,
+                                                                                                      r, y) y-is-above-the-ball-start y-is-below-the-ball-end]
+                                                                                                  @y-is-in-a |
+                                                                                                    member(y, A)
+                                                                                                    [using specialize the-ball-lies-in-a(y) y-is-within-r-of-x]
+                                                                                                  @conclusion-s-reaches-y |
+                                                                                                    reachedBy(y, s, succNat(ZERO_NAT))
+                                                                                                    [using specialize s-reaches-a(y) y-is-in-a]
+                                                                                                }
+                                                                                              @y-at-most-right-implies-reached |
+                                                                                                lessOrEqual(y, right) -> reachedBy(y, s, succNat(ZERO_NAT))
+                                                                                                [by discharge given-y-is-at-most-right]
+                                                                                            }
+                                                                                          @left-at-most-y-implies-reached |
+                                                                                            lessOrEqual(left, y) ->
+                                                                                            lessOrEqual(y, right) ->
+                                                                                            reachedBy(y, s, succNat(ZERO_NAT))
+                                                                                            [by discharge given-left-is-at-most-y]
+                                                                                        }
+                                                                                      @s-reaches-left-to-right |
+                                                                                        forall y: Real;
+                                                                                          lessOrEqual(left, y) ->
+                                                                                          lessOrEqual(y, right) ->
+                                                                                          reachedBy(y, s, succNat(ZERO_NAT))
+                                                                                        [by generalize generalize-y2]
+                                                                                      @s-serves-left-to-right |
+                                                                                        listedIn(s, succNat(ZERO_NAT), X) and
+                                                                                        (forall y: Real;
+                                                                                           lessOrEqual(left, y) ->
+                                                                                           lessOrEqual(y, right) ->
+                                                                                           reachedBy(y, s, succNat(ZERO_NAT)))
+                                                                                        [by both s-is-listed s-reaches-left-to-right]
+                                                                                      @s-has-a-length |
+                                                                                        exists length: Nat;
+                                                                                          listedIn(s, length, X) and
+                                                                                          (forall y: Real;
+                                                                                             lessOrEqual(left, y) ->
+                                                                                             lessOrEqual(y, right) ->
+                                                                                             reachedBy(y, s, length))
+                                                                                        [by witness(succNat(ZERO_NAT)) s-serves-left-to-right]
+                                                                                      @conclusion-a-list-for-left-to-right-exists |
+                                                                                        exists listing: RealSetSeq; exists length: Nat;
+                                                                                          listedIn(listing, length, X) and
+                                                                                          (forall y: Real;
+                                                                                             lessOrEqual(left, y) ->
+                                                                                             lessOrEqual(y, right) ->
+                                                                                             reachedBy(y, listing, length))
+                                                                                        [by witness(s) s-has-a-length]
+                                                                                    }
+                                                                                  @right-at-most-b-implies-a-list |
+                                                                                    lessOrEqual(right, b) ->
+                                                                                    (exists listing: RealSetSeq; exists length: Nat;
+                                                                                       listedIn(listing, length, X) and
+                                                                                       (forall y: Real;
+                                                                                          lessOrEqual(left, y) ->
+                                                                                          lessOrEqual(y, right) ->
+                                                                                          reachedBy(y, listing, length)))
+                                                                                    [by discharge given-right-is-at-most-b]
+                                                                                }
+                                                                              @a-at-most-left-implies-a-list |
+                                                                                lessOrEqual(a, left) ->
+                                                                                lessOrEqual(right, b) ->
+                                                                                (exists listing: RealSetSeq; exists length: Nat;
+                                                                                   listedIn(listing, length, X) and
+                                                                                   (forall y: Real;
+                                                                                      lessOrEqual(left, y) ->
+                                                                                      lessOrEqual(y, right) ->
+                                                                                      reachedBy(y, listing, length)))
+                                                                                [by discharge given-a-is-at-most-left]
+                                                                            }
+                                                                          @right-inside-implies-a-list |
+                                                                            lessThan(right, add(x, r)) ->
+                                                                            lessOrEqual(a, left) ->
+                                                                            lessOrEqual(right, b) ->
+                                                                            (exists listing: RealSetSeq; exists length: Nat;
+                                                                               listedIn(listing, length, X) and
+                                                                               (forall y: Real;
+                                                                                  lessOrEqual(left, y) ->
+                                                                                  lessOrEqual(y, right) ->
+                                                                                  reachedBy(y, listing, length)))
+                                                                            [by discharge given-right-is-inside-the-ball]
+                                                                        }
+                                                                      @left-inside-implies-a-list |
+                                                                        lessThan(sub(x, r), left) ->
+                                                                        lessThan(right, add(x, r)) ->
+                                                                        lessOrEqual(a, left) ->
+                                                                        lessOrEqual(right, b) ->
+                                                                        (exists listing: RealSetSeq; exists length: Nat;
+                                                                           listedIn(listing, length, X) and
+                                                                           (forall y: Real;
+                                                                              lessOrEqual(left, y) ->
+                                                                              lessOrEqual(y, right) ->
+                                                                              reachedBy(y, listing, length)))
+                                                                        [by discharge given-left-is-inside-the-ball]
+                                                                    }
+                                                                  @x-at-most-right-implies-a-list |
+                                                                    lessOrEqual(x, right) ->
+                                                                    lessThan(sub(x, r), left) ->
+                                                                    lessThan(right, add(x, r)) ->
+                                                                    lessOrEqual(a, left) ->
+                                                                    lessOrEqual(right, b) ->
+                                                                    (exists listing: RealSetSeq; exists length: Nat;
+                                                                       listedIn(listing, length, X) and
+                                                                       (forall y: Real;
+                                                                          lessOrEqual(left, y) ->
+                                                                          lessOrEqual(y, right) ->
+                                                                          reachedBy(y, listing, length)))
+                                                                    [by discharge given-x-is-at-most-right]
+                                                                }
+                                                              @left-at-most-x-implies-a-list |
+                                                                lessOrEqual(left, x) ->
+                                                                lessOrEqual(x, right) ->
+                                                                lessThan(sub(x, r), left) ->
+                                                                lessThan(right, add(x, r)) ->
+                                                                lessOrEqual(a, left) ->
+                                                                lessOrEqual(right, b) ->
+                                                                (exists listing: RealSetSeq; exists length: Nat;
+                                                                   listedIn(listing, length, X) and
+                                                                   (forall y: Real;
+                                                                      lessOrEqual(left, y) ->
+                                                                      lessOrEqual(y, right) ->
+                                                                      reachedBy(y, listing, length)))
+                                                                [by discharge given-left-is-at-most-x]
+                                                            }
+                                                          @discharge-right |
+                                                            forall right: Real;
+                                                              lessOrEqual(left, x) ->
+                                                              lessOrEqual(x, right) ->
+                                                              lessThan(sub(x, r), left) ->
+                                                              lessThan(right, add(x, r)) ->
+                                                              lessOrEqual(a, left) ->
+                                                              lessOrEqual(right, b) ->
+                                                              (exists listing: RealSetSeq; exists length: Nat;
+                                                                 listedIn(listing, length, X) and
+                                                                 (forall y: Real;
+                                                                    lessOrEqual(left, y) ->
+                                                                    lessOrEqual(y, right) ->
+                                                                    reachedBy(y, listing, length)))
+                                                            [by generalize generalize-right]
+                                                        }
+                                                      @one-list-serves-the-ball |
+                                                        forall left, right: Real;
+                                                          lessOrEqual(left, x) ->
+                                                          lessOrEqual(x, right) ->
+                                                          lessThan(sub(x, r), left) ->
+                                                          lessThan(right, add(x, r)) ->
+                                                          lessOrEqual(a, left) ->
+                                                          lessOrEqual(right, b) ->
+                                                          (exists listing: RealSetSeq; exists length: Nat;
+                                                             listedIn(listing, length, X) and
+                                                             (forall y: Real;
+                                                                lessOrEqual(left, y) ->
+                                                                lessOrEqual(y, right) ->
+                                                                reachedBy(y, listing, length)))
+                                                        [by generalize generalize-left]
+                                                      @r-serves |
+                                                        lessThan(ZERO, r) and
+                                                        (forall left, right: Real;
+                                                           lessOrEqual(left, x) ->
+                                                           lessOrEqual(x, right) ->
+                                                           lessThan(sub(x, r), left) ->
+                                                           lessThan(right, add(x, r)) ->
+                                                           lessOrEqual(a, left) ->
+                                                           lessOrEqual(right, b) ->
+                                                           (exists listing: RealSetSeq; exists length: Nat;
+                                                              listedIn(listing, length, X) and
+                                                              (forall y: Real;
+                                                                 lessOrEqual(left, y) ->
+                                                                 lessOrEqual(y, right) ->
+                                                                 reachedBy(y, listing, length))))
+                                                        [by both r-is-positive one-list-serves-the-ball]
+                                                      @conclusion-a-serving-radius-exists |
+                                                        exists d: Real;
+                                                          lessThan(ZERO, d) and
+                                                          (forall left, right: Real;
+                                                             lessOrEqual(left, x) ->
+                                                             lessOrEqual(x, right) ->
+                                                             lessThan(sub(x, d), left) ->
+                                                             lessThan(right, add(x, d)) ->
+                                                             lessOrEqual(a, left) ->
+                                                             lessOrEqual(right, b) ->
+                                                             (exists listing: RealSetSeq; exists length: Nat;
+                                                                listedIn(listing, length, X) and
+                                                                (forall y: Real;
+                                                                   lessOrEqual(left, y) ->
+                                                                   lessOrEqual(y, right) ->
+                                                                   reachedBy(y, listing, length))))
+                                                        [by witness(r) r-serves]
+                                                    }
+                                                  @a-serving-radius-exists-with-s |
+                                                    exists d: Real;
+                                                      lessThan(ZERO, d) and
+                                                      (forall left, right: Real;
+                                                         lessOrEqual(left, x) ->
+                                                         lessOrEqual(x, right) ->
+                                                         lessThan(sub(x, d), left) ->
+                                                         lessThan(right, add(x, d)) ->
+                                                         lessOrEqual(a, left) ->
+                                                         lessOrEqual(right, b) ->
+                                                         (exists listing: RealSetSeq; exists length: Nat;
+                                                            listedIn(listing, length, X) and
+                                                            (forall y: Real;
+                                                               lessOrEqual(left, y) ->
+                                                               lessOrEqual(y, right) ->
+                                                               reachedBy(y, listing, length))))
+                                                    [by unpacked with-list-s]
+                                                }
+                                              @a-serving-radius-exists-with-r |
+                                                exists d: Real;
+                                                  lessThan(ZERO, d) and
+                                                  (forall left, right: Real;
+                                                     lessOrEqual(left, x) ->
+                                                     lessOrEqual(x, right) ->
+                                                     lessThan(sub(x, d), left) ->
+                                                     lessThan(right, add(x, d)) ->
+                                                     lessOrEqual(a, left) ->
+                                                     lessOrEqual(right, b) ->
+                                                     (exists listing: RealSetSeq; exists length: Nat;
+                                                        listedIn(listing, length, X) and
+                                                        (forall y: Real;
+                                                           lessOrEqual(left, y) ->
+                                                           lessOrEqual(y, right) ->
+                                                           reachedBy(y, listing, length))))
+                                                [by unpacked with-radius-r]
+                                            }
+                                          @conclusion-a-serving-radius-exists-with-a |
+                                            exists d: Real;
+                                              lessThan(ZERO, d) and
+                                              (forall left, right: Real;
+                                                 lessOrEqual(left, x) ->
+                                                 lessOrEqual(x, right) ->
+                                                 lessThan(sub(x, d), left) ->
+                                                 lessThan(right, add(x, d)) ->
+                                                 lessOrEqual(a, left) ->
+                                                 lessOrEqual(right, b) ->
+                                                 (exists listing: RealSetSeq; exists length: Nat;
+                                                    listedIn(listing, length, X) and
+                                                    (forall y: Real;
+                                                       lessOrEqual(left, y) ->
+                                                       lessOrEqual(y, right) ->
+                                                       reachedBy(y, listing, length))))
+                                            [by unpacked with-member-a]
+                                        }
+                                      @x-at-most-b-implies-a-radius |
+                                        lessOrEqual(x, b) ->
+                                        exists d: Real;
+                                          lessThan(ZERO, d) and
+                                          (forall left, right: Real;
+                                             lessOrEqual(left, x) ->
+                                             lessOrEqual(x, right) ->
+                                             lessThan(sub(x, d), left) ->
+                                             lessThan(right, add(x, d)) ->
+                                             lessOrEqual(a, left) ->
+                                             lessOrEqual(right, b) ->
+                                             (exists listing: RealSetSeq; exists length: Nat;
+                                                listedIn(listing, length, X) and
+                                                (forall y: Real;
+                                                   lessOrEqual(left, y) ->
+                                                   lessOrEqual(y, right) ->
+                                                   reachedBy(y, listing, length))))
+                                        [by discharge given-x-is-at-most-b]
+                                    }
+                                  @a-at-most-x-implies-a-radius |
+                                    lessOrEqual(a, x) ->
+                                    lessOrEqual(x, b) ->
+                                    exists d: Real;
+                                      lessThan(ZERO, d) and
+                                      (forall left, right: Real;
+                                         lessOrEqual(left, x) ->
+                                         lessOrEqual(x, right) ->
+                                         lessThan(sub(x, d), left) ->
+                                         lessThan(right, add(x, d)) ->
+                                         lessOrEqual(a, left) ->
+                                         lessOrEqual(right, b) ->
+                                         (exists listing: RealSetSeq; exists length: Nat;
+                                            listedIn(listing, length, X) and
+                                            (forall y: Real;
+                                               lessOrEqual(left, y) ->
+                                               lessOrEqual(y, right) ->
+                                               reachedBy(y, listing, length))))
+                                    [by discharge given-a-is-at-most-x]
+                                }
+                              @lists-hold-locally |
+                                forall x: Real;
+                                  lessOrEqual(a, x) ->
+                                  lessOrEqual(x, b) ->
+                                  exists d: Real;
+                                    lessThan(ZERO, d) and
+                                    (forall left, right: Real;
+                                       lessOrEqual(left, x) ->
+                                       lessOrEqual(x, right) ->
+                                       lessThan(sub(x, d), left) ->
+                                       lessThan(right, add(x, d)) ->
+                                       lessOrEqual(a, left) ->
+                                       lessOrEqual(right, b) ->
+                                       (exists listing: RealSetSeq; exists length: Nat;
+                                          listedIn(listing, length, X) and
+                                          (forall y: Real;
+                                             lessOrEqual(left, y) ->
+                                             lessOrEqual(y, right) ->
+                                             reachedBy(y, listing, length))))
+                                [by generalize generalize-x2]
+                              // the interval induction reaches [a, b]
+                              @a-list-for-the-interval-exists |
+                                exists listing: RealSetSeq; exists length: Nat;
+                                  listedIn(listing, length, X) and
+                                  (forall y: Real;
+                                     lessOrEqual(a, y) ->
+                                     lessOrEqual(y, b) ->
+                                     reachedBy(y, listing, length))
+                                [using specialize the-interval-induction(a, b) a-is-at-most-b
+                                  adjacent-lists-join lists-hold-locally]
+                              @k-subcovering-means |
+                                hasFiniteSubcover(X, K) iff
+                                (exists s: RealSetSeq; exists n: Nat;
+                                   listedIn(s, n, X) and
+                                   (forall x: Real; member(x, K) -> reachedBy(x, s, n)))
+                                [using specialize finite-subcovering-means(X, K)]
+                              @with-interval-list-t |
+                                unpack t: RealSetSeq from a-list-for-the-interval-exists {
+                                  @t-has-a-length |
+                                    exists length: Nat;
+                                      listedIn(t, length, X) and
+                                      (forall y: Real;
+                                         lessOrEqual(a, y) ->
+                                         lessOrEqual(y, b) ->
+                                         reachedBy(y, t, length))
+                                    [by hypothesis with-interval-list-t]
+                                  @with-interval-length-n |
+                                    unpack n: Nat from t-has-a-length {
+                                      @t-serves-the-interval |
+                                        listedIn(t, n, X) and
+                                        (forall y: Real;
+                                           lessOrEqual(a, y) ->
+                                           lessOrEqual(y, b) ->
+                                           reachedBy(y, t, n))
+                                        [by hypothesis with-interval-length-n]
+                                      @t-is-listed |
+                                        listedIn(t, n, X)
+                                        [using tautology t-serves-the-interval]
+                                      @t-reaches-the-interval |
+                                        forall y: Real;
+                                          lessOrEqual(a, y) -> lessOrEqual(y, b) -> reachedBy(y, t, n)
+                                        [using tautology t-serves-the-interval]
+                                      @generalize-x3 |
+                                        fix x: Real {
+                                          @x-is-in-k-exactly-when-in-the-interval-again |
+                                            member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))
+                                            [using specialize k-is-the-interval(x)]
+                                          @t-reaches-x-in-the-interval |
+                                            lessOrEqual(a, x) -> lessOrEqual(x, b) -> reachedBy(x, t, n)
+                                            [using specialize t-reaches-the-interval(x)]
+                                          @conclusion-t-reaches-x-in-k |
+                                            member(x, K) -> reachedBy(x, t, n)
+                                            [using tautology
+                                              x-is-in-k-exactly-when-in-the-interval-again
+                                              t-reaches-x-in-the-interval]
+                                        }
+                                      @t-reaches-k |
+                                        forall x: Real; member(x, K) -> reachedBy(x, t, n)
+                                        [by generalize generalize-x3]
+                                      @t-serves-k |
+                                        listedIn(t, n, X) and
+                                        (forall x: Real; member(x, K) -> reachedBy(x, t, n))
+                                        [by both t-is-listed t-reaches-k]
+                                      @t-has-a-length-for-k |
+                                        exists n2: Nat;
+                                          listedIn(t, n2, X) and
+                                          (forall x: Real; member(x, K) -> reachedBy(x, t, n2))
+                                        [by witness(n) t-serves-k]
+                                      @conclusion-a-list-for-k-exists |
+                                        exists s: RealSetSeq; exists n2: Nat;
+                                          listedIn(s, n2, X) and
+                                          (forall x: Real; member(x, K) -> reachedBy(x, s, n2))
+                                        [by witness(t) t-has-a-length-for-k]
+                                    }
+                                  @conclusion-a-list-for-k-exists-with-t |
+                                    exists s: RealSetSeq; exists n2: Nat;
+                                      listedIn(s, n2, X) and
+                                      (forall x: Real; member(x, K) -> reachedBy(x, s, n2))
+                                    [by unpacked with-interval-length-n]
+                                }
+                              @a-list-for-k-exists |
+                                exists s: RealSetSeq; exists n2: Nat;
+                                  listedIn(s, n2, X) and
+                                  (forall x: Real; member(x, K) -> reachedBy(x, s, n2))
+                                [by unpacked with-interval-list-t]
+                              @conclusion-k-has-a-finite-subcover |
+                                hasFiniteSubcover(X, K)
+                                [using tautology k-subcovering-means a-list-for-k-exists]
                             }
-                          @conclusion-at-b |
-                            coversInterval(f, n, a, mid) ->
-                            coversInterval(f, m, mid, b) ->
-                            coversInterval(f, ordering.max(n, m), a, b)
-                            [by discharge given-left-covered]
+                          @covering-k-implies-a-finite-subcover |
+                            isOpenCover(X, K) -> hasFiniteSubcover(X, K)
+                            [by discharge given-x-covers-k]
                         }
-                      @discharge-b |
-                        forall b: Real;
-                          coversInterval(f, n, a, mid) ->
-                          coversInterval(f, m, mid, b) ->
-                          coversInterval(f, ordering.max(n, m), a, b)
-                        [by generalize generalize-b]
+                      @every-open-cover-has-a-finite-subcover |
+                        forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K)
+                        [by generalize generalize-x]
+                      @k-compactness-means |
+                        isCompact(K) iff
+                        (forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K))
+                        [using specialize compactness-means(K)]
+                      @conclusion-k-is-compact |
+                        isCompact(K)
+                        [using tautology k-compactness-means every-open-cover-has-a-finite-subcover]
                     }
-                  @discharge-mid |
-                    forall mid, b: Real;
-                      coversInterval(f, n, a, mid) ->
-                      coversInterval(f, m, mid, b) ->
-                      coversInterval(f, ordering.max(n, m), a, b)
-                    [by generalize generalize-mid]
+                  @the-interval-implies-compact |
+                    (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) ->
+                    isCompact(K)
+                    [by discharge given-k-is-the-interval]
                 }
-              @discharge-a |
-                forall a, mid, b: Real;
-                  coversInterval(f, n, a, mid) ->
-                  coversInterval(f, m, mid, b) ->
-                  coversInterval(f, ordering.max(n, m), a, b)
-                [by generalize generalize-a]
+              @a-at-most-b-implies-compact |
+                lessOrEqual(a, b) ->
+                (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) ->
+                isCompact(K)
+                [by discharge given-a-is-at-most-b]
             }
-          @discharge-m |
-            forall m: Nat; forall a, mid, b: Real;
-              coversInterval(f, n, a, mid) ->
-              coversInterval(f, m, mid, b) ->
-              coversInterval(f, ordering.max(n, m), a, b)
-            [by generalize generalize-m]
+          @discharge-b |
+            forall b: Real;
+              lessOrEqual(a, b) ->
+              (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) ->
+              isCompact(K)
+            [by generalize generalize-b]
         }
-      @discharge-n |
-        forall n, m: Nat; forall a, mid, b: Real;
-          coversInterval(f, n, a, mid) ->
-          coversInterval(f, m, mid, b) ->
-          coversInterval(f, ordering.max(n, m), a, b)
-        [by generalize generalize-n]
+      @discharge-a |
+        forall a, b: Real;
+          lessOrEqual(a, b) ->
+          (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) ->
+          isCompact(K)
+        [by generalize generalize-a]
     }
   @conclusion |
-    forall f: Family; forall n, m: Nat; forall a, mid, b: Real;
-      coversInterval(f, n, a, mid) ->
-      coversInterval(f, m, mid, b) ->
-      coversInterval(f, ordering.max(n, m), a, b)
-    [by generalize generalize-f]
+    forall K: RealSet; forall a, b: Real;
+      lessOrEqual(a, b) ->
+      (forall x: Real; member(x, K) iff (lessOrEqual(a, x) and lessOrEqual(x, b))) ->
+      isCompact(K)
+    [by generalize generalize-k]
 qed

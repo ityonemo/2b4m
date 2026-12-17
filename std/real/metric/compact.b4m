@@ -1,0 +1,1259 @@
+// std/real/metric/compact.b4m — COMPACT SETS of a metric space.
+//
+// A set is COMPACT when every cover of it by open sets has a finite subcover. A cover is a
+// `Collection` of point sets, of any size; a finite subcover is a LIST of the cover's members,
+// a `PointSetSeq` read below a length `n`, so "finitely many" is "the entries below `n`".
+//
+// `Collection` and `inCollection` mirror `std/collection.b4m` one level over `PointSet`; its
+// set algebra transfers by modelling it here, which a consumer wanting it does. A cover argument
+// reads only membership.
+//
+// The list builder is comprehension for point-set sequences: a spec that determines one entry
+// at each index has a sequence meeting it. Concatenation and the one-member list are built
+// from it.
+
+theory peano <<< "std/peano.b4m"
+theory metric <<< "std/real/metric.b4m"
+
+sort Nat = peano.Nat
+sort Point = metric.Point
+sort PointSet = metric.PointSet
+
+// a COLLECTION of point sets, and the sequences of point sets that list some of them
+
+sort Collection
+sort PointSetSeq
+
+const ZERO = peano.ZERO
+
+oper succ = peano.succ
+oper add = peano.add
+oper monus = peano.monus
+oper at(s: PointSetSeq, i: Nat) => PointSet
+
+pred lessThan = peano.lessThan
+pred lessOrEqual = peano.lessOrEqual
+pred member = metric.member
+pred isOpen = metric.isOpen
+pred inCollection(A: PointSet, X: Collection)
+
+// the entries of `s` below `n` are all members of `X`
+
+pred listedIn(s: PointSetSeq, n: Nat, X: Collection):
+  listedIn(s, n, X) iff (forall i: Nat; lessThan(i, n) -> inCollection(at(s, i), X)).
+
+// some entry of `s` below `n` contains `p`
+
+pred reachedBy(p: Point, s: PointSetSeq, n: Nat):
+  reachedBy(p, s, n) iff (exists i: Nat; lessThan(i, n) and member(p, at(s, i))).
+
+// every member of `X` is open, and every point of `K` lies in one
+
+pred isOpenCover(X: Collection, K: PointSet):
+  isOpenCover(X, K) iff
+    ((forall A: PointSet; inCollection(A, X) -> isOpen(A)) and
+     (forall p: Point; member(p, K) -> exists A: PointSet; inCollection(A, X) and member(p, A))).
+
+// finitely many members of `X` already cover `K`
+
+pred hasFiniteSubcover(X: Collection, K: PointSet):
+  hasFiniteSubcover(X, K) iff
+    (exists s: PointSetSeq; exists n: Nat;
+       listedIn(s, n, X) and (forall p: Point; member(p, K) -> reachedBy(p, s, n))).
+pred isCompact(K: PointSet):
+  isCompact(K) iff (forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K)).
+
+axiom sequenceFromSpec(spec(Nat, PointSet)):
+  (forall i: Nat; exists A: PointSet;
+     spec(i, A) and (forall A2: PointSet; spec(i, A2) -> A = A2)) ->
+  (exists s: PointSetSeq; forall i: Nat; spec(i, at(s, i)))
+
+// What this file proves:
+
+intheory twoListsOfMembersJoin
+intheory aMemberIsAListOfOne
+intheory aUnionOfTwoCompactSetsIsCompact
+
+// TWO LISTS OF MEMBERS JOIN: the list taking `s1`'s entries below `n1` and then `s2`'s lists members of
+// `X` below `n1 + n2`, and reaches every point either list reaches.
+theorem twoListsOfMembersJoin:
+  forall X: Collection; forall s1, s2: PointSetSeq; forall n1, n2: Nat;
+    listedIn(s1, n1, X) ->
+    listedIn(s2, n2, X) ->
+    (exists s: PointSetSeq;
+       listedIn(s, add(n1, n2), X) and
+       (forall p: Point;
+          (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) -> reachedBy(p, s, add(n1, n2))))
+proof
+  @listing-means |
+    forall s: PointSetSeq; forall n: Nat; forall X: Collection;
+      listedIn(s, n, X) iff (forall i: Nat; lessThan(i, n) -> inCollection(at(s, i), X))
+    [by definition listedIn]
+  @reaching-means |
+    forall p: Point; forall s: PointSetSeq; forall n: Nat;
+      reachedBy(p, s, n) iff (exists i: Nat; lessThan(i, n) and member(p, at(s, i)))
+    [by definition reachedBy]
+  @monus-then-add-recovers |
+    forall k, n: Nat; lessOrEqual(k, n) -> add(monus(n, k), k) = n
+    [using import(peano) monusThenAddRecoversTheMinuend]
+  @monus-cancels-an-added-amount |
+    forall n, m: Nat; monus(add(n, m), n) = m
+    [using import(peano) monusCancelsAnAddedSubtrahend]
+  @not-below-means-at-least |
+    forall n, m: Nat; (not lessThan(n, m)) -> lessOrEqual(m, n)
+    [using import(peano) notLessThanImpliesLessOrEqual]
+  @a-common-summand-cancels |
+    forall common, n, m: Nat; lessThan(add(common, n), add(common, m)) -> lessThan(n, m)
+    [using import(peano) lessThanAddCancelLeft]
+  @addition-commutes |
+    forall n1, n2: Nat; add(n1, n2) = add(n2, n1)
+    [using import(peano) addIsCommutative]
+  @a-summand-is-at-most-the-sum |
+    forall m, n: Nat; lessOrEqual(n, add(m, n))
+    [using import(peano) aSummandIsAtMostTheSum]
+  @below-then-at-most |
+    forall n1, n2, n3: Nat; lessThan(n1, n2) -> lessOrEqual(n2, n3) -> lessThan(n1, n3)
+    [using import(peano) lessThanThenLessOrEqual]
+  @addition-preserves-order |
+    forall n, m, common: Nat; lessThan(n, m) -> lessThan(add(common, n), add(common, m))
+    [using import(peano) additionPreservesOrder]
+  @at-most-means-not-above |
+    forall n, m: Nat; lessOrEqual(n, m) iff (not lessThan(m, n))
+    [using import(peano) lessOrEqualIsNotGreater]
+  @generalize-x |
+    fix X: Collection {
+      @generalize-s1 |
+        fix s1: PointSetSeq {
+          @generalize-s2 |
+            fix s2: PointSetSeq {
+              @generalize-n1 |
+                fix n1: Nat {
+                  @generalize-n2 |
+                    fix n2: Nat {
+                      // the joined list
+                      @n1-is-at-most-the-commuted-total |
+                        lessOrEqual(n1, add(n2, n1))
+                        [using specialize a-summand-is-at-most-the-sum(n2, n1)]
+                      @the-total-commutes |
+                        add(n2, n1) = add(n1, n2)
+                        [using specialize addition-commutes(n2, n1)]
+                      @n1-is-at-most-the-total |
+                        lessOrEqual(n1, add(n1, n2))
+                        [by rewrite the-total-commutes n1-is-at-most-the-commuted-total]
+                      @generalize-i |
+                        fix i: Nat {
+                          @below-or-not |
+                            lessThan(i, n1) or (not lessThan(i, n1))
+                            [using tautology]
+                          @when-i-is-below |
+                            assume lessThan(i, n1) {
+                              @i-is-below |
+                                lessThan(i, n1)
+                                [by hypothesis when-i-is-below]
+                              @the-first-entry-is-itself |
+                                at(s1, i) = at(s1, i)
+                                [by reflexivity]
+                              @the-first-entry-meets-the-spec |
+                                (lessThan(i, n1) and at(s1, i) = at(s1, i)) or
+                                ((not lessThan(i, n1)) and at(s1, i) = at(s2, monus(i, n1)))
+                                [using tautology i-is-below the-first-entry-is-itself]
+                              @generalize-a2 |
+                                fix A2: PointSet {
+                                  @given-a2-meets-the-spec |
+                                    assume (lessThan(i, n1) and A2 = at(s1, i)) or
+                                      ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1))) {
+                                      @a2-meets-the-spec |
+                                        (lessThan(i, n1) and A2 = at(s1, i)) or
+                                        ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))
+                                        [by hypothesis given-a2-meets-the-spec]
+                                      @a2-is-the-first-entry |
+                                        A2 = at(s1, i)
+                                        [using tautology a2-meets-the-spec i-is-below]
+                                      @conclusion-the-first-entry-is-a2 |
+                                        at(s1, i) = A2
+                                        [by symmetry a2-is-the-first-entry]
+                                    }
+                                  @meeting-the-spec-implies-the-first-entry |
+                                    ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                     ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                    at(s1, i) = A2
+                                    [by discharge given-a2-meets-the-spec]
+                                }
+                              @the-first-entry-is-the-only-one |
+                                forall A2: PointSet;
+                                  ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                   ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                  at(s1, i) = A2
+                                [by generalize generalize-a2]
+                              @the-first-entry-is-determined |
+                                ((lessThan(i, n1) and at(s1, i) = at(s1, i)) or
+                                 ((not lessThan(i, n1)) and at(s1, i) = at(s2, monus(i, n1)))) and
+                                (forall A2: PointSet;
+                                   ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                    ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                   at(s1, i) = A2)
+                                [by both the-first-entry-meets-the-spec
+                                  the-first-entry-is-the-only-one]
+                              @conclusion-below-the-entry-is-determined |
+                                exists A: PointSet;
+                                  ((lessThan(i, n1) and A = at(s1, i)) or
+                                   ((not lessThan(i, n1)) and A = at(s2, monus(i, n1)))) and
+                                  (forall A2: PointSet;
+                                     ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                      ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                     A = A2)
+                                [by witness(at(s1, i)) the-first-entry-is-determined]
+                            }
+                          @when-i-is-past |
+                            assume not lessThan(i, n1) {
+                              @i-is-past |
+                                not lessThan(i, n1)
+                                [by hypothesis when-i-is-past]
+                              @the-second-entry-is-itself |
+                                at(s2, monus(i, n1)) = at(s2, monus(i, n1))
+                                [by reflexivity]
+                              @the-second-entry-meets-the-spec |
+                                (lessThan(i, n1) and at(s2, monus(i, n1)) = at(s1, i)) or
+                                ((not lessThan(i, n1)) and
+                                 at(s2, monus(i, n1)) = at(s2, monus(i, n1)))
+                                [using tautology i-is-past the-second-entry-is-itself]
+                              @generalize-a3 |
+                                fix A3: PointSet {
+                                  @given-a3-meets-the-spec |
+                                    assume (lessThan(i, n1) and A3 = at(s1, i)) or
+                                      ((not lessThan(i, n1)) and A3 = at(s2, monus(i, n1))) {
+                                      @a3-meets-the-spec |
+                                        (lessThan(i, n1) and A3 = at(s1, i)) or
+                                        ((not lessThan(i, n1)) and A3 = at(s2, monus(i, n1)))
+                                        [by hypothesis given-a3-meets-the-spec]
+                                      @a3-is-the-second-entry |
+                                        A3 = at(s2, monus(i, n1))
+                                        [using tautology a3-meets-the-spec i-is-past]
+                                      @conclusion-the-second-entry-is-a3 |
+                                        at(s2, monus(i, n1)) = A3
+                                        [by symmetry a3-is-the-second-entry]
+                                    }
+                                  @meeting-the-spec-implies-the-second-entry |
+                                    ((lessThan(i, n1) and A3 = at(s1, i)) or
+                                     ((not lessThan(i, n1)) and A3 = at(s2, monus(i, n1)))) ->
+                                    at(s2, monus(i, n1)) = A3
+                                    [by discharge given-a3-meets-the-spec]
+                                }
+                              @the-second-entry-is-the-only-one |
+                                forall A2: PointSet;
+                                  ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                   ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                  at(s2, monus(i, n1)) = A2
+                                [by generalize generalize-a3]
+                              @the-second-entry-is-determined |
+                                ((lessThan(i, n1) and at(s2, monus(i, n1)) = at(s1, i)) or
+                                 ((not lessThan(i, n1)) and
+                                  at(s2, monus(i, n1)) = at(s2, monus(i, n1)))) and
+                                (forall A2: PointSet;
+                                   ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                    ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                   at(s2, monus(i, n1)) = A2)
+                                [by both the-second-entry-meets-the-spec
+                                  the-second-entry-is-the-only-one]
+                              @conclusion-past-the-entry-is-determined |
+                                exists A: PointSet;
+                                  ((lessThan(i, n1) and A = at(s1, i)) or
+                                   ((not lessThan(i, n1)) and A = at(s2, monus(i, n1)))) and
+                                  (forall A2: PointSet;
+                                     ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                      ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                     A = A2)
+                                [by witness(at(s2, monus(i, n1))) the-second-entry-is-determined]
+                            }
+                          @conclusion-the-entry-is-determined |
+                            exists A: PointSet;
+                              ((lessThan(i, n1) and A = at(s1, i)) or
+                               ((not lessThan(i, n1)) and A = at(s2, monus(i, n1)))) and
+                              (forall A2: PointSet;
+                                 ((lessThan(i, n1) and A2 = at(s1, i)) or
+                                  ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                                 A = A2)
+                            [by common_conclusion below-or-not when-i-is-below when-i-is-past]
+                        }
+                      @each-entry-is-determined |
+                        forall i: Nat; exists A: PointSet;
+                          ((lessThan(i, n1) and A = at(s1, i)) or
+                           ((not lessThan(i, n1)) and A = at(s2, monus(i, n1)))) and
+                          (forall A2: PointSet;
+                             ((lessThan(i, n1) and A2 = at(s1, i)) or
+                              ((not lessThan(i, n1)) and A2 = at(s2, monus(i, n1)))) ->
+                             A = A2)
+                        [by generalize generalize-i]
+                      @the-joined-list-exists |
+                        exists s: PointSetSeq; forall i: Nat;
+                          (lessThan(i, n1) and at(s, i) = at(s1, i)) or
+                          ((not lessThan(i, n1)) and at(s, i) = at(s2, monus(i, n1)))
+                        [using instantiation sequenceFromSpec(
+                          (fun i: Nat, A: PointSet =>
+                             (lessThan(i, n1) and A = at(s1, i)) or
+                             ((not lessThan(i, n1)) and A = at(s2, monus(i, n1)))))
+                          each-entry-is-determined]
+                      @given-s1-is-listed |
+                        assume listedIn(s1, n1, X) {
+                          @s1-is-listed |
+                            listedIn(s1, n1, X)
+                            [by hypothesis given-s1-is-listed]
+                          @given-s2-is-listed |
+                            assume listedIn(s2, n2, X) {
+                              @s2-is-listed |
+                                listedIn(s2, n2, X)
+                                [by hypothesis given-s2-is-listed]
+                              @listing-s1-means |
+                                listedIn(s1, n1, X) iff
+                                (forall i: Nat; lessThan(i, n1) -> inCollection(at(s1, i), X))
+                                [using specialize listing-means(s1, n1, X)]
+                              @the-first-entries-are-members |
+                                forall i: Nat; lessThan(i, n1) -> inCollection(at(s1, i), X)
+                                [using tautology listing-s1-means s1-is-listed]
+                              @listing-s2-means |
+                                listedIn(s2, n2, X) iff
+                                (forall i: Nat; lessThan(i, n2) -> inCollection(at(s2, i), X))
+                                [using specialize listing-means(s2, n2, X)]
+                              @the-second-entries-are-members |
+                                forall i: Nat; lessThan(i, n2) -> inCollection(at(s2, i), X)
+                                [using tautology listing-s2-means s2-is-listed]
+                              @with-the-joined-list |
+                                unpack s: PointSetSeq from the-joined-list-exists {
+                                  @the-list-meets-the-spec |
+                                    forall i: Nat;
+                                      (lessThan(i, n1) and at(s, i) = at(s1, i)) or
+                                      ((not lessThan(i, n1)) and at(s, i) = at(s2, monus(i, n1)))
+                                    [by hypothesis with-the-joined-list]
+                                  // the joined list's entries are members
+                                  @generalize-j |
+                                    fix j: Nat {
+                                      @given-j-is-below-the-total |
+                                        assume lessThan(j, add(n1, n2)) {
+                                          @j-is-below-the-total |
+                                            lessThan(j, add(n1, n2))
+                                            [by hypothesis given-j-is-below-the-total]
+                                          @the-entry-meets-the-spec |
+                                            (lessThan(j, n1) and at(s, j) = at(s1, j)) or
+                                            ((not lessThan(j, n1)) and at(s, j) = at(s2, monus(j, n1)))
+                                            [using specialize the-list-meets-the-spec(j)]
+                                          @j-is-below-or-not |
+                                            lessThan(j, n1) or (not lessThan(j, n1))
+                                            [using tautology]
+                                          @when-j-is-below |
+                                            assume lessThan(j, n1) {
+                                              @j-is-below |
+                                                lessThan(j, n1)
+                                                [by hypothesis when-j-is-below]
+                                              @the-entry-is-the-first-entry |
+                                                at(s, j) = at(s1, j)
+                                                [using tautology the-entry-meets-the-spec j-is-below]
+                                              @the-first-entry-is-a-member |
+                                                inCollection(at(s1, j), X)
+                                                [using specialize the-first-entries-are-members(j)
+                                                  j-is-below]
+                                              @conclusion-below-the-entry-is-a-member |
+                                                inCollection(at(s, j), X)
+                                                [by rewrite the-entry-is-the-first-entry
+                                                  the-first-entry-is-a-member]
+                                            }
+                                          @when-j-is-past |
+                                            assume not lessThan(j, n1) {
+                                              @j-is-past |
+                                                not lessThan(j, n1)
+                                                [by hypothesis when-j-is-past]
+                                              @the-entry-is-the-second-entry |
+                                                at(s, j) = at(s2, monus(j, n1))
+                                                [using tautology the-entry-meets-the-spec j-is-past]
+                                              @n1-is-at-most-j |
+                                                lessOrEqual(n1, j)
+                                                [using specialize not-below-means-at-least(j, n1) j-is-past]
+                                              @the-offset-recovers-j |
+                                                add(monus(j, n1), n1) = j
+                                                [using specialize monus-then-add-recovers(n1, j)
+                                                  n1-is-at-most-j]
+                                              @the-recovered-sum-commutes |
+                                                add(monus(j, n1), n1) = add(n1, monus(j, n1))
+                                                [using specialize addition-commutes(monus(j, n1), n1)]
+                                              @n1-and-the-offset-make-j |
+                                                add(n1, monus(j, n1)) = j
+                                                [by rewrite the-recovered-sum-commutes
+                                                  the-offset-recovers-j]
+                                              @the-recovered-sum-is-below-the-total |
+                                                lessThan(add(n1, monus(j, n1)), add(n1, n2))
+                                                [by rewrite n1-and-the-offset-make-j j-is-below-the-total]
+                                              @the-offset-is-below-n2 |
+                                                lessThan(monus(j, n1), n2)
+                                                [using specialize a-common-summand-cancels(n1, monus(j, n1),
+                                                  n2) the-recovered-sum-is-below-the-total]
+                                              @the-second-entry-is-a-member |
+                                                inCollection(at(s2, monus(j, n1)), X)
+                                                [using specialize the-second-entries-are-members(
+                                                  monus(j, n1)) the-offset-is-below-n2]
+                                              @conclusion-past-the-entry-is-a-member |
+                                                inCollection(at(s, j), X)
+                                                [by rewrite the-entry-is-the-second-entry
+                                                  the-second-entry-is-a-member]
+                                            }
+                                          @conclusion-the-entry-is-a-member |
+                                            inCollection(at(s, j), X)
+                                            [by common_conclusion j-is-below-or-not when-j-is-below
+                                              when-j-is-past]
+                                        }
+                                      @below-the-total-implies-a-member |
+                                        lessThan(j, add(n1, n2)) -> inCollection(at(s, j), X)
+                                        [by discharge given-j-is-below-the-total]
+                                    }
+                                  @the-entries-are-members |
+                                    forall j: Nat;
+                                      lessThan(j, add(n1, n2)) -> inCollection(at(s, j), X)
+                                    [by generalize generalize-j]
+                                  @listing-the-join-means |
+                                    listedIn(s, add(n1, n2), X) iff
+                                    (forall j: Nat;
+                                       lessThan(j, add(n1, n2)) -> inCollection(at(s, j), X))
+                                    [using specialize listing-means(s, add(n1, n2), X)]
+                                  @the-join-is-listed |
+                                    listedIn(s, add(n1, n2), X)
+                                    [using tautology listing-the-join-means the-entries-are-members]
+                                  // the joined list reaches what either list reaches
+                                  @generalize-p |
+                                    fix p: Point {
+                                      @reaching-p-by-the-join-means |
+                                        reachedBy(p, s, add(n1, n2)) iff
+                                        (exists k: Nat;
+                                           lessThan(k, add(n1, n2)) and member(p, at(s, k)))
+                                        [using specialize reaching-means(p, s, add(n1, n2))]
+                                      @given-either-reaches-p |
+                                        assume reachedBy(p, s1, n1) or reachedBy(p, s2, n2) {
+                                          @either-reaches-p |
+                                            reachedBy(p, s1, n1) or reachedBy(p, s2, n2)
+                                            [by hypothesis given-either-reaches-p]
+                                          @when-the-first-reaches-p |
+                                            assume reachedBy(p, s1, n1) {
+                                              @the-first-reaches-p |
+                                                reachedBy(p, s1, n1)
+                                                [by hypothesis when-the-first-reaches-p]
+                                              @reaching-p-by-the-first-means |
+                                                reachedBy(p, s1, n1) iff
+                                                (exists k: Nat; lessThan(k, n1) and member(p, at(s1, k)))
+                                                [using specialize reaching-means(p, s1, n1)]
+                                              @a-first-entry-holds-p |
+                                                exists k: Nat; lessThan(k, n1) and member(p, at(s1, k))
+                                                [using tautology reaching-p-by-the-first-means
+                                                  the-first-reaches-p]
+                                              @with-first-index |
+                                                unpack i2: Nat from a-first-entry-holds-p {
+                                                  @i2-holds-p |
+                                                    lessThan(i2, n1) and member(p, at(s1, i2))
+                                                    [by hypothesis with-first-index]
+                                                  @i2-is-below |
+                                                    lessThan(i2, n1)
+                                                    [using tautology i2-holds-p]
+                                                  @p-is-in-the-first-entry |
+                                                    member(p, at(s1, i2))
+                                                    [using tautology i2-holds-p]
+                                                  @the-entry-at-i2-meets-the-spec |
+                                                    (lessThan(i2, n1) and at(s, i2) = at(s1, i2)) or
+                                                    ((not lessThan(i2, n1)) and
+                                                     at(s, i2) = at(s2, monus(i2, n1)))
+                                                    [using specialize the-list-meets-the-spec(i2)]
+                                                  @the-entry-at-i2-is-the-first-entry |
+                                                    at(s, i2) = at(s1, i2)
+                                                    [using tautology the-entry-at-i2-meets-the-spec i2-is-below]
+                                                  @p-is-in-the-entry-at-i2 |
+                                                    member(p, at(s, i2))
+                                                    [by rewrite the-entry-at-i2-is-the-first-entry
+                                                      p-is-in-the-first-entry]
+                                                  @i2-is-below-the-total |
+                                                    lessThan(i2, add(n1, n2))
+                                                    [using specialize below-then-at-most(i2, n1, add(n1, n2))
+                                                      i2-is-below n1-is-at-most-the-total]
+                                                  @the-entry-at-i2-holds-p |
+                                                    lessThan(i2, add(n1, n2)) and member(p, at(s, i2))
+                                                    [by both i2-is-below-the-total p-is-in-the-entry-at-i2]
+                                                  @conclusion-an-entry-of-the-join-holds-p |
+                                                    exists k: Nat;
+                                                      lessThan(k, add(n1, n2)) and member(p, at(s, k))
+                                                    [by witness(i2) the-entry-at-i2-holds-p]
+                                                }
+                                              @an-entry-of-the-join-holds-p |
+                                                exists k: Nat;
+                                                  lessThan(k, add(n1, n2)) and member(p, at(s, k))
+                                                [by unpacked with-first-index]
+                                              @conclusion-the-join-reaches-p-through-the-first |
+                                                reachedBy(p, s, add(n1, n2))
+                                                [using tautology reaching-p-by-the-join-means
+                                                  an-entry-of-the-join-holds-p]
+                                            }
+                                          @when-the-second-reaches-p |
+                                            assume reachedBy(p, s2, n2) {
+                                              @the-second-reaches-p |
+                                                reachedBy(p, s2, n2)
+                                                [by hypothesis when-the-second-reaches-p]
+                                              @reaching-p-by-the-second-means |
+                                                reachedBy(p, s2, n2) iff
+                                                (exists k: Nat; lessThan(k, n2) and member(p, at(s2, k)))
+                                                [using specialize reaching-means(p, s2, n2)]
+                                              @a-second-entry-holds-p |
+                                                exists k: Nat; lessThan(k, n2) and member(p, at(s2, k))
+                                                [using tautology reaching-p-by-the-second-means
+                                                  the-second-reaches-p]
+                                              @with-second-index |
+                                                unpack i3: Nat from a-second-entry-holds-p {
+                                                  @i3-holds-p |
+                                                    lessThan(i3, n2) and member(p, at(s2, i3))
+                                                    [by hypothesis with-second-index]
+                                                  @i3-is-below |
+                                                    lessThan(i3, n2)
+                                                    [using tautology i3-holds-p]
+                                                  @p-is-in-the-second-entry |
+                                                    member(p, at(s2, i3))
+                                                    [using tautology i3-holds-p]
+                                                  @n1-is-at-most-the-commuted-shift |
+                                                    lessOrEqual(n1, add(i3, n1))
+                                                    [using specialize a-summand-is-at-most-the-sum(i3, n1)]
+                                                  @the-shift-commutes |
+                                                    add(i3, n1) = add(n1, i3)
+                                                    [using specialize addition-commutes(i3, n1)]
+                                                  @n1-is-at-most-the-shift |
+                                                    lessOrEqual(n1, add(n1, i3))
+                                                    [by rewrite the-shift-commutes
+                                                      n1-is-at-most-the-commuted-shift]
+                                                  @at-most-the-shift-means |
+                                                    lessOrEqual(n1, add(n1, i3)) iff
+                                                    (not lessThan(add(n1, i3), n1))
+                                                    [using specialize at-most-means-not-above(n1, add(n1, i3))]
+                                                  @the-shifted-index-is-past |
+                                                    not lessThan(add(n1, i3), n1)
+                                                    [using tautology at-most-the-shift-means
+                                                      n1-is-at-most-the-shift]
+                                                  @the-shifted-entry-meets-the-spec |
+                                                    (lessThan(add(n1, i3), n1) and
+                                                     at(s, add(n1, i3)) = at(s1, add(n1, i3))) or
+                                                    ((not lessThan(add(n1, i3), n1)) and
+                                                     at(s, add(n1, i3)) = at(s2, monus(add(n1, i3), n1)))
+                                                    [using specialize the-list-meets-the-spec(add(n1, i3))]
+                                                  @the-shifted-entry-is-a-second-entry |
+                                                    at(s, add(n1, i3)) = at(s2, monus(add(n1, i3), n1))
+                                                    [using tautology the-shifted-entry-meets-the-spec
+                                                      the-shifted-index-is-past]
+                                                  @the-offset-is-i3 |
+                                                    monus(add(n1, i3), n1) = i3
+                                                    [using specialize monus-cancels-an-added-amount(n1, i3)]
+                                                  @the-shifted-entry-is-the-second-entry |
+                                                    at(s, add(n1, i3)) = at(s2, i3)
+                                                    [by rewrite the-offset-is-i3
+                                                      the-shifted-entry-is-a-second-entry]
+                                                  @p-is-in-the-shifted-entry |
+                                                    member(p, at(s, add(n1, i3)))
+                                                    [by rewrite the-shifted-entry-is-the-second-entry
+                                                      p-is-in-the-second-entry]
+                                                  @the-shifted-index-is-below-the-total |
+                                                    lessThan(add(n1, i3), add(n1, n2))
+                                                    [using specialize addition-preserves-order(i3, n2, n1)
+                                                      i3-is-below]
+                                                  @the-shifted-entry-holds-p |
+                                                    lessThan(add(n1, i3), add(n1, n2)) and
+                                                    member(p, at(s, add(n1, i3)))
+                                                    [by both the-shifted-index-is-below-the-total
+                                                      p-is-in-the-shifted-entry]
+                                                  @conclusion-an-entry-of-the-join-holds-p-past-n1 |
+                                                    exists k: Nat;
+                                                      lessThan(k, add(n1, n2)) and member(p, at(s, k))
+                                                    [by witness(add(n1, i3)) the-shifted-entry-holds-p]
+                                                }
+                                              @an-entry-of-the-join-holds-p-past-n1 |
+                                                exists k: Nat;
+                                                  lessThan(k, add(n1, n2)) and member(p, at(s, k))
+                                                [by unpacked with-second-index]
+                                              @conclusion-the-join-reaches-p-through-the-second |
+                                                reachedBy(p, s, add(n1, n2))
+                                                [using tautology reaching-p-by-the-join-means
+                                                  an-entry-of-the-join-holds-p-past-n1]
+                                            }
+                                          @conclusion-the-join-reaches-p |
+                                            reachedBy(p, s, add(n1, n2))
+                                            [by common_conclusion either-reaches-p
+                                              when-the-first-reaches-p when-the-second-reaches-p]
+                                        }
+                                      @either-reaching-implies-the-join-reaches |
+                                        (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                        reachedBy(p, s, add(n1, n2))
+                                        [by discharge given-either-reaches-p]
+                                    }
+                                  @the-join-reaches-what-either-reaches |
+                                    forall p: Point;
+                                      (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                      reachedBy(p, s, add(n1, n2))
+                                    [by generalize generalize-p]
+                                  @the-join-serves |
+                                    listedIn(s, add(n1, n2), X) and
+                                    (forall p: Point;
+                                       (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                       reachedBy(p, s, add(n1, n2)))
+                                    [by both the-join-is-listed
+                                      the-join-reaches-what-either-reaches]
+                                  @conclusion-a-join-exists |
+                                    exists t: PointSetSeq;
+                                      listedIn(t, add(n1, n2), X) and
+                                      (forall p: Point;
+                                         (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                         reachedBy(p, t, add(n1, n2)))
+                                    [by witness(s) the-join-serves]
+                                }
+                              @a-join-exists |
+                                exists t: PointSetSeq;
+                                  listedIn(t, add(n1, n2), X) and
+                                  (forall p: Point;
+                                     (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                     reachedBy(p, t, add(n1, n2)))
+                                [by unpacked with-the-joined-list]
+                            }
+                          @s2-listed-implies-a-join |
+                            listedIn(s2, n2, X) ->
+                            (exists t: PointSetSeq;
+                               listedIn(t, add(n1, n2), X) and
+                               (forall p: Point;
+                                  (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                  reachedBy(p, t, add(n1, n2))))
+                            [by discharge given-s2-is-listed]
+                        }
+                      @s1-listed-implies-a-join |
+                        listedIn(s1, n1, X) ->
+                        listedIn(s2, n2, X) ->
+                        (exists t: PointSetSeq;
+                           listedIn(t, add(n1, n2), X) and
+                           (forall p: Point;
+                              (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                              reachedBy(p, t, add(n1, n2))))
+                        [by discharge given-s1-is-listed]
+                    }
+                  @discharge-n2 |
+                    forall n2: Nat;
+                      listedIn(s1, n1, X) ->
+                      listedIn(s2, n2, X) ->
+                      (exists t: PointSetSeq;
+                         listedIn(t, add(n1, n2), X) and
+                         (forall p: Point;
+                            (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                            reachedBy(p, t, add(n1, n2))))
+                    [by generalize generalize-n2]
+                }
+              @discharge-n1 |
+                forall n1, n2: Nat;
+                  listedIn(s1, n1, X) ->
+                  listedIn(s2, n2, X) ->
+                  (exists t: PointSetSeq;
+                     listedIn(t, add(n1, n2), X) and
+                     (forall p: Point;
+                        (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                        reachedBy(p, t, add(n1, n2))))
+                [by generalize generalize-n1]
+            }
+          @discharge-s2 |
+            forall s2: PointSetSeq; forall n1, n2: Nat;
+              listedIn(s1, n1, X) ->
+              listedIn(s2, n2, X) ->
+              (exists t: PointSetSeq;
+                 listedIn(t, add(n1, n2), X) and
+                 (forall p: Point;
+                    (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) -> reachedBy(p, t, add(n1, n2))))
+            [by generalize generalize-s2]
+        }
+      @discharge-s1 |
+        forall s1, s2: PointSetSeq; forall n1, n2: Nat;
+          listedIn(s1, n1, X) ->
+          listedIn(s2, n2, X) ->
+          (exists t: PointSetSeq;
+             listedIn(t, add(n1, n2), X) and
+             (forall p: Point;
+                (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) -> reachedBy(p, t, add(n1, n2))))
+        [by generalize generalize-s1]
+    }
+  @conclusion |
+    forall X: Collection; forall s1, s2: PointSetSeq; forall n1, n2: Nat;
+      listedIn(s1, n1, X) ->
+      listedIn(s2, n2, X) ->
+      (exists t: PointSetSeq;
+         listedIn(t, add(n1, n2), X) and
+         (forall p: Point;
+            (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) -> reachedBy(p, t, add(n1, n2))))
+    [by generalize generalize-x]
+qed
+
+// A MEMBER IS A LIST OF ONE: the sequence constantly equal to the member lists it below length one.
+theorem aMemberIsAListOfOne:
+  forall X: Collection; forall A: PointSet;
+    inCollection(A, X) ->
+    (exists s: PointSetSeq;
+       listedIn(s, succ(ZERO), X) and
+       (forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO))))
+proof
+  @listing-means |
+    forall s: PointSetSeq; forall n: Nat; forall X: Collection;
+      listedIn(s, n, X) iff (forall i: Nat; lessThan(i, n) -> inCollection(at(s, i), X))
+    [by definition listedIn]
+  @reaching-means |
+    forall p: Point; forall s: PointSetSeq; forall n: Nat;
+      reachedBy(p, s, n) iff (exists i: Nat; lessThan(i, n) and member(p, at(s, i)))
+    [by definition reachedBy]
+  @a-number-is-below-its-successor |
+    forall n: Nat; lessThan(n, succ(n))
+    [using import(peano) lessThanSelf]
+  @zero-is-below-one |
+    lessThan(ZERO, succ(ZERO))
+    [using specialize a-number-is-below-its-successor(ZERO)]
+  @generalize-x |
+    fix X: Collection {
+      @generalize-a |
+        fix A: PointSet {
+          @generalize-i |
+            fix i: Nat {
+              @a-is-itself |
+                A = A
+                [by reflexivity]
+              @generalize-a2 |
+                fix A2: PointSet {
+                  @given-a2-is-a |
+                    assume A2 = A {
+                      @a2-is-a |
+                        A2 = A
+                        [by hypothesis given-a2-is-a]
+                      @conclusion-a-is-a2 |
+                        A = A2
+                        [by symmetry a2-is-a]
+                    }
+                  @a2-being-a-implies-equal |
+                    A2 = A -> A = A2
+                    [by discharge given-a2-is-a]
+                }
+              @a-is-the-only-entry |
+                forall A2: PointSet; A2 = A -> A = A2
+                [by generalize generalize-a2]
+              @a-is-determined |
+                A = A and (forall A2: PointSet; A2 = A -> A = A2)
+                [by both a-is-itself a-is-the-only-entry]
+              @conclusion-the-entry-is-determined |
+                exists B: PointSet; B = A and (forall A2: PointSet; A2 = A -> B = A2)
+                [by witness(A) a-is-determined]
+            }
+          @each-entry-is-determined |
+            forall i: Nat; exists B: PointSet; B = A and (forall A2: PointSet; A2 = A -> B = A2)
+            [by generalize generalize-i]
+          @the-constant-list-exists |
+            exists s: PointSetSeq; forall i: Nat; at(s, i) = A
+            [using instantiation sequenceFromSpec((fun i: Nat, B: PointSet => B = A))
+              each-entry-is-determined]
+          @given-a-is-a-member |
+            assume inCollection(A, X) {
+              @a-is-a-member |
+                inCollection(A, X)
+                [by hypothesis given-a-is-a-member]
+              @with-the-list |
+                unpack s: PointSetSeq from the-constant-list-exists {
+                  @every-entry-is-a |
+                    forall i: Nat; at(s, i) = A
+                    [by hypothesis with-the-list]
+                  @generalize-j |
+                    fix j: Nat {
+                      @the-entry-is-a |
+                        at(s, j) = A
+                        [using specialize every-entry-is-a(j)]
+                      @the-entry-is-a-member |
+                        inCollection(at(s, j), X)
+                        [by rewrite the-entry-is-a a-is-a-member]
+                      @conclusion-below-one-the-entry-is-a-member |
+                        lessThan(j, succ(ZERO)) -> inCollection(at(s, j), X)
+                        [using tautology the-entry-is-a-member]
+                    }
+                  @the-entries-are-members |
+                    forall j: Nat; lessThan(j, succ(ZERO)) -> inCollection(at(s, j), X)
+                    [by generalize generalize-j]
+                  @listing-the-list-means |
+                    listedIn(s, succ(ZERO), X) iff
+                    (forall j: Nat; lessThan(j, succ(ZERO)) -> inCollection(at(s, j), X))
+                    [using specialize listing-means(s, succ(ZERO), X)]
+                  @the-list-is-listed |
+                    listedIn(s, succ(ZERO), X)
+                    [using tautology listing-the-list-means the-entries-are-members]
+                  @the-first-entry-is-a |
+                    at(s, ZERO) = A
+                    [using specialize every-entry-is-a(ZERO)]
+                  @generalize-p |
+                    fix p: Point {
+                      @given-p-is-in-a |
+                        assume member(p, A) {
+                          @p-is-in-a |
+                            member(p, A)
+                            [by hypothesis given-p-is-in-a]
+                          @p-is-in-the-first-entry |
+                            member(p, at(s, ZERO))
+                            [by rewrite the-first-entry-is-a p-is-in-a]
+                          @the-first-entry-reaches-p |
+                            lessThan(ZERO, succ(ZERO)) and member(p, at(s, ZERO))
+                            [by both zero-is-below-one p-is-in-the-first-entry]
+                          @an-entry-reaches-p |
+                            exists i: Nat; lessThan(i, succ(ZERO)) and member(p, at(s, i))
+                            [by witness(ZERO) the-first-entry-reaches-p]
+                          @reaching-p-means |
+                            reachedBy(p, s, succ(ZERO)) iff
+                            (exists i: Nat; lessThan(i, succ(ZERO)) and member(p, at(s, i)))
+                            [using specialize reaching-means(p, s, succ(ZERO))]
+                          @conclusion-the-list-reaches-p |
+                            reachedBy(p, s, succ(ZERO))
+                            [using tautology reaching-p-means an-entry-reaches-p]
+                        }
+                      @a-implies-reached |
+                        member(p, A) -> reachedBy(p, s, succ(ZERO))
+                        [by discharge given-p-is-in-a]
+                    }
+                  @the-list-reaches-a |
+                    forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO))
+                    [by generalize generalize-p]
+                  @the-list-serves |
+                    listedIn(s, succ(ZERO), X) and
+                    (forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO)))
+                    [by both the-list-is-listed the-list-reaches-a]
+                  @conclusion-a-list-of-one-exists |
+                    exists t: PointSetSeq;
+                      listedIn(t, succ(ZERO), X) and
+                      (forall p: Point; member(p, A) -> reachedBy(p, t, succ(ZERO)))
+                    [by witness(s) the-list-serves]
+                }
+              @a-list-of-one-exists |
+                exists s: PointSetSeq;
+                  listedIn(s, succ(ZERO), X) and
+                  (forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO)))
+                [by unpacked with-the-list]
+            }
+          @membership-implies-a-list-of-one |
+            inCollection(A, X) ->
+            (exists s: PointSetSeq;
+               listedIn(s, succ(ZERO), X) and
+               (forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO))))
+            [by discharge given-a-is-a-member]
+        }
+      @discharge-a |
+        forall A: PointSet;
+          inCollection(A, X) ->
+          (exists s: PointSetSeq;
+             listedIn(s, succ(ZERO), X) and
+             (forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO))))
+        [by generalize generalize-a]
+    }
+  @conclusion |
+    forall X: Collection; forall A: PointSet;
+      inCollection(A, X) ->
+      (exists s: PointSetSeq;
+         listedIn(s, succ(ZERO), X) and
+         (forall p: Point; member(p, A) -> reachedBy(p, s, succ(ZERO))))
+    [by generalize generalize-x]
+qed
+
+// A UNION OF TWO COMPACT SETS IS COMPACT: an open cover of the union covers each part, each part takes
+// finitely many members, and the two lists join.
+theorem aUnionOfTwoCompactSetsIsCompact:
+  forall K, K1, K2: PointSet;
+    isCompact(K1) ->
+    isCompact(K2) ->
+    (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+    isCompact(K)
+proof
+  @compactness-means |
+    forall K: PointSet;
+      isCompact(K) iff (forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K))
+    [by definition isCompact]
+  @open-covering-means |
+    forall X: Collection; forall K: PointSet;
+      isOpenCover(X, K) iff
+      ((forall A: PointSet; inCollection(A, X) -> isOpen(A)) and
+       (forall p: Point; member(p, K) -> exists A: PointSet; inCollection(A, X) and member(p, A)))
+    [by definition isOpenCover]
+  @finite-subcovering-means |
+    forall X: Collection; forall K: PointSet;
+      hasFiniteSubcover(X, K) iff
+      (exists s: PointSetSeq; exists n: Nat;
+         listedIn(s, n, X) and (forall p: Point; member(p, K) -> reachedBy(p, s, n)))
+    [by definition hasFiniteSubcover]
+  @two-lists-join |
+    forall X: Collection; forall s1, s2: PointSetSeq; forall n1, n2: Nat;
+      listedIn(s1, n1, X) ->
+      listedIn(s2, n2, X) ->
+      (exists s: PointSetSeq;
+         listedIn(s, add(n1, n2), X) and
+         (forall p: Point;
+            (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) -> reachedBy(p, s, add(n1, n2))))
+    [by cite twoListsOfMembersJoin]
+  @generalize-k |
+    fix K: PointSet {
+      @generalize-k1 |
+        fix K1: PointSet {
+          @generalize-k2 |
+            fix K2: PointSet {
+              @given-k1-is-compact |
+                assume isCompact(K1) {
+                  @k1-is-compact |
+                    isCompact(K1)
+                    [by hypothesis given-k1-is-compact]
+                  @given-k2-is-compact |
+                    assume isCompact(K2) {
+                      @k2-is-compact |
+                        isCompact(K2)
+                        [by hypothesis given-k2-is-compact]
+                      @given-k-is-the-union |
+                        assume (forall p: Point;
+                             member(p, K) iff (member(p, K1) or member(p, K2))) {
+                          @k-is-the-union |
+                            (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2)))
+                            [by hypothesis given-k-is-the-union]
+                          @k1-compactness-means |
+                            isCompact(K1) iff
+                            (forall X: Collection; isOpenCover(X, K1) -> hasFiniteSubcover(X, K1))
+                            [using specialize compactness-means(K1)]
+                          @k1-has-finite-subcovers |
+                            forall X: Collection; isOpenCover(X, K1) -> hasFiniteSubcover(X, K1)
+                            [using tautology k1-compactness-means k1-is-compact]
+                          @k2-compactness-means |
+                            isCompact(K2) iff
+                            (forall X: Collection; isOpenCover(X, K2) -> hasFiniteSubcover(X, K2))
+                            [using specialize compactness-means(K2)]
+                          @k2-has-finite-subcovers |
+                            forall X: Collection; isOpenCover(X, K2) -> hasFiniteSubcover(X, K2)
+                            [using tautology k2-compactness-means k2-is-compact]
+                          @generalize-x |
+                            fix X: Collection {
+                              @given-x-covers-k |
+                                assume isOpenCover(X, K) {
+                                  @x-covers-k |
+                                    isOpenCover(X, K)
+                                    [by hypothesis given-x-covers-k]
+                                  @covering-k-means |
+                                    isOpenCover(X, K) iff
+                                    ((forall A: PointSet; inCollection(A, X) -> isOpen(A)) and
+                                     (forall p: Point;
+                                        member(p, K) ->
+                                        exists A: PointSet; inCollection(A, X) and member(p, A)))
+                                    [using specialize open-covering-means(X, K)]
+                                  @the-members-are-open |
+                                    forall A: PointSet; inCollection(A, X) -> isOpen(A)
+                                    [using tautology covering-k-means x-covers-k]
+                                  @k-is-covered |
+                                    forall p: Point;
+                                      member(p, K) ->
+                                      exists A: PointSet; inCollection(A, X) and member(p, A)
+                                    [using tautology covering-k-means x-covers-k]
+                                  // X covers each part
+                                  @generalize-p |
+                                    fix p: Point {
+                                      @p-is-in-k-exactly-when-in-a-part |
+                                        member(p, K) iff (member(p, K1) or member(p, K2))
+                                        [using specialize k-is-the-union(p)]
+                                      @p-has-a-member-when-in-k |
+                                        member(p, K) ->
+                                        exists A: PointSet; inCollection(A, X) and member(p, A)
+                                        [using specialize k-is-covered(p)]
+                                      @conclusion-p-has-a-member-when-in-a-part |
+                                        (member(p, K1) ->
+                                         exists A: PointSet; inCollection(A, X) and member(p, A)) and
+                                        (member(p, K2) ->
+                                         exists A: PointSet; inCollection(A, X) and member(p, A))
+                                        [using tautology p-is-in-k-exactly-when-in-a-part
+                                          p-has-a-member-when-in-k]
+                                    }
+                                  @the-parts-are-covered |
+                                    forall p: Point;
+                                      (member(p, K1) ->
+                                       exists A: PointSet; inCollection(A, X) and member(p, A)) and
+                                      (member(p, K2) ->
+                                       exists A: PointSet; inCollection(A, X) and member(p, A))
+                                    [by generalize generalize-p]
+                                  @generalize-p2 |
+                                    fix p2: Point {
+                                      @the-parts-are-covered-at-p2 |
+                                        (member(p2, K1) ->
+                                         exists A: PointSet;
+                                           inCollection(A, X) and member(p2, A)) and
+                                        (member(p2, K2) ->
+                                         exists A: PointSet; inCollection(A, X) and member(p2, A))
+                                        [using specialize the-parts-are-covered(p2)]
+                                      @conclusion-k1-is-covered-at-p2 |
+                                        member(p2, K1) ->
+                                        exists A: PointSet; inCollection(A, X) and member(p2, A)
+                                        [using tautology the-parts-are-covered-at-p2]
+                                    }
+                                  @k1-is-covered |
+                                    forall p2: Point;
+                                      member(p2, K1) ->
+                                      exists A: PointSet; inCollection(A, X) and member(p2, A)
+                                    [by generalize generalize-p2]
+                                  @generalize-p3 |
+                                    fix p3: Point {
+                                      @the-parts-are-covered-at-p3 |
+                                        (member(p3, K1) ->
+                                         exists A: PointSet;
+                                           inCollection(A, X) and member(p3, A)) and
+                                        (member(p3, K2) ->
+                                         exists A: PointSet; inCollection(A, X) and member(p3, A))
+                                        [using specialize the-parts-are-covered(p3)]
+                                      @conclusion-k2-is-covered-at-p3 |
+                                        member(p3, K2) ->
+                                        exists A: PointSet; inCollection(A, X) and member(p3, A)
+                                        [using tautology the-parts-are-covered-at-p3]
+                                    }
+                                  @k2-is-covered |
+                                    forall p3: Point;
+                                      member(p3, K2) ->
+                                      exists A: PointSet; inCollection(A, X) and member(p3, A)
+                                    [by generalize generalize-p3]
+                                  @covering-k1-means |
+                                    isOpenCover(X, K1) iff
+                                    ((forall A: PointSet; inCollection(A, X) -> isOpen(A)) and
+                                     (forall p: Point;
+                                        member(p, K1) ->
+                                        exists A: PointSet; inCollection(A, X) and member(p, A)))
+                                    [using specialize open-covering-means(X, K1)]
+                                  @x-covers-k1 |
+                                    isOpenCover(X, K1)
+                                    [using tautology covering-k1-means the-members-are-open
+                                      k1-is-covered]
+                                  @covering-k2-means |
+                                    isOpenCover(X, K2) iff
+                                    ((forall A: PointSet; inCollection(A, X) -> isOpen(A)) and
+                                     (forall p: Point;
+                                        member(p, K2) ->
+                                        exists A: PointSet; inCollection(A, X) and member(p, A)))
+                                    [using specialize open-covering-means(X, K2)]
+                                  @x-covers-k2 |
+                                    isOpenCover(X, K2)
+                                    [using tautology covering-k2-means the-members-are-open
+                                      k2-is-covered]
+                                  // each part takes finitely many members
+                                  @k1-has-a-finite-subcover |
+                                    hasFiniteSubcover(X, K1)
+                                    [using specialize k1-has-finite-subcovers(X) x-covers-k1]
+                                  @k2-has-a-finite-subcover |
+                                    hasFiniteSubcover(X, K2)
+                                    [using specialize k2-has-finite-subcovers(X) x-covers-k2]
+                                  @k1-subcovering-means |
+                                    hasFiniteSubcover(X, K1) iff
+                                    (exists s: PointSetSeq; exists n: Nat;
+                                       listedIn(s, n, X) and
+                                       (forall p: Point; member(p, K1) -> reachedBy(p, s, n)))
+                                    [using specialize finite-subcovering-means(X, K1)]
+                                  @a-list-for-k1-exists |
+                                    exists s: PointSetSeq; exists n: Nat;
+                                      listedIn(s, n, X) and
+                                      (forall p: Point; member(p, K1) -> reachedBy(p, s, n))
+                                    [using tautology k1-subcovering-means k1-has-a-finite-subcover]
+                                  @k2-subcovering-means |
+                                    hasFiniteSubcover(X, K2) iff
+                                    (exists s: PointSetSeq; exists n: Nat;
+                                       listedIn(s, n, X) and
+                                       (forall p: Point; member(p, K2) -> reachedBy(p, s, n)))
+                                    [using specialize finite-subcovering-means(X, K2)]
+                                  @a-list-for-k2-exists |
+                                    exists s: PointSetSeq; exists n: Nat;
+                                      listedIn(s, n, X) and
+                                      (forall p: Point; member(p, K2) -> reachedBy(p, s, n))
+                                    [using tautology k2-subcovering-means k2-has-a-finite-subcover]
+                                  @k-subcovering-means |
+                                    hasFiniteSubcover(X, K) iff
+                                    (exists s: PointSetSeq; exists n: Nat;
+                                       listedIn(s, n, X) and
+                                       (forall p: Point; member(p, K) -> reachedBy(p, s, n)))
+                                    [using specialize finite-subcovering-means(X, K)]
+                                  @with-list-s1 |
+                                    unpack s1: PointSetSeq from a-list-for-k1-exists {
+                                      @s1-has-a-length |
+                                        exists n: Nat;
+                                          listedIn(s1, n, X) and
+                                          (forall p: Point; member(p, K1) -> reachedBy(p, s1, n))
+                                        [by hypothesis with-list-s1]
+                                      @with-length-n1 |
+                                        unpack n1: Nat from s1-has-a-length {
+                                          @s1-serves-k1 |
+                                            listedIn(s1, n1, X) and
+                                            (forall p: Point; member(p, K1) -> reachedBy(p, s1, n1))
+                                            [by hypothesis with-length-n1]
+                                          @s1-is-listed |
+                                            listedIn(s1, n1, X)
+                                            [using tautology s1-serves-k1]
+                                          @s1-reaches-k1 |
+                                            forall p: Point; member(p, K1) -> reachedBy(p, s1, n1)
+                                            [using tautology s1-serves-k1]
+                                          @with-list-s2 |
+                                            unpack s2: PointSetSeq from a-list-for-k2-exists {
+                                              @s2-has-a-length |
+                                                exists n: Nat;
+                                                  listedIn(s2, n, X) and
+                                                  (forall p: Point; member(p, K2) -> reachedBy(p, s2, n))
+                                                [by hypothesis with-list-s2]
+                                              @with-length-n2 |
+                                                unpack n2: Nat from s2-has-a-length {
+                                                  @s2-serves-k2 |
+                                                    listedIn(s2, n2, X) and
+                                                    (forall p: Point; member(p, K2) -> reachedBy(p, s2, n2))
+                                                    [by hypothesis with-length-n2]
+                                                  @s2-is-listed |
+                                                    listedIn(s2, n2, X)
+                                                    [using tautology s2-serves-k2]
+                                                  @s2-reaches-k2 |
+                                                    forall p: Point; member(p, K2) -> reachedBy(p, s2, n2)
+                                                    [using tautology s2-serves-k2]
+                                                  // the two lists join
+                                                  @a-join-exists |
+                                                    exists s: PointSetSeq;
+                                                      listedIn(s, add(n1, n2), X) and
+                                                      (forall p: Point;
+                                                         (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                                         reachedBy(p, s, add(n1, n2)))
+                                                    [using specialize two-lists-join(X, s1, s2, n1, n2)
+                                                      s1-is-listed s2-is-listed]
+                                                  @with-the-join |
+                                                    unpack s: PointSetSeq from a-join-exists {
+                                                      @the-join-serves |
+                                                        listedIn(s, add(n1, n2), X) and
+                                                        (forall p: Point;
+                                                           (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                                           reachedBy(p, s, add(n1, n2)))
+                                                        [by hypothesis with-the-join]
+                                                      @the-join-is-listed |
+                                                        listedIn(s, add(n1, n2), X)
+                                                        [using tautology the-join-serves]
+                                                      @the-join-reaches-what-either-reaches |
+                                                        forall p: Point;
+                                                          (reachedBy(p, s1, n1) or reachedBy(p, s2, n2)) ->
+                                                          reachedBy(p, s, add(n1, n2))
+                                                        [using tautology the-join-serves]
+                                                      @generalize-q |
+                                                        fix q: Point {
+                                                          @q-is-in-k-exactly-when-in-a-part |
+                                                            member(q, K) iff (member(q, K1) or member(q, K2))
+                                                            [using specialize k-is-the-union(q)]
+                                                          @s1-reaches-q-from-k1 |
+                                                            member(q, K1) -> reachedBy(q, s1, n1)
+                                                            [using specialize s1-reaches-k1(q)]
+                                                          @s2-reaches-q-from-k2 |
+                                                            member(q, K2) -> reachedBy(q, s2, n2)
+                                                            [using specialize s2-reaches-k2(q)]
+                                                          @the-join-reaches-q-from-either |
+                                                            (reachedBy(q, s1, n1) or reachedBy(q, s2, n2)) ->
+                                                            reachedBy(q, s, add(n1, n2))
+                                                            [using specialize the-join-reaches-what-either-reaches(q)]
+                                                          @conclusion-the-join-reaches-q-from-k |
+                                                            member(q, K) -> reachedBy(q, s, add(n1, n2))
+                                                            [using tautology q-is-in-k-exactly-when-in-a-part
+                                                              s1-reaches-q-from-k1 s2-reaches-q-from-k2
+                                                              the-join-reaches-q-from-either]
+                                                        }
+                                                      @the-join-reaches-k |
+                                                        forall q: Point;
+                                                          member(q, K) -> reachedBy(q, s, add(n1, n2))
+                                                        [by generalize generalize-q]
+                                                      @the-join-serves-k |
+                                                        listedIn(s, add(n1, n2), X) and
+                                                        (forall q: Point;
+                                                           member(q, K) -> reachedBy(q, s, add(n1, n2)))
+                                                        [by both the-join-is-listed the-join-reaches-k]
+                                                      @the-join-has-a-length |
+                                                        exists n: Nat;
+                                                          listedIn(s, n, X) and
+                                                          (forall q: Point; member(q, K) -> reachedBy(q, s, n))
+                                                        [by witness(add(n1, n2)) the-join-serves-k]
+                                                      @conclusion-a-list-for-k-exists |
+                                                        exists t: PointSetSeq; exists n: Nat;
+                                                          listedIn(t, n, X) and
+                                                          (forall q: Point; member(q, K) -> reachedBy(q, t, n))
+                                                        [by witness(s) the-join-has-a-length]
+                                                    }
+                                                  @conclusion-a-list-for-k-exists-at-n2 |
+                                                    exists t: PointSetSeq; exists n: Nat;
+                                                      listedIn(t, n, X) and
+                                                      (forall q: Point; member(q, K) -> reachedBy(q, t, n))
+                                                    [by unpacked with-the-join]
+                                                }
+                                              @conclusion-a-list-for-k-exists-with-s2 |
+                                                exists t: PointSetSeq; exists n: Nat;
+                                                  listedIn(t, n, X) and
+                                                  (forall q: Point; member(q, K) -> reachedBy(q, t, n))
+                                                [by unpacked with-length-n2]
+                                            }
+                                          @conclusion-a-list-for-k-exists-at-n1 |
+                                            exists t: PointSetSeq; exists n: Nat;
+                                              listedIn(t, n, X) and
+                                              (forall q: Point; member(q, K) -> reachedBy(q, t, n))
+                                            [by unpacked with-list-s2]
+                                        }
+                                      @conclusion-a-list-for-k-exists-with-s1 |
+                                        exists t: PointSetSeq; exists n: Nat;
+                                          listedIn(t, n, X) and
+                                          (forall q: Point; member(q, K) -> reachedBy(q, t, n))
+                                        [by unpacked with-length-n1]
+                                    }
+                                  @a-list-for-k-exists |
+                                    exists t: PointSetSeq; exists n: Nat;
+                                      listedIn(t, n, X) and
+                                      (forall q: Point; member(q, K) -> reachedBy(q, t, n))
+                                    [by unpacked with-list-s1]
+                                  @conclusion-k-has-a-finite-subcover |
+                                    hasFiniteSubcover(X, K)
+                                    [using tautology k-subcovering-means a-list-for-k-exists]
+                                }
+                              @covering-k-implies-a-finite-subcover |
+                                isOpenCover(X, K) -> hasFiniteSubcover(X, K)
+                                [by discharge given-x-covers-k]
+                            }
+                          @every-open-cover-has-a-finite-subcover |
+                            forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K)
+                            [by generalize generalize-x]
+                          @k-compactness-means |
+                            isCompact(K) iff
+                            (forall X: Collection; isOpenCover(X, K) -> hasFiniteSubcover(X, K))
+                            [using specialize compactness-means(K)]
+                          @conclusion-k-is-compact |
+                            isCompact(K)
+                            [using tautology k-compactness-means
+                              every-open-cover-has-a-finite-subcover]
+                        }
+                      @the-union-implies-compact |
+                        (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+                        isCompact(K)
+                        [by discharge given-k-is-the-union]
+                    }
+                  @k2-compact-implies-compact |
+                    isCompact(K2) ->
+                    (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+                    isCompact(K)
+                    [by discharge given-k2-is-compact]
+                }
+              @k1-compact-implies-compact |
+                isCompact(K1) ->
+                isCompact(K2) ->
+                (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+                isCompact(K)
+                [by discharge given-k1-is-compact]
+            }
+          @discharge-k2 |
+            forall K2: PointSet;
+              isCompact(K1) ->
+              isCompact(K2) ->
+              (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+              isCompact(K)
+            [by generalize generalize-k2]
+        }
+      @discharge-k1 |
+        forall K1, K2: PointSet;
+          isCompact(K1) ->
+          isCompact(K2) ->
+          (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+          isCompact(K)
+        [by generalize generalize-k1]
+    }
+  @conclusion |
+    forall K, K1, K2: PointSet;
+      isCompact(K1) ->
+      isCompact(K2) ->
+      (forall p: Point; member(p, K) iff (member(p, K1) or member(p, K2))) ->
+      isCompact(K)
+    [by generalize generalize-k]
+qed
