@@ -24,28 +24,6 @@ not be re-probed says so.
 The expensive ones. Each is a thing the library cannot express, not a thing somebody
 forgot to write.
 
-## 1. No sort of GROUPS (nor of subgroups, nor of theories)
-
-A group is a THEORY — a sort plus operations plus axioms — so `forall G: Group` is
-unwritable, and identity-by-origin sharpens it: `theory group` twice names ONE theory, so two
-abstract groups must be declared independently.
-
-**What does NOT follow, and was asserted wrongly twice:** "cannot quantify over theories"
-does not mean "cannot state theorems about several theories". You must FIX the arity by
-declaring that many, and declaring is cheap. Cayley's Theorem needs six declarations and then
-proves (13 theorems, `std/group/isomorphism.b4m`); transitivity of ≅ declares a third group
-and proves the composite's operation-preservation in one `rewrite`.
-
-What is genuinely out of reach is narrower: the RELATION ≅ cannot be NAMED, because naming it
-quantifies over pairs of theories. Every instance you declare is provable; "for all groups
-G, H" is not. Same shape for simplicity (ch10: stated per-subgroup) and for Sylow, where the
-blocker is RECURSION OVER GROUPS — Sylow I recurs at C(x) and G/N.
-
-**THE RULE this produced:** treat "std has no X" as a fact about a FILE, never about the
-language. A claim of "unstatable" requires a FAILED PROBE, not a search — and the probe is
-usually to write the 5–10 lines that declare the structure and ask what is missing.
-DECLARE, THEN MODEL: a fresh sort plus three axioms plus one `model` block inherits a corpus.
-
 ## 3. The convolution layer is restated once per carrier
 
 ℝ[x], ℂ[x], F[x], ℤ_n[x], ℤ[x], ℚ[x] each declare their own `convolution` definition block —
@@ -981,6 +959,10 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
 - **A guard derived inside a discharged block was not found** [62] — FIXED: a `discharge` or
   `generalize` meets the guards its block's concluding step met, and a contradictory block meets
   every guard.
+- **No sort of groups** [1] — SETTLED as not needed. A group can be a VALUE: an `Element`
+  satisfying `isGroup`, whose operations take the group as an argument, so a `std/set` Set holds
+  groups and a theorem quantifies over every group in one. `std/group`'s theorems reach such a
+  value only through a model at a fixed constant.
 - **Part 4, "What worked"** [24–35, with 26b, 28b, 34b, 34c] — process notes rather than defects.
   The lessons that still apply are rules in the cheatsheet's "Habits that catch real defects"
   ([24], [25], [28], [28b], [29], [32]); the rest are covered elsewhere or no longer bite.
