@@ -616,20 +616,6 @@ accepts and then cannot discharge, which is strictly worse because `--fast` hide
 atom WITHOUT recursing into its arguments. The arguments cannot contribute to a carrier-sorted
 identity, so visiting them is pure cost even where it does not misfire.
 
-## 40. Single-letter binders spent against their conventional reading — the residue
-
-`agents/style-guide.md` ("### Variables") reserves single letters by what the variable is, as a
-CLOSED list. The large violation classes are gone (`z: Real` and `z`/`p: Point` are now
-sanctioned readings; `p`/`q` at sort `Fn` swept). What remains:
-
-- **`w` at sort `Real`** — `w` is reserved for complex numbers and vectors. Eight sites:
-  `std/real.b4m` (4: lines ~581, 1030, 1033, 4556) and `std/real/exp/continuity.b4m` (4).
-- **`p, q, r: Fn`** — one site, `aata/1.2.2-functions-exercises.md`; check against the
-  transcription exception before renaming.
-
-Renaming a statement binder forces the matching proof binder, so fix each per file with
-`2b4m edit rename-binder`, against a green tree, not during a proof build.
-
 ## 41. `arithmetic` says "the statement is false" for a TRUE ℕ order fact over `add` with a variable addend
 
 **Live.** `[using arithmetic(peano)]` on `n <= add(n, g)` — true, and exactly the linear shape
@@ -959,6 +945,8 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
 - **A guard derived inside a discharged block was not found** [62] — FIXED: a `discharge` or
   `generalize` meets the guards its block's concluding step met, and a contradictory block meets
   every guard.
+- **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
+  and `p, q, r: Fn` sites renamed.
 - **No sort of groups** [1] — SETTLED as not needed. A group can be a VALUE: an `Element`
   satisfying `isGroup`, whose operations take the group as an argument, so a `std/set` Set holds
   groups and a theorem quantifies over every group in one. `std/group`'s theorems reach such a
