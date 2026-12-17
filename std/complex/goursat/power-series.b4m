@@ -8,27 +8,49 @@
 // integrals are ever added.
 
 theory peano <<< "std/peano.b4m"
+theory real <<< "std/real.b4m"
 theory complex <<< "std/complex.b4m"
 
 sort Nat = peano.Nat
+sort Real = real.Real
 sort Complex = complex.Complex
 sort Fn = complex.Fn
+sort Series = complex.Series
 
 const ZERO_NAT = peano.ZERO
+const ZERO_REAL = real.ZERO
+const ONE_REAL = real.ONE
 const ZERO = complex.ZERO
 const ONE = complex.ONE
 
 oper succ = peano.succ
+oper expReal = real.exp
 oper add = complex.add
 oper sub = complex.sub
 oper mul = complex.mul
 oper neg = complex.neg
+oper recip = complex.recip
 oper exp = complex.exp
+oper fromReal = complex.fromReal
+oper re = complex.re
+oper abs = complex.abs
+oper fullTurn = complex.fullTurn
 oper powerAtNatural = complex.powerAtNatural
 oper apply = complex.apply
+oper pointAlong = complex.pointAlong
+oper term = complex.term
 
+pred lessOrEqualReal = real.lessOrEqual
+pred nonzero = complex.nonzero
 pred isDerivativeAt = complex.isDerivativeAt
 pred isContinuousAt = complex.isContinuousAt
+pred integratesAlong = complex.integratesAlong
+pred isIntegrableAlong = complex.isIntegrableAlong
+
+// the end of the segment from `fromReal(log_radius)` whose image under `center + exp(u)` is the circle of radius
+// `exp(log_radius)`, once round
+
+define turnEnd(log_radius) = add(fromReal(log_radius), fullTurn())
 
 // The point `center + exp(u)` of the circle moves continuously with `u`: it is a shift of the exponential.
 lemma theCirclePathIsContinuous:
@@ -718,4 +740,627 @@ proof
             apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
          isContinuousAt(f, add(center, exp(u))) ->
          isContinuousAt(g, u))) base-case induction-step-for-all-k]
+qed
+
+// THE SEGMENT LIES ON THE CIRCLE: its real parts are all `log_radius`, since both ends' are and a vertical
+// strip is convex, so each point's exponential has size `exp(log_radius)`.
+lemma theSegmentLiesOnTheCircle:
+  forall log_radius, t: Real;
+    lessOrEqualReal(ZERO_REAL, t) ->
+    lessOrEqualReal(t, ONE_REAL) ->
+    abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) = expReal(log_radius)
+proof
+  @strips-are-convex |
+    forall low, high: Real; forall start, end: Complex; forall t: Real;
+      (lessOrEqualReal(low, re(start)) and lessOrEqualReal(re(start), high)) ->
+      (lessOrEqualReal(low, re(end)) and lessOrEqualReal(re(end), high)) ->
+      lessOrEqualReal(ZERO_REAL, t) ->
+      lessOrEqualReal(t, ONE_REAL) ->
+      (lessOrEqualReal(low, re(pointAlong(start, end, t))) and
+       lessOrEqualReal(re(pointAlong(start, end, t)), high))
+    [using import(complex) aStripIsConvex]
+  @embedded-real-parts |
+    forall x: Real; re(fromReal(x)) = x
+    [using import(complex) reOfReal]
+  @a-full-turn-keeps-real-parts |
+    forall x: Real; re(add(fromReal(x), fullTurn())) = x
+    [using import(complex) aFullTurnKeepsTheRealPart]
+  @at-most-itself |
+    forall x: Real; lessOrEqualReal(x, x)
+    [using import(real) lessOrEqualIsReflexive]
+  @at-most-both-ways-is-equal |
+    forall x, y: Real; lessOrEqualReal(x, y) -> lessOrEqualReal(y, x) -> x = y
+    [using import(real) lessOrEqualAntisymmetric]
+  @sizes-of-exponentials |
+    forall z: Complex; abs(exp(z)) = expReal(re(z))
+    [using import(complex) theModulusOfAComplexExponentialIsTheRealExponential]
+  @generalize-log-radius |
+    fix log_radius: Real {
+      @the-start-part |
+        re(fromReal(log_radius)) = log_radius
+        [using specialize embedded-real-parts(log_radius)]
+      @the-end-part |
+        re(add(fromReal(log_radius), fullTurn())) = log_radius
+        [using specialize a-full-turn-keeps-real-parts(log_radius)]
+      @log-radius-is-itself |
+        lessOrEqualReal(log_radius, log_radius)
+        [using specialize at-most-itself(log_radius)]
+      @the-start-is-past-log-radius |
+        lessOrEqualReal(log_radius, re(fromReal(log_radius)))
+        [by rewrite the-start-part log-radius-is-itself]
+      @the-start-is-before-log-radius |
+        lessOrEqualReal(re(fromReal(log_radius)), log_radius)
+        [by rewrite the-start-part log-radius-is-itself]
+      @the-start-is-on-the-line |
+        lessOrEqualReal(log_radius, re(fromReal(log_radius))) and
+        lessOrEqualReal(re(fromReal(log_radius)), log_radius)
+        [by both the-start-is-past-log-radius the-start-is-before-log-radius]
+      @the-end-is-past-log-radius |
+        lessOrEqualReal(log_radius, re(add(fromReal(log_radius), fullTurn())))
+        [by rewrite the-end-part log-radius-is-itself]
+      @the-end-is-before-log-radius |
+        lessOrEqualReal(re(add(fromReal(log_radius), fullTurn())), log_radius)
+        [by rewrite the-end-part log-radius-is-itself]
+      @the-end-is-on-the-line |
+        lessOrEqualReal(log_radius, re(add(fromReal(log_radius), fullTurn()))) and
+        lessOrEqualReal(re(add(fromReal(log_radius), fullTurn())), log_radius)
+        [by both the-end-is-past-log-radius the-end-is-before-log-radius]
+      @generalize-t |
+        fix t: Real {
+          @given-t-is-past-zero |
+            assume lessOrEqualReal(ZERO_REAL, t) {
+              @t-is-past-zero |
+                lessOrEqualReal(ZERO_REAL, t)
+                [by hypothesis given-t-is-past-zero]
+              @given-t-is-before-one |
+                assume lessOrEqualReal(t, ONE_REAL) {
+                  @t-is-before-one |
+                    lessOrEqualReal(t, ONE_REAL)
+                    [by hypothesis given-t-is-before-one]
+                  @the-point-is-on-the-line |
+                    lessOrEqualReal(log_radius,
+                      re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) and
+                    lessOrEqualReal(re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)),
+                      log_radius)
+                    [using specialize strips-are-convex(log_radius, log_radius,
+                      fromReal(log_radius), turnEnd(log_radius), t) the-start-is-on-the-line
+                      the-end-is-on-the-line t-is-past-zero t-is-before-one]
+                  @the-point-is-past-log-radius |
+                    lessOrEqualReal(log_radius,
+                      re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)))
+                    [using tautology the-point-is-on-the-line]
+                  @the-point-is-before-log-radius |
+                    lessOrEqualReal(re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)),
+                      log_radius)
+                    [using tautology the-point-is-on-the-line]
+                  @the-real-part-is-log-radius |
+                    re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)) = log_radius
+                    [using specialize at-most-both-ways-is-equal(
+                      re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)), log_radius)
+                      the-point-is-before-log-radius the-point-is-past-log-radius]
+                  @the-size-is-the-exponential-of-the-real-part |
+                    abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) =
+                      expReal(re(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)))
+                    [using specialize sizes-of-exponentials(
+                      pointAlong(fromReal(log_radius), turnEnd(log_radius), t))]
+                  @conclusion-the-point-is-on-the-circle |
+                    abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) =
+                      expReal(log_radius)
+                    [by rewrite the-real-part-is-log-radius
+                      the-size-is-the-exponential-of-the-real-part]
+                }
+              @t-is-before-one-implies-on-the-circle |
+                lessOrEqualReal(t, ONE_REAL) ->
+                abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) =
+                  expReal(log_radius)
+                [by discharge given-t-is-before-one]
+            }
+          @t-is-past-zero-implies-on-the-circle |
+            lessOrEqualReal(ZERO_REAL, t) ->
+            lessOrEqualReal(t, ONE_REAL) ->
+            abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) = expReal(log_radius)
+            [by discharge given-t-is-past-zero]
+        }
+      @discharge-t |
+        forall t: Real;
+          lessOrEqualReal(ZERO_REAL, t) ->
+          lessOrEqualReal(t, ONE_REAL) ->
+          abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) = expReal(log_radius)
+        [by generalize generalize-t]
+    }
+  @conclusion |
+    forall log_radius, t: Real;
+      lessOrEqualReal(ZERO_REAL, t) ->
+      lessOrEqualReal(t, ONE_REAL) ->
+      abs(exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))) = expReal(log_radius)
+    [by generalize generalize-log-radius]
+qed
+
+// THE COEFFICIENTS EXIST, as one series: the `n`th is the integral of the `n`th coefficient integrand round the
+// circle over a full turn. Each integrand is continuous along the segment, so it has an integral, and two
+// functions with the same values are the same function, so the integral is the integrand's alone.
+lemma theCoefficientsExist:
+  forall f: Fn; forall center: Complex; forall log_radius: Real;
+    (forall t: Real;
+       lessOrEqualReal(ZERO_REAL, t) ->
+       lessOrEqualReal(t, ONE_REAL) ->
+       isContinuousAt(f,
+         add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))) ->
+    (exists c: Series; forall n: Nat; forall g: Fn;
+       (forall x: Complex;
+          apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+       integratesAlong(g, fromReal(log_radius), turnEnd(log_radius), mul(fullTurn(), term(c, n))))
+proof
+  @the-integrands-are-continuous |
+    forall n: Nat; forall f, g: Fn; forall center, u: Complex;
+      (forall x: Complex;
+         apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+      isContinuousAt(f, add(center, exp(u))) ->
+      isContinuousAt(g, u)
+    [by cite theCoefficientIntegrandIsContinuous]
+  @continuous-means-integrable |
+    forall f: Fn; forall p, q: Complex;
+      (forall t: Real;
+         lessOrEqualReal(ZERO_REAL, t) ->
+         lessOrEqualReal(t, ONE_REAL) ->
+         isContinuousAt(f, pointAlong(p, q, t))) ->
+      isIntegrableAlong(f, p, q)
+    [using import(complex) aContinuousFunctionIsIntegrableAlongASegment]
+  @integrable-means-an-integral |
+    forall f: Fn; forall p, q: Complex;
+      isIntegrableAlong(f, p, q) iff (exists value: Complex; integratesAlong(f, p, q, value))
+    [using import(complex) definitionOfIsIntegrableAlong]
+  @integrals-are-unique |
+    forall f: Fn; forall p, q, first_value, second_value: Complex;
+      integratesAlong(f, p, q, first_value) ->
+      integratesAlong(f, p, q, second_value) ->
+      first_value = second_value
+    [using import(complex) anIntegralAlongASegmentIsUnique]
+  @values-determine-functions |
+    forall f, g: Fn; (forall z: Complex; apply(f, z) = apply(g, z)) -> f = g
+    [using import(complex) functionExtensionality]
+  @a-full-turn-is-nonzero |
+    nonzero(fullTurn())
+    [using import(complex) aFullTurnIsNonzero]
+  @over-itself |
+    forall z: Complex; nonzero(z) -> mul(z, recip(z)) = ONE
+    [using import(complex) recipMulRight]
+  @itself-over |
+    forall z: Complex; nonzero(z) -> mul(recip(z), z) = ONE
+    [using import(complex) recipMulLeft]
+  @a-full-turn-over-itself |
+    mul(fullTurn(), recip(fullTurn())) = ONE
+    [using specialize over-itself(fullTurn()) a-full-turn-is-nonzero]
+  @itself-over-a-full-turn |
+    mul(recip(fullTurn()), fullTurn()) = ONE
+    [using specialize itself-over(fullTurn()) a-full-turn-is-nonzero]
+  @generalize-f |
+    fix f: Fn {
+      @generalize-center |
+        fix center: Complex {
+          @generalize-log-radius |
+            fix log_radius: Real {
+              @given-f-is-continuous-on-the-circle |
+                assume forall t: Real;
+                    lessOrEqualReal(ZERO_REAL, t) ->
+                    lessOrEqualReal(t, ONE_REAL) ->
+                    isContinuousAt(f,
+                      add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t)))) {
+                  @f-is-continuous-on-the-circle |
+                    forall t: Real;
+                      lessOrEqualReal(ZERO_REAL, t) ->
+                      lessOrEqualReal(t, ONE_REAL) ->
+                      isContinuousAt(f,
+                        add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))
+                    [by hypothesis given-f-is-continuous-on-the-circle]
+                  @generalize-i |
+                    fix i: Nat {
+                      @a-coefficient-integrand-exists |
+                        exists integrand: Fn; forall z: Complex;
+                          apply(integrand, z) =
+                            mul(apply(f, add(center, exp(z))), powerAtNatural(exp(neg(z)), i))
+                        [using instantiation complex.aComplexFunctionWithPrescribedValuesExists(
+                          (fun z: Complex =>
+                             mul(apply(f, add(center, exp(z))), powerAtNatural(exp(neg(z)), i))))]
+                      @with-the-coefficient-integrand |
+                        unpack integrand: Fn from a-coefficient-integrand-exists {
+                          @integrand-values |
+                            forall z: Complex;
+                              apply(integrand, z) =
+                                mul(apply(f, add(center, exp(z))), powerAtNatural(exp(neg(z)), i))
+                            [by hypothesis with-the-coefficient-integrand]
+                          @generalize-t |
+                            fix t: Real {
+                              @given-t-is-past-zero |
+                                assume lessOrEqualReal(ZERO_REAL, t) {
+                                  @t-is-past-zero |
+                                    lessOrEqualReal(ZERO_REAL, t)
+                                    [by hypothesis given-t-is-past-zero]
+                                  @given-t-is-before-one |
+                                    assume lessOrEqualReal(t, ONE_REAL) {
+                                      @t-is-before-one |
+                                        lessOrEqualReal(t, ONE_REAL)
+                                        [by hypothesis given-t-is-before-one]
+                                      @f-is-continuous-at-the-point |
+                                        isContinuousAt(f,
+                                          add(center,
+                                            exp(
+                                              pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))
+                                        [using specialize f-is-continuous-on-the-circle(t)
+                                          t-is-past-zero t-is-before-one]
+                                      @conclusion-the-integrand-is-continuous-at-the-point |
+                                        isContinuousAt(integrand,
+                                          pointAlong(fromReal(log_radius), turnEnd(log_radius), t))
+                                        [using specialize the-integrands-are-continuous(i, f,
+                                          integrand, center,
+                                          pointAlong(fromReal(log_radius), turnEnd(log_radius), t))
+                                          integrand-values f-is-continuous-at-the-point]
+                                    }
+                                  @t-is-before-one-implies-continuity |
+                                    lessOrEqualReal(t, ONE_REAL) ->
+                                    isContinuousAt(integrand,
+                                      pointAlong(fromReal(log_radius), turnEnd(log_radius), t))
+                                    [by discharge given-t-is-before-one]
+                                }
+                              @t-is-past-zero-implies-continuity |
+                                lessOrEqualReal(ZERO_REAL, t) ->
+                                lessOrEqualReal(t, ONE_REAL) ->
+                                isContinuousAt(integrand,
+                                  pointAlong(fromReal(log_radius), turnEnd(log_radius), t))
+                                [by discharge given-t-is-past-zero]
+                            }
+                          @the-integrand-is-continuous-along-the-segment |
+                            forall t: Real;
+                              lessOrEqualReal(ZERO_REAL, t) ->
+                              lessOrEqualReal(t, ONE_REAL) ->
+                              isContinuousAt(integrand,
+                                pointAlong(fromReal(log_radius), turnEnd(log_radius), t))
+                            [by generalize generalize-t]
+                          @the-integrand-is-integrable |
+                            isIntegrableAlong(integrand, fromReal(log_radius), turnEnd(log_radius))
+                            [using specialize continuous-means-integrable(integrand,
+                              fromReal(log_radius), turnEnd(log_radius))
+                              the-integrand-is-continuous-along-the-segment]
+                          @integrable-here-means-an-integral |
+                            isIntegrableAlong(integrand, fromReal(log_radius),
+                              turnEnd(log_radius)) iff
+                            (exists value: Complex;
+                               integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                                 value))
+                            [using specialize integrable-means-an-integral(integrand,
+                              fromReal(log_radius), turnEnd(log_radius))]
+                          @an-integral-exists |
+                            exists value: Complex;
+                              integratesAlong(integrand, fromReal(log_radius), turnEnd(log_radius),
+                                value)
+                            [using tautology integrable-here-means-an-integral
+                              the-integrand-is-integrable]
+                          @with-the-integral |
+                            unpack value: Complex from an-integral-exists {
+                              @the-integrand-integrates |
+                                integratesAlong(integrand, fromReal(log_radius),
+                                  turnEnd(log_radius), value)
+                                [by hypothesis with-the-integral]
+                              @the-turns-regroup |
+                                mul(fullTurn(), mul(recip(fullTurn()), value)) =
+                                  mul(mul(fullTurn(), recip(fullTurn())), value)
+                                [using polynomial(complex)]
+                              @the-turns-make-one |
+                                mul(fullTurn(), mul(recip(fullTurn()), value)) = mul(ONE, value)
+                                [by rewrite a-full-turn-over-itself the-turns-regroup]
+                              @one-times-the-value |
+                                mul(ONE, value) = value
+                                [using polynomial(complex)]
+                              @the-turns-cancel |
+                                mul(fullTurn(), mul(recip(fullTurn()), value)) = value
+                                [using chain the-turns-make-one one-times-the-value]
+                              @the-integrand-integrates-to-a-turn-of-the-coefficient |
+                                integratesAlong(integrand, fromReal(log_radius),
+                                  turnEnd(log_radius),
+                                  mul(fullTurn(), mul(recip(fullTurn()), value)))
+                                [by rewrite the-turns-cancel the-integrand-integrates]
+                              // every integrand with these values is this one
+                              @generalize-g |
+                                fix g: Fn {
+                                  @given-the-integrand-values |
+                                    assume forall x: Complex;
+                                        apply(g, x) =
+                                          mul(apply(f, add(center, exp(x))),
+                                            powerAtNatural(exp(neg(x)), i)) {
+                                      @g-values |
+                                        forall x: Complex;
+                                          apply(g, x) =
+                                            mul(apply(f, add(center, exp(x))),
+                                              powerAtNatural(exp(neg(x)), i))
+                                        [by hypothesis given-the-integrand-values]
+                                      @generalize-x |
+                                        fix x: Complex {
+                                          @g-at-x |
+                                            apply(g, x) =
+                                              mul(apply(f, add(center, exp(x))),
+                                                powerAtNatural(exp(neg(x)), i))
+                                            [using specialize g-values(x)]
+                                          @the-integrand-at-x |
+                                            apply(integrand, x) =
+                                              mul(apply(f, add(center, exp(x))),
+                                                powerAtNatural(exp(neg(x)), i))
+                                            [using specialize integrand-values(x)]
+                                          @g-agrees-with-the-integrand-at-x |
+                                            apply(g, x) = apply(integrand, x)
+                                            [using chain g-at-x the-integrand-at-x]
+                                        }
+                                      @g-agrees-with-the-integrand |
+                                        forall x: Complex; apply(g, x) = apply(integrand, x)
+                                        [by generalize generalize-x]
+                                      @g-is-the-integrand |
+                                        g = integrand
+                                        [using specialize values-determine-functions(g, integrand)
+                                          g-agrees-with-the-integrand]
+                                      @conclusion-g-integrates-to-a-turn-of-the-coefficient |
+                                        integratesAlong(g, fromReal(log_radius),
+                                          turnEnd(log_radius),
+                                          mul(fullTurn(), mul(recip(fullTurn()), value)))
+                                        [by rewrite g-is-the-integrand
+                                          the-integrand-integrates-to-a-turn-of-the-coefficient]
+                                    }
+                                  @the-values-imply-the-integral |
+                                    (forall x: Complex;
+                                       apply(g, x) =
+                                         mul(apply(f, add(center, exp(x))),
+                                           powerAtNatural(exp(neg(x)), i))) ->
+                                    integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                      mul(fullTurn(), mul(recip(fullTurn()), value)))
+                                    [by discharge given-the-integrand-values]
+                                }
+                              @the-coefficient-meets-the-spec |
+                                forall g: Fn;
+                                  (forall x: Complex;
+                                     apply(g, x) =
+                                       mul(apply(f, add(center, exp(x))),
+                                         powerAtNatural(exp(neg(x)), i))) ->
+                                  integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                    mul(fullTurn(), mul(recip(fullTurn()), value)))
+                                [by generalize generalize-g]
+                              // and no other value does
+                              @generalize-other |
+                                fix other: Complex {
+                                  @given-the-other-meets-the-spec |
+                                    assume forall g: Fn;
+                                        (forall x: Complex;
+                                           apply(g, x) =
+                                             mul(apply(f, add(center, exp(x))),
+                                               powerAtNatural(exp(neg(x)), i))) ->
+                                        integratesAlong(g, fromReal(log_radius),
+                                          turnEnd(log_radius), mul(fullTurn(), other)) {
+                                      @the-other-meets-the-spec |
+                                        forall g: Fn;
+                                          (forall x: Complex;
+                                             apply(g, x) =
+                                               mul(apply(f, add(center, exp(x))),
+                                                 powerAtNatural(exp(neg(x)), i))) ->
+                                          integratesAlong(g, fromReal(log_radius),
+                                            turnEnd(log_radius), mul(fullTurn(), other))
+                                        [by hypothesis given-the-other-meets-the-spec]
+                                      @the-integrand-integrates-to-a-turn-of-the-other |
+                                        integratesAlong(integrand, fromReal(log_radius),
+                                          turnEnd(log_radius), mul(fullTurn(), other))
+                                        [using specialize the-other-meets-the-spec(integrand)
+                                          integrand-values]
+                                      @the-integral-is-a-turn-of-the-other |
+                                        value = mul(fullTurn(), other)
+                                        [using specialize integrals-are-unique(integrand,
+                                          fromReal(log_radius), turnEnd(log_radius), value,
+                                          mul(fullTurn(), other)) the-integrand-integrates
+                                          the-integrand-integrates-to-a-turn-of-the-other]
+                                      @the-turn-regroups-from-the-other |
+                                        mul(recip(fullTurn()), mul(fullTurn(), other)) =
+                                          mul(mul(recip(fullTurn()), fullTurn()), other)
+                                        [using polynomial(complex)]
+                                      @the-turn-makes-one-from-the-other |
+                                        mul(recip(fullTurn()), mul(fullTurn(), other)) =
+                                          mul(ONE, other)
+                                        [by rewrite itself-over-a-full-turn
+                                          the-turn-regroups-from-the-other]
+                                      @one-times-the-other |
+                                        mul(ONE, other) = other
+                                        [using polynomial(complex)]
+                                      @the-turn-cancels-from-the-other |
+                                        mul(recip(fullTurn()), mul(fullTurn(), other)) = other
+                                        [using chain the-turn-makes-one-from-the-other
+                                          one-times-the-other]
+                                      @conclusion-the-coefficient-is-the-other |
+                                        mul(recip(fullTurn()), value) = other
+                                        [by rewrite the-integral-is-a-turn-of-the-other
+                                          the-turn-cancels-from-the-other]
+                                    }
+                                  @the-spec-implies-the-coefficient |
+                                    (forall g: Fn;
+                                       (forall x: Complex;
+                                          apply(g, x) =
+                                            mul(apply(f, add(center, exp(x))),
+                                              powerAtNatural(exp(neg(x)), i))) ->
+                                       integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                         mul(fullTurn(), other))) ->
+                                    mul(recip(fullTurn()), value) = other
+                                    [by discharge given-the-other-meets-the-spec]
+                                }
+                              @the-coefficient-is-the-only-one |
+                                forall other: Complex;
+                                  (forall g: Fn;
+                                     (forall x: Complex;
+                                        apply(g, x) =
+                                          mul(apply(f, add(center, exp(x))),
+                                            powerAtNatural(exp(neg(x)), i))) ->
+                                     integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                       mul(fullTurn(), other))) ->
+                                  mul(recip(fullTurn()), value) = other
+                                [by generalize generalize-other]
+                              @the-coefficient-is-determined |
+                                (forall g: Fn;
+                                   (forall x: Complex;
+                                      apply(g, x) =
+                                        mul(apply(f, add(center, exp(x))),
+                                          powerAtNatural(exp(neg(x)), i))) ->
+                                   integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                     mul(fullTurn(), mul(recip(fullTurn()), value)))) and
+                                (forall other: Complex;
+                                   (forall g: Fn;
+                                      (forall x: Complex;
+                                         apply(g, x) =
+                                           mul(apply(f, add(center, exp(x))),
+                                             powerAtNatural(exp(neg(x)), i))) ->
+                                      integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                        mul(fullTurn(), other))) ->
+                                   mul(recip(fullTurn()), value) = other)
+                                [by both the-coefficient-meets-the-spec
+                                  the-coefficient-is-the-only-one]
+                              @conclusion-one-coefficient-here |
+                                exists coefficient: Complex;
+                                  (forall g: Fn;
+                                     (forall x: Complex;
+                                        apply(g, x) =
+                                          mul(apply(f, add(center, exp(x))),
+                                            powerAtNatural(exp(neg(x)), i))) ->
+                                     integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                       mul(fullTurn(), coefficient))) and
+                                  (forall other_coefficient: Complex;
+                                     (forall g: Fn;
+                                        (forall x: Complex;
+                                           apply(g, x) =
+                                             mul(apply(f, add(center, exp(x))),
+                                               powerAtNatural(exp(neg(x)), i))) ->
+                                        integratesAlong(g, fromReal(log_radius),
+                                          turnEnd(log_radius), mul(fullTurn(), other_coefficient))) ->
+                                     coefficient = other_coefficient)
+                                [by witness(mul(recip(fullTurn()), value))
+                                  the-coefficient-is-determined]
+                            }
+                          @conclusion-one-coefficient-from-the-integrand |
+                            exists coefficient: Complex;
+                              (forall g: Fn;
+                                 (forall x: Complex;
+                                    apply(g, x) =
+                                      mul(apply(f, add(center, exp(x))),
+                                        powerAtNatural(exp(neg(x)), i))) ->
+                                 integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                   mul(fullTurn(), coefficient))) and
+                              (forall other_coefficient: Complex;
+                                 (forall g: Fn;
+                                    (forall x: Complex;
+                                       apply(g, x) =
+                                         mul(apply(f, add(center, exp(x))),
+                                           powerAtNatural(exp(neg(x)), i))) ->
+                                    integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                      mul(fullTurn(), other_coefficient))) ->
+                                 coefficient = other_coefficient)
+                            [by unpacked with-the-integral]
+                        }
+                      @conclusion-one-coefficient |
+                        exists coefficient: Complex;
+                          (forall g: Fn;
+                             (forall x: Complex;
+                                apply(g, x) =
+                                  mul(apply(f, add(center, exp(x))),
+                                    powerAtNatural(exp(neg(x)), i))) ->
+                             integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                               mul(fullTurn(), coefficient))) and
+                          (forall other_coefficient: Complex;
+                             (forall g: Fn;
+                                (forall x: Complex;
+                                   apply(g, x) =
+                                     mul(apply(f, add(center, exp(x))),
+                                       powerAtNatural(exp(neg(x)), i))) ->
+                                integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                                  mul(fullTurn(), other_coefficient))) ->
+                             coefficient = other_coefficient)
+                        [by unpacked with-the-coefficient-integrand]
+                    }
+                  @each-coefficient-is-determined |
+                    forall i: Nat; exists coefficient: Complex;
+                      (forall g: Fn;
+                         (forall x: Complex;
+                            apply(g, x) =
+                              mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), i))) ->
+                         integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                           mul(fullTurn(), coefficient))) and
+                      (forall other_coefficient: Complex;
+                         (forall g: Fn;
+                            (forall x: Complex;
+                               apply(g, x) =
+                                 mul(apply(f, add(center, exp(x))),
+                                   powerAtNatural(exp(neg(x)), i))) ->
+                            integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                              mul(fullTurn(), other_coefficient))) ->
+                         coefficient = other_coefficient)
+                    [by generalize generalize-i]
+                  @conclusion-the-coefficients-exist |
+                    exists c: Series; forall n: Nat; forall g: Fn;
+                      (forall x: Complex;
+                         apply(g, x) =
+                           mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+                      integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                        mul(fullTurn(), term(c, n)))
+                    [using instantiation complex.seriesFromSpec(
+                      (fun n: Nat, coefficient: Complex => forall g: Fn;
+                         (forall x: Complex;
+                            apply(g, x) =
+                              mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+                         integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                           mul(fullTurn(), coefficient)))) each-coefficient-is-determined]
+                }
+              @continuity-implies-the-coefficients |
+                (forall t: Real;
+                   lessOrEqualReal(ZERO_REAL, t) ->
+                   lessOrEqualReal(t, ONE_REAL) ->
+                   isContinuousAt(f,
+                     add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))) ->
+                (exists c: Series; forall n: Nat; forall g: Fn;
+                   (forall x: Complex;
+                      apply(g, x) =
+                        mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+                   integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                     mul(fullTurn(), term(c, n))))
+                [by discharge given-f-is-continuous-on-the-circle]
+            }
+          @discharge-log-radius |
+            forall log_radius: Real;
+              (forall t: Real;
+                 lessOrEqualReal(ZERO_REAL, t) ->
+                 lessOrEqualReal(t, ONE_REAL) ->
+                 isContinuousAt(f,
+                   add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))) ->
+              (exists c: Series; forall n: Nat; forall g: Fn;
+                 (forall x: Complex;
+                    apply(g, x) =
+                      mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+                 integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+                   mul(fullTurn(), term(c, n))))
+            [by generalize generalize-log-radius]
+        }
+      @discharge-center |
+        forall center: Complex; forall log_radius: Real;
+          (forall t: Real;
+             lessOrEqualReal(ZERO_REAL, t) ->
+             lessOrEqualReal(t, ONE_REAL) ->
+             isContinuousAt(f,
+               add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))) ->
+          (exists c: Series; forall n: Nat; forall g: Fn;
+             (forall x: Complex;
+                apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+             integratesAlong(g, fromReal(log_radius), turnEnd(log_radius),
+               mul(fullTurn(), term(c, n))))
+        [by generalize generalize-center]
+    }
+  @conclusion |
+    forall f: Fn; forall center: Complex; forall log_radius: Real;
+      (forall t: Real;
+         lessOrEqualReal(ZERO_REAL, t) ->
+         lessOrEqualReal(t, ONE_REAL) ->
+         isContinuousAt(f,
+           add(center, exp(pointAlong(fromReal(log_radius), turnEnd(log_radius), t))))) ->
+      (exists c: Series; forall n: Nat; forall g: Fn;
+         (forall x: Complex;
+            apply(g, x) = mul(apply(f, add(center, exp(x))), powerAtNatural(exp(neg(x)), n))) ->
+         integratesAlong(g, fromReal(log_radius), turnEnd(log_radius), mul(fullTurn(), term(c, n))))
+    [by generalize generalize-f]
 qed
