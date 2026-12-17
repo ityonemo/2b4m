@@ -179,19 +179,26 @@ pub fn resolveRefs(ctx: *Context, h: *Engine.Handle, file: InternPool.Index, ns:
 /// aliases (`theorem sqrtOne = sqrt_theory.sqrtOne` has no formula of its own — identity is by
 /// ORIGIN). Each hop's file is PARSE-demanded, so the caller may suspend. Stops at a local
 /// fact, at a name it cannot resolve (the caller's own `declOf` reports that cleanly), or
-/// after 16 hops (a cycle is diagnosed elsewhere; do not spin).
+/// after 16 hops (a cycle is diagnosed elsewhere; do not spin). Under a `model` it stops earlier,
+/// at the first spelling the model discharges, and returns the discharging fact.
 ///
 /// Both the read pass and `process` call this, so a trusted citation's whole chain is parsed
 /// before the α-match runs — the invariant being that `--fast` must never report an error
 /// strict does not, and strict reaches the origin via `ProveTask.factAlias`.
-fn factOrigin(
+pub fn factOrigin(
     self: *Context,
     h: *Engine.Handle,
+    model: InternPool.Index,
     file: *InternPool.Index,
     name: *StrId,
-) Allocator.Error!enum { ready, suspended } {
+) Allocator.Error!union(enum) { ready, suspended, discharged: InternPool.Index } {
     var hops: u8 = 0;
     while (hops < 16) : (hops += 1) {
+        // a spelling `model` names with a `<-` denotes the discharging fact (`FactKV.modelImage`)
+        if (model != InternPool.Index.none and model != .universe) {
+            const ns = try self.interner.namespace(.universe, file.*);
+            if (self.interner.dischargeAt(model, ns, name.*)) |fact| return .{ .discharged = fact };
+        }
         switch (try self.demandParse(h, file.*)) {
             .parsed => {},
             .parsing => |t| {
@@ -283,9 +290,10 @@ pub fn elaborateFactStatement(
     // never reports an error strict does not.
     var file = file_arg;
     var name = name_arg;
-    switch (try factOrigin(self, h, &file, &name)) {
+    switch (try factOrigin(self, h, model, &file, &name)) {
         .ready => {},
         .suspended => return .suspended,
+        .discharged => |fact| return .{ .ready = try pool.copyIn(self.interner, self.interner.keyOf(fact).fact.formula) },
     }
     const fid = self.fileOf(file) orelse {
         self.sink.add(0, 0, "internal: elaborate a statement in an undiscovered file", .{}) catch return error.OutOfMemory;

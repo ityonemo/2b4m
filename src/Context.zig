@@ -988,9 +988,10 @@ pub fn citeUnderSubstitution(self: *Context, from: FactKV.Key, to: FactKV.Key) s
 
 /// A substitution no step used says something false about the theorem it is written on. Asked once
 /// the run is quiescent, and only of a run whose proofs all finished and whose transfers were walked:
-/// a failed proof may have stopped short of the step, and `--fast` admits a transfer unwalked.
+/// a failed proof may have stopped short of the step, and a step `--fast` admits hides what its proof
+/// cites, so a run that trusts any word leaves the question to strict.
 fn reportUnusedSubstitutions(self: *Context) !void {
-    if (self.verify.trusts(.model)) return;
+    if (self.verify.trusted.count() != 0) return;
     if (self.sink.list.items.len != 0) return;
     var reach: std.AutoArrayHashMapUnmanaged(FactKV.Key, void) = .empty;
     for (self.substitutions_written.values()) |s| {

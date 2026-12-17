@@ -1099,6 +1099,18 @@ pub fn lexicalImageOf(self: *const InternPool, model: Index, ns: Index, name: St
     }
 }
 
+/// The FACT `model` discharges the spelling `name` in `ns` with, or null. `lexicalImageOf` for a
+/// caller that has read the cited declaration but demanded no proof, so holds no source `Index`.
+pub fn dischargeAt(self: *const InternPool, model: Index, ns: Index, name: StrId) ?Index {
+    var cur = model;
+    while (true) {
+        const m = self.keyOf(cur).model;
+        for (m.lexical) |e| if (e.ns == ns and e.name == name and self.keyOf(e.tgt) == .fact) return e.tgt;
+        if (cur == m.parent) return null;
+        cur = m.parent;
+    }
+}
+
 /// Interpret a SOURCE entity `Index` through a model WITHOUT its spelling: what the model does
 /// to the entity's OWN declaration — the mapping written at its root spelling, nearest level
 /// first — and the entity itself when no level names the root. The fallback for the few sites

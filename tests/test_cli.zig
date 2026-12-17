@@ -271,6 +271,11 @@ pub fn addTests(
     // has to settle every demand that elaborating the origin's formula raises.
     ctx.okSilent(&.{ "check", "tests/cases/fast/import_alias/user.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/fast/import_alias/user.b4m" });
+    // `--fast` reads a cited statement as strict does, inside a model transfer too: a schema
+    // through a re-export, a `theory(…)` step, and a spelling the model discharges.
+    ctx.okSilent(&.{ "check", "tests/cases/fast/transfer/user.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/fast/transfer/user.b4m" });
+    ctx.okSilent(&.{ "check", "--fast-except", "model", "tests/cases/fast/transfer/user.b4m" });
 
     // a PREDICATE always writes its parens, a nullary one included: one spelling in all
     // four positions (declaration, formula use, schema parameter, schema argument). The
