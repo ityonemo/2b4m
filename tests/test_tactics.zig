@@ -1243,6 +1243,13 @@ pub fn addTests(
     ctx.fail(&.{ "check", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := 0, b := 1, c := 0\n");
     ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m" }, "tests/cases/tactics/farkas/farkas_ordered_field_false_bad.b4m:19:12: error: arithmetic: false at a := 0, b := 1, c := 0\n");
 
+    // A ground numeral order over ℝ, a defined constant read through its clause. A false one
+    // is refused in both modes, the clause pinning the constant's value.
+    ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/numeral_order_over_a_field.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/numeral_order_over_a_field.b4m" });
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m" }, "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m:18:12: error: arithmetic: the statement is false\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m" }, "tests/cases/tactics/arithmetic/numeral_order_over_a_field_false_bad.b4m:18:12: error: arithmetic: the statement is false\n");
+
     // Milestone C2a: ground goals replay as kernel-checked simplify certificates
     // over the well-known peano axioms — the default check accepts them
     ctx.okSilent(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_cert.b4m" });

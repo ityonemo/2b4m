@@ -365,6 +365,12 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   after composing a chain). A cited local `lessThan` premise is a hypothesis like an
   antecedent. Every step holds in any ordered field, so it certifies over ℝ as over ℕ and ℤ,
   given the laws under those names in the selected theory.
+- **Ground numerals over an ordered field** — `lessThan(s, t)` between sums of `ONE`, where `t`
+  exceeds `s` by a whole number `k`: `ZERO < ONE + … + ONE` from `zeroLessThanOne`, translation
+  and transitivity, then `s` added to both sides and the equation certifier closing the sum. A
+  dense order has no successor gap, so the discrete route does not apply.
+- **Defined constants** — every certifier reads a `const` with a definition block through its
+  clause, added as a cited premise; a countermodel assigning such a constant is a real one.
 - **Cooper-replay** — the quantifier-alternation tail. A `forall x…; exists y; body` goal
   replays its Cooper elimination as kernel steps: for a period-1 trace, a boundary witness
   under `either_lhs`/`either_rhs`; for a period-D trace (the parity

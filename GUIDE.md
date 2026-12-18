@@ -2667,9 +2667,15 @@ reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel.
 antecedents and cited local premises) by transitivity, sums of bounds, and translation by a
 common addend. Every such step holds in any ordered field, so `[using arithmetic(real) h]`
 proves `add(a, c) < add(b, c)` from `h: a < b`, given `lessThanTransitive`,
-`additionPreservesOrder` and `addIsCommutative` in the selected theory. A numeral such as
-`TWO` and a `div` stay outside the fragment over ℝ, and a goal of another shape (a `sub`
-translation, a scaled bound) is decided but not certified.
+`additionPreservesOrder` and `addIsCommutative` in the selected theory. A ground order between
+numerals (`lessThan(ONE, TWO)`) is built from `zeroLessThanOne` with `addZeroRight`. A `div` stays
+outside the fragment over ℝ, and a goal of another shape (a `sub` translation, a scaled bound) is
+decided but not certified.
+
+**A defined constant is read through its clause.** A `const` with a definition block
+(`const TWO: Real: TWO = add(ONE, ONE).`) is otherwise an opaque symbol; `arithmetic` adds its
+clause as a premise and cites it, so `lessThan(ZERO, TWO)` decides and certifies. The constant must
+be declared in the proving file or in the theory the step selects.
 
 > [!WARNING]
 > This may be expanded in the future to support signed integers (exact, as

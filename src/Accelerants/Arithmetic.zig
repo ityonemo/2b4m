@@ -347,6 +347,8 @@ const ArithPremise = struct {
     hyp: StrId,
     /// GLOBAL: the cite token + kind. LOCAL: unused.
     head: lexer.Token,
+    /// a defined constant's clause `C = t`, added by `withConstantClauses` rather than cited
+    clause: bool = false,
 };
 
 fn resolveArithPremise(site: *Site, w: *const Walk, ref: lexer.Token) Error!ArithPremise {
@@ -368,6 +370,61 @@ fn resolveArithPremise(site: *Site, w: *const Walk, ref: lexer.Token) Error!Arit
         .hyp = undefined,
         .head = ref,
     };
+}
+
+/// The cited premises plus the defining clause of every DEFINED CONSTANT the goal or a premise
+/// mentions (`const TWO: Real: TWO = add(ONE, ONE).`), each a GLOBAL premise cited by the
+/// clause's published name. A constant is otherwise an opaque atom the decision cannot read, so
+/// `lessThan(ZERO, TWO)` would rest on a free variable standing in for it. Clauses can mention
+/// further defined constants, so the scan runs over each added clause too.
+///
+/// Only a constant the step can cite is unfolded: one declared in the proving file (cited bare)
+/// or in the theory the step selects (cited through the selector). Any other stays opaque.
+fn withConstantClauses(site: *Site, goal: TermId, cited: []const ArithPremise, c: ast.Step.Claim) Error![]ArithPremise {
+    var out: std.ArrayList(ArithPremise) = .empty;
+    try out.appendSlice(site.ctx.arena, cited);
+    var seen: std.AutoHashMapUnmanaged(term.SymId, void) = .empty;
+    var pending: std.ArrayList(TermId) = .empty;
+    try pending.append(site.ctx.arena, goal);
+    for (cited) |p| try pending.append(site.ctx.arena, p.formula);
+    const selected_file: ?InternPool.Index = if (selectedNamespace(site, c)) |ns| site.ctx.interner.keyOf(ns).namespace.file else null;
+    while (pending.pop()) |formula| {
+        var consts: std.ArrayList(term.SymId) = .empty;
+        try collectNullaryApps(site, formula, &consts);
+        for (consts.items) |sym| {
+            if ((try seen.fetchPut(site.ctx.arena, sym, {})) != null) continue;
+            const ix: InternPool.Index = @enumFromInt(@intFromEnum(sym));
+            if (site.ctx.interner.keyOf(ix) != .constant) continue;
+            const home = site.ctx.idents.homeOf(site.ctx.io, ix) orelse continue;
+            const home_file = site.ctx.interner.keyOf(home.namespace).namespace.file;
+            const qualifier = if (home_file == site.file)
+                InternPool.Index.none
+            else if (selected_file != null and home_file == selected_file.?)
+                c.schema.?.name
+            else
+                continue;
+            const fid = site.ctx.fileOf(home_file) orelse continue;
+            const decl = site.ctx.declOf(fid, home.name) orelse continue;
+            if (decl.* != .constant or decl.constant != .local or decl.constant.local.definition == null) continue;
+            const clause = site.ctx.interner.definitionClauseName(site.ctx.arena, site.ctx.interner.stringBytes(home.name), 0) catch return error.OutOfMemory;
+            const head: lexer.Token = .{ .tag = .identifier, .start = c.rule.start, .end = c.rule.start, .name = clause, .qualifier = qualifier };
+            const formula_c = try common.factStatement(site, head);
+            try out.append(site.ctx.arena, .{ .formula = formula_c, .local = false, .hyp = undefined, .head = head, .clause = true });
+            try pending.append(site.ctx.arena, formula_c);
+        }
+    }
+    return out.items;
+}
+
+/// Every symbol applied to no arguments in `id` (a constant), in visiting order.
+fn collectNullaryApps(site: *Site, id: TermId, out: *std.ArrayList(term.SymId)) Error!void {
+    var stack: std.ArrayList(TermId) = .empty;
+    try stack.append(site.ctx.arena, id);
+    while (stack.pop()) |cur| {
+        const node = site.pool.get(cur);
+        if (node == .app and node.app.args.len == 0) try out.append(site.ctx.arena, node.app.sym);
+        try site.pool.pushChildren(&stack, site.ctx.arena, node);
+    }
 }
 
 /// The arithmetic certificate emitter: a growable step list plus the shared builder. Mirrors
@@ -456,14 +513,18 @@ fn arithCountermodelFail(
     loc: u32,
     cm: anytype,
     abs: common.FvarAbstraction,
+    prems: []const ArithPremise,
 ) Error!?Accelerants.Synthetic {
-    for (cm.values) |a| if (a.term) |offending|
+    for (cm.values) |a| if (a.term) |offending| if (!pinnedByClause(site, prems, offending))
         return site.fail(loc, "arithmetic: '{s}' is outside linear arithmetic", .{try site.renderTerm(offending)});
-    if (cm.values.len == 0 and cm.opaques.len == 0)
+    // a defined constant pinned by its clause is not a variable of the countermodel
+    var free_values: std.ArrayList(@TypeOf(cm.values[0])) = .empty;
+    for (cm.values) |a| if (a.term == null) try free_values.append(site.ctx.arena, a);
+    if (free_values.items.len == 0 and cm.opaques.len == 0)
         return site.fail(loc, "arithmetic: the statement is false", .{});
     const Shown = struct { name: []const u8, value: i128 };
-    const shown = try site.ctx.arena.alloc(Shown, cm.values.len);
-    for (cm.values, shown) |a, *out| {
+    const shown = try site.ctx.arena.alloc(Shown, free_values.items.len);
+    for (free_values.items, shown) |a, *out| {
         var orig = a.name;
         for (abs.names, abs.origs) |pn, on| if (pn == a.name) {
             orig = on;
@@ -509,9 +570,11 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
     // here would read a ℕ goal over ℤ. See design/acceleration.md.
     var b: Accelerants.Builder = .{ .arena = site.ctx.arena, .interner = site.ctx.interner, .pool = site.pool, .loc = c.rule.start };
 
-    // resolve cited premises (local steps / global facts).
-    const prems = try site.ctx.arena.alloc(ArithPremise, c.refs.len);
-    for (c.refs, prems) |r, *out| out.* = try resolveArithPremise(site, w, r);
+    // resolve cited premises (local steps / global facts), then add the defining clause of each
+    // defined constant they or the goal mention.
+    const cited = try site.ctx.arena.alloc(ArithPremise, c.refs.len);
+    for (c.refs, cited) |r, *out| out.* = try resolveArithPremise(site, w, r);
+    const prems = try withConstantClauses(site, goal, cited, c);
     const prem_formulae = try site.ctx.arena.alloc(TermId, prems.len);
     for (prems, prem_formulae) |p, *out| out.* = p.formula;
 
@@ -567,7 +630,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
                 // well pin the subterm's value, which is exactly how `examples/gauss.b4m` is
                 // true and certifiable while the decision cannot see it.
                 var abstained = false;
-                for (cm.values) |a| if (a.term != null) {
+                for (cm.values) |a| if (a.term) |t| if (!pinnedByClause(site, prems, t)) {
                     abstained = true;
                 };
                 // THE INVARIANT IS ONE-DIRECTIONAL.
@@ -579,7 +642,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
                 //     statement.
                 //   - Neither mode may accept something FALSE: a genuine countermodel (nothing
                 //     opaque in it) is a real refutation and rejects in both.
-                if (!abstained) return arithCountermodelFail(site, c.rule.start, cm, abs);
+                if (!abstained) return arithCountermodelFail(site, c.rule.start, cm, abs, prems);
                 if (site.admit_mode) {
                     site.admit_ok = true;
                     return null;
@@ -609,6 +672,8 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
         certified = true;
     } else if (try arithMixedCert(site, &cert, &body_steps, goal_p, &proved_prop, prems, symbols)) {
         certified = true;
+    } else if (try arithFieldNumeralCert(site, &cert, &body_steps, goal_p, &proved_prop, prems, symbols)) {
+        certified = true;
     }
 
     if (!certified) {
@@ -633,7 +698,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
                 const farkas_reason: []const u8 = if (symbols.less_than == null) "theory lacks symbol 'lessThan'" else "form not in certification scope";
                 return site.fail(c.rule.start, "'arithmetic' is valid but no certifier could prove it here:\n  - equation/order/exists: form not in certification scope\n  - mixed-skeleton: form not in certification scope\n  - farkas: {s}\n  - cooper: form not in certification scope\nuse --fast to accept the accelerated verdict", .{farkas_reason});
             },
-            .countermodel => |cm| return arithCountermodelFail(site, c.rule.start, cm, abs),
+            .countermodel => |cm| return arithCountermodelFail(site, c.rule.start, cm, abs, prems),
             .too_many_atoms => |n| return site.fail(c.rule.start, "arithmetic: {d} distinct atoms exceeds the limit of {d}", .{ n, smt.atom_limit }),
             .too_large => return site.fail(c.rule.start, "arithmetic: decision exceeded the work limit", .{}),
             .overflow => return site.fail(c.rule.start, "arithmetic: coefficient overflow", .{}),
@@ -967,6 +1032,118 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
     try out.appendSlice(site.ctx.arena, wrapped.steps);
     proved_prop.* = wrapped.prop;
     return true;
+}
+
+/// A GROUND strict order between numerals over an ordered field: `lessThan(s, t)` where both
+/// sides are built from `ZERO`, `ONE`, `add`, `succ` and defined constants (read through their
+/// clause premises), and `t` exceeds `s` by a whole number `k >= 1`. The discrete route
+/// (`aGapShowsLessThan`) needs a successor gap that a dense order does not have, so this proves
+/// it from the field's own laws:
+///
+///   - `ZERO < D` for `D = ONE + … + ONE` (k ones): `zeroLessThanOne`, then each further `ONE` by
+///     `X < X + ONE` (`additionPreservesOrder` at `ZERO < ONE`, then `addZeroRight`) and
+///     `lessThanTransitive`;
+///   - `s + ZERO < s + D` by `additionPreservesOrder`, then `addZeroRight` on the left and the
+///     equation `add(s, D) = t` (the equation certifier, given the clause premises) on the right.
+fn arithFieldNumeralCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step), goal_p: TermId, proved_prop: *TermId, prems: []const ArithPremise, symbols: Symbols) Error!bool {
+    const less_than = symbols.less_than orelse return false;
+    const add = symbols.add orelse return false;
+    const zero_sym = symbols.zero orelse return false;
+    const one_sym = symbols.one orelse return false;
+    const gn = site.pool.get(goal_p);
+    if (gn != .pred or !ac.symIs(gn.pred.sym, less_than) or gn.pred.args.len != 2) return false;
+    const args = site.pool.args(gn.pred);
+    const s = args[0];
+    const t = args[1];
+    const sv = numeralValue(site, symbols, prems, s, 0) orelse return false;
+    const tv = numeralValue(site, symbols, prems, t, 0) orelse return false;
+    if (tv <= sv) return false;
+    const k = tv - sv;
+    if (k > 64) return false;
+
+    const apo_stmt = (try arithLemmaFormula(site, "additionPreservesOrder", symbols)) orelse return false;
+    const azr_stmt = (try arithLemmaFormula(site, "addZeroRight", symbols)) orelse return false;
+    const zlo_stmt = (try arithLemmaFormula(site, "zeroLessThanOne", symbols)) orelse return false;
+    const tr_stmt = (try arithLemmaFormula(site, "lessThanTransitive", symbols)) orelse return false;
+
+    var block: std.ArrayList(ast.Step) = .empty;
+    const zero = try site.pool.addApp(.app, zero_sym, &.{});
+    const one = try site.pool.addApp(.app, one_sym, &.{});
+
+    // ZERO < ONE, the base
+    var d = one;
+    var zero_below_d = try cert.citeLemma(&block, "zeroLessThanOne", zlo_stmt);
+    var i: i128 = 1;
+    while (i < k) : (i += 1) {
+        // d < d + ONE: additionPreservesOrder(ZERO, ONE, d) gives add(d, ZERO) < add(d, ONE)
+        const next = try site.pool.addApp(.app, add, &.{ d, one });
+        const apo_label = try cert.citeLemma(&block, "additionPreservesOrder", apo_stmt);
+        const apo = try cert.elimChain(&block, apo_label, apo_stmt, &.{ zero, one, d });
+        const zero_below_one = try cert.citeLemma(&block, "zeroLessThanOne", zlo_stmt);
+        const shifted = try cert.claim(&block, site.pool.get(apo.formula).bin.rhs, "modus_ponens", &.{}, &.{ apo.label, zero_below_one });
+        const azr_label = try cert.citeLemma(&block, "addZeroRight", azr_stmt);
+        const azr = try cert.elimChain(&block, azr_label, azr_stmt, &.{d});
+        const d_below_next = try cert.claim(&block, try site.pool.addApp(.pred, less_than, &.{ d, next }), "rewrite", &.{}, &.{ azr.label, shifted });
+        // ZERO < d < d + ONE
+        const tr_label = try cert.citeLemma(&block, "lessThanTransitive", tr_stmt);
+        const tr = try cert.elimChain(&block, tr_label, tr_stmt, &.{ zero, d, next });
+        const half = try cert.claim(&block, site.pool.get(tr.formula).bin.rhs, "modus_ponens", &.{}, &.{ tr.label, zero_below_d });
+        zero_below_d = try cert.claim(&block, try site.pool.addApp(.pred, less_than, &.{ zero, next }), "modus_ponens", &.{}, &.{ half, d_below_next });
+        d = next;
+    }
+
+    // add(s, ZERO) < add(s, D), then the two sides rewritten to s and t
+    const apo_label = try cert.citeLemma(&block, "additionPreservesOrder", apo_stmt);
+    const apo = try cert.elimChain(&block, apo_label, apo_stmt, &.{ zero, d, s });
+    const shifted = try cert.claim(&block, site.pool.get(apo.formula).bin.rhs, "modus_ponens", &.{}, &.{ apo.label, zero_below_d });
+    const azr_label = try cert.citeLemma(&block, "addZeroRight", azr_stmt);
+    const azr = try cert.elimChain(&block, azr_label, azr_stmt, &.{s});
+    const s_plus_d = try site.pool.addApp(.app, add, &.{ s, d });
+    const s_below = try cert.claim(&block, try site.pool.addApp(.pred, less_than, &.{ s, s_plus_d }), "rewrite", &.{}, &.{ azr.label, shifted });
+    if (site.pool.alphaEq(s_plus_d, t)) {
+        try out.appendSlice(site.ctx.arena, block.items);
+    } else {
+        // a sum of ONEs needs only `add`'s laws; a `succ` the carrier declares would pull in
+        // successor laws an ordered field need not state
+        var sum_symbols = symbols;
+        sum_symbols.succ = null;
+        sum_symbols.prev = null;
+        if (!try arithEmitEquation(site, cert, &block, s_plus_d, t, prems, sum_symbols)) return false;
+        const eq_label = try arithLastLabel(site, block.items);
+        _ = try cert.claim(&block, goal_p, "rewrite", &.{}, &.{ eq_label, s_below });
+        try out.appendSlice(site.ctx.arena, block.items);
+    }
+    proved_prop.* = goal_p;
+    return true;
+}
+
+/// The whole-number value of a ground numeral term, or null when it is not one: `ZERO`, `ONE`,
+/// `add`, `succ`, and a defined constant through its clause premise.
+fn numeralValue(site: *Site, symbols: Symbols, prems: []const ArithPremise, t: TermId, depth: usize) ?i128 {
+    if (depth > 32) return null;
+    const node = site.pool.get(t);
+    if (node != .app) return null;
+    const sym = node.app.sym;
+    const args = site.pool.args(node.app);
+    if (args.len == 0) {
+        if (ac.symIs(sym, symbols.zero)) return 0;
+        if (ac.symIs(sym, symbols.one)) return 1;
+        for (prems) |p| if (p.clause) {
+            const pn = site.pool.get(p.formula);
+            if (pn == .eq and site.pool.alphaEq(pn.eq.lhs, t)) return numeralValue(site, symbols, prems, pn.eq.rhs, depth + 1);
+        };
+        return null;
+    }
+    if (args.len == 1 and ac.symIs(sym, symbols.succ)) {
+        const v = numeralValue(site, symbols, prems, args[0], depth + 1) orelse return null;
+        return v + 1;
+    }
+    if (args.len == 2 and ac.symIs(sym, symbols.add)) {
+        const a = numeralValue(site, symbols, prems, args[0], depth + 1) orelse return null;
+        const b = numeralValue(site, symbols, prems, args[1], depth + 1) orelse return null;
+        return a + b;
+    }
+    return null;
 }
 
 /// Intern a term as an abstract Farkas node identity (by structural order).
@@ -3064,6 +3241,22 @@ fn arithLemmaFormula(site: *Site, name: []const u8, symbols: Symbols) Error!?Ter
         const body = try site.pool.add(.{ .bin = .{ .op = .implies, .lhs = ab, .rhs = lifted } });
         return try closeForallChain(site, body, &.{ a, bb, cc }, sort);
     }
+    if (std.mem.eql(u8, name, "addZeroRight")) {
+        // forall a; add(a, ZERO) = a
+        const add = symbols.add orelse return null;
+        const zero = symbols.zero orelse return null;
+        const a = try mkfv(site, sort, "a");
+        const sum = try site.pool.addApp(.app, add, &.{ a.t, try site.pool.addApp(.app, zero, &.{}) });
+        const body = try site.pool.add(.{ .eq = .{ .lhs = sum, .rhs = a.t } });
+        return try closeForallChain(site, body, &.{a}, sort);
+    }
+    if (std.mem.eql(u8, name, "zeroLessThanOne")) {
+        // less_than(ZERO, ONE)
+        const less_than = symbols.less_than orelse return null;
+        const zero = symbols.zero orelse return null;
+        const one = symbols.one orelse return null;
+        return try site.pool.addApp(.pred, less_than, &.{ try site.pool.addApp(.app, zero, &.{}), try site.pool.addApp(.app, one, &.{}) });
+    }
     if (std.mem.eql(u8, name, "multiplicationPreservesOrder")) {
         // forall a, b, c; less_than(a, b) -> less_than(mul(succ(c), a), mul(succ(c), b))
         const less_than = symbols.less_than orelse return null;
@@ -3215,4 +3408,14 @@ test "cancelInverses: an inverse pair UNDER a succ tower cancels and the tower s
     try testing.expect(rig.site.pool.alphaEq(trace.items[0].before, whole));
     for (trace.items[1..], 0..) |rw, i| try testing.expect(rig.site.pool.alphaEq(rw.before, trace.items[i].after));
     try testing.expect(rig.site.pool.alphaEq(trace.items[trace.items.len - 1].after, out));
+}
+
+/// Is `t` a defined constant whose clause `t = …` is among the premises? Its value is then fixed,
+/// so a countermodel that assigns it is a real one rather than an abstraction artifact.
+fn pinnedByClause(site: *Site, prems: []const ArithPremise, t: TermId) bool {
+    for (prems) |p| if (p.clause) {
+        const node = site.pool.get(p.formula);
+        if (node == .eq and site.pool.alphaEq(node.eq.lhs, t)) return true;
+    };
+    return false;
 }
