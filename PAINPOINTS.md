@@ -428,33 +428,17 @@ order lemmas across the analytic layer would each collapse to one step.
 
 # PART 5 — LATER ENTRIES (not yet filed under a part above)
 
-## 41. `arithmetic` says "the statement is false" for a TRUE ℕ order fact over `add` with a variable addend
+## 41. `arithmetic` decides `n <= add(n, g)` over ℕ but has no certificate for it
 
-**Live.** `[using arithmetic(peano)]` on `n <= add(n, g)` — true, and exactly the linear shape
-Presburger exists for — fails with
+**Live.** `[using arithmetic(peano)]` on `peano.lessOrEqual(n, peano.add(n, g))`, with `g` a
+variable, is decided VALID, so `--fast` accepts it, and strict fails with
 
-    error: arithmetic: the statement is false
+    'arithmetic' is valid but no certifier could prove it here
 
-**ISOLATED by a four-way probe**, because the first two diagnoses were wrong:
-
-| spelling | verdict |
-|---|---|
-| `nat_less_than(n, succ(n))` | **passes** |
-| `nat_less_than(n, add(n, succ(ZERO)))` | **passes** |
-| `nat_less_than(n, add(n, succ(g)))` | reported FALSE |
-| `peano.lessOrEqual(n, add(n, g))` | reported FALSE |
-| `nat_less_than(n, succ(add(n, g))) or n = succ(add(n, g))` (the raw disjunction) | reported FALSE |
-
-So it is NOT the `macro` (`peano.lessOrEqual` chains through `order.lessOrEqual` to a
-disjunction, and the hand-expanded disjunction fails identically), and NOT `succ`, and NOT the
-`or`. The trigger is **`add` whose second argument is a VARIABLE**: with a closed addend the
-same claim decides.
-
-**The diagnostic is the actionable defect, separate from the limitation.** Whatever the fragment
-boundary is, "the statement is false" is the wrong side of it to report. An author reads that as
-a mathematical error and goes looking for one; the obvious next move — weakening the claim —
-makes it no more decidable. "Valid but no certifier could prove it here" is the message this
-family already has for a different case, and it would have been correct here.
+The strict form `n < add(n, succ(g))` certifies, through `aGapShowsLessThan` with gap `g`. The
+`<=` goal reaches the certifiers as the disjunction `lessThan(n, add(n, g)) or n = add(n, g)`,
+which none of them takes: which disjunct holds depends on `g`. Fixture:
+`tests/cases/accel/arithmetic_variable_addend_or_equal.b4m`.
 
 **Workaround.** Go through the gap characterization:
 
@@ -464,14 +448,11 @@ family already has for a different case, and it would have been correct here.
   [using theory(peano_order) lessOrEqualIsGapExistential]
 ```
 
-then `witness` the gap, `equiv_converse`, `modus_ponens`. Four steps for what should be one —
-the route `std/real/exp.b4m`, `std/real/trig.b4m` and the series files take wherever they
-need `n <= n + g`.
+then `witness` the gap, `equiv_converse`, `modus_ponens`.
 
-**Fix criteria.** Two independent things: (1) report "valid but not certifiable here" rather
-than FALSE whenever the decision procedure declines rather than refutes — a wrong-direction
-verdict is worse than no verdict; (2) find why a variable addend leaves the fragment at all,
-since `n <= n + g` is the canonical Presburger example.
+**Fix criteria.** A certificate for a `<=` goal whose gap `d` the tower difference computes:
+prove `add(s, d) = t`, `witness` it, and close with `lessOrEqualIsGapExistential`'s converse.
+The workaround above, generated.
 
 ## 49. FACTORIALS AND NUMERAL ORDER ARE NOT CERTIFIABLE, AND A LONG PROOF PAYS FOR IT EVERY RUN
 
@@ -653,6 +634,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **`arithmetic` called `n <= add(n, g)` over ℕ false** [41, narrowed] — FIXED: `nonneg` is read from the theory the step takes its laws from and from its `(theory)` selector, so a variable addend stays ℕ, and `n < add(n, succ(g))` certifies. The `<=` certificate remains, as entry 41.
 - **A `<-` theory missing a law the certificate cites failed as a scope error in the source file** [14] — FIXED: the rejection names the theory the step took its laws from as the one lacking the law. The `word(A <- B)` substitution itself is in GUIDE `### TACTIC: model`.
 - **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.
 - **A missing guard nomination read as a claim mismatch in the source file** [17c] — FIXED: the rejection lands on the model block's mapping line and names the form to add, `src.C: TGT(<fact>)` or `src.op: f -| <fact>`.

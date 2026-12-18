@@ -305,8 +305,10 @@ instantiated: a goal needing one's internals reports a countermodel naming it.
 
 **`nonneg` is opt-in, and licensed.** Declaring a well-known `nonneg(x)` predicate is a
 theory's request to constrain its variables: the decision then reads `nonneg(x)` hypotheses as
-`x >= 0`, and injects one per variable of the theory's ℕ sort. The name only says where to
-look. The injection happens only when the theory that DECLARES the resolved symbol proves
+`x >= 0`, and injects one per variable of the theory's ℕ sort. It is looked up in the proving
+file, then the theory the step takes its laws from, then the `(theory)` selector's, so
+`arithmetic(peano)` reads ℕ as ℕ in a file that aliases nothing of peano's. The name only says
+where to look. The injection happens only when the theory that DECLARES the resolved symbol proves
 `nonnegAll: forall x: <carrier>; nonneg(x)`, compared term for term (`read` demands it), so
 ℤ's `nonneg`, a sign test, aliased under the well-known name licenses nothing.
 **Unlicensed or absent, the fragment is pure ℤ**: no nonnegativity is assumed anywhere. This is

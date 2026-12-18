@@ -68,23 +68,14 @@ pub fn read(self: @This(), site: *Site, w: *const Walk, c: ast.Step.Claim) Alloc
     const laws = site.laws;
     if (try carrier.demandTheory(site.ctx, site.h, laws.file, laws.model, site.self_key, loc, site.file)) |blocked| return blocked;
     if (c.schema) |sel| if (try demandSelector(site, sel)) |blocked| return blocked;
-    const nonneg_id = site.ctx.interner.internString("nonneg") catch return error.OutOfMemory;
-    if (site.ctx.declOf(site.ctx.fileOf(site.file).?, nonneg_id)) |decl| if (decl.* != .macro) {
-        const ref: RefScan.Ref = .{ .ns = null, .name = nonneg_id, .domain = .ident, .loc = loc };
-        if (try Demand.resolveRefs(site.ctx, site.h, site.file, site.ns, site.model, site.self_key, &.{ref})) |blocked| return blocked;
-        // and the fact that licenses reading it as "every variable is nonneg", in the theory
-        // that DECLARES the symbol (`nonnegHoldsEverywhere`), when that theory states one
-        if (site.ctx.idents.lookup(site.ctx.io, .{ .namespace = site.ns, .name = nonneg_id })) |st| if (st == .done) {
-            if (site.ctx.idents.homeOf(site.ctx.io, st.done.index)) |home| {
-                const home_file = site.ctx.interner.keyOf(home.namespace).namespace.file;
-                const licence_id = site.ctx.interner.internString(nonneg_licence) catch return error.OutOfMemory;
-                if (site.ctx.fileOf(home_file)) |hf| if (site.ctx.declOf(hf, licence_id) != null) {
-                    const licence: RefScan.Ref = .{ .ns = null, .name = licence_id, .domain = .fact, .loc = loc, .loc_file = site.file };
-                    if (try Demand.resolveRefs(site.ctx, site.h, home_file, home.namespace, .universe, site.self_key, &.{licence})) |blocked| return blocked;
-                };
-            }
-        };
-    };
+    // `nonneg`, where `readArithSymbols` looks for it: the proving file, the laws' theory and
+    // the selected theory
+    if (try demandNonneg(site, site.file, site.ns, site.model, loc)) |blocked| return blocked;
+    if (laws.ns != site.ns) if (try demandNonneg(site, laws.file, laws.ns, laws.model, loc)) |blocked| return blocked;
+    if (selectedNamespace(site, c)) |ns| {
+        const n = site.ctx.interner.keyOf(ns).namespace;
+        if (ns != site.ns and ns != laws.ns) if (try demandNonneg(site, n.file, ns, n.model, loc)) |blocked| return blocked;
+    }
     // the Cooper induction path instantiates the `induction` schema — demand its `.schema`
     // locator so the producer's schema lookup finds it `done`. Only when the laws' file declares
     // `induction` as a schema (a parameterized axiom); a bare re-export or a theory-qualified
@@ -172,7 +163,10 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId, c: ast.
     // A well-known `nonneg` predicate: the theory's request to constrain its variables nonneg,
     // read as x ≥ 0 by the engine and injected per free var below. Resolved by IDENT lookup
     // (best-effort, no fetch/suspend) — it's a top-level alias, resolved in the read pass.
-    if (resolveArithSym(site, &s, site.ns, "nonneg", .pred)) |nn| s.nonneg = nn;
+    for ([_]?InternPool.Index{ site.ns, site.laws.ns, selected }) |maybe_ns| {
+        const ns = maybe_ns orelse continue;
+        if (s.nonneg == null) s.nonneg = resolveArithSym(site, &s, ns, "nonneg", .pred);
+    }
     // The NAME only says where to look. The assumption holds only where the symbol's own
     // theory proves it of everything — ℕ's `nonnegAll` — and ℤ's `nonneg`, a real sign test,
     // has no such fact. Unlicensed → pure ℤ.
@@ -184,6 +178,27 @@ fn readArithSymbols(site: *Site, goal: TermId, premises: []const TermId, c: ast.
 
 /// The fact that licenses reading `nonneg` as "every variable of the carrier is nonneg".
 const nonneg_licence = "nonnegAll";
+
+/// Demand `nonneg` in `file` (namespace `ns`) when that file declares it, and the fact licensing
+/// it (`nonnegHoldsEverywhere`) in the theory that declares the symbol, when that theory states
+/// one. Without `nonneg` resolved a ℕ goal is read over ℤ, where `n <= add(n, g)` is false.
+fn demandNonneg(site: *Site, file: InternPool.Index, ns: InternPool.Index, model: InternPool.Index, loc: u32) Allocator.Error!?Engine.TaskIndex {
+    const nonneg_id = site.ctx.interner.internString("nonneg") catch return error.OutOfMemory;
+    const fid = site.ctx.fileOf(file) orelse return null;
+    const decl = site.ctx.declOf(fid, nonneg_id) orelse return null;
+    if (decl.* == .macro) return null;
+    const ref: RefScan.Ref = .{ .ns = null, .name = nonneg_id, .domain = .ident, .loc = loc, .loc_file = site.file };
+    if (try Demand.resolveRefs(site.ctx, site.h, file, ns, model, site.self_key, &.{ref})) |blocked| return blocked;
+    const st = site.ctx.idents.lookup(site.ctx.io, .{ .namespace = ns, .name = nonneg_id }) orelse return null;
+    if (st != .done) return null;
+    const home = site.ctx.idents.homeOf(site.ctx.io, st.done.index) orelse return null;
+    const home_file = site.ctx.interner.keyOf(home.namespace).namespace.file;
+    const licence_id = site.ctx.interner.internString(nonneg_licence) catch return error.OutOfMemory;
+    const hf = site.ctx.fileOf(home_file) orelse return null;
+    if (site.ctx.declOf(hf, licence_id) == null) return null;
+    const licence: RefScan.Ref = .{ .ns = null, .name = licence_id, .domain = .fact, .loc = loc, .loc_file = site.file };
+    return Demand.resolveRefs(site.ctx, site.h, home_file, home.namespace, .universe, site.self_key, &.{licence});
+}
 
 /// Does the theory that DECLARES `nn` prove `forall x: <carrier>; nn(x)`, under the name
 /// `nonneg_licence`? The statement is compared term for term, same symbol and same sort, so a
@@ -2506,10 +2521,20 @@ fn parseArithTower(site: *Site, t: TermId, symbols: Symbols) Error!?ArithTower {
             try leaves.append(site.ctx.arena, cur);
             break;
         }
+        // a `succ`/`prev` INSIDE the sum (`add(n, succ(g))`) adds to the offset like an outer one
+        if (peelStep(site, cur, symbols)) |p| {
+            offset += p.delta;
+            cur = p.arg;
+            continue;
+        }
         const node = site.pool.get(cur);
         if (node != .app) return null;
         if (ac.symIs(node.app.sym, symbols.add) and node.app.args.len == 2) {
             const a = try site.ctx.arena.dupe(TermId, site.pool.args(node.app));
+            while (peelStep(site, a[0], symbols)) |p| {
+                offset += p.delta;
+                a[0] = p.arg;
+            }
             if (arithNumeral(site, a[0], symbols)) |v| {
                 offset += v;
                 cur = a[1];
@@ -2523,6 +2548,15 @@ fn parseArithTower(site: *Site, t: TermId, symbols: Symbols) Error!?ArithTower {
         return null;
     }
     return .{ .offset = offset, .leaves = leaves.items };
+}
+
+/// `succ(x)` as `(+1, x)`, `prev(x)` as `(-1, x)`, anything else null.
+fn peelStep(site: *Site, t: TermId, symbols: Symbols) ?struct { delta: i128, arg: TermId } {
+    const node = site.pool.get(t);
+    if (node != .app or node.app.args.len != 1) return null;
+    if (ac.symIs(node.app.sym, symbols.succ)) return .{ .delta = 1, .arg = site.pool.args(node.app)[0] };
+    if (ac.symIs(node.app.sym, symbols.prev)) return .{ .delta = -1, .arg = site.pool.args(node.app)[0] };
+    return null;
 }
 
 /// Signed numeral value of `t` (`succ^n(ZERO)`→+n, `prev^n(ZERO)`→−n, `neg` flips), else null.

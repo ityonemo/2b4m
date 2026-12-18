@@ -227,6 +227,12 @@ pub fn addTests(
     // `forall x; nonneg(x)` as `nonnegAll`; ℤ's sign test under the well-known name licenses
     // nothing (`tactics/arithmetic/arithmetic.b4m` is the licensed control).
     inline for (.{ &.{ "check", "--fast", "tests/cases/accel/nonneg_without_licence.b4m" }, &.{ "check", "tests/cases/accel/nonneg_without_licence.b4m" } }) |args| ctx.failContains(args, "nonneg_without_licence.b4m:16:12: error: arithmetic: false at nonneg(a) := false");
+    // `arithmetic(peano)` reads `nonneg` from the selected theory, so a variable addend stays ℕ:
+    // `n < n + succ(g)` certifies, and `n <= n + g` is valid (fast) with no certifier (strict)
+    ctx.okSilent(&.{ "check", "tests/cases/accel/arithmetic_variable_addend.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_variable_addend.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" });
+    ctx.failContains(&.{ "check", "tests/cases/accel/arithmetic_variable_addend_or_equal.b4m" }, "arithmetic_variable_addend_or_equal.b4m:17:20: error: 'arithmetic' is valid but no certifier could prove it here");
 
     // an implicit block's existence obligation already rules out disagreeing arms
     ctx.fail(&.{ "check", "tests/cases/definition/implicit/consistency_rejected.b4m" }, "tests/cases/definition/implicit/consistency_rejected.b4m:17:3: error: definition 'swap' is IMPLICIT, so it does not owe `consistency:` — its `existence:` obligation already asks for one value satisfying every arm at once, which arms that disagree cannot have\n");
@@ -1341,8 +1347,8 @@ pub fn addTests(
     // direction (the 2026-10-26 sweep only probed the other one). The fixture's goal is true
     // over ℕ and false over ℤ, and the certifier can prove it from ℕ lemmas while the
     // sort-agnostic decision refutes it, so it separates the two paths exactly.
-    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:29:12: error: arithmetic: the statement is false\n");
-    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:29:12: error: arithmetic: the statement is false\n");
+    ctx.fail(&.{ "check", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:35:12: error: arithmetic: the statement is false\n");
+    ctx.fail(&.{ "check", "--fast", "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m" }, "tests/cases/tactics/arithmetic/arithmetic_strict_runs_the_gate.b4m:35:12: error: arithmetic: the statement is false\n");
 
     // `simplify` runs its decision under `--fast` too — the normal-form comparison — and
     // declines only to EMIT the join certificate. A FALSE equation is rejected in both modes
