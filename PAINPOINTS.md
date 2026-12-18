@@ -24,11 +24,6 @@ not be re-probed says so.
 The expensive ones. Each is a thing the library cannot express, not a thing somebody
 forgot to write.
 
-## 3. `disequalityIsSymmetric` has no general home
-
-It is proved once, over `Element`, in `std/permutation/alternating.b4m`, and `std/set/finite.b4m`
-documents that it cannot reach it.
-
 ## 5. ℤ_n's modulus is a single `const N`, so there is no FAMILY of cyclic groups
 
 Re-probed: `std/integer/mod-n.b4m:52` still `const N: Int`. Theorem 9.21 compares ℤ_m × ℤ_n
