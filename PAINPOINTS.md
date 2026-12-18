@@ -160,23 +160,6 @@ A schema's body is checked at its instantiations, so a schema no instance exerci
 unverified as a hole while looking green. `std/permutation/listing.b4m` therefore ends with a
 concrete instance to drive the chain. Not a bug by the current design — worth a diagnostic.
 
-## 14. `polynomial`'s hardcoded rules cite source-space formulas under a transfer
-
-The hardcoded rule set cites ring lemmas by well-known NAME with SOURCE-SPACE formulas, and
-`arithmetic`'s certificates do the same. Under a transfer through a GUARDED model the cited name
-resolves to the relativized law (`isInteger(n1) -> …`), which the guard-free claim does not match,
-so the step fails.
-
-A citation says where such steps take their laws instead:
-`[using model(M) src.thm arithmetic(integer <- rational) polynomial(integer <- rational)]` (GUIDE,
-`TACTIC: model`). `std/rational/` writes it on each transfer through `IntRatsAreInt` that has such steps.
-
-**The theory on the right of `<-` must state every rule the tactic can cite.** Which rules a step
-cites depends on how its summands sort, and a theory missing one fails every step that sorts
-that way. Summands sort by name and source offset (`term.Pool.termOrder`), so the same step
-cites the same rules in every run. The rule names are the string literals in
-`Arithmetic.zig`'s `pushAdditiveElim` and in `polycanon.zig`.
-
 ## 17b. `specialize` cannot compose with `theory(I)` — the trust seam's biggest hole
 
 `[using theory(I) thm]` is documented (`GUIDE.md`, `### TACTIC: import`) as the file-boundary
@@ -670,6 +653,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **A `<-` theory missing a law the certificate cites failed as a scope error in the source file** [14] — FIXED: the rejection names the theory the step took its laws from as the one lacking the law. The `word(A <- B)` substitution itself is in GUIDE `### TACTIC: model`.
 - **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.
 - **A missing guard nomination read as a claim mismatch in the source file** [17c] — FIXED: the rejection lands on the model block's mapping line and names the form to add, `src.C: TGT(<fact>)` or `src.op: f -| <fact>`.
 - **A model missing a `<-` printed two identical formulas** [44] — FIXED: a claim-vs-derivation rejection whose two sides would print alike qualifies each sort and symbol they disagree on with the import that declares it (`cseries.Series` against `series.Series`).

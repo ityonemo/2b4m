@@ -407,6 +407,8 @@ pub fn addTests(
     ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut.b4m" });
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_assoc_commut_missing_bad.b4m" }, "IntRatsAreInt@assoc_commut");
+    // a substituted theory that lacks a law the step cites is named as the theory to complete
+    ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_law_missing_bad.b4m" }, "cites 'addLeftSwap', but 'tests/cases/model/substitute/partial_laws.b4m', the theory this step takes its laws from, does not state it");
     // strict only: `--fast` admits the transfer by its statement, which is true
     ctx.failContains(&.{ "check", "tests/cases/model/substitute/substitute_missing_bad.b4m" }, "step claims 'forall b1: Rat; forall b2: Rat; forall b3: Rat; add(add(b1, b2), b3) = add(b1, add(b2, b3))' but the theorem derives 'forall n1: Rat; isInteger(n1) ->");
     for ([_][2][]const u8{

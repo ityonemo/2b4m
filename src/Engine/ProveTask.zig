@@ -765,6 +765,13 @@ fn locate(self: *Context, task: *ProveTask, h: *Engine.Handle, ns: InternPool.In
         // well-known lemma by name and the citing file has no such name in scope.
         const loc_file = task.loc_file orelse task.file;
         if (self.fileOf(loc_file)) |lfid| if (self.syntheticAtAnySpace(lfid, task.loc)) {
+            if (task.file != loc_file) {
+                // the step took its laws from ANOTHER theory (a `(theory)` selector, or a
+                // citation's `word(A <- B)` substitution): that theory is what lacks the law
+                const laws = self.files.get(@intFromEnum(fid)).path;
+                try demandDiag(self, task, "the generated proof of this step cites '{s}', but '{s}', the theory this step takes its laws from, does not state it; that theory must state every law the tactic cites (`fact {s} = <module>.{s}`)", .{ name, laws, name, name });
+                return null;
+            }
             try demandDiag(self, task, "the generated proof of this step cites '{s}', which is not in scope here; alias it from the theory that states it (`fact {s} = <module>.{s}`)", .{ name, name, name });
             return null;
         };
