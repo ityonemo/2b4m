@@ -2070,10 +2070,19 @@ throwaway `-rule`/`-at-args` labels.
   [using specialize divisionAlgorithmExists(a, d) d-is-positive]
 ```
 
-Multi-arg peels several binders; multiple hyps discharge several antecedents in
-order. With NO hyps it is a bare specialization (just the ∀-elim chain). For a
+Multi-arg peels several binders; multiple hyps discharge several antecedents, each matched
+by content. With NO hyps it is a bare specialization (just the ∀-elim chain). For a
 parameterized SCHEMA (a `prop`-parameter), use `instantiation` instead — `specialize`
 is for ordinary quantified theorems.
+
+**The claim may KEEP antecedents.** Given `law: forall x; p(x) -> q(x) -> r(x)` and only a
+`q(C)` step, `[using specialize law(C) q-step]` proves `p(C) -> r(C)`: the antecedents the
+claim states stay, in the instance's order, and the rest are discharged by the hyps (or, for a
+refined binder's guard, from the context). A kept antecedent must be one of the instance's,
+in that order.
+
+**`HEAD` and the hyps may be QUALIFIED** (`lib.thm`): a fact from another file is cited
+through the accelerant's slot, as with every accelerated word.
 
 ### TACTIC: chain
 

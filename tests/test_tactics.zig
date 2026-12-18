@@ -1407,6 +1407,17 @@ pub fn addTests(
     ctx.fail(&.{ "check", unrelated }, "tests/cases/tactics/specialize/specialize_claim_unrelated_bad.b4m:25:4: error: step claims 'q(ZERO)' but instantiate derives 'p(ZERO)'\n");
     ctx.fail(&.{ "check", "--fast", unrelated }, "tests/cases/tactics/specialize/specialize_claim_unrelated_bad.b4m:27:12: error: the claim does not match the instance's conclusion:\n  claim:      q(ZERO)\n  instance:   p(ZERO)\n");
 
+    // `specialize` keeps the antecedents its premises do not name, in the instance's order;
+    // the kept ones must be the instance's own, in that order, in both modes.
+    const skips = "tests/cases/tactics/specialize/specialize_skips_an_antecedent.b4m";
+    ctx.okSilent(&.{ "check", skips });
+    ctx.okSilent(&.{ "check", "--fast", skips });
+    const skips_bad = "tests/cases/tactics/specialize/specialize_skips_an_antecedent_bad.b4m";
+    inline for (.{ &.{ "check", skips_bad }, &.{ "check", "--fast", skips_bad } }) |args| {
+        ctx.failContains(args, "specialize_skips_an_antecedent_bad.b4m:24:12: error: the claim does not match the instance's conclusion");
+        ctx.failContains(args, "specialize_skips_an_antecedent_bad.b4m:38:12: error: the claim does not match the instance's conclusion");
+    }
+
     // Two theorems `specialize` ONE shared fact by DIFFERENT access paths — one by its
     // declared name, the other via a local step that `[by cite]`s it. The synthetic
     // schemas differ (a local head's body carries the head formula as antecedent #0; a

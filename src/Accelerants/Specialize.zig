@@ -57,24 +57,7 @@ pub fn decide(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermId
     else
         try common.factStatement(site, head);
 
-    // a LOCAL head carries the enclosing `fix` eigenvars free; bind them so an arg naming one
-    // elaborates back to the very fvar (sort is part of its identity — bind at the carrier).
-    var free_fvars: std.ArrayList(term.Node.Fvar) = .empty;
-    try site.collectFreeFvars(head_formula, &free_fvars);
-    const mark = e.scopeMark();
-    defer e.scopeTruncate(mark);
-    for (free_fvars.items) |fv| {
-        const sort_ix: InternPool.Index = @enumFromInt(@intFromEnum(fv.sort));
-        const carrier: SortId = @enumFromInt(@intFromEnum(site.ctx.interner.carrierOf(sort_ix)));
-        try e.pushBinder(fv.name, carrier, fv.name);
-    }
-
-    var instance = head_formula;
-    for (c.args) |arg| {
-        const typed = try e.elaborateExpr(arg);
-        instance = try openForallAt(site, instance, typed.id) orelse
-            return site.fail(c.rule.start, "specialize: head is not universally quantified enough for {d} argument(s)", .{c.args.len});
-    }
+    const instance = try instanceAt(site, e, head_formula, c);
     // The claim is the instance's CONCLUSION: some suffix of its `->` chain. The antecedents
     // before it are what the refs discharge plus the refined-binder GUARDS the opening injected
     // (`invertible(g) ->` for a `forall g: Perm`), which strict discharges from the caller's
@@ -86,7 +69,67 @@ pub fn decide(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermId
         if (n != .bin or n.bin.op != .implies) break;
         rest = n.bin.rhs;
     }
+    // ... or the conclusion behind SOME of its antecedents, the rest discharged
+    if (try keptAntecedents(site, instance, goal) != null) return;
     return site.fail(c.rule.start, "the claim does not match the instance's conclusion:\n  claim:      {s}\n  instance:   {s}", .{ try site.renderTerm(goal), try site.renderTerm(instance) });
+}
+
+/// The head's statement opened at the step's ELABORATED arguments, as the instance states it.
+/// A LOCAL head carries the enclosing `fix` eigenvars free; they are bound so an arg naming one
+/// elaborates back to the very fvar (sort is part of its identity — bound at the carrier).
+fn instanceAt(site: *Site, e: *Elab, head_formula: TermId, c: ast.Step.Claim) Error!TermId {
+    var free_fvars: std.ArrayList(term.Node.Fvar) = .empty;
+    try site.collectFreeFvars(head_formula, &free_fvars);
+    const mark = e.scopeMark();
+    defer e.scopeTruncate(mark);
+    for (free_fvars.items) |fv| {
+        const sort_ix: InternPool.Index = @enumFromInt(@intFromEnum(fv.sort));
+        const carrier: SortId = @enumFromInt(@intFromEnum(site.ctx.interner.carrierOf(sort_ix)));
+        try e.pushBinder(fv.name, carrier, fv.name);
+    }
+    var instance = head_formula;
+    for (c.args) |arg| {
+        const typed = try e.elaborateExpr(arg);
+        instance = try openForallAt(site, instance, typed.id) orelse
+            return site.fail(c.rule.start, "specialize: head is not universally quantified enough for {d} argument(s)", .{c.args.len});
+    }
+    return instance;
+}
+
+/// When the claim KEEPS some of the instance's antecedents — it is the instance's conclusion
+/// behind a subsequence of its `->` chain, in the chain's order, rather than behind a suffix of
+/// it — which antecedents it keeps, one flag per antecedent in chain order. Null when the claim
+/// is a suffix of the chain (nothing to reorder) or is not of that shape at all.
+fn keptAntecedents(site: *Site, instance: TermId, goal: TermId) Error!?[]const bool {
+    var ants: std.ArrayList(TermId) = .empty;
+    var conclusion = instance;
+    while (true) {
+        if (site.pool.alphaEq(conclusion, goal)) return null; // a suffix
+        const n = site.pool.get(conclusion);
+        if (n != .bin or n.bin.op != .implies) break;
+        try ants.append(site.ctx.arena, n.bin.lhs);
+        conclusion = n.bin.rhs;
+    }
+    var kept_claim: std.ArrayList(TermId) = .empty;
+    var g = goal;
+    while (true) {
+        if (site.pool.alphaEq(g, conclusion)) {
+            const kept = try site.ctx.arena.alloc(bool, ants.items.len);
+            @memset(kept, false);
+            var ai: usize = 0;
+            for (kept_claim.items) |k| {
+                while (ai < ants.items.len and !site.pool.alphaEq(ants.items[ai], k)) ai += 1;
+                if (ai == ants.items.len) return null;
+                kept[ai] = true;
+                ai += 1;
+            }
+            return kept;
+        }
+        const n = site.pool.get(g);
+        if (n != .bin or n.bin.op != .implies) return null;
+        try kept_claim.append(site.ctx.arena, n.bin.lhs);
+        g = n.bin.rhs;
+    }
 }
 
 /// Open the next `forall` AT a term: walk any leading `->` chain to the binder, open its body at
@@ -128,8 +171,6 @@ pub fn certify(self: @This(), site: *Site, w: *const Walk, e: *Elab, goal: TermI
 ///             (local)  assume HEAD-formula; apply_at(params) on the assumption
 /// The call site then instantiates at the args and discharges: (local head-step +) the hyps.
 pub fn produceSpecialize(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.Step.Claim) Error!?Accelerants.Synthetic {
-    _ = e;
-    _ = goal;
     const head = c.schema orelse return site.fail(c.rule.start, "specialize requires a head theorem/axiom or local step", .{});
     // STRICT ONLY. `--fast` never reaches the producer: `decide` above settles the claim on the
     // head's statement, and the claim-vs-instance match strict relies on (`withGuardPremises`,
@@ -161,6 +202,9 @@ pub fn produceSpecialize(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c:
     // its scope: "reference not found: 'k'"). Named `f1,f2,…` (distinct from the ∀-arg params
     // `p1..pN` below); substituted through head_formula before the ∀ peel. A GLOBAL head is closed
     // (no free eigenvars) so this is a no-op there.
+    // A claim that keeps some antecedents and skips earlier ones: the body states the skipped
+    // ones first, which the call site discharges, so the claim is the remainder.
+    const kept = try keptAntecedents(site, try instanceAt(site, e, head_formula, c), goal);
     var free_fvars: std.ArrayList(term.Node.Fvar) = .empty;
     try site.collectFreeFvars(head_formula, &free_fvars);
     const fparams = try site.ctx.arena.alloc(ast.SchemaParam, free_fvars.items.len);
@@ -230,10 +274,33 @@ pub fn produceSpecialize(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c:
         break :tail_consequent t3;
     };
 
-    var body_expr = try b.termExpr(tail);
-    if (head_local) body_expr = try b.implies(try b.termExpr(head_formula), body_expr);
+    // body order: the local head, then the antecedents the claim does not keep, then those it does
+    const local: usize = @intFromBool(head_local);
+    const order = try site.ctx.arena.alloc(usize, ants.items.len);
+    {
+        var o: usize = 0;
+        if (head_local) {
+            order[0] = 0;
+            o = 1;
+        }
+        for (0..2) |pass| for (local..ants.items.len) |i| {
+            const keeps = if (kept) |k| k[i - local] else false;
+            if (keeps == (pass == 1)) {
+                order[o] = i;
+                o += 1;
+            }
+        };
+    }
+    var body_expr = try b.termExpr(consequent);
+    {
+        var j = order.len;
+        while (j > 0) {
+            j -= 1;
+            body_expr = try b.implies(try b.termExpr(ants.items[order[j]]), body_expr);
+        }
+    }
 
-    const steps = try common.buildSpecializeProof(site, &b, head, head_local, head_formula, pnames, ants.items, consequent);
+    const steps = try common.buildSpecializeProof(site, &b, head, head_local, head_formula, pnames, ants.items, order, consequent);
 
     // deterministic hash-name from the head formula + arg count + HEAD FLAVOUR (re-entry
     // stable). The flavour must be in the name: a LOCAL head's body carries the head formula as
@@ -242,7 +309,11 @@ pub fn produceSpecialize(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c:
     // `registerDecl`'s keep-first lets whichever theorem runs second instantiate the OTHER
     // flavour's body against its own premise list (tests/cases/schema/instance_crosstalk/).
     const flavour: u64 = if (head_local) 0xA5A5A5A5A5A5A5A5 else 0;
-    const hash = Schema.termHash(site.ctx.interner, site.pool, head_formula) ^ (@as(u64, @intCast(nargs)) *% 0x9E3779B97F4A7C15) ^ flavour;
+    // and the body ORDER: one head with a skipped antecedent states a different body
+    var order_hash: u64 = 0;
+    for (order, 0..) |o, j| order_hash ^= (@as(u64, @intCast(o)) +% 1) *% (@as(u64, @intCast(j)) +% 0x2545F4914F6CDD1D) *% 0xBF58476D1CE4E5B9;
+    if (kept == null) order_hash = 0;
+    const hash = Schema.termHash(site.ctx.interner, site.pool, head_formula) ^ (@as(u64, @intCast(nargs)) *% 0x9E3779B97F4A7C15) ^ flavour ^ order_hash;
     const name = try b.intern(try std.fmt.allocPrint(site.ctx.arena, "specialize{{{x}}}", .{hash}));
 
     // call-site args mirror the params: the free-eigenvar args FIRST, then the user's ∀-args.
