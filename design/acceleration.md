@@ -359,8 +359,12 @@ procedure, so the structural presumers (`assoc`/`assoc_commut`) will never carry
   scope.
 - **Farkas** — combines SEVERAL hypotheses, which the single-atom order cert cannot: an
   infeasible cycle `x < … < x` (folded with `lessThanTransitive`), order composition,
-  coefficient scaling (`mul`-by-literal bounds via `multiplicationPreservesOrder`), and sums
-  of distinct-variable bounds (via `additionPreservesOrder` plus transitivity).
+  coefficient scaling (`mul`-by-literal bounds via `multiplicationPreservesOrder`), sums of
+  bounds (via `additionPreservesOrder` plus transitivity; one bound may serve both summands),
+  and translation by a common addend (`additionPreservesOrder`, commuted for a right addend,
+  after composing a chain). A cited local `lessThan` premise is a hypothesis like an
+  antecedent. Every step holds in any ordered field, so it certifies over ℝ as over ℕ and ℤ,
+  given the laws under those names in the selected theory.
 - **Cooper-replay** — the quantifier-alternation tail. A `forall x…; exists y; body` goal
   replays its Cooper elimination as kernel steps: for a period-1 trace, a boundary witness
   under `either_lhs`/`either_rhs`; for a period-D trace (the parity

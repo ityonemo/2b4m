@@ -603,7 +603,7 @@ fn buildArithmetic(site: *Site, w: *const Walk, e: *Elab, goal: TermId, c: ast.S
     var certified = false;
     if (try arithEquationCert(site, &cert, &body_steps, goal_p, &proved_prop, prems, symbols)) {
         certified = true;
-    } else if (try arithFarkasCert(site, &cert, &body_steps, goal_p, &proved_prop, symbols)) {
+    } else if (try arithFarkasCert(site, &cert, &body_steps, goal_p, &proved_prop, prems, symbols)) {
         certified = true;
     } else if (try arithCooperCert(site, &cert, &body_steps, goal_p, &proved_prop, symbols)) {
         certified = true;
@@ -846,7 +846,7 @@ const OrderHyp = struct { lo: TermId, hi: TermId, ref: StrId };
 /// Stage 1 (scaling) lifts a hypothesis by a literal coefficient via
 /// `multiplicationPreservesOrder`; stage 2 (sum) combines two edges over distinct variables via
 /// `additionPreservesOrder`. Declines (false) on any out-of-fragment shape.
-fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step), goal_p: TermId, proved_prop: *TermId, symbols_in: Symbols) Error!bool {
+fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step), goal_p: TermId, proved_prop: *TermId, prems: []const ArithPremise, symbols_in: Symbols) Error!bool {
     var symbols = symbols_in;
     const less_than = symbols.less_than orelse return false;
 
@@ -888,6 +888,19 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
         try ante_formulae.append(site.ctx.arena, ante);
         body = node.bin.rhs;
     }
+    const ante_count = edges.items.len;
+    // a CITED local order premise is a base edge too: its restated hypothesis (`p.hyp`) is in
+    // scope around the whole certificate, so the fold cites it as it cites an antecedent.
+    for (prems) |p| if (p.local) {
+        const pn = site.pool.get(p.formula);
+        if (pn != .pred or !ac.symIs(pn.pred.sym, less_than) or pn.pred.args.len != 2) continue;
+        const args = site.pool.args(pn.pred);
+        try edges.append(site.ctx.arena, .{
+            .lo = try farkasNodeId(site, &node_ids, args[0]),
+            .hi = try farkasNodeId(site, &node_ids, args[1]),
+        });
+        try hyps.append(site.ctx.arena, .{ .lo = args[0], .hi = args[1], .ref = p.hyp });
+    };
     if (edges.items.len == 0) return false; // nothing to combine: not Farkas
     const base_count = edges.items.len;
 
@@ -913,7 +926,10 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
         const cn0 = site.pool.get(body);
         const wants_sum = cn0 == .pred and ac.symIs(cn0.pred.sym, less_than) and cn0.pred.args.len == 2 and
             isFarkasAddSum(site, symbols, site.pool.args(cn0.pred)[0]);
-        if (wants_sum and base_count >= 2) {
+        // a common addend on both sides: one hypothesis, translated by it.
+        const translated = wants_sum and
+            try emitFarkasTranslatedEdge(site, cert, &inner, symbols, body, base_count, &edges, &hyps, &node_ids);
+        if (wants_sum and !translated) {
             if (!try emitFarkasSumEdge(site, cert, &inner, symbols, body, base_count, &edges, &hyps, &node_ids)) return false;
         }
     }
@@ -927,7 +943,7 @@ fn arithFarkasCert(site: *Site, cert: *ArithCert, out: *std.ArrayList(ast.Step),
     _ = concl_label;
     var carry_steps = inner.items;
     var carry_formula = body; // the conclusion proved inside the current level
-    var k = base_count;
+    var k = ante_count;
     while (k > 0) {
         k -= 1;
         const blk_label = blk_labels.items[k];
@@ -1174,6 +1190,61 @@ fn emitFarkasSumEdge(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.St
         .hi = try farkasNodeId(site, node_ids, qs),
     });
     try hyps.append(site.ctx.arena, .{ .lo = pr, .hi = qs, .ref = summed_label });
+    return true;
+}
+
+/// The conclusion is `less_than(add(A,B), add(C,D))` with ONE side's addend common to both: a
+/// base hypothesis proving the other pair ordered is TRANSLATED by the common term. A common left
+/// addend (`A = C`, hypothesis `B < D`) is `additionPreservesOrder` as stated; a common right one
+/// (`B = D`, hypothesis `A < C`) is that, then `addIsCommutative` on each side. The pair may be
+/// ordered by one hypothesis or by a chain of them, composed first. Appends the edge;
+/// returns false (declines) when no hypothesis or lemma fits.
+fn emitFarkasTranslatedEdge(site: *Site, cert: *ArithCert, block: *std.ArrayList(ast.Step), symbols: Symbols, body: TermId, base_count: usize, edges: *std.ArrayList(farkas.Edge), hyps: *std.ArrayList(OrderHyp), node_ids: *std.ArrayList(TermId)) Error!bool {
+    const add = symbols.add orelse return false;
+    const less_than = symbols.less_than orelse return false;
+    const cargs = site.pool.args(site.pool.get(body).pred);
+    if (!isFarkasAddSum(site, symbols, cargs[1])) return false;
+    const lhs_args = site.pool.args(site.pool.get(cargs[0]).app); // [A, B]
+    const rhs_args = site.pool.args(site.pool.get(cargs[1]).app); // [C, D]
+    const common_left = site.pool.alphaEq(lhs_args[0], rhs_args[0]);
+    const common_right = site.pool.alphaEq(lhs_args[1], rhs_args[1]);
+    if (!common_left and !common_right) return false;
+    // the pair the hypothesis must order, and the shared addend it is translated by
+    const lo = if (common_left) lhs_args[1] else lhs_args[0];
+    const hi = if (common_left) rhs_args[1] else rhs_args[0];
+    const shared = if (common_left) lhs_args[0] else lhs_args[1];
+    // the pair ordered: by one hypothesis, or by a chain of them composed
+    const ordered: StrId = for (hyps.items[0..base_count]) |h| {
+        if (site.pool.alphaEq(h.lo, lo) and site.pool.alphaEq(h.hi, hi)) break h.ref;
+    } else ordered: {
+        const from = try farkasNodeId(site, node_ids, lo);
+        const to = try farkasNodeId(site, node_ids, hi);
+        const path = (try farkas.compose(site.ctx.arena, edges.items, from, to)) orelse return false;
+        break :ordered try emitFarkasFold(site, cert, block, symbols, path.chain, hyps.items);
+    };
+
+    const apo_stmt = (try arithLemmaFormula(site, "additionPreservesOrder", symbols)) orelse return false;
+    // add(shared, lo) < add(shared, hi)
+    const apo_label = try cert.citeLemma(block, "additionPreservesOrder", apo_stmt);
+    const apo = try cert.elimChain(block, apo_label, apo_stmt, &.{ lo, hi, shared });
+    const lifted = site.pool.get(apo.formula).bin.rhs;
+    var translated = try cert.claim(block, lifted, "modus_ponens", &.{}, &.{ apo.label, ordered });
+    if (!common_left) {
+        // add(shared, lo) < add(shared, hi)  →  add(lo, shared) < add(hi, shared)
+        const comm_stmt = (try arithLemmaFormula(site, "addIsCommutative", symbols)) orelse return false;
+        const lo_shared = try site.pool.addApp(.app, add, &.{ lo, shared });
+        const shared_hi = try site.pool.addApp(.app, add, &.{ shared, hi });
+        const hi_shared = try site.pool.addApp(.app, add, &.{ hi, shared });
+        const eq_lo = try emitFarkasCommEq(cert, block, comm_stmt, shared, lo);
+        const eq_hi = try emitFarkasCommEq(cert, block, comm_stmt, shared, hi);
+        const half = try cert.claim(block, try site.pool.addApp(.pred, less_than, &.{ lo_shared, shared_hi }), "rewrite", &.{}, &.{ eq_lo, translated });
+        translated = try cert.claim(block, try site.pool.addApp(.pred, less_than, &.{ lo_shared, hi_shared }), "rewrite", &.{}, &.{ eq_hi, half });
+    }
+    try edges.append(site.ctx.arena, .{
+        .lo = try farkasNodeId(site, node_ids, cargs[0]),
+        .hi = try farkasNodeId(site, node_ids, cargs[1]),
+    });
+    try hyps.append(site.ctx.arena, .{ .lo = cargs[0], .hi = cargs[1], .ref = translated });
     return true;
 }
 

@@ -2663,6 +2663,14 @@ reports `'mul(a, b)' is outside linear arithmetic` rather than a countermodel.
   [using arithmetic have]
 ```
 
+**Over an ordered field** such as ℝ, the order certifier combines strict hypotheses (the goal's
+antecedents and cited local premises) by transitivity, sums of bounds, and translation by a
+common addend. Every such step holds in any ordered field, so `[using arithmetic(real) h]`
+proves `add(a, c) < add(b, c)` from `h: a < b`, given `lessThanTransitive`,
+`additionPreservesOrder` and `addIsCommutative` in the selected theory. A numeral such as
+`TWO` and a `div` stay outside the fragment over ℝ, and a goal of another shape (a `sub`
+translation, a scaled bound) is decided but not certified.
+
 > [!WARNING]
 > This may be expanded in the future to support signed integers (exact, as
 > everything in 2b4m).

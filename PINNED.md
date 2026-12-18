@@ -425,7 +425,7 @@ operands:
 succ(succ(succ(ZERO))))' vs 'succ(succ(succ(succ(succ(succ(ZERO))))))'` — it normalizes the
 product but has no rule that folds a `succ` tower.
 
-So every factorial, and every numeral order fact (over ℝ none certifies — PAINPOINTS 23f), is
+So every factorial, and every numeral order fact (over ℝ a numeral such as `TWO` is outside `arithmetic`'s fragment), is
 hand-unfolded from the recursion axioms: `factorialSucc` per
 factor, `mulOneRight`/`mulOneLeft` to close each product, `oneIsSuccZero` to reconcile
 `peano.ONE` against `succ(ZERO)` (they are DISTINCT TERMS, and a `specialize` of
