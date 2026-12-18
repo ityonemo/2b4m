@@ -1,17 +1,17 @@
 # Pain points — what the language and library still lack
 
 Organized by KIND rather than by chapter, because the chapter a thing was hit in stops
-mattering once two chapters hit it. (Consolidated from the per-chapter
-`CHAPTER{5,6,7,9,10,11,17}-PAINPOINTS` logs; their git history holds the per-chapter narrative.)
+mattering once two chapters hit it.
 
 **The standing rule: an ADDRESSED entry is DELETED, not annotated.** What is here is what is
 still missing — traps that will bite again. An entry whose mechanism is now documented elsewhere
-(`GUIDE.md`, a rule file, memory) is duplication and goes too. The "resolved" ledger at the
-bottom keeps one line per removed entry so nobody re-derives it.
+(`GUIDE.md`, a rule file, memory) is duplication and goes too; git history keeps what was
+removed.
 
 **Entry numbers are STABLE IDENTIFIERS and may be cited** from commits, comments and other
 docs. A number is never reused and never shifted, so the sequence has gaps: a gap is a resolved
-entry, recorded in the ledger. No number appears twice; a new entry takes the next unused number.
+entry. **A new entry takes 65 or higher** (64 is the highest number ever used); bump this line
+when you add one.
 
 **Every defect and boundary entry was re-probed 2026-12-15** against the
 current engine and corpus; the probe is named where it is not obvious, and an entry that could
@@ -160,8 +160,8 @@ was never re-exported into `ring/polynomial.b4m`; `leading.b4m` aliased `degreeA
 
 # PART 3 — TACTIC AND LANGUAGE BOUNDARIES
 
-Not defects — real boundaries that cost a round each until known. Several are now
-documented; they stay here because the COST is the point.
+Not defects — real boundaries that cost a round each until known. Some are also documented
+elsewhere; they stay here because the COST is the point.
 
 ## 22. `polynomial` is a SCALAR-layer tactic
 
@@ -252,7 +252,7 @@ rather than anything in the proof.
 - **A definition-block clause is UNIVERSALLY QUANTIFIED.**
 - **`unpack` is `unpack v: Sort from step`**, not `unpack step as v`.
 - **A DECLARED nullary `oper` takes no parens; a nullary `pred` does**, and so does a nullary
-  `oper` DEFINED by an implicit clause (entry 50).
+  `oper` DEFINED by an implicit clause.
 - **`theory(X) law` yields the whole UNIVERSAL**, so every use at concrete arguments needs a
   `specialize` on top. Easy to forget because the citation reads like the instance.
 - **Associativity orientation:** `mulIsAssociative` gives `(ab)c = a(bc)`; half of uses want
@@ -428,214 +428,3 @@ a schema argument has none.
 
 The cost is `std/permutation/sequence.b4m`'s `mappedSequenceExists`, which repeats the container's
 induction by hand.
-
----
-
-# RESOLVED AND REMOVED (ledger)
-
-One line each, so nobody re-derives them. Chapter of origin in brackets.
-
-**Removed in the 2026-12-17 triage:**
-
-- **`specialize` could not cite a definition** [16d] — FIXED: `[using specialize definition(p)(args)]`.
-- **An implicitly defined constant needed a nullary `oper` with parens** [50] — FIXED: a `const`
-  carries a definition block, implicit ones with `existence:`/`uniqueness:`.
-- **RSA's gcd ≠ 1 case** [8] — out of scope by design: the group fact is the mathematics.
-- **A discharger must list its binders in its axiom's order** [10] — SETTLED: binder order is free,
-  and a permuted discharger fails `check` rather than passing silently.
-- **A model target must be a symbol or a `macro`** [15], **a `<-` of the wrong shape fails at the
-  first transfer** [46], **a block naming an alias but not the root** [48] — rules, now in GUIDE.md
-  `### KEYWORD: model`.
-- **A dangling alias passes `check`** [16c] — SETTLED by design; the rationale is in
-  `design/lazy-eval.md`, "Pitfalls".
-- **`tautology` sees atoms** [21], **a guarded term in a `specialize` instance** [43] — rules, in the
-  cheatsheet.
-- **`edit move` does not rehome another theory's import** [42] — not painful: the move reverts with
-  the checker's own diagnostic.
-- **The axiom/definition exerciser** [55] — a rule, in `.claude/rules/std-guide.md`.
-- **A multi-arm block owed no `consistency:`** [59] — FIXED: it is owed wherever two arms'
-  conditions may hold at once, and the pair statement ties a pattern to the other arm's bare
-  parameter and carries the `requires` guard.
-- **Two `_` entries shared one certificate** [60] — FIXED: each pair's certificate is named by its
-  own staged theorem.
-- **`consistency:` on an implicit block lost a binder's sort** [61] — FIXED by rejecting it: the
-  `existence:` obligation already rules out disagreeing arms.
-- **A guard derived inside a discharged block was not found** [62] — FIXED: a `discharge` or
-  `generalize` meets the guards its block's concluding step met, and a contradictory block meets
-  every guard.
-- **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
-  and `p, q, r: Fn` sites renamed.
-- **A schema nothing instantiated was never checked, yet the run was green** [12] — FIXED: `check --library` fails on a root-file theorem-schema no proof instantiates, directly or through a model, and names each one; std's were given exercises.
-- **`specialize` could not take a `theory(I)` head** [17b] — not a defect: a qualified `I.thm` in an accelerant's head or ref slot IS the cross-file citation, and `[using theory(I) thm]` cites a fact whole. GUIDE and the cheatsheet state the one rule.
-- **`simplify` proves identities, not consequences** [18] — a boundary, documented on the cheatsheet's `simplify` line: write the `rewrite` chain.
-- **`specialize` could not skip an antecedent** [19] — FIXED: the claim may keep antecedents no hyp discharges, in the instance's order. The entry's citation tips (a case-arm label, a schema citing a schema, every term in the parens) are on the cheatsheet.
-- **No structural `query shape`** [7] — moved to PINNED #10.
-- **An unconsumed predicate conjunct gets no scrutiny** [11] — moved to PINNED #11 (the sweep).
-- **The uncited-lemma excusal vs accelerant-reached names** [54] — moved to PINNED #12.
-- **The run arena is never reset** [56] — moved to PINNED #13.
-- **`arithmetic` called `n <= add(n, g)` over ℕ false** [41, narrowed] — FIXED: `nonneg` is read from the theory the step takes its laws from and from its `(theory)` selector, so a variable addend stays ℕ, and `n < add(n, succ(g))` certifies. The `<=` certificate remains, as entry 41.
-- **A `<-` theory missing a law the certificate cites failed as a scope error in the source file** [14] — FIXED: the rejection names the theory the step took its laws from as the one lacking the law. The `word(A <- B)` substitution itself is in GUIDE `### TACTIC: model`.
-- **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.
-- **A missing guard nomination read as a claim mismatch in the source file** [17c] — FIXED: the rejection lands on the model block's mapping line and names the form to add, `src.C: TGT(<fact>)` or `src.op: f -| <fact>`.
-- **A model missing a `<-` printed two identical formulas** [44] — FIXED: a claim-vs-derivation rejection whose two sides would print alike qualifies each sort and symbol they disagree on with the import that declares it (`cseries.Series` against `series.Series`).
-- **An axiom wrote a guarded `sub` unguarded, and its consumers could not discharge it** [36] — RESOLVED by carrying the bound, not by `monus`: cauchy-product's recurrences state their row bound (`lessOrEqualNat(m, n) ->`) and use the guarded `sub`, as nested-sum's inductions already did. `monus` stays only where a SEQUENCE must be total in its index (Mertens' weights), and `subAgreesWithMonus` joins the two under the bound.
-- **Which model transfers exist depended on demand order** [53] — FIXED: the cause was not model composition (`ByName.image` never falls through) but certificates sorting summands by INTERNED index, so a step cited different laws per run and each law under a transfer is its own transfer. `term.Pool.termOrder` now orders by name and source offset; the canary (`addLeftSwap`'s transfer namespaces) is constant across sweeps.
-- **Nothing flags a lawless `oper`, `pred` or `macro`** [3] — QUEUED in `QUEUE.md`; the per-carrier `convolution` and `Seq` restatements are forced by the no-parameterized-sorts ruling. Entry 3 keeps the one remaining item.
-- **A size does not travel along an isomorphism; Lagrange is stated over listings** [6] — QUEUED in `QUEUE.md`: both bridges.
-- **The index-arithmetic lemmas lived in `std/permutation/count.b4m`** [16b] — MOVED to `std/peano/ordering.b4m`, re-exported from the peano root.
-- **Aliasing ℤ's `nonneg` made `arithmetic` assume every integer nonneg** [64] — FIXED: the assumption needs the declaring theory's `nonnegAll: forall x; nonneg(x)`, checked term for term (`tests/cases/accel/nonneg_without_licence.b4m`).
-- **`--fast` never proved a same-file lemma reached only through an accelerant** [20] — FIXED: an accelerant's same-file fact inputs, and with no theory selector the laws `arithmetic`/`polynomial` cite by well-known name, have their proofs demanded under `--fast` (`tests/cases/accel/fast_demands/`).
-- **Two printers of 2b4m source can disagree** [58] — moved to `QUEUE.md` as the next ordered item.
-- **An uncited model is never resolved** [57] — `check --library` now FAILS on a model nothing in the library cites, naming its site; each std model is cited, at least by an `exercise` in its `examples.b4m`.
-- **No sort of groups** [1] — SETTLED as not needed. A group can be a VALUE: an `Element`
-  satisfying `isGroup`, whose operations take the group as an argument, so a `std/set` Set holds
-  groups and a theorem quantifies over every group in one. `std/group`'s theorems reach such a
-  value only through a model at a fixed constant.
-- **Part 4, "What worked"** [24–35, with 26b, 28b, 34b, 34c] — process notes rather than defects.
-  The lessons that still apply are rules in the cheatsheet's "Habits that catch real defects"
-  ([24], [25], [28], [28b], [29], [32]); the rest are covered elsewhere or no longer bite.
-
-**Removed in the 2026-12-15 re-probe** (entry number in brackets; the numbers stay retired):
-
-- **A definition's `consistency:` entry was not validated** [11b] — FIXED: `--library`
-  synthesizes the obligation and compares it to the named theorem
-  (`tests/cases/definition/library-consistency-mismatch/`).
-- **`polynomial` cannot see inside a term with a Nat subterm** [13] — FIXED: `polynomial(rational)`
-  certifies an identity over `power(s, k)` with `k: Nat`.
-- **A definition block cannot infer a clause variable's sort under an existential** [16] — FIXED:
-  `inImage(s) iff (exists g: G; s = lam(g))` checks as a block.
-- **No way to mark an `axiom` as a DEFINITION** [16e] — DISSOLVED, as the entry predicted, by the
-  fix to 16/23b: a quantified body (nullary `pred` included) now fits a definition block, which
-  `--axioms` reports as `— DEFINITION`.
-- **A definition block lets a user build an inconsistent system** [16f] — FIXED for `oper`
-  blocks: an implicit clause must name `existence:`/`uniqueness:`, and the checker synthesizes
-  both and rejects a named theorem stating anything else (the `bogus`/`trivial` repro fails
-  with both sides printed).
-- **A negatively self-referential `pred` definition is inconsistent** [16g] — NOT A DEFECT, by
-  ruling: definitions are disclosed by `--axioms`, and reading them for soundness is the
-  reader's part, as for a cycle through several definitions.
-- **`2b4m check tests/cases` is a runaway** [17] — the whole fixture tree now finishes in ~40 s
-  at ~3.3 GB peak RSS.
-- **`tautology` cannot push NEGATION THROUGH A QUANTIFIER** [21b] — FIXED by the
-  `quantifier_negation` accelerant (`### TACTIC: quantifier_negation` in GUIDE.md).
-- **A REFINED BINDER and a REFINED RESULT cannot both be used in one law** [23c] — RESOLVED with
-  23d: the certificate claims what the kernel derives and names the undischargeable guard
-  (`tests/cases/sorts/simplify_refined_result_arg.b4m`, now a rejecting fixture); a closure fact
-  that must be CITED takes the unrefined result sort plus a stated closure fact.
-- **An operation whose closure must be CITED returns the UNREFINED sort** [23d] — the rule above;
-  never an engine gap.
-- **The `Fn` re-root's cost is relativization** [23e] — MOOT: the re-root aliasing `Fn` to the
-  unrefined relation sort was not taken; `Fn` is primitive in `std/function/homogeneous.b4m`
-  (see the re-root ledger block below).
-- **A DEFINITION BLOCK cannot have a QUANTIFIED body** [23b] — FIXED:
-  `tests/cases/definition/quantified_body.b4m` checks strict and `--fast`.
-- **INTERMITTENT `'dist' is a macro` during a full sweep** [38] — the site (a model `:` target
-  naming another file's `macro`) no longer exists in `std`, and the mechanism probed under 47
-  now resolves uniformly; never reproduced on demand. Entry 53 keeps the look-alike.
-- **`--fast` rejects a model that discharges a definition block on ℂ** [45] — FIXED:
-  `check --fast std/complex/sequence/series.b4m` passes with `absolute.sub <- complex.sub`.
-- **A model `:` mapping onto another file's `macro` elaborates only at the check root** [47] —
-  FIXED: a model mapping a source symbol to a qualified, parameterized `macro` in a third file
-  checks both rooted at the model's file and through an importer that re-proves the transfer.
-- **`--fast` rejected two definition-block forms strict accepts** [52] — both FIXED
-  (`definition_consistency` admits under `--fast`; `[using theory(I) definition(N) f]` forms the
-  clause name on both `--fast` admit paths), gated by the definition fixtures under `--fast`.
-
-- **A MODEL-TRANSFERRED schema's predicate argument could not CAPTURE a local binder**
-  [2026-12-03] — FIXED same day. `Prove.demandSchemaTransferUnder` built a FRESH EMPTY `Walk`
-  for the argument elaboration, and `Elab` resolves proof-local binders through the walk
-  (`Elab.zig:471`) before falling through to globals — so an argument mentioning the citing
-  proof's `fix` or `unpack` binder died as `unknown identifier` while a closed one passed. The
-  direct-instantiation path never had this, because it receives the proof's live `Elab` from its
-  caller. Fix: thread `*const Walk` through `demandTransfer` / `demandSchemaTransfer` /
-  `demandSchemaTransferUnder` / `lowerModel` from the two entry points that already hold one
-  (`readPass`, `lowerJustification`). Pinned by
-  `tests/cases/model/schema/model_schema_lambda_capture.b4m`, the model-path sibling of
-  `tests/cases/schema/schema_lambda_capture.b4m`, exercising a `fix` eigenvariable and an
-  `unpack` witness with a top-level constant as the control; negative control confirmed both
-  capture cases fail without the fix.
-
-**Died in the 2026-11-29 `Fn`-primitive re-root** — `std/function.b4m` is now a TWO-SORTED
-theory over `std/relation.b4m`'s `Left`/`Right` parameters, and `std/function/homogeneous.b4m`
-is the parallel single-sorted construction with `Fn` PRIMITIVE.
-
-- **`std/function.b4m` was SINGLE-SORTED, so a cross-sort map was not an `Fn`** [ch1] — FIXED.
-  `Left`/`Right` are the pair theory's parameters, so a map between two different sorts is
-  ordinary, and `injective`/`surjective`/`invertible` are reusable over it (probed: a caller
-  gets all three from `anInvertibleRelationIsAnInjectiveSurjectiveFunction` with no
-  re-derivation). The painpoint asked for "a two-sorted function theory of which today's `Fn`
-  is the diagonal case"; that is exactly the shape built. What it did NOT anticipate: the
-  single-sorted side is better served by a PRIMITIVE `Fn` than by the diagonal of the generic
-  one — a refined subsort of `Relation` needs a carving predicate, and that predicate lands in
-  every caller's face (~196 obligations across 19 files before the inversion).
-
-**Died in the 2026-11-26/27 refined-sort sweep** — one family: the two halves of predicated
-sorts disagreed about which sort a term carries. A refined BINDER desugars to a carrier-sorted
-variable plus a guard antecedent; a refined RESULT keeps the refined sort. Nothing in 2606
-theorems combined both until `std/function.b4m`'s re-root, so all three were FALSE REJECTIONS —
-the engine refusing valid proofs, never admitting invalid ones. Each is gated by a passing
-fixture AND a negative control, in `tests/cases/sorts/`.
-
-- **A refined-RESULT argument re-owed its own closure guard through `specialize`** — FIXED
-  (`5def6ea`): `Elab.collectObligations` skips a refined-sort argument guard when the
-  argument's own declared result sort carries that qualifier (`argSortSatisfies`). The cause
-  was `syntheticObligations` detaching `known` — correct for computing what the CALL SITE owes,
-  but the same flag gates `applyResolved`'s closure surfacing, so a fact true BY DECLARATION
-  became a debt no caller could pay (what was owed was the guard on the COMPOSITE). Negatives:
-  a base-sorted result and a DIFFERENT qualifier both still owe.
-- **An equation could not mix a refined sort with its carrier** — FIXED (`025f166`):
-  `Elab.finish_eq` compares CARRIERS, not sort identity. `sort H = G where inH` narrows G by a
-  predicate rather than naming a separate domain, so an `H`-sorted term and a `G`-sorted one
-  are comparable. Negative: unrelated sorts differ at the carrier and stay rejected.
-- **A chained refinement's canonical guard was in the WRONG ORDER** — FIXED (`e72e876`):
-  `InternPool.qualifiersOf` returns DEPENDENCY order (root's qualifiers first; a level's own
-  keep their declared order, so intersections are untouched). A child's qualifier may take the
-  REFINED PARENT as its parameter (`pred inC(b: B)`), so `inC(x)` presupposes `inB(x)` — and
-  `and` teaches left-to-right only, so child-first owed at its own left conjunct. Found by
-  changing ONE declaration (`pred inC(a: A)`) and watching the fixture pass. Six earlier
-  patches had each measured something true one step DOWNSTREAM (cross-pool TermIds, the
-  instance's `known` table, the synthetic's shape — which was correct throughout). **The
-  lesson, which is entry 34's in sharper form: a measurement tells you WHERE something is
-  true, not WHY.** The question that found it — "what single declaration would make this go
-  away?" — should have been the first probe, not the seventh.
-
-**Died in the 2026-11-17 consolidation probe:**
-
-- **An incomplete model discharge reports as a bare sort mismatch** [ch17 #2] — FIXED
-  (`322c31a`, `c8d6b78`): both shapes now name the unmapped entity AND what to write for it
-  (a `<-` discharge for an axiom, a `:` mapping for a symbol). Gated by
-  `tests/cases/model/composed/` and `tests/cases/model/discharge/`. The up-front half shipped
-  as `2b4m debug model` (`a6596db`): a model's mapping surface per source theory plus what it
-  leaves `unmapped (:)` / `undischarged (<-)`. SYNTACTIC by design — the real obligation set
-  is "whatever the proof cited", known only at elaboration — so a nonempty list is NOT an
-  error: across `std`'s 83 models only 14 theory sections are fully covered, because a model
-  need only cover what the theorems it transfers reach. Three false-positive classes stay
-  excluded, each from a real rule: aliases whose ORIGIN is mapped (identity-by-origin), the
-  model's own TARGETS (a same-file model's file declares both theories), and guards of target
-  sorts. See `[[debug-model-command]]`.
-- **The two schema-across-a-model diagnostics point opposite directions** [ch17 #3] — the
-  message is now one clear sentence naming the undischarged schema obligation. The LIMIT
-  (entry 4 above) is unchanged.
-- **`abstract axiom` is needed to verify a model's qualifier axioms** — NOT NEEDED, and the
-  mechanism is why: a transfer RE-PROVES the source body under the overlay, and an
-  un-overloaded entity maps to ITSELF, so an undischarged citation fails by statement
-  mismatch. Gated five ways.
-- **A tactic's generated terms re-owe a guard a step in scope proved** — FIXED (`43f63f3`):
-  the obligation becomes a stated antecedent the call site discharges.
-
-**Earlier:**
-
-- **A listing's length is not known to be unique (for groups)** [ch6] — re-proved as
-  `anyTwoGroupListingsHaveTheSameLength`, 141 lines.
-- **§6.3's stand-in schema is circular** [ch6] — resolved by the container theory the entry
-  itself predicted; `std/peano/indexed.b4m` carries it.
-- **PARITY lives in an aata chapter file, not std** [ch10] — lifted to
-  `std/permutation/alternating.b4m`.
-- **The four-case cycle analysis needs concrete cycle arithmetic** [ch10] — retired by probe;
-  extensionality plus `parity.b4m`'s deciders cover it.
-- **Generation by a SET** [ch10] — never needed; Judson's step unpacks to an existing
-  subgroup-products lemma.
-- **A cycle's LENGTH / decomposition SHAPE / conjugation as relabelling** [ch10] — all three
-  were already in std and asserted absent without grepping.
-- **A FIXED-CONSTANT development is reachable only through a model nobody wrote** [ch6] — the
-  model got written; see entry 26.
