@@ -54,6 +54,9 @@ pub fn addTests(
     // numeral coefficients (q+q → 2·q, 2q+2q → 4q) — strict cert + --fast parity.
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_other_sort_leaf.b4m" });
+    // an opaque operand with a ℕ subterm, bare or a sum, is an atom to polynomial(real), in both modes
+    ctx.okSilent(&.{ "check", "tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m" });
+    ctx.okSilent(&.{ "check", "--fast", "tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_inverse.b4m" });
     ctx.okSilent(&.{ "check", "tests/cases/tactics/polynomial/polynomial_coeff.b4m" });
     ctx.okSilent(&.{ "check", "--fast", "tests/cases/tactics/polynomial/polynomial_neg.b4m" });

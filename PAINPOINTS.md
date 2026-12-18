@@ -445,57 +445,6 @@ order lemmas across the analytic layer would each collapse to one step.
 
 # PART 5 — LATER ENTRIES (not yet filed under a part above)
 
-## 37. `polynomial(<theory>)` DESCENDS INTO AN OPAQUE OPERAND'S FOREIGN-SORT ARGUMENT — decides, then fails to certify
-
-**Live.** Fixture: `tests/cases/accel/polynomial_nat_subterm_in_opaque_operand.b4m`.
-
-A goal that is a pure ℝ identity, whose operands are opaque `oper`s taking a ℕ argument,
-certifies only when that argument is a BARE VARIABLE. Give it an arithmetic ℕ subterm and
-`polynomial(real)` reaches inside and tries to certify the ℕ `add` as an ℝ one:
-
-```2b4m
-oper fold(i: Nat) => Real
-
-// A — certifies, strict and fast
-mul(b, fold(i)) = mul(fold(i), b)                                  [using polynomial(real)]
-
-// B — passes --fast, FAILS strict: expected sort 'Nat', got 'Real'
-mul(b, sub(fold(peano.add(i, g)), fold(i)))
-  = mul(sub(fold(peano.add(i, g)), fold(i)), b)                    [using polynomial(real)]
-```
-
-Both goals are the same ℝ commutation `x·y = y·x`; the ℕ index arithmetic is irrelevant to it
-and should be opaque. The error points at the `polynomial(real)` site itself, not at a subterm.
-
-**THIS IS THE `--fast` TRUST BOUNDARY, in the form that surprises** (cheat-sheet failure mode
-1): the DECISION is right — the identity is true, both sides really do normalize alike — and the
-CERTIFICATE is what cannot be built. So the step is admitted under `--fast` and rejected by
-plain `check`, with nothing in the fast output hinting which steps are at risk.
-
-**THE WORKAROUND, which is cheap:** state the identity over PLAIN VARIABLES in the theory's own
-sort and `specialize` it at the opaque terms.
-
-```2b4m
-@a-product-commutes |
-  forall x, y: Real; mul(x, y) = mul(y, x)
-  [by generalize generalize-commute-x]          // proved by polynomial(real) at variables
-...
-[using specialize a-product-commutes(bnd, sub(magSumUpTo(a, peano.add(i, g)), magSumUpTo(a, i)))]
-```
-
-`std/real/sequence/series/cauchy-product.b4m` carries three such hoisted identities
-(`a-product-commutes`, `a-term-moves-out-of-a-difference`,
-`a-scaled-difference-splits-off-a-term`) for exactly this reason, and
-`std/real/sequence/series/convergence.b4m` repeats one of them.
-
-**NOT to be confused with** `polynomial`'s documented fragment limits (entry 22: `power` is an
-opaque atom to it). That is a DECISION limit — it declines. This is a CERTIFICATION bug — it
-accepts and then cannot discharge, which is strictly worse because `--fast` hides it.
-
-**Fix direction:** `polynomial` should treat a term whose sort is not the theory's carrier as an
-atom WITHOUT recursing into its arguments. The arguments cannot contribute to a carrier-sorted
-identity, so visiting them is pure cost even where it does not misfire.
-
 ## 41. `arithmetic` says "the statement is false" for a TRUE ℕ order fact over `add` with a variable addend
 
 **Live.** `[using arithmetic(peano)]` on `n <= add(n, g)` — true, and exactly the linear shape
@@ -721,6 +670,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.
 - **A missing guard nomination read as a claim mismatch in the source file** [17c] — FIXED: the rejection lands on the model block's mapping line and names the form to add, `src.C: TGT(<fact>)` or `src.op: f -| <fact>`.
 - **A model missing a `<-` printed two identical formulas** [44] — FIXED: a claim-vs-derivation rejection whose two sides would print alike qualifies each sort and symbol they disagree on with the import that declares it (`cseries.Series` against `series.Series`).
 - **An axiom wrote a guarded `sub` unguarded, and its consumers could not discharge it** [36] — RESOLVED by carrying the bound, not by `monus`: cauchy-product's recurrences state their row bound (`lessOrEqualNat(m, n) ->`) and use the guarded `sub`, as nested-sum's inductions already did. `monus` stays only where a SEQUENCE must be total in its index (Mertens' weights), and `subAgreesWithMonus` joins the two under the bound.
