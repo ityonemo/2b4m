@@ -621,8 +621,14 @@ pub fn addTests(
     // re-proves the source body, so every namespace that body reaches (a tactic certificate
     // citing `real.mulZeroRight`; an `theory(series)` cite) needs its `<-`s, not only the one
     // the mapped alias lives in. Pins that a cross-namespace block of this shape transfers and
-    // rests on ℂ's axioms. PAINPOINTS 44 has the diagnostic that hides a missing namespace.
+    // rests on ℂ's axioms.
     ctx.okSilent(&.{ "check", "tests/cases/model/alias/model_alias_two_roles_series.b4m" });
+    // ... and with one `series` `<-` missing, the rejection names WHICH `Series` each side
+    // means: the same name for two sorts is qualified by the import that declares it.
+    ctx.failContains(
+        &.{ "check", "tests/cases/model/alias/model_alias_two_roles_series_unmapped.b4m" },
+        "step claims 'forall s: cseries.Series; forall k: Nat; cseries.sumUpTo(s, succ(k)) = complex.add(cseries.sumUpTo(s, k), cseries.term(s, k))' but the axiom derives 'forall s: series.Series; forall k: Nat; series.sumUpTo(s, succ(k)) = real.add(series.sumUpTo(s, k), series.term(s, k))'",
+    );
 
     // ... and the two roles spelled in DIFFERENT FILES: the value role through `value`'s aliases
     // (sort, operation AND axiom), the bound role through the base's own names, one source

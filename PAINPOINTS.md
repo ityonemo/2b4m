@@ -575,51 +575,6 @@ than FALSE whenever the decision procedure declines rather than refutes — a wr
 verdict is worse than no verdict; (2) find why a variable addend leaves the fragment at all,
 since `n <= n + g` is the canonical Presburger example.
 
-## 44. A CROSS-NAMESPACE MODEL'S MISSING `<-` REPORTS AS TWO IDENTICAL FORMULAS
-
-**Live; the fix is a RENDERER change, and the workaround is `2b4m debug model`.**
-
-**THE SYMPTOM.** A model block maps a source file's alias (`src.Value: Complex`) and transfers
-a theorem whose proof cites a fact from a namespace the block never mentions — here
-`[using theory(series) aPartialSumAppendsTheNextTerm]`, ℝ's series layer. The rejection is:
-
-    step claims 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
-    but the axiom derives 'forall s: Series; forall k: Nat; sumUpTo(s, succ(k)) = add(sumUpTo(s, k), term(s, k))'
-
-Byte-for-byte the same string on both sides. The two `Series` are DIFFERENT SORTS — the
-claim's resolved through the model to `complex/sequence/series.b4m`'s, the axiom's is still
-`real/sequence/series.b4m`'s, because that namespace was never mapped and an un-overloaded
-entity maps to itself — but `InternPool.sortName` (`src/InternPool.zig`) prints the bare
-`name` StrId with no namespace, so the reader is shown a tautology and told it failed.
-
-**THE MECHANISM, which is correct.** A transfer re-proves the SOURCE BODY under the overlay.
-Every fact that body reaches — by `theory(X)`, by a tactic's certificate (`polynomial(real)`
-cites `real.mulZeroRight`), by a nested `model(...)` step — resolves in its own namespace, and
-if the block has no `<-` for it, the cite arrives in source terms. The rule is: **a model block
-must span every namespace the re-proof reaches, not only the one the mapped alias lives in.**
-That is by design (a model is a full overlay over the universe), and it is exactly what makes
-the two-roles trick work — but nothing tells the author which namespaces those are.
-
-**THE WORKAROUND, which is good.** `2b4m debug model <file> <Model>` prints the surface per
-source namespace with `— N undischarged (<-): …` under each. In the case above it listed 45
-undischarged facts under `from real` and no `from series` block at all; adding the named
-lines was mechanical. Reach for it on the first "step claims X but the axiom derives X".
-
-**THE FIX WANTED.** When the two formulas in a claim-vs-derivation rejection render identically,
-qualify every sort and symbol whose Index differs between the two sides with its declaring
-file (`series.Series` vs `cseries.Series`), and append one sentence: "the model block does not
-map namespace `series`; see `2b4m debug model`." The information is all present at the
-failure site (the kernel's claim-vs-derivation check, `src/kernel.zig`, holds both terms); only the
-rendering discards it.
-
-**WHAT IT IS NOT.** Not alias collapse, not composed-model depth (2 and 3 both verified
-working), not definition blocks in an inner layer, not ℂ being built from ℝ — each was tested
-in isolation with byte-aligned fixtures and ruled out. Three wrong diagnoses were made before
-`debug model` was consulted; consult it first.
-
-Fixture: `tests/cases/model/alias/model_alias_two_roles_series.b4m` (the passing form). Deleting its
-`series.aPartialSumAppendsTheNextTerm <- …` line reproduces the identical-formulas rejection.
-
 ## 49. FACTORIALS AND NUMERAL ORDER ARE NOT CERTIFIABLE, AND A LONG PROOF PAYS FOR IT EVERY RUN
 
 **WHAT HAPPENS.** Over ℕ, `arithmetic(peano)` certifies a ground numeral EQUATION, but not a
@@ -800,6 +755,7 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
   every guard.
 - **Single-letter binders against their conventional reading** [40] — FIXED: the last `w: Real`
   and `p, q, r: Fn` sites renamed.
+- **A model missing a `<-` printed two identical formulas** [44] — FIXED: a claim-vs-derivation rejection whose two sides would print alike qualifies each sort and symbol they disagree on with the import that declares it (`cseries.Series` against `series.Series`).
 - **An axiom wrote a guarded `sub` unguarded, and its consumers could not discharge it** [36] — RESOLVED by carrying the bound, not by `monus`: cauchy-product's recurrences state their row bound (`lessOrEqualNat(m, n) ->`) and use the guarded `sub`, as nested-sum's inductions already did. `monus` stays only where a SEQUENCE must be total in its index (Mertens' weights), and `subAgreesWithMonus` joins the two under the bound.
 - **Which model transfers exist depended on demand order** [53] — FIXED: the cause was not model composition (`ByName.image` never falls through) but certificates sorting summands by INTERNED index, so a step cited different laws per run and each law under a transfer is its own transfer. `term.Pool.termOrder` now orders by name and source offset; the canary (`addLeftSwap`'s transfer namespaces) is constant across sweeps.
 - **Nothing flags a lawless `oper`, `pred` or `macro`** [3] — QUEUED in `QUEUE.md`; the per-carrier `convolution` and `Seq` restatements are forced by the no-parameterized-sorts ruling. Entry 3 keeps the one remaining item.

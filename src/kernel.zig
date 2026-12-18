@@ -129,6 +129,16 @@ pub const Kernel = struct {
     /// target terms, the cited fact still in source terms. Without it the rejection reads as
     /// an ordinary mismatch in the SOURCE file, with no hint a transfer is involved.
     context: []const u8 = "",
+    /// Names the namespace an entity was declared in, for a rejection whose two formulas would
+    /// otherwise print byte-identically: the same name for two different sorts or symbols (a
+    /// model that leaves a namespace unmapped). Null prints names bare. Diagnostic only; the
+    /// caller supplies it because the kernel knows nothing of namespaces.
+    namer: ?Namer = null,
+
+    pub const Namer = struct {
+        ctx: *anyopaque,
+        prefixOf: *const fn (ctx: *anyopaque, entity: InternPool.Index) ?[]const u8,
+    };
 
     const Fail = error{ Invalid, OutOfMemory };
 
@@ -367,10 +377,33 @@ pub const Kernel = struct {
     }
 
     fn claimMismatch(self: *Kernel, step: *const Step, comptime rule: []const u8, derived: TermId) Fail {
-        return self.fail(step.loc, "step claims '{s}' but " ++ rule ++ " derives '{s}'", .{
-            self.render(step.formula) catch return error.OutOfMemory,
-            self.render(derived) catch return error.OutOfMemory,
-        });
+        var claimed = self.render(step.formula) catch return error.OutOfMemory;
+        var got = self.render(derived) catch return error.OutOfMemory;
+        if (std.mem.eql(u8, claimed, got)) if (self.namer) |namer| {
+            // The two sides differ only in WHICH entity a shared name means. Qualify every
+            // entity one side names and the other does not, so the reader sees the difference.
+            var marked = self.entitiesOnOneSide(step.formula, derived) catch return error.OutOfMemory;
+            if (marked.count() > 0) {
+                const q: print.Qualify = .{ .marked = &marked, .ctx = namer.ctx, .prefixOf = namer.prefixOf };
+                claimed = print.renderQualified(self.arena, self.pool, self.interner, step.formula, q) catch return error.OutOfMemory;
+                got = print.renderQualified(self.arena, self.pool, self.interner, derived, q) catch return error.OutOfMemory;
+            }
+        };
+        return self.fail(step.loc, "step claims '{s}' but " ++ rule ++ " derives '{s}'", .{ claimed, got });
+    }
+
+    /// The sorts and symbols exactly one of `a` and `b` names.
+    fn entitiesOnOneSide(self: *Kernel, a: TermId, b: TermId) Allocator.Error!std.AutoHashMapUnmanaged(InternPool.Index, void) {
+        var in_a: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        var in_b: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        try print.entitiesOf(self.arena, self.pool, a, &in_a);
+        try print.entitiesOf(self.arena, self.pool, b, &in_b);
+        var out: std.AutoHashMapUnmanaged(InternPool.Index, void) = .empty;
+        var it_a = in_a.keyIterator();
+        while (it_a.next()) |k| if (!in_b.contains(k.*)) try out.put(self.arena, k.*, {});
+        var it_b = in_b.keyIterator();
+        while (it_b.next()) |k| if (!in_a.contains(k.*)) try out.put(self.arena, k.*, {});
+        return out;
     }
 
     fn requireClaim(self: *Kernel, step: *const Step, comptime rule: []const u8, derived: TermId) Fail!void {

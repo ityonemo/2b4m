@@ -4007,6 +4007,23 @@ fn transferLabel(self: *Prove) []const u8 {
     return thm;
 }
 
+/// The prefix a diagnostic writes before `entity` to say where it was declared: the name the
+/// model's home file imports that file under, else the name this proof's file does, else the
+/// file's path. Null for an entity no namespace declared.
+fn entityPrefix(ctx: *anyopaque, entity: InternPool.Index) ?[]const u8 {
+    const self: *Prove = @ptrCast(@alignCast(ctx));
+    const interner = self.ctx.interner;
+    const home = self.ctx.idents.homeOf(self.ctx.io, entity) orelse return null;
+    const file = interner.keyOf(home.namespace).namespace.file;
+    const model_home: InternPool.Index = if (self.model == .universe) InternPool.Index.none else interner.keyOf(self.model).model.home;
+    for ([_]InternPool.Index{ model_home, self.step_file }) |importer| {
+        if (importer == InternPool.Index.none or importer == file) continue;
+        const ns = interner.namespace(.universe, importer) catch continue;
+        if (self.ctx.idents.importNameFor(self.ctx.io, ns, file)) |n| return interner.stringBytes(n);
+    }
+    return interner.stringBytes(interner.keyOf(file).file.path);
+}
+
 /// Walk done: seal the root, kernel-check the whole lowering against `goal`, then the
 /// use-all-facts pass (unless --draft). True iff the theorem is established.
 pub fn finish(self: *Prove, goal: TermId, goal_loc: u32) Allocator.Error!bool {
@@ -4026,6 +4043,7 @@ pub fn finish(self: *Prove, goal: TermId, goal_loc: u32) Allocator.Error!bool {
         // `Model@theorem` so that is visible — without it the reader sees two formulas in
         // different vocabularies, in a file they did not write, with nothing naming the model.
         .context = self.transferLabel(),
+        .namer = .{ .ctx = self, .prefixOf = entityPrefix },
     };
     const proven = try k.check(.{ .steps = self.low_steps.items, .blocks = self.low_blocks.items }, goal, goal_loc);
     if (!proven) return false;
