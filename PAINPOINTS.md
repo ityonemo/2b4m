@@ -19,23 +19,7 @@ not be re-probed says so.
 
 ---
 
-# PART 1 — STRUCTURAL GAPS
-
-The expensive ones. Each is a thing the library cannot express, not a thing somebody
-forgot to write.
-
-## 5. ℤ_n's modulus is a single `const N`, so there is no FAMILY of cyclic groups
-
-Re-probed: `std/integer/mod-n.b4m:52` still `const N: Int`. Theorem 9.21 compares ℤ_m × ℤ_n
-with ℤ_mn for VARYING m and n — three members of a family indexed by the modulus.
-
-This is deliberate: memory `zn-via-models-spike` settled that indexed sorts are NOT the
-answer. The cost is that a theorem whose content is a relationship BETWEEN moduli is out of
-reach, and §9.2's headline result is exactly that.
-
----
-
-# PART 2 — TACTIC AND LANGUAGE BOUNDARIES
+# TACTIC AND LANGUAGE BOUNDARIES
 
 Not defects — real boundaries that cost a round each until known. Some are also documented
 elsewhere; they stay here because the COST is the point.
