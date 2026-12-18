@@ -61,26 +61,6 @@ This is deliberate: memory `zn-via-models-spike` settled that indexed sorts are 
 answer. The cost is that a theorem whose content is a relationship BETWEEN moduli is out of
 reach, and §9.2's headline result is exactly that.
 
-## 7. No STRUCTURAL query, so a differently-shaped twin is invisible
-
-2303 theorems across 363 `std` files is past what a reader holds. Cost a theorem written twice (90
-lines of `powerSequenceExists` before finding `powersAreListed` in `std/group/counting.b4m`) and three confident
-claims that std lacked things it has.
-
-**A NAME index would not have helped** — in the sharpest case the statement was in hand
-(`compose(compose(sigma, cycle(s,k)), inverse(sigma)) = cycle(t,k)`) and still declared
-missing, because finding it required already suspecting the word "conjugate".
-
-`query search` matches name and statement TEXT by token overlap, and a well-chosen query
-often suffices now. What it cannot do is match a SHAPE — a pattern with holes, matching up to
-alpha-renaming, sort aliasing and binder order:
-
-    2b4m query shape std "compose(compose(?s, ?f), inverse(?s)) = ?"
-
-Token search gets there when operator names are distinctive; it does not when the shape
-matters and the vocabulary is common (`op`, `add`, `mul` are everywhere), nor up to a sort
-alias. See memory `std-has-no-index`.
-
 ## 8b. Matrices are deferred PENDING A GOOD DESIGN
 
 §7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
@@ -139,20 +119,6 @@ induct on. The even/odd vertex split is prose for the same reason. Marked in pla
 # PART 2 — ENGINE DEFECTS AND MISSING CHECKS
 
 Things the engine could reasonably do and does not.
-
-## 11. An UNCONSUMED conjunct in a predicate gets no scrutiny at all
-
-`isTheIntegerDecomposition`'s coprimality conjunct put both monomials at index ZERO, so the
-polynomial's only nonzero coefficient was `r + s` — the condition was about the single number
-`r+s`, not about `r` and `s` being coprime. **It checked green from the day it was written and
-would have forever**, because nothing downstream consumed it.
-
-This is the *restated argument* failure mode: a type-correct encoding of a different claim
-than the source makes. **What found it:** building the consumer forced "what ARE this
-polynomial's coefficients", and the probe answered `add(r, s)`.
-
-**Generalizes:** any std predicate with a conjunct nothing has consumed carries this risk.
-Worth a sweep.
 
 ## 17d. `--axioms` has TWO BLIND SPOTS when judging where a theorem belongs
 
@@ -449,77 +415,6 @@ dropped entirely. That trades an exact rational for one integer comparison (`64 
 **Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
 gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
 
-## 54. The uncited-lemma excusal may need DUMMY SCHEMATIC EXECUTIONS, not just a source closure
-
-`reportUncitedLemmas` subtracts what a LAZY construct would have demanded — a theorem-SCHEMA is
-instantiated on demand and a `model` is validated only when cited, so a lemma reachable only
-through one is never demanded yet is legitimately reachable by a future caller.
-
-That subtraction is now a TRANSITIVE CLOSURE over what the excused lemmas' own sources cite,
-which fixed a measured false-positive class: on `std/permutation/alternating-identities.b4m`,
-a one-level subtraction reported 52 live lemmas as uncited. Every one was a second- or
-third-level cite under the schema `aTwistOfAFamilyMemberIsInTheSubgroup`; the chain runs
-schema -> `aThreeCycleIsTheSquareOfItsTwist` -> `theSquareAgreesEverywhere` and only the middle
-link was excused.
-
-**THE CLOSURE IS NOT KNOWN TO BE SUFFICIENT.** It closes over citations a lemma's SOURCE names,
-which is what the AST can see. It does not cover a name an ACCELERANT'S GENERATED PROOF reaches
-for: `polynomial`/`arithmetic`/`assoc` resolve well-known names in the citing file's scope, and
-no source token spells them. So a lemma whose only consumer is a generated certificate reached
-through a lazy construct can still report falsely.
-
-**What closing it properly may take:** instantiate each schema at PLACEHOLDER ARGUMENTS purely
-to observe what its proof demands — a dummy schematic execution — and subtract that. Deliberately
-not attempted; the source closure is what the observed reports needed, and a dummy execution
-raises its own questions (what is a valid placeholder for an arbitrary predicate parameter, and
-does a failed dummy run pollute the demand graph it is being read from).
-
-**The tell that this is biting:** a file that runs a theorem-schema or a `model` AND uses
-`[using polynomial(T)]`/`[using arithmetic(T)]`, reporting a lemma as uncited that a reader can
-see cited. `check --trace-facts` is the authority — it reports what each citation actually
-resolved to.
-
-## 56. `check std --library` peak memory: the run arena is never reset
-
-`ctx.arena` lives for the whole run and is never reset (`src/Context.zig`: "the process-lifetime
-main arena"), so anything allocated there accumulates across every file in a directory sweep.
-Peak RSS for `check std --library` is ~2.1 GB after per-task arenas, a per-task synthesis cache,
-an expansion cache keyed by source-formula pointer, a delaborate memo that keeps the interned
-term DAG shared, a per-run expansion memo, and `tautology` certificates that cite a premise
-subformula instead of case-splitting on its atoms. What is still open is marked below; the rest
-is the guidance those fixes produced.
-
-**THE SHAPE TO WATCH FOR:** anything deterministic per (task, step) that lands on the run arena
-is multiplied by the re-drive count — a ProveTask's walk re-drives every step on each resume.
-Cache it per task, or allocate it on the task arena so it dies at conclusion
-(`Expand.Options.out_arena`).
-
-**A TRAP FOUND ON THE WAY: do not hoist a certificate's excluded-middle lemma to its root.**
-`atom or not atom` depends on no branch assumption, but STATING it can depend on a branch's
-guard — an atom `recip(z) = w` owes `nonzero(z)`, which an enclosing arm has assumed and the
-root has not. Hoisting fails with `unproved obligation`.
-
-**STILL OPEN:** ~1.9 GB of `ast.Step` list growth at two `addOne` sites, measured before most of
-the fixes above — re-measure first.
-
-**FOUR DEAD ENDS — each fails for a structural reason, so do not retry as-is:**
-
-- memoizing `expandExpr` by source formula is UNSOUND, even with file and model in the key:
-  expansion reads the Expander's live `locals`/`scope` (proof-local `fix`/`unpack` names),
-  which are not in `Env`. A repeated expansion has to be fixed by removing the repeated CALLS.
-- a CROSS-TASK synthesis cache segfaults: `Synthetic.seen` holds `TermId`s valid only in the
-  producing task's pool. Per-task is the widest sound scope.
-- caching the obligation-wrapped synthetic decl across tasks is wrong:
-  `syntheticObligations` reads the live walk.
-- instance-path expansion cannot move to a task arena: its result is shared across instances
-  through `expand_cache`.
-
-**Auditing an arena lifetime:** `check --audit-task-arenas` backs every task arena with
-`std.heap.page_allocator`, so a stale read faults at the access instead of reading reused memory.
-
-Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
-and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
-
 ## 63. A schema's FUNCTION argument cannot say that it stays inside a guarded sort
 
 `std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
@@ -574,6 +469,10 @@ One line each, so nobody re-derives them. Chapter of origin in brackets.
 - **`specialize` could not take a `theory(I)` head** [17b] — not a defect: a qualified `I.thm` in an accelerant's head or ref slot IS the cross-file citation, and `[using theory(I) thm]` cites a fact whole. GUIDE and the cheatsheet state the one rule.
 - **`simplify` proves identities, not consequences** [18] — a boundary, documented on the cheatsheet's `simplify` line: write the `rewrite` chain.
 - **`specialize` could not skip an antecedent** [19] — FIXED: the claim may keep antecedents no hyp discharges, in the instance's order. The entry's citation tips (a case-arm label, a schema citing a schema, every term in the parens) are on the cheatsheet.
+- **No structural `query shape`** [7] — moved to PINNED #10.
+- **An unconsumed predicate conjunct gets no scrutiny** [11] — moved to PINNED #11 (the sweep).
+- **The uncited-lemma excusal vs accelerant-reached names** [54] — moved to PINNED #12.
+- **The run arena is never reset** [56] — moved to PINNED #13.
 - **`arithmetic` called `n <= add(n, g)` over ℕ false** [41, narrowed] — FIXED: `nonneg` is read from the theory the step takes its laws from and from its `(theory)` selector, so a variable addend stays ℕ, and `n < add(n, succ(g))` certifies. The `<=` certificate remains, as entry 41.
 - **A `<-` theory missing a law the certificate cites failed as a scope error in the source file** [14] — FIXED: the rejection names the theory the step took its laws from as the one lacking the law. The `word(A <- B)` substitution itself is in GUIDE `### TACTIC: model`.
 - **`polynomial` descended into an opaque operand's ℕ argument** [37] — no longer reproduces: a ℕ sum or product inside an opaque ℝ operand is an atom, and both shapes certify in strict and fast. The fixture is gated in both modes.
