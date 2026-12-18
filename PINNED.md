@@ -361,3 +361,242 @@ the fixes above — re-measure first.
 
 Measure with `check --perf` (event counters) and `check --perf-memory` (allocations per allocator
 and per call site; stacks in a `-Dframe-pointers=true` build). Both are safe at any `-j`.
+
+## 14. A certificate for `<=` goals over ℕ with a variable addend
+
+**Live.** `[using arithmetic(peano)]` on `peano.lessOrEqual(n, peano.add(n, g))`, with `g` a
+variable, is decided VALID, so `--fast` accepts it, and strict fails with
+
+    'arithmetic' is valid but no certifier could prove it here
+
+The strict form `n < add(n, succ(g))` certifies, through `aGapShowsLessThan` with gap `g`. The
+`<=` goal reaches the certifiers as the disjunction `lessThan(n, add(n, g)) or n = add(n, g)`,
+which none of them takes: which disjunct holds depends on `g`. Fixture:
+`tests/cases/accel/arithmetic_variable_addend_or_equal.b4m`.
+
+**Workaround.** Go through the gap characterization:
+
+```2b4m
+@gap-characterization |
+  forall a, b: Nat; peano.lessOrEqual(a, b) iff (exists d: Nat; peano.add(a, d) = b)
+  [using theory(peano_order) lessOrEqualIsGapExistential]
+```
+
+then `witness` the gap, `equiv_converse`, `modus_ponens`.
+
+**Fix criteria.** A certificate for a `<=` goal whose gap `d` the tower difference computes:
+prove `add(s, d) = t`, `witness` it, and close with `lessOrEqualIsGapExistential`'s converse.
+The workaround above, generated.
+
+**Proposed strategy, for the user's review (not started):**
+
+1. **When it applies.** The decision says `s <= t` is valid, and the tower difference `t − s`,
+   which `arithmetic`'s normal form already computes when it compares the sides, is a TERM `d`
+   with no negative part: `g` for `n <= add(n, g)`.
+2. **The certificate.**
+   - Prove `add(s, d) = t` with the existing equation certifier.
+   - `witness(d)` gives `exists d; add(s, d) = t`.
+   - `equiv_converse` of `lessOrEqualIsGapExistential` at `(s, t)`, then `modus_ponens`, gives
+     `s <= t`.
+3. **Where it goes:** a new link in `arithmetic`'s certifier chain, ahead of `farkas`, so the "no
+   certifier" diagnostic gains a `gap` line.
+4. **Open questions:**
+   - Cover ℤ too?
+   - Is a `<=` between two sums with a common variable part (`add(n, 2) <= add(n, add(g, 3))`) in
+     scope?
+   - Should `lessOrEqualIsGapExistential` be resolved by well-known name in the selected theory,
+     like the other laws?
+
+## 15. Mark a theorem as computation, skipped by `--fast`
+
+**WHAT HAPPENS.** Over ℕ, `arithmetic(peano)` certifies a ground numeral EQUATION, but not a
+ground ORDER fact over products, and nothing evaluates a factorial. All with `succ`-tower
+operands:
+
+| goal | verdict |
+|---|---|
+| `mul(2, 3) = 6`, `add(3, 3) = 6` | certifies |
+| `lessThan(mul(2, 3), mul(2, 4))` | `'arithmetic' is valid but no certifier could prove it here` |
+| `factorial(3) = 6` | `'factorial(succ(succ(succ(ZERO))))' is outside linear arithmetic` |
+
+`polynomial(peano)` does not fold numerals at all: it expands `2·3` to
+`add(3, 3)` and then reports `sides expand differently: 'add(succ(succ(succ(ZERO))),
+succ(succ(succ(ZERO))))' vs 'succ(succ(succ(succ(succ(succ(ZERO))))))'` — it normalizes the
+product but has no rule that folds a `succ` tower.
+
+So every factorial, and every numeral order fact (over ℝ none certifies — PAINPOINTS 23f), is
+hand-unfolded from the recursion axioms: `factorialSucc` per
+factor, `mulOneRight`/`mulOneLeft` to close each product, `oneIsSuccZero` to reconcile
+`peano.ONE` against `succ(ZERO)` (they are DISTINCT TERMS, and a `specialize` of
+`mulOneRight` lands on `mul(n, ONE)` where a goal written with `succ(ZERO)` wants
+`mul(n, succ(ZERO))` — a mismatch the error reports as two near-identical formulae).
+`theFactorialAtOneIsOne` in `std/real/exp/summable.b4m` is 17 lines for `1! = 1`, and that is
+the cheapest case.
+
+**WHY IT IS NOT A BUG.** The certifier is declining to admit what it cannot prove, which is
+the kernel working. Widening `arithmetic` to evaluate factorials and numeral products means a
+new decision procedure inside the trusted path — the user ruled that out explicitly
+(2026-12-09): "I don't think I necessarily want to build in an arithmetic engine, because that
+exposes a potential undesirable kernel soundness boundary."
+
+**THE COST IS RE-PAID ON EVERY CHECK.** The work is not just writing it once. A locate-a-sign
+argument (`cos 2 < 0`: a partial sum through index 8, four factorials, four powers, each
+embedded into ℝ, then exact rational arithmetic through guarded reciprocals) is several
+hundred steps of pure bookkeeping with no mathematical content, and the whole of it is
+re-certified on every `check`.
+
+**THE FIX WANTED (user, 2026-12-09), and why it is NOT the ruled-out engine change.** Let a
+theorem be MARKED as dumb computation and skipped under `--fast`. That changes nothing about
+what the kernel admits: the certificate is still required by plain `check`, and the marker
+only says which obligations a developer chooses not to re-verify on every iteration. It is the
+existing `--fast` trust boundary applied per-theorem instead of per-`using`-word — declared at
+the theorem, visible in the file, and reported by `--axioms` like any other trust declaration.
+
+Open questions it needs answering first: whether the marker is a new keyword or an attribute
+on `theorem`; whether `--fast` skipping it is enough or a `check` cache keyed on the
+statement hash is the real want (the proof never changes, so re-certifying it is pure waste);
+and whether the marker should be REFUSED on a theorem whose statement is not ground, so it
+cannot creep onto real mathematics.
+
+**THE WORKAROUND, meanwhile: choose the inequality, not the value.** A sign argument rarely
+needs an exact rational. `cos 2 < 0` wants `sumUpTo(cosSeries(2), 8) + tail < 0`, and the
+partial sum `1 − 2 + 2/3 − 4/45` does not have to be evaluated: with the tail bounded by
+`4/315`, any upper bound `T_4 <= 3/4` suffices, and the negative term `T_6 <= 0` can be
+dropped entirely. That trades an exact rational for one integer comparison (`64 <= 72`).
+**Check the margin before committing to a looser bound** — `T_4 < 1` is too lossy here and
+gives the WRONG SIGN (`+1/3`), which is not obvious until the arithmetic is written out.
+
+**Proposed strategy for the marker, for the user's review (not started):**
+
+- **Syntax:** an attribute on the declaration, `theorem computation cosTwoIsNegative: …`. That
+  is one reserved word in a fixed slot, and no new declaration kind.
+- **Behaviour:**
+  - Under `--fast` its proof is not walked. It is admitted like an accelerated verdict, and the
+    summary line discloses it.
+  - Plain `check` proves it as usual.
+- **Refused on a non-ground statement** (any binder or quantifier), so the marker cannot spread
+  onto real mathematics.
+- **`--axioms`** lists such theorems under their own heading, "computation (unchecked under
+  `--fast`)".
+- **Open:** is a statement-hash cache in plain `check` the real want instead, since the proof
+  never changes?
+
+## 16. A schema argument that carries a closure discharge
+
+`std/peano/indexed.b4m`'s `mappedListExists(f(Item) => Item)` transfers to any carrier whose `Item`
+is an ordinary sort: `Points`, `SetSeq` and group sequences all cite it. At permutations, where
+`Item` is `Perm` (`Fn where invertible`), the citation
+`indexed.mappedListExists((fun a: Perm => compose(f, a)))` fails inside the transferred proof with
+"cannot discharge the guard premise 'invertible(compose(f, at(s, ZERO)))'". The refusal is right: the
+proof applies `f` to an entry and needs the result in `Item`, and nothing in the citation says the
+map preserves `invertible`. A model's symbol mapping has a place for that (`at -| atIsAPermutation`);
+a schema argument has none.
+
+The cost is `std/permutation/sequence.b4m`'s `mappedSequenceExists`, which repeats the container's
+induction by hand.
+
+**Proposed strategy, for the user's review (not started):** let a schema argument carry a
+closure discharge, as a model's symbol map does.
+
+    [using instantiation indexed.mappedListExists((fun a: Perm => compose(f, a)) -| composeKeepsInvertible)]
+
+- **The instance:** wherever the proof applies the function argument to an entry of the guarded
+  sort and needs the result back in it, the instance receives the named fact
+  (`invertible(a) -> invertible(compose(f, a))`) for that guard.
+- **The payoff:** `mappedSequenceExists` (238 lines in `std/permutation/sequence.b4m`) becomes a
+  one-step citation of `indexed.mappedListExists`.
+- **Open questions:**
+  - The syntax: `-|` inside the argument list, or after it?
+  - Is the closure fact checked against the guard's shape up front, or only where the instance
+    needs it, as a model's `-|` is?
+
+## 17. A non-commutative option for `polynomial`
+
+**IT ALSO ASSUMES COMMUTATIVE MULTIPLICATION, with no way to ask for less (user, 2026-11-29).**
+`pushTriple` (`src/Accelerants/polycanon.zig`) pushes the assoc/comm/swap triple for BOTH
+`add` and `mul` unconditionally, so `mulIsCommutative` must resolve by bare name or the step
+fails with `cites 'mulIsCommutative', which is not in scope here`. That is correct behaviour —
+sorting a monomial's factors is exactly what needs commutativity — but it means the tactic is
+unusable over a ring that does not assume it. Hit while building `std/ring/ordering.b4m`, where
+`std/ring.b4m` is deliberately a general (possibly non-commutative) ring.
+
+**SUGGESTION: a "don't assume commutativity" option**, either as a flag on `polynomial` or as a
+separate tactic word. The non-commutative normal form is the standard one for a free algebra
+`R⟨x₁…xₙ⟩`: distribute, keep each monomial's factor ORDER fixed (monomials are words, not
+multisets), sort the SUM by a word order, collect like words. Same algorithm minus the
+sort-the-factors step, equally decidable, and strictly sound — anything it proves is also true
+commutatively.
+
+Worth knowing before scoping it: its useful range is NARROWER than the commutative tactic's,
+because the headline nonlinear identities are not theorems without commutativity.
+`(a+b)² = a² + 2ab + b²` is false in general — it is `a² + ab + ba + b²`, and the middle terms
+do not collect. So the option would mostly earn its keep on distributivity and
+inverse bookkeeping, which is linear in each variable.
+
+In the instance that prompted this, the two failing steps did not need polynomial reasoning at
+all — `(b + (-a))·c = b·c + -(a·c)` is right-distributivity plus `mulNegLeft`, and
+`(bc + -(ac)) + ac = bc` is additive cancellation — so reaching for the tactic was the mistake
+and the diagnostic caught it. The option is still worth having for matrix or group rings, where
+`AB != BA` is load-bearing and the bookkeeping gets deep enough that hand steps stop being
+reasonable.
+
+## 18. The kernel-rule usage counter (the user is building this)
+
+**The user's own item; not mine to start.**
+
+- **What it is:** a bitmap with one bit per kernel rule (a `u16`, or wider if the rules outgrow
+  it).
+- **How it is set:** by an atomic OR wherever the kernel checks a rule, so concurrent proofs
+  record without a lock.
+- **What it is for:** for any given proof, report which kernel rules it uses.
+
+The motivation is the ruling that kernel rules roughly correspond to the ZF axioms, with derived
+logic kept in accelerants (which is why disequality symmetry is the accelerant
+`disequality_symmetry` and not a case of the kernel's `symmetry`). Because of that ruling, a
+report of the rules a proof uses reads as a report of the axioms it uses.
+
+## 19. Design a matrix theory (deferred pending a good design)
+
+§7.1's last construction encrypts PAIRS of letters with an invertible 2×2 matrix over ℤ_26,
+and §9's `det : GL_2(R) -> R*` wants the same. There is no matrix theory in std and the user
+deferred matrices during Chapter 4 — **deferred, not ruled out, and the blocker is that
+there is no GOOD DESIGN yet** (user, 2026-11-20). Both aata sites are recorded as prose
+meanwhile. Listed here so the absence is not re-discovered as a gap.
+
+That framing is the useful part: this is not waiting on a free afternoon, it is waiting on
+someone working out the right shape.
+
+**It is NOT blocked on a missing mechanism.** Parameterization is done THROUGH `model`
+(`[[sort-parameterization-via-model]]`, user ruling 2026-10-21: "models are already
+parametrized"), and both patterns a matrix theory needs already exist:
+  - a sort over a SORT is a model with the theory's axioms restated — `std/collection.b4m`
+    (`set.Element: Set`, `set.Set: Collection`) IS `Set(Set)`;
+  - a sort over a VALUE is `const n` + a reading `pred` + `sort … where …`, then a GUARDED
+    model runs any theory inside it (the balloon's test 3).
+
+So `Matrix(n, m, R)` is expressible: fix the dimensions as consts, refine a sort by a
+reading predicate, and let a guarded model carry the ring axioms into it. What is missing is
+the DESIGN — which of those two shapes matrix entries want, how `det`/`GL` are stated so one
+theory serves several dimensions, and whether the entries live in the one-universe
+`Element` style std already half-uses or in a many-sorted style. That is a modelling
+decision, not a kernel feature.
+
+The one genuinely new ground in that memory is a parameter that is a BOUND variable (no
+model targets a `fix`-block eigenvariable). A matrix theory over FIXED dimension consts does
+not need it; a theorem quantifying "for all n" over dimensions would.
+
+**The motivating consumer will probably not be aata.** Formalizing Masullo's GRH manuscript
+(`examples/music-of-primes/`) would need linear algebra at a different altitude: its 21 uses
+of "matrix" all mean the **matrix trace of a continuous operator with respect to a Schauder
+basis** — the trace of an infinite-dimensional operator as a convergent sum of diagonal
+entries — not finite arrays. It uses "basis"/"bases" 474 times and "vector space" 607, with
+Schauder bases (Def 4.1.1.1: a bi-orthogonal sequence in `E × E*` whose coefficient
+functionals are continuous) as the central object.
+
+So two distinct needs, and the cheap one does NOT subsume the hard one:
+  - aata: finite matrices over a ring, `det`, `GL_2` — small, self-contained.
+  - a manuscript-scale formalization: topological vector spaces, bi-orthogonal systems,
+    convergence of operator traces. That is Mathlib-scale and would want its own plan.
+
+Whichever is taken up first, do it because a consumer needs it, which is the standing rule
+for std additions.

@@ -53,3 +53,33 @@ the parentheses a generated tree needs, would let the certificate printer go.
   Positivstellensatz certificate) or entailment from polynomial hypotheses (a Gröbner basis).
   Decide whether either is wanted, once a concrete proof needs it.
 
+- **Judson's Chinese Remainder Theorem.**
+  - Judson proves it over the integers as simultaneous congruences in §16.5
+    (`vendor/aata/src/rings.xml`, "Chinese Remainder Theorem").
+  - aata stops at §16.4, and `aata/7.2-public-key-cryptography.md` leaves RSA's non-unit case as
+    prose because CRT is unavailable.
+  - Not urgent unless the GRH work needs it. The GRH Lean reference (`examples/grh-lean`) uses
+    CRT in 17 files, mostly in the ideal/ring form (comaximal ideals, places, adeles, polynomial
+    jets).
+  - So a std version should be the ring/ideal CRT, with Judson's integer statement as its ℤ
+    instance, transcribed into `aata/16.5-…` when the chapter is reached.
+
+- **Assess `polynomial(model(M))` across the corpus.**
+  - The idea: let `polynomial` read the ring structure through a model's own `:` map, so it runs
+    over a polynomial carrier whose operations are `addP`/`mulP`. Today it binds
+    `add`/`mul`/`ZERO`/`succ` by well-known name and reports `the goal has no add/mul structure`
+    there.
+  - A misbound operator then becomes a model error, caught where models are checked, rather than
+    a tactic normalizing nonsense.
+  - Before building, measure how much it would collapse:
+    - the hand-written ring-algebra steps over polynomial carriers (each polynomial layer states
+      its own distributivity, identity and negation lemmas because no tactic supplies them);
+    - the explicit steps written where a proof moved down a layer and lost its scalar-layer
+      `polynomial` step. For example, porting `theNegationIsTheMinusOneScaling` from ℚ[x] to the
+      ring layer turned one `[using polynomial(rational)]` into `ring.mulNegLeft` plus
+      `mulOneLeftR`.
+  - Open design questions:
+    - can the canonical expansion run in the source theory and transfer, or must it run in the
+      target?
+    - how does it sit with the `--fast` boundary, where `model` already drops the per-axiom
+      coverage check?
